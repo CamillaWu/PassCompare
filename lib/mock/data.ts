@@ -17,7 +17,7 @@ export const MOCK_SEARCH_RESULTS: SearchResults = {
       name: "東京晴空塔 (Tokyo Skytree)",
       isPopular: true,
       description: "位於東京墨田區的電波塔與瞭望台，是世界最高的自立式電波塔。",
-      imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Tokyo_Sky_Tree_2014_%E2%85%A2.jpg/800px-Tokyo_Sky_Tree_2014_%E2%85%A2.jpg", // Wiki Commons placeholder
+      imageUrl: "https://placehold.co/800x600?text=Tokyo+Skytree", // Placeholder to avoid Wiki 429 errors
       officialWebsite: "https://www.tokyo-skytree.jp/",
       ticketOptions: [
         {

@@ -208,3 +208,13 @@ export const CompareResponseSchema = z.object({
 });
 
 export type CompareResponse = z.infer<typeof CompareResponseSchema>;
+
+// Export inferred types for UI components
+export type Attraction = z.infer<typeof AttractionSchema>;
+export type AttractionPass = z.infer<typeof AttractionPassSchema>;
+export type TransportVariant = z.infer<typeof TransportVariantSchema>;
+export type ItineraryDay = z.infer<typeof ItineraryDaySchema>;
+export type ItineraryItem = z.infer<typeof ItineraryItemSchema>;
+export type ComparisonResult = z.infer<typeof ComparisonResultSchema>;
+export type ComparisonComponent = z.infer<typeof ComponentSchema>;
+
