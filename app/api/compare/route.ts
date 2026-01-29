@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { MOCK_COMPARE_RESPONSE } from "@/lib/mock/data";
 import { CompareRequestSchema } from "@/lib/types/schema";
+import { PricingEngine } from "@/lib/algorithm/pricing-engine";
 
 export async function POST(request: Request) {
   try {
@@ -17,10 +18,18 @@ export async function POST(request: Request) {
     }
 
     // Simulate AI processing time (e.g., calling Gemini)
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    await new Promise(resolve => setTimeout(resolve, 800));
 
-    // Return the mock comparison response
-    return NextResponse.json(MOCK_COMPARE_RESPONSE);
+    // Calculate Real Comparison using Engine
+    const comparisonResults = await PricingEngine.calculate(body);
+
+    return NextResponse.json({
+      meta: {
+        generated_at: new Date().toISOString(),
+        source_context: "api_engine_v1"
+      },
+      comparisonResults
+    });
     
   } catch (error) {
     return NextResponse.json(

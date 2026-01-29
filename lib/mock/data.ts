@@ -1,39 +1,30 @@
 import { SearchResults, CompareResponse, CompareRequest } from "@/lib/types/schema";
 
-export const MOCK_SEARCH_RESULTS: SearchResults = {
-  meta: {
-    generated_at: "2025-08-21T08:15:30Z",
-    source_count: 12,
-  },
-  locationInfo: {
-    cityName: "東京",
-    countryName: "日本",
-    currencyCode: "JPY",
-    currencySymbol: "¥",
-  },
+// --- Tokyo Data ---
+export const TOKYO_DATA: SearchResults = {
+  meta: { generated_at: "2025-08-21T08:15:30Z", source_count: 12 },
+  locationInfo: { cityName: "東京", countryName: "日本", currencyCode: "JPY", currencySymbol: "¥" },
   attractions: [
     {
       id: "attr_TYO_001",
       name: "東京晴空塔 (Tokyo Skytree)",
       isPopular: true,
-      description: "位於東京墨田區的電波塔與瞭望台，是世界最高的自立式電波塔。",
-      imageUrl: "https://placehold.co/800x600?text=Tokyo+Skytree", // Placeholder to avoid Wiki 429 errors
+      description: "東京的天際線地標，高達 634 公尺。在天望甲板可俯瞰關東平原，天氣好時更能遠眺富士山絕景。",
+      imageUrl: "https://placehold.co/800x600?text=Tokyo+Skytree",
       officialWebsite: "https://www.tokyo-skytree.jp/",
       ticketOptions: [
         {
           id: "tkt_SKYTREE_01",
           name: "天望甲板 + 天望回廊 (成人)",
           price: 3100,
-          description: "成人票，含 350m 天望甲板與 450m 天望回廊。",
-          coveredByPasses: [
-            { passId: "pass_ATT_TYO_01", passName: "東京樂享周遊券" }
-          ],
+          description: "包含 350m 天望甲板與 450m 天望回廊的完整體驗套票。",
+          coveredByPasses: [{ passId: "pass_ATT_TYO_01", passName: "東京樂享周遊券" }],
         },
         {
             id: "tkt_SKYTREE_02",
             name: "天望甲板 (成人)",
             price: 2100,
-            description: "僅含 350m 天望甲板。",
+            description: "僅參觀 350m 天望甲板區域。",
         }
       ],
     },
@@ -41,25 +32,15 @@ export const MOCK_SEARCH_RESULTS: SearchResults = {
         id: "attr_TYO_002",
         name: "東京鐵塔 (Tokyo Tower)",
         isPopular: true,
-        ticketOptions: [
-            {
-                id: "tkt_TOWER_01",
-                name: "Main Deck (150m)",
-                price: 1200,
-            }
-        ]
+        description: "象徵東京的經典紅塔，浪漫與歷史的結合。Main Deck (150m) 提供迷人的城市夜景體驗。",
+        ticketOptions: [{ id: "tkt_TOWER_01", name: "Main Deck (150m)", price: 1200 }]
     },
     {
         id: "attr_TYO_003",
         name: "teamLab Planets TOKYO",
         isPopular: true,
-        ticketOptions: [
-            {
-                id: "tkt_TEAMLAB_01",
-                name: "入場券 (成人)",
-                price: 3800,
-            }
-        ]
+        description: "身臨其境的數位藝術展，赤腳走入水中與花朵交織的夢幻世界，是全球最熱門的打卡聖地。",
+        ticketOptions: [{ id: "tkt_TEAMLAB_01", name: "入場券 (成人)", price: 3800 }]
     }
   ],
   attractionPasses: [
@@ -67,7 +48,7 @@ export const MOCK_SEARCH_RESULTS: SearchResults = {
       id: "pass_ATT_TYO_01",
       name: "東京樂享周遊券 (Have Fun in Tokyo)",
       price: 5000,
-      validityDescription: "啟用後連續 7 天內有效，任選 3 個景點。",
+      validityDescription: "啟用後連續 7 天內有效，任選 3 個熱門設施或體驗 (如晴空塔、teamLab、美食券)。",
       coveredTicketIds: ["tkt_SKYTREE_01", "tkt_TOWER_01", "tkt_TEAMLAB_01"],
       hasFastPass: false,
     },
@@ -86,19 +67,104 @@ export const MOCK_SEARCH_RESULTS: SearchResults = {
   ],
 };
 
+// --- Osaka Data ---
+export const OSAKA_DATA: SearchResults = {
+    meta: { generated_at: "2025-08-21T08:15:30Z", source_count: 8 },
+    locationInfo: { cityName: "大阪", countryName: "日本", currencyCode: "JPY", currencySymbol: "¥" },
+    attractions: [
+        {
+            id: "attr_OSA_001",
+            name: "日本環球影城 (USJ)",
+            isPopular: true,
+            description: "亞洲首屈一指的主題樂園，盡情探索哈利波特魔法世界與超級任天堂世界的無限樂趣。",
+            imageUrl: "https://placehold.co/800x600?text=Universal+Studios+Japan",
+            ticketOptions: [
+                { id: "tkt_USJ_1DAY", name: "1日券 (成人)", price: 8600 }
+            ]
+        },
+        {
+            id: "attr_OSA_002",
+            name: "大阪城天守閣 (Osaka Castle)",
+            isPopular: true,
+            description: "豐臣秀吉的歷史名城，登上天守閣可一覽大阪公園四季美景，是大阪最具代表性的歷史地標。",
+            ticketOptions: [
+                { 
+                    id: "tkt_OSACASTLE", 
+                    name: "入館券", 
+                    price: 600,
+                    coveredByPasses: [{ passId: "pass_ATT_OSA_AMAZING", passName: "大阪周遊卡" }]
+                }
+            ]
+        },
+        {
+            id: "attr_OSA_003",
+            name: "梅田藍天大廈 (Umeda Sky Building)",
+            isPopular: true,
+            description: "被譽為未來凱旋門的壯觀建築，其空中庭園展望台可享受 360 度無死角的大阪璀璨夜景。",
+            ticketOptions: [
+                { 
+                    id: "tkt_UMEDA_SKY", 
+                    name: "空中庭園展望台", 
+                    price: 1500,
+                    coveredByPasses: [{ passId: "pass_ATT_OSA_AMAZING", passName: "大阪周遊卡" }]
+                }
+            ]
+        }
+    ],
+    attractionPasses: [
+        {
+            id: "pass_ATT_OSA_AMAZING",
+            name: "大阪周遊卡 (Osaka Amazing Pass)",
+            price: 2800,
+            validityDescription: "1日無限次搭乘大阪地鐵巴士，並可免費進入 40+ 個觀光景點 (含大阪城、通天閣、摩天輪等)。",
+            coveredTicketIds: ["tkt_OSACASTLE", "tkt_UMEDA_SKY"],
+            hasFastPass: true
+        }
+    ],
+    transportPasses: [
+        {
+            id: "pass_group_TRN_OSA_METRO",
+            name: "大阪地鐵巴士乘車券 (Osaka Metro Pass)",
+            type: "subway",
+            variants: [
+                { id: "pass_TRN_OSA_1DAY", name: "1日券", price: 820, durationHours: 24 } // Approx price
+            ]
+        }
+    ]
+};
+
+const MOCK_DB: Record<string, SearchResults> = {
+    "tokyo": TOKYO_DATA,
+    "東京": TOKYO_DATA,
+    "osaka": OSAKA_DATA,
+    "大阪": OSAKA_DATA
+};
+
+export function getMockData(city: string): SearchResults {
+    const normalizedCity = city.toLowerCase().trim();
+    return MOCK_DB[normalizedCity] || TOKYO_DATA; // Default to Tokyo
+}
+
+export const MOCK_SEARCH_RESULTS: SearchResults = {
+    ...TOKYO_DATA, // Base metadata
+    attractions: [...TOKYO_DATA.attractions, ...OSAKA_DATA.attractions],
+    attractionPasses: [...TOKYO_DATA.attractionPasses, ...OSAKA_DATA.attractionPasses],
+    transportPasses: [...TOKYO_DATA.transportPasses, ...OSAKA_DATA.transportPasses]
+};
+
 export const MOCK_COMPARE_REQUEST: CompareRequest = {
     searchContext: {
-        locationInfo: MOCK_SEARCH_RESULTS.locationInfo,
-        attractions: MOCK_SEARCH_RESULTS.attractions.map(a => ({
+        locationInfo: TOKYO_DATA.locationInfo,
+        attractions: TOKYO_DATA.attractions.map(a => ({
             id: a.id,
             ticketOptions: a.ticketOptions.map(t => ({ id: t.id, price: t.price }))
         })),
-        attractionPasses: MOCK_SEARCH_RESULTS.attractionPasses.map(p => ({
+        attractionPasses: TOKYO_DATA.attractionPasses.map(p => ({
             id: p.id,
             price: p.price,
             coveredTicketIds: p.coveredTicketIds
         })),
-        transportPasses: MOCK_SEARCH_RESULTS.transportPasses.map(p => ({
+        transportPasses: TOKYO_DATA.transportPasses.map(p => ({
             id: p.id,
             variants: p.variants.map(v => ({ id: v.id, price: v.price, durationHours: v.durationHours }))
         }))
@@ -110,7 +176,7 @@ export const MOCK_COMPARE_REQUEST: CompareRequest = {
                 items: [
                     { type: 'ticket', id: 'tkt_SKYTREE_01' },
                     { type: 'ticket', id: 'tkt_TEAMLAB_01' },
-                    { type: 'transport', id: 'pass_TRN_TYO_24h' } // User manually selected sub-optimal pass for demo
+                    { type: 'transport', id: 'pass_TRN_TYO_24h' }
                 ]
             },
             {

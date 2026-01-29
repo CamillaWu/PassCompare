@@ -125,6 +125,7 @@ export const SearchContextSchema = z.object({
 });
 
 export const ItineraryItemSchema = z.object({
+  instanceId: z.string().optional(), // Unique ID for Drag&Drop (added in Phase 7)
   type: z.enum(["ticket", "transport", "custom"]),
   id: z.string().optional(), // Required if type is ticket or transport
   name: z.string().optional(), // Required if type is custom

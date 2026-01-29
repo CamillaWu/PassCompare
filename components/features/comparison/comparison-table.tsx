@@ -57,11 +57,11 @@ export function ComparisonTable({ results }: ComparisonTableProps) {
                     <span className={cn("font-bold text-lg", plan.isBestValue ? "text-primary" : "text-slate-700")}>
                         {plan.planName}
                     </span>
-                    <span className="text-2xl font-outfit font-bold text-slate-900">
+                    <span className="text-2xl font-outfit font-bold text-slate-900" suppressHydrationWarning>
                         {fmt(plan.price_total)}
                     </span>
                     {plan.savings && plan.savings > 0 && (
-                        <span className="text-xs font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full">
+                        <span className="text-xs font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full" suppressHydrationWarning>
                             Save {fmt(plan.savings)}
                         </span>
                     )}
@@ -100,7 +100,7 @@ export function ComparisonTable({ results }: ComparisonTableProps) {
                                             </div>
                                         )}
                                     </div>
-                                    <div className="text-slate-600 font-mono text-xs">
+                                    <div className="text-slate-600 font-mono text-xs" suppressHydrationWarning>
                                         {fmt(comp.subtotal)}
                                     </div>
                                 </div>
