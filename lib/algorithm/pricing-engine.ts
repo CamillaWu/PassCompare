@@ -7,12 +7,16 @@ import type {
   Coverage,
   DataFlag,
   Hint,
+  LegInput,
+  LegOption,
   Pass,
   PurchaseNotes,
   SearchResults,
   Ticket,
+  TransportCoverage,
 } from "../types/schema";
-import { normalizeName } from "./name-match";
+import { matchOperator, normalizeName } from "./name-match";
+import { effectiveLodging } from "../transport/legs";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -28,7 +32,10 @@ import { normalizeName } from "./name-match";
  *  - 名稱對不上但看起來像同一個設施：不猜，標 NAME_UNMATCHED
  *  - 票券用不上的提示：只說差幾天、挪了能省多少，不改行程
  *
- * 5A 還沒做、已寫進計算前提的：交通以趟數估算（5B 換成 Routes API）、多張額度票互搭不最佳化。
+ * 5B：填了住宿的日子，交通改用前端查好的路段。每個方案每段在最多 3 條走法裡挑自付最少的，
+ *     一條走法有一段沒被涵蓋就付整趟（決定 12）。沒填住宿的日子仍用「搭 N 趟」。
+ *
+ * 還沒做、已寫進計算前提的：多張額度票互搭不最佳化。
  */
 
 export interface PricingOutput {
@@ -95,6 +102,18 @@ interface Evaluation {
   /** 用到了「不知道能不能用」的日子的票 */
   unverified: Set<string>;
   quotaContention: boolean;
+  legChoices: LegChoice[];
+  /** 對不上條款的業者名（只記同交通方式、有交通涵蓋的票卻對不上的情況） */
+  unmatchedOperators: Set<string>;
+}
+
+interface LegChoice {
+  leg: LegInput;
+  option?: LegOption;
+  cost: number;
+  /** 涵蓋這段的票（全部被涵蓋時才有） */
+  coveredBy?: string[];
+  fastestMinutes?: number;
 }
 
 interface EvalContext {
@@ -102,6 +121,7 @@ interface EvalContext {
   days: Day[];
   fare: number;
   customTotal: number;
+  legs: LegInput[];
 }
 
 // ==========================================
@@ -113,7 +133,8 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const { currencyCode, currencySymbol } = data.locationInfo;
 
   const ticketIndex = indexTickets(data);
-  const days = buildDays(itinerary.days, itinerary.startDate);
+  const lodging = effectiveLodging(itinerary.days);
+  const days = buildDays(itinerary.days, itinerary.startDate, lodging);
   const dayIndices = days.map(d => d.dayIndex);
 
   const visits: Visit[] = [];
@@ -130,7 +151,9 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const customTotal = customItems.reduce((sum, i) => sum + (i.type === "custom" ? i.price : 0), 0);
 
   const prepared = data.passes.map(p => preparePass(p, days, ticketIndex));
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal };
+  // 只取填了住宿那幾天的路段；沒住宿的日子用趟數，兩種不會重複算
+  const legs = (request.legs ?? []).filter(l => lodging.get(l.dayIndex));
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs };
 
   // ---- 全部單買 ----
   const baselineEval = evaluate([], new Map(), ctx);
@@ -212,14 +235,19 @@ function indexTickets(data: SearchResults) {
   return index;
 }
 
-function buildDays(itineraryDays: CompareRequest["itinerary"]["days"], startDate?: string): Day[] {
+function buildDays(
+  itineraryDays: CompareRequest["itinerary"]["days"],
+  startDate: string | undefined,
+  lodging: Map<number, string | undefined>
+): Day[] {
   const start = startDate ? parseDate(startDate) : undefined;
   return [...itineraryDays]
     .sort((a, b) => a.dayIndex - b.dayIndex)
     .map(d => ({
       dayIndex: d.dayIndex,
       date: start ? addDays(start, d.dayIndex - 1) : undefined,
-      rides: d.items.filter(i => i.type === "transport").length,
+      // 填了住宿就由路段取代，「搭一趟車」不計
+      rides: lodging.get(d.dayIndex) ? 0 : d.items.filter(i => i.type === "transport").length,
     }));
 }
 
@@ -416,8 +444,62 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     }
   }
 
+  // 路段：每段在最多 3 條走法裡挑自付最少的；同價挑快的。
+  const legChoices: LegChoice[] = [];
+  const unmatchedOperators = new Set<string>();
+  for (const leg of ctx.legs) {
+    if (leg.status !== "ok" || leg.options.length === 0) {
+      cost += ctx.fare;
+      legChoices.push({ leg, cost: ctx.fare });
+      continue;
+    }
+    let best: LegChoice | undefined;
+    for (const option of leg.options) {
+      const stepCovers = option.steps.map(step =>
+        subset.find(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex) && coversStep(p.pass.transportCoverage, step, unmatchedOperators))
+      );
+      const allCovered = option.steps.length > 0 && stepCovers.every(Boolean);
+      const optionCost = allCovered ? 0 : option.fare ?? ctx.fare;
+      const choice: LegChoice = {
+        leg,
+        option,
+        cost: optionCost,
+        coveredBy: allCovered ? [...new Set(stepCovers.map(p => p!.pass.id))] : undefined,
+      };
+      if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) best = choice;
+    }
+    best!.fastestMinutes = Math.min(...leg.options.map(o => o.minutes));
+    for (const id of best!.coveredBy ?? []) {
+      const p = subset.find(q => q.pass.id === id)!;
+      credit(p, leg.dayIndex, 1);
+    }
+    cost += best!.cost;
+    legChoices.push(best!);
+  }
+
   cost += ctx.customTotal;
-  return { cost, windows, coveredBy, uncoveredNotes, ridesCoveredBy, usefulness, unverified, quotaContention };
+  return {
+    cost, windows, coveredBy, uncoveredNotes, ridesCoveredBy, usefulness, unverified, quotaContention,
+    legChoices, unmatchedOperators,
+  };
+}
+
+/**
+ * 一段搭車有沒有被這張票的交通涵蓋：交通方式要在範圍內、業者要對得上、不能是排除項目。
+ * 「要補費」的排除也當作沒涵蓋（保守，會影響金額但算不準）。
+ */
+function coversStep(
+  tc: TransportCoverage,
+  step: LegOption["steps"][number],
+  unmatched: Set<string>
+): boolean {
+  if (!tc.modes.includes(step.mode)) return false;
+  if (matchOperator(step.operatorName, tc.operators) === "unmatched") {
+    unmatched.add(step.operatorName);
+    return false;
+  }
+  const text = normalizeName(`${step.operatorName}${step.lineName}`);
+  return !tc.exclusions.some(e => text.includes(normalizeName(e.nameInTerms)));
 }
 
 // ==========================================
@@ -557,10 +639,51 @@ function buildResult(a: BuildArgs): ComparisonResult {
     });
   }
 
+  // 路段
+  if (ev.legChoices.length > 0) {
+    const lines = ev.legChoices.map(c => {
+      const label = `第 ${c.leg.dayIndex} 天 ${c.leg.fromName}→${c.leg.toName}`;
+      if (!c.option) {
+        return c.leg.status === "pending"
+          ? `${label}：交通時間更新中，暫以一趟 ${sym}${ctx.fare} 估算`
+          : `${label}：查不到大眾運輸，以一趟 ${sym}${ctx.fare} 估算`;
+      }
+      const how = c.option.steps.map(s => s.lineName || s.operatorName).join(" → ");
+      const slower = c.fastestMinutes !== undefined && c.option.minutes > c.fastestMinutes
+        ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
+      const paid = c.coveredBy
+        ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
+        : `自付 ${sym}${c.cost.toLocaleString()}${c.option.fare === undefined ? "（估算）" : ""}`;
+      return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}`;
+    });
+    const total = ev.legChoices.reduce((s, c) => s + c.cost, 0);
+    const legFlags: DataFlag[] = [];
+    if (ev.legChoices.some(c => !c.option)) legFlags.push("ROUTE_UNAVAILABLE");
+    if (ev.unmatchedOperators.size > 0 && ev.legChoices.some(c => !c.coveredBy)) legFlags.push("NAME_UNMATCHED");
+    components.push({
+      type: "transport",
+      name: `交通路段（${ev.legChoices.length} 段）`,
+      qty: 1,
+      subtotal: total,
+      notes: total === 0 ? "全部由通票涵蓋" : undefined,
+      details: [
+        ...lines,
+        ...(legFlags.includes("NAME_UNMATCHED") ? [`對不上條款的業者：${[...ev.unmatchedOperators].join("、")}`] : []),
+      ],
+      flags: legFlags,
+    });
+  }
+
+  const okChoices = ev.legChoices.filter(c => c.option);
+  const transportMinutes = okChoices.length ? okChoices.reduce((s, c) => s + c.option!.minutes, 0) : undefined;
+  const fastestTransportMinutes = okChoices.length ? okChoices.reduce((s, c) => s + (c.fastestMinutes ?? 0), 0) : undefined;
+
   return {
     planId: a.planId,
     planName: a.planName,
     isBestValue: false,
+    transportMinutes,
+    fastestTransportMinutes,
     currency: a.currencyCode,
     price_total: ev.cost,
     tax_included: true,
@@ -658,6 +781,18 @@ function buildAssumptions(
     { key: "tax", label: "稅金", value: "所有金額視為含稅" },
   ];
 
+  if (results.some(r => r.components.some(c => c.name.startsWith("交通路段")))) {
+    list.push({
+      key: "legs",
+      label: "交通路段",
+      value: "填了住宿的日子，路段由住宿與景點順序自動產生，用 Google Routes API 查最多 3 種走法，每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算",
+    });
+    list.push({
+      key: "departure",
+      label: "出發時間",
+      value: "每天用你設定的出發時間（預設 9:00）查班表。有填停留時間才一路推算每段幾點出發",
+    });
+  }
   if (prepared.some(p => p.quota !== null)) {
     list.push({
       key: "quota",

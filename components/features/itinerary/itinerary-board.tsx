@@ -3,8 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Train, Trash2, GripVertical } from "lucide-react";
-import { ItineraryDay, ItineraryItem } from "@/lib/types/schema";
+import { CalendarDays, MapPin, Train, Trash2, GripVertical, BedDouble, ExternalLink, Loader2 } from "lucide-react";
+import { ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
+import { effectiveLodging } from "@/lib/transport/legs";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -16,6 +17,24 @@ interface ItineraryBoardProps {
   startDate?: string;
   /** 票券 id → 顯示名稱 */
   ticketNames?: Record<string, string>;
+  /** 查好的路段（模組 5B） */
+  legs?: LegInput[];
+  onSetLodging?: (dayIndex: number, name: string) => void;
+  onSetStartTime?: (dayIndex: number, time: string) => void;
+  onSetStayMinutes?: (dayIndex: number, instanceId: string, minutes: number) => void;
+}
+
+/** 停留時間選項。選填（決定 14），大多數人不會排到這麼細 */
+const STAY_OPTIONS = [0, 30, 60, 90, 120, 180, 240];
+
+/** 一段路的一行摘要：最快走法的路線與時間 */
+function legSummary(leg: LegInput): string {
+  if (leg.status === "pending") return "交通時間更新中…";
+  if (leg.status === "unavailable" || leg.options.length === 0) return "查不到大眾運輸，以一趟估算";
+  const fastest = [...leg.options].sort((a, b) => a.minutes - b.minutes)[0];
+  const how = fastest.steps.map(s => s.lineName || s.operatorName).join(" → ");
+  const more = leg.options.length > 1 ? `・另有 ${leg.options.length - 1} 種走法` : "";
+  return `${how}・${fastest.minutes} 分${more}`;
 }
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -29,7 +48,7 @@ function dayLabel(startDate: string | undefined, dayIndex: number): string | nul
 }
 
 // 1. Sortable Item Component
-function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void, ticketNames?: Record<string, string> }) {
+function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetStayMinutes }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void, ticketNames?: Record<string, string>, onSetStayMinutes?: (d: number, id: string, m: number) => void }) {
   const {
     attributes,
     listeners,
@@ -86,6 +105,21 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames }: { item
         </p>
       </div>
 
+      {/* 停留時間：選填。填了才一路推算每段幾點出發 */}
+      {item.type !== "transport" && onSetStayMinutes && (
+        <select
+          value={item.stayMinutes ?? 0}
+          onChange={e => onSetStayMinutes(dayIndex, item.instanceId, Number(e.target.value))}
+          onPointerDown={e => e.stopPropagation()}
+          className="text-[11px] text-slate-500 bg-transparent border border-slate-200 rounded px-1 py-0.5"
+          aria-label="停留時間（選填）"
+        >
+          {STAY_OPTIONS.map(m => (
+            <option key={m} value={m}>{m === 0 ? "停留（選填）" : m < 60 ? `停留 ${m} 分` : `停留 ${m / 60} 小時`}</option>
+          ))}
+        </select>
+      )}
+
       <Button
         variant="ghost"
         size="icon"
@@ -103,7 +137,20 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames }: { item
 }
 
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem, startDate, ticketNames }: { day: ItineraryDay, onRemoveItem?: (d: number, id: string) => void, startDate?: string, ticketNames?: Record<string, string> }) {
+function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes }: {
+    day: ItineraryDay,
+    onRemoveItem?: (d: number, id: string) => void,
+    startDate?: string,
+    ticketNames?: Record<string, string>,
+    legs: LegInput[],
+    /** 實際住宿（含沿用前一晚） */
+    lodgingName?: string,
+    /** 這晚沒填、沿用前一晚時為 true */
+    inheritedLodging: boolean,
+    onSetLodging?: (d: number, name: string) => void,
+    onSetStartTime?: (d: number, time: string) => void,
+    onSetStayMinutes?: (d: number, id: string, m: number) => void,
+}) {
     const { setNodeRef, isOver } = useDroppable({
         id: `day-${day.dayIndex}`, // Droppable ID for receiving new items
         data: { dayIndex: day.dayIndex, type: 'day-lane' }
@@ -121,6 +168,44 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames }: { day: Itinerary
                 )}
                 <Separator className="flex-1" />
             </div>
+
+            {/* 住宿與出發時間（模組 5B）。住宿打字，原文交給 Routes API；附地圖連結讓使用者確認位置 */}
+            {onSetLodging && (
+              <div className="flex flex-wrap items-center gap-2 pl-3 text-xs text-slate-600">
+                <BedDouble className="w-3.5 h-3.5 text-slate-400" />
+                <input
+                  key={`${day.dayIndex}-${day.lodging?.name ?? ""}`}
+                  defaultValue={day.lodging?.name ?? ""}
+                  placeholder={inheritedLodging && lodgingName ? `沿用前一晚：${lodgingName}` : "當晚住宿（飯店名或地址）"}
+                  onBlur={e => onSetLodging(day.dayIndex, e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                  className="flex-1 min-w-[160px] rounded border border-slate-200 bg-white px-2 py-1"
+                  aria-label={`第 ${day.dayIndex} 天住宿`}
+                />
+                {lodgingName && (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lodgingName)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 text-teal-700 hover:underline"
+                  >
+                    確認位置 <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
+                {lodgingName && onSetStartTime && (
+                  <label className="inline-flex items-center gap-1">
+                    出發
+                    <input
+                      type="time"
+                      value={day.startTime ?? "09:00"}
+                      onChange={e => onSetStartTime(day.dayIndex, e.target.value)}
+                      className="rounded border border-slate-200 bg-white px-1 py-0.5"
+                      aria-label={`第 ${day.dayIndex} 天出發時間`}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
 
              {/* Day Items List (Sortable Context) */}
             <div 
@@ -144,16 +229,32 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames }: { day: Itinerary
                                 dayIndex={day.dayIndex} 
                                 onRemove={onRemoveItem} 
                                 ticketNames={ticketNames}
+                                onSetStayMinutes={onSetStayMinutes}
                             />
                         ))
                     )}
                 </SortableContext>
             </div>
+
+            {/* 自動產生的路段 */}
+            {legs.length > 0 && (
+              <div className="ml-5 space-y-1">
+                {legs.map((leg, i) => (
+                  <div key={i} className="flex items-start gap-1.5 text-[11px] text-slate-500">
+                    {leg.status === "pending"
+                      ? <Loader2 className="w-3 h-3 mt-0.5 animate-spin shrink-0" />
+                      : <Train className="w-3 h-3 mt-0.5 text-blue-400 shrink-0" />}
+                    <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
         </div>
     );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes }: ItineraryBoardProps) {
+  const lodging = effectiveLodging(days);
   return (
     <Card className="h-full flex flex-col bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
       <CardHeader className="pb-3 border-b flex flex-row items-center justify-between sticky top-0 bg-white/90 z-20 backdrop-blur">
@@ -170,7 +271,19 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames }: I
         <ScrollArea className="h-full w-full">
             <div className="p-4 space-y-8 pb-20"> {/* pb-20 for bottom space */}
                 {days.map((day) => (
-                    <DayLane key={day.dayIndex} day={day} onRemoveItem={onRemoveItem} startDate={startDate} ticketNames={ticketNames} />
+                    <DayLane
+                        key={day.dayIndex}
+                        day={day}
+                        onRemoveItem={onRemoveItem}
+                        startDate={startDate}
+                        ticketNames={ticketNames}
+                        legs={legs.filter(l => l.dayIndex === day.dayIndex)}
+                        lodgingName={lodging.get(day.dayIndex)}
+                        inheritedLodging={!day.lodging}
+                        onSetLodging={onSetLodging}
+                        onSetStartTime={onSetStartTime}
+                        onSetStayMinutes={onSetStayMinutes}
+                    />
                 ))}
             </div>
         </ScrollArea>

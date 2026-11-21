@@ -8,7 +8,9 @@
  */
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData } from "../lib/mock/data";
-import type { CompareRequest, ItineraryDay, Pass, SearchResults } from "../lib/types/schema";
+import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
+import { buildLegRequests } from "../lib/transport/legs";
+import { matchOperator } from "../lib/algorithm/name-match";
 
 let failed = 0;
 let id = 0;
@@ -24,10 +26,11 @@ function check(name: string, ok: boolean, detail = "") {
 const ticket = (refId: string) => ({ instanceId: `i${++id}`, type: "ticket" as const, refId });
 const rides = (n: number) => Array.from({ length: n }, () => ({ instanceId: `i${++id}`, type: "transport" as const }));
 
-function run(data: SearchResults, days: ItineraryDay[], startDate?: string) {
+function run(data: SearchResults, days: ItineraryDay[], startDate?: string, legs?: LegInput[]) {
   const req: CompareRequest = {
     searchResults: data,
     itinerary: { days, ...(startDate ? { startDate } : {}) },
+    ...(legs ? { legs } : {}),
     userInfo: { language: "zh-TW" },
   };
   return comparePlans(req);
@@ -128,6 +131,57 @@ console.log("\n5A 規則：票券用不上的提示");
   check("有提示 72 小時券差一點用得上", !!hint, JSON.stringify(out.hints));
   check("提示說出跨度與能省多少", !!hint && hint.message.includes("第 1 到第 4 天") && hint.potentialSavings === best.price_total - 1500,
     hint?.message);
+}
+
+// ------------------------------------------------------------
+console.log("\n5B 交通：路段產生");
+{
+  const data = getMockData("seoul");
+  const days: ItineraryDay[] = [
+    { dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK"), ticket("tkt_NTOWER"), ...rides(2)] },
+    { dayIndex: 2, items: [ticket("tkt_LOTTEWORLD")] },
+  ];
+  const reqs = buildLegRequests(days, data, "2027-10-29", new Date("2026-11-22T00:00:00Z"));
+  check("第 1 天：住宿 → 景福宮 → N首爾塔 → 住宿，3 段", reqs.filter(r => r.dayIndex === 1).length === 3, JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName}`)));
+  check("第 2 天沒填住宿但沿用前一晚，也產生路段", reqs.filter(r => r.dayIndex === 2).length === 2);
+  check("出發時間：當地 09:00（UTC 00:00）", reqs[0]?.departureTime === "2027-10-29T00:00:00.000Z", reqs[0]?.departureTime);
+}
+
+console.log("\n5B 交通：業者比對");
+{
+  const ops = getMockData("seoul").passes.find(p => p.id === "pass_TRN_SEL_CC1")!.transportCoverage!.operators;
+  check("「서울교통공사」對條款原名：exact", matchOperator("서울교통공사", ops) === "exact");
+  check("Routes API 回傳的舊名「首尔Metro」：靠別名對上", matchOperator("首尔Metro", ops) === "alias");
+  check("「코레일」（韓國鐵道）對不上", matchOperator("코레일", ops) === "unmatched");
+}
+
+console.log("\n5B 交通：每個方案挑自己的走法");
+{
+  const data = getMockData("seoul");
+  const days: ItineraryDay[] = [
+    { dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK"), ticket("tkt_NTOWER"), ...rides(3)] },
+  ];
+  const legs: LegInput[] = [
+    { dayIndex: 1, fromName: "明洞", toName: "景福宮", status: "ok", options: [
+      { minutes: 15, steps: [{ mode: "subway", operatorName: "首尔Metro", lineName: "3號線", minutes: 9 }] },
+    ] },
+    { dayIndex: 1, fromName: "景福宮", toName: "N首爾塔", status: "ok", options: [
+      { minutes: 12, steps: [{ mode: "rail", operatorName: "코레일", lineName: "京義中央線", minutes: 8 }] },
+      { minutes: 25, steps: [{ mode: "bus", operatorName: "서울특별시버스운송사업조합", lineName: "01A 南山循環", minutes: 18 }] },
+    ] },
+    { dayIndex: 1, fromName: "N首爾塔", toName: "明洞", status: "unavailable", options: [] },
+  ];
+  const out = run(data, days, undefined, legs);
+  const baseline = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  const cc = out.results.find(r => r.planName.includes("1日券"))!;
+  // 全部單買：門票 3,000 + 26,000；三段各一趟 1,550（行程裡的 3 趟「搭一趟車」因為填了住宿不計）
+  check("全部單買 ₩33,650（搭一趟車不重複計）", baseline.price_total === 33650, `實際 ${baseline.price_total}`);
+  check("全部單買走最快的路線", baseline.transportMinutes === 27 && baseline.fastestTransportMinutes === 27, `${baseline.transportMinutes}/${baseline.fastestTransportMinutes}`);
+  check("氣候同行卡方案：改搭有涵蓋的公車，比最快多 13 分", cc.transportMinutes === 40 && cc.fastestTransportMinutes === 27, `${cc.transportMinutes}/${cc.fastestTransportMinutes}`);
+  check("氣候同行卡方案：5,000 ＋ 門票 29,000 ＋ 查不到的一段 1,550 ＝ ₩35,550", cc.price_total === 35550, `實際 ${cc.price_total}`);
+  const legComp = cc.components.find(c => c.name.startsWith("交通路段"))!;
+  check("查不到的路段標 ROUTE_UNAVAILABLE", legComp.flags.includes("ROUTE_UNAVAILABLE"));
+  check("計算前提說明路段怎麼算", out.assumptions.some(a => a.key === "legs"));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

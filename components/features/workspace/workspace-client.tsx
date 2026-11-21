@@ -27,6 +27,7 @@ import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation
 import { createPortal } from "react-dom";
 import { useItinerary } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
+import { useLegs } from "@/hooks/use-legs";
 
 export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
@@ -35,7 +36,10 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
       addItem, 
       removeItem, 
       reorderItem, 
-      moveItemBetweenDays 
+      moveItemBetweenDays,
+      setLodging,
+      setStartTime,
+      setStayMinutes,
   } = useItinerary();
 
   // Discovery State
@@ -68,6 +72,10 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
   // 出發日期選填（契約 v3 決定 1）。有填才檢查限定日的票
   const [startDate, setStartDate] = useState<string>("");
 
+  // 填了住宿的日子，路段由這裡非同步查回來（模組 5B）；查到之前引擎以一趟估算
+  const { legs } = useLegs(itineraryDays, currentData, startDate || undefined);
+  const hasLodging = itineraryDays.some(d => d.lodging);
+
   // 引擎在前端即時重算（PRD v0.4）：純規則計算、不呼叫 AI、不打 API，
   // 所以行程一變就重算，不需要按鈕。
   const hasItems = itineraryDays.some(d => d.items.length > 0);
@@ -76,6 +84,7 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
     const { results, assumptions, hints } = comparePlans({
       searchResults: currentData,
       itinerary: { days: itineraryDays, ...(startDate ? { startDate } : {}) },
+      legs,
       userInfo: { language: "zh-TW" },
     });
     return {
@@ -90,7 +99,7 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
       assumptions,
       hints,
     };
-  }, [currentData, itineraryDays, startDate, hasItems]);
+  }, [currentData, itineraryDays, startDate, hasItems, legs]);
   const comparisonResults = comparison?.comparisonResults ?? null;
   
   // 2. Drag & Drop Logic (Custom Hook)
@@ -148,8 +157,8 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
                 <SelectContent>
                     <SelectItem value="Tokyo">🇯🇵 Tokyo (東京)</SelectItem>
                     <SelectItem value="Osaka">🇯🇵 Osaka (大阪)</SelectItem>
+                    <SelectItem value="Seoul">🇰🇷 Seoul (首爾)・交通用真實路線</SelectItem>
                     <SelectItem value="Kyoto" disabled>🇯🇵 Kyoto (Coming Soon)</SelectItem>
-                    <SelectItem value="Seoul" disabled>🇰🇷 Seoul (Coming Soon)</SelectItem>
                 </SelectContent>
             </Select>
         </div>
@@ -219,6 +228,8 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
          <div className="flex flex-col gap-4 mb-4">
              <div className="flex justify-between items-center">
                 <h2 className="text-lg font-semibold">My Plan</h2>
+                {/* 沒填住宿才需要手動加「搭一趟車」；填了住宿，路段會自動產生 */}
+                {!hasLodging && (
                 <div className="flex gap-2">
                     <Button 
                         variant="ghost" 
@@ -226,9 +237,10 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
                         className="text-orange-600 bg-orange-50 hover:bg-orange-100"
                         onClick={() => addItem({ type: "transport" })}
                     >
-                        + Subway Ride
+                        + 搭一趟車
                     </Button>
                 </div>
+                )}
              </div>
 
              {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
@@ -245,7 +257,16 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
              </label>
          </div>
          <div className="flex-1 overflow-hidden border rounded-xl shadow-inner bg-slate-50/50">
-            <ItineraryBoard days={itineraryDays} onRemoveItem={removeItem} startDate={startDate} ticketNames={ticketNames} />
+            <ItineraryBoard
+                days={itineraryDays}
+                onRemoveItem={removeItem}
+                startDate={startDate}
+                ticketNames={ticketNames}
+                legs={legs}
+                onSetLodging={setLodging}
+                onSetStartTime={setStartTime}
+                onSetStayMinutes={setStayMinutes}
+            />
          </div>
       </div>
 

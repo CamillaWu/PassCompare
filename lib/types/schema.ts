@@ -5,15 +5,16 @@ import { z } from "zod";
  *
  * 規格見 vault：【資料契約】比價王：Schema v3。
  *
- * v3 分三段落地，這個檔案目前是 5A：
+ * v3 分三段落地，這個檔案目前到 5B：
  *  - 5A（本次）：效期加可用日限制、涵蓋改成一個設施一筆並記下條款原名與比對結果、
  *    涵蓋條件、固定金額折扣、交通涵蓋結構化、購買須知、出發日期、新旗標
- *  - 5B：住宿、自動產生的交通路段 Leg，拿掉 transport 行程項目
+ *  - 5B（本次）：住宿、出發時間、選填停留時間、景點位置、業者別名、路段（前端查 Routes API，引擎只讀）
+ *    沒填住宿的那天仍用「搭 N 趟」，算術驗收題走這條
  *  - 5C：搜尋結果依城市分組、通票適用範圍
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.0.0-5a";
+export const CONTRACT_VERSION = "3.0.0-5b";
 
 // ==========================================
 // 出處與旗標
@@ -74,6 +75,8 @@ export const LocationInfoSchema = z.object({
   /** ISO 4217，例如 JPY */
   currencyCode: z.string(),
   currencySymbol: z.string(),
+  /** 當地時區，查班表要用當地時間。沒填當作 +9（日本、韓國） */
+  utcOffsetMinutes: z.number().int().optional(),
 });
 
 // ==========================================
@@ -177,8 +180,8 @@ export const TransportModeSchema = z.enum([
  * 引擎只看「這張票有沒有交通涵蓋」，假設每一趟都在範圍內並揭露。5B 才逐段比對業者。
  */
 export const TransportCoverageSchema = z.object({
-  /** 5a：條款上寫的業者名 */
-  operators: z.array(z.object({ nameInTerms: z.string() })),
+  /** 5a：條款上寫的業者名。aliases 是舊名、英文名等，跟設施名稱比對同一套做法（決定 13） */
+  operators: z.array(z.object({ nameInTerms: z.string(), aliases: z.array(z.string()).optional() })),
   /** 5b */
   modes: z.array(TransportModeSchema),
   /** 5c */
@@ -231,6 +234,8 @@ export const AttractionSchema = z.object({
   description: z.string().optional(),
   imageUrl: z.string().url().optional(),
   officialWebsite: z.string().url().optional(),
+  /** 查路線用。沒有位置的景點不產生路段 */
+  location: z.object({ lat: z.number(), lng: z.number() }).optional(),
   ticketOptions: z.array(TicketSchema).min(1),
 });
 
@@ -277,14 +282,19 @@ export type SearchResults = z.infer<typeof SearchResultsSchema>;
  * 行程項目。5A 暫時保留 transport（搭一趟車），因為還沒有 Routes API。
  * 5B 會拿掉它，改由景點順序與住宿自動產生路段。
  */
+/** 停留時間選填（決定 14）：決策時刻的使用者常常還沒排到每個點待多久 */
+const stayMinutes = z.number().int().positive().optional();
+
 export const ItineraryItemSchema = z.discriminatedUnion("type", [
-  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string() }),
+  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string(), stayMinutes }),
+  /** 搭一趟車。只在沒填住宿的那天計算；填了住宿就由路段取代 */
   z.object({ instanceId: z.string(), type: z.literal("transport") }),
   z.object({
     instanceId: z.string(),
     type: z.literal("custom"),
     name: z.string().min(1),
     price: z.number().nonnegative(),
+    stayMinutes,
   }),
 ]);
 
@@ -292,6 +302,33 @@ export const ItineraryDaySchema = z.object({
   /** 第幾天。引擎不准把這個欄位攤平掉，效期檢查靠它 */
   dayIndex: z.number().int().positive(),
   items: z.array(ItineraryItemSchema),
+  /** 當晚住宿。打字輸入，原文交給 Routes API 解析；沒填就沿用前一晚 */
+  lodging: z.object({ name: z.string().min(1) }).optional(),
+  /** 當天出發時間 HH:MM，預設 09:00 */
+  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+});
+
+/** 路段的一種走法。steps 只放搭車的段落，步行算在 minutes 裡 */
+export const LegOptionSchema = z.object({
+  minutes: z.number().nonnegative(),
+  /** 這條走法的票價。Routes API 有回傳才有，沒有就用單程估算 */
+  fare: z.number().nonnegative().optional(),
+  steps: z.array(z.object({
+    mode: TransportModeSchema,
+    /** 業者原名，不翻譯不改寫，比對交給 name-match */
+    operatorName: z.string(),
+    lineName: z.string(),
+    minutes: z.number().nonnegative(),
+  })),
+});
+
+/** 前端查好的一段路。引擎只讀，不查 */
+export const LegInputSchema = z.object({
+  dayIndex: z.number().int().positive(),
+  fromName: z.string(),
+  toName: z.string(),
+  status: z.enum(["ok", "pending", "unavailable"]),
+  options: z.array(LegOptionSchema).default([]),
 });
 
 export const ItinerarySchema = z.object({
@@ -304,6 +341,8 @@ export const CompareRequestSchema = z.object({
   /** 直接帶整份搜尋結果，前端沒有機會送出精簡過的空陣列 */
   searchResults: SearchResultsSchema,
   itinerary: ItinerarySchema,
+  /** 填了住宿的日子，前端查好的路段 */
+  legs: z.array(LegInputSchema).optional(),
   userInfo: z.object({ language: z.string() }),
 });
 
@@ -342,6 +381,9 @@ export const ComparisonResultSchema = z.object({
     fromDay: z.number().int().positive(),
     toDay: z.number().int().positive(),
   })).default([]),
+  /** 這個方案搭車總共幾分鐘（只算查得到的路段），以及每段都挑最快時的總分鐘 */
+  transportMinutes: z.number().optional(),
+  fastestTransportMinutes: z.number().optional(),
   /** 方案層級的旗標。帶 RULE_NOT_MODELLED 的方案不會被標成最划算 */
   flags: z.array(DataFlagSchema).default([]),
   /** 方案層級的說明，對應 flags 的具體原因 */
@@ -393,6 +435,9 @@ export type Pass = z.infer<typeof PassSchema>;
 export type Itinerary = z.infer<typeof ItinerarySchema>;
 export type ItineraryDay = z.infer<typeof ItineraryDaySchema>;
 export type ItineraryItem = z.infer<typeof ItineraryItemSchema>;
+export type LegOption = z.infer<typeof LegOptionSchema>;
+export type LegInput = z.infer<typeof LegInputSchema>;
+export type TransportMode = z.infer<typeof TransportModeSchema>;
 export type ComparisonResult = z.infer<typeof ComparisonResultSchema>;
 export type ComparisonComponent = z.infer<typeof ComponentSchema>;
 export type Assumption = z.infer<typeof AssumptionSchema>;

@@ -39,8 +39,10 @@ function formatDate(iso: string) {
 
 export function ComparisonTable({ results, meta, assumptions, hints }: ComparisonTableProps) {
   // Helper to format currency
+  // 幣別跟著方案走（首爾是韓元），不能寫死日圓
+  const currency = results[0]?.currency ?? "JPY";
   const fmt = (price: number) =>
-    new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits:0 }).format(price);
+    new Intl.NumberFormat('zh-TW', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(price);
 
   return (
     <Card className="w-full overflow-hidden border-teal-100 shadow-sm">
@@ -113,6 +115,15 @@ export function ComparisonTable({ results, meta, assumptions, hints }: Compariso
                     {plan.savings !== undefined && plan.savings < 0 && (
                         <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full" suppressHydrationWarning>
                             比全部單買貴 {fmt(-plan.savings)}
+                        </span>
+                    )}
+                    {/* 交通時間（模組 5B）：跟每段都挑最快的走法比，多花幾分鐘 */}
+                    {plan.transportMinutes !== undefined && (
+                        <span className="text-[11px] font-normal text-slate-500">
+                            搭車 {plan.transportMinutes} 分
+                            {plan.fastestTransportMinutes !== undefined && plan.transportMinutes > plan.fastestTransportMinutes
+                              ? `（比最快多 ${plan.transportMinutes - plan.fastestTransportMinutes} 分）`
+                              : "（最快）"}
                         </span>
                     )}
                     {/* 方案層級的警告：例如沒填日期無法確認限定日的票，所以不列為最划算 */}

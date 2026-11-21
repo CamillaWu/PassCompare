@@ -298,6 +298,163 @@ export const OSAKA_DATA: CityData = {
 };
 
 // ==========================================
+// 首爾（5B：交通功能用真實 Routes API 的示範城市）
+//
+// Routes API 查不到日本的大眾運輸（台帳 F7 補記），所以交通功能先在首爾做。
+// 票價、涵蓋範圍參考官網公開資訊大致填寫，未經查證，跟其他城市一樣帶 MOCK_DATA。
+// ==========================================
+
+/** 首爾市內地鐵與市內公車。業者別名是 Routes API 實際回傳過的寫法（舊名、中文混寫） */
+const SEOUL_CITY_TRANSIT: TransportCoverage = {
+  operators: [
+    { nameInTerms: "서울교통공사", aliases: ["서울메트로", "首尔Metro", "Seoul Metro", "首爾地鐵"] },
+    { nameInTerms: "서울특별시버스운송사업조합", aliases: ["서울 시내버스", "Seoul Bus"] },
+  ],
+  modes: ["subway", "bus"],
+  scope: { kind: "map_area", note: "首爾市內地鐵與市內公車" },
+  exclusions: [
+    { nameInTerms: "광역버스", kind: "not_covered", note: "跨區快速公車不含" },
+    { nameInTerms: "공항", kind: "not_covered", note: "機場快線、機場巴士不含" },
+  ],
+};
+
+export const SEOUL_DATA: CityData = {
+  locationInfo: {
+    cityName: "首爾",
+    countryName: "韓國",
+    currencyCode: "KRW",
+    currencySymbol: "₩",
+    utcOffsetMinutes: 540,
+  },
+  singleRideFare: 1550,
+  attractions: [
+    {
+      id: "attr_SEL_001",
+      name: "景福宮 (Gyeongbokgung)",
+      isPopular: true,
+      description: "朝鮮王朝的正宮，光化門守門將交接儀式是必看行程。",
+      location: { lat: 37.5796, lng: 126.977 },
+      ticketOptions: [{
+        id: "tkt_GYEONGBOK",
+        name: "入場券 (成人)",
+        price: 3000,
+        provenance: src("景福宮 官方", "https://royal.khs.go.kr/"),
+        flags: [],
+      }],
+    },
+    {
+      id: "attr_SEL_002",
+      name: "昌德宮 (Changdeokgung)",
+      description: "世界文化遺產，後苑需另外預約導覽。",
+      location: { lat: 37.5794, lng: 126.991 },
+      ticketOptions: [{
+        id: "tkt_CHANGDEOK",
+        name: "入場券 (成人)",
+        price: 3000,
+        provenance: src("昌德宮 官方", "https://royal.khs.go.kr/"),
+        flags: [],
+      }],
+    },
+    {
+      id: "attr_SEL_003",
+      name: "N首爾塔 (N Seoul Tower)",
+      isPopular: true,
+      description: "南山上的地標，展望台可俯瞰整個首爾市區。",
+      location: { lat: 37.5512, lng: 126.9882 },
+      ticketOptions: [{
+        id: "tkt_NTOWER",
+        name: "展望台 (成人)",
+        price: 26000,
+        provenance: src("N首爾塔 官方", "https://www.seoultower.co.kr/"),
+        flags: [],
+      }],
+    },
+    {
+      id: "attr_SEL_004",
+      name: "樂天世界 (Lotte World)",
+      isPopular: true,
+      description: "室內加室外的大型主題樂園，下雨天也能玩。",
+      location: { lat: 37.5111, lng: 127.0982 },
+      ticketOptions: [{
+        id: "tkt_LOTTEWORLD",
+        name: "一日券 (成人)",
+        price: 62000,
+        provenance: src("樂天世界 官方", "https://adventure.lotteworld.com/"),
+        flags: [],
+      }],
+    },
+    {
+      id: "attr_SEL_005",
+      name: "樂天世界塔 首爾天空 (Seoul Sky)",
+      description: "123 層高樓的展望台，有玻璃地板。",
+      location: { lat: 37.5126, lng: 127.1025 },
+      ticketOptions: [{
+        id: "tkt_SEOULSKY",
+        name: "展望台 (成人)",
+        price: 31000,
+        provenance: src("首爾天空 官方", "https://seoulsky.lotteworld.com/"),
+        flags: [],
+      }],
+    },
+  ],
+  passes: [
+    {
+      id: "pass_ATT_SEL_DSP24",
+      name: "24小時券",
+      groupName: "Discover Seoul Pass",
+      category: "attraction",
+      price: 50000,
+      validity: { type: "continuous_hours", hours: 24 },
+      startTrigger: "first_use",
+      coverage: [
+        { mode: "full", nameInTerms: "景福宮", conditions: [{ kind: "once_per_pass" }] },
+        { mode: "full", nameInTerms: "昌德宮", conditions: [{ kind: "once_per_pass" }] },
+        { mode: "full", nameInTerms: "N首爾塔 展望台", conditions: [{ kind: "once_per_pass" }] },
+        { mode: "full", nameInTerms: "樂天世界 一日券", conditions: [{ kind: "once_per_pass" }] },
+        { mode: "discount", off: { kind: "percent", value: 30 }, nameInTerms: "樂天世界塔 首爾天空 展望台", conditions: [] },
+      ],
+      purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] },
+      rawTerms: "啟用後 24 小時內，指定景點各免費入場一次；部分設施為折扣。",
+      buyUrl: "https://www.discoverseoulpass.com/",
+      provenance: src("Discover Seoul Pass 官方", "https://www.discoverseoulpass.com/"),
+      flags: [],
+    },
+    {
+      id: "pass_TRN_SEL_CC1",
+      name: "1日券",
+      groupName: "氣候同行卡 短期券 (Climate Card)",
+      category: "transport",
+      price: 5000,
+      validity: { type: "calendar_days", days: 1 },
+      startTrigger: "first_use",
+      coverage: [],
+      transportCoverage: SEOUL_CITY_TRANSIT,
+      purchaseNotes: { paymentMethods: ["cash"] },
+      rawTerms: "使用當日首爾市內地鐵與市內公車不限次數搭乘（不含新盆唐線、跨區快速公車、機場線）。另需購買實體卡。",
+      buyUrl: "https://news.seoul.go.kr/traffic/climatecard",
+      provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/climatecard"),
+      flags: [],
+    },
+    {
+      id: "pass_TRN_SEL_CC3",
+      name: "3日券",
+      groupName: "氣候同行卡 短期券 (Climate Card)",
+      category: "transport",
+      price: 10000,
+      validity: { type: "consecutive_days", days: 3 },
+      startTrigger: "first_use",
+      coverage: [],
+      transportCoverage: SEOUL_CITY_TRANSIT,
+      purchaseNotes: { paymentMethods: ["cash"] },
+      rawTerms: "連續 3 天首爾市內地鐵與市內公車不限次數搭乘（不含新盆唐線、跨區快速公車、機場線）。另需購買實體卡。",
+      buyUrl: "https://news.seoul.go.kr/traffic/climatecard",
+      provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/climatecard"),
+      flags: [],
+    },
+  ],
+};
+
+// ==========================================
 // 查詢
 // ==========================================
 
@@ -306,6 +463,8 @@ const MOCK_DB: Record<string, CityData> = {
   東京: TOKYO_DATA,
   osaka: OSAKA_DATA,
   大阪: OSAKA_DATA,
+  seoul: SEOUL_DATA,
+  首爾: SEOUL_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */

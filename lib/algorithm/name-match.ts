@@ -1,4 +1,4 @@
-import type { Attraction, CoverageMatch, Pass } from "../types/schema";
+import type { Attraction, CoverageMatch, Pass, TransportCoverage } from "../types/schema";
 
 /**
  * 名稱比對：把條款上寫的設施名稱（nameInTerms）對到票券 id。
@@ -53,4 +53,24 @@ export function resolveCoverageMatches(passes: Pass[], attractions: Attraction[]
       c.match ? c : { ...c, match: matchName(c.nameInTerms, attractions) }
     ),
   }));
+}
+
+/**
+ * 業者比對（決定 13）：Routes API 回傳的業者名，對不對得上通票條款寫的業者。
+ * 先比條款原名（exact），再比別名（alias）。method 會留下來，F7 要量「不靠別名對上幾成」。
+ * 一段路可能有好幾家業者（「A / B」），任何一家對上就算。
+ */
+export function matchOperator(
+  operatorName: string,
+  operators: TransportCoverage["operators"]
+): "exact" | "alias" | "unmatched" {
+  const names = operatorName.split(" / ").map(normalizeName).filter(Boolean);
+  const same = (a: string, b: string) => a.length > 1 && b.length > 1 && (a === b || a.includes(b) || b.includes(a));
+  for (const n of names) {
+    if (operators.some(o => same(n, normalizeName(o.nameInTerms)))) return "exact";
+  }
+  for (const n of names) {
+    if (operators.some(o => (o.aliases ?? []).some(al => same(n, normalizeName(al))))) return "alias";
+  }
+  return "unmatched";
 }

@@ -105,9 +105,42 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
       });
   }, []);
 
+  /** 當晚住宿。空字串代表清除（改回沿用前一晚） */
+  const setLodging = useCallback((dayIndex: number, name: string) => {
+    setItineraryDays(prev => prev.map(d => {
+      if (d.dayIndex !== dayIndex) return d;
+      const trimmed = name.trim();
+      const { lodging: _old, ...rest } = d;
+      void _old;
+      return trimmed ? { ...rest, lodging: { name: trimmed } } : rest;
+    }));
+  }, []);
+
+  /** 當天出發時間 HH:MM */
+  const setStartTime = useCallback((dayIndex: number, time: string) => {
+    setItineraryDays(prev => prev.map(d => (d.dayIndex === dayIndex ? { ...d, startTime: time || undefined } : d)));
+  }, []);
+
+  /** 停留時間（分鐘），選填。0 代表清除 */
+  const setStayMinutes = useCallback((dayIndex: number, instanceId: string, minutes: number) => {
+    setItineraryDays(prev => prev.map(d => {
+      if (d.dayIndex !== dayIndex) return d;
+      return {
+        ...d,
+        items: d.items.map(i => {
+          if (i.instanceId !== instanceId || i.type === "transport") return i;
+          return { ...i, stayMinutes: minutes > 0 ? minutes : undefined };
+        }),
+      };
+    }));
+  }, []);
+
   return {
     itineraryDays,
     setItineraryDays,
+    setLodging,
+    setStartTime,
+    setStayMinutes,
     addItem,
     removeItem,
     reorderItem,
