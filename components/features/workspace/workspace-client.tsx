@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { SearchResults, ComparisonResult } from "@/lib/types/schema";
+import { useState, useEffect, useMemo } from "react";
+import { SearchResults, CompareResponse, CONTRACT_VERSION } from "@/lib/types/schema";
+import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
 import { ComparisonTable } from "@/components/features/comparison/comparison-table";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api-client";
-import { Loader2, ArrowRight } from "lucide-react";
+import { Loader2, AlertTriangle } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -57,8 +58,40 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
     }
   };
 
-  const [comparisonResults, setComparisonResults] = useState<ComparisonResult[] | null>(null);
-  const [isComparing, setIsComparing] = useState(false);
+  // 行程卡片顯示票券名稱，不顯示 id
+  const ticketNames = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const a of currentData.attractions) for (const t of a.ticketOptions) m[t.id] = `${a.name.replace(/\s*\(.*\)$/, "")}　${t.name}`;
+    return m;
+  }, [currentData]);
+
+  // 出發日期選填（契約 v3 決定 1）。有填才檢查限定日的票
+  const [startDate, setStartDate] = useState<string>("");
+
+  // 引擎在前端即時重算（PRD v0.4）：純規則計算、不呼叫 AI、不打 API，
+  // 所以行程一變就重算，不需要按鈕。
+  const hasItems = itineraryDays.some(d => d.items.length > 0);
+  const comparison: CompareResponse | null = useMemo(() => {
+    if (!hasItems) return null;
+    const { results, assumptions, hints } = comparePlans({
+      searchResults: currentData,
+      itinerary: { days: itineraryDays, ...(startDate ? { startDate } : {}) },
+      userInfo: { language: "zh-TW" },
+    });
+    return {
+      meta: {
+        contract_version: CONTRACT_VERSION,
+        generated_at: currentData.meta.generated_at,
+        // 沿用搜尋結果的來源數與旗標。比價不會新增來源，也不會讓假資料變真。
+        source_count: currentData.meta.source_count,
+        flags: currentData.meta.flags,
+      },
+      comparisonResults: results,
+      assumptions,
+      hints,
+    };
+  }, [currentData, itineraryDays, startDate, hasItems]);
+  const comparisonResults = comparison?.comparisonResults ?? null;
   
   // 2. Drag & Drop Logic (Custom Hook)
   const { 
@@ -75,28 +108,6 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
       onMoveItem: moveItemBetweenDays
   });
 
-  // 3. Comparison Logic (Could be extracted too, but simple enough here)
-  const handleCompare = async () => {
-    setIsComparing(true);
-    try {
-      const response = await apiClient.compare({
-        searchContext: {
-            locationInfo: currentData.locationInfo,
-            attractions: [], 
-            attractionPasses: [], 
-            transportPasses: []
-        },
-        itinerary: { days: itineraryDays },
-        userInfo: { language: 'en', adults: 1, children: 0, days: 3 }
-      });
-      setComparisonResults(response.comparisonResults);
-    } catch (err) {
-        console.error("Comparison failed", err);
-    } finally {
-        setIsComparing(false);
-    }
-  };
-  
   // Hydration fix
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -143,74 +154,61 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
             </Select>
         </div>
         
+        {/* 示範資料警告。整個資源庫的票價與時間戳都是編造的，要在最上面講清楚。 */}
+        {currentData.meta?.flags?.includes("MOCK_DATA") && (
+            <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-900">
+                    <span className="font-semibold">示範資料。</span>
+                    票價、來源連結與更新時間皆未經查證，請勿依此購票。
+                </p>
+            </div>
+        )}
+
         <div className="space-y-6 flex-1">
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
-                
-                {/* 1. Attractions */}
+
+                {/* 1. 景點門票：可以加進行程 */}
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                         <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-orange-500 pl-2">Top Attractions</h3>
-                         <Badge variant="secondary" className="text-[10px]">Must Visit</Badge>
+                         <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-orange-500 pl-2">熱門景點</h3>
+                         <Badge variant="secondary" className="text-[10px]">拖進行程</Badge>
                     </div>
                     <div className="space-y-3">
                         {currentData.attractions.map(attr => (
-                            <ResourceCard 
-                                key={attr.id} 
-                                data={{...attr, type: "attraction"}} 
+                            <ResourceCard
+                                key={attr.id}
+                                data={{ kind: "attraction", attraction: attr }}
                                 currencySymbol={currentData.locationInfo.currencySymbol}
-                                onAdd={(id, type) => addItem(id, type)}
+                                onAdd={(refId) => addItem({ type: "ticket", refId })}
                                 draggableId={`source-${attr.id}`}
                             />
                         ))}
                     </div>
                 </div>
 
-                {/* 2. City Passes */}
-                 <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                         <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-teal-500 pl-2">City Passes</h3>
-                         <Badge variant="outline" className="text-[10px] text-teal-600 border-teal-200">Best Value</Badge>
-                    </div>
-                     <p className="text-[10px] text-muted-foreground">Add to check coverage</p>
-                    <div className="space-y-3">
-                        {currentData.attractionPasses.map(pass => (
-                            <ResourceCard 
-                                key={pass.id} 
-                                data={{...pass, type: "pass"}} 
-                                currencySymbol={currentData.locationInfo.currencySymbol}
-                                onAdd={(id, type) => addItem(id, type)}
-                                draggableId={`source-${pass.id}`}
-                            />
-                        ))}
-                    </div>
-                </div>
-                
-                 {/* 3. Transport */}
-                 <div className="space-y-3">
-                    <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-blue-500 pl-2">Transport</h3>
-                    <div className="space-y-3">
-                        {currentData.transportPasses.map(passGroup => (
-                            // Render each variant or just the group? For simplified MVP, let's render standard tickets
-                            // Or better: Render the "Group" as a pass card, but maybe just the first variant for display?
-                            // Actually ResourceCard supports 'transport' type with 'price'
-                            passGroup.variants.map(variant => (
-                                <ResourceCard 
-                                    key={variant.id}
-                                    data={{
-                                        id: variant.id,
-                                        name: `${passGroup.name} - ${variant.name}`,
-                                        price: variant.price,
-                                        description: `${variant.durationHours} Hours Unlimited Subway`,
-                                        type: "transport"
-                                    }}
+                {/* 2. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
+                {["attraction", "transport"].map(category => {
+                    const passes = currentData.passes.filter(p => p.category === category);
+                    if (passes.length === 0) return null;
+                    return (
+                      <div key={category} className="space-y-3">
+                        <h3 className={`text-sm font-semibold text-slate-900 border-l-4 pl-2 ${category === "attraction" ? "border-teal-500" : "border-blue-500"}`}>
+                            {category === "attraction" ? "景點通票" : "交通通票"}
+                        </h3>
+                        <p className="text-[10px] text-muted-foreground">不用自己選，排完行程系統會算要不要買</p>
+                        <div className="space-y-3">
+                            {passes.map(pass => (
+                                <ResourceCard
+                                    key={pass.id}
+                                    data={{ kind: "pass", pass }}
                                     currencySymbol={currentData.locationInfo.currencySymbol}
-                                    onAdd={(id, type) => addItem(id, type)}
-                                    draggableId={`source-${variant.id}`}
                                 />
-                            ))
-                        ))}
-                    </div>
-                </div>
+                            ))}
+                        </div>
+                      </div>
+                    );
+                })}
 
             </div>
         </div>
@@ -226,32 +224,28 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
                         variant="ghost" 
                         size="sm" 
                         className="text-orange-600 bg-orange-50 hover:bg-orange-100"
-                        onClick={() => addItem("transport_ride", "transport")}
+                        onClick={() => addItem({ type: "transport" })}
                     >
                         + Subway Ride
                     </Button>
                 </div>
              </div>
 
-             <div className="flex gap-2 w-full">
-                {comparisonResults ? (
-                    <Button variant="outline" className="w-full" onClick={() => setComparisonResults(null)}>
-                        Edit Plan
-                    </Button>
-                ) : (
-                    <Button 
-                        onClick={handleCompare} 
-                        disabled={isComparing || itineraryDays.every(d => d.items.length === 0)}
-                        className="w-full gap-2 shadow-sm"
-                    >
-                        {isComparing ? <Loader2 className="animate-spin w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
-                        Run Comparison
-                    </Button>
-                )}
-             </div>
+             {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
+             <label className="flex items-center gap-2 text-sm text-slate-600">
+                <span className="shrink-0">出發日期</span>
+                <input
+                    type="date"
+                    value={startDate}
+                    onChange={e => setStartDate(e.target.value)}
+                    className="flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-sm"
+                    aria-label="出發日期（選填）"
+                />
+                <span className="text-[11px] text-slate-400 shrink-0">選填</span>
+             </label>
          </div>
          <div className="flex-1 overflow-hidden border rounded-xl shadow-inner bg-slate-50/50">
-            <ItineraryBoard days={itineraryDays} onRemoveItem={removeItem} />
+            <ItineraryBoard days={itineraryDays} onRemoveItem={removeItem} startDate={startDate} ticketNames={ticketNames} />
          </div>
       </div>
 
@@ -259,11 +253,16 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
       <div className="lg:col-span-5 lg:h-full h-auto lg:overflow-y-auto overflow-visible pb-20">
          <h2 className="text-lg font-semibold mb-4">Analysis</h2>
          {comparisonResults ? (
-             <ComparisonTable results={comparisonResults} />
+             <ComparisonTable
+                results={comparisonResults}
+                meta={comparison?.meta}
+                assumptions={comparison?.assumptions}
+                hints={comparison?.hints}
+             />
          ) : (
              <div className="h-64 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-muted-foreground p-8 text-center bg-slate-50">
-                 <p className="mb-2">Drag items to your plan and click Compare</p>
-                 <p className="text-xs">We will calculate the best combination of passes for you.</p>
+                 <p className="mb-2">把景點拖進行程，這裡會即時算出最划算的買法</p>
+                 <p className="text-xs">行程每改一次就重算一次，不用按按鈕</p>
              </div>
          )}
       </div>

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { DragEndEvent, DragOverEvent, useSensor, useSensors, PointerSensor, closestCorners } from "@dnd-kit/core";
-import { ItineraryDay, ItineraryItem } from "@/lib/types/schema";
+import { ItineraryDay } from "@/lib/types/schema";
+import type { NewItineraryItem } from "./use-itinerary";
 
 interface UseWorkspaceDndProps {
     itineraryDays: ItineraryDay[];
-    onAddItem: (id: string, type: ItineraryItem["type"], targetDayIndex?: number) => void;
+    onAddItem: (item: NewItineraryItem, targetDayIndex?: number) => void;
     onReorderItem: (dayIndex: number, oldIndex: number, newIndex: number) => void;
     onMoveItem: (sourceDay: number, destDay: number, itemId: string, newIndex: number) => void;
 }
@@ -51,7 +52,9 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
     if (activeDragType === "resource") {
         const dayIndex = over.data.current?.dayIndex || over.data.current?.item?.dayIndex;
         if (dayIndex) {
-            onAddItem(active.data.current?.id, active.data.current?.type, dayIndex);
+            // 資源庫只有景點卡片可以拖進行程，拖出來的一定是一張票。
+            const refId = active.data.current?.refId;
+            if (refId) onAddItem({ type: "ticket", refId }, dayIndex);
         }
         return;
     }

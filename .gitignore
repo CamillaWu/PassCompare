@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Agent Artifacts
 .gemini/
+
+# 驗收腳本的編譯輸出
+/.acceptance-build

@@ -1,165 +1,809 @@
-import { 
-  CompareRequest, 
-  ComparisonResult, 
+import type {
+  Assumption,
+  Attraction,
   ComparisonComponent,
-  ItineraryItem,
-  SearchContext
-} from "@/lib/types/schema";
-import { MOCK_SEARCH_RESULTS } from "@/lib/mock/data"; // For MVP we access mock DB directly
+  ComparisonResult,
+  CompareRequest,
+  Coverage,
+  DataFlag,
+  Hint,
+  Pass,
+  PurchaseNotes,
+  SearchResults,
+  Ticket,
+} from "../types/schema";
+import { normalizeName } from "./name-match";
 
-// Constants for MVP Simulation
-const AVG_SUBWAY_RIDE_COST = 210; // JPY (Approx. Tokyo Metro avg)
+/**
+ * 比價引擎（契約 v3，模組 5A）
+ *
+ * 純規則計算，不呼叫任何 AI。同樣的輸入永遠得到同樣的輸出，
+ * 所以可以在前端每次拖曳都重算。
+ *
+ * 5A 做的事：
+ *  - 效期真的參與計算：每張通票挑一段最划算的連續天數，蓋不到的天照原價
+ *  - 限定日（usableOn）與季節票：有出發日期就檢查；沒有就標 RULE_NOT_MODELLED，該方案不列為最划算
+ *  - 景點通票：全額涵蓋、單張額度制（挑單買最貴的 N 個）、每處限用一次
+ *  - 條件式涵蓋與折扣：當作沒涵蓋、以原價計入並揭露（行程沒有幾點到，算不了）
+ *  - 名稱對不上但看起來像同一個設施：不猜，標 NAME_UNMATCHED
+ *  - 票券用不上的提示：只說差幾天、挪了能省多少，不改行程
+ *
+ * 5A 還沒做、已寫進計算前提的：交通以趟數估算（5B 換成 Routes API）、多張額度票互搭不最佳化。
+ */
 
-export class PricingEngine {
-  
-  /**
-   * Main Entry Point: Analyze itinerary and return comparison results
-   */
-  static async calculate(request: CompareRequest): Promise<ComparisonResult[]> {
-    const results: ComparisonResult[] = [];
-    const itineraryItems = request.itinerary.days.flatMap(d => d.items);
+export interface PricingOutput {
+  results: ComparisonResult[];
+  assumptions: Assumption[];
+  hints: Hint[];
+}
 
-    // 1. Calculate Baseline (All single tickets / Pay-as-you-go)
-    const baseline = this.calculateBaseline(itineraryItems);
-    results.push(baseline);
+/** 一個方案最多組合幾張通票。三張已涵蓋「景點通票＋交通通票＋另一張」的常見情況 */
+const MAX_PASSES_PER_PLAN = 3;
+/** 除了全部單買之外，最多列出幾個方案 */
+const MAX_PLANS_SHOWN = 4;
 
-    // 2. Evaluate Strategies (e.g., Tokyo Subway Ticket 24h/48h/72h)
-    // For MVP, we specifically check the "Tokyo Subway Ticket" variants
-    const subwayPassGroup = MOCK_SEARCH_RESULTS.transportPasses.find(p => p.id === "pass_transport_tokyo_subway_01");
-    
-    if (subwayPassGroup) {
-      for (const variant of subwayPassGroup.variants) {
-         const strategy = this.evaluatePassStrategy(itineraryItems, variant, baseline.price_total);
-         results.push(strategy);
-      }
+// ==========================================
+// 內部型別
+// ==========================================
+
+interface Visit {
+  instanceId: string;
+  dayIndex: number;
+  ticket: Ticket;
+  attraction: Attraction;
+}
+
+interface Day {
+  dayIndex: number;
+  /** 有填出發日期才有 */
+  date?: Date;
+  rides: number;
+}
+
+interface Window {
+  from: number;
+  to: number;
+}
+
+/** 一張通票對一個景點的判斷結果 */
+type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[] };
+type CoverDecision = Covers | { kind: "none"; reason?: string; flag?: DataFlag };
+
+interface PreparedPass {
+  pass: Pass;
+  /** 這張票可以用的連續天數，date_range 為 null */
+  length: number | null;
+  /** 每天能不能用：true 能、false 不能、null 不知道（沒填出發日期） */
+  usable: Map<number, boolean | null>;
+  /** 候選的使用區間 */
+  windows: Window[];
+  quota: number | null;
+  decide: (visit: Visit) => CoverDecision;
+}
+
+interface Evaluation {
+  cost: number;
+  windows: Map<string, Window>;
+  /** instanceId → 哪張票涵蓋了它 */
+  coveredBy: Map<string, string>;
+  /** instanceId → 沒涵蓋的原因 */
+  uncoveredNotes: Map<string, { note: string; flag?: DataFlag }>;
+  /** dayIndex → 哪張票涵蓋了這天的交通 */
+  ridesCoveredBy: Map<number, string>;
+  /** 每張票涵蓋了幾樣東西，用來判斷它在組合裡有沒有用 */
+  usefulness: Map<string, number>;
+  /** 用到了「不知道能不能用」的日子的票 */
+  unverified: Set<string>;
+  quotaContention: boolean;
+}
+
+interface EvalContext {
+  visits: Visit[];
+  days: Day[];
+  fare: number;
+  customTotal: number;
+}
+
+// ==========================================
+// 對外入口
+// ==========================================
+
+export function comparePlans(request: CompareRequest): PricingOutput {
+  const { searchResults: data, itinerary } = request;
+  const { currencyCode, currencySymbol } = data.locationInfo;
+
+  const ticketIndex = indexTickets(data);
+  const days = buildDays(itinerary.days, itinerary.startDate);
+  const dayIndices = days.map(d => d.dayIndex);
+
+  const visits: Visit[] = [];
+  const brokenTickets: string[] = [];
+  for (const day of itinerary.days) {
+    for (const item of day.items) {
+      if (item.type !== "ticket") continue;
+      const found = ticketIndex.get(item.refId);
+      if (found) visits.push({ instanceId: item.instanceId, dayIndex: day.dayIndex, ...found });
+      else brokenTickets.push(item.refId);
     }
+  }
+  const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom");
+  const customTotal = customItems.reduce((sum, i) => sum + (i.type === "custom" ? i.price : 0), 0);
 
-    // 3. Rank Results (Find best value)
-    // Sort by Total Price Ascending
-    results.sort((a, b) => a.price_total - b.price_total);
+  const prepared = data.passes.map(p => preparePass(p, days, ticketIndex));
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal };
 
-    // Mark the winner
-    // If savings < 0 (i.e. pass is more expensive), baseline wins.
-    const winner = results[0];
-    winner.isBestValue = true;
-    winner.savings = baseline.price_total - winner.price_total;
+  // ---- 全部單買 ----
+  const baselineEval = evaluate([], new Map(), ctx);
 
-    return results;
+  // ---- 每個通票組合挑最划算的使用區間 ----
+  const subsets = combinations(prepared, MAX_PASSES_PER_PLAN);
+  const best = new Map<string, Evaluation>();
+  for (const subset of subsets) {
+    const ev = bestEvaluation(subset, ctx);
+    if (ev) best.set(subsetKey(subset), ev);
   }
 
-  // -- Private Helpers --
+  // 單張通票：只要用得到就列出來，就算比全部單買貴，使用者也該看到它為什麼不划算。
+  // 多張組合：每一張都要讓組合變便宜才列出來，不然「周遊券＋一張多餘的地鐵券」
+  // 會跟「周遊券」重複出現。
+  const candidates: { subset: PreparedPass[]; ev: Evaluation }[] = [];
+  for (const subset of subsets) {
+    const ev = best.get(subsetKey(subset));
+    if (!ev) continue;
+    const everyPassMatters = subset.every(p => {
+      if ((ev.usefulness.get(p.pass.id) ?? 0) === 0) return false;
+      if (subset.length === 1) return true;
+      const without = best.get(subsetKey(subset.filter(q => q !== p)));
+      return !without || without.cost > ev.cost;
+    });
+    if (everyPassMatters) candidates.push({ subset, ev });
+  }
+  candidates.sort((a, b) => a.ev.cost - b.ev.cost || a.subset.length - b.subset.length);
 
-  private static calculateBaseline(items: ItineraryItem[]): ComparisonResult {
-    const components: ComparisonComponent[] = [];
-    let total = 0;
-
-    // A. Aggregate Ticket Costs
-    const ticketItems = items.filter(i => i.type === 'ticket');
-    // Group by ID to make receipt cleaner
-    const ticketGroups = this.groupBy(ticketItems, i => i.id || 'unknown');
-    
-    for (const [id, group] of Object.entries(ticketGroups)) {
-       // Look up price in "DB" (Mock Data)
-       const attraction = MOCK_SEARCH_RESULTS.attractions.find(a => a.id === id);
-       const price = attraction ? Math.min(...attraction.ticketOptions.map(t => t.price.amount)) : 0;
-       
-       const subtotal = price * group.length;
-       total += subtotal;
-       
-       components.push({
-         name: attraction?.name || 'Unknown Ticket',
-         type: 'ticket',
-         qty: group.length,
-         price_unit: price,
-         subtotal: subtotal
-       });
-    }
-
-    // B. Aggregate Transport Costs (Pay-as-you-go)
-    const transportItems = items.filter(i => i.type === 'transport');
-    if (transportItems.length > 0) {
-       const subtotal = transportItems.length * AVG_SUBWAY_RIDE_COST;
-       total += subtotal;
-       components.push({
-           name: "Standard Metro Fare (IC Card)",
-           type: "transport",
-           qty: transportItems.length,
-           price_unit: AVG_SUBWAY_RIDE_COST,
-           subtotal: subtotal,
-           notes: "Estimated based on average ride"
-       });
-    }
-
-    return {
-        planId: "baseline_pay_as_you_go",
-        planName: "Pay As You Go (IC Card)",
-        price_total: total,
-        components,
-        isBestValue: false,
-        savings: 0 // Baseline has 0 savings relative to self
-    };
+  // ---- 組成方案 ----
+  const common = { ctx, data, brokenTickets, customItems, currencyCode, baselineCost: baselineEval.cost };
+  const baseline = buildResult({
+    ...common,
+    planId: "baseline_pay_as_you_go",
+    planName: "全部單買",
+    subset: [],
+    ev: baselineEval,
+  });
+  const results: ComparisonResult[] = [baseline];
+  for (const { subset, ev } of candidates.slice(0, MAX_PLANS_SHOWN)) {
+    results.push(buildResult({
+      ...common,
+      planId: `plan_${subset.map(p => p.pass.id).join("+")}`,
+      planName: subset.map(p => displayName(p.pass)).join(" ＋ "),
+      subset,
+      ev,
+    }));
   }
 
-  private static evaluatePassStrategy(items: ItineraryItem[], passVariant: any, baselineTotal: number): ComparisonResult {
-      const components: ComparisonComponent[] = [];
-      let total = 0;
+  // 最划算：帶 RULE_NOT_MODELLED 的方案結果可能過度樂觀，不能當冠軍。
+  // 同價時優先全部單買（不用多買東西），其次通票張數少的（candidates 已經這樣排）。
+  results.sort((a, b) => a.price_total - b.price_total);
+  const crownable = results.filter(r => !r.flags.includes("RULE_NOT_MODELLED"));
+  const cheapest = crownable[0]?.price_total;
+  const winner = crownable.find(r => r.price_total === cheapest && r.planId === baseline.planId) ?? crownable[0];
+  if (winner) winner.isBestValue = true;
 
-      // 1. Cost of the Pass itself
-      total += passVariant.price.amount;
-      components.push({
-          name: passVariant.name,
-          type: "pass",
-          qty: 1,
-          price_unit: passVariant.price.amount,
-          subtotal: passVariant.price.amount,
-          notes: "Unlimited Rides Covered"
+  return {
+    results,
+    assumptions: buildAssumptions(data, itinerary.startDate, prepared, results),
+    hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
+  };
+}
+
+/** 給 API route 用的包裝。引擎本身是同步的純函式 */
+export const PricingEngine = {
+  calculate: async (request: CompareRequest): Promise<PricingOutput> => comparePlans(request),
+};
+
+// ==========================================
+// 準備資料
+// ==========================================
+
+function indexTickets(data: SearchResults) {
+  const index = new Map<string, { ticket: Ticket; attraction: Attraction }>();
+  for (const attraction of data.attractions) {
+    for (const ticket of attraction.ticketOptions) index.set(ticket.id, { ticket, attraction });
+  }
+  return index;
+}
+
+function buildDays(itineraryDays: CompareRequest["itinerary"]["days"], startDate?: string): Day[] {
+  const start = startDate ? parseDate(startDate) : undefined;
+  return [...itineraryDays]
+    .sort((a, b) => a.dayIndex - b.dayIndex)
+    .map(d => ({
+      dayIndex: d.dayIndex,
+      date: start ? addDays(start, d.dayIndex - 1) : undefined,
+      rides: d.items.filter(i => i.type === "transport").length,
+    }));
+}
+
+function preparePass(
+  pass: Pass,
+  days: Day[],
+  ticketIndex: Map<string, { ticket: Ticket; attraction: Attraction }>
+): PreparedPass {
+  const v = pass.validity;
+
+  // 小時券換算成連續天數：假設第一天一早啟用，72 小時＝3 天。寫進計算前提。
+  const length =
+    v.type === "continuous_hours" ? Math.ceil(v.hours / 24)
+    : v.type === "date_range" ? null
+    : v.days;
+
+  const usable = new Map<number, boolean | null>();
+  for (const day of days) usable.set(day.dayIndex, isUsableOn(pass, day.date));
+
+  const dayIndices = days.map(d => d.dayIndex);
+  const windows: Window[] =
+    length === null
+      ? [{ from: dayIndices[0] ?? 1, to: dayIndices[dayIndices.length - 1] ?? 1 }]
+      : dayIndices.map(s => ({ from: s, to: s + length - 1 }));
+
+  const quotaEntry = pass.coverage.find(c => c.mode === "quota");
+  const quota = quotaEntry && quotaEntry.mode === "quota" ? quotaEntry.quota : null;
+
+  // 先把每筆涵蓋對到的票券找出來；對不上的留著做「看起來像」的檢查。
+  const matched = pass.coverage
+    .map(c => ({ c, target: c.match?.ticketId ? ticketIndex.get(c.match.ticketId) : undefined }))
+    .filter((x): x is { c: Coverage; target: { ticket: Ticket; attraction: Attraction } } => !!x.target);
+  const unmatchedNames = pass.coverage.filter(c => !c.match?.ticketId).map(c => c.nameInTerms);
+
+  const decide = (visit: Visit): CoverDecision => {
+    // 同一個景點、通票涵蓋的票種不比行程那張便宜，就算涵蓋（產品決定，2026-11-22）。
+    const relevant = matched.filter(
+      ({ target }) =>
+        target.attraction.id === visit.attraction.id &&
+        (target.ticket.id === visit.ticket.id || target.ticket.price >= visit.ticket.price)
+    );
+
+    if (relevant.length === 0) {
+      // 名稱對不上但看起來像：不猜，標出來讓使用者自己確認。
+      const name = normalizeName(visit.attraction.name);
+      const lookalike = unmatchedNames.find(n => {
+        const nn = normalizeName(n);
+        return nn.length > 1 && name.length > 1 && (nn.includes(name) || name.includes(nn));
       });
+      return lookalike
+        ? {
+            kind: "none",
+            reason: `「${displayName(pass)}」的條款寫「${lookalike}」，可能是這個景點，但名稱對不上，未計入`,
+            flag: "NAME_UNMATCHED",
+          }
+        : { kind: "none" };
+    }
 
-      // 2. Add cost of UNCOVERED items (Tickets)
-      // (Assumption: Subway Pass covers ALL 'transport' items, covers NO 'ticket' items)
-      // In a real engine, we would check `pass.covered_types`
-      
-      const ticketItems = items.filter(i => i.type === 'ticket');
-      const ticketGroups = this.groupBy(ticketItems, i => i.id || 'unknown');
+    // 同一景點有好幾筆時，第一筆沒有阻擋條件的就用它。
+    let fallback: CoverDecision = { kind: "none" };
+    for (const { c } of relevant) {
+      if (c.mode === "discount") {
+        const off = c.off.kind === "percent" ? `${c.off.value}% 折扣` : `折 ${c.off.value}`;
+        fallback = { kind: "none", reason: `「${displayName(pass)}」對它只有${off}，未計入`, flag: "RULE_NOT_MODELLED" };
+        continue;
+      }
+      const blocking = c.conditions.find(k => k.kind === "time_window" || k.kind === "other");
+      if (blocking) {
+        const what =
+          blocking.kind === "time_window"
+            ? `${blocking.from ? `${blocking.from} 後` : ""}${blocking.until ? `${blocking.until} 前` : ""}入場才免費`
+            : blocking.kind === "other" ? blocking.text : "";
+        fallback = {
+          kind: "none",
+          reason: `「${displayName(pass)}」限${what}。行程沒有幾點到，未計入`,
+          flag: "RULE_NOT_MODELLED",
+        };
+        continue;
+      }
+      const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
+      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details };
+    }
+    return fallback;
+  };
 
-      for (const [id, group] of Object.entries(ticketGroups)) {
-        const attraction = MOCK_SEARCH_RESULTS.attractions.find(a => a.id === id);
-        const price = attraction ? Math.min(...attraction.ticketOptions.map(t => t.price.amount)) : 0;
-        
-        const subtotal = price * group.length;
-        total += subtotal;
-        
-        components.push({
-          name: attraction?.name || 'Unknown Ticket',
-          type: 'ticket',
-          qty: group.length,
-          price_unit: price,
-          subtotal: subtotal,
-          notes: "Not covered by pass"
-        });
-     }
+  return { pass, length, usable, windows, quota, decide };
+}
 
-     // 3. Transport Items -> Cost is 0 (Covered)
-     // We don't add them to components as cost, or maybe show them as 0?
-     // Let's show "Transport Savings" implicitly by not charging for them.
+/** 這張票在這一天能不能用。沒有日期就回 null（不知道） */
+function isUsableOn(pass: Pass, date?: Date): boolean | null {
+  const v = pass.validity;
+  if (!pass.usableOn && v.type !== "date_range") return true;
+  if (!date) return null;
 
-     return {
-         planId: `strategy_${passVariant.id}`,
-         planName: passVariant.name,
-         price_total: total,
-         components,
-         isBestValue: false, // Calculated later
-         savings: baselineTotal - total
-     };
+  if (v.type === "date_range") {
+    const d = toYMD(date);
+    if (d < v.start || d > v.end) return false;
   }
 
-  // Utility
-  private static groupBy<T>(array: T[], keyFn: (item: T) => string): Record<string, T[]> {
-      return array.reduce((acc, item) => {
-          const key = keyFn(item);
-          if (!acc[key]) acc[key] = [];
-          acc[key].push(item);
-          return acc;
-      }, {} as Record<string, T[]>);
+  const u = pass.usableOn;
+  if (!u) return true;
+  if ((u.extraDateRanges ?? []).some(r => inRange(date, r.start, r.end))) return true;
+  if (u.weekdays) return u.weekdays.includes(date.getUTCDay());
+  // 只寫 holidays 沒寫 weekdays：沒有假日曆，保守地當作不能用並揭露。
+  return false;
+}
+
+// ==========================================
+// 計算
+// ==========================================
+
+function bestEvaluation(subset: PreparedPass[], ctx: EvalContext): Evaluation | null {
+  let best: Evaluation | null = null;
+  for (const combo of windowCombos(subset)) {
+    const ev = evaluate(subset, combo, ctx);
+    if (!best || ev.cost < best.cost) best = ev;
   }
+  return best;
+}
+
+function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: EvalContext): Evaluation {
+  const coveredBy = new Map<string, string>();
+  const uncoveredNotes = new Map<string, { note: string; flag?: DataFlag }>();
+  const ridesCoveredBy = new Map<number, string>();
+  const usefulness = new Map<string, number>(subset.map(p => [p.pass.id, 0]));
+  const unverified = new Set<string>();
+  const quotaLeft = new Map<string, number>();
+  const usedOnce = new Set<string>();
+  for (const p of subset) if (p.quota !== null) quotaLeft.set(p.pass.id, p.quota);
+
+  const inWindow = (p: PreparedPass, dayIndex: number) => {
+    const w = windows.get(p.pass.id);
+    return !!w && dayIndex >= w.from && dayIndex <= w.to && p.usable.get(dayIndex) !== false;
+  };
+  const credit = (p: PreparedPass, dayIndex: number, amount: number) => {
+    usefulness.set(p.pass.id, (usefulness.get(p.pass.id) ?? 0) + amount);
+    if (p.usable.get(dayIndex) === null) unverified.add(p.pass.id);
+  };
+
+  let cost = subset.reduce((sum, p) => sum + p.pass.price, 0);
+  let quotaContention = false;
+
+  // 先處理單買最貴的景點：額度要用在最值錢的地方，這樣單張額度票保證最省。
+  const ordered = [...ctx.visits].sort((a, b) => b.ticket.price - a.ticket.price);
+  for (const visit of ordered) {
+    const options: { p: PreparedPass; d: Covers }[] = [];
+    let note: { note: string; flag?: DataFlag } | undefined;
+
+    for (const p of subset) {
+      const d = p.decide(visit);
+      if (d.kind === "none") {
+        if (d.reason && inWindow(p, visit.dayIndex)) note ??= { note: d.reason, flag: d.flag };
+        continue;
+      }
+      if (!inWindow(p, visit.dayIndex)) {
+        note ??= { note: `不在「${displayName(p.pass)}」的使用區間內` };
+        continue;
+      }
+      if (d.onceOnly && usedOnce.has(`${p.pass.id}:${visit.attraction.id}`)) {
+        note ??= { note: `「${displayName(p.pass)}」每處限用一次，已經用過` };
+        continue;
+      }
+      if (d.kind === "quota" && (quotaLeft.get(p.pass.id) ?? 0) <= 0) {
+        note ??= { note: `「${displayName(p.pass)}」的額度已經用完` };
+        continue;
+      }
+      options.push({ p, d });
+    }
+
+    if (options.filter(o => o.d.kind === "quota").length >= 2) quotaContention = true;
+
+    // 全額涵蓋優先（不消耗額度），其次額度制。
+    const pick = options.find(o => o.d.kind === "full") ?? options[0];
+    if (pick) {
+      coveredBy.set(visit.instanceId, pick.p.pass.id);
+      credit(pick.p, visit.dayIndex, 1);
+      if (pick.d.onceOnly) usedOnce.add(`${pick.p.pass.id}:${visit.attraction.id}`);
+      if (pick.d.kind === "quota") quotaLeft.set(pick.p.pass.id, (quotaLeft.get(pick.p.pass.id) ?? 0) - 1);
+    } else {
+      cost += visit.ticket.price;
+      if (note) uncoveredNotes.set(visit.instanceId, note);
+    }
+  }
+
+  // 交通：5A 還沒有路段資料，只要這天有一張含交通的票在用，就當作每一趟都涵蓋（寫進計算前提）。
+  for (const day of ctx.days) {
+    if (day.rides === 0) continue;
+    const p = subset.find(q => q.pass.transportCoverage && inWindow(q, day.dayIndex));
+    if (p) {
+      ridesCoveredBy.set(day.dayIndex, p.pass.id);
+      credit(p, day.dayIndex, day.rides);
+    } else {
+      cost += day.rides * ctx.fare;
+    }
+  }
+
+  cost += ctx.customTotal;
+  return { cost, windows, coveredBy, uncoveredNotes, ridesCoveredBy, usefulness, unverified, quotaContention };
+}
+
+// ==========================================
+// 組成畫面要的方案
+// ==========================================
+
+interface BuildArgs {
+  planId: string;
+  planName: string;
+  subset: PreparedPass[];
+  ev: Evaluation;
+  ctx: EvalContext;
+  data: SearchResults;
+  brokenTickets: string[];
+  customItems: CompareRequest["itinerary"]["days"][number]["items"];
+  currencyCode: string;
+  baselineCost: number;
+}
+
+function buildResult(a: BuildArgs): ComparisonResult {
+  const { subset, ev, ctx, data } = a;
+  const sym = data.locationInfo.currencySymbol;
+  const components: ComparisonComponent[] = [];
+  const flags: DataFlag[] = [];
+  const warnings: string[] = [];
+
+  // 通票本身
+  for (const p of subset) {
+    const w = ev.windows.get(p.pass.id);
+    const purchase = describePurchase(p.pass.purchaseNotes);
+    components.push({
+      id: p.pass.id,
+      type: "pass",
+      name: displayName(p.pass),
+      qty: 1,
+      unit_price: p.pass.price,
+      subtotal: p.pass.price,
+      notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}` : ""]
+        .filter(Boolean)
+        .join("・"),
+      details: purchase.lines,
+      buy_url: p.pass.buyUrl,
+      provenance: p.pass.provenance,
+      flags: [...p.pass.flags, ...(purchase.restricted ? (["PURCHASE_RESTRICTED"] as DataFlag[]) : [])],
+    });
+    if (ev.unverified.has(p.pass.id)) {
+      flags.push("RULE_NOT_MODELLED");
+      warnings.push(`「${displayName(p.pass)}」只能在特定日子使用。填入出發日期才能確認，所以這個方案不列為最划算`);
+    }
+  }
+  if (ev.quotaContention) {
+    warnings.push("這個方案有兩張任選 N 個的通票可以用在同一批景點，我們沒有幫你最佳化怎麼分配，金額可能偏高");
+  }
+
+  // 景點：依「票券＋涵蓋狀態＋原因」分組，收據才不會一長串
+  const groups = new Map<string, ComparisonComponent>();
+  for (const visit of ctx.visits) {
+    const by = ev.coveredBy.get(visit.instanceId);
+    const unc = ev.uncoveredNotes.get(visit.instanceId);
+    const byPass = by ? subset.find(p => p.pass.id === by) : undefined;
+    const key = `${visit.ticket.id}|${by ?? ""}|${unc?.note ?? ""}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.qty = (existing.qty ?? 1) + 1;
+      existing.subtotal += by ? 0 : visit.ticket.price;
+      continue;
+    }
+    const decision = byPass?.decide(visit);
+    groups.set(key, {
+      id: visit.ticket.id,
+      type: "ticket",
+      name: `${visit.attraction.name}　${visit.ticket.name}`,
+      qty: 1,
+      unit_price: visit.ticket.price,
+      subtotal: by ? 0 : visit.ticket.price,
+      notes: byPass
+        ? `由「${displayName(byPass.pass)}」涵蓋`
+        : unc?.note ?? (subset.length ? "沒有通票涵蓋，需另外購票" : undefined),
+      details: decision && decision.kind !== "none" ? decision.details : [],
+      buy_url: visit.ticket.buyUrl,
+      provenance: visit.ticket.provenance,
+      flags: [...visit.ticket.flags, ...(unc?.flag ? [unc.flag] : [])],
+    });
+  }
+  components.push(...groups.values());
+
+  // 查不到的票：資料壞了，標出來而不是默默當成 0 元
+  for (const refId of a.brokenTickets) {
+    components.push({ id: refId, type: "ticket", name: "未知票券", qty: 1, subtotal: 0, details: [], flags: ["BROKEN_COVERAGE"] });
+  }
+
+  // 自訂項目：每個方案都以原價計入，通票不涵蓋
+  for (const item of a.customItems) {
+    if (item.type !== "custom") continue;
+    components.push({
+      type: "ticket",
+      name: item.name,
+      qty: 1,
+      unit_price: item.price,
+      subtotal: item.price,
+      notes: "你自己輸入的，未納入通票涵蓋判斷",
+      details: [],
+      flags: ["USER_PROVIDED"],
+    });
+  }
+
+  // 交通
+  const coveredRides = new Map<string, number>();
+  let uncoveredRides = 0;
+  for (const day of ctx.days) {
+    const by = ev.ridesCoveredBy.get(day.dayIndex);
+    if (by) coveredRides.set(by, (coveredRides.get(by) ?? 0) + day.rides);
+    else uncoveredRides += day.rides;
+  }
+  for (const [passId, n] of coveredRides) {
+    const p = subset.find(q => q.pass.id === passId);
+    components.push({
+      type: "transport",
+      name: "交通",
+      qty: n,
+      subtotal: 0,
+      notes: `${n} 趟由「${p ? displayName(p.pass) : passId}」涵蓋`,
+      details: [],
+      flags: [],
+    });
+  }
+  if (uncoveredRides > 0) {
+    components.push({
+      type: "transport",
+      name: "單程票（IC 卡）",
+      qty: uncoveredRides,
+      unit_price: ctx.fare,
+      subtotal: uncoveredRides * ctx.fare,
+      notes: `估算值：單趟 ${sym}${ctx.fare}，非實際起訖站票價${coveredRides.size ? "（通票沒涵蓋的那幾天）" : ""}`,
+      details: [],
+      flags: [],
+    });
+  }
+
+  return {
+    planId: a.planId,
+    planName: a.planName,
+    isBestValue: false,
+    currency: a.currencyCode,
+    price_total: ev.cost,
+    tax_included: true,
+    savings: a.baselineCost - ev.cost,
+    passWindows: subset.flatMap(p => {
+      const w = ev.windows.get(p.pass.id);
+      return w ? [{ passId: p.pass.id, fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)) }] : [];
+    }),
+    flags: [...new Set(flags)],
+    warnings,
+    components,
+  };
+}
+
+/**
+ * 票券用不上的提示（PRD「票券用不上的時候要提示，但不自動改行程」）。
+ * 不做重排搜尋：假設這張票蓋得住整趟，算出「如果排得進去」的金額；
+ * 比現在最划算的方案還便宜，就說差在哪、能省多少。
+ */
+function buildHints(
+  prepared: PreparedPass[],
+  ctx: EvalContext,
+  bestTotal: number,
+  dayIndices: number[],
+  sym: string
+): Hint[] {
+  const hints: Hint[] = [];
+  if (dayIndices.length === 0) return hints;
+  const allDays: Window = { from: dayIndices[0], to: dayIndices[dayIndices.length - 1] };
+
+  for (const p of prepared) {
+    if (p.length === null || p.length >= allDays.to - allDays.from + 1) continue;
+    const ideal = evaluate([p], new Map([[p.pass.id, allDays]]), ctx);
+    const actual = bestEvaluation([p], ctx);
+    if (!actual || ideal.cost >= actual.cost || ideal.cost >= bestTotal) continue;
+
+    const coveredDays = [
+      ...ctx.visits.filter(v => ideal.coveredBy.get(v.instanceId) === p.pass.id).map(v => v.dayIndex),
+      ...[...ideal.ridesCoveredBy.entries()].filter(([, id]) => id === p.pass.id).map(([d]) => d),
+    ];
+    if (coveredDays.length === 0) continue;
+    const first = Math.min(...coveredDays);
+    const last = Math.max(...coveredDays);
+    const saving = bestTotal - ideal.cost;
+
+    hints.push({
+      passId: p.pass.id,
+      potentialSavings: saving,
+      message:
+        `「${displayName(p.pass)}」可以用 ${p.length} 天，但它涵蓋的項目排在第 ${first} 到第 ${last} 天，跨度 ${last - first + 1} 天。` +
+        `把它們排進連續 ${p.length} 天內，這張票就用得上，比現在最划算的方案再省 ${sym}${saving.toLocaleString()}。`,
+    });
+  }
+  return hints.sort((a, b) => b.potentialSavings - a.potentialSavings);
+}
+
+function buildAssumptions(
+  data: SearchResults,
+  startDate: string | undefined,
+  prepared: PreparedPass[],
+  results: ComparisonResult[]
+): Assumption[] {
+  const sym = data.locationInfo.currencySymbol;
+  const list: Assumption[] = [
+    {
+      key: "single_ride_fare",
+      label: "交通",
+      value: `以趟數估算，每趟 ${sym}${data.singleRideFare}。含交通的通票在使用的那幾天，假設每一趟都在它的範圍內（之後接上路線資料會逐段比對業者）`,
+    },
+    {
+      key: "hours_to_days",
+      label: "小時制通票",
+      value: "以連續天數計：24 小時＝1 天、72 小時＝3 天，假設第一天一早啟用",
+    },
+    {
+      key: "ticket_option",
+      label: "同一景點的票種",
+      value: "加入行程時自動選最便宜的票種。通票涵蓋的票種只要不比它便宜，就當作涵蓋（以價格推斷「不比較差」）",
+    },
+    {
+      key: "one_each",
+      label: "通票張數",
+      value: `每種通票最多買一張，一個方案最多組合 ${MAX_PASSES_PER_PLAN} 張`,
+    },
+    {
+      key: "conditions",
+      label: "有條件的涵蓋與折扣",
+      value: "限時段免費、只打折的項目，一律以原價計入並在收據上標示，不會算出過度樂觀的金額",
+    },
+    {
+      key: "custom_items",
+      label: "自己輸入的項目",
+      value: "以原價計入，不判斷通票涵不涵蓋，因為我們不知道那是什麼",
+    },
+    { key: "tax", label: "稅金", value: "所有金額視為含稅" },
+  ];
+
+  if (prepared.some(p => p.quota !== null)) {
+    list.push({
+      key: "quota",
+      label: "任選 N 個的通票",
+      value: "額度用在單買最貴的幾個景點。同一個方案有兩張這種票時，不幫你最佳化怎麼分配",
+    });
+  }
+  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range")) {
+    list.push({
+      key: "no_start_date",
+      label: "出發日期",
+      value: "沒有填，所以只限特定日子使用的票無法確認能不能用，含這種票的方案不列為最划算",
+    });
+  }
+  if (prepared.some(p => p.pass.usableOn?.holidays)) {
+    list.push({
+      key: "holidays",
+      label: "國定假日",
+      value: "還沒有假日曆。平日剛好是國定假日時，限週末假日的票會被當作不能用",
+    });
+  }
+  if (results.some(r => r.components.some(c => c.flags.includes("NAME_UNMATCHED")))) {
+    list.push({
+      key: "name_unmatched",
+      label: "名稱對不上",
+      value: "條款上的設施名稱跟景點名稱不完全一樣時，我們不猜，以原價計入並標示，請點來源確認",
+    });
+  }
+  return list;
+}
+
+// ==========================================
+// 文字
+// ==========================================
+
+function displayName(pass: Pass): string {
+  return pass.groupName ? `${pass.groupName}　${pass.name}` : pass.name;
+}
+
+function describeValidity(pass: Pass): string {
+  const v = pass.validity;
+  const base =
+    v.type === "continuous_hours" ? `啟用後 ${v.hours} 小時內`
+    : v.type === "consecutive_days" ? `啟用後連續 ${v.days} 天`
+    : v.type === "calendar_days" ? `${v.days} 個日曆日`
+    : `${v.start} 至 ${v.end}`;
+  const u = pass.usableOn;
+  if (!u) return base;
+  const names = ["日", "一", "二", "三", "四", "五", "六"];
+  const parts = [
+    u.weekdays?.length ? `週${u.weekdays.map(d => names[d]).join("、")}` : "",
+    u.holidays ? "國定假日" : "",
+    ...(u.extraDateRanges ?? []).map(r => `${r.start}～${r.end}`),
+  ].filter(Boolean);
+  return `${base}，限${parts.join("、")}使用`;
+}
+
+function describePurchase(n?: PurchaseNotes): { lines: string[]; restricted: boolean } {
+  if (!n) return { lines: [], restricted: false };
+  const lines: string[] = [];
+  let restricted = false;
+
+  if (n.eligibility === "foreign_passport_only") {
+    lines.push("購買須知：限持非日本護照的旅客");
+    restricted = true;
+  } else if (n.eligibility && typeof n.eligibility === "object") {
+    lines.push(`購買須知：${n.eligibility.other}`);
+    restricted = true;
+  }
+  if (n.paymentMethods?.length) {
+    const label = { cash: "現金", credit_card: "信用卡", ic_card: "IC 卡", mobile_pay: "行動支付" } as const;
+    lines.push(`付款方式：${n.paymentMethods.map(m => label[m]).join("、")}`);
+    // 只有一種付款方式就算限制，例如ドニチカ只收現金、大阪周遊卡只能刷卡。
+    if (n.paymentMethods.length === 1) restricted = true;
+  }
+  if (n.activationDeadline?.monthsAfterPurchase) {
+    lines.push(`購買後 ${n.activationDeadline.monthsAfterPurchase} 個月內要開始使用`);
+  }
+  if (n.activationDeadline?.latestStartDate) {
+    lines.push(`最晚 ${n.activationDeadline.latestStartDate} 前開始使用`);
+  }
+  return { lines, restricted };
+}
+
+// ==========================================
+// 小工具
+// ==========================================
+
+function dayRange(from: number, to: number): string {
+  return from === to ? `第 ${from} 天` : `第 ${from}–${to} 天`;
+}
+
+function lastDay(ctx: EvalContext): number {
+  return ctx.days[ctx.days.length - 1]?.dayIndex ?? 1;
+}
+
+function combinations<T>(items: T[], maxSize: number): T[][] {
+  const out: T[][] = [];
+  const walk = (start: number, current: T[]) => {
+    if (current.length > 0) out.push([...current]);
+    if (current.length === maxSize) return;
+    for (let i = start; i < items.length; i++) {
+      current.push(items[i]);
+      walk(i + 1, current);
+      current.pop();
+    }
+  };
+  walk(0, []);
+  return out;
+}
+
+function windowCombos(subset: PreparedPass[]): Map<string, Window>[] {
+  let combos: Map<string, Window>[] = [new Map()];
+  for (const p of subset) {
+    const next: Map<string, Window>[] = [];
+    for (const combo of combos) {
+      for (const w of p.windows) next.push(new Map(combo).set(p.pass.id, w));
+    }
+    combos = next;
+  }
+  return combos;
+}
+
+function subsetKey(subset: PreparedPass[]): string {
+  return subset.map(p => p.pass.id).sort().join("+");
+}
+
+function parseDate(ymd: string): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function addDays(date: Date, n: number): Date {
+  return new Date(date.getTime() + n * 86400000);
+}
+
+function toYMD(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** 支援 YYYY-MM-DD，以及每年重複的 MM-DD（例如年末年始 12-29～01-03，會跨年） */
+function inRange(date: Date, start: string, end: string): boolean {
+  if (start.length === 10 && end.length === 10) {
+    const d = toYMD(date);
+    return d >= start && d <= end;
+  }
+  const md = toYMD(date).slice(5);
+  return start <= end ? md >= start && md <= end : md >= start || md <= end;
 }

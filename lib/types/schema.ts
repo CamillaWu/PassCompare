@@ -1,40 +1,227 @@
 import { z } from "zod";
 
+/**
+ * 資料契約 v3（模組 5A 階段）
+ *
+ * 規格見 vault：【資料契約】比價王：Schema v3。
+ *
+ * v3 分三段落地，這個檔案目前是 5A：
+ *  - 5A（本次）：效期加可用日限制、涵蓋改成一個設施一筆並記下條款原名與比對結果、
+ *    涵蓋條件、固定金額折扣、交通涵蓋結構化、購買須知、出發日期、新旗標
+ *  - 5B：住宿、自動產生的交通路段 Leg，拿掉 transport 行程項目
+ *  - 5C：搜尋結果依城市分組、通票適用範圍
+ *
+ * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
+ */
+export const CONTRACT_VERSION = "3.0.0-5a";
+
 // ==========================================
-// Shared Schemas
+// 出處與旗標
 // ==========================================
 
+/** 每一筆金額的出處。必填，因為「沒有來源也能算」不是我們同意的事。 */
+export const ProvenanceSchema = z.object({
+  /** 來源名稱，顯示給使用者看的，例如「東京晴空塔 官方」 */
+  source_name: z.string(),
+  /** 來源網址，使用者點得進去驗證 */
+  source_url: z.string().url(),
+  /** 我們什麼時候抓的。不是「我們查證過」，只是「我們抓的時間」 */
+  fetched_at: z.string().datetime(),
+  /** 來源網域是不是官方 */
+  is_official: z.boolean(),
+  /** 上游頁面自己標示的更新時間。抓得到才有，抓不到就留空，不要猜 */
+  source_updated_at: z.string().datetime().optional(),
+});
+
+/**
+ * 資料旗標。刻意不做信心分數：每一個旗標都對應一個具體的檢查，
+ * 以及一句可以直接顯示的話（見檔案最下方的 FLAG_MESSAGES）。
+ */
+export const DataFlagSchema = z.enum([
+  "MOCK_DATA",
+  "SOURCE_NOT_OFFICIAL",
+  "STALE",
+  "PRICE_OUTLIER",
+  "PASS_COSTS_MORE",
+  "SOURCES_DISAGREE",
+  "INCOMPLETE",
+  "BROKEN_COVERAGE",
+  /** 條款含有我們記錄但不計算的規則（條件式涵蓋、折扣、多張額度票互搭、沒填日期的限定日票） */
+  "RULE_NOT_MODELLED",
+  "USER_PROVIDED",
+  // ---- v3 新增 ----
+  /** 條款上的設施名稱對不到任何票券 */
+  "NAME_UNMATCHED",
+  /** 查不到這段路的大眾運輸（5B 起使用） */
+  "ROUTE_UNAVAILABLE",
+  /** 這張票有購買限制（限外國護照、只收現金等），要看購買須知 */
+  "PURCHASE_RESTRICTED",
+  /** 住宿是區域，交通時間以代表車站估算（5B 起使用） */
+  "ESTIMATED_LODGING",
+]);
+
 export const MetaSchema = z.object({
+  contract_version: z.string(),
   generated_at: z.string().datetime(),
+  /** 引用了幾個不重複的來源。數出來的，不是手寫的 */
   source_count: z.number().int().nonnegative(),
-  flags: z.array(z.string()).optional(), // e.g., 'FX_STALE', 'PARTIAL_DATA'
+  flags: z.array(DataFlagSchema).default([]),
 });
 
 export const LocationInfoSchema = z.object({
   cityName: z.string(),
   countryName: z.string(),
-  currencyCode: z.string(), // ISO 4217, e.g., 'JPY'
-  currencySymbol: z.string(), // e.g., '¥'
+  /** ISO 4217，例如 JPY */
+  currencyCode: z.string(),
+  currencySymbol: z.string(),
 });
 
 // ==========================================
-// Context_Out_1: Search Results
+// 規則型態：效期
 // ==========================================
 
-export const TicketOptionSchema = z.object({
+/** 效期四種型態，v2 起不變。引擎照型態分支。 */
+export const ValiditySchema = z.discriminatedUnion("type", [
+  /** 啟用後 N 小時內。例：東京地鐵 72 小時券、大阪周遊卡 28 小時券 */
+  z.object({ type: z.literal("continuous_hours"), hours: z.number().int().positive() }),
+  /** 啟用後連續 N 天。例：北海道鐵路周遊券 */
+  z.object({ type: z.literal("consecutive_days"), days: z.number().int().positive() }),
+  /** N 個日曆日（以日曆日換日，不是滿 24 小時）。例：大阪周遊卡 1 日券 */
+  z.object({ type: z.literal("calendar_days"), days: z.number().int().positive() }),
+  /** 固定日期區間。例：季節性票券 */
+  z.object({ type: z.literal("date_range"), start: z.string(), end: z.string() }),
+]);
+
+/**
+ * 只能在特定日子使用。例：ドニチカキップ只限週六日、假日與年末年始。
+ * 引擎要有出發日期才算得出來；沒有日期時標 RULE_NOT_MODELLED。
+ */
+export const UsableOnSchema = z.object({
+  /** 0 = 週日 … 6 = 週六 */
+  weekdays: z.array(z.number().int().min(0).max(6)).optional(),
+  /** 國定假日也可用。目前沒有假日曆，平日的假日會被保守地判為不可用並揭露 */
+  holidays: z.boolean().optional(),
+  extraDateRanges: z.array(z.object({ start: z.string(), end: z.string() })).optional(),
+});
+
+// ==========================================
+// 規則型態：涵蓋
+// ==========================================
+
+/** 折扣的兩種寫法。F5 的大阪優待設施兩種都有 */
+export const DiscountSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("percent"), value: z.number().min(0).max(100) }),
+  z.object({ kind: z.literal("amount"), value: z.number().nonnegative() }),
+]);
+
+export const CoverageConditionSchema = z.discriminatedUnion("kind", [
+  /** 只在某段時間內有效。行程沒有幾點到，所以引擎不算，當作沒涵蓋並揭露 */
+  z.object({
+    kind: z.literal("time_window"),
+    until: z.string().optional(),
+    from: z.string().optional(),
+    otherwise: DiscountSchema.optional(),
+  }),
+  /** 要先預約或換券。不影響金額，只顯示提醒 */
+  z.object({ kind: z.literal("reservation_required"), note: z.string() }),
+  /** 效期內每處限用一次。引擎會算：同一景點第二次去以原價計 */
+  z.object({ kind: z.literal("once_per_pass") }),
+  /** 其他寫不成結構的條件。引擎不算，當作沒涵蓋並揭露 */
+  z.object({ kind: z.literal("other"), text: z.string() }),
+]);
+
+/**
+ * 條款原名對到票券的結果。名稱比對是讀條款之外獨立的一步（F5 發現：
+ * 「綠色車廂」對「特等車廂」、「一般展望台」對「展望台」，讀條款的 AI 會判錯）。
+ * 結果與方法都要留下來，對錯才查得到。
+ */
+export const CoverageMatchSchema = z.object({
+  ticketId: z.string().nullable(),
+  method: z.enum(["exact", "alias", "manual", "unmatched"]),
+});
+
+const coverageBase = {
+  /** 條款上寫的名稱，原樣抄下 */
+  nameInTerms: z.string(),
+  /** 比對結果。示範資料可以不填，由比對步驟補上 */
+  match: CoverageMatchSchema.optional(),
+  conditions: z.array(CoverageConditionSchema).default([]),
+};
+
+/**
+ * 涵蓋：v3 改成一個設施一筆（v2 是一筆列多張票）。
+ * 同一張通票裡的 quota 項目共用一個額度。
+ */
+export const CoverageSchema = z.discriminatedUnion("mode", [
+  /** 全額免費入場 */
+  z.object({ mode: z.literal("full"), ...coverageBase }),
+  /** 打折不是免費。記錄但不計算，以原價計入並揭露 */
+  z.object({ mode: z.literal("discount"), off: DiscountSchema, ...coverageBase }),
+  /** 額度制，任選 N 個。單張會算（挑單買最貴的 N 個）；多張互搭不算並揭露 */
+  z.object({ mode: z.literal("quota"), quota: z.number().int().positive(), ...coverageBase }),
+]);
+
+// ==========================================
+// 交通涵蓋與購買須知
+// ==========================================
+
+export const TransportModeSchema = z.enum([
+  "subway", "rail", "bus", "tram", "monorail", "ferry", "ropeway",
+]);
+
+/**
+ * 交通涵蓋。取代 v2 的 coversAllTransport（只有是或否）。
+ * 四個欄位對應 F5 的 5a 到 5d。
+ *
+ * 5A 階段還沒有 Routes API，交通以「搭 N 趟」估算，
+ * 引擎只看「這張票有沒有交通涵蓋」，假設每一趟都在範圍內並揭露。5B 才逐段比對業者。
+ */
+export const TransportCoverageSchema = z.object({
+  /** 5a：條款上寫的業者名 */
+  operators: z.array(z.object({ nameInTerms: z.string() })),
+  /** 5b */
+  modes: z.array(TransportModeSchema),
+  /** 5c */
+  scope: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("all_lines") }),
+    z.object({ kind: z.literal("listed_lines"), lines: z.array(z.string()) }),
+    z.object({ kind: z.literal("map_area"), note: z.string() }),
+  ]),
+  /** 5d：不能搭，或能搭但要補費 */
+  exclusions: z.array(z.object({
+    nameInTerms: z.string(),
+    kind: z.enum(["not_covered", "surcharge"]),
+    note: z.string().optional(),
+  })).default([]),
+});
+
+/** 購買須知。全部是「記」：引擎不拿來過濾方案，只顯示 */
+export const PurchaseNotesSchema = z.object({
+  eligibility: z.union([
+    z.literal("anyone"),
+    z.literal("foreign_passport_only"),
+    z.object({ other: z.string() }),
+  ]).optional(),
+  paymentMethods: z.array(z.enum(["cash", "credit_card", "ic_card", "mobile_pay"])).optional(),
+  activationDeadline: z.object({
+    monthsAfterPurchase: z.number().int().positive().optional(),
+    latestStartDate: z.string().optional(),
+  }).optional(),
+});
+
+// ==========================================
+// 搜尋結果
+// ==========================================
+
+export const TicketSchema = z.object({
   id: z.string(),
   name: z.string(),
   price: z.number().nonnegative(),
   description: z.string().optional(),
-  termsUrl: z.string().url().optional(),
+  rawTerms: z.string().optional(),
   buyUrl: z.string().url().optional(),
-  last_update: z.string().datetime().optional(),
-  coveredByPasses: z.array(
-    z.object({
-      passId: z.string(),
-      passName: z.string(),
-    })
-  ).optional(),
+  provenance: ProvenanceSchema,
+  flags: z.array(DataFlagSchema).default([]),
 });
 
 export const AttractionSchema = z.object({
@@ -44,178 +231,190 @@ export const AttractionSchema = z.object({
   description: z.string().optional(),
   imageUrl: z.string().url().optional(),
   officialWebsite: z.string().url().optional(),
-  ticketOptions: z.array(TicketOptionSchema).min(1),
+  ticketOptions: z.array(TicketSchema).min(1),
 });
 
-export const AttractionPassSchema = z.object({
+/** 通票。景點通票與交通通票共用同一個型別，用 category 區分顯示分組。 */
+export const PassSchema = z.object({
   id: z.string(),
   name: z.string(),
+  /** 顯示用分組，例如「東京地鐵通票」 */
+  groupName: z.string().optional(),
+  category: z.enum(["attraction", "transport"]),
   price: z.number().nonnegative(),
-  validityDescription: z.string(),
-  coveredTicketIds: z.array(z.string()),
-  hasFastPass: z.boolean().optional(),
-  termsUrl: z.string().url().optional(),
+  validity: ValiditySchema,
+  usableOn: UsableOnSchema.optional(),
+  /** 記：使用者可以自己挑哪天開始，first_use 與 specified_date 對比價沒有差別 */
+  startTrigger: z.enum(["first_use", "specified_date", "purchase"]).optional(),
+  /** 記：換日時間，例如大阪 1 日券是 03:00 */
+  dayBoundary: z.string().optional(),
+  coverage: z.array(CoverageSchema).default([]),
+  /** 沒有這個欄位代表不含交通 */
+  transportCoverage: TransportCoverageSchema.optional(),
+  purchaseNotes: PurchaseNotesSchema.optional(),
+  rawTerms: z.string().optional(),
   buyUrl: z.string().url().optional(),
-  last_update: z.string().datetime().optional(),
-});
-
-export const TransportVariantSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  price: z.number().nonnegative(),
-  durationHours: z.number().int().positive(),
-});
-
-export const TransportPassSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  type: z.enum(["subway", "jr", "bus", "tram", "ferry"]),
-  variants: z.array(TransportVariantSchema).min(1),
-  termsUrl: z.string().url().optional(),
-  buyUrl: z.string().url().optional(),
-  last_update: z.string().datetime().optional(),
+  provenance: ProvenanceSchema,
+  flags: z.array(DataFlagSchema).default([]),
 });
 
 export const SearchResultsSchema = z.object({
   meta: MetaSchema,
   locationInfo: LocationInfoSchema,
   attractions: z.array(AttractionSchema),
-  attractionPasses: z.array(AttractionPassSchema),
-  transportPasses: z.array(TransportPassSchema),
+  passes: z.array(PassSchema),
+  /** 單程交通的估算票價。5A 仍以趟數乘這個數字估算 */
+  singleRideFare: z.number().nonnegative(),
 });
 
 export type SearchResults = z.infer<typeof SearchResultsSchema>;
 
 // ==========================================
-// Context_In_2: Compare Request
+// 比價請求
 // ==========================================
 
-export const SearchContextSchema = z.object({
-  locationInfo: z.object({
-    cityName: z.string(),
-    countryName: z.string().optional(),
-    currencyCode: z.string(),
-    currencySymbol: z.string().optional(),
+/**
+ * 行程項目。5A 暫時保留 transport（搭一趟車），因為還沒有 Routes API。
+ * 5B 會拿掉它，改由景點順序與住宿自動產生路段。
+ */
+export const ItineraryItemSchema = z.discriminatedUnion("type", [
+  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string() }),
+  z.object({ instanceId: z.string(), type: z.literal("transport") }),
+  z.object({
+    instanceId: z.string(),
+    type: z.literal("custom"),
+    name: z.string().min(1),
+    price: z.number().nonnegative(),
   }),
-  attractions: z.array(
-    z.object({
-      id: z.string(),
-      ticketOptions: z.array(z.object({ id: z.string(), price: z.number() })),
-    })
-  ),
-  attractionPasses: z.array(
-    z.object({
-      id: z.string(),
-      price: z.number(),
-      coveredTicketIds: z.array(z.string()),
-    })
-  ),
-  transportPasses: z.array(
-    z.object({
-      id: z.string(),
-      variants: z.array(
-        z.object({
-          id: z.string(),
-          price: z.number(),
-          durationHours: z.number(),
-        })
-      ),
-    })
-  ),
-});
-
-export const ItineraryItemSchema = z.object({
-  instanceId: z.string().optional(), // Unique ID for Drag&Drop (added in Phase 7)
-  type: z.enum(["ticket", "transport", "custom"]),
-  id: z.string().optional(), // Required if type is ticket or transport
-  name: z.string().optional(), // Required if type is custom
-});
+]);
 
 export const ItineraryDaySchema = z.object({
+  /** 第幾天。引擎不准把這個欄位攤平掉，效期檢查靠它 */
   dayIndex: z.number().int().positive(),
   items: z.array(ItineraryItemSchema),
 });
 
-export const UserInfoSchema = z.object({
-  language: z.string(),
-  adults: z.number().int().nonnegative(),
-  children: z.number().int().nonnegative(),
-  days: z.number().int().positive(),
-  constraints: z.object({
-    sort: z.enum(["price", "value", "time", "coverage", "custom"]).optional(),
-    currency: z.string().optional(),
-  }).optional(),
+export const ItinerarySchema = z.object({
+  /** 選填。YYYY-MM-DD。第 N 天 = startDate + (N - 1)。限定日票、季節票、5B 的班表都要它 */
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  days: z.array(ItineraryDaySchema).min(1),
 });
 
 export const CompareRequestSchema = z.object({
-  searchContext: SearchContextSchema,
-  itinerary: z.object({
-    days: z.array(ItineraryDaySchema),
-  }),
-  userInfo: UserInfoSchema,
+  /** 直接帶整份搜尋結果，前端沒有機會送出精簡過的空陣列 */
+  searchResults: SearchResultsSchema,
+  itinerary: ItinerarySchema,
+  userInfo: z.object({ language: z.string() }),
 });
 
 export type CompareRequest = z.infer<typeof CompareRequestSchema>;
 
 // ==========================================
-// Context_Out_2: Compare Response (Comparison Results)
+// 比價結果
 // ==========================================
 
 export const ComponentSchema = z.object({
   type: z.enum(["ticket", "pass", "transport"]),
   id: z.string().optional(),
   name: z.string(),
-  qty: z.number().optional(),
+  qty: z.number().int().positive().optional(),
   unit_price: z.number().optional(),
   subtotal: z.number(),
-  tax_included: z.boolean().optional(),
-  terms_url: z.string().url().optional(),
-  buy_url: z.string().url().optional(),
   notes: z.string().optional(),
+  /** 多行補充：涵蓋條件、預約提醒、購買須知 */
+  details: z.array(z.string()).default([]),
+  buy_url: z.string().url().optional(),
+  provenance: ProvenanceSchema.optional(),
+  flags: z.array(DataFlagSchema).default([]),
 });
 
 export const ComparisonResultSchema = z.object({
-  planId: z.string().optional(),
+  planId: z.string(),
   planName: z.string(),
   isBestValue: z.boolean(),
   currency: z.string(),
   price_total: z.number(),
   tax_included: z.boolean(),
   savings: z.number().optional(),
-  validity: z.object({
-      type: z.enum(["continuous_hours", "consecutive_days", "calendar_days", "date_range"]).optional(),
-      value: z.number().optional(),
-      start: z.string().optional(),
-      end: z.string().optional(),
-      notes: z.string().optional(),
-  }).optional(),
-  coverage: z.array(
-      z.object({
-          id: z.string(), 
-          name: z.string().optional(), 
-          type: z.enum(["ticket", "pass", "transport"]).optional(),
-          via_pass_id: z.string().optional()
-      })
-  ).optional(),
-  flags: z.array(z.string()).optional(),
-  confidence: z.number().min(0).max(1).optional(),
+  /** 每張通票用在第幾天到第幾天 */
+  passWindows: z.array(z.object({
+    passId: z.string(),
+    fromDay: z.number().int().positive(),
+    toDay: z.number().int().positive(),
+  })).default([]),
+  /** 方案層級的旗標。帶 RULE_NOT_MODELLED 的方案不會被標成最划算 */
+  flags: z.array(DataFlagSchema).default([]),
+  /** 方案層級的說明，對應 flags 的具體原因 */
+  warnings: z.array(z.string()).default([]),
   components: z.array(ComponentSchema),
+});
+
+export const AssumptionSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  value: z.string(),
+});
+
+/** 票券用不上的提示：不改行程，只說差幾天、挪了能省多少 */
+export const HintSchema = z.object({
+  passId: z.string(),
+  message: z.string(),
+  potentialSavings: z.number(),
 });
 
 export const CompareResponseSchema = z.object({
   meta: MetaSchema,
   comparisonResults: z.array(ComparisonResultSchema),
+  assumptions: z.array(AssumptionSchema).default([]),
+  hints: z.array(HintSchema).default([]),
+  /** AI 總結。只能複述引擎算出來的數字，由使用者明確觸發才生成 */
   aiSummary: z.string().optional(),
 });
 
 export type CompareResponse = z.infer<typeof CompareResponseSchema>;
 
-// Export inferred types for UI components
+// ==========================================
+// 推導型別
+// ==========================================
+
+export type Provenance = z.infer<typeof ProvenanceSchema>;
+export type DataFlag = z.infer<typeof DataFlagSchema>;
+export type Validity = z.infer<typeof ValiditySchema>;
+export type UsableOn = z.infer<typeof UsableOnSchema>;
+export type Discount = z.infer<typeof DiscountSchema>;
+export type CoverageCondition = z.infer<typeof CoverageConditionSchema>;
+export type CoverageMatch = z.infer<typeof CoverageMatchSchema>;
+export type Coverage = z.infer<typeof CoverageSchema>;
+export type TransportCoverage = z.infer<typeof TransportCoverageSchema>;
+export type PurchaseNotes = z.infer<typeof PurchaseNotesSchema>;
+export type Ticket = z.infer<typeof TicketSchema>;
 export type Attraction = z.infer<typeof AttractionSchema>;
-export type AttractionPass = z.infer<typeof AttractionPassSchema>;
-export type TransportVariant = z.infer<typeof TransportVariantSchema>;
+export type Pass = z.infer<typeof PassSchema>;
+export type Itinerary = z.infer<typeof ItinerarySchema>;
 export type ItineraryDay = z.infer<typeof ItineraryDaySchema>;
 export type ItineraryItem = z.infer<typeof ItineraryItemSchema>;
 export type ComparisonResult = z.infer<typeof ComparisonResultSchema>;
 export type ComparisonComponent = z.infer<typeof ComponentSchema>;
+export type Assumption = z.infer<typeof AssumptionSchema>;
+export type Hint = z.infer<typeof HintSchema>;
 
+// ==========================================
+// 顯示用的旗標文案。跟定義放在一起，避免兩邊走散。
+// ==========================================
+
+export const FLAG_MESSAGES: Record<DataFlag, string> = {
+  MOCK_DATA: "示範資料，未經查證，請勿依此購票",
+  SOURCE_NOT_OFFICIAL: "來源不是官方網站",
+  STALE: "資料可能過期",
+  PRICE_OUTLIER: "價格明顯偏離同類票券，請點來源確認",
+  PASS_COSTS_MORE: "這張通票比它涵蓋的單票總和還貴",
+  SOURCES_DISAGREE: "不同來源的價格不一致",
+  INCOMPLETE: "資料不完整，未納入計算",
+  BROKEN_COVERAGE: "涵蓋範圍指向不存在的票券",
+  RULE_NOT_MODELLED: "這張票有我們尚未納入計算的規則",
+  USER_PROVIDED: "你自己輸入的項目，沒有來源，也未納入通票涵蓋判斷",
+  NAME_UNMATCHED: "條款上的設施名稱對不到這個景點，未計入通票涵蓋",
+  ROUTE_UNAVAILABLE: "查不到這段路的大眾運輸，交通時間與費用未計入",
+  PURCHASE_RESTRICTED: "這張票有購買限制，請看購買須知",
+  ESTIMATED_LODGING: "住宿是區域，交通時間以代表車站估算",
+};

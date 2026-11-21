@@ -1,5 +1,11 @@
 import { useState, useCallback } from "react";
 import { ItineraryDay, ItineraryItem } from "@/lib/types/schema";
+
+/** 新增項目時要帶的資料。instanceId 由 hook 產生，所以不在這裡 */
+export type NewItineraryItem =
+  | { type: "ticket"; refId: string }
+  | { type: "transport" }
+  | { type: "custom"; name: string; price: number };
 import { arrayMove } from "@dnd-kit/sortable";
 import { toast } from "sonner";
 
@@ -12,22 +18,22 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
     ]
   );
 
-  const addItem = useCallback((id: string, type: "attraction" | "pass" | "transport" | "ticket" | "custom", targetDayIndex?: number) => {
+  /**
+   * 加入行程。
+   *
+   * 契約 v2 之後 `refId` 指向的是**票券**不是景點，因為使用者買的是一張具體的票。
+   * 由誰決定買哪一種票，是產品決定：目前由資源卡片挑最便宜的那張，
+   * 並在計算前提裡揭露這件事。
+   */
+  const addItem = useCallback((item: NewItineraryItem, targetDayIndex?: number) => {
     setItineraryDays(prev => {
-      const newDays = [...prev];
-      const targetDay = targetDayIndex 
-         ? newDays.find(d => d.dayIndex === targetDayIndex)
-         : (newDays.find(d => d.items.length < 5) || newDays[newDays.length - 1]);
-      
+      const targetDay = targetDayIndex
+         ? prev.find(d => d.dayIndex === targetDayIndex)
+         : (prev.find(d => d.items.length < 5) || prev[prev.length - 1]);
+
       if (!targetDay) return prev;
 
-      // Type conversion
-      let itemType: ItineraryItem["type"] = "custom";
-      if (type === "attraction" || type === "ticket") itemType = "ticket";
-      else if (type === "transport") itemType = "transport";
-      else if (type === "pass") itemType = "custom";
-
-      toast.success("Added to itinerary", { description: `Item added to Day ${targetDay.dayIndex}` });
+      toast.success("已加入行程", { description: `加到第 ${targetDay.dayIndex} 天` });
 
       return prev.map(day => {
         if (day.dayIndex === targetDay.dayIndex) {
@@ -35,11 +41,7 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
                 ...day,
                 items: [
                     ...day.items,
-                    {
-                        instanceId: crypto.randomUUID(),
-                        type: itemType,
-                        id: id
-                    }
+                    { instanceId: crypto.randomUUID(), ...item } as ItineraryItem
                 ]
             };
         }
@@ -55,7 +57,7 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
           ? { ...d, items: d.items.filter(i => i.instanceId !== instanceId) }
           : d
       );
-      toast("Removed item", { description: "Item removed from itinerary" });
+      toast("已移除", { description: "項目已從行程移除" });
       return newDays;
     });
   }, []);

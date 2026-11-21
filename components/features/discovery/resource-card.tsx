@@ -1,136 +1,165 @@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { Plus, ExternalLink } from "lucide-react";
 import Image from "next/image";
-import { Attraction, AttractionPass, TransportVariant } from "@/lib/types/schema";
+import { Attraction, Pass } from "@/lib/types/schema";
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 
-// Union type for the data prop as per spec 5.3 + supporting TransportVariant for completeness
-type ResourceData = 
-  | (Attraction & { type: "attraction" })
-  | (AttractionPass & { type: "pass" })
-  | (TransportVariant & { type: "transport"; description?: string });
+/**
+ * 資源卡片有兩種：景點與通票。
+ *
+ * 只有景點可以加進行程，因為使用者買的是一張具體的票。
+ * 通票只顯示不給加，**要不要買通票是引擎算出來的結論，不是使用者要先做的選擇**。
+ * 這正是這個產品存在的理由。
+ */
+export type ResourceData =
+  | { kind: "attraction"; attraction: Attraction }
+  | { kind: "pass"; pass: Pass };
 
 interface ResourceCardProps {
   data: ResourceData;
   currencySymbol?: string;
-  onAdd?: (id: string, type: "attraction" | "pass" | "transport") => void;
-  draggableId?: string; // Prop meant to be here
+  /** 只有景點會呼叫。refId 是被選中的票券 id */
+  onAdd?: (refId: string) => void;
+  draggableId?: string;
+}
+
+/** 同一個景點有多種票時，預設挑最便宜的。這個決定有寫進計算前提。 */
+function cheapestTicket(attraction: Attraction) {
+  return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
 export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }: ResourceCardProps) {
-  // Determine display values based on type
-  const isAttraction = data.type === "attraction";
-  const isPass = data.type === "pass";
-  
-  const title = data.name;
-  const price = isAttraction 
-    ? Math.min(...data.ticketOptions.map(t => t.price)) 
-    : data.price;
-  const description = isAttraction 
-    ? data.description 
-    : isPass 
-      ? data.validityDescription 
-      : data.description || `${data.durationHours} Hours Validity`;
+  const isAttraction = data.kind === "attraction";
 
-  const imageUrl = isAttraction ? data.imageUrl : undefined;
-  
-  // Format Price
-  const formattedPrice = new Intl.NumberFormat('ja-JP', {
-    style: 'decimal',
+  const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
+
+  const title = isAttraction
+    ? data.attraction.name
+    : data.pass.groupName
+      ? `${data.pass.groupName}　${data.pass.name}`
+      : data.pass.name;
+
+  const price = isAttraction ? ticket!.price : data.pass.price;
+
+  const description = isAttraction
+    ? data.attraction.description
+    : data.pass.rawTerms;
+
+  const imageUrl = isAttraction ? data.attraction.imageUrl : undefined;
+
+  // 信任層：來源連結與抓取時間。用詞只能說「抓取」不能說「查證」。
+  const provenance = isAttraction ? ticket!.provenance : data.pass.provenance;
+
+  const formattedPrice = new Intl.NumberFormat("ja-JP", {
+    style: "decimal",
     maximumFractionDigits: 0,
   }).format(price);
 
-  // DnD Hook
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: draggableId || `resource-${data.id}`,
-    data: { 
-        type: data.type,
-        id: data.id,
-        itemData: data 
+    id: draggableId || `resource-${isAttraction ? data.attraction.id : data.pass.id}`,
+    data: {
+      type: isAttraction ? "ticket" : "pass",
+      refId: ticket?.id,
+      itemData: data,
     },
-    disabled: !draggableId
+    disabled: !draggableId,
   });
 
-  const style = transform ? {
-    transform: CSS.Translate.toString(transform),
-    zIndex: isDragging ? 50 : undefined,
-    opacity: isDragging ? 0.8 : 1
-  } : undefined;
+  const style = transform
+    ? {
+        transform: CSS.Translate.toString(transform),
+        zIndex: isDragging ? 50 : undefined,
+        opacity: isDragging ? 0.8 : 1,
+      }
+    : undefined;
 
   return (
-    <Card 
-        ref={draggableId ? setNodeRef : undefined}
-        style={style}
-        {...listeners} 
-        {...attributes}
-        className={`flex flex-row overflow-hidden hover:shadow-md transition-shadow h-28 group relative cursor-grab active:cursor-grabbing ${isDragging ? "shadow-xl ring-2 ring-primary" : ""}`}
-        aria-label={`Draggable resource: ${title}`}
+    <Card
+      ref={draggableId ? setNodeRef : undefined}
+      style={style}
+      {...listeners}
+      {...attributes}
+      className={`flex flex-row overflow-hidden hover:shadow-md transition-shadow h-28 group relative ${
+        draggableId ? "cursor-grab active:cursor-grabbing" : ""
+      } ${isDragging ? "shadow-xl ring-2 ring-primary" : ""}`}
+      aria-label={title}
     >
-      {/* Visual Section (Left) */}
+      {/* 左側視覺區 */}
       <div className="w-24 relative bg-muted shrink-0">
         {imageUrl ? (
-          <Image
-            src={imageUrl}
-            alt={title}
-            fill
-            className="object-cover"
-            sizes="96px"
-          />
+          <Image src={imageUrl} alt={title} fill className="object-cover" sizes="96px" />
         ) : (
-          <div className={`w-full h-full flex items-center justify-center text-xs p-2 text-center font-medium ${isPass ? "bg-teal-50 text-teal-700" : "bg-orange-50 text-orange-700"}`}>
-            {isPass ? "PASS" : "TICKET"}
+          <div
+            className={`w-full h-full flex items-center justify-center text-xs p-2 text-center font-medium ${
+              isAttraction ? "bg-orange-50 text-orange-700" : "bg-teal-50 text-teal-700"
+            }`}
+          >
+            {isAttraction ? "TICKET" : "PASS"}
           </div>
         )}
       </div>
 
-      {/* Content Section (Right) */}
+      {/* 右側內容區 */}
       <div className="flex-1 flex flex-col justify-between p-2 min-w-0">
         <div className="space-y-1">
           <div className="flex justify-between items-start gap-2">
             <h3 className="font-semibold text-sm leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
               {title}
             </h3>
-            {/* Price Badge */}
             <span className="shrink-0 font-outfit font-bold text-primary text-sm" suppressHydrationWarning>
-              {currencySymbol}{formattedPrice}
+              {currencySymbol}
+              {formattedPrice}
             </span>
           </div>
 
-          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-            {description}
-          </p>
+          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>
         </div>
 
-        {/* Action Footer */}
         <div className="flex justify-between items-end pt-1">
-           <div className="flex gap-1">
-            {isAttraction && data.isPopular && (
+          <div className="flex items-center gap-1">
+            {isAttraction && data.attraction.isPopular && (
               <Badge variant="secondary" className="text-[9px] h-4 px-1 bg-amber-100 text-orange-800 border-0">
-                Popular
+                熱門
               </Badge>
             )}
-            {isPass && data.hasFastPass && (
-              <Badge variant="outline" className="text-[9px] h-4 px-1 border-teal-200 text-teal-700">
-                Fast Pass
-              </Badge>
-            )}
-           </div>
+            <a
+              href={provenance.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-0.5 text-[9px] h-4 px-1 text-slate-500 hover:text-teal-700 hover:underline"
+            >
+              來源
+              <ExternalLink className="w-2 h-2" />
+            </a>
+            <span className="text-[9px] h-4 px-1 leading-4 text-slate-400" suppressHydrationWarning>
+              {new Date(provenance.fetched_at).toLocaleDateString("zh-TW", {
+                month: "2-digit",
+                day: "2-digit",
+              })}{" "}
+              抓取
+            </span>
+          </div>
 
-          <Button 
-            size="sm" 
-            variant="ghost" 
-            className="h-6 text-[10px] hover:bg-orange-50 hover:text-orange-600 gap-1 px-2"
-            onClick={(e) => {
-                e.stopPropagation(); // Prevent drag start when clicking add
-                onAdd?.(data.id, data.type);
-            }}
-          >
-            <Plus className="w-3 h-3" />
-            Add
-          </Button>
+          {isAttraction ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 text-[10px] hover:bg-orange-50 hover:text-orange-600 gap-1 px-2"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAdd?.(ticket!.id);
+              }}
+            >
+              <Plus className="w-3 h-3" />
+              加入
+            </Button>
+          ) : (
+            <span className="text-[10px] text-slate-400 px-2">由系統判斷是否划算</span>
+          )}
         </div>
       </div>
     </Card>

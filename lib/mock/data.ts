@@ -1,9 +1,40 @@
-import { SearchResults, CompareResponse, CompareRequest } from "@/lib/types/schema";
+import { CONTRACT_VERSION } from "../types/schema";
+import type { SearchResults, Provenance, TransportCoverage } from "../types/schema";
+import { resolveCoverageMatches } from "../algorithm/name-match";
 
-// --- Tokyo Data ---
-export const TOKYO_DATA: SearchResults = {
-  meta: { generated_at: "2025-08-21T08:15:30Z", source_count: 12 },
+/**
+ * 示範資料（契約 v3，5A 階段）
+ *
+ * 這批資料是人工編造的。價格、來源網址、抓取時間都沒有經過查證。
+ * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。
+ * 接上真實資料來源之後才移除。
+ */
+
+const FETCHED = "2026-09-10T22:00:00Z";
+
+/** 產生一筆出處。示範資料統一用同一個抓取時間，除非刻意要放過期的。 */
+function src(name: string, url: string, fetched_at = FETCHED): Provenance {
+  return { source_name: name, source_url: url, fetched_at, is_official: true };
+}
+
+/** 城市資料不帶 meta。meta 是每次查詢的事實，不是資料內容的一部分。 */
+type CityData = Omit<SearchResults, "meta">;
+
+/** 東京地鐵通票的交通涵蓋，三種時數共用 */
+const TOKYO_SUBWAY: TransportCoverage = {
+  operators: [{ nameInTerms: "東京Metro" }, { nameInTerms: "都營地下鐵" }],
+  modes: ["subway"],
+  scope: { kind: "all_lines" },
+  exclusions: [],
+};
+
+// ==========================================
+// 東京
+// ==========================================
+
+export const TOKYO_DATA: CityData = {
   locationInfo: { cityName: "東京", countryName: "日本", currencyCode: "JPY", currencySymbol: "¥" },
+  singleRideFare: 210,
   attractions: [
     {
       id: "attr_TYO_001",
@@ -18,239 +49,290 @@ export const TOKYO_DATA: SearchResults = {
           name: "天望甲板 + 天望回廊 (成人)",
           price: 3100,
           description: "包含 350m 天望甲板與 450m 天望回廊的完整體驗套票。",
-          coveredByPasses: [{ passId: "pass_ATT_TYO_01", passName: "東京樂享周遊券" }],
+          buyUrl: "https://www.tokyo-skytree.jp/en/ticket/",
+          provenance: src("東京晴空塔 官方", "https://www.tokyo-skytree.jp/en/ticket/"),
+          flags: [],
         },
         {
-            id: "tkt_SKYTREE_02",
-            name: "天望甲板 (成人)",
-            price: 2100,
-            description: "僅參觀 350m 天望甲板區域。",
-        }
+          id: "tkt_SKYTREE_02",
+          name: "天望甲板 (成人)",
+          price: 2100,
+          description: "僅參觀 350m 天望甲板區域。",
+          buyUrl: "https://www.tokyo-skytree.jp/en/ticket/",
+          provenance: src("東京晴空塔 官方", "https://www.tokyo-skytree.jp/en/ticket/"),
+          flags: [],
+        },
       ],
     },
     {
-        id: "attr_TYO_002",
-        name: "東京鐵塔 (Tokyo Tower)",
-        isPopular: true,
-        description: "象徵東京的經典紅塔，浪漫與歷史的結合。Main Deck (150m) 提供迷人的城市夜景體驗。",
-        ticketOptions: [{ id: "tkt_TOWER_01", name: "Main Deck (150m)", price: 1200 }]
+      id: "attr_TYO_002",
+      name: "東京鐵塔 (Tokyo Tower)",
+      isPopular: true,
+      description: "象徵東京的經典紅塔，浪漫與歷史的結合。Main Deck (150m) 提供迷人的城市夜景體驗。",
+      officialWebsite: "https://www.tokyotower.co.jp/",
+      ticketOptions: [
+        {
+          id: "tkt_TOWER_01",
+          name: "Main Deck (150m)",
+          price: 1200,
+          buyUrl: "https://www.tokyotower.co.jp/en/price/",
+          provenance: src("東京鐵塔 官方", "https://www.tokyotower.co.jp/en/price/"),
+          flags: [],
+        },
+      ],
     },
     {
-        id: "attr_TYO_003",
-        name: "teamLab Planets TOKYO",
-        isPopular: true,
-        description: "身臨其境的數位藝術展，赤腳走入水中與花朵交織的夢幻世界，是全球最熱門的打卡聖地。",
-        ticketOptions: [{ id: "tkt_TEAMLAB_01", name: "入場券 (成人)", price: 3800 }]
-    }
+      id: "attr_TYO_003",
+      name: "teamLab Planets TOKYO",
+      isPopular: true,
+      description: "身臨其境的數位藝術展，赤腳走入水中與花朵交織的夢幻世界，是全球最熱門的打卡聖地。",
+      officialWebsite: "https://www.teamlab.art/e/planets/",
+      ticketOptions: [
+        {
+          id: "tkt_TEAMLAB_01",
+          name: "入場券 (成人)",
+          price: 3800,
+          buyUrl: "https://www.teamlab.art/e/planets/",
+          provenance: src("teamLab Planets 官方", "https://www.teamlab.art/e/planets/", "2026-09-09T03:00:00Z"),
+          flags: [],
+        },
+      ],
+    },
   ],
-  attractionPasses: [
+  passes: [
     {
       id: "pass_ATT_TYO_01",
       name: "東京樂享周遊券 (Have Fun in Tokyo)",
+      category: "attraction",
       price: 5000,
-      validityDescription: "啟用後連續 7 天內有效，任選 3 個熱門設施或體驗 (如晴空塔、teamLab、美食券)。",
-      coveredTicketIds: ["tkt_SKYTREE_01", "tkt_TOWER_01", "tkt_TEAMLAB_01"],
-      hasFastPass: false,
+      // 「啟用後連續 7 天內有效，任選 3 個熱門設施」翻成型態就是這兩行。
+      validity: { type: "calendar_days", days: 7 },
+      startTrigger: "first_use",
+      // v3：一個設施一筆，只寫條款上的名稱。對到哪張票由名稱比對步驟決定。
+      // 同一張通票裡的 quota 項目共用一個額度（任選 3 個）。
+      coverage: [
+        { mode: "quota", quota: 3, nameInTerms: "東京晴空塔 天望甲板 + 天望回廊", conditions: [] },
+        { mode: "quota", quota: 3, nameInTerms: "東京鐵塔 Main Deck", conditions: [] },
+        { mode: "quota", quota: 3, nameInTerms: "teamLab Planets TOKYO 入場券", conditions: [] },
+      ],
+      rawTerms: "啟用後連續 7 天內有效，任選 3 個熱門設施或體驗 (如晴空塔、teamLab、美食券)。",
+      buyUrl: "https://www.havefun-tokyo.com/",
+      provenance: src("東京樂享周遊券 官方", "https://www.havefun-tokyo.com/"),
+      flags: [],
+    },
+    // 交通通票攤平成三張獨立的票，groupName 保留顯示分組。
+    {
+      id: "pass_TRN_TYO_24h",
+      name: "24小時券",
+      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
+      category: "transport",
+      price: 800,
+      validity: { type: "continuous_hours", hours: 24 },
+      startTrigger: "first_use",
+      coverage: [],
+      transportCoverage: TOKYO_SUBWAY,
+      rawTerms: "啟用後 24 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
+      buyUrl: "https://www.tokyometro.jp/en/ticket/travel/",
+      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
+      flags: [],
+    },
+    {
+      id: "pass_TRN_TYO_48h",
+      name: "48小時券",
+      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
+      category: "transport",
+      price: 1200,
+      validity: { type: "continuous_hours", hours: 48 },
+      startTrigger: "first_use",
+      coverage: [],
+      transportCoverage: TOKYO_SUBWAY,
+      rawTerms: "啟用後 48 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
+      buyUrl: "https://www.tokyometro.jp/en/ticket/travel/",
+      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
+      flags: [],
+    },
+    {
+      id: "pass_TRN_TYO_72h",
+      name: "72小時券",
+      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
+      category: "transport",
+      price: 1500,
+      validity: { type: "continuous_hours", hours: 72 },
+      startTrigger: "first_use",
+      coverage: [],
+      transportCoverage: TOKYO_SUBWAY,
+      rawTerms: "啟用後 72 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
+      buyUrl: "https://www.tokyometro.jp/en/ticket/travel/",
+      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
+      flags: [],
     },
   ],
-  transportPasses: [
+};
+
+// ==========================================
+// 大阪
+// ==========================================
+
+export const OSAKA_DATA: CityData = {
+  locationInfo: { cityName: "大阪", countryName: "日本", currencyCode: "JPY", currencySymbol: "¥" },
+  singleRideFare: 210,
+  attractions: [
     {
-      id: "pass_group_TRN_TYO_Subway",
-      name: "東京地鐵通票 (Tokyo Subway Ticket)",
-      type: "subway",
-      variants: [
-        { id: "pass_TRN_TYO_24h", name: "24小時券", price: 800, durationHours: 24 },
-        { id: "pass_TRN_TYO_48h", name: "48小時券", price: 1200, durationHours: 48 },
-        { id: "pass_TRN_TYO_72h", name: "72小時券", price: 1500, durationHours: 72 },
+      id: "attr_OSA_001",
+      name: "日本環球影城 (USJ)",
+      isPopular: true,
+      description: "亞洲首屈一指的主題樂園，盡情探索哈利波特魔法世界與超級任天堂世界的無限樂趣。",
+      imageUrl: "https://placehold.co/800x600?text=Universal+Studios+Japan",
+      officialWebsite: "https://www.usj.co.jp/web/en/us",
+      ticketOptions: [
+        {
+          id: "tkt_USJ_1DAY",
+          name: "1日券 (成人)",
+          price: 8600,
+          buyUrl: "https://www.usj.co.jp/web/en/us/tickets",
+          provenance: src("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"),
+          flags: [],
+        },
+      ],
+    },
+    {
+      id: "attr_OSA_002",
+      name: "大阪城天守閣 (Osaka Castle)",
+      isPopular: true,
+      description: "豐臣秀吉的歷史名城，登上天守閣可一覽大阪公園四季美景，是大阪最具代表性的歷史地標。",
+      officialWebsite: "https://www.osakacastle.net/english/",
+      ticketOptions: [
+        {
+          id: "tkt_OSACASTLE",
+          name: "入館券",
+          price: 600,
+          buyUrl: "https://www.osakacastle.net/english/",
+          provenance: src("大阪城天守閣 官方", "https://www.osakacastle.net/english/"),
+          flags: [],
+        },
+      ],
+    },
+    {
+      id: "attr_OSA_003",
+      name: "梅田藍天大廈 (Umeda Sky Building)",
+      isPopular: true,
+      description: "被譽為未來凱旋門的壯觀建築，其空中庭園展望台可享受 360 度無死角的大阪璀璨夜景。",
+      officialWebsite: "https://www.skybldg.co.jp/en/observatory/",
+      ticketOptions: [
+        {
+          id: "tkt_UMEDA_SKY",
+          name: "空中庭園展望台",
+          price: 1500,
+          buyUrl: "https://www.skybldg.co.jp/en/observatory/",
+          // 故意放一筆抓取時間很舊的資料，讓「資料可能過期」這個機制有東西可驗。
+          provenance: src(
+            "梅田藍天大廈 官方",
+            "https://www.skybldg.co.jp/en/observatory/",
+            "2026-07-02T09:00:00Z"
+          ),
+          flags: [],
+        },
       ],
     },
   ],
+  passes: [
+    {
+      id: "pass_ATT_OSA_AMAZING",
+      name: "大阪周遊卡 (Osaka Amazing Pass)",
+      category: "attraction",
+      price: 2800,
+      validity: { type: "calendar_days", days: 1 },
+      startTrigger: "first_use",
+      dayBoundary: "03:00",
+      // 條件寫法參考 F5 讀到的真實條款：空中庭園 15:00 前免費、之後 9 折；每處限用一次。
+      coverage: [
+        { mode: "full", nameInTerms: "大阪城天守閣", conditions: [{ kind: "once_per_pass" }] },
+        {
+          mode: "full",
+          nameInTerms: "梅田藍天大廈 空中庭園展望台",
+          conditions: [
+            { kind: "time_window", until: "15:00", otherwise: { kind: "percent", value: 10 } },
+            { kind: "once_per_pass" },
+          ],
+        },
+      ],
+      // 這張卡同時涵蓋景點與交通。
+      transportCoverage: {
+        operators: ["Osaka Metro", "大阪City Bus", "阪急電鐵", "阪神電車", "京阪電車", "近鐵", "南海電鐵"]
+          .map(nameInTerms => ({ nameInTerms })),
+        modes: ["subway", "rail", "bus"],
+        scope: { kind: "map_area", note: "依官方路線圖" },
+        exclusions: [{ nameInTerms: "指定席特急", kind: "surcharge", note: "需另付特急費用" }],
+      },
+      purchaseNotes: {
+        eligibility: "anyone",
+        paymentMethods: ["credit_card"],
+        activationDeadline: { monthsAfterPurchase: 3 },
+      },
+      rawTerms: "1 日無限次搭乘大阪地鐵巴士，並可免費進入 40 個以上觀光景點。",
+      buyUrl: "https://www.osp.osaka-info.jp/en/",
+      provenance: src("大阪周遊卡 官方", "https://www.osp.osaka-info.jp/en/"),
+      flags: [],
+    },
+    {
+      id: "pass_TRN_OSA_1DAY",
+      name: "1日券",
+      groupName: "大阪地鐵巴士乘車券 (Osaka Metro Pass)",
+      category: "transport",
+      price: 820,
+      validity: { type: "calendar_days", days: 1 },
+      startTrigger: "first_use",
+      coverage: [],
+      transportCoverage: {
+        operators: [{ nameInTerms: "Osaka Metro" }, { nameInTerms: "大阪City Bus" }],
+        modes: ["subway", "bus"],
+        scope: { kind: "all_lines" },
+        exclusions: [],
+      },
+      rawTerms: "使用當日大阪地鐵與巴士全線不限次數搭乘。",
+      buyUrl: "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php",
+      provenance: src("大阪地鐵 官方", "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php"),
+      flags: [],
+    },
+  ],
 };
 
-// --- Osaka Data ---
-export const OSAKA_DATA: SearchResults = {
-    meta: { generated_at: "2025-08-21T08:15:30Z", source_count: 8 },
-    locationInfo: { cityName: "大阪", countryName: "日本", currencyCode: "JPY", currencySymbol: "¥" },
-    attractions: [
-        {
-            id: "attr_OSA_001",
-            name: "日本環球影城 (USJ)",
-            isPopular: true,
-            description: "亞洲首屈一指的主題樂園，盡情探索哈利波特魔法世界與超級任天堂世界的無限樂趣。",
-            imageUrl: "https://placehold.co/800x600?text=Universal+Studios+Japan",
-            ticketOptions: [
-                { id: "tkt_USJ_1DAY", name: "1日券 (成人)", price: 8600 }
-            ]
-        },
-        {
-            id: "attr_OSA_002",
-            name: "大阪城天守閣 (Osaka Castle)",
-            isPopular: true,
-            description: "豐臣秀吉的歷史名城，登上天守閣可一覽大阪公園四季美景，是大阪最具代表性的歷史地標。",
-            ticketOptions: [
-                { 
-                    id: "tkt_OSACASTLE", 
-                    name: "入館券", 
-                    price: 600,
-                    coveredByPasses: [{ passId: "pass_ATT_OSA_AMAZING", passName: "大阪周遊卡" }]
-                }
-            ]
-        },
-        {
-            id: "attr_OSA_003",
-            name: "梅田藍天大廈 (Umeda Sky Building)",
-            isPopular: true,
-            description: "被譽為未來凱旋門的壯觀建築，其空中庭園展望台可享受 360 度無死角的大阪璀璨夜景。",
-            ticketOptions: [
-                { 
-                    id: "tkt_UMEDA_SKY", 
-                    name: "空中庭園展望台", 
-                    price: 1500,
-                    coveredByPasses: [{ passId: "pass_ATT_OSA_AMAZING", passName: "大阪周遊卡" }]
-                }
-            ]
-        }
-    ],
-    attractionPasses: [
-        {
-            id: "pass_ATT_OSA_AMAZING",
-            name: "大阪周遊卡 (Osaka Amazing Pass)",
-            price: 2800,
-            validityDescription: "1日無限次搭乘大阪地鐵巴士，並可免費進入 40+ 個觀光景點 (含大阪城、通天閣、摩天輪等)。",
-            coveredTicketIds: ["tkt_OSACASTLE", "tkt_UMEDA_SKY"],
-            hasFastPass: true
-        }
-    ],
-    transportPasses: [
-        {
-            id: "pass_group_TRN_OSA_METRO",
-            name: "大阪地鐵巴士乘車券 (Osaka Metro Pass)",
-            type: "subway",
-            variants: [
-                { id: "pass_TRN_OSA_1DAY", name: "1日券", price: 820, durationHours: 24 } // Approx price
-            ]
-        }
-    ]
+// ==========================================
+// 查詢
+// ==========================================
+
+const MOCK_DB: Record<string, CityData> = {
+  tokyo: TOKYO_DATA,
+  東京: TOKYO_DATA,
+  osaka: OSAKA_DATA,
+  大阪: OSAKA_DATA,
 };
 
-const MOCK_DB: Record<string, SearchResults> = {
-    "tokyo": TOKYO_DATA,
-    "東京": TOKYO_DATA,
-    "osaka": OSAKA_DATA,
-    "大阪": OSAKA_DATA
-};
+/** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */
+function countSources(data: CityData): number {
+  const urls = [
+    ...data.attractions.flatMap(a => a.ticketOptions.map(t => t.provenance.source_url)),
+    ...data.passes.map(p => p.provenance.source_url),
+  ];
+  return new Set(urls).size;
+}
+
+function withMeta(data: CityData): SearchResults {
+  return {
+    ...data,
+    // 名稱比對是獨立的一步：資料只寫條款原名，這裡才對到票券。
+    passes: resolveCoverageMatches(data.passes, data.attractions),
+    meta: {
+      contract_version: CONTRACT_VERSION,
+      generated_at: new Date().toISOString(),
+      source_count: countSources(data),
+      // 整批資料都是編造的，這個旗標要一路傳到畫面上。
+      flags: ["MOCK_DATA"],
+    },
+  };
+}
 
 export function getMockData(city: string): SearchResults {
-    const normalizedCity = city.toLowerCase().trim();
-    return MOCK_DB[normalizedCity] || TOKYO_DATA; // Default to Tokyo
+  const normalizedCity = city.toLowerCase().trim();
+  return withMeta(MOCK_DB[normalizedCity] || TOKYO_DATA);
 }
-
-export const MOCK_SEARCH_RESULTS: SearchResults = {
-    ...TOKYO_DATA, // Base metadata
-    attractions: [...TOKYO_DATA.attractions, ...OSAKA_DATA.attractions],
-    attractionPasses: [...TOKYO_DATA.attractionPasses, ...OSAKA_DATA.attractionPasses],
-    transportPasses: [...TOKYO_DATA.transportPasses, ...OSAKA_DATA.transportPasses]
-};
-
-export const MOCK_COMPARE_REQUEST: CompareRequest = {
-    searchContext: {
-        locationInfo: TOKYO_DATA.locationInfo,
-        attractions: TOKYO_DATA.attractions.map(a => ({
-            id: a.id,
-            ticketOptions: a.ticketOptions.map(t => ({ id: t.id, price: t.price }))
-        })),
-        attractionPasses: TOKYO_DATA.attractionPasses.map(p => ({
-            id: p.id,
-            price: p.price,
-            coveredTicketIds: p.coveredTicketIds
-        })),
-        transportPasses: TOKYO_DATA.transportPasses.map(p => ({
-            id: p.id,
-            variants: p.variants.map(v => ({ id: v.id, price: v.price, durationHours: v.durationHours }))
-        }))
-    },
-    itinerary: {
-        days: [
-            {
-                dayIndex: 1,
-                items: [
-                    { type: 'ticket', id: 'tkt_SKYTREE_01' },
-                    { type: 'ticket', id: 'tkt_TEAMLAB_01' },
-                    { type: 'transport', id: 'pass_TRN_TYO_24h' }
-                ]
-            },
-            {
-                dayIndex: 2,
-                items: [
-                    { type: 'ticket', id: 'tkt_TOWER_01' },
-                ]
-            }
-        ]
-    },
-    userInfo: {
-        language: 'zh-TW',
-        adults: 1,
-        children: 0,
-        days: 3
-    }
-}
-
-
-export const MOCK_COMPARE_RESPONSE: CompareResponse = {
-  meta: {
-    generated_at: "2025-08-22T09:00:00Z",
-    source_count: 5,
-  },
-  comparisonResults: [
-    {
-      planId: "plan_best_value",
-      planName: "最划算方案 (Best Value)",
-      isBestValue: true,
-      currency: "JPY",
-      price_total: 6500, // 5000 (Pass) + 1500 (Subway 72h)
-      tax_included: true,
-      savings: 2400, // Baseline: 3100+3800+1200+800=8900. Savings: 8900-6500=2400.
-      components: [
-        {
-            type: "pass",
-            id: "pass_ATT_TYO_01",
-            name: "東京樂享周遊券",
-            qty: 1,
-            unit_price: 5000,
-            subtotal: 5000,
-            notes: "覆蓋：晴空塔、teamLab、東京鐵塔"
-        },
-        {
-            type: "pass",
-            id: "pass_TRN_TYO_72h",
-            name: "Tokyo Subway Ticket 72h",
-            qty: 1,
-            unit_price: 1500,
-            subtotal: 1500,
-            notes: "覆蓋所有地鐵交通 (建議替換原選 24h)"
-        }
-      ],
-      coverage: [
-          { id: "tkt_SKYTREE_01", name: "晴空塔", via_pass_id: "pass_ATT_TYO_01" },
-          { id: "tkt_TEAMLAB_01", name: "teamLab", via_pass_id: "pass_ATT_TYO_01" },
-          { id: "tkt_TOWER_01", name: "東京鐵塔", via_pass_id: "pass_ATT_TYO_01" }
-      ]
-    },
-    {
-      planId: "plan_baseline",
-      planName: "單買方案 (Baseline)",
-      isBestValue: false,
-      currency: "JPY",
-      price_total: 8900,
-      tax_included: true,
-      savings: 0,
-      components: [
-        { type: "ticket", id: "tkt_SKYTREE_01", name: "晴空塔套票", unit_price: 3100, subtotal: 3100 },
-        { type: "ticket", id: "tkt_TEAMLAB_01", name: "teamLab Planets", unit_price: 3800, subtotal: 3800 },
-        { type: "ticket", id: "tkt_TOWER_01", name: "東京鐵塔 Main Deck", unit_price: 1200, subtotal: 1200 },
-        { type: "transport", id: "pass_TRN_TYO_24h", name: "Tokyo Subway 24h", unit_price: 800, subtotal: 800 }
-      ]
-    }
-  ],
-  aiSummary: "此行程包含三個主要景點與地鐵移動。**最划算方案**建議購買「東京樂享周遊券」搭配「地鐵 72 小時券」，總價 ¥6,500，相比單獨購票可節省 ¥2,400 (約 27%)。樂享周遊券可直接覆蓋晴空塔、teamLab 與東京鐵塔，且地鐵券升級為 72 小時更能涵蓋完整行程。"
-};

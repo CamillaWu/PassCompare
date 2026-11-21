@@ -12,10 +12,24 @@ import { CSS } from "@dnd-kit/utilities";
 interface ItineraryBoardProps {
   days: ItineraryDay[];
   onRemoveItem?: (dayIndex: number, instanceId: string) => void;
+  /** 選填的出發日期，有填就在每天標出日期與星期 */
+  startDate?: string;
+  /** 票券 id → 顯示名稱 */
+  ticketNames?: Record<string, string>;
+}
+
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+/** 第 N 天的日期文字，例如「10/30（六）」。用 UTC 計算，避免時區讓日期差一天 */
+function dayLabel(startDate: string | undefined, dayIndex: number): string | null {
+  if (!startDate) return null;
+  const [y, m, d] = startDate.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + dayIndex - 1));
+  return `${date.getUTCMonth() + 1}/${date.getUTCDate()}（${WEEKDAYS[date.getUTCDay()]}）`;
 }
 
 // 1. Sortable Item Component
-function SortableItineraryItem({ item, dayIndex, onRemove }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void }) {
+function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void, ticketNames?: Record<string, string> }) {
   const {
     attributes,
     listeners,
@@ -65,10 +79,10 @@ function SortableItineraryItem({ item, dayIndex, onRemove }: { item: ItineraryIt
       
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-slate-900 truncate">
-          {item.type === 'transport' ? 'Subway Ride' : (item.id || 'Custom Item')}
+          {item.type === 'transport' ? '搭一趟車' : item.type === 'custom' ? item.name : (ticketNames?.[item.refId] ?? item.refId)}
         </p>
-        <p className="text-xs text-muted-foreground uppercase tracking-wider">
-           {item.type}
+        <p className="text-xs text-muted-foreground">
+           {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? '自己輸入' : '門票'}
         </p>
       </div>
 
@@ -89,7 +103,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove }: { item: ItineraryIt
 }
 
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem }: { day: ItineraryDay, onRemoveItem?: (d: number, id: string) => void }) {
+function DayLane({ day, onRemoveItem, startDate, ticketNames }: { day: ItineraryDay, onRemoveItem?: (d: number, id: string) => void, startDate?: string, ticketNames?: Record<string, string> }) {
     const { setNodeRef, isOver } = useDroppable({
         id: `day-${day.dayIndex}`, // Droppable ID for receiving new items
         data: { dayIndex: day.dayIndex, type: 'day-lane' }
@@ -102,6 +116,9 @@ function DayLane({ day, onRemoveItem }: { day: ItineraryDay, onRemoveItem?: (d: 
                 <div className="bg-slate-900 text-white text-xs font-bold px-2 py-1 rounded shadow-sm">
                 DAY {day.dayIndex}
                 </div>
+                {dayLabel(startDate, day.dayIndex) && (
+                    <span className="text-xs text-slate-500">{dayLabel(startDate, day.dayIndex)}</span>
+                )}
                 <Separator className="flex-1" />
             </div>
 
@@ -126,6 +143,7 @@ function DayLane({ day, onRemoveItem }: { day: ItineraryDay, onRemoveItem?: (d: 
                                 item={item} 
                                 dayIndex={day.dayIndex} 
                                 onRemove={onRemoveItem} 
+                                ticketNames={ticketNames}
                             />
                         ))
                     )}
@@ -135,7 +153,7 @@ function DayLane({ day, onRemoveItem }: { day: ItineraryDay, onRemoveItem?: (d: 
     );
 }
 
-export function ItineraryBoard({ days, onRemoveItem }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames }: ItineraryBoardProps) {
   return (
     <Card className="h-full flex flex-col bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
       <CardHeader className="pb-3 border-b flex flex-row items-center justify-between sticky top-0 bg-white/90 z-20 backdrop-blur">
@@ -152,7 +170,7 @@ export function ItineraryBoard({ days, onRemoveItem }: ItineraryBoardProps) {
         <ScrollArea className="h-full w-full">
             <div className="p-4 space-y-8 pb-20"> {/* pb-20 for bottom space */}
                 {days.map((day) => (
-                    <DayLane key={day.dayIndex} day={day} onRemoveItem={onRemoveItem} />
+                    <DayLane key={day.dayIndex} day={day} onRemoveItem={onRemoveItem} startDate={startDate} ticketNames={ticketNames} />
                 ))}
             </div>
         </ScrollArea>
