@@ -307,11 +307,17 @@ export const OSAKA_DATA: CityData = {
 /** 首爾市內地鐵與市內公車。業者別名是 Routes API 實際回傳過的寫法（舊名、中文混寫） */
 const SEOUL_CITY_TRANSIT: TransportCoverage = {
   operators: [
-    { nameInTerms: "서울교통공사", aliases: ["서울메트로", "首尔Metro", "Seoul Metro", "首爾地鐵"] },
+    // 1～4 號線（舊名서울메트로）與 5～8 號線（舊名서울도시철도공사）2017 年合併為서울교통공사，
+    // Routes API 還在回傳舊名（F7 首爾量測，2026-11-22）。
+    { nameInTerms: "서울교통공사", aliases: ["서울메트로", "首尔Metro", "Seoul Metro", "首爾地鐵", "서울도시철도공사"] },
+    { nameInTerms: "9호선", aliases: ["서울9호선운영(주)", "서울9호선운영"] },
+    // 2026-10-01 起短期券以「車站在首爾市內」判斷，不看公司。코레일、機場鐵道是跨出首爾的路線，
+    // 只有首爾市內的站可以用。契約還表達不了「同一條線只有一段在範圍內」，
+    // 所以刻意不加別名：對不上就當作沒涵蓋（保守）並標示。
     { nameInTerms: "서울특별시버스운송사업조합", aliases: ["서울 시내버스", "Seoul Bus"] },
   ],
   modes: ["subway", "bus"],
-  scope: { kind: "map_area", note: "首爾市內地鐵與市內公車" },
+  scope: { kind: "map_area", note: "首爾地區內的地鐵（2026-10-01 起）與首爾市核發的市內、社區公車" },
   exclusions: [
     { nameInTerms: "광역버스", kind: "not_covered", note: "跨區快速公車不含" },
     { nameInTerms: "공항", kind: "not_covered", note: "機場快線、機場巴士不含" },
@@ -430,9 +436,9 @@ export const SEOUL_DATA: CityData = {
       coverage: [],
       transportCoverage: SEOUL_CITY_TRANSIT,
       purchaseNotes: { paymentMethods: ["cash"] },
-      rawTerms: "使用當日首爾市內地鐵與市內公車不限次數搭乘（不含新盆唐線、跨區快速公車、機場線）。另需購買實體卡。",
-      buyUrl: "https://news.seoul.go.kr/traffic/climatecard",
-      provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/climatecard"),
+      rawTerms: "使用當日首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
+      buyUrl: "https://news.seoul.go.kr/traffic/archives/510651",
+      provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),
       flags: [],
     },
     {
@@ -446,9 +452,9 @@ export const SEOUL_DATA: CityData = {
       coverage: [],
       transportCoverage: SEOUL_CITY_TRANSIT,
       purchaseNotes: { paymentMethods: ["cash"] },
-      rawTerms: "連續 3 天首爾市內地鐵與市內公車不限次數搭乘（不含新盆唐線、跨區快速公車、機場線）。另需購買實體卡。",
-      buyUrl: "https://news.seoul.go.kr/traffic/climatecard",
-      provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/climatecard"),
+      rawTerms: "連續 3 天首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
+      buyUrl: "https://news.seoul.go.kr/traffic/archives/510651",
+      provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),
       flags: [],
     },
   ],
