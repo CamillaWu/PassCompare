@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { toLegOptions } from "@/lib/transport/legs";
+import { toLegOptions, toLegOptionsNavitime, utcToLocalString } from "@/lib/transport/legs";
 
 /**
- * 查一段路的大眾運輸走法（模組 5B）。
+ * 查一段路的大眾運輸走法（模組 5B、5C）。
  *
- * 金鑰只在伺服器端，不會送到瀏覽器。只用 Compute Routes Essentials：
- * 不開即時路況（那是 Pro，比較貴），替代路線與出發時間不會改變計費等級。
+ * 兩個來源，金鑰都只在伺服器端：
+ *  - google：Routes API，只用 Compute Routes Essentials（不開即時路況，那是 Pro）
+ *  - navitime：日本用。Google 查不到日本的大眾運輸（台帳 F7 補記）。RapidAPI 免費方案每月 500 次、
+ *    硬上限；只有鐵路、平均時間，沒有巴士
  *
  * 快取只放在記憶體、30 分鐘就丟：同一段路拖來拖去不要重複付費，
  * 也不長期保存 Google 的路線內容（使用條款限制快取）。
@@ -21,6 +23,9 @@ const BodySchema = z.object({
   origin: EndpointSchema,
   destination: EndpointSchema,
   departureTime: z.string().datetime(),
+  provider: z.enum(["google", "navitime"]).default("google"),
+  /** 當地時區，NAVITIME 要當地時間 */
+  utcOffsetMinutes: z.number().int().default(540),
 });
 
 const CACHE_MS = 30 * 60 * 1000;
@@ -39,17 +44,23 @@ function toWaypoint(e: z.infer<typeof EndpointSchema>) {
 }
 
 export async function POST(request: Request) {
-  const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key) {
-    return NextResponse.json({ status: "unavailable", options: [], reason: "伺服器沒有設定 Routes API 金鑰" });
-  }
-
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
 
   const cacheKey = JSON.stringify(parsed.data);
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json(hit.body);
+
+  if (parsed.data.provider === "navitime") {
+    const body = await queryNavitime(parsed.data);
+    if (body.status === "ok") cache.set(cacheKey, { at: Date.now(), body });
+    return NextResponse.json(body);
+  }
+
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (!key) {
+    return NextResponse.json({ status: "unavailable", options: [], reason: "伺服器沒有設定 Routes API 金鑰" });
+  }
 
   try {
     const res = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
@@ -75,5 +86,34 @@ export async function POST(request: Request) {
     return NextResponse.json(body);
   } catch {
     return NextResponse.json({ status: "unavailable", options: [], reason: "Routes API 連線失敗" });
+  }
+}
+
+const NAVITIME_HOST = "navitime-route-totalnavi.p.rapidapi.com";
+
+async function queryNavitime(req: z.infer<typeof BodySchema>) {
+  const key = process.env.RAPIDAPI;
+  if (!key) return { status: "unavailable", options: [], reason: "伺服器沒有設定 NAVITIME（RapidAPI）金鑰" };
+  if (!("lat" in req.origin) || !("lat" in req.destination)) {
+    return { status: "unavailable", options: [], reason: "NAVITIME 只能用經緯度查" };
+  }
+  const params = new URLSearchParams({
+    start: `${req.origin.lat},${req.origin.lng}`,
+    goal: `${req.destination.lat},${req.destination.lng}`,
+    start_time: utcToLocalString(req.departureTime, req.utcOffsetMinutes),
+    limit: "5",
+    unuse: "domestic_flight",
+  });
+  try {
+    const res = await fetch(`https://${NAVITIME_HOST}/route_transit?${params}`, {
+      headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": NAVITIME_HOST },
+    });
+    // 每月 500 次用完會回錯誤，硬上限不會多收錢。交給引擎以一趟估算並標示
+    if (!res.ok) return { status: "unavailable", options: [], reason: `NAVITIME ${res.status}` };
+    const json = await res.json();
+    const options = toLegOptionsNavitime(json.items ?? []);
+    return { status: options.length ? "ok" : "unavailable", options };
+  } catch {
+    return { status: "unavailable", options: [], reason: "NAVITIME 連線失敗" };
   }
 }

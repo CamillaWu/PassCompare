@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CalendarDays, MapPin, Train, Trash2, GripVertical, BedDouble, ExternalLink, Loader2 } from "lucide-react";
-import { ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
+import { Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { effectiveLodging } from "@/lib/transport/legs";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -20,6 +20,9 @@ interface ItineraryBoardProps {
   /** 查好的路段（模組 5B） */
   legs?: LegInput[];
   onSetLodging?: (dayIndex: number, name: string) => void;
+  /** 可選的出發地／結束地（機場、主要車站）。決定 16：只能從清單選 */
+  hubs?: Hub[];
+  onSetEndpoint?: (dayIndex: number, which: "startFrom" | "endAt", hubId: string) => void;
   onSetStartTime?: (dayIndex: number, time: string) => void;
   onSetStayMinutes?: (dayIndex: number, instanceId: string, minutes: number) => void;
 }
@@ -32,7 +35,7 @@ function legSummary(leg: LegInput): string {
   if (leg.status === "pending") return "交通時間更新中…";
   if (leg.status === "unavailable" || leg.options.length === 0) return "查不到大眾運輸，以一趟估算";
   const fastest = [...leg.options].sort((a, b) => a.minutes - b.minutes)[0];
-  const how = fastest.steps.map(s => s.lineName || s.operatorName).join(" → ");
+  const how = fastest.steps.length ? fastest.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
   const more = leg.options.length > 1 ? `・另有 ${leg.options.length - 1} 種走法` : "";
   return `${how}・${fastest.minutes} 分${more}`;
 }
@@ -137,7 +140,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
 }
 
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes }: {
+function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, hubs = [], onSetEndpoint }: {
     day: ItineraryDay,
     onRemoveItem?: (d: number, id: string) => void,
     startDate?: string,
@@ -145,8 +148,14 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     legs: LegInput[],
     /** 實際住宿（含沿用前一晚） */
     lodgingName?: string,
+    /** 住宿經 Geocoding 判斷出來的城市 */
+    lodgingCity?: string,
+    /** 住宿有沒有轉成座標 */
+    lodgingLocated: boolean,
     /** 這晚沒填、沿用前一晚時為 true */
     inheritedLodging: boolean,
+    hubs?: Hub[],
+    onSetEndpoint?: (d: number, which: "startFrom" | "endAt", hubId: string) => void,
     onSetLodging?: (d: number, name: string) => void,
     onSetStartTime?: (d: number, time: string) => void,
     onSetStayMinutes?: (d: number, id: string, m: number) => void,
@@ -192,6 +201,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     確認位置 <ExternalLink className="w-2.5 h-2.5" />
                   </a>
                 )}
+                {lodgingName && !inheritedLodging && (
+                  <span className={lodgingLocated ? "text-slate-500" : "text-amber-700"}>
+                    {lodgingLocated ? `📍${lodgingCity ?? "不在這個地區的城市"}` : "定位中…"}
+                  </span>
+                )}
                 {lodgingName && onSetStartTime && (
                   <label className="inline-flex items-center gap-1">
                     出發
@@ -204,6 +218,37 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     />
                   </label>
                 )}
+              </div>
+            )}
+
+            {/* 出發地／結束地：預設前一晚與今晚住宿，可以改成機場等（決定 16） */}
+            {onSetEndpoint && hubs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pl-3 text-[11px] text-slate-500">
+                <label className="inline-flex items-center gap-1">
+                  從
+                  <select
+                    value={day.startFrom ?? ""}
+                    onChange={e => onSetEndpoint(day.dayIndex, "startFrom", e.target.value)}
+                    className="rounded border border-slate-200 bg-white px-1 py-0.5"
+                    aria-label={`第 ${day.dayIndex} 天出發地`}
+                  >
+                    <option value="">前一晚住宿</option>
+                    {hubs.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+                  </select>
+                  出發
+                </label>
+                <label className="inline-flex items-center gap-1">
+                  結束於
+                  <select
+                    value={day.endAt ?? ""}
+                    onChange={e => onSetEndpoint(day.dayIndex, "endAt", e.target.value)}
+                    className="rounded border border-slate-200 bg-white px-1 py-0.5"
+                    aria-label={`第 ${day.dayIndex} 天結束地`}
+                  >
+                    <option value="">今晚住宿</option>
+                    {hubs.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+                  </select>
+                </label>
               </div>
             )}
 
@@ -253,7 +298,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, hubs, onSetEndpoint }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   return (
     <Card className="h-full flex flex-col bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
@@ -278,7 +323,11 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
                         startDate={startDate}
                         ticketNames={ticketNames}
                         legs={legs.filter(l => l.dayIndex === day.dayIndex)}
-                        lodgingName={lodging.get(day.dayIndex)}
+                        lodgingName={lodging.get(day.dayIndex)?.name}
+                        lodgingCity={lodging.get(day.dayIndex)?.cityName}
+                        lodgingLocated={lodging.get(day.dayIndex)?.lat !== undefined}
+                        hubs={hubs}
+                        onSetEndpoint={onSetEndpoint}
                         inheritedLodging={!day.lodging}
                         onSetLodging={onSetLodging}
                         onSetStartTime={onSetStartTime}

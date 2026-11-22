@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+/**
+ * 住宿地址轉座標（決定 15）。Google Geocoding API，Essentials，每月 10,000 次免費。
+ * 跟 Routes API 共用同一把金鑰（金鑰的 API 限制要勾 Geocoding API）。
+ *
+ * Geocoding 在日本查得到；查不到的是大眾運輸路線，那是另一件事。
+ * 快取放記憶體 30 分鐘，同一個住宿重複輸入不重複付費。
+ */
+
+const BodySchema = z.object({
+  address: z.string().min(1).max(200),
+  /** 偏好的地區，例如 jp、kr，讓同名地點優先找當地的 */
+  region: z.string().length(2).optional(),
+});
+
+const CACHE_MS = 30 * 60 * 1000;
+const cache = new Map<string, { at: number; body: unknown }>();
+
+export async function POST(request: Request) {
+  const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (!key) return NextResponse.json({ found: false, reason: "伺服器沒有設定金鑰" });
+
+  const cacheKey = JSON.stringify(parsed.data);
+  const hit = cache.get(cacheKey);
+  if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json(hit.body);
+
+  const params = new URLSearchParams({ address: parsed.data.address, key, language: "zh-TW" });
+  if (parsed.data.region) params.set("region", parsed.data.region);
+
+  try {
+    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);
+    const json = await res.json();
+    const first = json.results?.[0];
+    const body = first
+      ? { found: true, lat: first.geometry.location.lat, lng: first.geometry.location.lng, formattedAddress: first.formatted_address }
+      : { found: false, reason: json.status ?? "查不到" };
+    if (first) cache.set(cacheKey, { at: Date.now(), body });
+    return NextResponse.json(body);
+  } catch {
+    return NextResponse.json({ found: false, reason: "Geocoding 連線失敗" });
+  }
+}

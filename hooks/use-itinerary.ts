@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { ItineraryDay, ItineraryItem } from "@/lib/types/schema";
+import { ItineraryDay, ItineraryItem, Lodging } from "@/lib/types/schema";
 
 /** 新增項目時要帶的資料。instanceId 由 hook 產生，所以不在這裡 */
 export type NewItineraryItem =
@@ -105,15 +105,19 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
       });
   }, []);
 
-  /** 當晚住宿。空字串代表清除（改回沿用前一晚） */
-  const setLodging = useCallback((dayIndex: number, name: string) => {
+  /** 當晚住宿。undefined 代表清除（改回沿用前一晚） */
+  const setLodging = useCallback((dayIndex: number, lodging: Lodging | undefined) => {
     setItineraryDays(prev => prev.map(d => {
       if (d.dayIndex !== dayIndex) return d;
-      const trimmed = name.trim();
       const { lodging: _old, ...rest } = d;
       void _old;
-      return trimmed ? { ...rest, lodging: { name: trimmed } } : rest;
+      return lodging ? { ...rest, lodging } : rest;
     }));
+  }, []);
+
+  /** 出發地／結束地（hub id）。空字串代表改回預設（前一晚／今晚住宿） */
+  const setEndpoint = useCallback((dayIndex: number, which: "startFrom" | "endAt", hubId: string) => {
+    setItineraryDays(prev => prev.map(d => (d.dayIndex === dayIndex ? { ...d, [which]: hubId || undefined } : d)));
   }, []);
 
   /** 當天出發時間 HH:MM */
@@ -139,6 +143,7 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
     itineraryDays,
     setItineraryDays,
     setLodging,
+    setEndpoint,
     setStartTime,
     setStayMinutes,
     addItem,

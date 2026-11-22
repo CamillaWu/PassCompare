@@ -9,7 +9,7 @@
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { buildLegRequests } from "../lib/transport/legs";
+import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchOperator } from "../lib/algorithm/name-match";
 
 let failed = 0;
@@ -182,6 +182,84 @@ console.log("\n5B 交通：每個方案挑自己的走法");
   const legComp = cc.components.find(c => c.name.startsWith("交通路段"))!;
   check("查不到的路段標 ROUTE_UNAVAILABLE", legComp.flags.includes("ROUTE_UNAVAILABLE"));
   check("計算前提說明路段怎麼算", out.assumptions.some(a => a.key === "legs"));
+}
+
+// ------------------------------------------------------------
+// 5C：用合成的行程測，不跑 Camilla 的北海道行程（她的標準答案算完前不看引擎結果）
+console.log("\n5C 跨城市：路段產生");
+{
+  const data = getMockData("hokkaido");
+  const sapporo = { name: "札幌某飯店", lat: 43.0640, lng: 141.3520, cityName: "札幌" };
+  const hakodate = { name: "函館某飯店", lat: 41.7740, lng: 140.7270, cityName: "函館" };
+  const toyako = { name: "洞爺湖溫泉某飯店", lat: 42.5660, lng: 140.8190, cityName: "洞爺湖" };
+  const now = new Date("2026-11-22T00:00:00Z");
+
+  const a = buildLegRequests([
+    { dayIndex: 1, startFrom: "CTS", lodging: sapporo, items: [ticket("tkt_TVTOWER")] },
+    { dayIndex: 2, endAt: "CTS", items: [] },
+  ], data, undefined, now);
+  check("出發地選機場：第 1 天第一段從新千歲機場出發", a[0]?.fromName === "新千歲機場", JSON.stringify(a.map(r => `${r.dayIndex}:${r.fromName}→${r.toName}`)));
+  check("結束地選機場：最後一天最後一段到新千歲機場", a[a.length - 1]?.toName === "新千歲機場");
+  check("日本的路段用 NAVITIME 查", a.every(r => r.provider === "navitime"));
+
+  const b = buildLegRequests([
+    { dayIndex: 1, lodging: sapporo, items: [] },
+    { dayIndex: 2, lodging: hakodate, items: [] },
+  ], data, undefined, now);
+  check("換城市但沒排景點：產生一段 札幌 → 函館", b.length === 1 && b[0].fromName.includes("札幌") && b[0].toName.includes("函館"), JSON.stringify(b.map(r => `${r.fromName}→${r.toName}`)));
+
+  const c = buildLegRequests([{ dayIndex: 1, lodging: sapporo, items: [ticket("tkt_FURUKAWA")] }], data, undefined, now);
+  check("札幌 → 定山溪：用手動整理的定鐵巴士，不查 API", !!c[0]?.manual && c[0].manual.options[0].steps[0].operatorName === "じょうてつバス", JSON.stringify(c.map(r => `${r.fromName}→${r.toName}${r.manual ? "（手動）" : ""}`)));
+
+  const d = buildLegRequests([
+    { dayIndex: 1, lodging: hakodate, items: [] },
+    { dayIndex: 2, lodging: toyako, items: [ticket("tkt_TOYACRUISE")] },
+  ], data, undefined, now);
+  const names = d.filter(r => r.dayIndex === 2).map(r => `${r.fromName}→${r.toName}${r.manual ? "（手動）" : ""}`);
+  check("函館 → 洞爺湖溫泉的景點：拆成「查到洞爺站」＋「道南巴士」兩段", names[0]?.endsWith("→洞爺站") && names[1]?.startsWith("洞爺站→") && names[1]?.endsWith("（手動）"), JSON.stringify(names));
+}
+
+console.log("\n5C 跨城市：NAVITIME 回傳轉換");
+{
+  const opts = toLegOptionsNavitime([
+    { summary: { move: { fare: { unit_0: 6600 }, reference_fare: { lowest_total_ticket: 9770 } } }, sections: [
+      { type: "move", move: "walk", time: 3 },
+      { type: "move", move: "ultraexpress_train", time: 210, line_name: "北斗", transport: { company: { name: "ＪＲ北海道" } } },
+    ] },
+    { summary: { move: { fare: { unit_0: 29260 } } }, sections: [
+      { type: "move", move: "domestic_flight", time: 45, line_name: "空路", transport: { company: { name: "航空各社" } } },
+    ] },
+    { sections: [{ type: "move", move: "walk", time: 63 }] },
+    { summary: { move: { fare: { unit_0: 230 } } }, sections: [
+      { type: "move", move: "local_train", time: 9, line_name: "札幌市電山鼻線", transport: { company: { name: "札幌市交通局" } } },
+    ] },
+  ]);
+  check("飛機與步行 63 分的走法被排除", opts.length === 2, JSON.stringify(opts.map(o => o.steps.map(s => s.lineName))));
+  check("票價用含特急料金的參考金額 ¥9,770", opts.find(o => o.steps[0]?.lineName === "北斗")?.fare === 9770);
+  check("札幌市電辨識成路面電車，不是地鐵", opts.find(o => o.steps[0]?.lineName === "札幌市電山鼻線")?.steps[0].mode === "tram");
+}
+
+console.log("\n5C 跨城市：通票適用範圍與涵蓋");
+{
+  const data = getMockData("hokkaido");
+  const legs: LegInput[] = [
+    { dayIndex: 1, fromName: "札幌", toName: "函館", status: "ok", options: [
+      { minutes: 213, fare: 9770, steps: [{ mode: "rail", operatorName: "ＪＲ北海道", lineName: "北斗", minutes: 210 }] },
+    ] },
+    { dayIndex: 1, fromName: "函館站", toName: "函館山纜車", status: "ok", options: [
+      { minutes: 15, fare: 250, steps: [{ mode: "tram", operatorName: "函館市企業局交通部", lineName: "函館市電２系統", minutes: 5 }] },
+    ] },
+  ];
+  const out = run(data, [{ dayIndex: 1, lodging: { name: "函館某飯店", lat: 41.774, lng: 140.727, cityName: "函館" }, items: [ticket("tkt_HAKODATEYAMA")] }], undefined, legs);
+  const rail = out.results.find(r => r.planName.includes("北海道鐵路周遊券"));
+  const railLegs = rail?.components.find(c => c.name.startsWith("交通路段"));
+  check("北海道鐵路周遊券涵蓋北斗號（全形「ＪＲ北海道」也對得上）", !!railLegs?.details.some(d => d.includes("北斗") && d.includes("北海道鐵路周遊券")), JSON.stringify(railLegs?.details));
+  check("周遊券不涵蓋函館市電", !!railLegs?.details.some(d => d.includes("函館市電") && d.includes("自付")));
+
+  const onlyHakodate: Pass = { ...data.passes.find(p => p.id === "pass_ATT_JOZANKEI")!, id: "pass_TEST_AREA", name: "限函館（測試）", groupName: undefined, applicableArea: { cities: ["函館"] } };
+  const out2 = run({ ...data, passes: [onlyHakodate] }, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }]);
+  const p2 = out2.results.find(r => r.planName.includes("限函館"));
+  check("通票只在函館有效：不涵蓋札幌的ふる川", !p2 || p2.components.find(c => c.id === "tkt_FURUKAWA")?.subtotal === 1500);
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

@@ -17,19 +17,21 @@ export function useLegs(days: ItineraryDay[], data: SearchResults, startDate: st
   const inFlight = useRef(new Set<string>());
 
   useEffect(() => {
+    const offset = data.locationInfo.utcOffsetMinutes ?? 540;
     for (const req of requests) {
-      if (results[req.key] || inFlight.current.has(req.key)) continue;
+      // 手動整理的觀光巴士不用查（5C）
+      if (req.manual || results[req.key] || inFlight.current.has(req.key)) continue;
       inFlight.current.add(req.key);
-      fetchLeg(req)
+      fetchLeg(req, offset)
         .then(r => setResults(prev => ({ ...prev, [req.key]: r })))
         .finally(() => inFlight.current.delete(req.key));
     }
-  }, [requests, results]);
+  }, [requests, results, data]);
 
   const legs: LegInput[] = useMemo(
     () =>
       requests.map(req => {
-        const r = results[req.key];
+        const r: LegResult | undefined = req.manual ? { status: "ok", options: req.manual.options } : results[req.key];
         return {
           dayIndex: req.dayIndex,
           fromName: req.fromName,
@@ -44,12 +46,18 @@ export function useLegs(days: ItineraryDay[], data: SearchResults, startDate: st
   return { legs, requests };
 }
 
-async function fetchLeg(req: LegRequest): Promise<LegResult> {
+async function fetchLeg(req: LegRequest, utcOffsetMinutes: number): Promise<LegResult> {
   try {
     const res = await fetch("/api/routes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ origin: req.origin, destination: req.destination, departureTime: req.departureTime }),
+      body: JSON.stringify({
+        origin: req.origin,
+        destination: req.destination,
+        departureTime: req.departureTime,
+        provider: req.provider,
+        utcOffsetMinutes,
+      }),
     });
     if (!res.ok) return { status: "unavailable", options: [] };
     const body = await res.json();

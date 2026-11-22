@@ -5,16 +5,16 @@ import { z } from "zod";
  *
  * 規格見 vault：【資料契約】比價王：Schema v3。
  *
- * v3 分三段落地，這個檔案目前到 5B：
+ * v3 分三段落地，這個檔案目前到 5C：
  *  - 5A（本次）：效期加可用日限制、涵蓋改成一個設施一筆並記下條款原名與比對結果、
  *    涵蓋條件、固定金額折扣、交通涵蓋結構化、購買須知、出發日期、新旗標
  *  - 5B（本次）：住宿、出發時間、選填停留時間、景點位置、業者別名、路段（前端查 Routes API，引擎只讀）
  *    沒填住宿的那天仍用「搭 N 趟」，算術驗收題走這條
- *  - 5C：搜尋結果依城市分組、通票適用範圍
+ *  - 5C（本次）：一個地區多個城市、通票適用範圍、出發地／結束地、住宿經 Geocoding 轉座標、手動巴士路線、日本改用 NAVITIME
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.0.0-5b";
+export const CONTRACT_VERSION = "3.0.0-5c";
 
 // ==========================================
 // 出處與旗標
@@ -77,6 +77,33 @@ export const LocationInfoSchema = z.object({
   currencySymbol: z.string(),
   /** 當地時區，查班表要用當地時間。沒填當作 +9（日本、韓國） */
   utcOffsetMinutes: z.number().int().optional(),
+  /** 路線資料來源。日本的大眾運輸 Google 查不到，改用 NAVITIME（台帳 F7 補記） */
+  routeProvider: z.enum(["google", "navitime"]).optional(),
+});
+
+const LatLngSchema = z.object({ lat: z.number(), lng: z.number() });
+
+/** 地區裡的一個城市。住宿經 Geocoding 後，以最近的城市中心決定住在哪個城市 */
+export const CityInfoSchema = z.object({
+  cityName: z.string(),
+  center: LatLngSchema,
+  /** 交通大站，住宿沒有座標時的備用起終點 */
+  hub: LatLngSchema.extend({ name: z.string() }),
+  singleRideFare: z.number().nonnegative(),
+});
+
+/** 可選的出發地／結束地，例如機場、主要車站（決定 16：只能從清單選） */
+export const HubSchema = LatLngSchema.extend({ id: z.string(), name: z.string() });
+
+/**
+ * 路線 API 查不到的路段，手動整理（示範資料）。例：NAVITIME 免費版沒有巴士。
+ * 起點與終點各在範圍內就用；雙向。
+ */
+export const ManualRouteSchema = z.object({
+  from: LatLngSchema.extend({ name: z.string(), radiusKm: z.number().positive() }),
+  to: LatLngSchema.extend({ name: z.string(), radiusKm: z.number().positive() }),
+  options: z.array(z.lazy(() => LegOptionSchema)),
+  provenance: z.lazy(() => ProvenanceSchema),
 });
 
 // ==========================================
@@ -236,6 +263,8 @@ export const AttractionSchema = z.object({
   officialWebsite: z.string().url().optional(),
   /** 查路線用。沒有位置的景點不產生路段 */
   location: z.object({ lat: z.number(), lng: z.number() }).optional(),
+  /** 屬於地區裡的哪個城市（5C）。單一城市的資料可以不填 */
+  cityName: z.string().optional(),
   ticketOptions: z.array(TicketSchema).min(1),
 });
 
@@ -257,6 +286,8 @@ export const PassSchema = z.object({
   /** 沒有這個欄位代表不含交通 */
   transportCoverage: TransportCoverageSchema.optional(),
   purchaseNotes: PurchaseNotesSchema.optional(),
+  /** 在哪些城市有效（5C）。沒填代表整個搜尋結果都有效 */
+  applicableArea: z.object({ cities: z.array(z.string()), region: z.string().optional() }).optional(),
   rawTerms: z.string().optional(),
   buyUrl: z.string().url().optional(),
   provenance: ProvenanceSchema,
@@ -268,8 +299,12 @@ export const SearchResultsSchema = z.object({
   locationInfo: LocationInfoSchema,
   attractions: z.array(AttractionSchema),
   passes: z.array(PassSchema),
-  /** 單程交通的估算票價。5A 仍以趟數乘這個數字估算 */
+  /** 單程交通的估算票價（主要城市）。各城市自己的在 cities 裡 */
   singleRideFare: z.number().nonnegative(),
+  /** 地區裡的城市（5C）。單一城市的資料只有一筆 */
+  cities: z.array(CityInfoSchema).default([]),
+  hubs: z.array(HubSchema).default([]),
+  manualRoutes: z.array(ManualRouteSchema).optional(),
 });
 
 export type SearchResults = z.infer<typeof SearchResultsSchema>;
@@ -302,8 +337,17 @@ export const ItineraryDaySchema = z.object({
   /** 第幾天。引擎不准把這個欄位攤平掉，效期檢查靠它 */
   dayIndex: z.number().int().positive(),
   items: z.array(ItineraryItemSchema),
-  /** 當晚住宿。打字輸入，原文交給 Routes API 解析；沒填就沿用前一晚 */
-  lodging: z.object({ name: z.string().min(1) }).optional(),
+  /** 當晚住宿。打字輸入，經 Geocoding 轉座標並判斷城市（決定 15）；沒填就沿用前一晚 */
+  lodging: z.object({
+    name: z.string().min(1),
+    lat: z.number().optional(),
+    lng: z.number().optional(),
+    cityName: z.string().optional(),
+  }).optional(),
+  /** 出發地（hub id）。沒填就是前一晚住宿 */
+  startFrom: z.string().optional(),
+  /** 結束地（hub id）。沒填就是今晚住宿 */
+  endAt: z.string().optional(),
   /** 當天出發時間 HH:MM，預設 09:00 */
   startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
 });
@@ -438,6 +482,10 @@ export type ItineraryItem = z.infer<typeof ItineraryItemSchema>;
 export type LegOption = z.infer<typeof LegOptionSchema>;
 export type LegInput = z.infer<typeof LegInputSchema>;
 export type TransportMode = z.infer<typeof TransportModeSchema>;
+export type CityInfo = z.infer<typeof CityInfoSchema>;
+export type Hub = z.infer<typeof HubSchema>;
+export type ManualRoute = z.infer<typeof ManualRouteSchema>;
+export type Lodging = NonNullable<ItineraryDay["lodging"]>;
 export type ComparisonResult = z.infer<typeof ComparisonResultSchema>;
 export type ComparisonComponent = z.infer<typeof ComponentSchema>;
 export type Assumption = z.infer<typeof AssumptionSchema>;

@@ -17,8 +17,8 @@ function src(name: string, url: string, fetched_at = FETCHED): Provenance {
   return { source_name: name, source_url: url, fetched_at, is_official: true };
 }
 
-/** 城市資料不帶 meta。meta 是每次查詢的事實，不是資料內容的一部分。 */
-type CityData = Omit<SearchResults, "meta">;
+/** 城市資料不帶 meta。meta 是每次查詢的事實，不是資料內容的一部分。cities、hubs 單一城市可以省略 */
+type CityData = Omit<SearchResults, "meta" | "cities" | "hubs"> & Partial<Pick<SearchResults, "cities" | "hubs">>;
 
 /** 東京地鐵通票的交通涵蓋，三種時數共用 */
 const TOKYO_SUBWAY: TransportCoverage = {
@@ -331,8 +331,20 @@ export const SEOUL_DATA: CityData = {
     currencyCode: "KRW",
     currencySymbol: "₩",
     utcOffsetMinutes: 540,
+    routeProvider: "google",
   },
   singleRideFare: 1550,
+  cities: [{
+    cityName: "首爾",
+    center: { lat: 37.5665, lng: 126.978 },
+    hub: { name: "首爾站", lat: 37.5547, lng: 126.9707 },
+    singleRideFare: 1550,
+  }],
+  hubs: [
+    { id: "ICN", name: "仁川國際機場", lat: 37.4602, lng: 126.4407 },
+    { id: "GMP", name: "金浦機場", lat: 37.5587, lng: 126.7945 },
+    { id: "SEOUL_STN", name: "首爾站", lat: 37.5547, lng: 126.9707 },
+  ],
   attractions: [
     {
       id: "attr_SEL_001",
@@ -461,6 +473,185 @@ export const SEOUL_DATA: CityData = {
 };
 
 // ==========================================
+// 北海道（5C：跨城市、區域型通票、日本用 NAVITIME 查鐵路）
+//
+// 票價先填大約值，未經查證。Camilla 用官方來源算完北海道驗收題的標準答案後，
+// 這裡要改成她查到的數字，驗收才有意義（【測資】比價王：真實行程 01 北海道）。
+// ==========================================
+
+export const HOKKAIDO_DATA: CityData = {
+  locationInfo: {
+    cityName: "北海道",
+    countryName: "日本",
+    currencyCode: "JPY",
+    currencySymbol: "¥",
+    utcOffsetMinutes: 540,
+    routeProvider: "navitime",
+  },
+  singleRideFare: 210,
+  cities: [
+    { cityName: "札幌", center: { lat: 43.0618, lng: 141.3545 }, hub: { name: "札幌站", lat: 43.0687, lng: 141.3508 }, singleRideFare: 210 },
+    { cityName: "函館", center: { lat: 41.7687, lng: 140.7288 }, hub: { name: "函館站", lat: 41.7737, lng: 140.7264 }, singleRideFare: 210 },
+    { cityName: "洞爺湖", center: { lat: 42.5654, lng: 140.8187 }, hub: { name: "洞爺站", lat: 42.5658, lng: 140.7804 }, singleRideFare: 340 },
+  ],
+  hubs: [
+    { id: "CTS", name: "新千歲機場", lat: 42.7875, lng: 141.681 },
+    { id: "HKD", name: "函館機場", lat: 41.7700, lng: 140.8219 },
+    { id: "SAPPORO_STN", name: "札幌站", lat: 43.0687, lng: 141.3508 },
+    { id: "HAKODATE_STN", name: "函館站", lat: 41.7737, lng: 140.7264 },
+    { id: "TOYA_STN", name: "洞爺站", lat: 42.5658, lng: 140.7804 },
+  ],
+  // NAVITIME 免費版沒有巴士。這兩段是 Camilla 行程裡的觀光巴士，照業者官網的大約值填（示範資料）。
+  manualRoutes: [
+    {
+      from: { name: "札幌站", lat: 43.0687, lng: 141.3508, radiusKm: 1.5 },
+      to: { name: "定山溪溫泉", lat: 42.9669, lng: 141.1625, radiusKm: 2.5 },
+      options: [{ minutes: 70, fare: 840, steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60 }] }],
+      provenance: src("じょうてつバス 官方", "https://www.jotetsu.co.jp/"),
+    },
+    {
+      from: { name: "洞爺站", lat: 42.5658, lng: 140.7804, radiusKm: 1.0 },
+      to: { name: "洞爺湖溫泉", lat: 42.5654, lng: 140.8187, radiusKm: 1.5 },
+      options: [{ minutes: 20, fare: 340, steps: [{ mode: "bus", operatorName: "道南バス", lineName: "洞爺湖温泉線", minutes: 17 }] }],
+      provenance: src("道南バス 官方", "https://www.donanbus.co.jp/"),
+    },
+  ],
+  attractions: [
+    {
+      id: "attr_SPK_001", name: "藻岩山纜車 (Mt. Moiwa Ropeway)", cityName: "札幌", isPopular: true,
+      description: "札幌夜景名所，纜車加迷你纜車上山頂。",
+      location: { lat: 43.0336, lng: 141.322 },
+      ticketOptions: [{ id: "tkt_MOIWA", name: "纜車來回 (成人)", price: 2100, provenance: src("藻岩山 官方", "https://mt-moiwa.jp/"), flags: [] }],
+    },
+    {
+      id: "attr_SPK_002", name: "札幌電視塔 (Sapporo TV Tower)", cityName: "札幌",
+      description: "大通公園東端的展望台。",
+      location: { lat: 43.0611, lng: 141.3564 },
+      ticketOptions: [{ id: "tkt_TVTOWER", name: "展望台 (成人)", price: 1000, provenance: src("札幌電視塔 官方", "https://www.tv-tower.co.jp/"), flags: [] }],
+    },
+    {
+      id: "attr_SPK_003", name: "定山溪 ふる川 (Jozankei Furukawa)", cityName: "札幌",
+      description: "定山溪溫泉的日歸泡湯。",
+      location: { lat: 42.9669, lng: 141.1625 },
+      ticketOptions: [{ id: "tkt_FURUKAWA", name: "日歸入浴 (成人)", price: 1500, provenance: src("ふる川 官方", "https://www.yuraku-group.jp/furukawa/"), flags: [] }],
+    },
+    {
+      id: "attr_HKD_001", name: "函館山纜車 (Mt. Hakodate Ropeway)", cityName: "函館", isPopular: true,
+      description: "世界三大夜景之一。",
+      location: { lat: 41.7598, lng: 140.7104 },
+      ticketOptions: [{ id: "tkt_HAKODATEYAMA", name: "纜車來回 (成人)", price: 1800, provenance: src("函館山纜車 官方", "https://334.co.jp/"), flags: [] }],
+    },
+    {
+      id: "attr_HKD_002", name: "五稜郭塔 (Goryokaku Tower)", cityName: "函館",
+      description: "俯瞰星形要塞五稜郭。",
+      location: { lat: 41.7943, lng: 140.7569 },
+      ticketOptions: [{ id: "tkt_GORYOKAKU", name: "展望台 (成人)", price: 1200, provenance: src("五稜郭塔 官方", "https://www.goryokaku-tower.co.jp/"), flags: [] }],
+    },
+    {
+      id: "attr_TOY_001", name: "洞爺湖汽船 中島遊覽船 (Lake Toya Cruise)", cityName: "洞爺湖", isPopular: true,
+      description: "繞湖並登上中島的遊覽船。",
+      location: { lat: 42.5664, lng: 140.8195 },
+      ticketOptions: [{ id: "tkt_TOYACRUISE", name: "遊覽船 (成人)", price: 1500, provenance: src("洞爺湖汽船 官方", "https://www.toyakokisen.com/"), flags: [] }],
+    },
+  ],
+  passes: [
+    {
+      id: "pass_RAIL_HOKKAIDO5",
+      name: "連續5日",
+      groupName: "北海道鐵路周遊券 (Hokkaido Rail Pass)",
+      category: "transport",
+      price: 22000,
+      validity: { type: "consecutive_days", days: 5 },
+      startTrigger: "specified_date",
+      coverage: [],
+      transportCoverage: {
+        operators: [
+          { nameInTerms: "JR北海道", aliases: ["北海道旅客鉄道"] },
+          { nameInTerms: "JR北海道バス" },
+        ],
+        modes: ["rail", "bus"],
+        scope: { kind: "map_area", note: "JR 北海道全線（不含北海道新幹線）與部分 JR 北海道巴士" },
+        exclusions: [
+          { nameInTerms: "北海道新幹線", kind: "not_covered" },
+          { nameInTerms: "SL冬の湿原号", kind: "surcharge", note: "需另購指定席券" },
+        ],
+      },
+      purchaseNotes: { eligibility: "foreign_passport_only", paymentMethods: ["cash", "credit_card"], activationDeadline: { monthsAfterPurchase: 3 } },
+      applicableArea: { cities: ["札幌", "函館", "洞爺湖"], region: "北海道" },
+      rawTerms: "從指定日期起連續 5 天，JR 北海道線所有列車（不含北海道新幹線）的普通車廂指定席、自由席，以及部分 JR 北海道巴士。限持非日本護照的旅客。",
+      buyUrl: "https://www.jrhokkaido.co.jp/global/chinese/ticket/railpass/index.html",
+      provenance: src("JR 北海道 官方", "https://www.jrhokkaido.co.jp/global/chinese/ticket/railpass/index.html"),
+      flags: [],
+    },
+    {
+      id: "pass_TRN_SPK_DONICHIKA",
+      name: "ドニチカキップ",
+      groupName: "札幌市營地鐵",
+      category: "transport",
+      price: 520,
+      validity: { type: "calendar_days", days: 1 },
+      usableOn: { weekdays: [0, 6], holidays: true, extraDateRanges: [{ start: "12-29", end: "01-03" }] },
+      startTrigger: "first_use",
+      coverage: [],
+      transportCoverage: {
+        operators: [{ nameInTerms: "札幌市交通局" }],
+        modes: ["subway"],
+        scope: { kind: "all_lines" },
+        exclusions: [],
+      },
+      purchaseNotes: { eligibility: "anyone", paymentMethods: ["cash"] },
+      applicableArea: { cities: ["札幌"] },
+      rawTerms: "週六、週日、國定假日及 12/29～1/3 的任一天，札幌市營地鐵全線不限次數搭乘（不含市電、巴士）。只收現金。",
+      buyUrl: "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html",
+      provenance: src("札幌市交通局 官方", "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html"),
+      flags: [],
+    },
+    {
+      id: "pass_TRN_HKD_TRAM1",
+      name: "市電1日乗車券",
+      groupName: "函館市電",
+      category: "transport",
+      price: 600,
+      validity: { type: "calendar_days", days: 1 },
+      startTrigger: "first_use",
+      coverage: [],
+      transportCoverage: {
+        operators: [{ nameInTerms: "函館市企業局交通部", aliases: ["函館市電"] }],
+        modes: ["tram"],
+        scope: { kind: "all_lines" },
+        exclusions: [],
+      },
+      applicableArea: { cities: ["函館"] },
+      rawTerms: "使用當日函館市電全線不限次數搭乘。",
+      buyUrl: "https://www.city.hakodate.hokkaido.jp/bunya/hakodateshiden/",
+      provenance: src("函館市企業局 官方", "https://www.city.hakodate.hokkaido.jp/bunya/hakodateshiden/"),
+      flags: [],
+    },
+    {
+      id: "pass_ATT_JOZANKEI",
+      name: "溫泉套票（示範）",
+      groupName: "定鐵巴士 定山溪",
+      category: "attraction",
+      price: 2500,
+      validity: { type: "calendar_days", days: 1 },
+      startTrigger: "first_use",
+      coverage: [{ mode: "full", nameInTerms: "定山溪 ふる川 日歸入浴", conditions: [{ kind: "once_per_pass" }] }],
+      transportCoverage: {
+        operators: [{ nameInTerms: "じょうてつバス", aliases: ["定鉄バス", "定鐵巴士"] }],
+        modes: ["bus"],
+        scope: { kind: "listed_lines", lines: ["かっぱライナー号"] },
+        exclusions: [],
+      },
+      applicableArea: { cities: ["札幌"] },
+      rawTerms: "札幌⇄定山溪的定鐵巴士來回，加上指定溫泉的日歸入浴一次。內容與價格為示範，待 Camilla 依官網確認。",
+      buyUrl: "https://www.jotetsu.co.jp/",
+      provenance: src("じょうてつバス 官方", "https://www.jotetsu.co.jp/"),
+      flags: [],
+    },
+  ],
+};
+
+// ==========================================
 // 查詢
 // ==========================================
 
@@ -471,6 +662,8 @@ const MOCK_DB: Record<string, CityData> = {
   大阪: OSAKA_DATA,
   seoul: SEOUL_DATA,
   首爾: SEOUL_DATA,
+  hokkaido: HOKKAIDO_DATA,
+  北海道: HOKKAIDO_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */
@@ -485,6 +678,8 @@ function countSources(data: CityData): number {
 function withMeta(data: CityData): SearchResults {
   return {
     ...data,
+    cities: data.cities ?? [],
+    hubs: data.hubs ?? [],
     // 名稱比對是獨立的一步：資料只寫條款原名，這裡才對到票券。
     passes: resolveCoverageMatches(data.passes, data.attractions),
     meta: {

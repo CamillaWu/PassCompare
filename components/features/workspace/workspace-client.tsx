@@ -28,6 +28,7 @@ import { createPortal } from "react-dom";
 import { useItinerary } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
+import { nearestCity } from "@/lib/transport/legs";
 
 export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
@@ -38,6 +39,7 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
       reorderItem, 
       moveItemBetweenDays,
       setLodging,
+      setEndpoint,
       setStartTime,
       setStayMinutes,
   } = useItinerary();
@@ -74,7 +76,29 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
 
   // 填了住宿的日子，路段由這裡非同步查回來（模組 5B）；查到之前引擎以一趟估算
   const { legs } = useLegs(itineraryDays, currentData, startDate || undefined);
-  const hasLodging = itineraryDays.some(d => d.lodging);
+  const hasLodging = itineraryDays.some(d => d.lodging || d.startFrom || d.endAt);
+
+  // 住宿打字後經 Geocoding 轉座標，再判斷最近的城市（決定 15）。先存名字，查到座標再補上
+  const handleSetLodging = async (dayIndex: number, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return setLodging(dayIndex, undefined);
+    setLodging(dayIndex, { name: trimmed });
+    try {
+      const country = currentData.locationInfo.countryName;
+      const region = country === "日本" ? "jp" : country === "韓國" ? "kr" : undefined;
+      const res = await fetch("/api/geocode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: trimmed, ...(region ? { region } : {}) }),
+      });
+      const geo = await res.json();
+      if (geo.found) {
+        setLodging(dayIndex, { name: trimmed, lat: geo.lat, lng: geo.lng, cityName: nearestCity(currentData, geo) });
+      }
+    } catch {
+      // 查不到就只留名字，路段改用城市大站或地址文字估算
+    }
+  };
 
   // 引擎在前端即時重算（PRD v0.4）：純規則計算、不呼叫 AI、不打 API，
   // 所以行程一變就重算，不需要按鈕。
@@ -157,6 +181,7 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
                 <SelectContent>
                     <SelectItem value="Tokyo">🇯🇵 Tokyo (東京)</SelectItem>
                     <SelectItem value="Osaka">🇯🇵 Osaka (大阪)</SelectItem>
+                    <SelectItem value="Hokkaido">🇯🇵 北海道（札幌・函館・洞爺湖）</SelectItem>
                     <SelectItem value="Seoul">🇰🇷 Seoul (首爾)・交通用真實路線</SelectItem>
                     <SelectItem value="Kyoto" disabled>🇯🇵 Kyoto (Coming Soon)</SelectItem>
                 </SelectContent>
@@ -183,8 +208,13 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
                          <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-orange-500 pl-2">熱門景點</h3>
                          <Badge variant="secondary" className="text-[10px]">拖進行程</Badge>
                     </div>
-                    <div className="space-y-3">
-                        {currentData.attractions.map(attr => (
+                    {/* 一個地區有好幾個城市時，依城市分組（5C） */}
+                    {[...new Set(currentData.attractions.map(a => a.cityName ?? ""))].map(city => (
+                      <div key={city} className="space-y-3">
+                        {city && currentData.cities.length > 1 && (
+                            <p className="text-xs font-medium text-slate-500 pt-1">{city}</p>
+                        )}
+                        {currentData.attractions.filter(a => (a.cityName ?? "") === city).map(attr => (
                             <ResourceCard
                                 key={attr.id}
                                 data={{ kind: "attraction", attraction: attr }}
@@ -193,7 +223,8 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
                                 draggableId={`source-${attr.id}`}
                             />
                         ))}
-                    </div>
+                      </div>
+                    ))}
                 </div>
 
                 {/* 2. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
@@ -263,7 +294,9 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
                 startDate={startDate}
                 ticketNames={ticketNames}
                 legs={legs}
-                onSetLodging={setLodging}
+                onSetLodging={handleSetLodging}
+                hubs={currentData.hubs}
+                onSetEndpoint={setEndpoint}
                 onSetStartTime={setStartTime}
                 onSetStayMinutes={setStayMinutes}
             />

@@ -16,7 +16,6 @@ import type {
   TransportCoverage,
 } from "../types/schema";
 import { matchOperator, normalizeName } from "./name-match";
-import { effectiveLodging } from "../transport/legs";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -62,6 +61,9 @@ interface Visit {
 
 interface Day {
   dayIndex: number;
+  cityName?: string;
+  /** 當天城市的單程票價；沒有就用搜尋結果的主要票價 */
+  fare?: number;
   /** 有填出發日期才有 */
   date?: Date;
   rides: number;
@@ -133,8 +135,9 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const { currencyCode, currencySymbol } = data.locationInfo;
 
   const ticketIndex = indexTickets(data);
-  const lodging = effectiveLodging(itinerary.days);
-  const days = buildDays(itinerary.days, itinerary.startDate, lodging);
+  // 有路段的日子用路段算交通，「搭一趟車」不計；沒有路段的日子沿用趟數
+  const legDays = new Set((request.legs ?? []).map(l => l.dayIndex));
+  const days = buildDays(itinerary.days, itinerary.startDate, legDays, data);
   const dayIndices = days.map(d => d.dayIndex);
 
   const visits: Visit[] = [];
@@ -151,8 +154,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const customTotal = customItems.reduce((sum, i) => sum + (i.type === "custom" ? i.price : 0), 0);
 
   const prepared = data.passes.map(p => preparePass(p, days, ticketIndex));
-  // 只取填了住宿那幾天的路段；沒住宿的日子用趟數，兩種不會重複算
-  const legs = (request.legs ?? []).filter(l => lodging.get(l.dayIndex));
+  const legs = request.legs ?? [];
   const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs };
 
   // ---- 全部單買 ----
@@ -238,16 +240,24 @@ function indexTickets(data: SearchResults) {
 function buildDays(
   itineraryDays: CompareRequest["itinerary"]["days"],
   startDate: string | undefined,
-  lodging: Map<number, string | undefined>
+  legDays: Set<number>,
+  data: SearchResults
 ): Day[] {
+  const ticketCity = new Map<string, string | undefined>();
+  for (const a of data.attractions) for (const t of a.ticketOptions) ticketCity.set(t.id, a.cityName);
   const start = startDate ? parseDate(startDate) : undefined;
   return [...itineraryDays]
     .sort((a, b) => a.dayIndex - b.dayIndex)
     .map(d => ({
       dayIndex: d.dayIndex,
       date: start ? addDays(start, d.dayIndex - 1) : undefined,
-      // 填了住宿就由路段取代，「搭一趟車」不計
-      rides: lodging.get(d.dayIndex) ? 0 : d.items.filter(i => i.type === "transport").length,
+      rides: legDays.has(d.dayIndex) ? 0 : d.items.filter(i => i.type === "transport").length,
+      // 當天在哪個城市：以第一個景點的城市為準（5C，給通票適用範圍與單程票價用）
+      cityName: d.items.map(i => (i.type === "ticket" ? ticketCity.get(i.refId) : undefined)).find(Boolean),
+    }))
+    .map(d => ({
+      ...d,
+      fare: data.cities.find(c => c.cityName === d.cityName)?.singleRideFare,
     }));
 }
 
@@ -282,7 +292,10 @@ function preparePass(
     .filter((x): x is { c: Coverage; target: { ticket: Ticket; attraction: Attraction } } => !!x.target);
   const unmatchedNames = pass.coverage.filter(c => !c.match?.ticketId).map(c => c.nameInTerms);
 
+  const area = pass.applicableArea?.cities;
   const decide = (visit: Visit): CoverDecision => {
+    // 通票只在適用的城市有效（5C）
+    if (area && visit.attraction.cityName && !area.includes(visit.attraction.cityName)) return { kind: "none" };
     // 同一個景點、通票涵蓋的票種不比行程那張便宜，就算涵蓋（產品決定，2026-11-22）。
     const relevant = matched.filter(
       ({ target }) =>
@@ -435,12 +448,15 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   // 交通：5A 還沒有路段資料，只要這天有一張含交通的票在用，就當作每一趟都涵蓋（寫進計算前提）。
   for (const day of ctx.days) {
     if (day.rides === 0) continue;
-    const p = subset.find(q => q.pass.transportCoverage && inWindow(q, day.dayIndex));
+    const p = subset.find(q =>
+      q.pass.transportCoverage && inWindow(q, day.dayIndex) &&
+      (!q.pass.applicableArea || !day.cityName || q.pass.applicableArea.cities.includes(day.cityName))
+    );
     if (p) {
       ridesCoveredBy.set(day.dayIndex, p.pass.id);
       credit(p, day.dayIndex, day.rides);
     } else {
-      cost += day.rides * ctx.fare;
+      cost += day.rides * (day.fare ?? ctx.fare);
     }
   }
 
@@ -459,7 +475,8 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         subset.find(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex) && coversStep(p.pass.transportCoverage, step, unmatchedOperators))
       );
       const allCovered = option.steps.length > 0 && stepCovers.every(Boolean);
-      const optionCost = allCovered ? 0 : option.fare ?? ctx.fare;
+      // 只有步行的走法不用錢
+      const optionCost = option.steps.length === 0 ? 0 : allCovered ? 0 : option.fare ?? ctx.fare;
       const choice: LegChoice = {
         leg,
         option,
@@ -648,10 +665,10 @@ function buildResult(a: BuildArgs): ComparisonResult {
           ? `${label}：交通時間更新中，暫以一趟 ${sym}${ctx.fare} 估算`
           : `${label}：查不到大眾運輸，以一趟 ${sym}${ctx.fare} 估算`;
       }
-      const how = c.option.steps.map(s => s.lineName || s.operatorName).join(" → ");
+      const how = c.option.steps.length ? c.option.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
       const slower = c.fastestMinutes !== undefined && c.option.minutes > c.fastestMinutes
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
-      const paid = c.coveredBy
+      const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
         ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
         : `自付 ${sym}${c.cost.toLocaleString()}${c.option.fare === undefined ? "（估算）" : ""}`;
       return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}`;
