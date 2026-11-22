@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { toLegOptions } from "../lib/transport/legs";
 import { matchOperator } from "../lib/algorithm/name-match";
-import { getMockData } from "../lib/mock/data";
+import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 
 const env = readFileSync(".env.local", "utf8");
 const KEY = env.match(/^GOOGLE_MAPS_API_KEY=(.+)$/m)?.[1]?.trim();
@@ -51,7 +51,11 @@ const FIELD_MASK = [
 ].join(",");
 
 async function main() {
-  const operators = getMockData("seoul").passes.find(p => p.id === "pass_TRN_SEL_CC1")!.transportCoverage!.operators;
+  // v3.1 起氣候同行卡的地鐵看車站不看業者（決定 18），F7 量的業者名稱改用 SEOUL_METRO_OPERATORS
+  const operators = [
+    ...SEOUL_METRO_OPERATORS,
+    ...getMockData("seoul").passes.find(p => p.id === "pass_TRN_SEL_CC1")!.transportCoverage!.rules.flatMap(r => r.operators ?? []),
+  ];
   const departureTime = "2026-11-25T01:00:00Z"; // 週三 10:00 首爾時間
   const agencies = new Map<string, { count: number; lines: Set<string>; modes: Set<string> }>();
   let rides = 0;

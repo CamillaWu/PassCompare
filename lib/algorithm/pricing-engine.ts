@@ -13,9 +13,8 @@ import type {
   PurchaseNotes,
   SearchResults,
   Ticket,
-  TransportCoverage,
 } from "../types/schema";
-import { matchOperator, normalizeName } from "./name-match";
+import { matchOperator, matchTerm, normalizeName } from "./name-match";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -115,6 +114,8 @@ interface LegChoice {
   cost: number;
   /** 涵蓋這段的票（全部被涵蓋時才有） */
   coveredBy?: string[];
+  /** 範圍判斷不了、保守當作沒涵蓋的原因（決定 19、20） */
+  scopeNotes?: string[];
   fastestMinutes?: number;
 }
 
@@ -471,8 +472,9 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     }
     let best: LegChoice | undefined;
     for (const option of leg.options) {
+      const scopeNotes = new Set<string>();
       const stepCovers = option.steps.map(step =>
-        subset.find(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex) && coversStep(p.pass.transportCoverage, step, unmatchedOperators))
+        subset.find(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex) && coversStep(p.pass, step, unmatchedOperators, scopeNotes))
       );
       const allCovered = option.steps.length > 0 && stepCovers.every(Boolean);
       // 只有步行的走法不用錢
@@ -482,6 +484,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         option,
         cost: optionCost,
         coveredBy: allCovered ? [...new Set(stepCovers.map(p => p!.pass.id))] : undefined,
+        scopeNotes: !allCovered && scopeNotes.size ? [...scopeNotes] : undefined,
       };
       if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) best = choice;
     }
@@ -502,21 +505,55 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
 }
 
 /**
- * 一段搭車有沒有被這張票的交通涵蓋：交通方式要在範圍內、業者要對得上、不能是排除項目。
+ * 一段搭車有沒有被這張票的交通涵蓋（v3.1，決定 17～20）。
+ *
+ * 先看排除項目，再逐條規則看：交通方式、業者（規則有寫才看）、範圍。任何一條符合就算。
  * 「要補費」的排除也當作沒涵蓋（保守，會影響金額但算不準）。
+ * 範圍判斷不了的（沒有上下車站、依路線圖），一律當作沒涵蓋，原因寫進 scopeNotes 讓使用者看得到。
  */
 function coversStep(
-  tc: TransportCoverage,
+  pass: Pass,
   step: LegOption["steps"][number],
-  unmatched: Set<string>
+  unmatched: Set<string>,
+  scopeNotes: Set<string>
 ): boolean {
-  if (!tc.modes.includes(step.mode)) return false;
-  if (matchOperator(step.operatorName, tc.operators) === "unmatched") {
-    unmatched.add(step.operatorName);
-    return false;
-  }
+  const tc = pass.transportCoverage!;
   const text = normalizeName(`${step.operatorName}${step.lineName}`);
-  return !tc.exclusions.some(e => text.includes(normalizeName(e.nameInTerms)));
+  if (tc.exclusions.some(e => text.includes(normalizeName(e.nameInTerms)))) return false;
+
+  let operatorMatched = false;
+  let operatorMissed = false;
+  const segment = step.lineName || step.operatorName;
+  for (const rule of tc.rules) {
+    if (!rule.modes.includes(step.mode)) continue;
+    if (rule.operators) {
+      if (matchOperator(step.operatorName, rule.operators) === "unmatched") {
+        operatorMissed = true;
+        continue;
+      }
+      operatorMatched = true;
+    }
+    const scope = rule.scope;
+    if (scope.kind === "all_lines") return true;
+    if (scope.kind === "listed_lines") {
+      if (matchTerm(step.lineName, scope.lines, "line") !== "unmatched") return true;
+    } else if (scope.kind === "listed_stations") {
+      const where = scope.label === "area" ? "特定區域內的車站" : "指定區間";
+      if (!step.fromStop || !step.toStop) {
+        scopeNotes.add(`「${displayName(pass)}」只涵蓋${where}，「${segment}」這段沒有上下車站資料，當作沒涵蓋`);
+      } else if (
+        matchTerm(step.fromStop.name, scope.stations, "station") !== "unmatched" &&
+        matchTerm(step.toStop.name, scope.stations, "station") !== "unmatched"
+      ) {
+        return true;
+      }
+    } else {
+      scopeNotes.add(`「${displayName(pass)}」對「${step.operatorName}」依路線圖判斷（${scope.note}），我們沒有逐站比對，當作沒涵蓋`);
+    }
+  }
+  // 只有「同交通方式的規則都對不上業者」才算業者對不上；業者對上但範圍外，不是名稱問題
+  if (operatorMissed && !operatorMatched) unmatched.add(step.operatorName);
+  return false;
 }
 
 // ==========================================
@@ -677,6 +714,9 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const legFlags: DataFlag[] = [];
     if (ev.legChoices.some(c => !c.option)) legFlags.push("ROUTE_UNAVAILABLE");
     if (ev.unmatchedOperators.size > 0 && ev.legChoices.some(c => !c.coveredBy)) legFlags.push("NAME_UNMATCHED");
+    // 範圍判斷不了的路段：只標在這個項目上，不讓整個方案失去最划算資格，因為金額是保守算的（跟限時段免費的設施一樣）
+    const scopeNotes = [...new Set(ev.legChoices.flatMap(c => c.scopeNotes ?? []))];
+    if (scopeNotes.length) legFlags.push("RULE_NOT_MODELLED");
     components.push({
       type: "transport",
       name: `交通路段（${ev.legChoices.length} 段）`,
@@ -686,6 +726,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       details: [
         ...lines,
         ...(legFlags.includes("NAME_UNMATCHED") ? [`對不上條款的業者：${[...ev.unmatchedOperators].join("、")}`] : []),
+        ...scopeNotes,
       ],
       flags: legFlags,
     });
@@ -802,7 +843,12 @@ function buildAssumptions(
     list.push({
       key: "legs",
       label: "交通路段",
-      value: "填了住宿的日子，路段由住宿與景點順序自動產生，用 Google Routes API 查最多 3 種走法，每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算",
+      value: "填了住宿的日子，路段由住宿與景點順序自動產生，查最多 3 種走法（日本用 NAVITIME，其他地區用 Google Routes API），每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算",
+    });
+    list.push({
+      key: "coverage_scope",
+      label: "通票的交通範圍",
+      value: "逐段比對交通方式、業者，以及條款寫的路線或車站。只限指定區間、特定區域的票，上下車站都要在條款的車站清單裡；查不到上下車站、或條款只說「依路線圖」的，一律當作沒涵蓋並在收據上標示",
     });
     list.push({
       key: "departure",

@@ -37,6 +37,8 @@ const FIELD_MASK = [
   "routes.legs.steps.travelMode",
   "routes.legs.steps.staticDuration",
   "routes.legs.steps.transitDetails.transitLine",
+  // v3.1：上下車站，判斷區間、區域型涵蓋用。不在 Pro／Enterprise 的觸發清單裡，仍算 Essentials
+  "routes.legs.steps.transitDetails.stopDetails",
 ].join(",");
 
 function toWaypoint(e: z.infer<typeof EndpointSchema>) {

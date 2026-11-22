@@ -22,9 +22,7 @@ type CityData = Omit<SearchResults, "meta" | "cities" | "hubs"> & Partial<Pick<S
 
 /** 東京地鐵通票的交通涵蓋，三種時數共用 */
 const TOKYO_SUBWAY: TransportCoverage = {
-  operators: [{ nameInTerms: "東京Metro" }, { nameInTerms: "都營地下鐵" }],
-  modes: ["subway"],
-  scope: { kind: "all_lines" },
+  rules: [{ operators: [{ nameInTerms: "東京Metro" }, { nameInTerms: "都營地下鐵" }], modes: ["subway"], scope: { kind: "all_lines" } }],
   exclusions: [],
 };
 
@@ -256,12 +254,17 @@ export const OSAKA_DATA: CityData = {
           ],
         },
       ],
-      // 這張卡同時涵蓋景點與交通。
+      // 這張卡同時涵蓋景點與交通。地鐵與市營巴士全線；私鐵只有大阪市內的一段，
+      // 還沒有站名清單，先用依路線圖（備援，決定 20）：保守當作沒涵蓋並標示。
       transportCoverage: {
-        operators: ["Osaka Metro", "大阪City Bus", "阪急電鐵", "阪神電車", "京阪電車", "近鐵", "南海電鐵"]
-          .map(nameInTerms => ({ nameInTerms })),
-        modes: ["subway", "rail", "bus"],
-        scope: { kind: "map_area", note: "依官方路線圖" },
+        rules: [
+          { operators: [{ nameInTerms: "Osaka Metro" }, { nameInTerms: "大阪City Bus" }], modes: ["subway", "bus"], scope: { kind: "all_lines" } },
+          {
+            operators: ["阪急電鐵", "阪神電車", "京阪電車", "近鐵", "南海電鐵"].map(nameInTerms => ({ nameInTerms })),
+            modes: ["rail"],
+            scope: { kind: "map_area", note: "私鐵只有大阪市內的指定區間，依官方路線圖" },
+          },
+        ],
         exclusions: [{ nameInTerms: "指定席特急", kind: "surcharge", note: "需另付特急費用" }],
       },
       purchaseNotes: {
@@ -284,9 +287,7 @@ export const OSAKA_DATA: CityData = {
       startTrigger: "first_use",
       coverage: [],
       transportCoverage: {
-        operators: [{ nameInTerms: "Osaka Metro" }, { nameInTerms: "大阪City Bus" }],
-        modes: ["subway", "bus"],
-        scope: { kind: "all_lines" },
+        rules: [{ operators: [{ nameInTerms: "Osaka Metro" }, { nameInTerms: "大阪City Bus" }], modes: ["subway", "bus"], scope: { kind: "all_lines" } }],
         exclusions: [],
       },
       rawTerms: "使用當日大阪地鐵與巴士全線不限次數搭乘。",
@@ -304,20 +305,43 @@ export const OSAKA_DATA: CityData = {
 // 票價、涵蓋範圍參考官網公開資訊大致填寫，未經查證，跟其他城市一樣帶 MOCK_DATA。
 // ==========================================
 
-/** 首爾市內地鐵與市內公車。業者別名是 Routes API 實際回傳過的寫法（舊名、中文混寫） */
+/**
+ * 地鐵業者名稱與 Routes API 實際回傳過的寫法（舊名、中文混寫）。F7 首爾量測（2026-11-22）用。
+ * 1～4 號線（舊名서울메트로）與 5～8 號線（舊名서울도시철도공사）2017 年合併為서울교통공사，Routes API 還在回傳舊名。
+ * 氣候同行卡 2026-10-01 起看「車站在首爾市內」，不看公司，所以涵蓋規則已經不用這份（決定 18）。
+ */
+export const SEOUL_METRO_OPERATORS = [
+  { nameInTerms: "서울교통공사", aliases: ["서울메트로", "首尔Metro", "Seoul Metro", "首爾地鐵", "서울도시철도공사"] },
+  { nameInTerms: "9호선", aliases: ["서울9호선운영(주)", "서울9호선운영"] },
+];
+
+/** 首爾市內車站清單（區域型，決定 18）。示範：只列行程常用的站，完整清單要等資料管線 */
+const SEOUL_STATIONS = [
+  { nameInTerms: "명동", aliases: ["明洞", "明洞站", "Myeong-dong"] },
+  { nameInTerms: "경복궁", aliases: ["景福宮", "景福宮站", "Gyeongbokgung"] },
+  { nameInTerms: "서울역", aliases: ["首爾站", "首尔站", "Seoul Station"] },
+  { nameInTerms: "시청", aliases: ["市廳", "市厅", "City Hall"] },
+  { nameInTerms: "종로3가", aliases: ["鍾路3街", "钟路3街"] },
+  { nameInTerms: "동대문역사문화공원", aliases: ["東大門歷史文化公園", "东大门历史文化公园"] },
+  { nameInTerms: "홍대입구", aliases: ["弘大入口", "Hongik University"] },
+  { nameInTerms: "이태원", aliases: ["梨泰院", "Itaewon"] },
+  { nameInTerms: "강남", aliases: ["江南", "Gangnam"] },
+  { nameInTerms: "잠실", aliases: ["蠶室", "蚕室", "Jamsil"] },
+];
+
+/** 氣候同行卡：首爾市內車站的地鐵（不限業者，코레일在首爾市內的站也算）＋首爾市內公車 */
 const SEOUL_CITY_TRANSIT: TransportCoverage = {
-  operators: [
-    // 1～4 號線（舊名서울메트로）與 5～8 號線（舊名서울도시철도공사）2017 年合併為서울교통공사，
-    // Routes API 還在回傳舊名（F7 首爾量測，2026-11-22）。
-    { nameInTerms: "서울교통공사", aliases: ["서울메트로", "首尔Metro", "Seoul Metro", "首爾地鐵", "서울도시철도공사"] },
-    { nameInTerms: "9호선", aliases: ["서울9호선운영(주)", "서울9호선운영"] },
-    // 2026-10-01 起短期券以「車站在首爾市內」判斷，不看公司。코레일、機場鐵道是跨出首爾的路線，
-    // 只有首爾市內的站可以用。契約還表達不了「同一條線只有一段在範圍內」，
-    // 所以刻意不加別名：對不上就當作沒涵蓋（保守）並標示。
-    { nameInTerms: "서울특별시버스운송사업조합", aliases: ["서울 시내버스", "Seoul Bus"] },
+  rules: [
+    {
+      modes: ["subway", "rail"],
+      scope: { kind: "listed_stations", label: "area", stations: SEOUL_STATIONS, note: "首爾市內的車站（2026-10-01 起）" },
+    },
+    {
+      operators: [{ nameInTerms: "서울특별시버스운송사업조합", aliases: ["서울 시내버스", "Seoul Bus"] }],
+      modes: ["bus"],
+      scope: { kind: "all_lines" },
+    },
   ],
-  modes: ["subway", "bus"],
-  scope: { kind: "map_area", note: "首爾地區內的地鐵（2026-10-01 起）與首爾市核發的市內、社區公車" },
   exclusions: [
     { nameInTerms: "광역버스", kind: "not_covered", note: "跨區快速公車不含" },
     { nameInTerms: "공항", kind: "not_covered", note: "機場快線、機場巴士不含" },
@@ -506,13 +530,13 @@ export const HOKKAIDO_DATA: CityData = {
     {
       from: { name: "札幌站", lat: 43.0687, lng: 141.3508, radiusKm: 1.5 },
       to: { name: "定山溪溫泉", lat: 42.9669, lng: 141.1625, radiusKm: 2.5 },
-      options: [{ minutes: 70, fare: 1460, steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60 }] }],
+      options: [{ minutes: 70, fare: 1460, steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } }] }],
       provenance: src("じょうてつバス 官方", "https://www.jotetsu.co.jp/bus/global/qlqoi200000002wi-att/qlqoi20000000bd2.pdf"),
     },
     {
       from: { name: "洞爺站", lat: 42.5658, lng: 140.7804, radiusKm: 1.0 },
       to: { name: "洞爺湖溫泉", lat: 42.5654, lng: 140.8187, radiusKm: 1.5 },
-      options: [{ minutes: 20, fare: 400, steps: [{ mode: "bus", operatorName: "道南バス", lineName: "洞爺湖温泉線", minutes: 17 }] }],
+      options: [{ minutes: 20, fare: 400, steps: [{ mode: "bus", operatorName: "道南バス", lineName: "洞爺湖温泉線", minutes: 17, fromStop: { name: "洞爺駅" }, toStop: { name: "洞爺湖温泉" } }] }],
       provenance: src("道南バス 官方", "https://www.donanbus.co.jp/map/toyako_toyakoonsen/"),
     },
   ],
@@ -565,12 +589,11 @@ export const HOKKAIDO_DATA: CityData = {
       startTrigger: "specified_date",
       coverage: [],
       transportCoverage: {
-        operators: [
-          { nameInTerms: "JR北海道", aliases: ["北海道旅客鉄道"] },
-          { nameInTerms: "JR北海道バス" },
+        // 原本整張寫「依路線圖」，其實鐵路是「全線＋排除」；巴士只有部分路線，還沒有清單，用備援
+        rules: [
+          { operators: [{ nameInTerms: "JR北海道", aliases: ["北海道旅客鉄道"] }], modes: ["rail"], scope: { kind: "all_lines" } },
+          { operators: [{ nameInTerms: "JR北海道バス" }], modes: ["bus"], scope: { kind: "map_area", note: "只有部分 JR 北海道巴士路線" } },
         ],
-        modes: ["rail", "bus"],
-        scope: { kind: "map_area", note: "JR 北海道全線（不含北海道新幹線）與部分 JR 北海道巴士" },
         exclusions: [
           { nameInTerms: "北海道新幹線", kind: "not_covered" },
           { nameInTerms: "SL冬の湿原号", kind: "surcharge", note: "需另購指定席券" },
@@ -594,9 +617,7 @@ export const HOKKAIDO_DATA: CityData = {
       startTrigger: "first_use",
       coverage: [],
       transportCoverage: {
-        operators: [{ nameInTerms: "札幌市交通局" }],
-        modes: ["subway"],
-        scope: { kind: "all_lines" },
+        rules: [{ operators: [{ nameInTerms: "札幌市交通局" }], modes: ["subway"], scope: { kind: "all_lines" } }],
         exclusions: [],
       },
       purchaseNotes: { eligibility: "anyone", paymentMethods: ["cash"] },
@@ -616,9 +637,7 @@ export const HOKKAIDO_DATA: CityData = {
       startTrigger: "first_use",
       coverage: [],
       transportCoverage: {
-        operators: [{ nameInTerms: "函館市企業局交通部", aliases: ["函館市電"] }],
-        modes: ["tram"],
-        scope: { kind: "all_lines" },
+        rules: [{ operators: [{ nameInTerms: "函館市企業局交通部", aliases: ["函館市電"] }], modes: ["tram"], scope: { kind: "all_lines" } }],
         exclusions: [],
       },
       applicableArea: { cities: ["函館"] },
@@ -637,9 +656,20 @@ export const HOKKAIDO_DATA: CityData = {
       startTrigger: "first_use",
       coverage: [{ mode: "full", nameInTerms: "定山溪 ふる川 日歸入浴", conditions: [{ kind: "once_per_pass" }] }],
       transportCoverage: {
-        operators: [{ nameInTerms: "じょうてつバス", aliases: ["定鉄バス", "定鐵巴士"] }],
-        modes: ["bus"],
-        scope: { kind: "listed_lines", lines: ["かっぱライナー号"] },
+        // 條款寫「指定區間」（決定 17）。站名清單是示範，待依官網確認
+        rules: [{
+          operators: [{ nameInTerms: "じょうてつバス", aliases: ["定鉄バス", "定鐵巴士"] }],
+          modes: ["bus"],
+          scope: {
+            kind: "listed_stations",
+            label: "section",
+            stations: [
+              { nameInTerms: "札幌駅前", aliases: ["札幌駅", "札幌站"] },
+              { nameInTerms: "定山渓", aliases: ["定山溪", "定山渓湯の町"] },
+            ],
+            note: "札幌⇄定山溪的指定區間",
+          },
+        }],
         exclusions: [],
       },
       applicableArea: { cities: ["札幌"] },

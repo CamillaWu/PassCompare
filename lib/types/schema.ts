@@ -14,7 +14,7 @@ import { z } from "zod";
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.0.0-5c";
+export const CONTRACT_VERSION = "3.1.0";
 
 // ==========================================
 // 出處與旗標
@@ -199,25 +199,46 @@ export const TransportModeSchema = z.enum([
   "subway", "rail", "bus", "tram", "monorail", "ferry", "ropeway",
 ]);
 
+/** 條款上的名稱＋別名。業者、路線、車站共用，比對都在 name-match.ts（規則 4） */
+const NamedTermSchema = z.object({ nameInTerms: z.string(), aliases: z.array(z.string()).optional() });
+
+/**
+ * 涵蓋範圍（v3.1，決定 17～20）。v3.0 只寫不算，引擎把 listed_lines、map_area 都當成全涵蓋，太樂觀。
+ *  - all_lines：業者的全部路線
+ *  - listed_lines：只有清單上的路線（例：河童號）
+ *  - listed_stations：上車站與下車站都要在清單上。區間（定鐵指定區間）與區域
+ *    （氣候同行卡「首爾市內的車站」，決定 18 用車站清單）共用這一種
+ *  - map_area：備援，拆不成上面三種的才用。記但不算：一律當作沒涵蓋並標示（決定 20）
+ */
+export const CoverageScopeSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("all_lines") }),
+  z.object({ kind: z.literal("listed_lines"), lines: z.array(NamedTermSchema) }),
+  z.object({
+    kind: z.literal("listed_stations"),
+    label: z.enum(["section", "area"]),
+    stations: z.array(NamedTermSchema),
+    note: z.string().optional(),
+  }),
+  z.object({ kind: z.literal("map_area"), note: z.string() }),
+]);
+
+/** 一條涵蓋規則。同一張票對不同業者的範圍不同（大阪周遊パス：地鐵全線，私鐵只有一段），所以是陣列 */
+export const TransportRuleSchema = z.object({
+  /** 條款上寫的業者（決定 13）。沒填＝不限業者，只能配 listed_stations（氣候同行卡看車站不看公司） */
+  operators: z.array(NamedTermSchema).optional(),
+  modes: z.array(TransportModeSchema),
+  scope: CoverageScopeSchema,
+}).refine(r => r.operators || r.scope.kind === "listed_stations", { message: "不限業者的規則只能用 listed_stations" });
+
 /**
  * 交通涵蓋。取代 v2 的 coversAllTransport（只有是或否）。
- * 四個欄位對應 F5 的 5a 到 5d。
+ * 一段搭車只要符合任何一條規則（交通方式、業者、範圍），而且沒被排除，就算涵蓋。
  *
- * 5A 階段還沒有 Routes API，交通以「搭 N 趟」估算，
- * 引擎只看「這張票有沒有交通涵蓋」，假設每一趟都在範圍內並揭露。5B 才逐段比對業者。
+ * 沒填住宿、以「搭 N 趟」估算的日子沒有路段資料，引擎只看「這張票有沒有交通涵蓋」並揭露。
  */
 export const TransportCoverageSchema = z.object({
-  /** 5a：條款上寫的業者名。aliases 是舊名、英文名等，跟設施名稱比對同一套做法（決定 13） */
-  operators: z.array(z.object({ nameInTerms: z.string(), aliases: z.array(z.string()).optional() })),
-  /** 5b */
-  modes: z.array(TransportModeSchema),
-  /** 5c */
-  scope: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("all_lines") }),
-    z.object({ kind: z.literal("listed_lines"), lines: z.array(z.string()) }),
-    z.object({ kind: z.literal("map_area"), note: z.string() }),
-  ]),
-  /** 5d：不能搭，或能搭但要補費 */
+  rules: z.array(TransportRuleSchema).min(1),
+  /** 不能搭，或能搭但要補費。整張票共用 */
   exclusions: z.array(z.object({
     nameInTerms: z.string(),
     kind: z.enum(["not_covered", "surcharge"]),
@@ -352,6 +373,8 @@ export const ItineraryDaySchema = z.object({
   startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
 });
 
+const StopSchema = z.object({ name: z.string(), lat: z.number().optional(), lng: z.number().optional() });
+
 /** 路段的一種走法。steps 只放搭車的段落，步行算在 minutes 裡 */
 export const LegOptionSchema = z.object({
   minutes: z.number().nonnegative(),
@@ -363,6 +386,9 @@ export const LegOptionSchema = z.object({
     operatorName: z.string(),
     lineName: z.string(),
     minutes: z.number().nonnegative(),
+    /** 上車站、下車站（v3.1）。判斷區間、區域型涵蓋用；沒有就判斷不了（決定 19） */
+    fromStop: StopSchema.optional(),
+    toStop: StopSchema.optional(),
   })),
 });
 
@@ -472,6 +498,9 @@ export type CoverageCondition = z.infer<typeof CoverageConditionSchema>;
 export type CoverageMatch = z.infer<typeof CoverageMatchSchema>;
 export type Coverage = z.infer<typeof CoverageSchema>;
 export type TransportCoverage = z.infer<typeof TransportCoverageSchema>;
+export type TransportRule = z.infer<typeof TransportRuleSchema>;
+export type CoverageScope = z.infer<typeof CoverageScopeSchema>;
+export type NamedTerm = z.infer<typeof NamedTermSchema>;
 export type PurchaseNotes = z.infer<typeof PurchaseNotesSchema>;
 export type Ticket = z.infer<typeof TicketSchema>;
 export type Attraction = z.infer<typeof AttractionSchema>;

@@ -7,10 +7,10 @@
  * 執行：npm run acceptance
  */
 import { comparePlans } from "../lib/algorithm/pricing-engine";
-import { getMockData } from "../lib/mock/data";
+import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
-import { matchOperator } from "../lib/algorithm/name-match";
+import { matchOperator, matchTerm } from "../lib/algorithm/name-match";
 
 let failed = 0;
 let id = 0;
@@ -149,7 +149,11 @@ console.log("\n5B 交通：路段產生");
 
 console.log("\n5B 交通：業者比對");
 {
-  const ops = getMockData("seoul").passes.find(p => p.id === "pass_TRN_SEL_CC1")!.transportCoverage!.operators;
+  // v3.1 起氣候同行卡的地鐵看車站不看業者（決定 18），F7 量的業者名稱改用 SEOUL_METRO_OPERATORS
+  const ops = [
+    ...SEOUL_METRO_OPERATORS,
+    ...getMockData("seoul").passes.find(p => p.id === "pass_TRN_SEL_CC1")!.transportCoverage!.rules.flatMap(r => r.operators ?? []),
+  ];
   check("「서울교통공사」對條款原名：exact", matchOperator("서울교통공사", ops) === "exact");
   check("Routes API 回傳的舊名「首尔Metro」：靠別名對上", matchOperator("首尔Metro", ops) === "alias");
   check("「코레일」（韓國鐵道）對不上", matchOperator("코레일", ops) === "unmatched");
@@ -163,7 +167,8 @@ console.log("\n5B 交通：每個方案挑自己的走法");
   ];
   const legs: LegInput[] = [
     { dayIndex: 1, fromName: "明洞", toName: "景福宮", status: "ok", options: [
-      { minutes: 15, steps: [{ mode: "subway", operatorName: "首尔Metro", lineName: "3號線", minutes: 9 }] },
+      // v3.1：氣候同行卡看上下車站（決定 18），路段要帶站名
+      { minutes: 15, steps: [{ mode: "subway", operatorName: "首尔Metro", lineName: "3號線", minutes: 9, fromStop: { name: "明洞站" }, toStop: { name: "景福宮站" } }] },
     ] },
     { dayIndex: 1, fromName: "景福宮", toName: "N首爾塔", status: "ok", options: [
       { minutes: 12, steps: [{ mode: "rail", operatorName: "코레일", lineName: "京義中央線", minutes: 8 }] },
@@ -260,6 +265,94 @@ console.log("\n5C 跨城市：通票適用範圍與涵蓋");
   const out2 = run({ ...data, passes: [onlyHakodate] }, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }]);
   const p2 = out2.results.find(r => r.planName.includes("限函館"));
   check("通票只在函館有效：不涵蓋札幌的ふる川", !p2 || p2.components.find(c => c.id === "tkt_FURUKAWA")?.subtotal === 1500);
+}
+
+// ------------------------------------------------------------
+// v3.1：交通涵蓋的路線、區間、區域（決定 17～20）
+console.log("\nv3.1 範圍：名稱比對");
+{
+  const st = [{ nameInTerms: "札幌", aliases: ["さっぽろ"] }];
+  check("「札幌駅」「札幌站」對上「札幌」（去掉站的字尾）", matchTerm("札幌駅", st, "station") === "exact" && matchTerm("札幌站", st, "station") === "exact");
+  check("「新札幌」不能對上「札幌」（車站不用包含比對）", matchTerm("新札幌", st, "station") === "unmatched");
+  check("別名：「さっぽろ駅」對上", matchTerm("さっぽろ駅", st, "station") === "alias");
+}
+
+console.log("\nv3.1 範圍：區域（氣候同行卡，首爾市內車站）");
+{
+  const data = getMockData("seoul");
+  const days: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK")] }];
+  const korail = (from: string, to: string): LegInput => ({ dayIndex: 1, fromName: from, toName: to, status: "ok", options: [
+    { minutes: 10, fare: 1550, steps: [{ mode: "rail", operatorName: "코레일", lineName: "1호선", minutes: 8, fromStop: { name: from }, toStop: { name: to } }] },
+  ] });
+  const cc = (legs: LegInput[]) => run(data, days, undefined, legs).results.find(r => r.planName.includes("1日券"));
+  const inSeoul = cc([korail("서울역", "시청")]);
+  check("코레일 在首爾市內的兩站之間：涵蓋（不看業者）", inSeoul?.components.find(c => c.name.startsWith("交通路段"))?.subtotal === 0);
+  // 什麼都沒涵蓋的票不會列成方案，這也是「不涵蓋」
+  const outside = cc([korail("서울역", "수원")]);
+  check("下車站在首爾以外（水原）：不涵蓋", !outside || outside.components.find(c => c.name.startsWith("交通路段"))?.subtotal === 1550);
+}
+
+console.log("\nv3.1 範圍：判斷不了就保守（決定 19、20）");
+{
+  const data = getMockData("seoul");
+  const days: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK")] }];
+  const out = run(data, days, undefined, [{ dayIndex: 1, fromName: "明洞", toName: "景福宮", status: "ok", options: [
+    { minutes: 15, fare: 1550, steps: [{ mode: "subway", operatorName: "서울교통공사", lineName: "3號線", minutes: 9 }] },
+  ] }, { dayIndex: 1, fromName: "景福宮", toName: "明洞", status: "ok", options: [
+    // 有一段它涵蓋得到的公車，方案才會列出來（什麼都沒涵蓋的票不列成方案）
+    { minutes: 25, fare: 1550, steps: [{ mode: "bus", operatorName: "서울특별시버스운송사업조합", lineName: "01A", minutes: 18 }] },
+  ] }]);
+  const cc = out.results.find(r => r.planName.includes("1日券"))!;
+  const legComp = cc.components.find(c => c.name.startsWith("交通路段"))!;
+  check("沒有上下車站：當作沒涵蓋，自付 ₩1,550", legComp.subtotal === 1550, `實際 ${legComp.subtotal}`);
+  check("路段標 RULE_NOT_MODELLED 並說明原因", legComp.flags.includes("RULE_NOT_MODELLED") && legComp.details.some(d => d.includes("沒有上下車站")), JSON.stringify(legComp.details));
+  check("計算前提說明範圍怎麼判斷", out.assumptions.some(a => a.key === "coverage_scope"));
+
+  const osaka = getMockData("osaka");
+  const out2 = run(osaka, [{ dayIndex: 1, lodging: { name: "難波" }, items: [ticket("tkt_OSACASTLE")] }], undefined, [
+    { dayIndex: 1, fromName: "梅田", toName: "十三", status: "ok", options: [
+      { minutes: 5, fare: 170, steps: [{ mode: "rail", operatorName: "阪急電鐵", lineName: "京都線", minutes: 3 }] },
+    ] },
+    { dayIndex: 1, fromName: "難波", toName: "大阪城", status: "ok", options: [
+      { minutes: 15, fare: 240, steps: [{ mode: "subway", operatorName: "Osaka Metro", lineName: "長堀鶴見綠地線", minutes: 10 }] },
+    ] },
+  ]);
+  const amazing = out2.results.find(r => r.planName.includes("大阪周遊卡"))!;
+  const legs2 = amazing.components.find(c => c.name.startsWith("交通路段"))!;
+  check("大阪周遊卡：阪急依路線圖（備援）當作沒涵蓋，地鐵照樣涵蓋", legs2.subtotal === 170, `實際 ${legs2.subtotal}`);
+  check("依路線圖的原因寫在收據上", legs2.details.some(d => d.includes("依路線圖")));
+}
+
+console.log("\nv3.1 範圍：指定區間（定鐵溫泉套票）與上下車站資料");
+{
+  const data = getMockData("hokkaido");
+  const sapporo = { name: "札幌某飯店", lat: 43.0640, lng: 141.3520, cityName: "札幌" };
+  const reqs = buildLegRequests([{ dayIndex: 1, lodging: sapporo, items: [ticket("tkt_FURUKAWA")] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
+  const go = reqs.find(r => r.manual && r.toName.includes("ふる川"));
+  const back = reqs.find(r => r.manual && r.fromName.includes("ふる川"));
+  check("手動路線去程：札幌駅前 → 定山渓", go?.manual?.options[0].steps[0].fromStop?.name === "札幌駅前" && go?.manual?.options[0].steps[0].toStop?.name === "定山渓",
+    JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName}`)));
+  check("手動路線回程：上下車站對調", back?.manual?.options[0].steps[0].fromStop?.name === "定山渓" && back?.manual?.options[0].steps[0].toStop?.name === "札幌駅前");
+
+  const kappa = (from: string, to: string): LegInput => ({ dayIndex: 1, fromName: from, toName: to, status: "ok", options: [
+    { minutes: 60, fare: 1460, steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: from }, toStop: { name: to } }] },
+  ] });
+  const plan = (legs: LegInput[]) => run(data, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }], undefined, legs)
+    .results.find(r => r.planName.includes("溫泉套票"))!.components.find(c => c.name.startsWith("交通路段"))!.subtotal;
+  check("區間內（札幌駅前 → 定山渓）：涵蓋", plan([kappa("札幌駅前", "定山渓")]) === 0);
+  check("區間外（札幌駅前 → 真駒内）：不涵蓋", plan([kappa("札幌駅前", "真駒内")]) === 1460);
+
+  const opts = toLegOptionsNavitime([{ summary: { move: { fare: { unit_0: 1230 } } }, sections: [
+    { type: "point", name: "start" },
+    { type: "move", move: "walk", time: 3 },
+    { type: "point", name: "新千歳空港", coord: { lat: 42.7875, lon: 141.681 } },
+    { type: "move", move: "rapid_train", time: 37, line_name: "快速エアポート", transport: { company: { name: "ＪＲ北海道" } } },
+    { type: "point", name: "札幌", coord: { lat: 43.0687, lon: 141.3508 } },
+    { type: "move", move: "walk", time: 5 },
+    { type: "point", name: "goal" },
+  ] }]);
+  const step = opts[0]?.steps[0];
+  check("NAVITIME：搭車前後的站點就是上下車站", step?.fromStop?.name === "新千歳空港" && step?.toStop?.name === "札幌" && step?.toStop?.lng === 141.3508, JSON.stringify(step));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

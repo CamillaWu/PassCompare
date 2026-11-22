@@ -164,11 +164,27 @@ function splitByManualRoutes(from: Point, to: Point, routes: ManualRoute[]):
     const station: Point = { name: r.from.name, at: { lat: r.from.lat, lng: r.from.lng } };
     const fAtStation = near(f, r.from), fAtRemote = near(f, r.to);
     const tAtStation = near(t, r.from), tAtRemote = near(t, r.to);
-    if ((fAtStation && tAtRemote) || (fAtRemote && tAtStation)) return [{ from, to, manual: r.options }];
+    if (fAtStation && tAtRemote) return [{ from, to, manual: r.options }];
+    if (fAtRemote && tAtStation) return [{ from, to, manual: reversed(r.options) }];
     if (tAtRemote && !fAtRemote) return [{ from, to: station }, { from: station, to, manual: r.options }];
-    if (fAtRemote && !tAtRemote) return [{ from, to: station, manual: r.options }, { from: station, to }];
+    if (fAtRemote && !tAtRemote) return [{ from, to: station, manual: reversed(r.options) }, { from: station, to }];
   }
   return [{ from, to }];
+}
+
+type LegStop = NonNullable<LegOption["steps"][number]["fromStop"]>;
+
+/** 兩站都有才放進去，只有一站等於判斷不了 */
+function withStops(from?: LegStop, to?: LegStop) {
+  return from && to ? { fromStop: from, toStop: to } : {};
+}
+
+/** 手動路線資料是「車站端 → 巴士端」的方向，反方向搭時上下車站要對調 */
+function reversed(options: LegOption[]): LegOption[] {
+  return options.map(o => ({
+    ...o,
+    steps: [...o.steps].reverse().map(st => ({ ...st, fromStop: st.toStop, toStop: st.fromStop })),
+  }));
 }
 
 /** 景點名稱去掉括號裡的英文，路段標籤才不會太長 */
@@ -225,6 +241,15 @@ export function mapVehicle(type: string | undefined): TransportMode {
   }
 }
 
+interface GoogleStop { name?: string; location?: { latLng?: { latitude?: number; longitude?: number } } }
+
+/** 上下車站（v3.1）：判斷區間、區域型涵蓋用。沒有站名就不給，引擎會當作判斷不了 */
+function googleStop(s?: GoogleStop): LegStop | undefined {
+  if (!s?.name) return undefined;
+  const ll = s.location?.latLng;
+  return { name: s.name, ...(ll?.latitude !== undefined && ll?.longitude !== undefined ? { lat: ll.latitude, lng: ll.longitude } : {}) };
+}
+
 interface RoutesApiRoute {
   duration?: string;
   travelAdvisory?: { transitFare?: { units?: string; nanos?: number } };
@@ -239,6 +264,7 @@ interface RoutesApiRoute {
           agencies?: { name?: string }[];
           vehicle?: { type?: string };
         };
+        stopDetails?: { departureStop?: GoogleStop; arrivalStop?: GoogleStop };
       };
     }[];
   }[];
@@ -256,6 +282,7 @@ export function toLegOptions(routes: RoutesApiRoute[]): LegOption[] {
           operatorName: (line.agencies ?? []).map(a => a.name).filter(Boolean).join(" / "),
           lineName: line.name ?? line.nameShort ?? "",
           minutes: Math.round(seconds(s.staticDuration) / 60),
+          ...withStops(googleStop(s.transitDetails?.stopDetails?.departureStop), googleStop(s.transitDetails?.stopDetails?.arrivalStop)),
         };
       });
     const fareUnits = r.travelAdvisory?.transitFare?.units;
@@ -291,6 +318,9 @@ const MAX_WALK_MINUTES_IN_OPTION = 30;
 
 interface NavitimeSection {
   type?: string;
+  /** type = "point" 時：站名與座標 */
+  name?: string;
+  coord?: { lat?: number; lon?: number };
   move?: string;
   time?: number;
   line_name?: string;
@@ -300,6 +330,12 @@ interface NavitimeSection {
 interface NavitimeItem {
   summary?: { move?: { fare?: { unit_0?: number }; reference_fare?: { lowest_total_ticket?: number } } };
   sections?: NavitimeSection[];
+}
+
+function navitimeStop(s?: NavitimeSection): LegStop | undefined {
+  // 起點與終點是經緯度查詢，NAVITIME 會回 "start"、"goal" 這類名字，不是車站
+  if (!s || s.type !== "point" || !s.name || s.name === "start" || s.name === "goal") return undefined;
+  return { name: s.name, ...(s.coord?.lat !== undefined && s.coord?.lon !== undefined ? { lat: s.coord.lat, lng: s.coord.lon } : {}) };
 }
 
 /** NAVITIME 的移動種別對到我們的交通方式。地鐵與市電都叫 local_train，要看路線名 */
@@ -322,6 +358,12 @@ export function toLegOptionsNavitime(items: NavitimeItem[]): LegOption[] {
     if (walk > MAX_WALK_MINUTES_IN_OPTION) continue;
     if (rides.length === 0 && walk > WALK_ONLY_MAX_MINUTES) continue;
     const fare = item.summary?.move?.reference_fare?.lowest_total_ticket ?? item.summary?.move?.fare?.unit_0;
+    // NAVITIME 的 sections 是「站點、移動、站點、移動…」交錯，每段搭車的前後站點就是上下車站
+    const all = item.sections ?? [];
+    const stopsOf = (s: NavitimeSection) => {
+      const i = all.indexOf(s);
+      return withStops(navitimeStop(all[i - 1]), navitimeStop(all[i + 1]));
+    };
     options.push({
       // 各段時間加總：NAVITIME 的總時間含等車，而且是平均時間不是班表
       minutes: sections.reduce((n, s) => n + (s.time ?? 0), 0),
@@ -331,6 +373,7 @@ export function toLegOptionsNavitime(items: NavitimeItem[]): LegOption[] {
         operatorName: s.transport?.company?.name ?? "",
         lineName: s.line_name ?? "",
         minutes: s.time ?? 0,
+        ...stopsOf(s),
       })),
     });
   }

@@ -1,4 +1,4 @@
-import type { Attraction, CoverageMatch, Pass, TransportCoverage } from "../types/schema";
+import type { Attraction, CoverageMatch, NamedTerm, Pass } from "../types/schema";
 
 /**
  * 名稱比對：把條款上寫的設施名稱（nameInTerms）對到票券 id。
@@ -62,7 +62,7 @@ export function resolveCoverageMatches(passes: Pass[], attractions: Attraction[]
  */
 export function matchOperator(
   operatorName: string,
-  operators: TransportCoverage["operators"]
+  operators: NamedTerm[]
 ): "exact" | "alias" | "unmatched" {
   const names = operatorName.split(" / ").map(normalizeName).filter(Boolean);
   const same = (a: string, b: string) => a.length > 1 && b.length > 1 && (a === b || a.includes(b) || b.includes(a));
@@ -72,5 +72,30 @@ export function matchOperator(
   for (const n of names) {
     if (operators.some(o => (o.aliases ?? []).some(al => same(n, normalizeName(al))))) return "alias";
   }
+  return "unmatched";
+}
+
+/** 車站名去掉「駅、站、역、Station」字尾，「札幌駅」「札幌站」「札幌」才會是同一站 */
+export function normalizeStation(name: string): string {
+  return normalizeName(name).replace(/(駅|站|역|station)$/u, "");
+}
+
+/**
+ * 路線、車站比對（v3.1，決定 17、18）。
+ *
+ * 跟業者不同，這裡**不用「包含」比對**：業者名包含關係大多是同一家（「JR北海道」對「ＪＲ北海道バス」會由交通方式擋掉），
+ * 車站卻不是（「札幌」包含在「新札幌」裡，是兩個站）。對錯了會算出過度樂觀的結果，所以只認
+ * 正規化後完全相同（exact）或對上別名（alias），其他都當對不上。
+ */
+export function matchTerm(
+  name: string,
+  terms: NamedTerm[],
+  kind: "line" | "station"
+): "exact" | "alias" | "unmatched" {
+  const norm = kind === "station" ? normalizeStation : normalizeName;
+  const n = norm(name);
+  if (!n) return "unmatched";
+  if (terms.some(t => norm(t.nameInTerms) === n)) return "exact";
+  if (terms.some(t => (t.aliases ?? []).some(a => norm(a) === n))) return "alias";
   return "unmatched";
 }
