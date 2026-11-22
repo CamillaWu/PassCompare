@@ -315,18 +315,22 @@ export const SEOUL_METRO_OPERATORS = [
   { nameInTerms: "9호선", aliases: ["서울9호선운영(주)", "서울9호선운영"] },
 ];
 
-/** 首爾市內車站清單（區域型，決定 18）。示範：只列行程常用的站，完整清單要等資料管線 */
+/**
+ * 首爾市內車站清單（區域型，決定 18）。示範：只列行程常用的站，完整清單要等資料管線。
+ * 座標用 Google Geocoding 查（2026-11-22，決定 23），不是官方資料；資料管線改用首爾開放資料。
+ * 首爾站很大（多條線、月台出口分散），比對範圍個別加大到 400 公尺（決定 22）。
+ */
 const SEOUL_STATIONS = [
-  { nameInTerms: "명동", aliases: ["明洞", "明洞站", "Myeong-dong"] },
-  { nameInTerms: "경복궁", aliases: ["景福宮", "景福宮站", "Gyeongbokgung"] },
-  { nameInTerms: "서울역", aliases: ["首爾站", "首尔站", "Seoul Station"] },
-  { nameInTerms: "시청", aliases: ["市廳", "市厅", "City Hall"] },
-  { nameInTerms: "종로3가", aliases: ["鍾路3街", "钟路3街"] },
-  { nameInTerms: "동대문역사문화공원", aliases: ["東大門歷史文化公園", "东大门历史文化公园"] },
-  { nameInTerms: "홍대입구", aliases: ["弘大入口", "Hongik University"] },
-  { nameInTerms: "이태원", aliases: ["梨泰院", "Itaewon"] },
-  { nameInTerms: "강남", aliases: ["江南", "Gangnam"] },
-  { nameInTerms: "잠실", aliases: ["蠶室", "蚕室", "Jamsil"] },
+  { nameInTerms: "명동", aliases: ["明洞", "明洞站", "Myeong-dong"], lat: 37.56099, lng: 126.98619 },
+  { nameInTerms: "경복궁", aliases: ["景福宮", "景福宮站", "Gyeongbokgung"], lat: 37.57584, lng: 126.97358 },
+  { nameInTerms: "서울역", aliases: ["首爾站", "首尔站", "Seoul Station"], lat: 37.55595, lng: 126.97232, radiusM: 400 },
+  { nameInTerms: "시청", aliases: ["市廳", "市厅", "City Hall"], lat: 37.5657, lng: 126.97686 },
+  { nameInTerms: "종로3가", aliases: ["鍾路3街", "钟路3街"], lat: 37.57044, lng: 126.99215 },
+  { nameInTerms: "동대문역사문화공원", aliases: ["東大門歷史文化公園", "东大门历史文化公园"], lat: 37.56568, lng: 127.00895 },
+  { nameInTerms: "홍대입구", aliases: ["弘大入口", "Hongik University"], lat: 37.55753, lng: 126.92447 },
+  { nameInTerms: "이태원", aliases: ["梨泰院", "Itaewon"], lat: 37.53454, lng: 126.9946 },
+  { nameInTerms: "강남", aliases: ["江南", "Gangnam"], lat: 37.49795, lng: 127.02762 },
+  { nameInTerms: "잠실", aliases: ["蠶室", "蚕室", "Jamsil"], lat: 37.51326, lng: 127.10013 },
 ];
 
 /** 氣候同行卡：首爾市內車站的地鐵（不限業者，코레일在首爾市內的站也算）＋首爾市內公車 */
@@ -656,7 +660,9 @@ export const HOKKAIDO_DATA: CityData = {
       startTrigger: "first_use",
       coverage: [{ mode: "full", nameInTerms: "定山溪 ふる川 日歸入浴", conditions: [{ kind: "once_per_pass" }] }],
       transportCoverage: {
-        // 條款寫「指定區間」（決定 17）。站名清單是示範，待依官網確認
+        // 條款寫「指定區間」（決定 17）。站名清單是示範，待依官網確認。
+        // 沒填座標：Geocoding 查巴士站只回路名或地區（「札幌駅前通」偏了約 1 公里），不能用；手動路線也只有站名，用名稱比對
+
         rules: [{
           operators: [{ nameInTerms: "じょうてつバス", aliases: ["定鉄バス", "定鐵巴士"] }],
           modes: ["bus"],

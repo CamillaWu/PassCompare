@@ -14,7 +14,7 @@ import { z } from "zod";
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.1.0";
+export const CONTRACT_VERSION = "3.2.0";
 
 // ==========================================
 // 出處與旗標
@@ -203,6 +203,16 @@ export const TransportModeSchema = z.enum([
 const NamedTermSchema = z.object({ nameInTerms: z.string(), aliases: z.array(z.string()).optional() });
 
 /**
+ * 清單上的車站（v3.2，決定 21～23）。有座標就用距離比對，不受語言影響；
+ * radiusM 是比對範圍，預設 250 公尺，大站（例如首爾站）可以個別加大。
+ */
+const StationTermSchema = NamedTermSchema.extend({
+  lat: z.number().optional(),
+  lng: z.number().optional(),
+  radiusM: z.number().positive().optional(),
+});
+
+/**
  * 涵蓋範圍（v3.1，決定 17～20）。v3.0 只寫不算，引擎把 listed_lines、map_area 都當成全涵蓋，太樂觀。
  *  - all_lines：業者的全部路線
  *  - listed_lines：只有清單上的路線（例：河童號）
@@ -216,7 +226,7 @@ export const CoverageScopeSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("listed_stations"),
     label: z.enum(["section", "area"]),
-    stations: z.array(NamedTermSchema),
+    stations: z.array(StationTermSchema),
     note: z.string().optional(),
   }),
   z.object({ kind: z.literal("map_area"), note: z.string() }),
@@ -501,6 +511,7 @@ export type TransportCoverage = z.infer<typeof TransportCoverageSchema>;
 export type TransportRule = z.infer<typeof TransportRuleSchema>;
 export type CoverageScope = z.infer<typeof CoverageScopeSchema>;
 export type NamedTerm = z.infer<typeof NamedTermSchema>;
+export type StationTerm = z.infer<typeof StationTermSchema>;
 export type PurchaseNotes = z.infer<typeof PurchaseNotesSchema>;
 export type Ticket = z.infer<typeof TicketSchema>;
 export type Attraction = z.infer<typeof AttractionSchema>;

@@ -1,4 +1,4 @@
-import type { Attraction, CoverageMatch, NamedTerm, Pass } from "../types/schema";
+import type { Attraction, CoverageMatch, NamedTerm, Pass, StationTerm } from "../types/schema";
 
 /**
  * 名稱比對：把條款上寫的設施名稱（nameInTerms）對到票券 id。
@@ -98,4 +98,47 @@ export function matchTerm(
   if (terms.some(t => norm(t.nameInTerms) === n)) return "exact";
   if (terms.some(t => (t.aliases ?? []).some(a => norm(a) === n))) return "alias";
   return "unmatched";
+}
+
+/** 預設比對範圍（決定 22）：小於市中心相鄰兩站距離的一半，不容易對到隔壁站 */
+export const DEFAULT_STATION_RADIUS_M = 250;
+
+function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+export type StationMatch =
+  | { method: "coordinate"; station: string; distanceM: number }
+  | { method: "exact" | "alias"; station: string }
+  | { method: "unmatched" };
+
+/**
+ * 上下車站對清單（v3.2，決定 21）：先比座標，沒有座標才比名稱。
+ *
+ * 實測 Google 回傳的首爾站名，同一條路線就混用簡體、羅馬拼音、繁簡混寫，名稱比對大多對不上。
+ * 座標不分語言，所以兩邊都有座標時**只看距離**：就算名稱剛好對得上，距離太遠也不算
+ * （同名不同站，例如不同城市的「中央」站）。對到好幾站時取最近的。
+ */
+export function matchStation(
+  stop: { name: string; lat?: number; lng?: number },
+  stations: StationTerm[]
+): StationMatch {
+  const hasStopCoord = stop.lat !== undefined && stop.lng !== undefined;
+  let best: { station: string; distanceM: number } | undefined;
+  for (const st of stations) {
+    if (!hasStopCoord || st.lat === undefined || st.lng === undefined) continue;
+    const d = distanceM({ lat: stop.lat!, lng: stop.lng! }, { lat: st.lat, lng: st.lng });
+    if (d <= (st.radiusM ?? DEFAULT_STATION_RADIUS_M) && (!best || d < best.distanceM)) best = { station: st.nameInTerms, distanceM: Math.round(d) };
+  }
+  if (best) return { method: "coordinate", ...best };
+  // 退回名稱：只比「沒辦法用座標比」的站（任一邊沒座標）
+  const byName = stations.filter(st => !hasStopCoord || st.lat === undefined || st.lng === undefined);
+  for (const st of byName) {
+    const m = matchTerm(stop.name, [st], "station");
+    if (m !== "unmatched") return { method: m, station: st.nameInTerms };
+  }
+  return { method: "unmatched" };
 }

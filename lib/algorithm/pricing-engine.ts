@@ -14,7 +14,7 @@ import type {
   SearchResults,
   Ticket,
 } from "../types/schema";
-import { matchOperator, matchTerm, normalizeName } from "./name-match";
+import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -542,8 +542,8 @@ function coversStep(
       if (!step.fromStop || !step.toStop) {
         scopeNotes.add(`「${displayName(pass)}」只涵蓋${where}，「${segment}」這段沒有上下車站資料，當作沒涵蓋`);
       } else if (
-        matchTerm(step.fromStop.name, scope.stations, "station") !== "unmatched" &&
-        matchTerm(step.toStop.name, scope.stations, "station") !== "unmatched"
+        matchStation(step.fromStop, scope.stations).method !== "unmatched" &&
+        matchStation(step.toStop, scope.stations).method !== "unmatched"
       ) {
         return true;
       }

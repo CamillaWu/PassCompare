@@ -10,7 +10,7 @@ import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
-import { matchOperator, matchTerm } from "../lib/algorithm/name-match";
+import { matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
 
 let failed = 0;
 let id = 0;
@@ -353,6 +353,34 @@ console.log("\nv3.1 範圍：指定區間（定鐵溫泉套票）與上下車站
   ] }]);
   const step = opts[0]?.steps[0];
   check("NAVITIME：搭車前後的站點就是上下車站", step?.fromStop?.name === "新千歳空港" && step?.toStop?.name === "札幌" && step?.toStop?.lng === 141.3508, JSON.stringify(step));
+}
+
+// ------------------------------------------------------------
+// v3.2：車站先比座標（決定 21～23）。站名寫法取自 Google 首爾實測（2026-11-22）
+console.log("\nv3.2 車站座標比對");
+{
+  const stations = getMockData("seoul").passes.find(p => p.id === "pass_TRN_SEL_CC1")!
+    .transportCoverage!.rules.flatMap(r => (r.scope.kind === "listed_stations" ? r.scope.stations : []));
+  const gyeongbok = matchStation({ name: "景福宫", lat: 37.5757, lng: 126.9737 }, stations);
+  check("簡體「景福宫」名稱對不上，但座標在 250 公尺內：對上景福宮", gyeongbok.method === "coordinate" && gyeongbok.station === "경복궁", JSON.stringify(gyeongbok));
+  const chungmuro = matchStation({ name: "Chungmuro", lat: 37.5612, lng: 126.9942 }, stations);
+  check("「Chungmuro」（忠武路）不在清單：對不上，不會被附近的明洞吸過去", chungmuro.method === "unmatched", JSON.stringify(chungmuro));
+  const farMyeongdong = matchStation({ name: "명동", lat: 37.5800, lng: 126.9862 }, stations);
+  check("名稱相同但座標差 2 公里：不算（兩邊都有座標就只看距離）", farMyeongdong.method === "unmatched", JSON.stringify(farMyeongdong));
+  const seoulStn = matchStation({ name: "Seoul", lat: 37.5590, lng: 126.9700 }, stations);
+  check("首爾站範圍個別加大到 400 公尺：距離約 390 公尺也對上", seoulStn.method === "coordinate" && seoulStn.station === "서울역", JSON.stringify(seoulStn));
+  const noCoord = matchStation({ name: "明洞站" }, stations);
+  check("路線資料沒有座標：退回名稱比對", noCoord.method === "alias", JSON.stringify(noCoord));
+
+  const data = getMockData("seoul");
+  const out = run(data, [{ dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK")] }], undefined, [
+    { dayIndex: 1, fromName: "明洞", toName: "景福宮", status: "ok", options: [
+      { minutes: 15, fare: 1550, steps: [{ mode: "subway", operatorName: "首尔Metro", lineName: "수도권 전철 4호선", minutes: 9,
+        fromStop: { name: "明洞", lat: 37.5610, lng: 126.9863 }, toStop: { name: "景福宫", lat: 37.5757, lng: 126.9737 } }] },
+    ] },
+  ]);
+  const cc = out.results.find(r => r.planName.includes("1日券"));
+  check("Google 實測寫法的地鐵段：靠座標判成涵蓋", cc?.components.find(c => c.name.startsWith("交通路段"))?.subtotal === 0, JSON.stringify(cc?.components.map(c => [c.name, c.subtotal])));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
