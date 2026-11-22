@@ -45,3 +45,6 @@ next-env.d.ts
 
 # 驗收腳本的編譯輸出
 /.acceptance-build
+
+# Camilla 的私人行程驗收（真實行程，不進倉庫）
+/scripts/private/
