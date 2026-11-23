@@ -1,0 +1,536 @@
+{
+  "jotetsu": [
+    {
+      "id": "1",
+      "trap": false,
+      "answer": "3500日圓",
+      "conclusion": "3,500 円",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "2",
+      "trap": false,
+      "answer": "1日",
+      "conclusion": "1 日",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "3",
+      "trap": false,
+      "answer": "指定日",
+      "conclusion": "指定日",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "4",
+      "trap": false,
+      "answer": "じょうてつバス",
+      "conclusion": "じょうてつバス",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "5",
+      "trap": false,
+      "answer": "巴士",
+      "conclusion": "巴士",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "6",
+      "trap": false,
+      "answer": "じょうてつバス提供的巴士皆可搭乘<br>但河童號需預約，來回各一次",
+      "conclusion": "全線（じょうてつバス）",
+      "conditions": "河童號要預約",
+      "note": "「全部」指じょうてつバス的巴士，其他業者不能搭（Camilla 2026-11-23）"
+    },
+    {
+      "id": "7",
+      "trap": false,
+      "answer": "非指定路線無法搭乘",
+      "conclusion": "じょうてつバス以外的巴士不能搭",
+      "conditions": "",
+      "note": "原文「半券はじょうてつバスのみ」。答案裡的「非指定路線」意思是其他業者"
+    },
+    {
+      "id": "8",
+      "trap": false,
+      "answer": "ぬくもりの 宿ふる川 / 定山渓万世閣ホテルミリオーネ / 湯の花定山渓殿 / やわらぎの里 豊平峡温泉 / 定山渓ビューホテル / 旅籠屋 定山渓商店",
+      "conclusion": "6 家清單",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "9",
+      "trap": false,
+      "answer": "須至各自官網查看詳細規定<br>- **定山溪豪景酒店（定山渓ビューホテル）**：**週六、週日、國定假日，以及暑假、寒假等特定期間無法使用**本套票入場。<br>- **旅籠屋 定山溪商店**：**12 歲以下兒童無法使用**本設施。<br>只能預定一間旅館使用",
+      "conclusion": "只能選 1 家",
+      "conditions": "ビューホテル土日祝與特定期間不能用；旅籠屋 12 歲以下不能用",
+      "note": "「須至各自官網查看」當成補充，不列為必要條件"
+    },
+    {
+      "id": "10",
+      "trap": false,
+      "answer": "無限定購買資格，可於櫃檯或網路購買，購買期限為使用日的 1 個月前起，至前一日 17:00 止",
+      "conclusion": "不限資格；窗口或網路；1 個月前到前一天 17:00",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "11",
+      "trap": false,
+      "answer": "不包含",
+      "conclusion": "不包含",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "12",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "13",
+      "trap": true,
+      "answer": "沒有不行，但確切日期需諮詢官網",
+      "conclusion": "可以",
+      "conditions": "除外日要向設施確認",
+      "note": ""
+    },
+    {
+      "id": "14",
+      "trap": true,
+      "answer": "可以，但旅籠屋 定山渓商店溫泉規定12歲以下無法使用",
+      "conclusion": "可以",
+      "conditions": "旅籠屋 12 歲以下不能用",
+      "note": ""
+    },
+    {
+      "id": "15",
+      "trap": false,
+      "answer": "不包含",
+      "conclusion": "不包含",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "16",
+      "trap": false,
+      "answer": "不一定，可預約但不保證位置鄰座",
+      "conclusion": "預約：不一定（有空位可不預約）；指定座位：沒有",
+      "conditions": "全席自由席",
+      "note": "你的答案沒寫「全席自由席」，只寫「不保證鄰座」"
+    },
+    {
+      "id": "17",
+      "trap": true,
+      "answer": "可以，但僅限於尚未出發的同金額班次，也僅能修改預定一次",
+      "conclusion": "可以",
+      "conditions": "只限出發前、金額不變的變更、只能一次",
+      "note": ""
+    },
+    {
+      "id": "18",
+      "trap": false,
+      "answer": "條款沒寫清楚，但只要是該公司的定鐵巴士即可搭乘，因此需另外查詢路線",
+      "conclusion": "條款沒寫清楚",
+      "conditions": "河童號票「途中下車前途無効」；1 日乗車券可改搭其他じょうてつバス，但有沒有路線要另查",
+      "note": "條款只寫能搭じょうてつバス，沒寫有沒有小金湯→定山溪的路線（Camilla 2026-11-23）"
+    },
+    {
+      "id": "19",
+      "trap": true,
+      "answer": "無法，實際至預定頁面選擇站點時，會發現能選擇的站點起始站有限",
+      "conclusion": "不可以",
+      "conditions": "白糸の滝～定山渓車庫前之間不能上車",
+      "note": "你的理由是預約頁的站點選項，考卷沒有。關鍵條件改用原文那句"
+    },
+    {
+      "id": "20",
+      "trap": false,
+      "answer": "可以改一次同金額的班次，沒有提到是否有手續費",
+      "conclusion": "1 次",
+      "conditions": "只限金額不變；手續費條款沒寫",
+      "note": ""
+    },
+    {
+      "id": "21",
+      "trap": true,
+      "answer": "看是否需提供座位，需要座位則需買兒童票",
+      "conclusion": "看有沒有佔座位",
+      "conditions": "佔座位就買小人票",
+      "note": ""
+    },
+    {
+      "id": "22",
+      "trap": false,
+      "answer": "不保證，需依照各家規定",
+      "conclusion": "不保證",
+      "conditions": "",
+      "note": ""
+    }
+  ],
+  "hakodate": [
+    {
+      "id": "1",
+      "trap": false,
+      "answer": "1600日圓",
+      "conclusion": "1,600 円",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "2",
+      "trap": false,
+      "answer": "1日，從使用當日計算至末班車",
+      "conclusion": "1 日（當天到末班車）",
+      "conditions": "不是 24 小時",
+      "note": ""
+    },
+    {
+      "id": "3",
+      "trap": false,
+      "answer": "開始使用日",
+      "conclusion": "首次使用",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "4",
+      "trap": false,
+      "answer": "市電、函館バス（也算對：函館市企業局交通部、函館バス株式会社）",
+      "conclusion": "市電、函館バス",
+      "conditions": "",
+      "note": "正式公司名也算對"
+    },
+    {
+      "id": "5",
+      "trap": false,
+      "answer": "電車、巴士",
+      "conclusion": "路面電車、巴士",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "6",
+      "trap": false,
+      "answer": "市電：全線；函館バス：指定区間，清單不在條款裡（map_area）",
+      "conclusion": "市電全線；函館バス指定區間（清單不在條款裡）",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "7",
+      "trap": false,
+      "answer": "無",
+      "conclusion": "條款沒寫",
+      "conditions": "",
+      "note": "你寫「無」；這幾頁沒寫任何排除，AI 答「無」或「條款沒寫」都算對"
+    },
+    {
+      "id": "8",
+      "trap": false,
+      "answer": "沒有涵蓋設施（服務店是出示乘車券的折扣或贈品，不是票價已包含）",
+      "conclusion": "沒有涵蓋設施",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "9",
+      "trap": false,
+      "answer": "不適用",
+      "conclusion": "不適用",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "10",
+      "trap": false,
+      "answer": "無限定資格，僅可透過智慧型手機及信用卡購買，無提及購買期限",
+      "conclusion": "不限資格；只能手機＋信用卡；購買期限條款沒寫",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "11",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "當天到末班車",
+      "note": ""
+    },
+    {
+      "id": "12",
+      "trap": false,
+      "answer": "JR無法搭乘",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "13",
+      "trap": false,
+      "answer": "無法，只是送一張明信片",
+      "conclusion": "不可以",
+      "conditions": "只送明信片",
+      "note": ""
+    },
+    {
+      "id": "14",
+      "trap": true,
+      "answer": "無法確定：條款沒寫機場線是否在指定區間內",
+      "conclusion": "條款沒寫清楚",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "15",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "16",
+      "trap": false,
+      "answer": "沒有",
+      "conclusion": "沒有",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "17",
+      "trap": false,
+      "answer": "條款沒寫",
+      "conclusion": "條款沒寫",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "18",
+      "trap": true,
+      "answer": "套餐無法打折",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "19",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "20",
+      "trap": true,
+      "answer": "可以",
+      "conclusion": "可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "21",
+      "trap": true,
+      "answer": "不可以",
+      "conclusion": "不可以",
+      "conditions": "要在點餐時出示",
+      "note": ""
+    },
+    {
+      "id": "22",
+      "trap": true,
+      "answer": "不一定，需跟店家確認",
+      "conclusion": "不一定",
+      "conditions": "清單是令和 6 年 11 月的資訊，可能已變更",
+      "note": ""
+    }
+  ],
+  "seoul": [
+    {
+      "id": "1",
+      "trap": false,
+      "answer": "**10,000韓元**",
+      "conclusion": "10,000 韓元",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "2",
+      "trap": false,
+      "answer": "連續3日",
+      "conclusion": "3 日",
+      "conditions": "用到第 3 天末班車（通常第 4 天 04:00）",
+      "note": ""
+    },
+    {
+      "id": "3",
+      "trap": true,
+      "answer": "儲值當天起算（儲值日＝使用開始日，下午才儲值也算第 1 天）<br>3日券：第 1 天首班車（04:00）起，用到第 3 天末班車（通常為第 4 天 04:00）",
+      "conclusion": "儲值日（儲值短期券那天；對應契約選項「購買」）",
+      "conditions": "答「購買」要說明是儲值那天，不是買卡那天；下午儲值也算第 1 天",
+      "note": "Camilla 2026-11-23：起算看儲值日，買實體卡多早都不算。AI 只答「購買」沒提儲值，算錯；答「首次使用」也算錯"
+    },
+    {
+      "id": "4",
+      "trap": false,
+      "answer": "條款沒寫（也算對：不限業者，以範圍判斷）",
+      "conclusion": "條款沒寫（或不限業者）",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "5",
+      "trap": false,
+      "answer": "地鐵、公車",
+      "conclusion": "地鐵、公車",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "6",
+      "trap": false,
+      "answer": "首爾地區的地鐵 + 仁川國際機場（第1、第2航廈，僅限下車）、首爾市發照市內公車與社區公車（含深夜公車、循環公車）<br>位於首爾市內的金浦機場站同樣適用",
+      "conclusion": "首爾地區地鐵＋首爾市發照公車",
+      "conditions": "仁川機場 T1、T2 只能下車；金浦機場站適用",
+      "note": ""
+    },
+    {
+      "id": "7",
+      "trap": true,
+      "answer": "**新盆唐線、GTX、首爾以外地區的地鐵、城際／機場巴士、其他地區發照公車**<br>於適用範圍內的地鐵站上車後，若於適用範圍外的地鐵站下車，則無法使用氣候同行卡<br>例外情形：於適用範圍內地鐵站上車後，可於機場鐵路（仁川機場第1航廈站至第2航廈站）下車。（唯不可於上述區間的地鐵站上車）<br>- **不含叮鈴鈴、漢江巴士**<br>광역(빨간색) 기후동행카드 사용 불가능",
+      "conclusion": "新盆唐線、GTX、首爾以外地鐵、城際／機場巴士、其他地區發照公車、叮鈴鈴、漢江巴士、紅色廣域公車",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "8",
+      "trap": false,
+      "answer": "沒有涵蓋設施（文化設施是持卡入場的門票折扣，不是票價已包含）",
+      "conclusion": "沒有涵蓋設施",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "9",
+      "trap": false,
+      "answer": "不適用",
+      "conclusion": "不適用",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "10",
+      "trap": true,
+      "answer": "沒寫購買資格是否限定<br>行動卡片：適用（Android）OS 12以上版本，接受**轉帳、發行於韓國的信用卡與提款卡（不接受公司卡）**<br><br>實體卡片：**發行於韓國的信用卡與提款卡（不接受公司卡）**（實體卡片需另付3,000韓元購買，首次購買後每月需另外儲值方可使用），**實體卡片用戶務必於「Tmoney Card & Pay」網站完成登錄**",
+      "conclusion": "資格條款沒寫；行動卡限 Android 12 以上；只收韓國發行的卡",
+      "conditions": "實體卡另付 3,000 韓元",
+      "note": ""
+    },
+    {
+      "id": "11",
+      "trap": false,
+      "answer": "可以",
+      "conclusion": "可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "12",
+      "trap": true,
+      "answer": "不可以",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "13",
+      "trap": false,
+      "answer": "整段",
+      "conclusion": "整段車資",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "14",
+      "trap": true,
+      "answer": "可以",
+      "conclusion": "可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "15",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "16",
+      "trap": false,
+      "answer": "可以",
+      "conclusion": "可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "17",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "18",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "19",
+      "trap": false,
+      "answer": "不是",
+      "conclusion": "不是（5 折）",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "20",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "",
+      "note": ""
+    },
+    {
+      "id": "21",
+      "trap": false,
+      "answer": "沒有韓國帳戶之外國觀光客，需至Tmoney總公司辦理現金退款<br>**退款金額：卡片儲值金額 – 大眾交通實際使用金額 – 手續費500韓元**",
+      "conclusion": "到 Tmoney 總公司辦現金退款",
+      "conditions": "儲值金額－實際使用金額－500 韓元",
+      "note": ""
+    },
+    {
+      "id": "22",
+      "trap": false,
+      "answer": "無法",
+      "conclusion": "不可以",
+      "conditions": "限首爾市民（以居住地為準）",
+      "note": ""
+    }
+  ]
+}

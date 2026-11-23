@@ -48,3 +48,6 @@ next-env.d.ts
 
 # Camilla 的私人行程驗收（真實行程，不進倉庫）
 /scripts/private/
+
+# F8 測試的原始回答
+/.f8-runs/
