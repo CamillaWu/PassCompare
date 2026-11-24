@@ -73,15 +73,35 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
 
 const RULE_1 = `讀條款時遵守：條款列出完整清單時，沒列出的就是「不包含」，不是「沒寫」。只有「例如…等」舉例式的清單，沒列出才是「條款沒寫」。`;
 
+const TIER = { terms: "條款", official_other: "官方其他頁面", unofficial: "非官方" } as Record<string, string>;
+
+/** 有不只一級來源時才加（PRD 4.2，2026-11-23 的兩條規則） */
+const MULTI_SOURCE = `檔案分成「條款」和「官方其他頁面」（路線圖、購票頁、新聞、常見問題）。
+- 官方其他頁面補充了條款沒寫清楚的地方（例如條款只說「指定區間」，路線圖列出了範圍），可以照官方其他頁面填，certainty 填 stated，引文指向那一頁
+- 路線圖、範圍圖上有寫站名時，把圖上的站名逐一抄成 listed_stations（label 填 section），incomplete 填 true（圖通常只畫主要站）；不要只寫「依路線圖」（map_area 只留給沒有站名的圖）
+- 條款和官方其他頁面說法不一樣時，不要自己挑一邊：交通規則的 certainty 填 conflicting，certaintyNote 寫出兩邊各怎麼說；購買須知寫在 note 裡，兩邊都寫出來`;
+
 export function buildPrompt(ticket: TicketConfig, fileList?: string): string {
-  const files = fileList ?? ticket.files.map(f => `- ${f.id}：${f.name}`).join("\n");
+  const files = fileList ?? ticket.files.map(f => `- ${f.id}：${f.name}（${TIER[f.tier]}）`).join("\n");
+  const multi = new Set(ticket.files.map(f => f.tier)).size > 1;
   return [
     `你是票券條款的閱讀助手。下面附上「${ticket.name}」的官方條款檔案。只根據這些檔案填寫，不要用檔案以外的知識。`,
     ticket.focus,
     `檔案代號：\n${files}`,
     RULE_1,
+    ...(multi ? [MULTI_SOURCE] : []),
     FORMAT,
   ].join("\n\n");
+}
+
+/** 存下來的網頁轉成純文字（跟 F8 同一套） */
+export function htmlToText(html: string) {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .split("\n").map(l => l.trim()).filter(Boolean).join("\n");
 }
 
 // ───────── 檔案：PDF、圖片直接附 ─────────
@@ -92,6 +112,7 @@ export function fileParts(ticket: TicketConfig): Part[] {
   return ticket.files.flatMap(f => {
     const path = join(DOCS, f.file);
     if (!existsSync(path)) throw new Error(`找不到條款檔案：${f.file}`);
+    if (extname(f.file).toLowerCase() === ".html") return [{ text: `【檔案代號：${f.id}】\n${htmlToText(readFileSync(path, "utf8"))}` }];
     const mime = ({ ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png" } as Record<string, string>)[extname(f.file).toLowerCase()];
     return [{ text: `【檔案代號：${f.id}】` }, { inline_data: { mime_type: mime, data: readFileSync(path).toString("base64") } }];
   });

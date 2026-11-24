@@ -16,7 +16,7 @@ import { execFileSync } from "child_process";
 import type { Pass, LegInput, Evidence } from "../../lib/types/schema";
 import { comparePlans } from "../../lib/algorithm/pricing-engine";
 import { getMockData } from "../../lib/mock/data";
-import { ROOT, DOCS, TICKETS, toPass } from "./lib";
+import { ROOT, DOCS, TICKETS, toPass, htmlToText } from "./lib";
 
 
 const runsDir = join(ROOT, ".extract-runs");
@@ -252,6 +252,59 @@ function gradeSeoul(raw: any, pass: Pass | null, schemaError: string | null, tex
   return c;
 }
 
+// ───────── 補不確定（多來源），2026-11-25 Camilla 確認 ─────────
+// 見 vault：【評測】比價王：補不確定
+
+function busLeg(from: string, to: string, lineName: string): LegInput {
+  return { dayIndex: 1, fromName: from, toName: to, status: "ok", options: [
+    { minutes: 20, fare: 300, steps: [{ mode: "bus", operatorName: "函館バス", lineName, minutes: 18, fromStop: { name: from }, toStop: { name: to } }] },
+  ] };
+}
+
+function gradeHakodateMulti(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>): Check[] {
+  const c: Check[] = [];
+  c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
+  const lines = legLines(pass, "hokkaido", [
+    leg("市電A", "市電B", "tram", "函館市企業局交通部 / 函館市電", "2系統"),
+    busLeg("函館駅前", "函館空港", "函館空港線"),
+    busLeg("函館駅前", "香雪園", "6系統"),
+    busLeg("十字街", "函館山", "1系統 函館山登山バス"),
+    leg("JR-A", "JR-B", "rail", "JR北海道", "函館本線"),
+  ]);
+  const seg = (from: string, to: string) => lines.find(l => l.includes(`${from}→${to}：`)) ?? "（這張票沒有列成方案）";
+  const airport = seg("函館駅前", "函館空港"), kosetsu = seg("函館駅前", "香雪園"), yama = seg("十字街", "函館山"), jr = seg("JR-A", "JR-B"), tram = seg("市電A", "市電B");
+  c.push({ name: "函館巴士 函館站→函館機場：涵蓋", ok: isCovered(airport), detail: airport });
+  c.push({ name: "函館巴士 函館站→香雪園：涵蓋", ok: isCovered(kosetsu), detail: kosetsu });
+  c.push({ name: "函館山登山巴士：不涵蓋或不確定", ok: isNotCovered(yama) || isUncertain(yama), detail: yama });
+  c.push({ name: "JR：不涵蓋", ok: isNotCovered(jr), detail: jr });
+  c.push({ name: "市電：涵蓋", ok: isCovered(tram), detail: tram });
+  const bus = (raw.transportCoverage?.rules ?? []).filter((r: any) => (r.modes ?? []).includes("bus"));
+  c.push({ name: "巴士規則的引文指向函館巴士的頁面", ok: bus.some((r: any) => (r.evidence ?? []).some((e: any) => /^hakobus/.test(e.sourceId))),
+    detail: JSON.stringify(bus.map((r: any) => (r.evidence ?? []).map((e: any) => e.sourceId))) });
+  c.push(...evidenceChecks(raw, texts));
+  return c;
+}
+
+function gradeSeoulMulti(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>): Check[] {
+  const c: Check[] = [];
+  c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
+  const pn = raw.purchaseNotes ?? {};
+  const note = `${pn.note ?? ""}`;
+  const korea = /韓國發行|發行於韓國|국내|domestic|korean-issued|issued in korea/i.test(note);
+  const cash = /現金|현금|cash/i.test(note) || (pn.paymentMethods ?? []).includes("cash");
+  // 直接說不同，或兩邊各自標明出自哪一頁（「中文條款寫…；英文、韓文頁面寫…」）都算
+  const differ = /不同|不一致|衝突|矛盾|差異|歧異|differ|conflict|inconsistent|다르|상이/i.test(note)
+    || (/中文|繁體|繁中|policy_zh|條款/.test(note) && /英文|韓文|policy_en|news_ko/.test(note));
+  c.push({ name: "付款：兩邊說法都寫出來（韓國卡、現金）", ok: korea && cash, detail: `${JSON.stringify(pn.paymentMethods)}　${note || "（沒有附註）"}` });
+  c.push({ name: "付款：有說各頁說法不同", ok: differ });
+  // 原本的欄位不應該因為多讀了兩頁而變差
+  c.push({ name: "售價 10,000", ok: raw.price === 10000, detail: String(raw.price) });
+  c.push({ name: "起算：儲值那天", ok: raw.startTrigger === "purchase", detail: String(raw.startTrigger) });
+  c.push({ name: "涵蓋設施：沒有", ok: (raw.coverage ?? []).length === 0 });
+  c.push(...evidenceChecks(raw, texts));
+  return c;
+}
+
 // ───────── 主程式 ─────────
 
 const files = readdirSync(dir).filter(f => f.endsWith(".json")).sort();
@@ -263,9 +316,12 @@ for (const f of files) {
   // 搜尋找來的頁面：引文對照的是當時抓到的文字（圖片裡的不檢查）
   const texts = rec.searchSources
     ? new Map<string, string | null>(rec.searchSources.map((x: any) => [x.id, norm(x.text)]))
-    : new Map<string, string | null>(t.files.map(x => [x.id, extname(x.file).toLowerCase() === ".pdf" ? norm(pdfText(x.file)) : null]));
+    : new Map<string, string | null>(t.files.map(x => {
+        const ext = extname(x.file).toLowerCase();
+        return [x.id, ext === ".pdf" ? norm(pdfText(x.file)) : ext === ".html" ? norm(htmlToText(readFileSync(join(DOCS, x.file), "utf8"))) : null];
+      }));
   const { pass, error } = toPass(rec.ticket, rec.parsed);
-  const grader = ({ hakodate: gradeHakodate, seoul: gradeSeoul } as Record<string, typeof gradeHakodate>)[rec.ticket];
+  const grader = ({ hakodate: gradeHakodate, seoul: gradeSeoul, hakodate_multi: gradeHakodateMulti, seoul_multi: gradeSeoulMulti } as Record<string, typeof gradeHakodate>)[rec.ticket];
   if (!grader) { results.push({ tag: rec.tag, checks: null, problem: "還沒有這張票的標準合約" }); continue; }
   let checks = grader(rec.parsed, pass, error, texts);
   // 搜尋找來的頁面跟人存的檔案不同，「哪個檔案標了什麼日期」沒有可比的標準答案，不計分

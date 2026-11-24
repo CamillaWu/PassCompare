@@ -47,5 +47,82 @@
       }
     ],
     "fetched_at": "2026-11-23T00:00:00Z"
+  },
+  "hakodate_multi": {
+    "name": "市電・函館バス 1日乗車券",
+    "focus": "同一頁有好幾種票（市電専用 24 時間券、1日乗車券、2日乗車券、はこだて旅するパスポート），只填「市電・函館バス 1日乗車券」這一張。",
+    "files": [
+      {
+        "id": "page_4_6",
+        "tier": "terms",
+        "name": "函館市企業局 お得な乗車券について（原頁 4–6）",
+        "url": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/",
+        "file": "【F8 函館】お得な乗車券について（日文原頁 4–6）.pdf"
+      },
+      {
+        "id": "page_full",
+        "tier": "terms",
+        "name": "函館市企業局 お得な乗車券について（完整頁 1–7）",
+        "url": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/",
+        "file": "【F8 函館】お得な乗車券について（日文完整頁 1–7）.pdf"
+      },
+      {
+        "id": "shop_list",
+        "tier": "terms",
+        "name": "乗車券提示サービス店リスト",
+        "url": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/",
+        "file": "【F8 函館】乗車券提示サービス店リスト（日文原圖）.jpg"
+      },
+      {
+        "id": "hakobus_page",
+        "tier": "official_other",
+        "name": "函館バス 観光乗車券ページ",
+        "url": "https://hakobus.co.jp/visitors/tourist-passes/",
+        "file": "【補不確定 函館】函館バス 観光乗車券ページ（2026-11-25）.html"
+      },
+      {
+        "id": "hakobus_map",
+        "tier": "official_other",
+        "name": "函館バス バス市電共通券・カンパス利用範囲図",
+        "url": "https://hakobus.co.jp/wp-content/uploads/2026/03/260401_kyoutuuken.jpg",
+        "file": "【補不確定 函館】函館バス 共通券利用範囲図（2026-11-25）.jpg"
+      }
+    ],
+    "fetched_at": "2026-11-25T00:00:00Z"
+  },
+  "seoul_multi": {
+    "name": "氣候同行卡（短期券）3日券",
+    "focus": "同一頁有好幾種票（1、2、3、5、7 日券、青少年券、30 日券、氣候同行通票），只填「短期券 3日券（一般成人）」這一張。",
+    "files": [
+      {
+        "id": "policy_zh",
+        "tier": "terms",
+        "name": "首爾市 氣候同行卡（政策資訊，繁中）",
+        "url": "https://tchinese.seoul.go.kr/%E6%94%BF%E7%AD%96%E8%B3%87%E8%A8%8A/%E4%BA%A4%E9%80%9A/%E6%B0%A3%E5%80%99%E5%90%8C%E8%A1%8C%E5%8D%A1/",
+        "file": "【F8 首爾】氣候同行卡（官方繁中）.pdf"
+      },
+      {
+        "id": "range_ko",
+        "tier": "terms",
+        "name": "기후동행카드(단기권) 서비스범위 검색",
+        "url": "https://news.seoul.go.kr/traffic/climatecard-service",
+        "file": "【F8 首爾】기후동행카드(단기권) 서비스범위 검색（韓文原頁）.pdf"
+      },
+      {
+        "id": "policy_en",
+        "tier": "official_other",
+        "name": "Seoul Metropolitan Government Climate Card (English)",
+        "url": "https://english.seoul.go.kr/policy/transportation/climate-card/",
+        "file": "【補不確定 首爾】Climate Card 英文政策頁（2026-11-25）.html"
+      },
+      {
+        "id": "news_ko",
+        "tier": "official_other",
+        "name": "서울시 기후동행카드(단기권) 안내",
+        "url": "https://news.seoul.go.kr/traffic/archives/510651",
+        "file": "【補不確定 首爾】기후동행카드 단기권 안내（2026-11-25）.html"
+      }
+    ],
+    "fetched_at": "2026-11-25T00:00:00Z"
   }
 }
