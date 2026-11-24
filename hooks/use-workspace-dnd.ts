@@ -26,7 +26,8 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
     const { active } = event;
     const type = active.data.current?.type;
     
-    if (type === "attraction" || type === "pass" || type === "transport") {
+    // 景點卡片自契約 v3（2026-11-22）起送出的 type 是 "ticket"，漏了它就拖不進行程
+    if (type === "ticket" || type === "attraction" || type === "pass" || type === "transport") {
         setActiveDragType("resource");
         setActiveDragItem(active.data.current?.itemData);
     } else if (type === "itinerary-item") {
