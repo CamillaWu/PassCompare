@@ -214,20 +214,20 @@ function gradeSeoul(raw: any, pass: Pass | null, schemaError: string | null, tex
   // 排除
   const exText = (raw.transportCoverage?.exclusions ?? []).map((e: any) => `${e.nameInTerms} ${e.note ?? ""}`).join("｜");
   const need: [string, RegExp][] = [
-    ["新盆唐線", /新盆唐|신분당/], ["GTX", /GTX/i], ["首爾以外的地鐵", /首爾以外|首爾地區以外|서울.{0,4}외/],
-    ["城際／機場巴士", /城際|機場巴士|광역버스|공항버스|시외/], ["其他地區發照公車", /其他地區|타.{0,2}지역|他地區/],
-    ["叮鈴鈴", /叮鈴鈴|따릉이/], ["漢江巴士", /漢江|한강/], ["紅色廣域公車", /紅色|빨간|광역\(빨/],
+    ["新盆唐線", /新盆唐|신분당|sinbundang/i], ["GTX", /GTX/i], ["首爾以外的地鐵", /首爾以外|首爾地區以外|서울.{0,4}외|outside seoul/i],
+    ["城際／機場巴士", /城際|機場巴士|광역버스|공항버스|시외|express|airport bus|intercity/i], ["其他地區發照公車", /其他地區|타.{0,2}지역|他地區|other region/i],
+    ["叮鈴鈴", /叮鈴鈴|따릉이|seoul bike|ttareungyi/i], ["漢江巴士", /漢江|한강|hangang/i], ["紅色廣域公車", /紅色|빨간|광역\(빨|red bus/i],
   ];
   const lack = need.filter(([, re]) => !re.test(exText)).map(([n]) => n);
   c.push({ name: "排除：8 項都有", ok: !lack.length, detail: lack.length ? `少了：${lack.join("、")}` : undefined });
   const tcText = JSON.stringify(raw.transportCoverage ?? {});
-  c.push({ name: "仁川機場：只能下車", ok: /仁川|인천/.test(tcText) && /下車|하차/.test(tcText) });
+  c.push({ name: "仁川機場：只能下車", ok: /仁川|인천|incheon/i.test(tcText) && /下車|하차|alight|get(ting)? off|disembark|exit only/i.test(tcText) });
 
   // 折扣與優惠
   const perks: any[] = raw.perks ?? [];
   const find = (re: RegExp) => perks.find(k => re.test(String(k.nameInTerms ?? "")));
   const pct = (k: any, ...v: number[]) => k?.offer?.kind === "percent" && v.includes(k.offer.value);
-  const garden = find(/植物園|식물원/), park = find(/大公園|대공원/), gugak = find(/國樂|국악/), show = find(/塗鴉|Painters|페인터즈/i);
+  const garden = find(/植物園|식물원|botanic/i), park = find(/大公園|대공원|grand park/i), gugak = find(/國樂|국악|traditional theat|gugak/i), show = find(/塗鴉|Painters|페인터즈/i);
   const wrong = [
     !pct(garden, 50) && `植物園 ${JSON.stringify(garden?.offer)}`,
     !pct(park, 50) && `大公園 ${JSON.stringify(park?.offer)}`,
@@ -235,12 +235,12 @@ function gradeSeoul(raw: any, pass: Pass | null, schemaError: string | null, tex
     !pct(show, 30) && `塗鴉秀 ${JSON.stringify(show?.offer)}`,
   ].filter(Boolean);
   c.push({ name: "折扣與優惠：4 個設施、折扣對", ok: !wrong.length && perks.length === 4, detail: `${perks.length} 個${wrong.length ? `；錯：${wrong.join("、")}` : ""}` });
-  c.push({ name: "折扣與優惠：不得併用", ok: perks.some(k => /併用|중복/.test(`${k.note ?? ""}`)) });
+  c.push({ name: "折扣與優惠：不得併用", ok: perks.some(k => /併用|중복|combined|other discount/i.test(`${k.note ?? ""}`)) });
 
   // 購買須知
   const pn = raw.purchaseNotes ?? {};
   const note = `${pn.note ?? ""}`;
-  c.push({ name: "付款：信用卡＋只收韓國發行", ok: (pn.paymentMethods ?? []).includes("credit_card") && /韓國|국내|한국/.test(note), detail: `${JSON.stringify(pn.paymentMethods)}　${note || "（沒有附註）"}` });
+  c.push({ name: "付款：信用卡＋只收韓國發行", ok: (pn.paymentMethods ?? []).includes("credit_card") && /韓國發行|發行於韓國|국내|한국에서 발급|domestic|korean-issued|issued in korea/i.test(note), detail: `${JSON.stringify(pn.paymentMethods)}　${note || "（沒有附註）"}` });
   c.push({ name: "購買須知：實體卡 3,000、Android 12", ok: /3,?000|3千/.test(note) && /12/.test(note) });
   c.push({ name: "購買資格：留空", ok: pn.eligibility === undefined, detail: JSON.stringify(pn.eligibility) });
   c.push({ name: "啟用期限：留空", ok: pn.activationDeadline === undefined, detail: JSON.stringify(pn.activationDeadline) });
@@ -260,11 +260,17 @@ for (const f of files) {
   const rec = JSON.parse(readFileSync(join(dir, f), "utf8"));
   if (rec.error || !rec.parsed) { results.push({ tag: rec.tag, checks: null, problem: rec.error ?? "JSON 格式錯誤" }); continue; }
   const t = TICKETS[rec.ticket];
-  const texts = new Map<string, string | null>(t.files.map(x => [x.id, extname(x.file).toLowerCase() === ".pdf" ? norm(pdfText(x.file)) : null]));
+  // 搜尋找來的頁面：引文對照的是當時抓到的文字（圖片裡的不檢查）
+  const texts = rec.searchSources
+    ? new Map<string, string | null>(rec.searchSources.map((x: any) => [x.id, norm(x.text)]))
+    : new Map<string, string | null>(t.files.map(x => [x.id, extname(x.file).toLowerCase() === ".pdf" ? norm(pdfText(x.file)) : null]));
   const { pass, error } = toPass(rec.ticket, rec.parsed);
   const grader = ({ hakodate: gradeHakodate, seoul: gradeSeoul } as Record<string, typeof gradeHakodate>)[rec.ticket];
   if (!grader) { results.push({ tag: rec.tag, checks: null, problem: "還沒有這張票的標準合約" }); continue; }
-  results.push({ tag: rec.tag, checks: grader(rec.parsed, pass, error, texts), usage: rec.usage });
+  let checks = grader(rec.parsed, pass, error, texts);
+  // 搜尋找來的頁面跟人存的檔案不同，「哪個檔案標了什麼日期」沒有可比的標準答案，不計分
+  if (rec.searchSources) checks = checks.filter(c => !/日期/.test(c.name));
+  results.push({ tag: rec.tag, checks, usage: rec.usage });
 }
 
 const names = results.find(r => r.checks)?.checks!.map(c => c.name) ?? [];

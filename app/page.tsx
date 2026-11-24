@@ -26,7 +26,7 @@ export default function Home() {
                 </Link>
             </Button>
             
-            <Button asChild size="lg" variant="secondary" className="h-24 w-40 flex-col gap-2 text-lg shadow-xl shadow-blue-500/10 hover:shadow-blue-500/20 transition-all hover:-translate-y-1 bg-white border-2 border-slate-100">
+            <Button asChild size="lg" variant="secondary" className="h-24 w-40 flex-col gap-2 text-lg shadow-xl shadow-blue-500/10 hover:shadow-blue-500/20 transition-all hover:-translate-y-1 bg-white text-slate-900 hover:bg-slate-50 border-2 border-slate-100">
                 <Link href="/search?q=Osaka">
                     <span className="text-2xl">🐙</span>
                     Osaka

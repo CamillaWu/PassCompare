@@ -73,8 +73,8 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
 
 const RULE_1 = `讀條款時遵守：條款列出完整清單時，沒列出的就是「不包含」，不是「沒寫」。只有「例如…等」舉例式的清單，沒列出才是「條款沒寫」。`;
 
-export function buildPrompt(ticket: TicketConfig): string {
-  const files = ticket.files.map(f => `- ${f.id}：${f.name}`).join("\n");
+export function buildPrompt(ticket: TicketConfig, fileList?: string): string {
+  const files = fileList ?? ticket.files.map(f => `- ${f.id}：${f.name}`).join("\n");
   return [
     `你是票券條款的閱讀助手。下面附上「${ticket.name}」的官方條款檔案。只根據這些檔案填寫，不要用檔案以外的知識。`,
     ticket.focus,
@@ -86,7 +86,7 @@ export function buildPrompt(ticket: TicketConfig): string {
 
 // ───────── 檔案：PDF、圖片直接附 ─────────
 
-type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
+export type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
 
 export function fileParts(ticket: TicketConfig): Part[] {
   return ticket.files.flatMap(f => {
@@ -99,14 +99,17 @@ export function fileParts(ticket: TicketConfig): Part[] {
 
 // ───────── 呼叫 Gemini（503、429 等一下再試，跟 F8 同一套） ─────────
 
-type Content = { role: "user" | "model"; parts: Part[] };
-export interface GeminiResult { text: string; usage?: any; modelVersion?: string }
+export type Content = { role: "user" | "model"; parts: Part[] };
+export interface GeminiResult { text: string; usage?: any; modelVersion?: string; grounding?: any }
 
-export async function callGemini(contents: Content[]): Promise<GeminiResult> {
+/** json：要求輸出 JSON（搭 Google 搜尋時不能同時用，改成在 prompt 裡要求）；search：開 Google 搜尋 */
+export interface CallOptions { json?: boolean; search?: boolean }
+
+export async function callGemini(contents: Content[], opts: CallOptions = { json: true }): Promise<GeminiResult> {
   const waits = [20, 40, 60, 90, 120];
   for (let i = 0; ; i++) {
     try {
-      return await callOnce(contents);
+      return await callOnce(contents, opts);
     } catch (e: any) {
       const retryable = /HTTP (503|429|500)/.test(e.message) && !/per day/i.test(e.message);
       if (!retryable || i >= waits.length) throw e;
@@ -116,16 +119,20 @@ export async function callGemini(contents: Content[]): Promise<GeminiResult> {
   }
 }
 
-async function callOnce(contents: Content[]): Promise<GeminiResult> {
+async function callOnce(contents: Content[], opts: CallOptions): Promise<GeminiResult> {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": KEY! },
-    body: JSON.stringify({ contents, generationConfig: { responseMimeType: "application/json" } }),
+    body: JSON.stringify({
+      contents,
+      ...(opts.json ? { generationConfig: { responseMimeType: "application/json" } } : {}),
+      ...(opts.search ? { tools: [{ google_search: {} }] } : {}),
+    }),
   });
   const body: any = await res.json();
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.error?.message ?? "未知錯誤"}`);
   const text = body.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
-  return { text, usage: body.usageMetadata, modelVersion: body.modelVersion };
+  return { text, usage: body.usageMetadata, modelVersion: body.modelVersion, grounding: body.candidates?.[0]?.groundingMetadata };
 }
 
 // ───────── 組成通票，並用合約檢查 ─────────
@@ -156,10 +163,11 @@ export function toPass(key: string, raw: any): { pass: Pass | null; error: strin
  * 讀一次。格式不合格（JSON 壞掉或違反合約）就把錯誤訊息丟回給 AI 重寫，最多 maxFixes 次（PRD 4.2，2026-11-25）。
  * maxFixes = 0 就是只讀一次（實驗用，維持 F8 以來的做法）。
  */
-export async function readTicket(key: string, maxFixes: number) {
+export async function readTicket(key: string, maxFixes: number, custom?: { parts: Part[]; fileList: string }) {
   const ticket = TICKETS[key];
-  const prompt = buildPrompt(ticket);
-  const contents: Content[] = [{ role: "user", parts: [...fileParts(ticket), { text: prompt }] }];
+  // custom：搜尋找來的頁面（不是人存的檔案）
+  const prompt = buildPrompt(ticket, custom?.fileList);
+  const contents: Content[] = [{ role: "user", parts: [...(custom?.parts ?? fileParts(ticket)), { text: prompt }] }];
   const attempts: { raw: string; error: string | null; usage?: any }[] = [];
   let modelVersion: string | undefined;
   for (let i = 0; ; i++) {
