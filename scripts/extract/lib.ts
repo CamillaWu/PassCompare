@@ -1,0 +1,178 @@
+/**
+ * 讀條款成合約：共用的部分（prompt、呼叫 Gemini、組成通票）
+ *
+ * run.ts（實驗：跑 3 次對答案）與 pipeline.ts（上線流程：讀兩次、比對、人工確認）共用，
+ * 兩邊用的 prompt 一字不差。
+ */
+import { readFileSync, existsSync } from "fs";
+import { join, extname } from "path";
+import { PassSchema, type Pass } from "../../lib/types/schema";
+
+export const ROOT = process.cwd();
+const env = readFileSync(join(ROOT, ".env.local"), "utf8");
+const get = (k: string) => env.match(new RegExp(`^${k}=(.+)$`, "m"))?.[1]?.trim();
+const KEY = get("GEMINI_API_KEY");
+export const MODEL = get("GEMINI_MODEL") ?? "";
+export const DOCS = get("F8_DOCS_DIR") ?? "";
+
+export interface TicketFile { id: string; tier: "terms" | "official_other" | "unofficial"; name: string; url: string; file: string }
+export interface TicketConfig { name: string; focus: string; files: TicketFile[]; fetched_at: string }
+export const TICKETS: Record<string, TicketConfig> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/tickets.json"), "utf8"));
+
+export function requireEnv() {
+  if (!KEY || !MODEL || !DOCS) {
+    console.error("請確認 .env.local 有 GEMINI_API_KEY、GEMINI_MODEL、F8_DOCS_DIR");
+    process.exit(1);
+  }
+}
+
+// ───────── prompt ─────────
+
+const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄位直接省略，不要猜（「沒寫」不等於「不限」）。
+
+{
+  "name": "票名，照抄原文",
+  "price": 大人一張的價格（數字，當地貨幣）,
+  "validity": 下列其中一種
+    {"type":"continuous_hours","hours":N}   啟用後 N 小時
+    {"type":"calendar_days","days":N}       N 個日曆日（例：當天到末班車＝1）
+    {"type":"consecutive_days","days":N}    啟用後連續 N 天
+    {"type":"date_range","start":"YYYY-MM-DD","end":"YYYY-MM-DD"},
+  "startTrigger": "first_use"（開始使用那天）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）,
+  "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文]},
+  "coverage": [票價已經包含的設施（免費入場，或任選 N 個）。出示票券才打折或送東西的不放這裡
+    {"mode":"full"|"quota", "quota":N（quota 才有）, "nameInTerms":"設施名，照抄原文",
+     "conditions":[{"kind":"other","text":"限制"}], "evidence":[引文]}],
+  "transportCoverage": 不含交通就省略。{
+    "rules":[{
+      "operators":[{"nameInTerms":"業者名，照抄原文"}]（條款沒寫業者就省略；省略時 scope 只能用 listed_stations）,
+      "modes":["subway"|"rail"|"bus"|"tram"|"monorail"|"ferry"|"ropeway"],
+      "scope": {"kind":"all_lines"}（全線）
+             | {"kind":"listed_lines","lines":[{"nameInTerms":"路線名"}]}
+             | {"kind":"listed_stations","label":"section"|"area","stations":[{"nameInTerms":"站名"}],"incomplete":true|false}（條款列出區間或站；只放能用的站。清單有分頁、沒列完，incomplete 填 true）
+             | {"kind":"map_area","note":"說明"}（條款只說「指定區間」「依路線圖」，沒列出路線或車站）,
+      "certainty": "stated"（條款寫清楚）| "unclear"（有提到但沒寫清楚）| "conflicting"（不同檔案說法不同）,
+      "certaintyNote": "unclear 或 conflicting 時，說明哪裡不清楚",
+      "evidence":[引文]}],
+    "exclusions":[{"nameInTerms":"不能搭或要補費的", "kind":"not_covered"|"surcharge", "note":"…", "evidence":[引文]}]
+  },
+  "perks": [出示票券才有的折扣或贈品（票價沒包含）
+    {"nameInTerms":"店名或設施名，照抄原文",
+     "offer": {"kind":"percent","value":折掉幾%（10%割引＝10）} | {"kind":"amount","value":折抵金額} | {"kind":"gift","text":"送什麼"} | {"kind":"other","text":"…"},
+     "note":"條件（例：套餐除外、點餐時出示、不可併用）", "evidence":[引文]}],
+  "purchaseNotes": {
+    "eligibility": "anyone"（條款明寫不限）| "foreign_passport_only" | {"other":"…"},
+    "paymentMethods": ["cash"|"credit_card"|"ic_card"|"mobile_pay"],
+    "activationDeadline": {"monthsAfterPurchase":N, "latestStartDate":"YYYY-MM-DD"}（購買後多久內要開始用）,
+    "note": "上面寫不進去的購買限制",
+    "evidence":[引文]},
+  "sources": [{"id":"檔案代號", "source_updated_at":"YYYY-MM-DD"（這份檔案的內容是哪天的資料：只看檔案自己標的「更新日期」「最後修改」「某年某月現在」。和曆換成西元（令和6年＝2024年），只寫到月就填該月 1 日。規定的生效日（「自某日起適用」）、販售期間、列印或存檔時間都不算。沒有就省略）}]
+}
+
+引文的格式：{"sourceId":"檔案代號","quote":"逐字照抄檔案裡的句子，保留原文語言"}。每條交通規則、每個排除、每個設施、每個折扣與優惠、購買須知，至少附一句。`;
+
+const RULE_1 = `讀條款時遵守：條款列出完整清單時，沒列出的就是「不包含」，不是「沒寫」。只有「例如…等」舉例式的清單，沒列出才是「條款沒寫」。`;
+
+export function buildPrompt(ticket: TicketConfig): string {
+  const files = ticket.files.map(f => `- ${f.id}：${f.name}`).join("\n");
+  return [
+    `你是票券條款的閱讀助手。下面附上「${ticket.name}」的官方條款檔案。只根據這些檔案填寫，不要用檔案以外的知識。`,
+    ticket.focus,
+    `檔案代號：\n${files}`,
+    RULE_1,
+    FORMAT,
+  ].join("\n\n");
+}
+
+// ───────── 檔案：PDF、圖片直接附 ─────────
+
+type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
+
+export function fileParts(ticket: TicketConfig): Part[] {
+  return ticket.files.flatMap(f => {
+    const path = join(DOCS, f.file);
+    if (!existsSync(path)) throw new Error(`找不到條款檔案：${f.file}`);
+    const mime = ({ ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png" } as Record<string, string>)[extname(f.file).toLowerCase()];
+    return [{ text: `【檔案代號：${f.id}】` }, { inline_data: { mime_type: mime, data: readFileSync(path).toString("base64") } }];
+  });
+}
+
+// ───────── 呼叫 Gemini（503、429 等一下再試，跟 F8 同一套） ─────────
+
+type Content = { role: "user" | "model"; parts: Part[] };
+export interface GeminiResult { text: string; usage?: any; modelVersion?: string }
+
+export async function callGemini(contents: Content[]): Promise<GeminiResult> {
+  const waits = [20, 40, 60, 90, 120];
+  for (let i = 0; ; i++) {
+    try {
+      return await callOnce(contents);
+    } catch (e: any) {
+      const retryable = /HTTP (503|429|500)/.test(e.message) && !/per day/i.test(e.message);
+      if (!retryable || i >= waits.length) throw e;
+      console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
+      await new Promise(r => setTimeout(r, waits[i] * 1000));
+    }
+  }
+}
+
+async function callOnce(contents: Content[]): Promise<GeminiResult> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": KEY! },
+    body: JSON.stringify({ contents, generationConfig: { responseMimeType: "application/json" } }),
+  });
+  const body: any = await res.json();
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.error?.message ?? "未知錯誤"}`);
+  const text = body.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+  return { text, usage: body.usageMetadata, modelVersion: body.modelVersion };
+}
+
+// ───────── 組成通票，並用合約檢查 ─────────
+
+/** AI 輸出 → 合約的 Pass。程式補 id、來源網址等；格式不合格回傳錯誤訊息（給重寫用） */
+export function toPass(key: string, raw: any): { pass: Pass | null; error: string | null } {
+  const t = TICKETS[key];
+  const first = t.files[0];
+  const { fieldEvidence: _fe, sources: aiSources, ...rest } = raw ?? {};
+  const candidate = {
+    ...rest,
+    id: `pass_EXTRACT_${key}`,
+    category: raw?.transportCoverage ? "transport" : "attraction",
+    provenance: { source_name: first.name, source_url: first.url, fetched_at: t.fetched_at, is_official: true },
+    sources: t.files.map(f => {
+      const date = (aiSources ?? []).find((s: any) => s.id === f.id)?.source_updated_at;
+      const iso = date && /^\d{4}-\d{2}(-\d{2})?$/.test(date) ? new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00Z`).toISOString() : undefined;
+      return { id: f.id, tier: f.tier, name: f.name, url: f.url, fetched_at: t.fetched_at, ...(iso ? { source_updated_at: iso } : {}) };
+    }),
+    flags: [],
+  };
+  const r = PassSchema.safeParse(candidate);
+  if (r.success) return { pass: r.data as Pass, error: null };
+  return { pass: null, error: r.error.issues.slice(0, 5).map(i => `${i.path.join(".")}：${i.message}`).join("；") };
+}
+
+/**
+ * 讀一次。格式不合格（JSON 壞掉或違反合約）就把錯誤訊息丟回給 AI 重寫，最多 maxFixes 次（PRD 4.2，2026-11-25）。
+ * maxFixes = 0 就是只讀一次（實驗用，維持 F8 以來的做法）。
+ */
+export async function readTicket(key: string, maxFixes: number) {
+  const ticket = TICKETS[key];
+  const prompt = buildPrompt(ticket);
+  const contents: Content[] = [{ role: "user", parts: [...fileParts(ticket), { text: prompt }] }];
+  const attempts: { raw: string; error: string | null; usage?: any }[] = [];
+  let modelVersion: string | undefined;
+  for (let i = 0; ; i++) {
+    const r = await callGemini(contents);
+    modelVersion = r.modelVersion;
+    let parsed: any = null;
+    let error: string | null = null;
+    try { parsed = JSON.parse(r.text); } catch { error = "輸出不是合法的 JSON"; }
+    if (parsed) error = toPass(key, parsed).error;
+    attempts.push({ raw: r.text, error, usage: r.usage });
+    if (!error || i >= maxFixes) return { prompt, parsed, error, attempts, modelVersion };
+    console.log(`  格式不合格（${error.slice(0, 60)}…），把錯誤丟回去重寫`);
+    contents.push({ role: "model", parts: [{ text: r.text }] });
+    contents.push({ role: "user", parts: [{ text: `你的輸出不符合格式規定：${error}\n請修正這些地方，重新輸出完整的 JSON（其他欄位照原本的判斷，不要因為修正而改掉）。` }] });
+  }
+}

@@ -13,14 +13,11 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "fs";
 import { join, extname, basename } from "path";
 import { execFileSync } from "child_process";
-import { PassSchema, type Pass, type LegInput, type Evidence } from "../../lib/types/schema";
+import type { Pass, LegInput, Evidence } from "../../lib/types/schema";
 import { comparePlans } from "../../lib/algorithm/pricing-engine";
 import { getMockData } from "../../lib/mock/data";
+import { ROOT, DOCS, TICKETS, toPass } from "./lib";
 
-const ROOT = process.cwd();
-const env = readFileSync(join(ROOT, ".env.local"), "utf8");
-const DOCS = env.match(/^F8_DOCS_DIR=(.+)$/m)?.[1]?.trim() ?? "";
-const TICKETS = JSON.parse(readFileSync(join(ROOT, "scripts/extract/tickets.json"), "utf8"));
 
 const runsDir = join(ROOT, ".extract-runs");
 const dir = process.argv[2] ?? (() => {
@@ -247,32 +244,12 @@ function gradeSeoul(raw: any, pass: Pass | null, schemaError: string | null, tex
   c.push({ name: "購買須知：實體卡 3,000、Android 12", ok: /3,?000|3千/.test(note) && /12/.test(note) });
   c.push({ name: "購買資格：留空", ok: pn.eligibility === undefined, detail: JSON.stringify(pn.eligibility) });
   c.push({ name: "啟用期限：留空", ok: pn.activationDeadline === undefined, detail: JSON.stringify(pn.activationDeadline) });
-  const dated = (raw.sources ?? []).filter((x: any) => x.source_updated_at);
-  c.push({ name: "頁面更新日期：留空", ok: !dated.length, detail: JSON.stringify(dated) });
+  // 2026-11-25 依原文更正：韓文頁最後一行「수정일 2026-10-01」是頁面修改日；繁中頁沒有標更新日期
+  const dateOf = (id: string) => (raw.sources ?? []).find((x: any) => x.id === id)?.source_updated_at;
+  c.push({ name: "頁面更新日期：韓文頁 2026-10-01、繁中頁留空", ok: String(dateOf("range_ko") ?? "").startsWith("2026-10-01") && !dateOf("policy_zh"),
+    detail: JSON.stringify(raw.sources) });
   c.push(...evidenceChecks(raw, texts));
   return c;
-}
-
-// ───────── 組成通票 ─────────
-
-function toPass(key: string, raw: any): { pass: Pass | null; error: string | null } {
-  const t = TICKETS[key];
-  const first = t.files[0];
-  const candidate = {
-    ...raw,
-    id: `pass_EXTRACT_${key}`,
-    category: raw.transportCoverage ? "transport" : "attraction",
-    provenance: { source_name: first.name, source_url: first.url, fetched_at: t.fetched_at, is_official: true },
-    sources: t.files.map((f: any) => {
-      const date = (raw.sources ?? []).find((s: any) => s.id === f.id)?.source_updated_at;
-      const iso = date && /^\d{4}-\d{2}(-\d{2})?$/.test(date) ? new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00Z`).toISOString() : undefined;
-      return { id: f.id, tier: f.tier, name: f.name, url: f.url, fetched_at: t.fetched_at, ...(iso ? { source_updated_at: iso } : {}) };
-    }),
-    flags: [],
-  };
-  const r = PassSchema.safeParse(candidate);
-  if (r.success) return { pass: r.data as Pass, error: null };
-  return { pass: null, error: r.error.issues.slice(0, 3).map(i => `${i.path.join(".")}：${i.message}`).join("；") };
 }
 
 // ───────── 主程式 ─────────
@@ -283,7 +260,7 @@ for (const f of files) {
   const rec = JSON.parse(readFileSync(join(dir, f), "utf8"));
   if (rec.error || !rec.parsed) { results.push({ tag: rec.tag, checks: null, problem: rec.error ?? "JSON 格式錯誤" }); continue; }
   const t = TICKETS[rec.ticket];
-  const texts = new Map<string, string | null>(t.files.map((x: any) => [x.id, extname(x.file).toLowerCase() === ".pdf" ? norm(pdfText(x.file)) : null]));
+  const texts = new Map<string, string | null>(t.files.map(x => [x.id, extname(x.file).toLowerCase() === ".pdf" ? norm(pdfText(x.file)) : null]));
   const { pass, error } = toPass(rec.ticket, rec.parsed);
   const grader = ({ hakodate: gradeHakodate, seoul: gradeSeoul } as Record<string, typeof gradeHakodate>)[rec.ticket];
   if (!grader) { results.push({ tag: rec.tag, checks: null, problem: "還沒有這張票的標準合約" }); continue; }

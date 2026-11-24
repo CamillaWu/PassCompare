@@ -390,6 +390,16 @@ export const PassSchema = z.object({
   provenance: ProvenanceSchema,
   /** 全部來源（v3.3，決定 27）。規則的 evidence 指到這裡 */
   sources: z.array(SourceSchema).optional(),
+  /**
+   * AI 讀條款產生的資料，人工確認到哪裡（PRD 4.2，2026-11-25）。人手寫的資料沒有這個欄位。
+   * 影響金額的欄位沒確認不會上線，所以 moneyConfirmedAt 必填；
+   * 只顯示的欄位（折扣與優惠、購買須知、頁面日期）可以先上線，displayConfirmed 為 false 時畫面標「AI 讀取，未經人工確認」
+   */
+  review: z.object({
+    model: z.string(),
+    moneyConfirmedAt: z.string().datetime(),
+    displayConfirmed: z.boolean(),
+  }).optional(),
   flags: z.array(DataFlagSchema).default([]),
 });
 

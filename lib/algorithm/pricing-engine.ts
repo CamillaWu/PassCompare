@@ -652,7 +652,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}` : ""]
         .filter(Boolean)
         .join("・"),
-      details: [...purchase.lines, ...describePerks(p.pass)],
+      details: unconfirmedLabel(p.pass, [...purchase.lines, ...describePerks(p.pass)]),
       buy_url: p.pass.buyUrl,
       provenance: p.pass.provenance,
       flags: [...p.pass.flags, ...(purchase.restricted ? (["PURCHASE_RESTRICTED"] as DataFlag[]) : [])],
@@ -1019,6 +1019,12 @@ function describeOffer(o: Perk["offer"]): string {
   }
   if (o.kind === "amount") return `折抵 ${o.value.toLocaleString()} 的優惠`;
   return `「${o.text}」的優惠`;
+}
+
+/** 只顯示的欄位還沒人工確認時，每一行加標示（PRD 4.2，2026-11-25） */
+function unconfirmedLabel(pass: Pass, lines: string[]): string[] {
+  if (!pass.review || pass.review.displayConfirmed || !lines.length) return lines;
+  return ["以下購買須知、折扣與優惠由 AI 讀取官方條款，未經人工確認", ...lines];
 }
 
 function describePerks(pass: Pass): string[] {
