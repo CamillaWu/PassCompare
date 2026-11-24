@@ -1,0 +1,12 @@
+{
+  "hakodate": {
+    "name": "市電・函館バス 1日乗車券",
+    "focus": "同一頁有好幾種票（市電専用 24 時間券、1日乗車券、2日乗車券、はこだて旅するパスポート），只填「市電・函館バス 1日乗車券」這一張。",
+    "files": [
+      { "id": "page_4_6", "tier": "terms", "name": "函館市企業局 お得な乗車券について（原頁 4–6）", "url": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/", "file": "【F8 函館】お得な乗車券について（日文原頁 4–6）.pdf" },
+      { "id": "page_full", "tier": "terms", "name": "函館市企業局 お得な乗車券について（完整頁 1–7）", "url": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/", "file": "【F8 函館】お得な乗車券について（日文完整頁 1–7）.pdf" },
+      { "id": "shop_list", "tier": "terms", "name": "乗車券提示サービス店リスト", "url": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/", "file": "【F8 函館】乗車券提示サービス店リスト（日文原圖）.jpg" }
+    ],
+    "fetched_at": "2026-11-23T00:00:00Z"
+  }
+}

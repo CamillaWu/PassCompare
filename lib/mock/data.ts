@@ -1,6 +1,7 @@
 import { CONTRACT_VERSION } from "../types/schema";
 import type { SearchResults, Provenance, TransportCoverage } from "../types/schema";
 import { resolveCoverageMatches } from "../algorithm/name-match";
+import { HAKODATE_1DAY } from "./extracted/hakodate-1day";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -667,25 +668,8 @@ export const HOKKAIDO_DATA: CityData = {
       provenance: src("札幌市交通局 官方", "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html"),
       flags: [],
     },
-    {
-      id: "pass_TRN_HKD_TRAM1",
-      name: "市電1日乗車券",
-      groupName: "函館市電",
-      category: "transport",
-      price: 800,
-      validity: { type: "calendar_days", days: 1 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: {
-        rules: [{ operators: [{ nameInTerms: "函館市企業局交通部", aliases: ["函館市電"] }], modes: ["tram"], scope: { kind: "all_lines" } }],
-        exclusions: [],
-      },
-      applicableArea: { cities: ["函館"] },
-      rawTerms: "使用當日函館市電全線不限次數搭乘。",
-      buyUrl: "https://www.city.hakodate.hokkaido.jp/bunya/hakodateshiden/",
-      provenance: src("函館市企業局 官方", "https://www.city.hakodate.hokkaido.jp/bunya/hakodateshiden/"),
-      flags: [],
-    },
+    // 第一張由 AI 讀官方條款產生的票（2026-11-25），取代原本手寫、沒有出處的「市電1日乗車券 ¥800」
+    HAKODATE_1DAY,
     {
       id: "pass_ATT_JOZANKEI",
       name: "溫泉套票（線上版）",

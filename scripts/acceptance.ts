@@ -405,7 +405,7 @@ console.log("\nv3.2 車站座標比對");
 console.log("\nv3.3 交通「不確定」");
 {
   const data = getMockData("hokkaido");
-  const base = data.passes.find(p => p.id === "pass_TRN_HKD_TRAM1")!;
+  const base = data.passes.find(p => p.id === "pass_TRN_HKD_1DAY")!;
   // 函館バス 1日乗車券的寫法：條款說「指定區間」，清單在函館バス官網（F8 函館 14）
   const hakoBus = (certainty: "stated" | "unclear" | "conflicting"): Pass => ({
     ...base, id: `pass_TEST_${certainty}`, name: `函館バス（${certainty}）`, groupName: undefined,

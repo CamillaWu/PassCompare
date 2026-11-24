@@ -51,3 +51,7 @@ next-env.d.ts
 
 # F8 測試的原始回答
 /.f8-runs/
+
+# 讀條款成合約：原始輸出與批改程式的編譯輸出
+/.extract-runs/
+/.extract-build
