@@ -94,6 +94,7 @@ function docText(name) {
 function coverage(quote, hay) {
   const q = norm(quote);
   if (!q) return 1;
+  if (q.length < 4) return hay.includes(q) ? 1 : 0; // 太短的引文（例如「短期券」）套不上片段規則，直接整段比
   let covered = 0;
   for (let i = 0; i < q.length;) {
     let lo = 0, hi = q.length - i;
@@ -140,7 +141,7 @@ for (const [ticket, t] of Object.entries(QUESTIONS)) {
   const runs = {};
   stats[ticket] = {};
   for (const g of GROUPS) {
-    stats[ticket][g] = { auto: 0, autoRight: 0, trap: 0, trapAutoRight: 0, manual: 0, badQuote: 0 };
+    stats[ticket][g] = { auto: 0, autoRight: 0, trap: 0, trapAuto: 0, trapAutoRight: 0, manual: 0, badQuote: 0 };
     for (let n = 1; n <= RUNS; n++) {
       const r = load(ticket, g, n);
       runs[`${g}${n}`] = r;
@@ -160,7 +161,7 @@ for (const [ticket, t] of Object.entries(QUESTIONS)) {
       if (!a) { out.push(`- **${tag}**：（沒有回答${r.problem ? `，${r.problem}` : ""}）`); continue; }
       const v = autoVerdict(key, a.conclusion);
       if (v === "人工") s.manual++; else { s.auto++; if (v === "對") s.autoRight++; }
-      if (key.trap) { s.trap++; if (v === "對") s.trapAutoRight++; }
+      if (key.trap) { s.trap++; if (v !== "人工") s.trapAuto++; if (v === "對") s.trapAutoRight++; }
       const quotes = (a.quotes ?? []).map(qt => { const c = quoteCheck(qt, hay, hasImage); if (c.startsWith("❌")) s.badQuote++; return `${c} 「${cell(qt)}」`; });
       out.push(`- **${tag}**　程式：${v}　**結論**：${cell(a.conclusion)}`);
       out.push(`  - 說明：${cell(a.explanation)}`);
@@ -173,12 +174,12 @@ for (const [ticket, t] of Object.entries(QUESTIONS)) {
 
 // 統計放最前面
 const sum = [`## 統計（程式自動判的部分）`, ``,
-  `| 票券 | 組 | 是非題自動判對 | 陷阱題結論對（未看條件） | 要人工看 | 引文找不到 |`,
-  `|---|---|---|---|---|---|`];
+  `| 票券 | 組 | 程式判對（全部） | 其中陷阱題判對（未看條件） | 陷阱題要人工看 | 全部要人工看 | 引文找不到 |`,
+  `|---|---|---|---|---|---|---|`];
 for (const [ticket, t] of Object.entries(QUESTIONS))
   for (const g of GROUPS) {
     const s = stats[ticket][g];
-    sum.push(`| ${t.name} | ${g} | ${s.autoRight}/${s.auto} | ${s.trapAutoRight}/${s.trap} | ${s.manual} | ${s.badQuote} |`);
+    sum.push(`| ${t.name} | ${g} | ${s.autoRight}/${s.auto} | ${s.trapAutoRight}/${s.trapAuto} | ${s.trap - s.trapAuto} | ${s.manual} | ${s.badQuote} |`);
   }
 sum.push(``, `陷阱題的「結論對」還沒看條件，最後的正確率以人工勾選為準。`, ``);
 if (problems.length) sum.push(`**有問題的回答**：`, ...problems.map(p => `- ${p}`), ``);
