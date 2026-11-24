@@ -18,6 +18,7 @@
  *
  * 執行：node scripts/f8/run.mjs          全部 18 次
  *       node scripts/f8/run.mjs --dry    只印出 prompt，不呼叫 API
+ *       node scripts/f8/run.mjs --resume=<資料夾名>   只補跑那一批還沒成功的
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join, extname } from "node:path";
@@ -29,6 +30,7 @@ const KEY = get("GEMINI_API_KEY");
 const MODEL = get("GEMINI_MODEL");
 const DOCS = get("F8_DOCS_DIR");
 const DRY = process.argv.includes("--dry");
+const RESUME = process.argv.find(a => a.startsWith("--resume="))?.split("=")[1];
 if (!KEY || !MODEL || !DOCS) {
   console.error("請確認 .env.local 有 GEMINI_API_KEY、GEMINI_MODEL、F8_DOCS_DIR");
   process.exit(1);
@@ -101,6 +103,8 @@ async function callGemini(prompt, files) {
     try {
       return await callOnce(prompt, files);
     } catch (e) {
+      // 每日額度用完（免費方案 gemini-3.8-flash 一天 20 次）：重試沒用，整批停下，留額度給明天
+      if (/per day/i.test(e.message)) throw Object.assign(e, { daily: true });
       const retryable = /HTTP (503|429|500)/.test(e.message);
       if (!retryable || i >= waits.length) throw e;
       console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
@@ -127,7 +131,7 @@ async function callOnce(prompt, files) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function main() {
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const stamp = RESUME ?? new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const outDir = new URL(`../../.f8-runs/${stamp}/`, import.meta.url);
   if (!DRY) mkdirSync(outDir, { recursive: true });
 
@@ -141,6 +145,8 @@ async function main() {
       }
       for (let n = 1; n <= RUNS; n++) {
         const tag = `${key}-${group}-${n}`;
+        const done = new URL(`${tag}.json`, outDir);
+        if (existsSync(done) && !JSON.parse(readFileSync(done, "utf8")).error) continue; // 補跑時跳過已成功的
         const started = Date.now();
         let record;
         try {
@@ -151,7 +157,11 @@ async function main() {
           console.log(`${tag}：${parsed ? `${parsed.answers?.length ?? 0} 題` : "JSON 解析失敗"}（${record.ms} ms）`);
         } catch (e) {
           record = { tag, ticket: key, group, run: n, model: MODEL, error: String(e.message ?? e), prompt };
-          console.log(`${tag}：失敗 ${record.error}`);
+          console.log(`${tag}：失敗 ${record.error.slice(0, 120)}`);
+          if (e.daily) {
+            console.log(`\n每日額度用完，停止。額度重置後執行：node scripts/f8/run.mjs --resume=${stamp}`);
+            return;
+          }
         }
         writeFileSync(new URL(`${tag}.json`, outDir), JSON.stringify(record, null, 2));
         await sleep(4000); // 免費方案有每分鐘次數上限
