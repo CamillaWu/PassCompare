@@ -54,11 +54,11 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
      "conditions":[{"kind":"other","text":"限制"}], "evidence":[引文]}],
   "transportCoverage": 不含交通就省略。{
     "rules":[{
-      "operators":[{"nameInTerms":"業者名，照抄原文"}],
+      "operators":[{"nameInTerms":"業者名，照抄原文"}]（條款沒寫業者就省略；省略時 scope 只能用 listed_stations）,
       "modes":["subway"|"rail"|"bus"|"tram"|"monorail"|"ferry"|"ropeway"],
       "scope": {"kind":"all_lines"}（全線）
              | {"kind":"listed_lines","lines":[{"nameInTerms":"路線名"}]}
-             | {"kind":"listed_stations","label":"section"|"area","stations":[{"nameInTerms":"站名"}]}（條款列出區間或站）
+             | {"kind":"listed_stations","label":"section"|"area","stations":[{"nameInTerms":"站名"}],"incomplete":true|false}（條款列出區間或站；只放能用的站。清單有分頁、沒列完，incomplete 填 true）
              | {"kind":"map_area","note":"說明"}（條款只說「指定區間」「依路線圖」，沒列出路線或車站）,
       "certainty": "stated"（條款寫清楚）| "unclear"（有提到但沒寫清楚）| "conflicting"（不同檔案說法不同）,
       "certaintyNote": "unclear 或 conflicting 時，說明哪裡不清楚",

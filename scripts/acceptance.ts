@@ -442,6 +442,22 @@ console.log("\nv3.3 交通「不確定」");
   const ex = run({ ...data, passes: [excluded] }, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }], undefined, [bus])
     .results.find(r => r.planName.includes("函館バス"));
   check("被排除的路線：不涵蓋，不是不確定", !ex || !ex.uncertainSavings);
+
+  // 決定 32：車站清單不完整（氣候同行卡的站表只存到第一頁）
+  const seoul = getMockData("seoul");
+  const cc = seoul.passes.find(p => p.id === "pass_TRN_SEL_CC1")!;
+  const partial = (incomplete: boolean): Pass => ({ ...cc, id: `pass_TEST_PARTIAL_${incomplete}`, name: `站表（${incomplete ? "不完整" : "完整"}）`, groupName: undefined,
+    transportCoverage: { exclusions: [], rules: [{ modes: ["subway"], scope: { kind: "listed_stations", label: "area", incomplete,
+      stations: [{ nameInTerms: "九老" }, { nameInTerms: "加山數位園區" }] } }] } });
+  const metro = (from: string, to: string): LegInput => ({ dayIndex: 1, fromName: from, toName: to, status: "ok", options: [
+    { minutes: 10, fare: 1550, steps: [{ mode: "subway", operatorName: "서울교통공사", lineName: "1號線", minutes: 8, fromStop: { name: from }, toStop: { name: to } }] },
+  ] });
+  const stationLine = (incomplete: boolean, from: string, to: string) => run({ ...seoul, passes: [partial(incomplete)] }, [{ dayIndex: 1, items: [] }], undefined,
+    [metro("九老", "加山數位園區"), metro(from, to)])
+    .results.find(r => r.planName.includes("站表"))?.components.find(c => c.name.startsWith("交通路段"))?.details.find(d => d.includes(`${from}→`)) ?? "";
+  check("清單上的兩站：涵蓋", stationLine(true, "加山數位園區", "九老").includes("涵蓋") && !stationLine(true, "加山數位園區", "九老").includes("自付"));
+  check("清單不完整：不在清單上的站（明洞）算不確定", stationLine(true, "明洞", "市廳").includes("無法確定"), stationLine(true, "明洞", "市廳"));
+  check("清單完整：不在清單上的站算不涵蓋", stationLine(false, "明洞", "市廳").includes("自付") && !stationLine(false, "明洞", "市廳").includes("無法確定"), stationLine(false, "明洞", "市廳"));
 }
 
 console.log("\nv3.3 折扣與優惠、購買須知");

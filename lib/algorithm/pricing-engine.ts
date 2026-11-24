@@ -589,9 +589,14 @@ function coversStep(
         uncertainNotes.add(`「${name}」只涵蓋${where}，「${segment}」這段沒有上下車站資料，無法確定`);
         continue;
       }
-      inScope =
-        matchStation(step.fromStop, scope.stations).method !== "unmatched" &&
-        matchStation(step.toStop, scope.stations).method !== "unmatched";
+      const missing = [step.fromStop, step.toStop].filter(st => matchStation(st, scope.stations).method === "unmatched");
+      inScope = missing.length === 0;
+      // 清單不完整（決定 32）：不在清單上不代表不涵蓋，只是判斷不了
+      if (!inScope && scope.incomplete) {
+        uncertain = true;
+        uncertainNotes.add(`「${name}」的車站清單不完整，「${missing.map(st => st.name).join("」「")}」不在清單上，無法確定`);
+        continue;
+      }
     } else {
       uncertain = true;
       uncertainNotes.add(`「${name}」對「${step.operatorName}」依路線圖判斷（${scope.note}），我們沒有逐站比對，無法確定`);

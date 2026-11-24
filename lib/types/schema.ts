@@ -269,6 +269,11 @@ export const CoverageScopeSchema = z.discriminatedUnion("kind", [
     label: z.enum(["section", "area"]),
     stations: z.array(StationTermSchema),
     note: z.string().optional(),
+    /**
+     * 清單不完整（v3.3，決定 32）：例如條款的站表有分頁、只存到第一頁。
+     * 不在清單上的站算「不確定」，不算「不涵蓋」（F8 規則 1：不完整的清單不能當完整清單）
+     */
+    incomplete: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("map_area"), note: z.string() }),
 ]);
