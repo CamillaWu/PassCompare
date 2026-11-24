@@ -81,9 +81,9 @@ const MULTI_SOURCE = `檔案分成「條款」和「官方其他頁面」（路�
 - 路線圖、範圍圖上有寫站名時，把圖上的站名逐一抄成 listed_stations（label 填 section），incomplete 填 true（圖通常只畫主要站）；不要只寫「依路線圖」（map_area 只留給沒有站名的圖）
 - 條款和官方其他頁面說法不一樣時，不要自己挑一邊：交通規則的 certainty 填 conflicting，certaintyNote 寫出兩邊各怎麼說；購買須知寫在 note 裡，兩邊都寫出來`;
 
-export function buildPrompt(ticket: TicketConfig, fileList?: string): string {
+export function buildPrompt(ticket: TicketConfig, fileList?: string, multiOverride?: boolean): string {
   const files = fileList ?? ticket.files.map(f => `- ${f.id}：${f.name}（${TIER[f.tier]}）`).join("\n");
-  const multi = new Set(ticket.files.map(f => f.tier)).size > 1;
+  const multi = multiOverride ?? new Set(ticket.files.map(f => f.tier)).size > 1;
   return [
     `你是票券條款的閱讀助手。下面附上「${ticket.name}」的官方條款檔案。只根據這些檔案填寫，不要用檔案以外的知識。`,
     ticket.focus,
@@ -184,10 +184,10 @@ export function toPass(key: string, raw: any): { pass: Pass | null; error: strin
  * 讀一次。格式不合格（JSON 壞掉或違反合約）就把錯誤訊息丟回給 AI 重寫，最多 maxFixes 次（PRD 4.2，2026-11-25）。
  * maxFixes = 0 就是只讀一次（實驗用，維持 F8 以來的做法）。
  */
-export async function readTicket(key: string, maxFixes: number, custom?: { parts: Part[]; fileList: string }) {
+export async function readTicket(key: string, maxFixes: number, custom?: { parts: Part[]; fileList: string; multi?: boolean }) {
   const ticket = TICKETS[key];
   // custom：搜尋找來的頁面（不是人存的檔案）
-  const prompt = buildPrompt(ticket, custom?.fileList);
+  const prompt = buildPrompt(ticket, custom?.fileList, custom?.multi);
   const contents: Content[] = [{ role: "user", parts: [...(custom?.parts ?? fileParts(ticket)), { text: prompt }] }];
   const attempts: { raw: string; error: string | null; usage?: any }[] = [];
   let modelVersion: string | undefined;

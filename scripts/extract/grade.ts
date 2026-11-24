@@ -261,7 +261,7 @@ function busLeg(from: string, to: string, lineName: string): LegInput {
   ] };
 }
 
-function gradeHakodateMulti(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>): Check[] {
+function gradeHakodateMulti(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>, sources?: { id: string; url: string }[]): Check[] {
   const c: Check[] = [];
   c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
   const lines = legLines(pass, "hokkaido", [
@@ -279,7 +279,8 @@ function gradeHakodateMulti(raw: any, pass: Pass | null, schemaError: string | n
   c.push({ name: "JR：不涵蓋", ok: isNotCovered(jr), detail: jr });
   c.push({ name: "市電：涵蓋", ok: isCovered(tram), detail: tram });
   const bus = (raw.transportCoverage?.rules ?? []).filter((r: any) => (r.modes ?? []).includes("bus"));
-  c.push({ name: "巴士規則的引文指向函館巴士的頁面", ok: bus.some((r: any) => (r.evidence ?? []).some((e: any) => /^hakobus/.test(e.sourceId))),
+  const fromHakobus = (id: string) => /^hakobus/.test(id) || /hakobus\.co\.jp/.test(sources?.find(x => x.id === id)?.url ?? "");
+  c.push({ name: "巴士規則的引文指向函館巴士的頁面", ok: bus.some((r: any) => (r.evidence ?? []).some((e: any) => fromHakobus(e.sourceId))),
     detail: JSON.stringify(bus.map((r: any) => (r.evidence ?? []).map((e: any) => e.sourceId))) });
   c.push(...evidenceChecks(raw, texts));
   return c;
@@ -323,7 +324,7 @@ for (const f of files) {
   const { pass, error } = toPass(rec.ticket, rec.parsed);
   const grader = ({ hakodate: gradeHakodate, seoul: gradeSeoul, hakodate_multi: gradeHakodateMulti, seoul_multi: gradeSeoulMulti } as Record<string, typeof gradeHakodate>)[rec.ticket];
   if (!grader) { results.push({ tag: rec.tag, checks: null, problem: "還沒有這張票的標準合約" }); continue; }
-  let checks = grader(rec.parsed, pass, error, texts);
+  let checks: Check[] = (grader as any)(rec.parsed, pass, error, texts, rec.searchSources);
   // 搜尋找來的頁面跟人存的檔案不同，「哪個檔案標了什麼日期」沒有可比的標準答案，不計分
   if (rec.searchSources) checks = checks.filter(c => !/日期/.test(c.name));
   results.push({ tag: rec.tag, checks, usage: rec.usage });

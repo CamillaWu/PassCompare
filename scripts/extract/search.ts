@@ -130,7 +130,7 @@ async function pageParts(url: string, id: string, dir: string): Promise<{ parts:
 }
 
 /** --read=<檢查過的批次>：每一次搜尋，把「官方、而且是這張票」的頁面讀成合約，存成 grade.ts 吃的格式 */
-async function readFound(batch: string) {
+async function readFound(batch: string, e2e: boolean) {
   const src = join(ROOT, ".search-runs", batch);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const out = join(ROOT, ".extract-runs", `search-${stamp}`);
@@ -140,21 +140,28 @@ async function readFound(batch: string) {
     for (let n = 1; n <= RUNS; n++) {
       const tag = `${key}-${n}`;
       const rec = JSON.parse(readFileSync(join(src, `${tag}.json`), "utf8"));
-      const pages: string[] = [...new Set<string>(rec.checks.filter((c: any) => c.isTicket && c.official === "官方").map((c: any) => c.finalUrl ?? c.url))];
+      // --e2e：官方頁面全部讀（不只有票價的那頁），依 AI 標的頁面種類分級：條款本文是第一級，其他是官方其他頁面
+      const picked = rec.checks.filter((c: any) => c.official === "官方" && c.opens && (e2e || c.isTicket));
+      const seen = new Set<string>();
+      const pageList = picked.filter((c: any) => { const u = c.finalUrl ?? c.url; if (seen.has(u)) return false; seen.add(u); return true; })
+        .map((c: any) => ({ url: c.finalUrl ?? c.url, tier: c.kind === "terms" ? "條款" : "官方其他頁面" }));
+      const pages: string[] = pageList.map((p: any) => p.url);
       if (!pages.length) { console.log(`${tag}：沒有可讀的頁面`); continue; }
       const parts: Part[] = [];
-      const sources: { id: string; url: string; text: string; images: number }[] = [];
+      const sources: { id: string; url: string; text: string; images: number; tier?: string }[] = [];
       for (const [i, url] of pages.entries()) {
         const id = `page_${i + 1}`;
         const p = await pageParts(url, id, out);
         parts.push(...p.parts);
-        sources.push({ id, url, text: p.text, images: p.images });
+        sources.push({ id, url, text: p.text, images: p.images, tier: pageList[i].tier } as any);
       }
       console.log(`${tag}：讀 ${pages.length} 頁（圖片 ${sources.reduce((s, x) => s + x.images, 0)} 張）…`);
-      const r = await readTicket(key, 0, { parts, fileList: sources.map(s => `- ${s.id}：${s.url}`).join("\n") });
+      const fileList = sources.map((s: any) => `- ${s.id}：${s.url}${e2e ? `（${s.tier}）` : ""}`).join("\n");
+      const multi = e2e && new Set(sources.map((s: any) => s.tier)).size > 1;
+      const r = await readTicket(key, 0, { parts, fileList, multi });
       writeFileSync(join(out, `${tag}.json`), JSON.stringify({
-        tag, ticket: key, run: n, model: MODEL, usage: r.attempts[0].usage, parsed: r.parsed,
-        searchSources: sources.map(s => ({ id: s.id, url: s.url, images: s.images, text: s.text })),
+        tag, ticket: e2e ? `${key}_multi` : key, run: n, model: MODEL, usage: r.attempts[0].usage, parsed: r.parsed,
+        searchSources: sources.map((s: any) => ({ id: s.id, url: s.url, tier: s.tier, images: s.images, text: s.text })),
       }, null, 2));
     }
   }
@@ -164,7 +171,7 @@ async function readFound(batch: string) {
 async function main() {
   requireEnv();
   const readBatch = process.argv.find(a => a.startsWith("--read="))?.split("=")[1];
-  if (readBatch) return readFound(readBatch);
+  if (readBatch) return readFound(readBatch, process.argv.includes("--e2e"));
   const recheck = process.argv.find(a => a.startsWith("--recheck="))?.split("=")[1];
   const only = process.argv.slice(2).find(a => !a.startsWith("--"));
   const keys = only ? [only] : Object.keys(SEARCH);
