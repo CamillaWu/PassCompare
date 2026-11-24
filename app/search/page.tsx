@@ -1,4 +1,4 @@
-import { apiClient } from "@/lib/api-client";
+import { getMockData } from "@/lib/mock/data";
 import { WorkspaceClient } from "@/components/features/workspace/workspace-client";
 import { redirect } from "next/navigation";
 
@@ -14,10 +14,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       redirect("/");
   }
 
-  // Fetch initial data (SSR)
-  // In a real app, this would match 'q'. 
-  // For MVP, api/search returns Tokyo data regardless, but let's simulate the flow.
-  const searchData = await apiClient.search(q);
+  // 伺服器端直接讀資料，不透過 HTTP 呼叫自己的 /api/search：
+  // 部署到 Vercel 後沒有 localhost:3000，預覽版又有登入保護，自己呼叫自己會被擋（2026-11-25）。
+  // 瀏覽器端換城市時仍走 apiClient.search
+  const searchData = getMockData(q);
 
   return (
     <main className="container mx-auto p-4 md:p-6 max-w-[1600px]">
