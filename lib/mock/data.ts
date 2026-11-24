@@ -352,6 +352,39 @@ const SEOUL_CITY_TRANSIT: TransportCoverage = {
   ],
 };
 
+/**
+ * 氣候同行卡的兩個官方來源（v3.3，決定 27、31）。2026-11-24 Camilla 發現兩邊付款方式說法不同：
+ * 政策頁只寫韓國發行的卡，官方新聞說 2026-03 起地鐵 1～8 號線新型售票機可用海外卡。
+ * 政策頁沒有標更新日期，所以 source_updated_at 留空。
+ */
+const CLIMATE_CARD_SOURCES = [
+  {
+    id: "terms",
+    tier: "terms" as const,
+    name: "首爾市 氣候同行卡（政策資訊，繁中）",
+    url: "https://tchinese.seoul.go.kr/%E6%94%BF%E7%AD%96%E8%B3%87%E8%A8%8A/%E4%BA%A4%E9%80%9A/%E6%B0%A3%E5%80%99%E5%90%8C%E8%A1%8C%E5%8D%A1/",
+    fetched_at: "2026-11-24T12:00:00Z",
+  },
+  {
+    id: "news_20261029",
+    tier: "official_other" as const,
+    name: "首爾市 交通新聞（2026-10-29）",
+    url: "https://tchinese.seoul.go.kr/category/%e6%94%bf%e7%ad%96%e8%b3%87%e8%a8%8a/%e4%ba%a4%e9%80%9a/%e4%ba%a4%e9%80%9a%e6%96%b0%e8%81%9e/",
+    fetched_at: "2026-11-24T12:00:00Z",
+    source_updated_at: "2026-10-29T00:00:00Z",
+  },
+];
+
+/** 起算是儲值那天（決定 30）；付款方式兩個官方來源不一致，兩邊都列 */
+const CLIMATE_CARD_PURCHASE = {
+  paymentMethods: ["credit_card" as const],
+  note: "官方政策頁寫只收韓國發行的信用卡、提款卡；首爾市 2026-10-29 新聞說 2026 年 3 月起地鐵 1～8 號線的新型售票機可用海外信用卡購買、儲值短期券。兩邊說法不同，請以現場為準。另需購買實體卡 3,000 韓元",
+  evidence: [
+    { sourceId: "terms", quote: "發行於韓國的信用卡與提款卡（不接受公司卡）" },
+    { sourceId: "news_20261029", quote: "自2026年3月起，首爾地鐵1至8號線273座車站的440台售票機也開始支援使用海外信用卡及簽帳金融卡購買車票，以及購買或儲值氣候同行卡短期券。" },
+  ],
+};
+
 export const SEOUL_DATA: CityData = {
   locationInfo: {
     cityName: "首爾",
@@ -457,8 +490,9 @@ export const SEOUL_DATA: CityData = {
         { mode: "full", nameInTerms: "昌德宮", conditions: [{ kind: "once_per_pass" }] },
         { mode: "full", nameInTerms: "N首爾塔 展望台", conditions: [{ kind: "once_per_pass" }] },
         { mode: "full", nameInTerms: "樂天世界 一日券", conditions: [{ kind: "once_per_pass" }] },
-        { mode: "discount", off: { kind: "percent", value: 30 }, nameInTerms: "樂天世界塔 首爾天空 展望台", conditions: [] },
       ],
+      // 打折不是涵蓋（v3.3，決定 25）
+      perks: [{ nameInTerms: "樂天世界塔 首爾天空 展望台", offer: { kind: "percent", value: 30 } }],
       purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] },
       rawTerms: "啟用後 24 小時內，指定景點各免費入場一次；部分設施為折扣。",
       buyUrl: "https://www.discoverseoulpass.com/",
@@ -472,10 +506,11 @@ export const SEOUL_DATA: CityData = {
       category: "transport",
       price: 5000,
       validity: { type: "calendar_days", days: 1 },
-      startTrigger: "first_use",
+      startTrigger: "purchase",
       coverage: [],
       transportCoverage: SEOUL_CITY_TRANSIT,
-      purchaseNotes: { paymentMethods: ["cash"] },
+      purchaseNotes: CLIMATE_CARD_PURCHASE,
+      sources: CLIMATE_CARD_SOURCES,
       rawTerms: "使用當日首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
       buyUrl: "https://news.seoul.go.kr/traffic/archives/510651",
       provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),
@@ -488,10 +523,11 @@ export const SEOUL_DATA: CityData = {
       category: "transport",
       price: 10000,
       validity: { type: "consecutive_days", days: 3 },
-      startTrigger: "first_use",
+      startTrigger: "purchase",
       coverage: [],
       transportCoverage: SEOUL_CITY_TRANSIT,
-      purchaseNotes: { paymentMethods: ["cash"] },
+      purchaseNotes: CLIMATE_CARD_PURCHASE,
+      sources: CLIMATE_CARD_SOURCES,
       rawTerms: "連續 3 天首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
       buyUrl: "https://news.seoul.go.kr/traffic/archives/510651",
       provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),

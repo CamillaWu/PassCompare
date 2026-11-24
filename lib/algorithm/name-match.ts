@@ -45,12 +45,15 @@ export function matchName(nameInTerms: string, attractions: Attraction[]): Cover
   return { ticketId: null, method: "unmatched" };
 }
 
-/** 幫每張通票還沒有比對結果的涵蓋項目補上 match。已經有的不動 */
+/** 幫每張通票還沒有比對結果的涵蓋項目、折扣與優惠補上 match。已經有的不動 */
 export function resolveCoverageMatches(passes: Pass[], attractions: Attraction[]): Pass[] {
   return passes.map(pass => ({
     ...pass,
     coverage: pass.coverage.map(c =>
       c.match ? c : { ...c, match: matchName(c.nameInTerms, attractions) }
+    ),
+    perks: (pass.perks ?? []).map(k =>
+      k.match ? k : { ...k, match: matchName(k.nameInTerms, attractions) }
     ),
   }));
 }

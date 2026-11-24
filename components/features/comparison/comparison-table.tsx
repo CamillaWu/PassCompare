@@ -26,7 +26,7 @@ interface ComparisonTableProps {
 }
 
 /** 收據上要顯示的旗標。MOCK_DATA 已經在最上方整體警告，不在每一列重複 */
-const ROW_FLAGS: DataFlag[] = ["RULE_NOT_MODELLED", "NAME_UNMATCHED", "PURCHASE_RESTRICTED", "USER_PROVIDED", "BROKEN_COVERAGE", "SOURCE_NOT_OFFICIAL", "PRICE_OUTLIER", "SOURCES_DISAGREE"];
+const ROW_FLAGS: DataFlag[] = ["RULE_NOT_MODELLED", "NAME_UNMATCHED", "PURCHASE_RESTRICTED", "USER_PROVIDED", "BROKEN_COVERAGE", "SOURCE_NOT_OFFICIAL", "PRICE_OUTLIER", "SOURCES_DISAGREE", "COVERAGE_UNCERTAIN"];
 
 function daysSince(iso: string) {
   return (Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24);
@@ -115,6 +115,12 @@ export function ComparisonTable({ results, meta, assumptions, hints }: Compariso
                     {plan.savings !== undefined && plan.savings < 0 && (
                         <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full" suppressHydrationWarning>
                             比全部單買貴 {fmt(-plan.savings)}
+                        </span>
+                    )}
+                    {/* 不確定的路段（v3.3）：排名已算成自付，這裡只顯示上限，不算進總價 */}
+                    {plan.uncertainSavings !== undefined && plan.uncertainSavings > 0 && (
+                        <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-dashed border-amber-300 px-2 py-0.5 rounded-full" suppressHydrationWarning>
+                            可能再省 {fmt(plan.uncertainSavings)}
                         </span>
                     )}
                     {/* 交通時間（模組 5B）：跟每段都挑最快的走法比，多花幾分鐘 */}

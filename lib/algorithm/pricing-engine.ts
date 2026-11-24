@@ -10,6 +10,7 @@ import type {
   LegInput,
   LegOption,
   Pass,
+  Perk,
   PurchaseNotes,
   SearchResults,
   Ticket,
@@ -32,6 +33,9 @@ import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-ma
  *
  * 5B：填了住宿的日子，交通改用前端查好的路段。每個方案每段在最多 3 條走法裡挑自付最少的，
  *     一條走法有一段沒被涵蓋就付整趟（決定 12）。沒填住宿的日子仍用「搭 N 趟」。
+ *
+ * v3.3：路段分「涵蓋／不確定／不涵蓋」。不確定的段保守地自付（排名只算涵蓋），
+ *       另算「可能再省」並標 COVERAGE_UNCERTAIN，不影響最划算資格。折扣與優惠只顯示不算錢。
  *
  * 還沒做、已寫進計算前提的：多張額度票互搭不最佳化。
  */
@@ -114,8 +118,10 @@ interface LegChoice {
   cost: number;
   /** 涵蓋這段的票（全部被涵蓋時才有） */
   coveredBy?: string[];
-  /** 範圍判斷不了、保守當作沒涵蓋的原因（決定 19、20） */
-  scopeNotes?: string[];
+  /** 這段如果「不確定」其實有涵蓋，可以少付多少（v3.3，決定 26）。排名不算 */
+  uncertainSaving?: number;
+  /** 為什麼不確定 */
+  uncertainNotes?: string[];
   fastestMinutes?: number;
 }
 
@@ -292,6 +298,9 @@ function preparePass(
     .map(c => ({ c, target: c.match?.ticketId ? ticketIndex.get(c.match.ticketId) : undefined }))
     .filter((x): x is { c: Coverage; target: { ticket: Ticket; attraction: Attraction } } => !!x.target);
   const unmatchedNames = pass.coverage.filter(c => !c.match?.ticketId).map(c => c.nameInTerms);
+  const perks = (pass.perks ?? [])
+    .map(k => ({ k, target: k.match?.ticketId ? ticketIndex.get(k.match.ticketId) : undefined }))
+    .filter((x): x is { k: Perk; target: { ticket: Ticket; attraction: Attraction } } => !!x.target);
 
   const area = pass.applicableArea?.cities;
   const decide = (visit: Visit): CoverDecision => {
@@ -305,6 +314,11 @@ function preparePass(
     );
 
     if (relevant.length === 0) {
+      // 只有折扣與優惠（v3.3，決定 25）：票價沒包含，以原價計並寫出來
+      const perk = perks.find(k => k.target.attraction.id === visit.attraction.id);
+      if (perk) {
+        return { kind: "none", reason: `「${displayName(pass)}」對它只有${describeOffer(perk.k.offer)}，未計入`, flag: "RULE_NOT_MODELLED" };
+      }
       // 名稱對不上但看起來像：不猜，標出來讓使用者自己確認。
       const name = normalizeName(visit.attraction.name);
       const lookalike = unmatchedNames.find(n => {
@@ -323,11 +337,6 @@ function preparePass(
     // 同一景點有好幾筆時，第一筆沒有阻擋條件的就用它。
     let fallback: CoverDecision = { kind: "none" };
     for (const { c } of relevant) {
-      if (c.mode === "discount") {
-        const off = c.off.kind === "percent" ? `${c.off.value}% 折扣` : `折 ${c.off.value}`;
-        fallback = { kind: "none", reason: `「${displayName(pass)}」對它只有${off}，未計入`, flag: "RULE_NOT_MODELLED" };
-        continue;
-      }
       const blocking = c.conditions.find(k => k.kind === "time_window" || k.kind === "other");
       if (blocking) {
         const what =
@@ -471,22 +480,48 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       continue;
     }
     let best: LegChoice | undefined;
+    // 如果「不確定」其實都有涵蓋，這段最少付多少（只給「可能再省」用，不進排名）
+    let optimistic = Infinity;
+    let optimisticNotes: string[] = [];
+    let optimisticBy: PreparedPass[] = [];
+    const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex));
     for (const option of leg.options) {
-      const scopeNotes = new Set<string>();
-      const stepCovers = option.steps.map(step =>
-        subset.find(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex) && coversStep(p.pass, step, unmatchedOperators, scopeNotes))
-      );
-      const allCovered = option.steps.length > 0 && stepCovers.every(Boolean);
-      // 只有步行的走法不用錢
-      const optionCost = option.steps.length === 0 ? 0 : allCovered ? 0 : option.fare ?? ctx.fare;
+      const notes = new Set<string>();
+      const steps = option.steps.map(step => {
+        let state: StepState = "no";
+        let by: PreparedPass | undefined;
+        for (const p of usable) {
+          const s = coversStep(p.pass, step, unmatchedOperators, notes);
+          if (s === "covered") return { state: s, by: p };
+          if (s === "uncertain" && state === "no") { state = s; by = p; }
+        }
+        return { state, by };
+      });
+      const allCovered = option.steps.length > 0 && steps.every(s => s.state === "covered");
+      const noneMissing = steps.every(s => s.state !== "no");
+      const fare = option.fare ?? ctx.fare;
+      // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）
+      const optionCost = option.steps.length === 0 || allCovered ? 0 : fare;
+      const optimisticCost = option.steps.length === 0 || noneMissing ? 0 : fare;
       const choice: LegChoice = {
         leg,
         option,
         cost: optionCost,
-        coveredBy: allCovered ? [...new Set(stepCovers.map(p => p!.pass.id))] : undefined,
-        scopeNotes: !allCovered && scopeNotes.size ? [...scopeNotes] : undefined,
+        coveredBy: allCovered ? [...new Set(steps.map(s => s.by!.pass.id))] : undefined,
       };
       if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) best = choice;
+      if (!allCovered && noneMissing && optimisticCost < optimistic) {
+        optimistic = optimisticCost;
+        optimisticNotes = [...notes];
+        optimisticBy = steps.filter(s => s.state === "uncertain").map(s => s.by!);
+      }
+    }
+    if (optimistic < best!.cost) {
+      best!.uncertainSaving = best!.cost - optimistic;
+      best!.uncertainNotes = optimisticNotes;
+      // 只有「不確定」的票也要列成方案，使用者才看得到可能再省多少（PRD：模糊的票不該被整張藏起來）。
+      // 這裡只影響「列不列出來」，金額已經保守算過
+      for (const p of new Set(optimisticBy)) credit(p, leg.dayIndex, 1);
     }
     best!.fastestMinutes = Math.min(...leg.options.map(o => o.minutes));
     for (const id of best!.coveredBy ?? []) {
@@ -504,26 +539,34 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   };
 }
 
+/** 一段搭車對一張票的判斷：涵蓋、不確定（v3.3，決定 26）、不涵蓋 */
+type StepState = "covered" | "uncertain" | "no";
+
 /**
- * 一段搭車有沒有被這張票的交通涵蓋（v3.1，決定 17～20）。
+ * 一段搭車有沒有被這張票的交通涵蓋（v3.1，決定 17～20；v3.3 加「不確定」）。
  *
- * 先看排除項目，再逐條規則看：交通方式、業者（規則有寫才看）、範圍。任何一條符合就算。
- * 「要補費」的排除也當作沒涵蓋（保守，會影響金額但算不準）。
- * 範圍判斷不了的（沒有上下車站、依路線圖），一律當作沒涵蓋，原因寫進 scopeNotes 讓使用者看得到。
+ * 先看排除項目，再逐條規則看：交通方式、業者（規則有寫才看）、範圍。
+ * 有一條確定的規則符合就算涵蓋。「要補費」的排除也當作不涵蓋（保守，會影響金額但算不準）。
+ * 判斷不了的算「不確定」，原因寫進 uncertainNotes：
+ *  - 規則本身 unclear／conflicting（條款沒寫清楚、來源衝突）
+ *  - listed_stations 但路段沒有上下車站
+ *  - map_area（依路線圖）
  */
 function coversStep(
   pass: Pass,
   step: LegOption["steps"][number],
   unmatched: Set<string>,
-  scopeNotes: Set<string>
-): boolean {
+  uncertainNotes: Set<string>
+): StepState {
   const tc = pass.transportCoverage!;
   const text = normalizeName(`${step.operatorName}${step.lineName}`);
-  if (tc.exclusions.some(e => text.includes(normalizeName(e.nameInTerms)))) return false;
+  if (tc.exclusions.some(e => text.includes(normalizeName(e.nameInTerms)))) return "no";
 
   let operatorMatched = false;
   let operatorMissed = false;
+  let uncertain = false;
   const segment = step.lineName || step.operatorName;
+  const name = displayName(pass);
   for (const rule of tc.rules) {
     if (!rule.modes.includes(step.mode)) continue;
     if (rule.operators) {
@@ -534,26 +577,36 @@ function coversStep(
       operatorMatched = true;
     }
     const scope = rule.scope;
-    if (scope.kind === "all_lines") return true;
-    if (scope.kind === "listed_lines") {
-      if (matchTerm(step.lineName, scope.lines, "line") !== "unmatched") return true;
+    let inScope = false;
+    if (scope.kind === "all_lines") {
+      inScope = true;
+    } else if (scope.kind === "listed_lines") {
+      inScope = matchTerm(step.lineName, scope.lines, "line") !== "unmatched";
     } else if (scope.kind === "listed_stations") {
       const where = scope.label === "area" ? "特定區域內的車站" : "指定區間";
       if (!step.fromStop || !step.toStop) {
-        scopeNotes.add(`「${displayName(pass)}」只涵蓋${where}，「${segment}」這段沒有上下車站資料，當作沒涵蓋`);
-      } else if (
-        matchStation(step.fromStop, scope.stations).method !== "unmatched" &&
-        matchStation(step.toStop, scope.stations).method !== "unmatched"
-      ) {
-        return true;
+        uncertain = true;
+        uncertainNotes.add(`「${name}」只涵蓋${where}，「${segment}」這段沒有上下車站資料，無法確定`);
+        continue;
       }
+      inScope =
+        matchStation(step.fromStop, scope.stations).method !== "unmatched" &&
+        matchStation(step.toStop, scope.stations).method !== "unmatched";
     } else {
-      scopeNotes.add(`「${displayName(pass)}」對「${step.operatorName}」依路線圖判斷（${scope.note}），我們沒有逐站比對，當作沒涵蓋`);
+      uncertain = true;
+      uncertainNotes.add(`「${name}」對「${step.operatorName}」依路線圖判斷（${scope.note}），我們沒有逐站比對，無法確定`);
+      continue;
     }
+    if (!inScope) continue;
+    if (!rule.certainty || rule.certainty === "stated") return "covered";
+    uncertain = true;
+    const why = rule.certainty === "conflicting" ? "不同官方來源說法不一致" : "條款沒寫清楚";
+    uncertainNotes.add(`「${name}」對「${segment}」${why}${rule.certaintyNote ? `：${rule.certaintyNote}` : ""}`);
   }
+  if (uncertain) return "uncertain";
   // 只有「同交通方式的規則都對不上業者」才算業者對不上；業者對上但範圍外，不是名稱問題
   if (operatorMissed && !operatorMatched) unmatched.add(step.operatorName);
-  return false;
+  return "no";
 }
 
 // ==========================================
@@ -594,7 +647,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}` : ""]
         .filter(Boolean)
         .join("・"),
-      details: purchase.lines,
+      details: [...purchase.lines, ...describePerks(p.pass)],
       buy_url: p.pass.buyUrl,
       provenance: p.pass.provenance,
       flags: [...p.pass.flags, ...(purchase.restricted ? (["PURCHASE_RESTRICTED"] as DataFlag[]) : [])],
@@ -694,6 +747,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
   }
 
   // 路段
+  const uncertainSavings = ev.legChoices.reduce((s, c) => s + (c.uncertainSaving ?? 0), 0);
   if (ev.legChoices.length > 0) {
     const lines = ev.legChoices.map(c => {
       const label = `第 ${c.leg.dayIndex} 天 ${c.leg.fromName}→${c.leg.toName}`;
@@ -708,15 +762,21 @@ function buildResult(a: BuildArgs): ComparisonResult {
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
         ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
         : `自付 ${sym}${c.cost.toLocaleString()}${c.option.fare === undefined ? "（估算）" : ""}`;
-      return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}`;
+      const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${c.uncertainSaving.toLocaleString()}）` : "";
+      return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}${maybe}`;
     });
     const total = ev.legChoices.reduce((s, c) => s + c.cost, 0);
     const legFlags: DataFlag[] = [];
     if (ev.legChoices.some(c => !c.option)) legFlags.push("ROUTE_UNAVAILABLE");
     if (ev.unmatchedOperators.size > 0 && ev.legChoices.some(c => !c.coveredBy)) legFlags.push("NAME_UNMATCHED");
-    // 範圍判斷不了的路段：只標在這個項目上，不讓整個方案失去最划算資格，因為金額是保守算的（跟限時段免費的設施一樣）
-    const scopeNotes = [...new Set(ev.legChoices.flatMap(c => c.scopeNotes ?? []))];
-    if (scopeNotes.length) legFlags.push("RULE_NOT_MODELLED");
+    // 不確定的路段（v3.3，決定 26、28）：已保守算成自付，所以不影響最划算資格，只另列「可能再省」
+    const uncertainNotes = [...new Set(ev.legChoices.flatMap(c => c.uncertainNotes ?? []))];
+    if (uncertainSavings > 0) {
+      legFlags.push("COVERAGE_UNCERTAIN");
+      flags.push("COVERAGE_UNCERTAIN");
+      warnings.push(`有 ${ev.legChoices.filter(c => c.uncertainSaving).length} 段交通無法確定是否涵蓋，已先算成自付。如果其實有涵蓋，可能再省 ${sym}${uncertainSavings.toLocaleString()}，出發前請向業者確認`);
+    }
+    const scopeNotes = uncertainNotes;
     components.push({
       type: "transport",
       name: `交通路段（${ev.legChoices.length} 段）`,
@@ -746,6 +806,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
     price_total: ev.cost,
     tax_included: true,
     savings: a.baselineCost - ev.cost,
+    uncertainSavings: uncertainSavings > 0 ? uncertainSavings : undefined,
     passWindows: subset.flatMap(p => {
       const w = ev.windows.get(p.pass.id);
       return w ? [{ passId: p.pass.id, fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)) }] : [];
@@ -848,7 +909,7 @@ function buildAssumptions(
     list.push({
       key: "coverage_scope",
       label: "通票的交通範圍",
-      value: "逐段比對交通方式、業者，以及條款寫的路線或車站。只限指定區間、特定區域的票，上下車站都要在條款的車站清單裡；查不到上下車站、或條款只說「依路線圖」的，一律當作沒涵蓋並在收據上標示",
+      value: "逐段比對交通方式、業者，以及條款寫的路線或車站。只限指定區間、特定區域的票，上下車站都要在條款的車站清單裡。判斷不了的段（查不到上下車站、條款只說「依路線圖」、條款沒寫清楚、官方來源說法不一致）算「不確定」：排名時先算成自付，收據另列「可能再省」，請出發前向業者確認",
     });
     list.push({
       key: "departure",
@@ -937,7 +998,28 @@ function describePurchase(n?: PurchaseNotes): { lines: string[]; restricted: boo
   if (n.activationDeadline?.latestStartDate) {
     lines.push(`最晚 ${n.activationDeadline.latestStartDate} 前開始使用`);
   }
+  // 列舉寫不出來的限制（v3.3，決定 31）。寫了就是有要注意的事
+  if (n.note) {
+    lines.push(`購買須知：${n.note}`);
+    restricted = true;
+  }
   return { lines, restricted };
+}
+
+/** 折扣與優惠的寫法（v3.3）。percent 是「折掉幾 %」，30 → 7 折 */
+function describeOffer(o: Perk["offer"]): string {
+  if (o.kind === "percent") {
+    const zhe = (100 - o.value) / 10;
+    return `${Number.isInteger(zhe) ? zhe : zhe.toFixed(1)} 折優惠`;
+  }
+  if (o.kind === "amount") return `折抵 ${o.value.toLocaleString()} 的優惠`;
+  return `「${o.text}」的優惠`;
+}
+
+function describePerks(pass: Pass): string[] {
+  return (pass.perks ?? []).map(k =>
+    `折扣與優惠（不計入比價）：${k.nameInTerms} ${describeOffer(k.offer)}${k.note ? `（${k.note}）` : ""}`
+  );
 }
 
 // ==========================================

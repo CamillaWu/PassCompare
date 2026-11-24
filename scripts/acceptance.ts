@@ -292,7 +292,7 @@ console.log("\nv3.1 範圍：區域（氣候同行卡，首爾市內車站）");
   check("下車站在首爾以外（水原）：不涵蓋", !outside || outside.components.find(c => c.name.startsWith("交通路段"))?.subtotal === 1550);
 }
 
-console.log("\nv3.1 範圍：判斷不了就保守（決定 19、20）");
+console.log("\nv3.1 範圍：判斷不了就保守（決定 19、20；v3.3 改成「不確定」，決定 26）");
 {
   const data = getMockData("seoul");
   const days: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK")] }];
@@ -304,8 +304,9 @@ console.log("\nv3.1 範圍：判斷不了就保守（決定 19、20）");
   ] }]);
   const cc = out.results.find(r => r.planName.includes("1日券"))!;
   const legComp = cc.components.find(c => c.name.startsWith("交通路段"))!;
-  check("沒有上下車站：當作沒涵蓋，自付 ₩1,550", legComp.subtotal === 1550, `實際 ${legComp.subtotal}`);
-  check("路段標 RULE_NOT_MODELLED 並說明原因", legComp.flags.includes("RULE_NOT_MODELLED") && legComp.details.some(d => d.includes("沒有上下車站")), JSON.stringify(legComp.details));
+  check("沒有上下車站：排名先算自付 ₩1,550", legComp.subtotal === 1550, `實際 ${legComp.subtotal}`);
+  check("路段標 COVERAGE_UNCERTAIN 並說明原因", legComp.flags.includes("COVERAGE_UNCERTAIN") && legComp.details.some(d => d.includes("沒有上下車站")), JSON.stringify(legComp.details));
+  check("方案列出「可能再省 ₩1,550」", cc.uncertainSavings === 1550 && cc.warnings.some(w => w.includes("可能再省 ₩1,550")), JSON.stringify([cc.uncertainSavings, cc.warnings]));
   check("計算前提說明範圍怎麼判斷", out.assumptions.some(a => a.key === "coverage_scope"));
 
   const osaka = getMockData("osaka");
@@ -319,8 +320,8 @@ console.log("\nv3.1 範圍：判斷不了就保守（決定 19、20）");
   ]);
   const amazing = out2.results.find(r => r.planName.includes("大阪周遊卡"))!;
   const legs2 = amazing.components.find(c => c.name.startsWith("交通路段"))!;
-  check("大阪周遊卡：阪急依路線圖（備援）當作沒涵蓋，地鐵照樣涵蓋", legs2.subtotal === 170, `實際 ${legs2.subtotal}`);
-  check("依路線圖的原因寫在收據上", legs2.details.some(d => d.includes("依路線圖")));
+  check("大阪周遊卡：阪急依路線圖（備援）先算自付，地鐵照樣涵蓋", legs2.subtotal === 170, `實際 ${legs2.subtotal}`);
+  check("依路線圖的原因寫在收據上，算不確定", legs2.details.some(d => d.includes("依路線圖")) && amazing.uncertainSavings === 170, JSON.stringify([amazing.uncertainSavings, legs2.details]));
 }
 
 console.log("\nv3.1 範圍：指定區間（定鐵溫泉套票）與上下車站資料");
@@ -397,6 +398,71 @@ console.log("\nv3.2 車站座標比對");
   ]);
   const cc = out.results.find(r => r.planName.includes("1日券"));
   check("Google 實測寫法的地鐵段：靠座標判成涵蓋", cc?.components.find(c => c.name.startsWith("交通路段"))?.subtotal === 0, JSON.stringify(cc?.components.map(c => [c.name, c.subtotal])));
+}
+
+// ------------------------------------------------------------
+// v3.3：不確定、折扣與優惠、來源（決定 25～31）
+console.log("\nv3.3 交通「不確定」");
+{
+  const data = getMockData("hokkaido");
+  const base = data.passes.find(p => p.id === "pass_TRN_HKD_TRAM1")!;
+  // 函館バス 1日乗車券的寫法：條款說「指定區間」，清單在函館バス官網（F8 函館 14）
+  const hakoBus = (certainty: "stated" | "unclear" | "conflicting"): Pass => ({
+    ...base, id: `pass_TEST_${certainty}`, name: `函館バス（${certainty}）`, groupName: undefined,
+    transportCoverage: { exclusions: [], rules: [{
+      operators: [{ nameInTerms: "函館バス" }], modes: ["bus"], scope: { kind: "all_lines" },
+      certainty, certaintyNote: certainty === "unclear" ? "指定區間的清單在函館バス官網，條款沒列" : "條款與官方路線頁說法不同",
+    }] },
+  });
+  const bus: LegInput = { dayIndex: 1, fromName: "函館駅前", toName: "五稜郭", status: "ok", options: [
+    { minutes: 20, fare: 260, steps: [{ mode: "bus", operatorName: "函館バス", lineName: "5系統", minutes: 18 }] },
+  ] };
+  const plan = (c: "stated" | "unclear" | "conflicting") =>
+    run({ ...data, passes: [hakoBus(c)] }, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }], undefined, [bus])
+      .results.find(r => r.planName.includes("函館バス"));
+
+  const stated = plan("stated");
+  check("條款寫清楚（stated）：涵蓋，¥0", stated?.components.find(c => c.name.startsWith("交通路段"))?.subtotal === 0);
+  check("寫清楚的不標 COVERAGE_UNCERTAIN", !!stated && !stated.flags.includes("COVERAGE_UNCERTAIN"));
+
+  const unclear = plan("unclear");
+  const legs = unclear?.components.find(c => c.name.startsWith("交通路段"));
+  check("條款沒寫清楚：方案照樣列出來（不會因為只有不確定就被藏起來）", !!unclear);
+  check("條款沒寫清楚：排名先算自付 ¥260", legs?.subtotal === 260, `實際 ${legs?.subtotal}`);
+  check("條款沒寫清楚：可能再省 ¥260，原因寫在收據上",
+    unclear?.uncertainSavings === 260 && !!legs?.details.some(d => d.includes("條款沒寫清楚") && d.includes("函館バス官網")), JSON.stringify(legs?.details));
+  check("不確定不會讓方案失去最划算資格（不標 RULE_NOT_MODELLED）",
+    !!unclear && unclear.flags.includes("COVERAGE_UNCERTAIN") && !unclear.flags.includes("RULE_NOT_MODELLED"));
+
+  const conflicting = plan("conflicting");
+  check("官方來源衝突：算不確定，寫出「說法不一致」",
+    conflicting?.uncertainSavings === 260 && !!conflicting.components.find(c => c.name.startsWith("交通路段"))?.details.some(d => d.includes("說法不一致")));
+
+  const excluded: Pass = { ...hakoBus("unclear"), transportCoverage: { ...hakoBus("unclear").transportCoverage!, exclusions: [{ nameInTerms: "5系統", kind: "not_covered" }] } };
+  const ex = run({ ...data, passes: [excluded] }, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }], undefined, [bus])
+    .results.find(r => r.planName.includes("函館バス"));
+  check("被排除的路線：不涵蓋，不是不確定", !ex || !ex.uncertainSavings);
+}
+
+console.log("\nv3.3 折扣與優惠、購買須知");
+{
+  const data = getMockData("seoul");
+  const out = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ticket("tkt_SEOULSKY")] }]);
+  const dsp = out.results.find(r => r.planName.includes("Discover Seoul"))!;
+  const sky = dsp.components.find(c => c.id === "tkt_SEOULSKY")!;
+  check("首爾天空只有折扣：以原價計", sky.subtotal === sky.unit_price, `實際 ${sky.subtotal}`);
+  check("收據寫「只有 7 折優惠，未計入」", !!sky.notes?.includes("7 折優惠"), sky.notes);
+  check("通票本身列出折扣與優惠", dsp.components.find(c => c.type === "pass")!.details.some(d => d.startsWith("折扣與優惠")));
+  check("涵蓋裡已經沒有折扣模式", data.passes.every(p => p.coverage.every(c => c.mode === "full" || c.mode === "quota")));
+
+  const cc = data.passes.find(p => p.id === "pass_TRN_SEL_CC1")!;
+  check("氣候同行卡從儲值那天起算（purchase）", cc.startTrigger === "purchase");
+  check("氣候同行卡有兩個官方來源，引文指得到來源",
+    cc.sources?.length === 2 && cc.purchaseNotes!.evidence!.every(e => cc.sources!.some(s => s.id === e.sourceId)));
+  const ccOut = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]);
+  const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
+  check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",
+    !!ccPass?.details.some(d => d.includes("說法不同")) && ccPass.flags.includes("PURCHASE_RESTRICTED"), JSON.stringify(ccPass?.details));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

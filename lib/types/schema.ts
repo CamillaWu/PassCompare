@@ -11,10 +11,11 @@ import { z } from "zod";
  *  - 5B（本次）：住宿、出發時間、選填停留時間、景點位置、業者別名、路段（前端查 Routes API，引擎只讀）
  *    沒填住宿的那天仍用「搭 N 趟」，算術驗收題走這條
  *  - 5C（本次）：一個地區多個城市、通票適用範圍、出發地／結束地、住宿經 Geocoding 轉座標、手動巴士路線、日本改用 NAVITIME
+ *  - v3.3（F8 之後，決定 25～31）：交通「不確定」狀態、折扣與優惠移出涵蓋、每條規則記來源與引文
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.2.0";
+export const CONTRACT_VERSION = "3.3.0";
 
 // ==========================================
 // 出處與旗標
@@ -33,6 +34,24 @@ export const ProvenanceSchema = z.object({
   /** 上游頁面自己標示的更新時間。抓得到才有，抓不到就留空，不要猜 */
   source_updated_at: z.string().datetime().optional(),
 });
+
+/**
+ * 一張票的一個來源（v3.3，決定 27）。分三級：條款 > 官方其他頁面 > 非官方。
+ * 規則的 evidence 用 id 指回來，收據才寫得出「依據哪一頁」。
+ */
+export const SourceSchema = z.object({
+  id: z.string(),
+  tier: z.enum(["terms", "official_other", "unofficial"]),
+  name: z.string(),
+  url: z.string().url(),
+  fetched_at: z.string().datetime(),
+  /** 頁面自己標示的更新日期。抓不到就留空，不要猜（首爾政策頁就沒標） */
+  source_updated_at: z.string().datetime().optional(),
+});
+
+/** 規則的依據：哪個來源、原文怎麼寫（照抄，不翻譯） */
+export const EvidenceSchema = z.object({ sourceId: z.string(), quote: z.string() });
+const evidence = z.array(EvidenceSchema).optional();
 
 /**
  * 資料旗標。刻意不做信心分數：每一個旗標都對應一個具體的檢查，
@@ -59,6 +78,9 @@ export const DataFlagSchema = z.enum([
   "PURCHASE_RESTRICTED",
   /** 住宿是區域，交通時間以代表車站估算（5B 起使用） */
   "ESTIMATED_LODGING",
+  // ---- v3.3 新增 ----
+  /** 有路段判斷不了涵蓋不涵蓋（條款沒寫清楚、來源衝突、依路線圖、沒有上下車站）。已保守算成自付，不影響最划算資格 */
+  "COVERAGE_UNCERTAIN",
 ]);
 
 export const MetaSchema = z.object({
@@ -176,20 +198,39 @@ const coverageBase = {
   /** 比對結果。示範資料可以不填，由比對步驟補上 */
   match: CoverageMatchSchema.optional(),
   conditions: z.array(CoverageConditionSchema).default([]),
+  evidence,
 };
 
 /**
  * 涵蓋：v3 改成一個設施一筆（v2 是一筆列多張票）。
  * 同一張通票裡的 quota 項目共用一個額度。
+ * v3.3 起只放票價真的包含的東西；打折移到 perks（決定 25）。
  */
 export const CoverageSchema = z.discriminatedUnion("mode", [
   /** 全額免費入場 */
   z.object({ mode: z.literal("full"), ...coverageBase }),
-  /** 打折不是免費。記錄但不計算，以原價計入並揭露 */
-  z.object({ mode: z.literal("discount"), off: DiscountSchema, ...coverageBase }),
   /** 額度制，任選 N 個。單張會算（挑單買最貴的 N 個）；多張互搭不算並揭露 */
   z.object({ mode: z.literal("quota"), quota: z.number().int().positive(), ...coverageBase }),
 ]);
+
+/**
+ * 折扣與優惠（v3.3，決定 24、25）：出示票券打折、送贈品。票價沒包含，所以不是涵蓋。
+ * 只顯示、不算錢。行程裡的景點對到時，收據寫「只有折扣，未計入」。
+ */
+export const PerkSchema = z.object({
+  nameInTerms: z.string(),
+  /** 對得到行程景點才有。跟涵蓋共用比對步驟 */
+  match: CoverageMatchSchema.optional(),
+  offer: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("percent"), value: z.number().min(0).max(100) }),
+    z.object({ kind: z.literal("amount"), value: z.number().nonnegative() }),
+    z.object({ kind: z.literal("gift"), text: z.string() }),
+    z.object({ kind: z.literal("other"), text: z.string() }),
+  ]),
+  /** 條件，例：結帳前出示、不得與其他優惠併用 */
+  note: z.string().optional(),
+  evidence,
+});
 
 // ==========================================
 // 交通涵蓋與購買須知
@@ -238,6 +279,16 @@ export const TransportRuleSchema = z.object({
   operators: z.array(NamedTermSchema).optional(),
   modes: z.array(TransportModeSchema),
   scope: CoverageScopeSchema,
+  /**
+   * 確定程度（v3.3，決定 26、29）。沒填＝stated。
+   *  - unclear：條款有提到但沒寫清楚（例：函館バス「指定區間」清單在別頁）
+   *  - conflicting：條款與官方其他頁面說法不同（PRD 4.2：兩邊都是官方，不替使用者判斷）
+   * 只符合這種規則的路段算「不確定」：保守地自付，另列「可能再省」
+   */
+  certainty: z.enum(["stated", "unclear", "conflicting"]).optional(),
+  /** 不清楚在哪、哪兩個來源衝突。會顯示在收據上 */
+  certaintyNote: z.string().optional(),
+  evidence,
 }).refine(r => r.operators || r.scope.kind === "listed_stations", { message: "不限業者的規則只能用 listed_stations" });
 
 /**
@@ -253,6 +304,7 @@ export const TransportCoverageSchema = z.object({
     nameInTerms: z.string(),
     kind: z.enum(["not_covered", "surcharge"]),
     note: z.string().optional(),
+    evidence,
   })).default([]),
 });
 
@@ -268,6 +320,9 @@ export const PurchaseNotesSchema = z.object({
     monthsAfterPurchase: z.number().int().positive().optional(),
     latestStartDate: z.string().optional(),
   }).optional(),
+  /** 列舉寫不出來的限制（v3.3，決定 31），例：只收韓國發行的卡 */
+  note: z.string().optional(),
+  evidence,
 });
 
 // ==========================================
@@ -309,11 +364,16 @@ export const PassSchema = z.object({
   price: z.number().nonnegative(),
   validity: ValiditySchema,
   usableOn: UsableOnSchema.optional(),
-  /** 記：使用者可以自己挑哪天開始，first_use 與 specified_date 對比價沒有差別 */
+  /**
+   * 記：使用者可以自己挑哪天開始，first_use 與 specified_date 對比價沒有差別。
+   * purchase 包含「儲值」（決定 30）：氣候同行卡短期券從儲值那天起算
+   */
   startTrigger: z.enum(["first_use", "specified_date", "purchase"]).optional(),
   /** 記：換日時間，例如大阪 1 日券是 03:00 */
   dayBoundary: z.string().optional(),
   coverage: z.array(CoverageSchema).default([]),
+  /** 折扣與優惠，只顯示不算錢（v3.3） */
+  perks: z.array(PerkSchema).optional(),
   /** 沒有這個欄位代表不含交通 */
   transportCoverage: TransportCoverageSchema.optional(),
   purchaseNotes: PurchaseNotesSchema.optional(),
@@ -321,7 +381,10 @@ export const PassSchema = z.object({
   applicableArea: z.object({ cities: z.array(z.string()), region: z.string().optional() }).optional(),
   rawTerms: z.string().optional(),
   buyUrl: z.string().url().optional(),
+  /** 主要來源，畫面顯示用 */
   provenance: ProvenanceSchema,
+  /** 全部來源（v3.3，決定 27）。規則的 evidence 指到這裡 */
+  sources: z.array(SourceSchema).optional(),
   flags: z.array(DataFlagSchema).default([]),
 });
 
@@ -455,6 +518,8 @@ export const ComparisonResultSchema = z.object({
   price_total: z.number(),
   tax_included: z.boolean(),
   savings: z.number().optional(),
+  /** 不確定的路段如果其實有涵蓋，最多可以再省多少（v3.3）。排名不算它 */
+  uncertainSavings: z.number().optional(),
   /** 每張通票用在第幾天到第幾天 */
   passWindows: z.array(z.object({
     passId: z.string(),
@@ -507,6 +572,9 @@ export type Discount = z.infer<typeof DiscountSchema>;
 export type CoverageCondition = z.infer<typeof CoverageConditionSchema>;
 export type CoverageMatch = z.infer<typeof CoverageMatchSchema>;
 export type Coverage = z.infer<typeof CoverageSchema>;
+export type Perk = z.infer<typeof PerkSchema>;
+export type Source = z.infer<typeof SourceSchema>;
+export type Evidence = z.infer<typeof EvidenceSchema>;
 export type TransportCoverage = z.infer<typeof TransportCoverageSchema>;
 export type TransportRule = z.infer<typeof TransportRuleSchema>;
 export type CoverageScope = z.infer<typeof CoverageScopeSchema>;
@@ -550,4 +618,5 @@ export const FLAG_MESSAGES: Record<DataFlag, string> = {
   ROUTE_UNAVAILABLE: "查不到這段路的大眾運輸，交通時間與費用未計入",
   PURCHASE_RESTRICTED: "這張票有購買限制，請看購買須知",
   ESTIMATED_LODGING: "住宿是區域，交通時間以代表車站估算",
+  COVERAGE_UNCERTAIN: "有路段無法確定是否涵蓋，已先算成自付，出發前請向業者確認",
 };
