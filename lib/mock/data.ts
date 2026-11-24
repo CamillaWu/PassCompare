@@ -657,29 +657,31 @@ export const HOKKAIDO_DATA: CityData = {
       category: "attraction",
       price: 3500,
       validity: { type: "calendar_days", days: 1 },
-      startTrigger: "first_use",
-      coverage: [{ mode: "full", nameInTerms: "定山溪 ふる川 日歸入浴", conditions: [{ kind: "once_per_pass" }] }],
+      startTrigger: "specified_date",
+      // 2026-11-23 依官方購票頁「セット券の詳細」與路線圖確認（vault 3 Resources/PDFs：
+      // 【定鐵】温泉日帰りパック 購票頁截圖（2026-11-23）、【定鐵】じょうてつバス 路線図（2026-03-19 版））
+      // 溫泉：6 家選 1 家（quota 共用一個額度）。ふる川 只是其中一家，不是固定
+      coverage: [
+        // 條款名「ぬくもりの宿ふる川」跟景點名「定山溪 ふる川」對不上，手動對
+        { mode: "quota", quota: 1, nameInTerms: "ぬくもりの宿ふる川", match: { ticketId: "tkt_FURUKAWA", method: "manual" }, conditions: [] },
+        { mode: "quota", quota: 1, nameInTerms: "定山渓万世閣ホテルミリオーネ", conditions: [] },
+        { mode: "quota", quota: 1, nameInTerms: "湯の花定山渓殿", conditions: [] },
+        { mode: "quota", quota: 1, nameInTerms: "やわらぎの里 豊平峡温泉", conditions: [] },
+        { mode: "quota", quota: 1, nameInTerms: "定山渓ビューホテル", conditions: [{ kind: "other", text: "週六、週日、國定假日，以及暑假、寒假等特定期間不能用" }] },
+        { mode: "quota", quota: 1, nameInTerms: "旅籠屋 定山渓商店", conditions: [{ kind: "other", text: "12 歲以下不能用" }] },
+      ],
       transportCoverage: {
-        // 條款寫「指定區間」（決定 17）。站名清單是示範，待依官網確認。
-        // 沒填座標：Geocoding 查巴士站只回路名或地區（「札幌駅前通」偏了約 1 公里），不能用；手動路線也只有站名，用名稱比對
-
+        // 「一日乗車券 全日使用可能」＋「当券はじょうてつバスのみ」：じょうてつバス全部路線都能搭，其他業者不行。
+        // 河童號也是じょうてつバス的路線，所以不另列；它要預約（來回各一班、只能在指定站上下車）寫在 rawTerms 提醒
         rules: [{
           operators: [{ nameInTerms: "じょうてつバス", aliases: ["定鉄バス", "定鐵巴士"] }],
           modes: ["bus"],
-          scope: {
-            kind: "listed_stations",
-            label: "section",
-            stations: [
-              { nameInTerms: "札幌駅前", aliases: ["札幌駅", "札幌站"] },
-              { nameInTerms: "定山渓", aliases: ["定山溪", "定山渓湯の町"] },
-            ],
-            note: "札幌⇄定山溪的指定區間",
-          },
+          scope: { kind: "all_lines" },
         }],
         exclusions: [],
       },
       applicableArea: { cities: ["札幌"] },
-      rawTerms: "指定使用日當日，定鐵巴士指定區間不限次數搭乘（含河童 Liner 號，座位需另外預約），加上合作溫泉日歸入浴一次。",
+      rawTerms: "指定使用日當日：①河童號（かっぱライナー号）札幌⇄定山溪來回各一班，需預約、只能搭券面指定的班次；②じょうてつバス全部路線不限次數搭乘（其他業者不行）；③溫泉日歸入浴一次，6 家選 1 家（定山渓ビューホテル 週末、假日不能用；旅籠屋 定山渓商店 12 歲以下不能用）。網路價 3,500 円，窗口 3,700 円。",
       buyUrl: "https://jotetsu.quicktrip.jp/buy",
       provenance: src("じょうてつバス 官方", "https://jotetsu.quicktrip.jp/buy"),
       flags: [],

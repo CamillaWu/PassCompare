@@ -339,8 +339,24 @@ console.log("\nv3.1 範圍：指定區間（定鐵溫泉套票）與上下車站
   ] });
   const plan = (legs: LegInput[]) => run(data, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }], undefined, legs)
     .results.find(r => r.planName.includes("溫泉套票"))!.components.find(c => c.name.startsWith("交通路段"))!.subtotal;
-  check("區間內（札幌駅前 → 定山渓）：涵蓋", plan([kappa("札幌駅前", "定山渓")]) === 0);
-  check("區間外（札幌駅前 → 真駒内）：不涵蓋", plan([kappa("札幌駅前", "真駒内")]) === 1460);
+  // 真實條款（2026-11-23 官網確認）：じょうてつバス全部路線都能搭，其他業者不行
+  check("定鐵溫泉套票：じょうてつバス 札幌駅前 → 定山渓 涵蓋", plan([kappa("札幌駅前", "定山渓")]) === 0);
+  check("定鐵溫泉套票：じょうてつバス 其他路線（札幌駅前 → 真駒内）也涵蓋", plan([kappa("札幌駅前", "真駒内")]) === 0);
+  const otherBus: LegInput = { dayIndex: 1, fromName: "札幌駅前", toName: "真駒内", status: "ok", options: [
+    { minutes: 40, fare: 290, steps: [{ mode: "bus", operatorName: "北海道中央バス", lineName: "測試路線", minutes: 40, fromStop: { name: "札幌駅前" }, toStop: { name: "真駒内" } }] },
+  ] };
+  check("定鐵溫泉套票：其他業者的巴士不涵蓋", plan([otherBus]) === 290);
+
+  // 指定區間（listed_stations／section）的邏輯改用測試票檢查，真實資料已經沒有這種票
+  const real = data.passes.find(p => p.id === "pass_ATT_JOZANKEI")!;
+  const sectionPass: Pass = { ...real, id: "pass_TEST_SECTION", name: "指定區間（測試）", transportCoverage: { exclusions: [], rules: [{
+    operators: real.transportCoverage!.rules[0].operators, modes: ["bus"],
+    scope: { kind: "listed_stations", label: "section", stations: [{ nameInTerms: "札幌駅前", aliases: ["札幌駅"] }, { nameInTerms: "定山渓", aliases: ["定山溪"] }] },
+  }] } };
+  const sectionPlan = (legs: LegInput[]) => run({ ...data, passes: [sectionPass] }, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }], undefined, legs)
+    .results.find(r => r.planName.includes("指定區間"))!.components.find(c => c.name.startsWith("交通路段"))!.subtotal;
+  check("指定區間內（札幌駅前 → 定山渓）：涵蓋", sectionPlan([kappa("札幌駅前", "定山渓")]) === 0);
+  check("指定區間外（札幌駅前 → 真駒内）：不涵蓋", sectionPlan([kappa("札幌駅前", "真駒内")]) === 1460);
 
   const opts = toLegOptionsNavitime([{ summary: { move: { fare: { unit_0: 1230 } } }, sections: [
     { type: "point", name: "start" },
