@@ -12,6 +12,7 @@ const QuerySchema = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
 });
+interface RawPlace { id: string; displayName?: { text: string }; location?: { latitude: number; longitude: number }; types?: string[]; primaryType?: string; userRatingCount?: number }
 const LODGING = /lodging|hotel|resort_hotel|inn|hostel|guest_house|bed_and_breakfast|ryokan/;
 
 export async function GET(request: Request) {
@@ -40,10 +41,10 @@ export async function GET(request: Request) {
     const json = await res.json();
     if (!res.ok) return NextResponse.json({ places: [], error: json.error?.status ?? `HTTP ${res.status}` });
 
-    const all = (json.places ?? [])
-      .filter((p: any) => p.location && !(p.types ?? []).some((t: string) => LODGING.test(t)))
-      .sort((a: any, b: any) => (b.userRatingCount ?? 0) - (a.userRatingCount ?? 0))
-      .map((p: any): GooglePlace => ({ id: p.id, name: p.displayName?.text ?? "", lat: p.location.latitude, lng: p.location.longitude, primaryType: p.primaryType }));
+    const all = ((json.places ?? []) as RawPlace[])
+      .filter(p => p.location && !(p.types ?? []).some(t => LODGING.test(t)))
+      .sort((a, b) => (b.userRatingCount ?? 0) - (a.userRatingCount ?? 0))
+      .map((p): GooglePlace => ({ id: p.id, name: p.displayName?.text ?? "", lat: p.location!.latitude, lng: p.location!.longitude, primaryType: p.primaryType }));
     const places: GooglePlace[] = [];
     for (const p of all) {
       if (places.length >= 10) break;

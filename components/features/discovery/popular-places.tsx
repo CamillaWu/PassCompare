@@ -45,18 +45,19 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
     return picked.length ? picked : list.slice(0, 1);
   }, [data, regionKey, itineraryDays]);
 
-  const [results, setResults] = useState<Record<string, GooglePlace[] | "loading" | "error">>({});
+  // 查回來的結果；還沒回來的城市顯示「查詢中」（從 memo 讀，不在 effect 裡同步設定狀態）
+  const [results, setResults] = useState<Record<string, GooglePlace[] | "error">>({});
+  const keyOf = (c: { name: string; center: { lat: number; lng: number } }) => `${c.name}@${c.center.lat},${c.center.lng}`;
   useEffect(() => {
     for (const c of cities) {
-      const key = `${c.name}@${c.center.lat},${c.center.lng}`;
-      if (memo.has(key)) { setResults(r => ({ ...r, [c.name]: memo.get(key)! })); continue; }
-      setResults(r => (r[c.name] ? r : { ...r, [c.name]: "loading" }));
+      const key = keyOf(c);
+      if (memo.has(key)) continue;
       const q = new URLSearchParams({ city: c.name, lat: String(c.center.lat), lng: String(c.center.lng) });
       fetch(`/api/places/popular?${q}`).then(r => r.json()).then(j => {
-        if (j.error && !j.places?.length) { setResults(r => ({ ...r, [c.name]: "error" })); return; }
+        if (j.error && !j.places?.length) { setResults(r => ({ ...r, [key]: "error" })); return; }
         memo.set(key, j.places);
-        setResults(r => ({ ...r, [c.name]: j.places }));
-      }).catch(() => setResults(r => ({ ...r, [c.name]: "error" })));
+        setResults(r => ({ ...r, [key]: j.places }));
+      }).catch(() => setResults(r => ({ ...r, [key]: "error" })));
     }
   }, [cities]);
 
@@ -67,7 +68,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
       .map(p => p.groupName ?? p.name);
   };
   const rows = cities.map(c => {
-    const r = results[c.name];
+    const r = (memo.get(keyOf(c)) ?? results[keyOf(c)] ?? "loading") as GooglePlace[] | "error" | "loading";
     const places = Array.isArray(r) ? r : [];
     return { city: c.name, state: r, items: places.map(p => ({ p, a: matchAttraction(p, data.attractions) })) };
   });
