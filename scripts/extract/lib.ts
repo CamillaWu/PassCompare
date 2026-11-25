@@ -132,7 +132,7 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
     try {
       return await callOnce(contents, opts);
     } catch (e: any) {
-      const retryable = /HTTP (503|429|500)/.test(e.message) && !/per day/i.test(e.message);
+      const retryable = /HTTP (503|429|500)|fetch failed|ECONNRESET|ETIMEDOUT/.test(e.message) && !/per day/i.test(e.message);
       if (!retryable || i >= waits.length) throw e;
       console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
       await new Promise(r => setTimeout(r, waits[i] * 1000));

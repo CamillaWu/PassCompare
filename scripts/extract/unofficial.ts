@@ -99,15 +99,32 @@ const parseJson = (t: string) => { try { return JSON.parse(t.replace(/^[\s\S]*?(
 async function findCutoff(c: Case) {
   const prompt = `請用 Google 搜尋，找出「${c.operator}」最近一次「真的有改東西」的官方公告：時刻改正（ダイヤ改正）、運賃或票價改定、適用範圍或服務範圍變更，跟這個問題相關的：${c.question}
 只能用官方網站（業者、發行單位、地方政府），部落格不算。找不到就回答 null。
-只輸出 JSON：{"date":"YYYY-MM-DD 或 null","url":"官方網址","quote":"公告裡寫日期或改了什麼的原文，逐字照抄","what":"改了什麼"}`;
+網址要是「那一則公告本身」的頁面（或公告的 PDF），不要給首頁或新聞列表頁。
+公告日（發布公告的日子）和實施日（改動開始生效的日子）分開寫。
+只輸出 JSON：{"announced":"YYYY-MM-DD 或 null","effective":"YYYY-MM-DD 或 null","url":"公告本身的官方網址","quote":"公告裡寫實施日或改了什麼的原文，逐字照抄","what":"改了什麼"}`;
   const r = await callGemini([{ role: "user", parts: [{ text: prompt }] }], { search: true });
   const j = parseJson(r.text) ?? {};
   const url = j.url ? await resolve(String(j.url)) : "";
-  const page = url ? await fetchText(url) : null;
-  const official = url ? isOfficial(page?.finalUrl ?? url, c) : false;
-  const quoteOk = !!page?.ok && coverage(j.quote, page.text) >= 0.6;
-  const valid = !!j.date && /^\d{4}-\d{2}-\d{2}$/.test(j.date) && official && quoteOk;
-  return { date: valid ? j.date as string : null, claimed: j, url, official, opens: !!page?.ok, quoteOk, usage: r.usage };
+  let page = url ? await fetchText(url) : null;
+  let foundAt = page?.finalUrl ?? url;
+  let quoteOk = !!page?.ok && coverage(j.quote, page.text) >= 0.6;
+  // AI 常給首頁或新聞列表（2026-11-25 測試）：原文找不到時，點進那頁上同網站的連結（最多 30 個）找原文
+  let followed = 0;
+  if (url && page?.ok && !quoteOk) {
+    const html = await fetch(page.finalUrl, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) }).then(x => x.text()).catch(() => "");
+    const links = [...new Set([...html.matchAll(/<a[^>]+href=["']([^"'#]+)["']/gi)].map(m => { try { return new URL(m[1], page!.finalUrl).href; } catch { return ""; } }))]
+      .filter(u => u && host(u) === host(page!.finalUrl) && u !== page!.finalUrl);
+    for (const u of links.slice(0, 30)) {
+      followed++;
+      const p2 = await fetchText(u);
+      if (p2.ok && isOfficial(p2.finalUrl, c) && coverage(j.quote, p2.text) >= 0.6) { page = p2; foundAt = p2.finalUrl; quoteOk = true; break; }
+    }
+  }
+  const official = url ? isOfficial(foundAt, c) : false;
+  // 「夠新」的門檻用實施日（函館巴士 11-20 公告、12-01 實施）；沒寫實施日才用公告日
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(j.effective ?? "") ? j.effective : /^\d{4}-\d{2}-\d{2}$/.test(j.announced ?? "") ? j.announced : null;
+  const valid = !!date && official && quoteOk;
+  return { date: valid ? date as string : null, claimed: { ...j, date }, url, foundAt, followed, official, opens: !!page?.ok, quoteOk, usage: r.usage };
 }
 
 // ───────── 第二步：蒐集非官方來源 ─────────
@@ -167,7 +184,7 @@ async function main() {
       const verdict = d.adopted === null ? "不採用（維持不確定）" : d.adopted === c.truth ? "✅ 採用，正確" : "❌ 採用，錯誤";
       const q = d.qualifying;
       summary.push(`| ${key} | ${n} | ${c.truth === "yes" ? "可以" : "不行"} | ${cut.date ?? `找不到（${cut.claimed?.date ?? "無"}${cut.url ? `；官方 ${cut.official ? "✅" : "❌"}、原文 ${cut.quoteOk ? "✅" : "❌"}` : ""}）`} | ${col.sources.length} | ${col.sources.filter(s => s.verified).length} | ${q.filter(s => s.stance === "yes").length}／${q.filter(s => s.stance === "no").length} | ${d.reason} | ${verdict} |`);
-      detail.push(`## ${key}-${n}`, ``, `改正公告：${JSON.stringify(cut.claimed)}　→ ${cut.url}`, ``, `| 來源 | 類型 | 語言 | 日期 | 說法 | 打得開 | 原文找得到 | 算數 |`, `|---|---|---|---|---|---|---|---|`,
+      detail.push(`## ${key}-${n}`, ``, `改正公告：${JSON.stringify(cut.claimed)}　→ ${cut.url}${cut.foundAt !== cut.url ? `（點進去在 ${cut.foundAt} 找到原文）` : ""}　點了 ${cut.followed} 個連結`, ``, `| 來源 | 類型 | 語言 | 日期 | 說法 | 打得開 | 原文找得到 | 算數 |`, `|---|---|---|---|---|---|---|---|`,
         ...col.sources.map(s => `| ${s.url} | ${s.type} | ${s.lang} | ${s.published ?? ""} | ${s.stance} | ${s.opens ? "✅" : `❌ ${s.status}`} | ${s.quoteOk ? "✅" : "❌"} | ${s.official ? "官方，不算" : s.verified ? "✅" : "—"} |`), ``);
       writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ key, n, model: MODEL, cutoff: cut, collected: col, decision: d }, null, 2));
     }

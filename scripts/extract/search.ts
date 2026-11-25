@@ -40,6 +40,10 @@ const SEARCH: Record<string, { query: string; official: string[]; mustHave: RegE
 const prompt = (q: string) => `請用 Google 搜尋，找出這張票的官方條款頁面：${q}
 
 官方指票券發行單位、營運業者、地方政府或官方觀光機構的網站，可能不只一個網站，請全部列出。部落格、旅行社、比價網站不算。
+同一張票常常有好幾個官方頁面，說法可能不同，請刻意都找：
+- 其他語言版本（日文、韓文、英文、繁體中文、簡體中文）
+- 其他官方網站（例如發行單位和營運業者各有一頁、官方觀光網站）
+- 適用範圍圖、路線圖、可搭乘路線清單、常見問題
 只列你在搜尋結果裡實際看到的網址，不要自己組合或猜網址。
 
 只輸出 JSON，不要其他文字：
@@ -107,15 +111,22 @@ async function pageParts(url: string, id: string, dir: string): Promise<{ parts:
   const html = buf.toString("utf8");
   const text = htmlToText(html);
   const parts: Part[] = [{ text: `【檔案代號：${id}】\n${text}` }];
-  // 同一個網站的圖片與 PDF，最多 8 個；跳過圖示、按鈕這類小圖（看檔案大小）。
-  // 頁面「連結」的檔案優先：函館的服務店清單是連結出去的圖片，不是嵌在頁面裡（2026-11-25 發現）
-  const linked = [...html.matchAll(/<a[^>]+href=["']([^"']+\.(?:jpe?g|png|pdf))["']/gi)].map(m => m[1]);
-  const embedded = [...html.matchAll(/<img[^>]+src=["']([^"']+\.(?:jpe?g|png))["']/gi)].map(m => m[1]);
-  const srcs = [...new Set([...linked, ...embedded].map(u => new URL(u, r.url).href))]
-    .filter(u => new URL(u).hostname === new URL(r.url).hostname);
+  // 同一個網站的圖片與 PDF，最多 12 個；跳過圖示、按鈕這類小圖（看檔案大小）。
+  // 順序：檔名、圖片說明、連結文字像「範圍圖、路線圖、清單」的優先（2026-11-25：函館巴士範圍圖是頁面第 9 張圖，照順序抓會漏掉），
+  // 其次是頁面「連結」的檔案（函館的服務店清單是連結出去的圖片），最後才是嵌在頁面裡的圖
+  const safeDecode = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
+  const KEY = /範囲|範圍|エリア|area|map|マップ|路線|路線図|利用|対象|list|リスト|一覧|노선|지도|이용/i;
+  const cands = [
+    ...[...html.matchAll(/<a[^>]+href=["']([^"']+\.(?:jpe?g|png|pdf))["'][^>]*>([\s\S]*?)<\/a>/gi)].map(m => ({ u: m[1], hint: m[2], linked: true })),
+    ...[...html.matchAll(/<img[^>]*>/gi)].map(m => ({ u: m[0].match(/src=["']([^"']+\.(?:jpe?g|png))["']/i)?.[1] ?? "", hint: m[0].match(/alt=["']([^"']*)["']/i)?.[1] ?? "", linked: false })),
+  ].filter(c => c.u).map(c => ({ ...c, href: new URL(c.u, r.url).href }))
+    .filter(c => new URL(c.href).hostname === new URL(r.url).hostname)
+    .map(c => ({ ...c, score: (KEY.test(safeDecode(c.href) + " " + c.hint.replace(/<[^>]+>/g, "")) ? 2 : 0) + (c.linked ? 1 : 0) }));
+  cands.sort((a, b) => b.score - a.score);
+  const srcs = [...new Set(cands.map(c => c.href))];
   let images = 0;
   for (const src of srcs) {
-    if (images >= 8) break;
+    if (images >= 12) break;
     try {
       const ir = await fetch(src, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
       const ib = Buffer.from(await ir.arrayBuffer());
