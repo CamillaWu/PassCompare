@@ -16,6 +16,7 @@ import type {
   Ticket,
 } from "../types/schema";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
+import { distanceKm } from "../transport/legs";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -131,6 +132,8 @@ interface EvalContext {
   fare: number;
   customTotal: number;
   legs: LegInput[];
+  /** 城市中心點：通票的公車範圍沒有站點座標時，用來判斷「可能涵蓋」 */
+  cities?: { cityName: string; center: { lat: number; lng: number } }[];
 }
 
 // ==========================================
@@ -162,7 +165,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
 
   const prepared = data.passes.map(p => preparePass(p, days, ticketIndex));
   const legs = request.legs ?? [];
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs };
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities };
 
   // ---- 全部單買 ----
   const baselineEval = evaluate([], new Map(), ctx);
@@ -475,8 +478,20 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   const unmatchedOperators = new Set<string>();
   for (const leg of ctx.legs) {
     if (leg.status !== "ok" || leg.options.length === 0) {
+      const choice: LegChoice = { leg, cost: ctx.fare };
+      // 查不到路線（日本的公車沒有開放資料，PRD 4.2，2026-11-26）：兩端都在某張通票的公車範圍附近，
+      // 就算「可能涵蓋」，用「可能再省」顯示。金額照樣保守算一趟，不影響排名
+      if (leg.status === "unavailable") {
+        const possible = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex) && busAreaPossible(p.pass, leg, ctx.cities));
+        if (possible.length > 0) {
+          choice.uncertainSaving = ctx.fare;
+          choice.uncertainNotes = possible.map(p =>
+            `查不到「${leg.fromName}→${leg.toName}」的大眾運輸路線；兩端都在「${displayName(p.pass)}」的公車範圍附近，可能可以搭範圍內的公車，但不知道實際搭哪家、哪條路線`);
+          for (const p of possible) credit(p, leg.dayIndex, 1);
+        }
+      }
       cost += ctx.fare;
-      legChoices.push({ leg, cost: ctx.fare });
+      legChoices.push(choice);
       continue;
     }
     let best: LegChoice | undefined;
@@ -541,6 +556,36 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
 
 /** 一段搭車對一張票的判斷：涵蓋、不確定（v3.3，決定 26）、不涵蓋 */
 type StepState = "covered" | "uncertain" | "no";
+
+
+/** 公車站附近的範圍：兩端離清單上的站多近才算在範圍內 */
+const BUS_STOP_RADIUS_M = 500;
+/** 公車範圍沒有站點座標時，離城市中心多遠以內算「可能在範圍內」。函館巴士範圍圖：函館機場離市中心約 8 公里、大沼約 25 公里 */
+const BUS_AREA_FALLBACK_KM = 12;
+
+/**
+ * 查不到路線的一段，兩端是不是都在這張票的公車範圍附近（2026-11-26，PRD 4.2）。
+ * 站點清單有座標：兩端都要在某一站 500 公尺內；沒有座標（依路線圖、全線）：兩端都要在通票適用城市的中心 12 公里內。
+ * 只回答「可能」，因為不知道實際搭的是哪家（例：函館機場還有帝產巴士，不能用一日券）
+ */
+function busAreaPossible(pass: Pass, leg: LegInput, cities?: EvalContext["cities"]): boolean {
+  const ends = [leg.from, leg.to];
+  if (ends.some(e => e?.lat === undefined || e?.lng === undefined)) return false;
+  const pts = ends.map(e => ({ lat: e!.lat!, lng: e!.lng! }));
+  const busRules = (pass.transportCoverage?.rules ?? []).filter(r => r.modes.includes("bus"));
+  return busRules.some(rule => {
+    const scope = rule.scope;
+    if (scope.kind === "listed_stations") {
+      const located = scope.stations.filter(st => st.lat !== undefined && st.lng !== undefined);
+      if (located.length > 0) {
+        return pts.every(pt => located.some(st => distanceKm(pt, { lat: st.lat!, lng: st.lng! }) * 1000 <= (st.radiusM ?? BUS_STOP_RADIUS_M)));
+      }
+    }
+    const area = pass.applicableArea?.cities;
+    const centers = (cities ?? []).filter(c => !area || area.includes(c.cityName));
+    return centers.length > 0 && pts.every(pt => centers.some(c => distanceKm(pt, c.center) <= BUS_AREA_FALLBACK_KM));
+  });
+}
 
 /**
  * 一段搭車有沒有被這張票的交通涵蓋（v3.1，決定 17～20；v3.3 加「不確定」）。

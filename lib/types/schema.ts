@@ -492,6 +492,9 @@ export const LegInputSchema = z.object({
   toName: z.string(),
   status: z.enum(["ok", "pending", "unavailable"]),
   options: z.array(LegOptionSchema).default([]),
+  /** 起點、終點的位置（2026-11-26）。查不到路線時，用來判斷兩端在不在通票的公車範圍附近（PRD 4.2「日本的公車沒有路線資料時」） */
+  from: StopSchema.optional(),
+  to: StopSchema.optional(),
 });
 
 export const ItinerarySchema = z.object({
