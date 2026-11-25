@@ -342,7 +342,9 @@ const SEOUL_CITY_TRANSIT: TransportCoverage = {
       scope: { kind: "listed_stations", label: "area", stations: SEOUL_STATIONS, note: "首爾市內的車站（2026-10-01 起）" },
     },
     {
-      operators: [{ nameInTerms: "서울특별시버스운송사업조합", aliases: ["서울 시내버스", "Seoul Bus"] }],
+      // 條款寫「首爾市發照的公車」，業者填發照單位（2026-11-25）：Google 回傳的首爾市發照公車業者全是
+      // 「서울특별시버스운송사업조합」，包含「서울특별시」所以對得上；紅色廣域、機場巴士業者名稱一樣，靠下面的排除擋掉
+      operators: [{ nameInTerms: "서울특별시", aliases: ["首爾市", "Seoul Metropolitan Government"] }],
       modes: ["bus"],
       scope: { kind: "all_lines" },
     },

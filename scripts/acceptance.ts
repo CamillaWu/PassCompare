@@ -291,6 +291,29 @@ console.log("\n景點別名");
 }
 
 // ------------------------------------------------------------
+// 首爾公車：條款寫發照單位（2026-11-25）。業者、路線名稱照 Google Routes 實際回傳（明洞→景福宮等 3 段）
+console.log("\n首爾公車：發照單位");
+{
+  const data = getMockData("seoul");
+  const bus = (line: string, agency = "서울특별시버스운송사업조합"): LegInput => ({ dayIndex: 1, fromName: "A", toName: "B", status: "ok", options: [
+    { minutes: 20, fare: 1500, steps: [{ mode: "bus", operatorName: agency, lineName: line, minutes: 15 }] },
+  ] });
+  // 另外排 5 段幹線公車，讓氣候同行卡一定列成方案，才看得到要檢查的那段（不然「沒列出來」也會被當成通過）
+  const lineOf = (line: string, agency?: string) => run(data, [{ dayIndex: 1, items: [] }], undefined, [...Array.from({ length: 5 }, () => bus("서울 간선버스 151")), bus(line, agency)])
+    .results.find(r => r.planName.includes("氣候同行卡"))?.components.find(c => c.name.startsWith("交通路段"))?.details.find(d => d.includes(line)) ?? "（氣候同行卡沒列成方案）";
+  check("「서울특별시」對上 Google 的「서울특별시버스운송사업조합」", matchOperator("서울특별시버스운송사업조합", [{ nameInTerms: "서울특별시" }]) === "exact");
+  for (const line of ["서울 간선버스 401", "서울 지선버스 7022", "서울 순환버스 01A"]) {
+    const d = lineOf(line);
+    check(`${line}：涵蓋`, d.includes("氣候同行卡") && !d.includes("自付"), d);
+  }
+  for (const line of ["서울 광역버스 9401", "서울 공항버스 6001"]) {
+    const d = lineOf(line);
+    check(`${line}：業者一樣，但被排除`, d.includes("自付"), d);
+  }
+  check("外地發照的公車（業者名稱不同）：不涵蓋", matchOperator("경기도버스운송사업조합", [{ nameInTerms: "서울특별시" }]) === "unmatched");
+}
+
+// ------------------------------------------------------------
 // v3.1：交通涵蓋的路線、區間、區域（決定 17～20）
 console.log("\nv3.1 範圍：名稱比對");
 {

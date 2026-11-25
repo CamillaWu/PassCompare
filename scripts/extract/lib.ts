@@ -50,7 +50,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
      "conditions":[{"kind":"other","text":"限制"}], "evidence":[引文]}],
   "transportCoverage": 不含交通就省略。{
     "rules":[{
-      "operators":[{"nameInTerms":"業者名，照抄原文"}]（條款沒寫業者就省略；省略時 scope 只能用 listed_stations）,
+      "operators":[{"nameInTerms":"業者名，照抄原文"}]（條款沒寫業者就省略；省略時 scope 只能用 listed_stations。條款用發照單位或主管機關表示範圍時，例如「首爾市發照的公車」，nameInTerms 填那個發照單位在當地語言的正式名稱，例如「서울특별시」，aliases 放條款原文寫法）,
       "modes":["subway"|"rail"|"bus"|"tram"|"monorail"|"ferry"|"ropeway"],
       "scope": {"kind":"all_lines"}（全線）
              | {"kind":"listed_lines","lines":[{"nameInTerms":"路線名"}]}
