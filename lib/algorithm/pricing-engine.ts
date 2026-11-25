@@ -731,9 +731,10 @@ function buildResult(a: BuildArgs): ComparisonResult {
       qty: 1,
       unit_price: item.price,
       subtotal: item.price,
-      notes: "你自己輸入的，未納入通票涵蓋判斷",
+      // 價格 0：搜尋加進來、還沒查價格的地點（UJM A 站），不是使用者自己填的
+      notes: item.price === 0 ? "價格未查，不影響比價結果（每個方案都要自付）" : "你自己輸入的，未納入通票涵蓋判斷",
       details: [],
-      flags: ["USER_PROVIDED"],
+      flags: item.price === 0 ? [] : ["USER_PROVIDED"],
     });
   }
 

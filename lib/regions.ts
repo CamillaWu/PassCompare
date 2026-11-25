@@ -62,17 +62,27 @@ export function placeToItem(data: SearchResults, place: { name: string; lat?: nu
     : { instanceId: crypto.randomUUID(), type: "custom", name: place.name, price: 0 };
 }
 
-/** 範例行程（UJM A 站：只用金額人工確認過的地區）：函館一日 */
+/** 範例行程（UJM A 站：只用金額人工確認過的地區）：函館一日，住湯の川溫泉 */
 export function sampleItinerary(key: string): { region: string; days: ItineraryDay[] } | null {
   if (key !== "hakodate") return null;
   const data = getMockData("hokkaido");
   const id = () => crypto.randomUUID();
   const ticket = (attractionId: string): ItineraryItem => ({ instanceId: id(), type: "ticket", refId: cheapestTicket(data, attractionId)! });
   const ride = (): ItineraryItem => ({ instanceId: id(), type: "transport" });
+  // 不在景點清單裡的：價格未查，不影響比價結果
+  const place = (name: string): ItineraryItem => ({ instanceId: id(), type: "custom", name, price: 0 });
   return {
     region: "hokkaido",
     days: [
-      { dayIndex: 1, items: [ticket("attr_HKD_001"), ticket("attr_HKD_002"), ride(), ride(), ride(), ride()] },
+      // 住湯の川溫泉的一天，搭 6 趟（2026-11-26 Camilla 選甲：照實呈現，不為了讓通票贏而多排車程）。
+      // 照每趟 ¥210 估算，一日券 ¥1,600 不划算；估算偏低是另一件事（Kanban）
+      { dayIndex: 1, items: [
+        ride(), place("函館朝市"),
+        ride(), ticket("attr_HKD_002"),
+        ride(), place("香雪園（見晴公園）"), ride(),
+        ride(), place("金森紅磚倉庫"), ticket("attr_HKD_001"),
+        ride(),
+      ] },
       { dayIndex: 2, items: [] },
     ],
   };
