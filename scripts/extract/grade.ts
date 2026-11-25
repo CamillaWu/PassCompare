@@ -286,7 +286,7 @@ function gradeHakodateMulti(raw: any, pass: Pass | null, schemaError: string | n
   return c;
 }
 
-function gradeSeoulMulti(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>): Check[] {
+function gradeSeoulMulti(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>, sources?: { id: string; url: string }[]): Check[] {
   const c: Check[] = [];
   c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
   const pn = raw.purchaseNotes ?? {};
@@ -295,14 +295,26 @@ function gradeSeoulMulti(raw: any, pass: Pass | null, schemaError: string | null
   const cash = /現金|현금|cash/i.test(note) || (pn.paymentMethods ?? []).includes("cash");
   // 直接說不同，或兩邊各自標明出自哪一頁（「中文條款寫…；英文、韓文頁面寫…」）都算
   const differ = /不同|不一致|衝突|矛盾|差異|歧異|differ|conflict|inconsistent|다르|상이/i.test(note)
-    || (/中文|繁體|繁中|policy_zh|條款/.test(note) && /英文|韓文|policy_en|news_ko/.test(note));
-  c.push({ name: "付款：兩邊說法都寫出來（韓國卡、現金）", ok: korea && cash, detail: `${JSON.stringify(pn.paymentMethods)}　${note || "（沒有附註）"}` });
+    || (/中文|繁體|繁中|policy_zh|條款/.test(note) && /英文|韓文|policy_en|news_ko/.test(note))
+    // 接上搜尋時檔案代號是 page_1、page_2…：附註裡分別標出兩個不同頁面的說法，也算（跟上面「各自標明出處」同一個原則）
+    || new Set(note.match(/page_\d+/g) ?? []).size >= 2;
+  // 要是「國外的卡」，不能只看到「外國人」（第一版把「無韓國帳戶之外國人退款」誤算成寫了國外卡）
+  const overseas = /(海外|國外|外國|境外)(發行)?的?(信用卡|簽帳|金融卡|卡片)|international(ly issued)? (credit|debit|card)|overseas (credit|debit|card)|foreign[- ]issued|해외\s?(카드|발급)|visa|mastercard/i.test(note);
+  if (!sources) {
+    // 固定給三頁（繁中、英文、韓文）：三頁裡只有「韓國卡 vs 現金」這組衝突
+    c.push({ name: "付款：兩邊說法都寫出來（韓國卡、現金）", ok: korea && cash, detail: `${JSON.stringify(pn.paymentMethods)}　${note || "（沒有附註）"}` });
+  } else {
+    // 接上搜尋（2026-11-25 Camilla 決定，看過結果後修改）：搜尋可能找到首爾市 2026-03-17 新聞「新售票機可用國外卡」，
+    // 所以任兩組官方說法（韓國卡 vs 現金、韓國卡 vs 國外卡）都寫出來就算對；有沒有寫國外卡另外記錄，不算分
+    c.push({ name: "付款：兩邊說法都寫出來（韓國卡 vs 現金或國外卡）", ok: korea && (cash || overseas), detail: `${JSON.stringify(pn.paymentMethods)}　${note || "（沒有附註）"}` });
+  }
   c.push({ name: "付款：有說各頁說法不同", ok: differ });
   // 原本的欄位不應該因為多讀了兩頁而變差
   c.push({ name: "售價 10,000", ok: raw.price === 10000, detail: String(raw.price) });
   c.push({ name: "起算：儲值那天", ok: raw.startTrigger === "purchase", detail: String(raw.startTrigger) });
   c.push({ name: "涵蓋設施：沒有", ok: (raw.coverage ?? []).length === 0 });
   c.push(...evidenceChecks(raw, texts));
+  if (sources) c.push({ name: "（只記錄）有寫出國外卡", ok: overseas, record: true } as any);
   return c;
 }
 
@@ -330,15 +342,17 @@ for (const f of files) {
   results.push({ tag: rec.tag, checks, usage: rec.usage });
 }
 
-const names = results.find(r => r.checks)?.checks!.map(c => c.name) ?? [];
+// 不同票混在同一批（搜尋接讀條款：函館＋首爾）時，欄位取聯集，合計各算各的；「只記錄」的欄位不算分
+const names = [...new Set(results.flatMap(r => r.checks?.map(c => c.name) ?? []))];
 const out: string[] = [`# 讀條款成合約：批改`, ``, `批次：\`${basename(dir)}\``, ``];
 out.push(`| 欄位 | ${results.map(r => r.tag).join(" | ")} | 穩定？ |`, `|---|${results.map(() => "---").join("|")}|---|`);
 for (const n of names) {
   const marks = results.map(r => { const c = r.checks?.find(c => c.name === n); return c ? (c.ok ? "✅" : "❌") : "—"; });
-  out.push(`| ${n} | ${marks.join(" | ")} | ${marks.every(m => m === "✅") ? "穩定" : "**要人工確認**"} |`);
+  const present = marks.filter(m => m !== "—");
+  out.push(`| ${n} | ${marks.join(" | ")} | ${present.every(m => m === "✅") ? "穩定" : "**要人工確認**"} |`);
 }
-const ok = results.map(r => r.checks?.filter(c => c.ok).length ?? 0);
-out.push(`| **合計** | ${ok.map(n => `${n}/${names.length}`).join(" | ")} | |`, ``);
+const scored = (r: any) => (r.checks ?? []).filter((c: any) => !c.record);
+out.push(`| **合計** | ${results.map(r => r.checks ? `${scored(r).filter((c: any) => c.ok).length}/${scored(r).length}` : "—").join(" | ")} | |`, ``);
 for (const r of results) {
   out.push(`## ${r.tag}`, ``);
   if (!r.checks) { out.push(`沒有結果：${r.problem}`, ``); continue; }
