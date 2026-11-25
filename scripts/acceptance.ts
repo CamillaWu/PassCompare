@@ -10,6 +10,7 @@ import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { PassSchema, TicketSchema } from "../lib/types/schema";
+import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
 
@@ -561,6 +562,46 @@ console.log("\nv3.4 購買管道、提醒標籤");
   check("購買管道的連結：http、javascript: 都不收", bad("http://example.com/") && bad("javascript:alert(1)"));
   check("購買管道的連結：https 收", !bad("https://example.com/"));
   check("景點門票的 buyUrl 也只收 https", !TicketSchema.safeParse({ ...data.attractions[0].ticketOptions[0], buyUrl: "javascript:alert(1)" }).success);
+}
+
+console.log("\n資料守門（PRD 4.2，2026-11-26）");
+{
+  const data = getMockData("seoul");
+  // Discover Seoul Pass 涵蓋 4 個景點，單買總和 94,000；行程排這 4 個
+  const days = [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ticket("tkt_CHANGDEOK"), ticket("tkt_NSEOUL"), ticket("tkt_LOTTEWORLD")] }];
+  const base = data.passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
+  const withPass = (patch: Partial<Pass>) => run({ ...data, passes: [{ ...base, ...patch }] }, days);
+  const dsp = (out: ReturnType<typeof run>) => out.results.find(r => r.planName.includes("Discover Seoul"));
+
+  const zero = withPass({ price: 0 });
+  check("價格 0：擋下，不拿來比價", !dsp(zero));
+  check("擋下的寫進計算前提", zero.assumptions.some(a => a.key === "data_guard_blocked" && a.value.includes("Discover Seoul")));
+  check("比單買總和貴 10 倍以上：擋下（多半是讀錯）", !dsp(withPass({ price: 2_000_000 })));
+
+  const dear = dsp(withPass({ price: 120_000 }))!;
+  check("比單買總和貴：標 PASS_COSTS_MORE，照樣列出", !!dear && dear.flags.includes("PASS_COSTS_MORE"));
+
+  const cheap = withPass({ price: 5_000 });
+  const cheapPlan = dsp(cheap)!;
+  check("便宜到不到一成：標 PRICE_OUTLIER", cheapPlan.flags.includes("PRICE_OUTLIER"));
+  check("帶守門旗標的方案不能當最划算（就算它最便宜）", !cheapPlan.isBestValue && cheap.results.some(r => r.isBestValue));
+  check("比最划算便宜的寫成「可能再省」", cheapPlan.warnings.some(w => w.includes("如果資料正確") && w.includes("再省")), JSON.stringify(cheapPlan.warnings));
+  check("原因寫在方案上，請使用者點來源確認", cheapPlan.warnings.some(w => w.includes("資料有疑點") && w.includes("單買總和")));
+
+  const unofficial = dsp(withPass({ provenance: { ...base.provenance, is_official: false } }))!;
+  check("來源不是官方：標 SOURCE_NOT_OFFICIAL，不能當最划算", unofficial.flags.includes("SOURCE_NOT_OFFICIAL") && !unofficial.isBestValue);
+
+  const partial = dsp(withPass({ price: 5_000, coverage: [...base.coverage, { mode: "full", nameInTerms: "對不到的設施", match: { ticketId: null, method: "unmatched" }, conditions: [] }] }))!;
+  check("有涵蓋項目對不到票券：總和算不準，不做價格比較（避免誤報）", !partial.flags.includes("PRICE_OUTLIER"));
+  const broken = dsp(withPass({ coverage: [...base.coverage, { mode: "full", nameInTerms: "消失的票", match: { ticketId: "tkt_GONE", method: "manual" }, conditions: [] }] }));
+  check("涵蓋指向不存在的票：標 BROKEN_COVERAGE", !!broken?.flags.includes("BROKEN_COVERAGE"));
+
+  const cc = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]).results.find(r => r.planName.includes("1日券"))!;
+  check("交通券算不出單買總和：跳過價格比較", !cc.flags.some(f => f === "PRICE_OUTLIER" || f === "PASS_COSTS_MORE"));
+
+  check("兩次讀到的價格不同：擋下", guardTwoReads(10000, 1000)?.level === "block" && guardTwoReads(10000, 10000) === null);
+  check("價格比上次變動 20% 以內：不查（一般調價）", guardPriceChange(1000, 1180) === null);
+  check("價格比上次變動超過 20%：擋下，要找官方改正公告", guardPriceChange(1000, 1600)?.level === "block");
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

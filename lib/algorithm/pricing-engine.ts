@@ -16,6 +16,7 @@ import type {
   SearchResults,
   Ticket,
 } from "../types/schema";
+import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 
 /**
@@ -161,7 +162,10 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom");
   const customTotal = customItems.reduce((sum, i) => sum + (i.type === "custom" ? i.price : 0), 0);
 
-  const prepared = data.passes.map(p => preparePass(p, days, ticketIndex));
+  // 資料守門（PRD 4.2）：會讓錢算錯的通票不拿來比價，寫進計算前提；可疑的帶著問題進比價
+  const guard = guardSearchResults(data);
+  const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
+  const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex));
   const legs = request.legs ?? [];
   const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs };
 
@@ -194,7 +198,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   candidates.sort((a, b) => a.ev.cost - b.ev.cost || a.subset.length - b.subset.length);
 
   // ---- 組成方案 ----
-  const common = { ctx, data, brokenTickets, customItems, currencyCode, baselineCost: baselineEval.cost };
+  const common = { ctx, data, brokenTickets, customItems, currencyCode, baselineCost: baselineEval.cost, guard };
   const baseline = buildResult({
     ...common,
     planId: "baseline_pay_as_you_go",
@@ -213,17 +217,24 @@ export function comparePlans(request: CompareRequest): PricingOutput {
     }));
   }
 
-  // 最划算：帶 RULE_NOT_MODELLED 的方案結果可能過度樂觀，不能當冠軍。
+  // 最划算：帶 RULE_NOT_MODELLED 的方案結果可能過度樂觀，不能當冠軍；
+  // 資料守門標了旗標的也不能（PRD 4.2），比最划算便宜的改寫成「可能再省」。
   // 同價時優先全部單買（不用多買東西），其次通票張數少的（candidates 已經這樣排）。
   results.sort((a, b) => a.price_total - b.price_total);
-  const crownable = results.filter(r => !r.flags.includes("RULE_NOT_MODELLED"));
+  const suspicious = (r: ComparisonResult) => r.flags.some(f => GUARD_FLAGS.includes(f));
+  const crownable = results.filter(r => !r.flags.includes("RULE_NOT_MODELLED") && !suspicious(r));
   const cheapest = crownable[0]?.price_total;
   const winner = crownable.find(r => r.price_total === cheapest && r.planId === baseline.planId) ?? crownable[0];
   if (winner) winner.isBestValue = true;
+  for (const r of results) {
+    if (winner && suspicious(r) && r.price_total < winner.price_total) {
+      r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${(winner.price_total - r.price_total).toLocaleString()}`);
+    }
+  }
 
   return {
     results,
-    assumptions: buildAssumptions(data, itinerary.startDate, prepared, results),
+    assumptions: buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! }))),
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
 }
@@ -630,6 +641,7 @@ interface BuildArgs {
   customItems: CompareRequest["itinerary"]["days"][number]["items"];
   currencyCode: string;
   baselineCost: number;
+  guard: Map<string, GuardIssue[]>;
 }
 
 function buildResult(a: BuildArgs): ComparisonResult {
@@ -643,6 +655,11 @@ function buildResult(a: BuildArgs): ComparisonResult {
   for (const p of subset) {
     const w = ev.windows.get(p.pass.id);
     const purchase = describePurchase(p.pass.purchaseNotes, p.pass.purchaseChannels);
+    // 資料守門的旗標（PRD 4.2）：方案也帶上，才不會被選成最划算
+    const guardIssues = (a.guard.get(p.pass.id) ?? []).filter(i => i.level === "flag");
+    const guardFlags = [...new Set([...guardIssues.map(i => i.flag!), ...p.pass.flags.filter(f => GUARD_FLAGS.includes(f))])];
+    flags.push(...guardFlags);
+    if (guardIssues.length) warnings.push(`「${displayName(p.pass)}」資料有疑點：${guardIssues.map(i => i.reason).join("；")}。請點來源確認`);
     components.push({
       id: p.pass.id,
       type: "pass",
@@ -657,7 +674,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       purchase_channels: p.pass.purchaseChannels?.map(({ evidence: _e, ...c }) => c),
       purchase_warnings: purchase.warnings,
       provenance: p.pass.provenance,
-      flags: [...p.pass.flags, ...(purchase.warnings.length ? (["PURCHASE_RESTRICTED"] as DataFlag[]) : [])],
+      flags: [...new Set([...p.pass.flags, ...guardFlags, ...(purchase.warnings.length ? (["PURCHASE_RESTRICTED"] as DataFlag[]) : [])])],
     });
     if (ev.unverified.has(p.pass.id)) {
       flags.push("RULE_NOT_MODELLED");
@@ -870,7 +887,8 @@ function buildAssumptions(
   data: SearchResults,
   startDate: string | undefined,
   prepared: PreparedPass[],
-  results: ComparisonResult[]
+  results: ComparisonResult[],
+  blocked: { pass: Pass; issues: GuardIssue[] }[] = []
 ): Assumption[] {
   const sym = data.locationInfo.currencySymbol;
   const list: Assumption[] = [
@@ -950,6 +968,13 @@ function buildAssumptions(
       key: "name_unmatched",
       label: "名稱對不上",
       value: "條款上的設施名稱跟景點名稱不完全一樣時，我們不猜，以原價計入並標示，請點來源確認",
+    });
+  }
+  if (blocked.length) {
+    list.push({
+      key: "data_guard_blocked",
+      label: "沒拿來比價的通票",
+      value: blocked.map(b => `「${displayName(b.pass)}」${b.issues.filter(i => i.level === "block").map(i => i.reason).join("；")}`).join("。") + "。資料有明顯錯誤，修好之前不列入比價",
     });
   }
   return list;

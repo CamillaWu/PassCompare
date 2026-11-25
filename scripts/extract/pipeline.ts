@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "fs";
 import { join, resolve } from "path";
 import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, checkChannelUrls } from "./lib";
+import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
 /** 確認清單放在 vault（F8_DOCS_DIR 是 vault 的 3 Resources/PDFs） */
 const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗證/確認清單");
@@ -163,6 +164,13 @@ function writeSheet(key: string, dir: string) {
     `AI 把這張票的官方條款讀了兩次。這份清單只列出要你看的地方：每一項有「這是什麼」、AI 讀到的內容、原文，請對照原文勾一個。`,
     `**第一段勾完才能上線**；第二段可以之後再勾，沒勾之前網站會標「AI 讀取，未經人工確認」。`,
     `勾完跟 Claude 說，或執行 \`npm run extract:pipeline -- approve ${key}\`。`, ``,
+    ...(() => {
+      const issues = guardRead(key, a?.price, b?.price);
+      if (!issues.length) return [];
+      const changed = issues.some(i => i.reason.includes("改正公告"));
+      return [`🛑 **資料守門擋下**（會讓錢算錯，處理好才能上線）：`, ...issues.map(i => `- ${i.reason}`), ``,
+        ...(changed ? [`價格變動大：請到官網找改正公告，找到就勾下面並貼網址；找不到就不能照新價格上線。`, ``, `- [ ] ${ANNOUNCEMENT}`, `公告網址：`, ``] : [])];
+    })(),
     ...(removed.length ? [`⚠️ **拿掉的購買連結**（不是 https，或不在官方網域、官方檔案裡也沒出現；管道名稱保留）：`, ...removed.map(r => `- ${r}`), ``] : []),
   ];
   const auto: string[] = [];
@@ -194,6 +202,30 @@ function writeSheet(key: string, dir: string) {
   writeFileSync(join(dir, "確認清單.md"), out.join("\n"));
   console.log(`\n確認清單：${sheet}`);
 }
+
+// ───────── 資料守門（PRD 4.2，2026-11-26）：跟比價引擎同一套規則 ─────────
+
+/** 上次上線的價格（從已經產生的 lib/mock/extracted 檔案讀）。沒上線過就沒有 */
+function previousPrice(key: string): number | undefined {
+  const cfg = OUTPUT[key];
+  const path = cfg && join(ROOT, "lib/mock/extracted", cfg.file);
+  if (!path || !existsSync(path)) return undefined;
+  const m = readFileSync(path, "utf8").match(/"price":\s*(\d+(?:\.\d+)?)/);
+  return m ? Number(m[1]) : undefined;
+}
+
+/** 讀取結果要擋下的地方。兩次讀取價格不同由確認清單的「用第 1／2 次」處理，所以 approve 時不再算 */
+function guardRead(key: string, price: number | undefined, other?: number): GuardIssue[] {
+  const issues: GuardIssue[] = [];
+  if (price === undefined || !(price > 0)) issues.push({ level: "block", reason: `價格是 ${price}，不可能是真的` });
+  const two = other === undefined ? null : guardTwoReads(price, other);
+  if (two) issues.push(two);
+  const change = price ? guardPriceChange(previousPrice(key), price) : null;
+  if (change) issues.push(change);
+  return issues;
+}
+
+const ANNOUNCEMENT = "已找到官方改正公告";
 
 // ───────── approve：讀勾選、組成通票 ─────────
 
@@ -233,6 +265,15 @@ function approve(key: string) {
       if (t) item.set(result, item.key === "perks" || item.key === "sources" ? [] : undefined); // 兩次都不對：先不顯示
     }
   }
+  // 資料守門：用確認後的價格再檢查一次
+  let announcement: string | undefined;
+  for (const issue of guardRead(key, result.price)) {
+    if (issue.reason.includes("改正公告")) {
+      const ok = new RegExp(`^- \\[[xX]\\] ${ANNOUNCEMENT}`, "m").test(sheet);
+      announcement = sheet.match(/^公告網址：\s*(https:\/\/\S+)/m)?.[1];
+      if (!ok || !announcement) problems.push(`${issue.reason}（勾「${ANNOUNCEMENT}」並貼 https 網址）`);
+    } else problems.push(issue.reason);
+  }
   if (problems.length) {
     console.log("還不能上線：\n" + problems.map(p => `- ${p}`).join("\n"));
     process.exit(1);
@@ -246,6 +287,8 @@ function approve(key: string) {
     applicableArea: { cities: cfg.cities },
     rawTerms: `由 AI 讀官方條款產生（${MODEL}），影響金額的欄位已人工確認。${cfg.summary}`,
     provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
+    // 價格變動大時，人工找到的官方改正公告當依據（PRD 4.2）
+    ...(announcement ? { sources: [...(pass.sources ?? []), { id: "price_announcement", tier: "official_other" as const, name: "官方改正公告（人工確認）", url: announcement, fetched_at: new Date().toISOString() }] } : {}),
     review: { model: reads[0].modelVersion ?? MODEL, moneyConfirmedAt: new Date().toISOString(), displayConfirmed },
   };
   const body = `import { PassSchema, type Pass } from "../../types/schema";
