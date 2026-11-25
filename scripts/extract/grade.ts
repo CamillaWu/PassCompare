@@ -334,7 +334,7 @@ const names = results.find(r => r.checks)?.checks!.map(c => c.name) ?? [];
 const out: string[] = [`# 讀條款成合約：批改`, ``, `批次：\`${basename(dir)}\``, ``];
 out.push(`| 欄位 | ${results.map(r => r.tag).join(" | ")} | 穩定？ |`, `|---|${results.map(() => "---").join("|")}|---|`);
 for (const n of names) {
-  const marks = results.map(r => (r.checks ? (r.checks.find(c => c.name === n)!.ok ? "✅" : "❌") : "—"));
+  const marks = results.map(r => { const c = r.checks?.find(c => c.name === n); return c ? (c.ok ? "✅" : "❌") : "—"; });
   out.push(`| ${n} | ${marks.join(" | ")} | ${marks.every(m => m === "✅") ? "穩定" : "**要人工確認**"} |`);
 }
 const ok = results.map(r => r.checks?.filter(c => c.ok).length ?? 0);

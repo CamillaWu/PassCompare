@@ -11,9 +11,8 @@
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { execFileSync } from "child_process";
-import { ROOT, MODEL, callGemini, requireEnv, readTicket, type Part } from "./lib";
+import { ROOT, MODEL, RUNS, callGemini, requireEnv, readTicket, type Part } from "./lib";
 
-const RUNS = 3;
 
 /** 每張票：輸入、官方網域名單（2026-11-25 Claude 初列，名單外的給人判斷）、內容要出現什麼、人存的網址 */
 const SEARCH: Record<string, { query: string; official: string[]; mustHave: RegExp[]; saved: string[] }> = {
@@ -101,43 +100,60 @@ async function checkPage(rawUrl: string, spec: (typeof SEARCH)[string], dir: str
 // ───────── 第二步：把找到的頁面讀成合約 ─────────
 
 /** 抓一頁：網頁轉文字，連同頁面上的圖片（服務店清單之類常常是圖片）；PDF 直接附 */
-async function pageParts(url: string, id: string, dir: string): Promise<{ parts: Part[]; text: string; images: number }> {
+interface Cand { href: string; score: number; page: number; rank: number }
+async function pageParts(url: string, id: string, dir: string, page: number): Promise<{ parts: Part[]; text: string; cands: Cand[] }> {
   const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) });
   const type = r.headers.get("content-type") ?? "";
   const buf = Buffer.from(await r.arrayBuffer());
   if (type.includes("pdf")) {
-    return { parts: [{ text: `【檔案代號：${id}】` }, { inline_data: { mime_type: "application/pdf", data: buf.toString("base64") } }], text: pdfToText(buf, dir), images: 0 };
+    return { parts: [{ text: `【檔案代號：${id}】` }, { inline_data: { mime_type: "application/pdf", data: buf.toString("base64") } }], text: pdfToText(buf, dir), cands: [] };
   }
   const html = buf.toString("utf8");
   const text = htmlToText(html);
   const parts: Part[] = [{ text: `【檔案代號：${id}】\n${text}` }];
-  // 同一個網站的圖片與 PDF，最多 12 個；跳過圖示、按鈕這類小圖（看檔案大小）。
+  // 同一個網站的圖片與 PDF 先列成候選，由 readFound 統一挑（整張票最多 IMAGE_BUDGET 張）。
   // 順序：檔名、圖片說明、連結文字像「範圍圖、路線圖、清單」的優先（2026-11-25：函館巴士範圍圖是頁面第 9 張圖，照順序抓會漏掉），
   // 其次是頁面「連結」的檔案（函館的服務店清單是連結出去的圖片），最後才是嵌在頁面裡的圖
   const safeDecode = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
-  const KEY = /範囲|範圍|エリア|area|map|マップ|路線|路線図|利用|対象|list|リスト|一覧|노선|지도|이용/i;
+  const KEY = /範囲|範圍|エリア|area|map|マップ|路線|路線図|利用|対象|共通|kyou?tsuu?|list|リスト|一覧|노선|지도|이용/i;
   const cands = [
     ...[...html.matchAll(/<a[^>]+href=["']([^"']+\.(?:jpe?g|png|pdf))["'][^>]*>([\s\S]*?)<\/a>/gi)].map(m => ({ u: m[1], hint: m[2], linked: true })),
-    ...[...html.matchAll(/<img[^>]*>/gi)].map(m => ({ u: m[0].match(/src=["']([^"']+\.(?:jpe?g|png))["']/i)?.[1] ?? "", hint: m[0].match(/alt=["']([^"']*)["']/i)?.[1] ?? "", linked: false })),
+    ...[...html.matchAll(/<img[^>]*>/gi)].map(m => ({ u: m[0].match(/src=["']([^"']+\.(?:jpe?g|png))["']/i)?.[1] ?? "", hint: m[0].match(/alt=["']([^"']*)["']/i)?.[1] ?? "", linked: false,
+      w: Number(m[0].match(/width=["']?(\d+)/i)?.[1] ?? 0), h: Number(m[0].match(/height=["']?(\d+)/i)?.[1] ?? 0) })),
   ].filter(c => c.u).map(c => ({ ...c, href: new URL(c.u, r.url).href }))
     .filter(c => new URL(c.href).hostname === new URL(r.url).hostname)
-    .map(c => ({ ...c, score: (KEY.test(safeDecode(c.href) + " " + c.hint.replace(/<[^>]+>/g, "")) ? 2 : 0) + (c.linked ? 1 : 0) }));
-  cands.sort((a, b) => b.score - a.score);
-  const srcs = [...new Set(cands.map(c => c.href))];
-  let images = 0;
-  for (const src of srcs) {
-    if (images >= 12) break;
+    // 大而不扁的圖（地圖、表格）加分，橫幅廣告不加：函館巴士範圍圖檔名是 260401_kyoutuuken，沒有關鍵字，但它是 1024×780（2026-11-25）
+    .map(c => { const w = (c as any).w ?? 0, h = (c as any).h ?? 0; const bigNotBanner = w >= 600 && h > 0 && w / h < 1.8;
+      return { ...c, score: (KEY.test(safeDecode(c.href) + " " + c.hint.replace(/<[^>]+>/g, "")) ? 2 : 0) + (c.linked ? 1 : 0) + (bigNotBanner ? 1 : 0) }; });
+  const seen = new Set<string>();
+  const out: Cand[] = cands.sort((a, b) => b.score - a.score).filter(c => !seen.has(c.href) && !!seen.add(c.href)).map((c, rank) => ({ href: c.href, score: c.score, page, rank }));
+  return { parts, text, cands: out };
+}
+
+/** 整張票最多抓幾張圖（2026-11-25 省錢：每頁 12 張時函館一次 10 萬 tokens） */
+const IMAGE_BUDGET = 20;
+
+/** 所有頁面的候選圖一起排：先看分數（範圍圖、清單優先），同分照頁面順序；跳過圖示這類小圖 */
+async function pickImages(cands: Cand[], ids: string[]): Promise<Map<number, Part[]>> {
+  const byPage = new Map<number, Part[]>();
+  // 先看分數；同分時各頁輪流（每頁第 1 名、再每頁第 2 名…），免得一頁的服務店清單吃掉所有名額
+  const sorted = [...cands].sort((a, b) => b.score - a.score || a.rank - b.rank || a.page - b.page);
+  let total = 0;
+  for (const c of sorted) {
+    if (total >= IMAGE_BUDGET) break;
     try {
-      const ir = await fetch(src, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
+      const ir = await fetch(c.href, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
       const ib = Buffer.from(await ir.arrayBuffer());
       if (!ir.ok || ib.length < 30_000) continue;
-      const lower = src.toLowerCase();
+      const lower = c.href.toLowerCase();
       const mime = lower.endsWith(".pdf") ? "application/pdf" : lower.endsWith(".png") ? "image/png" : "image/jpeg";
-      parts.push({ text: `【檔案代號：${id} 的附件 ${images + 1}】` }, { inline_data: { mime_type: mime, data: ib.toString("base64") } });
-      images++;
+      const list = byPage.get(c.page) ?? [];
+      list.push({ text: `【檔案代號：${ids[c.page]} 的附件 ${list.length / 2 + 1}】` }, { inline_data: { mime_type: mime, data: ib.toString("base64") } });
+      byPage.set(c.page, list);
+      total++;
     } catch { /* 抓不到的圖就跳過 */ }
   }
-  return { parts, text, images };
+  return byPage;
 }
 
 /** --read=<檢查過的批次>：每一次搜尋，把「官方、而且是這張票」的頁面讀成合約，存成 grade.ts 吃的格式 */
@@ -148,7 +164,7 @@ async function readFound(batch: string, e2e: boolean) {
   mkdirSync(out, { recursive: true });
   const only = process.argv.slice(2).find(x => !x.startsWith("--"));
   for (const key of only ? [only] : ["hakodate", "seoul"]) {
-    for (let n = 1; n <= RUNS; n++) {
+    for (let n = 1; existsSync(join(src, `${key}-${n}.json`)); n++) {
       const tag = `${key}-${n}`;
       const rec = JSON.parse(readFileSync(join(src, `${tag}.json`), "utf8"));
       // --e2e：官方頁面全部讀（不只有票價的那頁），依 AI 標的頁面種類分級：條款本文是第一級，其他是官方其他頁面
@@ -160,11 +176,13 @@ async function readFound(batch: string, e2e: boolean) {
       if (!pages.length) { console.log(`${tag}：沒有可讀的頁面`); continue; }
       const parts: Part[] = [];
       const sources: { id: string; url: string; text: string; images: number; tier?: string }[] = [];
+      const fetched: { parts: Part[]; text: string; cands: Cand[] }[] = [];
+      for (const [i, url] of pages.entries()) fetched.push(await pageParts(url, `page_${i + 1}`, out, i));
+      const imgs = await pickImages(fetched.flatMap(f => f.cands), pages.map((_, i) => `page_${i + 1}`));
       for (const [i, url] of pages.entries()) {
-        const id = `page_${i + 1}`;
-        const p = await pageParts(url, id, out);
-        parts.push(...p.parts);
-        sources.push({ id, url, text: p.text, images: p.images, tier: pageList[i].tier } as any);
+        const extra = imgs.get(i) ?? [];
+        parts.push(...fetched[i].parts, ...extra);
+        sources.push({ id: `page_${i + 1}`, url, text: fetched[i].text, images: extra.length / 2, tier: pageList[i].tier } as any);
       }
       console.log(`${tag}：讀 ${pages.length} 頁（圖片 ${sources.reduce((s, x) => s + x.images, 0)} 張）…`);
       const fileList = sources.map((s: any) => `- ${s.id}：${s.url}${e2e ? `（${s.tier}）` : ""}`).join("\n");

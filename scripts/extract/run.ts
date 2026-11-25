@@ -10,9 +10,8 @@
  */
 import { writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
-import { ROOT, MODEL, TICKETS, buildPrompt, readTicket, requireEnv } from "./lib";
+import { ROOT, MODEL, RUNS, TICKETS, buildPrompt, readTicket, requireEnv } from "./lib";
 
-const RUNS = 3;
 
 async function main() {
   const key = process.argv.slice(2).find(a => !a.startsWith("--"));

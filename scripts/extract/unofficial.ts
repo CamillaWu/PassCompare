@@ -17,9 +17,8 @@
  */
 import { writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
-import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
+import { ROOT, MODEL, RUNS, callGemini, requireEnv, htmlToText } from "./lib";
 
-const RUNS = 3;
 
 type Stance = "yes" | "no" | "unclear";
 interface Case {
@@ -167,7 +166,7 @@ function decide(cutoff: string | null, sources: any[]) {
 
 async function main() {
   requireEnv();
-  const only = process.argv[2];
+  const only = process.argv.slice(2).find(a => !a.startsWith("--"));
   const keys = only ? [only] : Object.keys(CASES);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const dir = join(ROOT, ".search-runs", `unofficial-${stamp}`);

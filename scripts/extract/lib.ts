@@ -12,6 +12,11 @@ export const ROOT = process.cwd();
 const env = readFileSync(join(ROOT, ".env.local"), "utf8");
 const get = (k: string) => env.match(new RegExp(`^${k}=(.+)$`, "m"))?.[1]?.trim();
 const KEY = get("GEMINI_API_KEY");
+/** 免費專案的 key（2026-11-25）：先用免費的，次數用完或免費方案不支援時自動換付費的。只送公開的官方條款與網頁 */
+const FREE_KEY = get("GEMINI_API_KEY_FREE");
+let useFree = !!FREE_KEY && !process.argv.includes("--paid");
+/** 每個測試跑幾次：預設 1 次（省錢），要看穩定度再加 --runs=3 */
+export const RUNS = Number(process.argv.find(a => a.startsWith("--runs="))?.split("=")[1] ?? 1);
 export const MODEL = get("GEMINI_MODEL") ?? "";
 export const DOCS = get("F8_DOCS_DIR") ?? "";
 
@@ -121,17 +126,26 @@ export function fileParts(ticket: TicketConfig): Part[] {
 // ───────── 呼叫 Gemini（503、429 等一下再試，跟 F8 同一套） ─────────
 
 export type Content = { role: "user" | "model"; parts: Part[] };
-export interface GeminiResult { text: string; usage?: any; modelVersion?: string; grounding?: any }
+export interface GeminiResult { text: string; usage?: any; modelVersion?: string; grounding?: any; keyTier?: "free" | "paid" }
 
 /** json：要求輸出 JSON（搭 Google 搜尋時不能同時用，改成在 prompt 裡要求）；search：開 Google 搜尋 */
 export interface CallOptions { json?: boolean; search?: boolean }
 
 export async function callGemini(contents: Content[], opts: CallOptions = { json: true }): Promise<GeminiResult> {
   const waits = [20, 40, 60, 90, 120];
+  let freeFails = 0;
   for (let i = 0; ; i++) {
     try {
-      return await callOnce(contents, opts);
+      return { ...(await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!)), keyTier: useFree ? "free" : "paid" };
     } catch (e: any) {
+      // 免費 key：一天的次數用完、免費方案不支援（4xx），或被限速（429）連續 2 次，就換付費的，這次程式之後都用付費。
+      // 伺服器忙碌（503、500）換 key 也沒用，照常等一下重試（2026-11-25 誤換過一次）
+      if (useFree && (/per day|PerDay|HTTP (400|403|402)/i.test(e.message) || (/HTTP 429/.test(e.message) && ++freeFails >= 2))) {
+        useFree = false;
+        console.log(`  免費 key 不能用（${e.message.slice(0, 50)}…），改用付費 key`);
+        i = -1;
+        continue;
+      }
       const retryable = /HTTP (503|429|500)|fetch failed|ECONNRESET|ETIMEDOUT/.test(e.message) && !/per day/i.test(e.message);
       if (!retryable || i >= waits.length) throw e;
       console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
@@ -140,10 +154,10 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
   }
 }
 
-async function callOnce(contents: Content[], opts: CallOptions): Promise<GeminiResult> {
+async function callOnce(contents: Content[], opts: CallOptions, key: string): Promise<GeminiResult> {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": KEY! },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       contents,
       ...(opts.json ? { generationConfig: { responseMimeType: "application/json" } } : {}),
