@@ -10,7 +10,7 @@ import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
-import { matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
+import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
 
 let failed = 0;
 let id = 0;
@@ -265,6 +265,29 @@ console.log("\n5C 跨城市：通票適用範圍與涵蓋");
   const out2 = run({ ...data, passes: [onlyHakodate] }, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }]);
   const p2 = out2.results.find(r => r.planName.includes("限函館"));
   check("通票只在函館有效：不涵蓋札幌的ふる川", !p2 || p2.components.find(c => c.id === "tkt_FURUKAWA")?.subtotal === 1500);
+}
+
+// ------------------------------------------------------------
+// 景點別名（2026-11-25）：條款用當地語言寫，景點資料用中文
+console.log("\n景點別名");
+{
+  const data = getMockData("hokkaido");
+  const attrs = data.attractions;
+  const ropeway = matchName("函館山ロープウェイ", attrs);
+  check("「函館山ロープウェイ」靠別名對上函館山纜車", ropeway.ticketId === "tkt_HAKODATEYAMA" && ropeway.method === "alias", JSON.stringify(ropeway));
+  const en = matchName("Mt. Hakodate Ropeway", attrs);
+  check("名稱括號裡的英文也當別名", en.ticketId === "tkt_HAKODATEYAMA" && en.method === "alias", JSON.stringify(en));
+  check("中文原名仍然是 exact", matchName("函館山纜車", attrs).method === "exact");
+  check("不用「包含」：「五島軒 函館カレー EXPRESS 五稜郭タワー店」不會對到五稜郭塔", matchName("五島軒 函館カレー EXPRESS 五稜郭タワー店", attrs).method === "unmatched");
+
+  const tram = (): LegInput => ({ dayIndex: 1, fromName: "函館站", toName: "十字街", status: "ok", options: [
+    { minutes: 15, fare: 250, steps: [{ mode: "tram", operatorName: "函館市企業局交通部 / 函館市電", lineName: "函館市電２系統", minutes: 5 }] },
+  ] });
+  const out = run(data, [{ dayIndex: 1, lodging: { name: "函館某飯店", lat: 41.774, lng: 140.727, cityName: "函館" }, items: [ticket("tkt_HAKODATEYAMA")] }], undefined,
+    Array.from({ length: 7 }, tram));
+  const plan = out.results.find(r => r.planName.includes("函館バス"));
+  const visit = plan?.components.find(c => c.id === "tkt_HAKODATEYAMA");
+  check("排了函館山纜車：收據提醒一日券有明信片優惠、以原價計", !!visit?.notes?.includes("ポストカード") && visit.subtotal === visit.unit_price, visit?.notes);
 }
 
 // ------------------------------------------------------------

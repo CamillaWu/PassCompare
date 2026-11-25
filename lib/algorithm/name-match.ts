@@ -7,10 +7,11 @@ import type { Attraction, CoverageMatch, NamedTerm, Pass, StationTerm } from "..
  * 「條款沒寫」（「綠色車廂」對「特等車廂」、「一般展望台」對「展望台」），
  * 所以比對不交給它順便做，而是在這裡用看得見的規則做，結果與方法都留下來。
  *
- * 5A 只做兩種：
  *  - exact：正規化後名稱相同
+ *  - alias：對上景點的別名（2026-11-25）：資料寫的別名（當地語言名稱），加上名稱括號裡的寫法
+ *    （「函館山纜車 (Mt. Hakodate Ropeway)」的英文）。一樣要正規化後完全相同，不用「包含」
  *  - unmatched：對不上，引擎會標 NAME_UNMATCHED 並以原價計入
- * 別名（alias）與人工指定（manual）由資料端直接寫在 match 裡，這裡不覆蓋。
+ * 人工指定（manual）由資料端直接寫在 match 裡，這裡不覆蓋。
  */
 
 /** 去掉括號內容、空白與全形差異，只留比對用的骨幹 */
@@ -42,7 +43,25 @@ export function matchName(nameInTerms: string, attractions: Attraction[]): Cover
     }
   }
 
+  // 3. 別名：規則跟 1、2 一樣（別名＋票種名，或只寫別名而且只有一種票）
+  for (const attraction of attractions) {
+    for (const alias of attractionAliases(attraction)) {
+      const a = normalizeName(alias);
+      if (!a) continue;
+      for (const ticket of attraction.ticketOptions) {
+        if (target === a + normalizeName(ticket.name)) return { ticketId: ticket.id, method: "alias" };
+      }
+      if (target === a && attraction.ticketOptions.length === 1) return { ticketId: attraction.ticketOptions[0].id, method: "alias" };
+    }
+  }
+
   return { ticketId: null, method: "unmatched" };
+}
+
+/** 景點的別名：資料寫的，加上名稱括號裡的寫法 */
+export function attractionAliases(attraction: Attraction): string[] {
+  const inBrackets = [...attraction.name.normalize("NFKC").matchAll(/[（(]([^）)]+)[）)]/g)].map(m => m[1]);
+  return [...(attraction.aliases ?? []), ...inBrackets];
 }
 
 /** 幫每張通票還沒有比對結果的涵蓋項目、折扣與優惠補上 match。已經有的不動 */

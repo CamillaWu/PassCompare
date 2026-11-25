@@ -348,6 +348,11 @@ export const TicketSchema = z.object({
 export const AttractionSchema = z.object({
   id: z.string(),
   name: z.string(),
+  /**
+   * 別名（2026-11-25）：當地語言的官方名稱等。條款常用當地語言寫（「函館山ロープウェイ」），景點資料用中文（「函館山纜車」）。
+   * 資料管線之後向 Google 地點資料用當地語言查名稱自動填；名稱括號裡的寫法（英文）比對時也會自動當別名
+   */
+  aliases: z.array(z.string()).optional(),
   isPopular: z.boolean().optional(),
   description: z.string().optional(),
   imageUrl: z.string().url().optional(),

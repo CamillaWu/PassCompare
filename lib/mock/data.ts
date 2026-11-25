@@ -583,7 +583,7 @@ export const HOKKAIDO_DATA: CityData = {
   ],
   attractions: [
     {
-      id: "attr_SPK_001", name: "藻岩山纜車 (Mt. Moiwa Ropeway)", cityName: "札幌", isPopular: true,
+      id: "attr_SPK_001", name: "藻岩山纜車 (Mt. Moiwa Ropeway)", aliases: ["もいわ山ロープウェイ"], cityName: "札幌", isPopular: true,
       description: "札幌夜景名所，纜車加迷你纜車上山頂。",
       location: { lat: 43.0336, lng: 141.322 },
       ticketOptions: [{ id: "tkt_MOIWA", name: "纜車來回 (成人)", price: 2100, provenance: src("藻岩山 官方", "https://mt-moiwa.jp/"), flags: [] }],
@@ -601,13 +601,13 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_FURUKAWA", name: "日歸入浴 (成人)", price: 1500, provenance: src("ふる川 官方", "https://www.yado-furu.com/spa/"), flags: [] }],
     },
     {
-      id: "attr_HKD_001", name: "函館山纜車 (Mt. Hakodate Ropeway)", cityName: "函館", isPopular: true,
+      id: "attr_HKD_001", name: "函館山纜車 (Mt. Hakodate Ropeway)", aliases: ["函館山ロープウェイ"], cityName: "函館", isPopular: true,
       description: "世界三大夜景之一。",
       location: { lat: 41.7598, lng: 140.7104 },
       ticketOptions: [{ id: "tkt_HAKODATEYAMA", name: "纜車來回 (成人)", price: 1800, provenance: src("函館山纜車 官方", "https://334.co.jp/cht/"), flags: [] }],
     },
     {
-      id: "attr_HKD_002", name: "五稜郭塔 (Goryokaku Tower)", cityName: "函館",
+      id: "attr_HKD_002", name: "五稜郭塔 (Goryokaku Tower)", aliases: ["五稜郭タワー"], cityName: "函館",
       description: "俯瞰星形要塞五稜郭。",
       location: { lat: 41.7943, lng: 140.7569 },
       ticketOptions: [{ id: "tkt_GORYOKAKU", name: "展望台 (成人)", price: 1200, provenance: src("五稜郭塔 官方", "https://www.goryokaku-tower.co.jp/"), flags: [] }],
