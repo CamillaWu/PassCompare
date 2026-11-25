@@ -148,6 +148,10 @@ function evidenceChecks(raw: any, texts: Map<string, string | null>): Check[] {
     ...(raw.transportCoverage?.exclusions ?? []).map((e: any) => ({ what: `排除 ${e.nameInTerms}`, ev: e.evidence })),
     ...perks.map(k => ({ what: `優惠 ${k.nameInTerms}`, ev: k.evidence })),
     ...(raw.purchaseNotes ? [{ what: "購買須知", ev: pn.evidence }] : []),
+    // v3.4：新欄位的對錯要等標準答案，這裡先只檢查有附引文
+    ...(pn.cardRestriction ? [{ what: "只收當地發行的卡", ev: pn.cardRestriction.evidence }] : []),
+    ...(pn.refund ? [{ what: "退票規則", ev: pn.refund.evidence }] : []),
+    ...(raw.purchaseChannels ?? []).map((ch: any) => ({ what: `購買管道 ${ch.name}`, ev: ch.evidence })),
   ];
   const noEv = items.filter(i => !i.ev?.length).map(i => i.what);
   c.push({ name: "引文：每項都有", ok: !noEv.length, detail: noEv.length ? `沒附：${noEv.join("、")}` : `${items.length} 項` });

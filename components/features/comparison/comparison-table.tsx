@@ -19,7 +19,10 @@ interface ComparisonTableProps {
 }
 
 /** 收據上要顯示的旗標。MOCK_DATA 已經在最上方整體警告，不在每一列重複 */
-const ROW_FLAGS: DataFlag[] = ["RULE_NOT_MODELLED", "NAME_UNMATCHED", "PURCHASE_RESTRICTED", "USER_PROVIDED", "BROKEN_COVERAGE", "SOURCE_NOT_OFFICIAL", "PRICE_OUTLIER", "SOURCES_DISAGREE", "COVERAGE_UNCERTAIN"];
+const CHANNEL_LABEL = { official_site: "官網", official_app: "官方 App", counter: "窗口", ticket_machine: "售票機", authorized_agent: "官方授權代理商", official_info: "官方說明頁" } as const;
+const OBTAIN_LABEL = { digital: "手機 QR 碼直接用", exchange_required: "要到窗口換票", physical: "當場拿到實體票", card_then_charge: "要先買實體卡再儲值" } as const;
+// PURCHASE_RESTRICTED 不在這裡：v3.4 起改成方案卡第一層的提醒標籤
+const ROW_FLAGS: DataFlag[] = ["RULE_NOT_MODELLED", "NAME_UNMATCHED", "USER_PROVIDED", "BROKEN_COVERAGE", "SOURCE_NOT_OFFICIAL", "PRICE_OUTLIER", "SOURCES_DISAGREE", "COVERAGE_UNCERTAIN"];
 
 function daysSince(iso: string) {
   return (Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24);
@@ -164,6 +167,22 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
         </div>
       </button>
 
+      {/* 購買前的提醒（v3.4，UJM G 站）：有限制才出現，收合時也看得到，比價時就知道買不買得了 */}
+      {(() => {
+        const passes = plan.components.filter(c => c.type === "pass" && c.purchase_warnings?.length);
+        if (!passes.length) return null;
+        return (
+          <div className="px-4 pb-2 flex flex-wrap gap-1">
+            {passes.flatMap(c => c.purchase_warnings!.map(w => (
+              <span key={`${c.id}-${w}`} className="inline-flex items-center gap-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5">
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                {passes.length > 1 ? `${c.name}：${w}` : w}
+              </span>
+            )))}
+          </div>
+        );
+      })()}
+
       {/* 方案層級的警告：例如沒填日期無法確認限定日的票，所以不列為最划算。收合時也要看得到 */}
       {plan.warnings.length > 0 && (
         <div className="px-4 pb-2 space-y-1">
@@ -190,6 +209,20 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
                   {/* 涵蓋條件、預約提醒、購買須知 */}
                   {comp.details.map((d, i) => (
                     <div key={i} className="text-[11px] text-slate-500 mt-0.5">{d}</div>
+                  ))}
+                  {/* 購買管道（v3.4）。official_info：還不知道有哪些管道，連到官方說明頁 */}
+                  {comp.purchase_channels?.map((ch, i) => (
+                    <div key={`ch-${i}`} className="text-[11px] text-slate-600 mt-0.5">
+                      {ch.kind === "official_info" ? "購買方式見官方頁面" : `購買：${CHANNEL_LABEL[ch.kind]}・${ch.name}`}
+                      {ch.obtain && `（${OBTAIN_LABEL[ch.obtain]}）`}
+                      {ch.note && `｜${ch.note}`}
+                      {ch.url && (
+                        <a href={ch.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
+                          {ch.kind === "official_info" ? "開啟" : "去買"}
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      )}
+                    </div>
                   ))}
                   {/* 旗標：每一個都對應一句可以直接顯示的話 */}
                   {comp.flags.filter(f => ROW_FLAGS.includes(f)).map(f => (
