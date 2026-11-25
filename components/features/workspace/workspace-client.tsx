@@ -9,6 +9,7 @@ import { ComparisonTable } from "@/components/features/comparison/comparison-tab
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
+import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { placeToItem, REGIONS } from "@/lib/regions";
 import { Badge } from "@/components/ui/badge";
 
@@ -48,6 +49,10 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
 
   // 搜尋框選定地點（C 站 C1）：同一個地區就對景點加進行程；別的地區照樣加，標「不在這次比價的地區」（決定 39a）
   const currentRegion = REGIONS.find(r => r.key === currentCity.toLowerCase() || r.name === currentCity || r.name === currentData.locationInfo.cityName);
+  // 熱門 10 個已經列過的景點，下面不重複
+  const [matchedIds, setMatchedIds] = useState<string[]>([]);
+  const otherAttractions = currentData.attractions.filter(a => !matchedIds.includes(a.id));
+
   const handlePicked = (place: PickedPlace): string | void => {
     if (place.region.key !== currentRegion?.key) {
       addItem({ type: "place", name: place.name, reason: "other_region", regionName: place.region.name, lat: place.lat, lng: place.lng });
@@ -185,19 +190,22 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
         <div className="space-y-6 flex-1">
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
-                {/* 1. 景點門票：可以加進行程 */}
+                {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
+                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} onAdd={addItem} onMatched={setMatchedIds} />
+
+                {/* 2. 有門票資料、但不在熱門 10 個的景點（過渡，C3 做好換成「用通票可以省錢的 5 個」，2026-11-26 Camilla 選乙） */}
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                         <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-orange-500 pl-2">熱門景點</h3>
+                         <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-slate-400 pl-2">有門票資料的景點</h3>
                          <Badge variant="secondary" className="text-[10px]">拖進行程</Badge>
                     </div>
                     {/* 一個地區有好幾個城市時，依城市分組（5C） */}
-                    {[...new Set(currentData.attractions.map(a => a.cityName ?? ""))].map(city => (
+                    {[...new Set(otherAttractions.map(a => a.cityName ?? ""))].map(city => (
                       <div key={city} className="space-y-3">
                         {city && currentData.cities.length > 1 && (
                             <p className="text-xs font-medium text-slate-500 pt-1">{city}</p>
                         )}
-                        {currentData.attractions.filter(a => (a.cityName ?? "") === city).map(attr => (
+                        {otherAttractions.filter(a => (a.cityName ?? "") === city).map(attr => (
                             <ResourceCard
                                 key={attr.id}
                                 data={{ kind: "attraction", attraction: attr }}
@@ -210,7 +218,7 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
                     ))}
                 </div>
 
-                {/* 2. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
+                {/* 3. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
                 {["attraction", "transport"].map(category => {
                     const passes = currentData.passes.filter(p => p.category === category);
                     if (passes.length === 0) return null;

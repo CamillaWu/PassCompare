@@ -1,0 +1,125 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ExternalLink, Loader2, Plus } from "lucide-react";
+import type { Attraction, ItineraryDay, SearchResults } from "@/lib/types/schema";
+import type { NewItineraryItem } from "@/hooks/use-itinerary";
+import { distM, googleMapsUrl, matchAttraction, type GooglePlace } from "@/lib/places/same-place";
+import { REGIONS } from "@/lib/regions";
+
+interface Props {
+  data: SearchResults;
+  regionKey?: string;
+  itineraryDays: ItineraryDay[];
+  onAdd: (item: NewItineraryItem) => void;
+  /** 對到我們景點的 ID，讓下面「有門票資料的景點」不重複列 */
+  onMatched?: (attractionIds: string[]) => void;
+}
+
+/** 同一個瀏覽器分頁裡查過的就不再查（每次打開地區算一次 Google 費用）。只放記憶體、不存 */
+const memo = new Map<string, GooglePlace[]>();
+
+/**
+ * C 站 C2（2026-11-26）：熱門 10 個從 Google 即時查，對到我們的景點就顯示門票價格與「○○券涵蓋」。
+ * 只查行程裡出現的城市（北海道有三個城市），行程空的就查第一個，一次最多 2 個城市。
+ */
+export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched }: Props) {
+  const sym = data.locationInfo.currencySymbol;
+
+  // 要查的城市：有中心點的城市清單；東京、大阪示範資料沒有城市清單，用地區中心
+  const cities = useMemo(() => {
+    const list = data.cities.length
+      ? data.cities.map(c => ({ name: c.cityName, center: c.center }))
+      : (REGIONS.find(r => r.key === regionKey)?.centers.slice(0, 1) ?? []).map(center => ({ name: data.locationInfo.cityName, center }));
+    const ticketCity = new Map<string, string | undefined>();
+    for (const a of data.attractions) for (const t of a.ticketOptions) ticketCity.set(t.id, a.cityName);
+    const used = new Set<string>();
+    for (const d of itineraryDays) for (const i of d.items) {
+      if (i.type === "ticket" && ticketCity.get(i.refId)) used.add(ticketCity.get(i.refId)!);
+      if (i.type === "place" && i.reason !== "other_region" && i.lat !== undefined && i.lng !== undefined) {
+        const near = [...list].sort((x, y) => distM({ lat: i.lat!, lng: i.lng! }, x.center) - distM({ lat: i.lat!, lng: i.lng! }, y.center))[0];
+        if (near) used.add(near.name);
+      }
+    }
+    const picked = list.filter(c => used.has(c.name)).slice(0, 2);
+    return picked.length ? picked : list.slice(0, 1);
+  }, [data, regionKey, itineraryDays]);
+
+  const [results, setResults] = useState<Record<string, GooglePlace[] | "loading" | "error">>({});
+  useEffect(() => {
+    for (const c of cities) {
+      const key = `${c.name}@${c.center.lat},${c.center.lng}`;
+      if (memo.has(key)) { setResults(r => ({ ...r, [c.name]: memo.get(key)! })); continue; }
+      setResults(r => (r[c.name] ? r : { ...r, [c.name]: "loading" }));
+      const q = new URLSearchParams({ city: c.name, lat: String(c.center.lat), lng: String(c.center.lng) });
+      fetch(`/api/places/popular?${q}`).then(r => r.json()).then(j => {
+        if (j.error && !j.places?.length) { setResults(r => ({ ...r, [c.name]: "error" })); return; }
+        memo.set(key, j.places);
+        setResults(r => ({ ...r, [c.name]: j.places }));
+      }).catch(() => setResults(r => ({ ...r, [c.name]: "error" })));
+    }
+  }, [cities]);
+
+  // 對到我們的景點：門票價格＋哪些通票涵蓋
+  const coveredBy = (a: Attraction) => {
+    const ids = new Set(a.ticketOptions.map(t => t.id));
+    return data.passes.filter(p => p.coverage.some(c => c.match?.ticketId && ids.has(c.match.ticketId)))
+      .map(p => p.groupName ?? p.name);
+  };
+  const rows = cities.map(c => {
+    const r = results[c.name];
+    const places = Array.isArray(r) ? r : [];
+    return { city: c.name, state: r, items: places.map(p => ({ p, a: matchAttraction(p, data.attractions) })) };
+  });
+
+  const matchedIds = rows.flatMap(r => r.items.map(x => x.a?.id).filter(Boolean)) as string[];
+  const matchedKey = matchedIds.join(",");
+  useEffect(() => { onMatched?.(matchedKey ? matchedKey.split(",") : []); }, [matchedKey, onMatched]);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-orange-500 pl-2">熱門景點</h3>
+        <span className="text-[10px] text-slate-400">來源：Google Maps</span>
+      </div>
+      {rows.map(row => (
+        <div key={row.city} className="space-y-2">
+          {rows.length > 1 || data.cities.length > 1 ? <p className="text-xs font-medium text-slate-500">{row.city}</p> : null}
+          {row.state === "loading" && <p className="flex items-center gap-1 text-xs text-slate-500"><Loader2 className="w-3 h-3 animate-spin" />查詢中…</p>}
+          {row.state === "error" && <p className="text-xs text-amber-800">熱門景點暫時查不到，可以直接用上面的搜尋框加地點</p>}
+          {row.items.map(({ p, a }) => {
+            const ticket = a?.ticketOptions.length ? [...a.ticketOptions].sort((x, y) => x.price - y.price)[0] : undefined;
+            const passes = a ? coveredBy(a) : [];
+            const item: NewItineraryItem = a?.kind === "area"
+              ? { type: "place", name: a.name, reason: "area", lat: p.lat, lng: p.lng }
+              : ticket ? { type: "ticket", refId: ticket.id }
+              : { type: "place", name: p.name, reason: "unpriced", lat: p.lat, lng: p.lng };
+            return (
+              <div key={p.id} className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900 truncate">{p.name}</p>
+                  {a?.kind === "area" ? (
+                    <p className="text-[11px] text-slate-500">區域，沒有門票</p>
+                  ) : ticket ? (
+                    <p className="text-[11px] text-slate-700">
+                      門票 {sym}{ticket.price.toLocaleString()}
+                      {passes.length > 0 && <span className="ml-1 text-teal-700">・{passes.join("、")}涵蓋</span>}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-500">價格未查，不影響比價結果</p>
+                  )}
+                  <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-[10px] text-teal-700 hover:underline">
+                    在 Google Maps 查看<ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                </div>
+                <button onClick={() => onAdd(item)} className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+                  <Plus className="w-3 h-3" />加入
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
