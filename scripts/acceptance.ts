@@ -9,7 +9,8 @@
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { PassSchema, TicketSchema } from "../lib/types/schema";
+import { AttractionSchema, PassSchema, TicketSchema } from "../lib/types/schema";
+import { placeToItem } from "../lib/regions";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
@@ -602,6 +603,35 @@ console.log("\n資料守門（PRD 4.2，2026-11-26）");
   check("兩次讀到的價格不同：擋下", guardTwoReads(10000, 1000)?.level === "block" && guardTwoReads(10000, 10000) === null);
   check("價格比上次變動 20% 以內：不查（一般調價）", guardPriceChange(1000, 1180) === null);
   check("價格比上次變動超過 20%：擋下，要找官方改正公告", guardPriceChange(1000, 1600)?.level === "block");
+}
+
+console.log("\nv3.5 沒有門票的地點（決定 39）");
+{
+  const data = getMockData("hokkaido");
+  const base = { id: "attr_TEST_AREA", name: "湯の川溫泉 (Yunokawa Onsen)", ticketOptions: [] };
+  check("區域可以沒有票種", AttractionSchema.safeParse({ ...base, kind: "area" }).success);
+  check("一般景點沒有票種：不合格", !AttractionSchema.safeParse(base).success);
+
+  const place = (reason: "area" | "unpriced", extra = {}) => ({ instanceId: crypto.randomUUID(), type: "place" as const, name: reason === "area" ? "湯の川溫泉" : "金森紅磚倉庫", reason, ...extra });
+  const out = run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), place("area"), place("unpriced")] }]);
+  const plan = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  const areaRow = plan.components.find(c => c.name === "湯の川溫泉");
+  const unpricedRow = plan.components.find(c => c.name === "金森紅磚倉庫");
+  check("地點不收門票：全部單買只算五稜郭塔", plan.price_total === run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }]).results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total);
+  check("收據寫「區域，沒有門票」", areaRow?.notes === "區域，沒有門票" && areaRow.subtotal === 0);
+  check("收據寫「價格未查，不影響比價結果」，不標成使用者自己輸入", !!unpricedRow?.notes?.startsWith("價格未查") && !unpricedRow.flags.includes("USER_PROVIDED"));
+
+  const hotel = { name: "函館某飯店", lat: 41.7740, lng: 140.7270, cityName: "函館" };
+  const legs = buildLegRequests([{ dayIndex: 1, lodging: hotel, items: [place("area", { lat: 41.7797, lng: 140.7903 })] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
+  check("有座標的地點會產生交通路段（飯店 → 湯の川 → 飯店）", legs.length === 2 && legs[0].toName === "湯の川溫泉", JSON.stringify(legs.map(r => `${r.fromName}→${r.toName}`)));
+  const noCoords = buildLegRequests([{ dayIndex: 1, lodging: hotel, items: [place("unpriced")] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
+  check("沒有座標的地點不產生路段", noCoords.length === 0);
+
+  const withArea = { ...data, attractions: [...data.attractions, { ...base, kind: "area" as const, location: { lat: 41.7797, lng: 140.7903 } }] };
+  const byName = placeToItem(withArea, { name: "湯の川溫泉" });
+  check("搜到區域（名稱）：加成「區域」地點，帶區域座標", byName.type === "place" && byName.reason === "area" && byName.lat === 41.7797);
+  const unknown = placeToItem(data, { name: "某個咖啡店", lat: 41.77, lng: 140.72 });
+  check("搜到不在清單的地點：加成「價格未查」地點，保留座標", unknown.type === "place" && unknown.reason === "unpriced" && unknown.lat === 41.77);
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

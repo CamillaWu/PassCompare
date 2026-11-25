@@ -221,7 +221,7 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
                                 key={attr.id}
                                 data={{ kind: "attraction", attraction: attr }}
                                 currencySymbol={currentData.locationInfo.currencySymbol}
-                                onAdd={(refId) => addItem({ type: "ticket", refId })}
+                                onAdd={(item) => addItem(item)}
                                 draggableId={`source-${attr.id}`}
                             />
                         ))}

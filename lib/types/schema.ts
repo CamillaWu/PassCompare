@@ -12,11 +12,12 @@ import { z } from "zod";
  *    沒填住宿的那天仍用「搭 N 趟」，算術驗收題走這條
  *  - 5C（本次）：一個地區多個城市、通票適用範圍、出發地／結束地、住宿經 Geocoding 轉座標、手動巴士路線、日本改用 NAVITIME
  *  - v3.3（F8 之後，決定 25～31）：交通「不確定」狀態、折扣與優惠移出涵蓋、每條規則記來源與引文
+ *  - v3.5（決定 39）：沒有門票的地點。景點加 kind（區域可以沒有票種）、行程項目加 place
  *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.4.0";
+export const CONTRACT_VERSION = "3.5.0";
 
 // ==========================================
 // 出處與旗標
@@ -404,8 +405,10 @@ export const AttractionSchema = z.object({
   location: z.object({ lat: z.number(), lng: z.number() }).optional(),
   /** 屬於地區裡的哪個城市（5C）。單一城市的資料可以不填 */
   cityName: z.string().optional(),
-  ticketOptions: z.array(TicketSchema).min(1),
-});
+  /** 區域（溫泉街、老街）沒有門票，只用來排行程、算交通（v3.5，決定 39）。沒填＝attraction */
+  kind: z.enum(["attraction", "area"]).optional(),
+  ticketOptions: z.array(TicketSchema),
+}).refine(a => a.kind === "area" || a.ticketOptions.length > 0, { message: "景點至少要有一個票種（區域除外）", path: ["ticketOptions"] });
 
 /** 通票。景點通票與交通通票共用同一個型別，用 category 區分顯示分組。 */
 export const PassSchema = z.object({
@@ -487,6 +490,19 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
     type: z.literal("custom"),
     name: z.string().min(1),
     price: z.number().nonnegative(),
+    stayMinutes,
+  }),
+  /**
+   * 沒有門票的地點（v3.5，決定 39）：區域，或搜到但我們沒查價格的地點。不收門票、不參與通票涵蓋；
+   * 有座標就產生交通路段。座標存在使用者瀏覽器的行程裡，不由我們保存（Google 條款）
+   */
+  z.object({
+    instanceId: z.string(),
+    type: z.literal("place"),
+    name: z.string().min(1),
+    lat: z.number().optional(),
+    lng: z.number().optional(),
+    reason: z.enum(["area", "unpriced"]),
     stayMinutes,
   }),
 ]);

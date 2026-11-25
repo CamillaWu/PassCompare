@@ -1,6 +1,6 @@
 import { getMockData } from "./mock/data";
 import { distanceKm } from "./transport/legs";
-import { matchName } from "./algorithm/name-match";
+import { attractionAliases, matchName, normalizeName } from "./algorithm/name-match";
 import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
 
 /**
@@ -43,11 +43,16 @@ function cheapestTicket(data: SearchResults, attractionId: string): string | und
 
 /**
  * 搜到的地點加成行程項目（UJM A 站第一步，2026-11-26）：
- * 對得到景點清單（名稱、別名，或 300 公尺內）就加門票；對不到先加成自訂項目，價格 0（價格未查，不影響比價結果）
+ * 對得到景點清單（名稱、別名，或 300 公尺內）就加門票（區域加成地點）；對不到加成「價格未查」的地點（v3.5，決定 39）
  */
 export function placeToItem(data: SearchResults, place: { name: string; lat?: number; lng?: number }): ItineraryItem {
   const byName = matchName(place.name, data.attractions);
   let attractionId = byName.ticketId ? data.attractions.find(a => a.ticketOptions.some(t => t.id === byName.ticketId))?.id : undefined;
+  // 區域沒有票種，名稱比對對不到票：另外比區域的名稱與別名
+  if (!attractionId) {
+    const target = normalizeName(place.name);
+    attractionId = data.attractions.find(a => a.kind === "area" && [a.name, ...attractionAliases(a)].some(n => normalizeName(n) === target))?.id;
+  }
   if (!attractionId && place.lat !== undefined && place.lng !== undefined) {
     const near = data.attractions
       .filter(a => a.location)
@@ -56,10 +61,15 @@ export function placeToItem(data: SearchResults, place: { name: string; lat?: nu
       .sort((x, y) => x.d - y.d)[0];
     attractionId = near?.a.id;
   }
+  const coords = place.lat !== undefined && place.lng !== undefined ? { lat: place.lat, lng: place.lng } : {};
+  const attraction = attractionId ? data.attractions.find(a => a.id === attractionId) : undefined;
+  if (attraction?.kind === "area") {
+    return { instanceId: crypto.randomUUID(), type: "place", name: attraction.name, reason: "area", ...(attraction.location ?? coords) };
+  }
   const ticket = attractionId ? cheapestTicket(data, attractionId) : undefined;
   return ticket
     ? { instanceId: crypto.randomUUID(), type: "ticket", refId: ticket }
-    : { instanceId: crypto.randomUUID(), type: "custom", name: place.name, price: 0 };
+    : { instanceId: crypto.randomUUID(), type: "place", name: place.name, reason: "unpriced", ...coords };
 }
 
 /** 範例行程（UJM A 站：只用金額人工確認過的地區）：函館一日，住湯の川溫泉 */
@@ -69,8 +79,8 @@ export function sampleItinerary(key: string): { region: string; days: ItineraryD
   const id = () => crypto.randomUUID();
   const ticket = (attractionId: string): ItineraryItem => ({ instanceId: id(), type: "ticket", refId: cheapestTicket(data, attractionId)! });
   const ride = (): ItineraryItem => ({ instanceId: id(), type: "transport" });
-  // 不在景點清單裡的：價格未查，不影響比價結果
-  const place = (name: string): ItineraryItem => ({ instanceId: id(), type: "custom", name, price: 0 });
+  // 不在景點清單裡的：價格未查，不影響比價結果（v3.5 地點）
+  const place = (name: string): ItineraryItem => ({ instanceId: id(), type: "place", name, reason: "unpriced" });
   return {
     region: "hokkaido",
     days: [

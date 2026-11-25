@@ -159,7 +159,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       else brokenTickets.push(item.refId);
     }
   }
-  const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom");
+  const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom" || i.type === "place");
   const customTotal = customItems.reduce((sum, i) => sum + (i.type === "custom" ? i.price : 0), 0);
 
   // 資料守門（PRD 4.2）：會讓錢算錯的通票不拿來比價，寫進計算前提；可疑的帶著問題進比價
@@ -722,6 +722,21 @@ function buildResult(a: BuildArgs): ComparisonResult {
     components.push({ id: refId, type: "ticket", name: "未知票券", qty: 1, subtotal: 0, details: [], flags: ["BROKEN_COVERAGE"] });
   }
 
+  // 沒有門票的地點（v3.5，決定 39）：不收錢，每個方案都一樣，列出來讓使用者知道有算到
+  for (const item of a.customItems) {
+    if (item.type !== "place") continue;
+    components.push({
+      type: "ticket",
+      name: item.name,
+      qty: 1,
+      unit_price: 0,
+      subtotal: 0,
+      notes: item.reason === "area" ? "區域，沒有門票" : "價格未查，不影響比價結果（每個方案都要自付）",
+      details: [],
+      flags: [],
+    });
+  }
+
   // 自訂項目：每個方案都以原價計入，通票不涵蓋
   for (const item of a.customItems) {
     if (item.type !== "custom") continue;
@@ -731,10 +746,9 @@ function buildResult(a: BuildArgs): ComparisonResult {
       qty: 1,
       unit_price: item.price,
       subtotal: item.price,
-      // 價格 0：搜尋加進來、還沒查價格的地點（UJM A 站），不是使用者自己填的
-      notes: item.price === 0 ? "價格未查，不影響比價結果（每個方案都要自付）" : "你自己輸入的，未納入通票涵蓋判斷",
+      notes: "你自己輸入的，未納入通票涵蓋判斷",
       details: [],
-      flags: item.price === 0 ? [] : ["USER_PROVIDED"],
+      flags: ["USER_PROVIDED"],
     });
   }
 
