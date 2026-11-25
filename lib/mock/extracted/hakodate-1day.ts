@@ -276,7 +276,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
     ]
   },
   "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），影響金額的欄位已人工確認。市電全線＋函館巴士指定區間，當天到末班車。",
-  "buyUrl": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/",
+  "purchaseChannels": [{ "kind": "official_info", "name": "官方頁面", "url": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/" }],
   "review": {
     "model": "gemini-3.8-flash",
     "moneyConfirmedAt": "2026-11-24T17:40:55.421Z",

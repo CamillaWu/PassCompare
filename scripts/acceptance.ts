@@ -9,6 +9,7 @@
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
+import { PassSchema, TicketSchema } from "../lib/types/schema";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
 
@@ -525,6 +526,37 @@ console.log("\nv3.3 折扣與優惠、購買須知");
   const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
   check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",
     !!ccPass?.details.some(d => d.includes("說法不同")) && ccPass.flags.includes("PURCHASE_RESTRICTED"), JSON.stringify(ccPass?.details));
+}
+
+console.log("\nv3.4 購買管道、提醒標籤");
+{
+  const data = getMockData("seoul");
+  const days = [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }];
+  const passOf = (d: SearchResults, name: string) => run(d, days).results.find(r => r.planName.includes(name))?.components.find(c => c.type === "pass");
+  const cc = passOf(data, "1日券")!;
+  check("氣候同行卡：通票不再有 buy_url，改列購買管道", !cc.buy_url && cc.purchase_channels?.length === 2);
+  check("氣候同行卡：兩個官方來源說法不同 → 「可能只收當地發行的卡」", !!cc.purchase_warnings?.includes("可能只收當地發行的卡"), JSON.stringify(cc.purchase_warnings));
+  check("氣候同行卡：唯一的購買管道要先買實體卡 → 上標籤（official_info 不算管道）", !!cc.purchase_warnings?.includes("要先買實體卡"));
+  check("管道的引文不帶到比價結果", cc.purchase_channels!.every(c => !("evidence" in c)));
+
+  const base = data.passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
+  const variant = (patch: Partial<Pass>) => passOf({ ...data, passes: [{ ...base, ...patch }] }, "Discover Seoul")!;
+  const noteOnly = variant({ purchaseNotes: { eligibility: { other: "限 65 歲以上" }, note: "限網路購買" } });
+  check("只有文字（note、eligibility.other）：照樣列出，但不上標籤、不標 PURCHASE_RESTRICTED（決定 36）",
+    noteOnly.details.some(d => d.includes("限網路購買")) && !noteOnly.purchase_warnings?.length && !noteOnly.flags.includes("PURCHASE_RESTRICTED"));
+  check("不能退 → 標籤「不能退」", !!variant({ purchaseNotes: { refund: { kind: "non_refundable" } } }).purchase_warnings?.includes("不能退"));
+  const afterAct = variant({ purchaseNotes: { refund: { kind: "not_after_activation" } } });
+  check("開通後不能退：寫在須知，不上標籤", afterAct.details.includes("退票：開通後不能退") && !afterAct.purchase_warnings?.length);
+  const ch = (obtain: "digital" | "exchange_required") => ({ kind: "official_site" as const, name: "官網", url: "https://example.com/", obtain });
+  check("每個管道都要換票 → 「要到窗口換票」", !!variant({ purchaseChannels: [ch("exchange_required"), ch("exchange_required")] }).purchase_warnings?.includes("要到窗口換票"));
+  check("只有部分管道要換票：不上標籤（可以選別的管道避開）", !variant({ purchaseChannels: [ch("exchange_required"), ch("digital")] }).purchase_warnings?.includes("要到窗口換票"));
+  check("只收一種付款方式 → 「只能刷卡」", !!variant({ purchaseNotes: { paymentMethods: ["credit_card"] } }).purchase_warnings?.includes("只能刷卡"));
+
+  // 決定 37：只收 https
+  const bad = (url: string) => !PassSchema.safeParse({ ...base, purchaseChannels: [{ kind: "official_site", name: "x", url }] }).success;
+  check("購買管道的連結：http、javascript: 都不收", bad("http://example.com/") && bad("javascript:alert(1)"));
+  check("購買管道的連結：https 收", !bad("https://example.com/"));
+  check("景點門票的 buyUrl 也只收 https", !TicketSchema.safeParse({ ...data.attractions[0].ticketOptions[0], buyUrl: "javascript:alert(1)" }).success);
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
