@@ -7,15 +7,9 @@ import { ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
 import { ComparisonTable } from "@/components/features/comparison/comparison-table";
 import { Button } from "@/components/ui/button";
-import { apiClient } from "@/lib/api-client";
 import { Loader2, AlertTriangle } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
+import { placeToItem, REGIONS } from "@/lib/regions";
 import { Badge } from "@/components/ui/badge";
 
 interface WorkspaceClientProps {
@@ -27,7 +21,7 @@ interface WorkspaceClientProps {
 
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners } from "@dnd-kit/core";
 import { createPortal } from "react-dom";
-import { useItinerary } from "@/hooks/use-itinerary";
+import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
@@ -47,23 +41,19 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
   } = useItinerary(initialDays);
 
   // Discovery State
-  const [currentCity, setCurrentCity] = useState(city);
-  const [currentData, setCurrentData] = useState(initialData);
-  const [isLoadingCity, setIsLoadingCity] = useState(false);
+  // 地區由打開這一頁的地點決定（PRD 4.2）；不再有切換城市
+  const currentCity = city;
+  const currentData = initialData;
+  const isLoadingCity = false;
 
-  // Switch City Logic
-  const handleSwitchCity = async (newCity: string) => {
-    if (newCity === currentCity) return;
-    setIsLoadingCity(true);
-    try {
-        const newData = await apiClient.search(newCity);
-        setCurrentData(newData);
-        setCurrentCity(newCity);
-    } catch (error) {
-        console.error("Failed to switch city", error);
-    } finally {
-        setIsLoadingCity(false);
+  // 搜尋框選定地點（C 站 C1）：同一個地區就加進行程；別的地區先說明（跨地區比價還沒做）
+  const currentRegion = REGIONS.find(r => r.key === currentCity.toLowerCase() || r.name === currentCity || r.name === currentData.locationInfo.cityName);
+  const handlePicked = (place: PickedPlace): string | void => {
+    if (place.region.key !== currentRegion?.key) {
+      return `「${place.name}」在${place.region.name}，這份行程比的是${currentData.locationInfo.cityName}的通票。一份行程同時比兩個地區還在做`;
     }
+    const { instanceId: _id, ...item } = placeToItem(currentData, place);
+    addItem(item as NewItineraryItem);
   };
 
   // 行程卡片顯示票券名稱，不顯示 id
@@ -172,22 +162,12 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
       <div className="lg:col-span-3 space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-10 lg:pb-20 scrollbar-hide flex flex-col">
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
-                Explore
+                加入要去的地方
                 {isLoadingCity && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
             </h2>
-            {/* City Switcher (Select) */}
-            <Select value={currentCity} onValueChange={handleSwitchCity} disabled={isLoadingCity}>
-                <SelectTrigger className="w-full bg-slate-50 border-slate-200">
-                    <SelectValue placeholder="Select Destination" />
-                </SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="Tokyo">🇯🇵 Tokyo (東京)</SelectItem>
-                    <SelectItem value="Osaka">🇯🇵 Osaka (大阪)</SelectItem>
-                    <SelectItem value="Hokkaido">🇯🇵 北海道（札幌・函館・洞爺湖）</SelectItem>
-                    <SelectItem value="Seoul">🇰🇷 Seoul (首爾)・交通用真實路線</SelectItem>
-                    <SelectItem value="Kyoto" disabled>🇯🇵 Kyoto (Coming Soon)</SelectItem>
-                </SelectContent>
-            </Select>
+            {/* C 站 C1（2026-11-26）：不讓使用者選城市，跟首頁同一個搜尋框。地區由地點決定（PRD 4.2） */}
+            <PlaceSearch compact onPicked={handlePicked} />
+            <p className="text-[11px] text-slate-500">比價的地區：{currentData.locationInfo.cityName}（由行程的地點決定）</p>
         </div>
         
         {/* 示範資料警告。整個資源庫的票價與時間戳都是編造的，要在最上面講清楚。 */}
