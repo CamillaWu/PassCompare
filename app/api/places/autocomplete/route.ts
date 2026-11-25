@@ -1,0 +1,40 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+/**
+ * 搜尋框的自動建議（PRD 4.2，2026-11-26 Camilla 選甲）。
+ * 金鑰只在伺服器端（資安清單第 2 條）。瀏覽器帶 session token，選定後由 details 結束 session：
+ * 結束在基本欄位時，前 12 次建議計費、之後免費。
+ */
+const BodySchema = z.object({
+  input: z.string().trim().min(1).max(100),
+  sessionToken: z.string().uuid(),
+});
+
+export async function POST(request: Request) {
+  const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ suggestions: [] }, { status: 400 });
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (!key) return NextResponse.json({ suggestions: [], error: "伺服器沒有設定金鑰" });
+
+  try {
+    const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
+      body: JSON.stringify({ input: parsed.data.input, sessionToken: parsed.data.sessionToken, languageCode: "zh-TW" }),
+    });
+    const json = await res.json();
+    if (!res.ok) return NextResponse.json({ suggestions: [], error: json.error?.status ?? `HTTP ${res.status}` });
+    const suggestions = (json.suggestions ?? [])
+      .map((s: any) => s.placePrediction)
+      .filter(Boolean)
+      .map((p: any) => ({
+        placeId: p.placeId as string,
+        mainText: (p.structuredFormat?.mainText?.text ?? p.text?.text ?? "") as string,
+        secondaryText: (p.structuredFormat?.secondaryText?.text ?? "") as string,
+      }));
+    return NextResponse.json({ suggestions });
+  } catch {
+    return NextResponse.json({ suggestions: [], error: "連線失敗" });
+  }
+}

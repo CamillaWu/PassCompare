@@ -1,0 +1,108 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, MapPin, Search } from "lucide-react";
+
+interface Suggestion { placeId: string; mainText: string; secondaryText: string }
+
+/** 「試試看」（UJM A 站決定乙）：點了就加進行程。都是熱門地區、對得到景點清單的 */
+const EXAMPLES = [
+  { label: "函館山", region: "hokkaido", place: "函館山纜車" },
+  { label: "五稜郭塔", region: "hokkaido", place: "五稜郭塔" },
+  { label: "景福宮", region: "seoul", place: "景福宮" },
+];
+
+/**
+ * 首頁搜尋框（UJM A 站，2026-11-26）。不問城市：選一個地點，系統照距離判斷地區（PRD 4.2）。
+ * 自動建議用 session token，選定後查座標結束 session（PRD 4.2 計費）。
+ */
+export function PlaceSearch() {
+  const router = useRouter();
+  const [input, setInput] = useState("");
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const session = useRef<string>("");
+  const newSession = () => { session.current = crypto.randomUUID(); };
+
+  useEffect(() => {
+    if (!session.current) newSession();
+    const text = input.trim();
+    if (!text) { setSuggestions([]); return; }
+    // 打字停 300 毫秒才查：每次建議都算一次請求（前 12 次計費）
+    const t = setTimeout(async () => {
+      const res = await fetch("/api/places/autocomplete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: text, sessionToken: session.current }),
+      }).then(r => r.json()).catch(() => ({ suggestions: [] }));
+      setSuggestions(res.suggestions ?? []);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [input]);
+
+  const choose = async (s: Suggestion) => {
+    setLoading(true);
+    setMessage(null);
+    const q = new URLSearchParams({ placeId: s.placeId, sessionToken: session.current });
+    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).catch(() => ({ found: false }));
+    newSession(); // session 結束，下一次搜尋用新的
+    setLoading(false);
+    setSuggestions([]);
+    if (!res.found) { setMessage("查不到這個地點的位置，請換個寫法再試一次"); return; }
+    if (!res.region) {
+      // 冷門地區的背景讀取還沒做（UJM A 站第一步決定 2）。做好就拿掉這段
+      setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京、大阪、首爾、北海道；其他地區之後會自動在背景查。`);
+      return;
+    }
+    const go = new URLSearchParams({ q: res.region.key, place: s.mainText, lat: String(res.lat), lng: String(res.lng) });
+    router.push(`/search?${go}`);
+  };
+
+  return (
+    <div className="w-full max-w-xl mx-auto text-left">
+      <div className="relative">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+        <input
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          placeholder="搜尋要去的地方，例如：函館山、景福宮"
+          aria-label="搜尋要去的地方"
+          className="w-full h-14 pl-12 pr-12 rounded-2xl border-2 border-slate-200 bg-white text-lg shadow-sm focus:outline-none focus:border-primary"
+        />
+        {loading && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-slate-400" />}
+        {suggestions.length > 0 && (
+          <div className="absolute z-10 mt-2 w-full rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden">
+            {suggestions.map(s => (
+              <button key={s.placeId} onClick={() => choose(s)} className="w-full flex items-start gap-2 px-4 py-2.5 text-left hover:bg-slate-50">
+                <MapPin className="w-4 h-4 mt-1 shrink-0 text-slate-400" />
+                <span>
+                  <span className="block text-slate-900">{s.mainText}</span>
+                  {s.secondaryText && <span className="block text-xs text-slate-500">{s.secondaryText}</span>}
+                </span>
+              </button>
+            ))}
+            {/* Google 條款：自動建議要標示 */}
+            <div className="px-4 py-1.5 text-right text-[11px] text-slate-400 border-t border-slate-100">Powered by Google</div>
+          </div>
+        )}
+      </div>
+
+      {message && <p className="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{message}</p>}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-slate-500">試試看：</span>
+        {EXAMPLES.map(e => (
+          <button
+            key={e.label}
+            onClick={() => router.push(`/search?${new URLSearchParams({ q: e.region, place: e.place })}`)}
+            className="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-700 hover:border-primary hover:text-primary"
+          >
+            {e.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

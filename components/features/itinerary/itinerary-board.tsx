@@ -104,7 +104,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
           {item.type === 'transport' ? '搭一趟車' : item.type === 'custom' ? item.name : (ticketNames?.[item.refId] ?? item.refId)}
         </p>
         <p className="text-xs text-muted-foreground">
-           {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? '自己輸入' : '門票'}
+           {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? (item.price === 0 ? '價格未查，不影響比價結果' : '自己輸入') : '門票'}
         </p>
       </div>
 

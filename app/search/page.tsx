@@ -1,27 +1,41 @@
 import { getMockData } from "@/lib/mock/data";
 import { WorkspaceClient } from "@/components/features/workspace/workspace-client";
 import { redirect } from "next/navigation";
+import { placeToItem, sampleItinerary } from "@/lib/regions";
+import type { ItineraryDay } from "@/lib/types/schema";
 
 interface SearchPageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
-export default async function SearchPage({ searchParams }: SearchPageProps) {
-  const resolvedParams = await searchParams;
-  const q = resolvedParams.q as string;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-  if (!q) {
-      redirect("/");
-  }
+export default async function SearchPage({ searchParams }: SearchPageProps) {
+  const p = await searchParams;
+
+  // 範例行程（UJM A 站）：直接載入排好的行程
+  const sample = sampleItinerary(one(p.sample) ?? "");
+  const q = sample?.region ?? one(p.q);
+  if (!q) redirect("/");
 
   // 伺服器端直接讀資料，不透過 HTTP 呼叫自己的 /api/search：
   // 部署到 Vercel 後沒有 localhost:3000，預覽版又有登入保護，自己呼叫自己會被擋（2026-11-25）。
   // 瀏覽器端換城市時仍走 apiClient.search
   const searchData = getMockData(q);
 
+  // 從首頁搜尋框或「試試看」帶進來的地點：先加在第 1 天（UJM A 站第一步）
+  let initialDays: ItineraryDay[] | undefined = sample?.days;
+  const name = one(p.place);
+  if (!initialDays && name) {
+    const lat = Number(one(p.lat));
+    const lng = Number(one(p.lng));
+    const item = placeToItem(searchData, { name: name.slice(0, 100), ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) });
+    initialDays = [{ dayIndex: 1, items: [item] }, { dayIndex: 2, items: [] }, { dayIndex: 3, items: [] }];
+  }
+
   return (
     <main className="container mx-auto p-4 md:p-6 max-w-[1600px]">
-        <WorkspaceClient initialData={searchData} city={q} />
+        <WorkspaceClient initialData={searchData} city={q} initialDays={initialDays} />
     </main>
   );
 }

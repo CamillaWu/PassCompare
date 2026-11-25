@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { SearchResults, CompareResponse, CONTRACT_VERSION } from "@/lib/types/schema";
+import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
@@ -21,6 +21,8 @@ import { Badge } from "@/components/ui/badge";
 interface WorkspaceClientProps {
   initialData: SearchResults;
   city: string;
+  /** 首頁帶進來的地點或範例行程（UJM A 站） */
+  initialDays?: ItineraryDay[];
 }
 
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners } from "@dnd-kit/core";
@@ -30,7 +32,7 @@ import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 
-export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
+export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
   const { 
       itineraryDays, 
@@ -42,7 +44,7 @@ export function WorkspaceClient({ initialData, city }: WorkspaceClientProps) {
       setEndpoint,
       setStartTime,
       setStayMinutes,
-  } = useItinerary();
+  } = useItinerary(initialDays);
 
   // Discovery State
   const [currentCity, setCurrentCity] = useState(city);
