@@ -156,6 +156,8 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
       if (useFree && /per day|PerDay|quota|HTTP (400|403|402)/i.test(e.message)) throw new Error(`免費額度用完或不能用，停止（不自動改用付費）：${e.message.slice(0, 80)}`);
       // 免費 key 的重試最多 2 次：失敗的請求也算進每天的次數（2026-11-25 一次 503 重試 5 次就吃掉一大塊）
       if (useFree && i >= 2) throw e;
+      // --no-retry：一失敗就停（2026-11-26，伺服器常 503 時，重試也會吃掉免費額度）
+      if (process.argv.includes("--no-retry")) throw e;
       const retryable = /HTTP (503|429|500)|fetch failed|ECONNRESET|ETIMEDOUT/.test(e.message) && !/per day/i.test(e.message);
       if (!retryable || i >= waits.length) throw e;
       console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
