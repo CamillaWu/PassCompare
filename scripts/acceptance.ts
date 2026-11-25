@@ -624,6 +624,10 @@ console.log("\nv3.5 沒有門票的地點（決定 39）");
   const hotel = { name: "函館某飯店", lat: 41.7740, lng: 140.7270, cityName: "函館" };
   const legs = buildLegRequests([{ dayIndex: 1, lodging: hotel, items: [place("area", { lat: 41.7797, lng: 140.7903 })] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
   check("有座標的地點會產生交通路段（飯店 → 湯の川 → 飯店）", legs.length === 2 && legs[0].toName === "湯の川溫泉", JSON.stringify(legs.map(r => `${r.fromName}→${r.toName}`)));
+  const far = buildLegRequests([{ dayIndex: 1, lodging: hotel, items: [{ ...place("unpriced", { lat: 37.5796, lng: 126.977 }), reason: "other_region" as const, regionName: "首爾" }] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
+  check("別的地區的地點不產生路段（決定 39a）", far.length === 0);
+  const otherOut = run(data, [{ dayIndex: 1, items: [{ ...place("unpriced"), name: "景福宮", reason: "other_region" as const, regionName: "首爾" }] }]);
+  check("別的地區：收據寫「不在這次比價的地區（首爾）」", !!otherOut.results[0].components.find(c => c.name === "景福宮")?.notes?.includes("不在這次比價的地區（首爾）"));
   const noCoords = buildLegRequests([{ dayIndex: 1, lodging: hotel, items: [place("unpriced")] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
   check("沒有座標的地點不產生路段", noCoords.length === 0);
 

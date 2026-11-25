@@ -502,7 +502,9 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
     name: z.string().min(1),
     lat: z.number().optional(),
     lng: z.number().optional(),
-    reason: z.enum(["area", "unpriced"]),
+    /** other_region（決定 39a）：在別的地區。一份行程現在只載入一個地區，B 站做多地區後拿掉 */
+    reason: z.enum(["area", "unpriced", "other_region"]),
+    regionName: z.string().optional(),
     stayMinutes,
   }),
 ]);

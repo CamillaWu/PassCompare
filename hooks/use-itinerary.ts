@@ -6,7 +6,7 @@ export type NewItineraryItem =
   | { type: "ticket"; refId: string }
   | { type: "transport" }
   | { type: "custom"; name: string; price: number }
-  | { type: "place"; name: string; reason: "area" | "unpriced"; lat?: number; lng?: number };
+  | { type: "place"; name: string; reason: "area" | "unpriced" | "other_region"; regionName?: string; lat?: number; lng?: number };
 import { arrayMove } from "@dnd-kit/sortable";
 import { toast } from "sonner";
 

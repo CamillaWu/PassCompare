@@ -46,11 +46,12 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
   const currentData = initialData;
   const isLoadingCity = false;
 
-  // 搜尋框選定地點（C 站 C1）：同一個地區就加進行程；別的地區先說明（跨地區比價還沒做）
+  // 搜尋框選定地點（C 站 C1）：同一個地區就對景點加進行程；別的地區照樣加，標「不在這次比價的地區」（決定 39a）
   const currentRegion = REGIONS.find(r => r.key === currentCity.toLowerCase() || r.name === currentCity || r.name === currentData.locationInfo.cityName);
   const handlePicked = (place: PickedPlace): string | void => {
     if (place.region.key !== currentRegion?.key) {
-      return `「${place.name}」在${place.region.name}，這份行程比的是${currentData.locationInfo.cityName}的通票。一份行程同時比兩個地區還在做`;
+      addItem({ type: "place", name: place.name, reason: "other_region", regionName: place.region.name, lat: place.lat, lng: place.lng });
+      return `「${place.name}」在${place.region.name}，已加進行程，但這份行程比的是${currentData.locationInfo.cityName}的通票，所以它不算進比價。一份行程同時比好幾個地區還在做`;
     }
     const { instanceId: _id, ...item } = placeToItem(currentData, place);
     addItem(item as NewItineraryItem);

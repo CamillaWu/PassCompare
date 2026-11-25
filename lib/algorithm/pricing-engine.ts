@@ -731,7 +731,9 @@ function buildResult(a: BuildArgs): ComparisonResult {
       qty: 1,
       unit_price: 0,
       subtotal: 0,
-      notes: item.reason === "area" ? "區域，沒有門票" : "價格未查，不影響比價結果（每個方案都要自付）",
+      notes: item.reason === "area" ? "區域，沒有門票"
+        : item.reason === "other_region" ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ""}，價格未查，不算進比價`
+        : "價格未查，不影響比價結果（每個方案都要自付）",
       details: [],
       flags: [],
     });
