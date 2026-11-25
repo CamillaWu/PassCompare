@@ -17,7 +17,13 @@ const FREE_KEY = get("GEMINI_API_KEY_FREE");
 let useFree = !!FREE_KEY && !process.argv.includes("--paid");
 /** 每個測試跑幾次：預設 1 次（省錢），要看穩定度再加 --runs=3 */
 export const RUNS = Number(process.argv.find(a => a.startsWith("--runs="))?.split("=")[1] ?? 1);
-export const MODEL = get("GEMINI_MODEL") ?? "";
+/**
+ * 模型（2026-11-26 Camilla 選乙：只用免費額度）：
+ * - 預設 GEMINI_MODEL（gemini-3.8-flash）：正式量分數用，免費每天 20 次，跟之前的結果才能比
+ * - --dev：開發用 Flash-Lite（GEMINI_MODEL_DEV，預設 gemini-3.5-flash-lite），只用來確認程式、格式、流程，**分數不能拿來比**
+ */
+export const DEV = process.argv.includes("--dev");
+export const MODEL = DEV ? (get("GEMINI_MODEL_DEV") ?? "gemini-3.5-flash-lite") : (get("GEMINI_MODEL") ?? "");
 export const DOCS = get("F8_DOCS_DIR") ?? "";
 
 export interface TicketFile { id: string; tier: "terms" | "official_other" | "unofficial"; name: string; url: string; file: string }
@@ -142,19 +148,14 @@ export interface CallOptions { json?: boolean; search?: boolean }
 
 export async function callGemini(contents: Content[], opts: CallOptions = { json: true }): Promise<GeminiResult> {
   const waits = [20, 40, 60, 90, 120];
-  let freeFails = 0;
   for (let i = 0; ; i++) {
     try {
       return { ...(await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!)), keyTier: useFree ? "free" : "paid" };
     } catch (e: any) {
-      // 免費 key：一天的次數用完、免費方案不支援（4xx），或被限速（429）連續 2 次，就換付費的，這次程式之後都用付費。
-      // 伺服器忙碌（503、500）換 key 也沒用，照常等一下重試（2026-11-25 誤換過一次）
-      if (useFree && (/per day|PerDay|HTTP (400|403|402)/i.test(e.message) || (/HTTP 429/.test(e.message) && ++freeFails >= 2))) {
-        useFree = false;
-        console.log(`  免費 key 不能用（${e.message.slice(0, 50)}…），改用付費 key`);
-        i = -1;
-        continue;
-      }
+      // 只用免費額度（2026-11-26 Camilla 選乙）：免費 key 失敗就停，不自動改用付費 key；要用付費請明確加 --paid
+      if (useFree && /per day|PerDay|quota|HTTP (400|403|402)/i.test(e.message)) throw new Error(`免費額度用完或不能用，停止（不自動改用付費）：${e.message.slice(0, 80)}`);
+      // 免費 key 的重試最多 2 次：失敗的請求也算進每天的次數（2026-11-25 一次 503 重試 5 次就吃掉一大塊）
+      if (useFree && i >= 2) throw e;
       const retryable = /HTTP (503|429|500)|fetch failed|ECONNRESET|ETIMEDOUT/.test(e.message) && !/per day/i.test(e.message);
       if (!retryable || i >= waits.length) throw e;
       console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
