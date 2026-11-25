@@ -215,6 +215,7 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
                     <div key={`ch-${i}`} className="text-[11px] text-slate-600 mt-0.5">
                       {ch.kind === "official_info" ? "購買方式見官方頁面" : `購買：${CHANNEL_LABEL[ch.kind]}・${ch.name}`}
                       {ch.obtain && `（${OBTAIN_LABEL[ch.obtain]}）`}
+                      {ch.deviceRestriction && `｜${ch.deviceRestriction}`}
                       {ch.note && `｜${ch.note}`}
                       {ch.url && (
                         <a href={ch.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">

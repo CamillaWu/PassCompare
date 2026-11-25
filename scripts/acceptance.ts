@@ -534,9 +534,9 @@ console.log("\nv3.4 購買管道、提醒標籤");
   const days = [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }];
   const passOf = (d: SearchResults, name: string) => run(d, days).results.find(r => r.planName.includes(name))?.components.find(c => c.type === "pass");
   const cc = passOf(data, "1日券")!;
-  check("氣候同行卡：通票不再有 buy_url，改列購買管道", !cc.buy_url && cc.purchase_channels?.length === 2);
+  check("氣候同行卡：通票不再有 buy_url，改列購買管道", !cc.buy_url && cc.purchase_channels?.length === 3);
   check("氣候同行卡：兩個官方來源說法不同 → 「可能只收當地發行的卡」", !!cc.purchase_warnings?.includes("可能只收當地發行的卡"), JSON.stringify(cc.purchase_warnings));
-  check("氣候同行卡：唯一的購買管道要先買實體卡 → 上標籤（official_info 不算管道）", !!cc.purchase_warnings?.includes("要先買實體卡"));
+  check("氣候同行卡：App 只限 Android，不算可以避開 → 照樣上「要先買實體卡」（決定 38）", !!cc.purchase_warnings?.includes("要先買實體卡"));
   check("管道的引文不帶到比價結果", cc.purchase_channels!.every(c => !("evidence" in c)));
 
   const base = data.passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
@@ -550,6 +550,10 @@ console.log("\nv3.4 購買管道、提醒標籤");
   const ch = (obtain: "digital" | "exchange_required") => ({ kind: "official_site" as const, name: "官網", url: "https://example.com/", obtain });
   check("每個管道都要換票 → 「要到窗口換票」", !!variant({ purchaseChannels: [ch("exchange_required"), ch("exchange_required")] }).purchase_warnings?.includes("要到窗口換票"));
   check("只有部分管道要換票：不上標籤（可以選別的管道避開）", !variant({ purchaseChannels: [ch("exchange_required"), ch("digital")] }).purchase_warnings?.includes("要到窗口換票"));
+  check("沒有裝置限制的 App 可以避開換票：不上標籤",
+    !variant({ purchaseChannels: [ch("exchange_required"), { ...ch("digital"), kind: "official_app" }] }).purchase_warnings?.includes("要到窗口換票"));
+  check("全部管道都有裝置限制：全部一起看",
+    !!variant({ purchaseChannels: [{ ...ch("exchange_required"), deviceRestriction: "只限 Android" }, { ...ch("exchange_required"), deviceRestriction: "只限 iOS" }] }).purchase_warnings?.includes("要到窗口換票"));
   check("只收一種付款方式 → 「只能刷卡」", !!variant({ purchaseNotes: { paymentMethods: ["credit_card"] } }).purchase_warnings?.includes("只能刷卡"));
 
   // 決定 37：只收 https

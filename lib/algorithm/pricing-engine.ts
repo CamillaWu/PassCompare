@@ -1024,8 +1024,11 @@ function describePurchase(n?: PurchaseNotes, channels?: PurchaseChannel[]): { li
   }
   if (n?.note) lines.push(`購買須知：${n.note}`);
 
-  // 取得方式：每個管道都要換票才上標籤。只有部分管道要換，使用者可以選別的管道避開
-  const real = (channels ?? []).filter(c => c.kind !== "official_info");
+  // 取得方式：每個管道都要換票才上標籤。只有部分管道要換，使用者可以選別的管道避開；
+  // 但有裝置限制的管道不算可以避開（決定 38）。全部都有限制時才全部一起看
+  const all = (channels ?? []).filter(c => c.kind !== "official_info");
+  const open = all.filter(c => !c.deviceRestriction);
+  const real = open.length ? open : all;
   if (real.length && real.every(c => c.obtain === "exchange_required")) warnings.push("要到窗口換票");
   if (real.length && real.every(c => c.obtain === "card_then_charge")) warnings.push("要先買實體卡");
 

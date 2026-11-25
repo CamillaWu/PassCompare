@@ -109,9 +109,9 @@ const ITEMS: Item[] = [
     ] : ["（沒填）"] },
   { key: "purchaseChannels", label: "購買管道", hint: "在哪裡買、買到的是什麼（手機 QR 碼、要換票、要先買實體卡）。要確認：管道有沒有漏、取得方式對不對。連結不在官方網域、官方檔案裡也沒出現的，會自動拿掉（決定 37）。", money: false, alwaysReview: true,
     get: r => r.purchaseChannels ?? [], set: (r, v) => { r.purchaseChannels = v; },
-    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.kind}|${norm(c.name)}|${c.obtain ?? ""}`))),
+    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.kind}|${norm(c.name)}|${c.obtain ?? ""}|${c.deviceRestriction ? 1 : 0}`))),
     show: v => (v ?? []).length ? v.map((c: any) =>
-      `${CHANNEL[c.kind] ?? c.kind}：${c.name}｜${c.obtain ? OBTAIN[c.obtain] ?? c.obtain : "取得方式沒寫"}${c.url ? `｜${c.url}` : ""}${c.note ? `｜${c.note}` : ""}`) : ["（沒寫）"] },
+      `${CHANNEL[c.kind] ?? c.kind}：${c.name}｜${c.obtain ? OBTAIN[c.obtain] ?? c.obtain : "取得方式沒寫"}${c.deviceRestriction ? `｜裝置限制：${c.deviceRestriction}` : ""}${c.url ? `｜${c.url}` : ""}${c.note ? `｜${c.note}` : ""}`) : ["（沒寫）"] },
   { key: "sources", label: "頁面更新日期", hint: "條款頁面自己標示的資料日期，讓使用者知道資料多舊。要確認：日期對不對。", money: false, alwaysReview: true,
     get: r => r.sources ?? [], set: (r, v) => { r.sources = v; },
     canon: v => JSON.stringify(sorted((v ?? []).filter((s: any) => s.source_updated_at).map((s: any) => `${s.id}|${s.source_updated_at}`))),

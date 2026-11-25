@@ -364,6 +364,11 @@ export const PurchaseChannelSchema = z.object({
    *  - physical：當場拿到實體票   - card_then_charge：要先買實體卡再儲值
    */
   obtain: z.enum(["digital", "exchange_required", "physical", "card_then_charge"]).optional(),
+  /**
+   * 裝置限制（決定 38），例：「只限 Android 12 以上」。有裝置限制的管道不算「可以避開」：
+   * 氣候同行卡的 App 只限 Android，iPhone 使用者一定要買實體卡
+   */
+  deviceRestriction: z.string().optional(),
   note: z.string().optional(),
   evidence,
 });

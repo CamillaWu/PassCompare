@@ -77,6 +77,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     {"kind":"official_site"（官網）|"official_app"（官方 App）|"counter"（窗口、案內所、車站）|"ticket_machine"（售票機）|"authorized_agent"（官方列出的代理商，例如 Klook）,
      "name":"管道名稱，照抄原文（例：市電車内、函館駅前案内所）",
      "url":"購買頁網址，只填檔案裡寫出來的完整 https 網址，沒寫就省略",
+     "deviceRestriction":"只能用特定裝置時寫出來（例：只限 Android 12 以上）",
      "obtain":"digital"（手機 QR 碼直接用）|"exchange_required"（拿到兌換券或 QR 碼，要到窗口換實體票）|"physical"（當場拿到實體票）|"card_then_charge"（要先買實體卡再儲值）（檔案沒寫就省略）,
      "note":"這個管道的限制（例：只收現金、只在某期間販售）", "evidence":[引文]}],
   "sources": [{"id":"檔案代號", "source_updated_at":"YYYY-MM-DD"（這份檔案的內容是哪天的資料：只看檔案自己標的「更新日期」「最後修改」「某年某月現在」。和曆換成西元（令和6年＝2024年），只寫到月就填該月 1 日。規定的生效日（「自某日起適用」）、販售期間、列印或存檔時間都不算。沒有就省略）}]

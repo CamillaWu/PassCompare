@@ -407,6 +407,13 @@ const CLIMATE_CARD_PURCHASE = {
 const CLIMATE_CARD_CHANNELS = [
   { kind: "official_info" as const, name: "首爾市 官方說明", url: "https://news.seoul.go.kr/traffic/archives/510651" },
   {
+    kind: "official_app" as const,
+    name: "「行動Tmoney」或「三星錢包」App",
+    obtain: "digital" as const,
+    deviceRestriction: "只限 Android 12 以上",
+    evidence: [{ sourceId: "terms", quote: "行動卡片（搭載Android12以上版本的智慧型手機）、實體卡片（iOS用戶與數位弱勢族群）" }],
+  },
+  {
     kind: "ticket_machine" as const,
     name: "首爾地鐵站售票機",
     obtain: "card_then_charge" as const,
