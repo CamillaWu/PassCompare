@@ -15,7 +15,7 @@
  *       npm run extract:unofficial -- airport  只跑一個
  * 設計見 vault：【評測】比價王：非官方來源
  */
-import { writeFileSync, mkdirSync } from "fs";
+import { writeFileSync, mkdirSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { ROOT, MODEL, RUNS, callGemini, requireEnv, htmlToText } from "./lib";
 
@@ -68,10 +68,13 @@ async function resolve(url: string) {
   try { return (await fetch(url, { redirect: "manual", headers: { "User-Agent": UA } })).headers.get("location") ?? url; } catch { return url; }
 }
 
-async function fetchText(url: string): Promise<{ ok: boolean; text: string; status: number; finalUrl: string }> {
+async function fetchText(url: string): Promise<{ ok: boolean; text: string; status: number; finalUrl: string; html?: string }> {
   try {
     const r = await fetch(url, { headers: { "User-Agent": UA }, redirect: "follow", signal: AbortSignal.timeout(20000) });
-    return { ok: r.ok, text: r.ok ? norm(htmlToText(await r.text())) : "", status: r.status, finalUrl: r.url };
+    const html = r.ok ? await r.text() : "";
+    // 網站改版後舊網址常回 200 但內容是「找不到頁面」（函館巴士），或轉到 404.html（定鐵）
+    const soft404 = /404\.html?$/.test(r.url) || /<title>[^<]*(見つかりません|ページが存在しません|not found|找不到|찾을 수 없)/i.test(html);
+    return { ok: r.ok && !soft404, text: r.ok && !soft404 ? norm(htmlToText(html)) : "", status: soft404 ? 404 : r.status, finalUrl: r.url, html };
   } catch { return { ok: false, text: "", status: 0, finalUrl: url }; }
 }
 
@@ -93,6 +96,45 @@ const host = (u: string) => { try { return new URL(u).hostname; } catch { return
 const isOfficial = (u: string, c: Case) => c.official.some(d => host(u) === d || host(u).endsWith(`.${d}`));
 const parseJson = (t: string) => { try { return JSON.parse(t.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { return null; } };
 
+
+/** 兩段文字有多少相同的兩字片段（連結文字跟公告內容像不像） */
+function similarity(a: string, b: string): number {
+  const grams = (s: string) => { const n = norm(s); const g = new Set<string>(); for (let i = 0; i + 1 < n.length; i++) g.add(n.slice(i, i + 2)); return g; };
+  const ga = grams(a), gb = grams(b);
+  let hit = 0; for (const g of ga) if (gb.has(g)) hit++;
+  return ga.size ? hit / ga.size : 0;
+}
+
+/**
+ * 在官網裡找公告：從 AI 給的網址所在網站的首頁開始，每頁把同網站的連結依「連結文字跟公告內容像不像」排序，
+ * 最像的先點（最多點 40 頁），找到原文對得上的頁面就停
+ */
+async function findOnSite(url: string, about: string, quote: string, c: Case) {
+  const origin = (() => { try { return new URL(url).origin; } catch { return ""; } })();
+  if (!origin) return { url: null as string | null, page: null as any, followed: 0 };
+  const queue: { u: string; score: number }[] = [{ u: url, score: 2 }, { u: origin + "/", score: 1 }];
+  const seen = new Set<string>();
+  let followed = 0;
+  while (queue.length && followed < 40) {
+    queue.sort((x, y) => y.score - x.score);
+    const { u } = queue.shift()!;
+    if (seen.has(u)) continue;
+    seen.add(u);
+    followed++;
+    const p = await fetchText(u);
+    if (!p.ok) continue;
+    if (isOfficial(p.finalUrl, c) && coverage(quote, p.text) >= 0.6) return { url: p.finalUrl, page: p, followed };
+    for (const m of (p.html ?? "").matchAll(/<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+      let href = ""; try { href = new URL(m[1], p.finalUrl).href; } catch { continue; }
+      if (host(href) !== host(p.finalUrl) || seen.has(href) || /\.(jpe?g|png|gif|svg|css|js|zip)$/i.test(href)) continue;
+      const label = htmlToText(m[2]);
+      if (!label) continue;
+      queue.push({ u: href, score: similarity(label, about) });
+    }
+  }
+  return { url: null, page: null, followed };
+}
+
 // ───────── 第一步：找官方改正公告，決定「夠新」的門檻 ─────────
 
 async function findCutoff(c: Case) {
@@ -107,17 +149,13 @@ async function findCutoff(c: Case) {
   let page = url ? await fetchText(url) : null;
   let foundAt = page?.finalUrl ?? url;
   let quoteOk = !!page?.ok && coverage(j.quote, page.text) >= 0.6;
-  // AI 常給首頁或新聞列表（2026-11-25 測試）：原文找不到時，點進那頁上同網站的連結（最多 30 個）找原文
+  // 網址打不開、是「找不到頁面」、或原文對不上（2026-11-25：函館巴士、定鐵網站改版，AI 給的是舊網址），
+  // 就從官網首頁沿著連結找：優先點連結文字跟公告內容最像的
   let followed = 0;
-  if (url && page?.ok && !quoteOk) {
-    const html = await fetch(page.finalUrl, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) }).then(x => x.text()).catch(() => "");
-    const links = [...new Set([...html.matchAll(/<a[^>]+href=["']([^"'#]+)["']/gi)].map(m => { try { return new URL(m[1], page!.finalUrl).href; } catch { return ""; } }))]
-      .filter(u => u && host(u) === host(page!.finalUrl) && u !== page!.finalUrl);
-    for (const u of links.slice(0, 30)) {
-      followed++;
-      const p2 = await fetchText(u);
-      if (p2.ok && isOfficial(p2.finalUrl, c) && coverage(j.quote, p2.text) >= 0.6) { page = p2; foundAt = p2.finalUrl; quoteOk = true; break; }
-    }
+  if (url && !quoteOk && j.quote) {
+    const hit = await findOnSite(url, `${j.what ?? ""}${j.quote}`, String(j.quote), c);
+    followed = hit.followed;
+    if (hit.url) { page = hit.page; foundAt = hit.url; quoteOk = true; }
   }
   const official = url ? isOfficial(foundAt, c) : false;
   // 「夠新」的門檻用實施日（函館巴士 11-20 公告、12-01 實施）；沒寫實施日才用公告日
@@ -164,7 +202,23 @@ function decide(cutoff: string | null, sources: any[]) {
 
 // ───────── 主程式 ─────────
 
+/** --verify-saved=<批次>：用存下來的 AI 回答重新驗證改正公告（不呼叫 AI） */
+async function verifySaved(batch: string) {
+  const dir = join(ROOT, ".search-runs", batch);
+  for (const f of readdirSync(dir).filter(f => f.endsWith(".json")).sort()) {
+    const rec = JSON.parse(readFileSync(join(dir, f), "utf8"));
+    const c = CASES[rec.key]; const j = rec.cutoff.claimed ?? {};
+    if (!j.quote || !rec.cutoff.url) { console.log(`${f}：AI 沒給公告`); continue; }
+    const first = await fetchText(rec.cutoff.url);
+    const direct = first.ok && coverage(j.quote, first.text) >= 0.6;
+    const hit = direct ? { url: first.finalUrl, followed: 0 } : await findOnSite(rec.cutoff.url, `${j.what ?? ""}${j.quote}`, String(j.quote), c);
+    console.log(`${f}：${direct ? "原網址就對得上" : hit.url ? `在 ${hit.url} 找到（點了 ${hit.followed} 頁）` : `找不到（點了 ${hit.followed} 頁）`}`);
+  }
+}
+
 async function main() {
+  const saved = process.argv.find(a => a.startsWith("--verify-saved="))?.split("=")[1];
+  if (saved) return verifySaved(saved);
   requireEnv();
   const only = process.argv.slice(2).find(a => !a.startsWith("--"));
   const keys = only ? [only] : Object.keys(CASES);
