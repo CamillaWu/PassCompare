@@ -6,8 +6,8 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish jr_east_south_hokkaido 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-jr_east_south_hokkaido-2026-11-26T12-53-11；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
- *   - 修正：業者：JR EAST｜鐵路、巴士｜全線｜寫清楚 → {"modes":["rail"]}（回答：JR 東日本一般路線巴士要補錢。條款寫 not valid for JR buses；BRT 是巴士但條款說可搭，交通方式分不出 BRT，保守只留鐵路）
- *   - 加車站：大沼公園（回答：函館到大沼公園不用補錢。清單仍不完整，不在清單上的站照樣當不確定）
+ *   - 修正：業者：JR EAST｜鐵路、巴士｜全線｜寫清楚 → {"modes":["rail"]}（AI 依回答（要補錢）：條款明確註明不適用一般 JR 巴士，僅包含 BRT，因此運具排除一般 bus 僅保留 rail）
+ *   - 加車站：大沼公園（AI 依回答（不用補錢）：旅客確認函館至大沼公園無需補錢，將大沼公園站加入適用車站清單）
  */
 export const JR_EAST_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
   "id": "pass_RAIL_JRE_SHKD",
@@ -88,7 +88,8 @@ export const JR_EAST_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
           ],
           "incomplete": true
         },
-        "certainty": "stated",
+        "certainty": "unclear",
+        "certaintyNote": "條款僅載明「Hakodate, Sapporo, Otaru area」，未列出確切涵蓋區間與邊界車站",
         "evidence": [
           {
             "sourceId": "jre_page",
@@ -226,16 +227,28 @@ export const JR_EAST_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
           "label": "section",
           "stations": [
             {
-              "nameInTerms": "Kurihashi"
+              "nameInTerms": "Kurihashi",
+              "aliases": [
+                "栗橋"
+              ]
             },
             {
-              "nameInTerms": "Shimo-imaichi"
+              "nameInTerms": "Shimo-imaichi",
+              "aliases": [
+                "下今市"
+              ]
             },
             {
-              "nameInTerms": "Tobu-nikko"
+              "nameInTerms": "Tobu-nikko",
+              "aliases": [
+                "東武日光"
+              ]
             },
             {
-              "nameInTerms": "Kinugawa-onsen"
+              "nameInTerms": "Kinugawa-onsen",
+              "aliases": [
+                "鬼怒川温泉"
+              ]
             }
           ],
           "incomplete": false

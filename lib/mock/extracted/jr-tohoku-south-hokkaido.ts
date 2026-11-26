@@ -69,13 +69,22 @@ export const JR_TOHOKU_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
           "label": "area",
           "stations": [
             {
-              "nameInTerms": "Hakodate"
+              "nameInTerms": "Hakodate",
+              "aliases": [
+                "函館"
+              ]
             },
             {
-              "nameInTerms": "Sapporo"
+              "nameInTerms": "Sapporo",
+              "aliases": [
+                "札幌"
+              ]
             },
             {
-              "nameInTerms": "Otaru"
+              "nameInTerms": "Otaru",
+              "aliases": [
+                "小樽"
+              ]
             }
           ],
           "incomplete": true

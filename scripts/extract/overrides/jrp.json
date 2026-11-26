@@ -1,6 +1,0 @@
-{
-  "_說明": "Camilla 2026-11-26 回答是非題後，Claude 依回答修正",
-  "rules": [
-    { "match": "業者：Japan Railways (JR Line)｜巴士", "action": "keep", "why": "回答：大船渡線 BRT 不用補錢" }
-  ]
-}
