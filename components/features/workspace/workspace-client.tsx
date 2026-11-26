@@ -5,7 +5,6 @@ import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type It
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
-import { ComparisonTable } from "@/components/features/comparison/comparison-table";
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
@@ -16,9 +15,10 @@ import { passPicks } from "@/lib/recommend/pass-picks";
 import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
+import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
-import { toTwd } from "@/lib/fx";
+import { formatTwd, toTwd } from "@/lib/fx";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 
@@ -144,7 +144,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 引擎在前端即時重算（PRD v0.4）：純規則計算、不呼叫 AI、不打 API，
   // 所以行程一變就重算，不需要按鈕。
   const hasItems = itineraryDays.some(d => d.items.length > 0);
-  const comparisons: { name: string; days: string; currency: string; response: CompareResponse }[] = useMemo(() => {
+  const comparisons: { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }[] = useMemo(() => {
     if (!hasItems) return [];
     return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
       const i = segments.indexOf(sg);
@@ -158,6 +158,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         name: sg.name,
         days: segmentDayLabel(sg),
         currency: sg.data.locationInfo.currencyCode,
+        data: sg.data,
         response: {
           meta: {
             contract_version: CONTRACT_VERSION,
@@ -259,6 +260,33 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     }, 600);
     return () => clearTimeout(t);
   }, [loaded, hasItems, itineraryDays, comparisons, fx, segments, tripId, primaryKey, openTripId]);
+
+  // 金額只顯示一種幣別，可以切換（E、F 站，2026-11-26 Camilla）：預設台幣（熟悉的貨幣才知道價值），沒有匯率就用當地貨幣
+  const [money, setMoney] = useState<"twd" | "local">("twd");
+  const fmtFor = useCallback((currency: string) => (n: number) => {
+    if (money === "twd" && currency !== "TWD") {
+      const t = toTwd(n, currency, fx);
+      // 「約」只寫在幣別切換旁一次，不在每個數字前面重複（Camilla：資訊太多）
+      if (t !== undefined) return formatTwd(t);
+    }
+    return new Intl.NumberFormat("zh-TW", { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
+  }, [money, fx]);
+  const localSymbols = [...new Set(comparisons.map(c => c.data.locationInfo.currencySymbol))].join("／") || currentData.locationInfo.currencySymbol;
+  const currencyToggle = fx ? (
+    <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+      金額顯示
+      <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
+        {(["twd", "local"] as const).map(m => (
+          <button key={m} onClick={() => setMoney(m)} className={`px-2.5 py-1 ${money === m ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
+            {m === "twd" ? "台幣" : `當地（${localSymbols}）`}
+          </button>
+        ))}
+      </span>
+      {money === "twd" && <span className="text-[11px] text-slate-400">約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>}
+    </span>
+  ) : null;
+  // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
+  const [expanded, setExpanded] = useState<string | null>(null);
 
   // 回來時價格有變：跟上次存的價格比（只比上次看過的票與通票）
   const changes = useMemo(
@@ -457,7 +485,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
       {/* RIGHT: Comparison (5 cols) */}
       <div className="lg:col-span-5 lg:h-full h-auto lg:overflow-y-auto overflow-visible pb-20">
-         <h2 className="text-lg font-semibold mb-4">Analysis</h2>
+         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+           <h2 className="text-lg font-semibold">比價結果</h2>
+           {comparisons.length > 0 && currencyToggle}
+         </div>
          {comparisons.length ? (
              <div className="space-y-6">
                {/* 回來時價格有變（UJM H 站）：放最上面 */}
@@ -467,18 +498,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                {/* 整趟總計（約 NT$）：跨好幾段時放最上面（Camilla 選乙） */}
                {comparisons.length > 1 && <TripTotal segments={comparisons} fx={fx} />}
                {comparisons.map(c => (
-                 <div key={c.name} className="space-y-2">
-                   {comparisons.length > 1 && (
-                     <h3 className="text-sm font-semibold text-slate-800">{c.days}・{c.name}</h3>
-                   )}
-                   <ComparisonTable
-                      results={c.response.comparisonResults}
-                      meta={c.response.meta}
-                      assumptions={c.response.assumptions}
-                      hints={c.response.hints}
-                      fx={fx}
-                   />
-                 </div>
+                 <GoalResults
+                   key={c.name}
+                   segment={c}
+                   fmt={fmtFor(c.currency)}
+                   showName={comparisons.length > 1}
+                   onExpand={() => setExpanded(c.name)}
+                 />
                ))}
              </div>
          ) : (
@@ -489,6 +515,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          )}
       </div>
       
+      {/* 完整比較：整個畫面寬度（UJM E 站） */}
+      {expanded && (() => {
+        const c = comparisons.find(x => x.name === expanded);
+        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} currencyToggle={currencyToggle} onClose={() => setExpanded(null)} /> : null;
+      })()}
+
       {/* Drag Overlay - Client Only Portal */}
       {mounted && createPortal(
           <DragOverlay dropAnimation={dropAnimation}>

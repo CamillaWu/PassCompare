@@ -1,0 +1,104 @@
+import type { ComparisonResult, SearchResults } from "../types/schema";
+
+/**
+ * E、F 站（2026-11-26 Camilla）：比價結果分三個固定目標，每個目標附「為什麼這樣買」。
+ * - 最省錢：引擎標的最划算；沒有（資料有疑點）就用總價最低的
+ * - 最省時間：有查到路段（填了住宿或出發／結束車站）才算，搭車分鐘最少，同分挑便宜的；沒有就不給
+ * - 最簡單：要買的東西最少（通票張數＋另外買的門票張數；IC 卡刷的車不算），同樣多挑便宜的
+ * 句子裡的每個數字都來自引擎的 daily、passWindows、windowChoices，不另外算
+ */
+export type GoalKey = "cheap" | "fast" | "simple";
+export const GOAL_LABEL: Record<GoalKey, string> = { cheap: "最省錢", fast: "最省時間", simple: "最簡單" };
+
+export const BASELINE_ID = "baseline_pay_as_you_go";
+
+/** 要買幾樣東西：通票＋另外買的門票（被涵蓋的不算、車不算） */
+export function purchaseCount(r: ComparisonResult): number {
+  const tickets = r.daily.flatMap(d => d.lines).filter(l => l.kind === "ticket" && l.paid > 0).length;
+  return r.passWindows.length + tickets;
+}
+
+export interface Goals {
+  cheap: ComparisonResult;
+  /** 沒有路段資料時是 undefined（畫面寫「填住宿或出發車站才算得出搭車時間」） */
+  fast?: ComparisonResult;
+  simple: ComparisonResult;
+}
+
+export function pickGoals(results: ComparisonResult[]): Goals | null {
+  if (!results.length) return null;
+  const byPrice = [...results].sort((a, b) => a.price_total - b.price_total);
+  const cheap = results.find(r => r.isBestValue) ?? byPrice[0];
+  const timed = results.filter(r => r.transportMinutes !== undefined);
+  const fast = timed.length
+    ? [...timed].sort((a, b) => a.transportMinutes! - b.transportMinutes! || a.price_total - b.price_total)[0]
+    : undefined;
+  const simple = [...results].sort((a, b) => purchaseCount(a) - purchaseCount(b) || a.price_total - b.price_total)[0];
+  return { cheap, fast, simple };
+}
+
+/** 通票的名稱：「氣候同行卡 短期券 (Climate Card)　3日券」→ 去掉括號英文 */
+export function passName(data: SearchResults, id: string): string {
+  const p = data.passes.find(x => x.id === id);
+  if (!p) return id;
+  const base = (p.groupName ?? p.name).replace(/\s*\([^)]*\)/g, "").replace(/\s+短期券/, "");
+  return p.groupName ? `${base} ${p.name}` : base;
+}
+
+/** 中文接數字中間空一格，接中文不空（「第 1 天的 12 趟車」「第 3 天的樂天世界」） */
+const join = (a: string, b: string) => `${a}${/^[0-9]/.test(b) ? " " : ""}${b}`;
+
+const dayRange = (from: number, to: number) => (from === to ? `第 ${from} 天` : `第 ${from}～${to} 天`);
+
+/** 被這張通票涵蓋的東西，寫成「12 趟車、樂天世界」 */
+function coveredSummary(r: ComparisonResult, passId: string): { text: string; value: number } {
+  const lines = r.daily.flatMap(d => d.lines).filter(l => l.coveredBy?.split("、").includes(passId));
+  const rides = lines.filter(l => l.kind === "rides").reduce((n, l) => n + Number(l.name.match(/\d+/)?.[0] ?? 0), 0);
+  const legs = lines.filter(l => l.kind === "leg").length;
+  const names = [...new Set(lines.filter(l => l.kind === "ticket").map(l => l.name))];
+  const parts = [...(rides ? [`${rides} 趟車`] : []), ...(legs ? [`${legs} 段路`] : []), ...names];
+  return { text: parts.join("、"), value: lines.reduce((n, l) => n + l.single, 0) };
+}
+
+/**
+ * 為什麼這樣買。fmt 負責幣別（台幣或當地貨幣，畫面切換）。
+ * 1. 每張通票：涵蓋了什麼、單買要多少、通票多少
+ * 2. 只用幾天的通票：為什麼放在這幾天（跟次好的區間比）
+ * 3. 沒被涵蓋、要另外付的：最多列兩天，其他合成一句
+ */
+export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: number) => string, cheapest?: ComparisonResult): string[] {
+  const out: string[] = [];
+  if (r.planId === BASELINE_ID) {
+    out.push("每一趟車、每一個景點都在現場單買，不買任何通票");
+  }
+  for (const w of r.passWindows) {
+    const p = data.passes.find(x => x.id === w.passId);
+    if (!p) continue;
+    const c = coveredSummary(r, w.passId);
+    if (!c.text) continue;
+    const where = dayRange(w.fromDay, w.toDay);
+    out.push(c.value >= p.price
+      ? `${join(where + "的", c.text)}，單買要 ${fmt(c.value)}，${passName(data, p.id)}只要 ${fmt(p.price)}`
+        : `${join(where + "的", c.text)}，單買要 ${fmt(c.value)}，比${passName(data, p.id)}的 ${fmt(p.price)} 還少，單看這張不划算`);
+  }
+  for (const wc of r.windowChoices) {
+    if (!wc.nextBest || wc.nextBest.value <= 0 || wc.chosen.value <= wc.nextBest.value) continue;
+    out.push(`${passName(data, wc.passId)}放在${dayRange(wc.chosen.fromDay, wc.chosen.toDay)}涵蓋 ${fmt(wc.chosen.value)}，比放在${dayRange(wc.nextBest.fromDay, wc.nextBest.toDay)}（${fmt(wc.nextBest.value)}）多`);
+  }
+  if (r.planId !== BASELINE_ID) {
+    const paidDays = r.daily
+      .map(d => ({ day: d.dayIndex, lines: d.lines.filter(l => l.paid > 0) }))
+      .filter(d => d.lines.length)
+      .map(d => ({ ...d, total: d.lines.reduce((n, l) => n + l.paid, 0) }))
+      .sort((a, b) => b.total - a.total);
+    for (const d of paidDays.slice(0, 2)) {
+      out.push(`${join(`第 ${d.day} 天的`, d.lines.map(l => l.name).join("、"))}（${fmt(d.total)}）沒有通票涵蓋，另外付`);
+    }
+    const rest = paidDays.slice(2).reduce((n, d) => n + d.total, 0);
+    if (rest > 0) out.push(`其他天另外付 ${fmt(rest)}`);
+  }
+  if (cheapest && cheapest.planId !== r.planId && r.price_total > cheapest.price_total) {
+    out.push(`比最省錢的買法多付 ${fmt(r.price_total - cheapest.price_total)}`);
+  }
+  return out;
+}
