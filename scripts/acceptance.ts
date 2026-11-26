@@ -15,6 +15,7 @@ import { servingAttraction, servingHint, matchAttraction } from "../lib/places/s
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { parseCbcRates, toTwd } from "../lib/fx";
+import { currentPrices, dropExpiredCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
@@ -740,6 +741,28 @@ console.log("\nB 站 約略台幣（中央銀行匯率）");
   check("交叉換算：₩1,000 = NT$22.86；寫成 USD/GBP 的反過來算：£1 = NT$40", Math.abs(fx!.twdPer.KRW * 1000 - 22.857) < 0.01 && Math.abs(fx!.twdPer.GBP - 40) < 1e-9);
   check("換成台幣取整數；沒有匯率就不給", toTwd(4600, "JPY", fx) === 920 && toTwd(100, "XYZ", fx) === undefined && toTwd(100, "JPY", null) === undefined);
   check("格式不對回 null", parseCbcRates({}) === null && parseCbcRates({ data: { dataSets: [["20261030", "-"]] } }) === null);
+}
+
+console.log("\nH 站 自動存在瀏覽器（2026-11-26）");
+{
+  const place = { instanceId: "p1", type: "place" as const, name: "函館山展望台", reason: "unpriced" as const, lat: 41.76, lng: 140.70, placeId: "ChIJ43_MT8vznl8RVq-6L7E6X7k" };
+  const days = [{ dayIndex: 1, lodging: { name: "函館某飯店", lat: 41.77, lng: 140.73 }, items: [place, { instanceId: "t1", type: "ticket" as const, refId: "tkt_GORYOKAKU" }] }, { dayIndex: 2, items: [] }];
+  const trip: SavedTrip = { id: "x", primaryRegion: "hokkaido", title: "北海道", days, updatedAt: "2026-11-01T00:00:00Z", coordsSince: "2026-10-01T00:00:00Z" };
+  const fresh = dropExpiredCoords(trip, new Date("2026-10-30T00:00:00Z"));
+  check("座標 29 天：留著", !fresh.expired && (fresh.days[0].items[0] as typeof place).lat === 41.76);
+  const old = dropExpiredCoords(trip, new Date("2026-11-01T00:00:00Z"));
+  const p0 = old.days[0].items[0] as typeof place;
+  check("座標超過 30 天：地點、住宿的座標拿掉，留名稱與地點 ID（Google 條款）", old.expired && p0.lat === undefined && p0.placeId === place.placeId && old.days[0].lodging?.lat === undefined && old.days[0].lodging?.name === "函館某飯店");
+  check("座標開始存的時間：之前有就沿用、沒有座標就清掉", nextCoordsSince(days, "2026-10-01T00:00:00Z", new Date()) === "2026-10-01T00:00:00Z" && nextCoordsSince([{ dayIndex: 1, items: [] }], "2026-10-01T00:00:00Z", new Date()) === undefined);
+  const data = getMockData("hokkaido");
+  const before = currentPrices([data], days);
+  check("記下用到的門票與所有通票的價格", !!before["tkt_GORYOKAKU"] && data.passes.every(p => !!before[p.id]) && !before["tkt_HAKODATEYAMA"]);
+  const pass = data.passes[0];
+  const after = currentPrices([{ ...data, passes: data.passes.map(p => p.id === pass.id ? { ...p, price: p.price + 100 } : p) }], days);
+  const ch = priceChanges(before, after);
+  check("只有漲價的那張列出來：舊價 → 新價", ch.length === 1 && ch[0].before === pass.price && ch[0].after === pass.price + 100, JSON.stringify(ch));
+  check("沒變就沒有變動", priceChanges(before, before).length === 0);
+  check("首頁那一行：「北海道，1 天，2 個地點」", tripSummary(trip) === "北海道，1 天，2 個地點", tripSummary(trip));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

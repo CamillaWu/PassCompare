@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { ResourceCard } from "@/components/features/discovery/resource-card";
@@ -16,6 +16,10 @@ import { passPicks } from "@/lib/recommend/pass-picks";
 import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
+import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
+import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { toTwd } from "@/lib/fx";
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 
 interface WorkspaceClientProps {
@@ -23,6 +27,8 @@ interface WorkspaceClientProps {
   city: string;
   /** 首頁帶進來的地點或範例行程（UJM A 站） */
   initialDays?: ItineraryDay[];
+  /** 打開瀏覽器裡存的行程（UJM H 站）。沒有就是新的一份 */
+  tripId?: string;
 }
 
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners } from "@dnd-kit/core";
@@ -32,10 +38,11 @@ import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 
-export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceClientProps) {
+export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
   const { 
       itineraryDays, 
+      setItineraryDays,
       addItem, 
       removeItem, 
       reorderItem, 
@@ -164,6 +171,96 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
       };
     });
   }, [segments, startDate, hasItems, legsByGroup]);
+
+  // ---------- 自動存在瀏覽器（UJM H 站，2026-11-26） ----------
+  const router = useRouter();
+  // 這份行程的 id：打開存好的就用它；新的一份在第一次存時產生，並把網址換成 ?trip=，重新整理才接得回來
+  const [tripId] = useState(() => openTripId ?? crypto.randomUUID());
+  const [loaded, setLoaded] = useState(!openTripId);
+  const [previous, setPrevious] = useState<TripSnapshot | undefined>();
+  const coordsSince = useRef<string | undefined>(undefined);
+  const lastDaysJson = useRef<string>("");
+  const lastUpdatedAt = useRef<string>("");
+
+  /** 座標過期後重查：地點用地點 ID（Place Details 基本欄位），住宿用名稱重新 Geocoding */
+  const relocate = async (days: ItineraryDay[]) => {
+    for (const d of days) {
+      if (d.lodging?.name) handleSetLodging(d.dayIndex, d.lodging.name);
+      for (const i of d.items) {
+        if (i.type !== "place" || !i.placeId) continue;
+        const q = new URLSearchParams({ placeId: i.placeId, sessionToken: crypto.randomUUID() });
+        const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).catch(() => null);
+        if (!res?.found) continue;
+        setItineraryDays(prev => prev.map(day => ({
+          ...day,
+          items: day.items.map(it => it.instanceId === i.instanceId && it.type === "place" ? { ...it, lat: res.lat, lng: res.lng } : it),
+        })));
+      }
+    }
+  };
+
+  // 打開存好的行程：讀回來、超過 30 天的座標丟掉再用地點 ID 重查（Google 條款）
+  useEffect(() => {
+    if (!openTripId) return;
+    // 瀏覽器的儲存只能在畫面掛載後讀（伺服器沒有），所以在 effect 裡設定狀態
+    const trip = getTrip(openTripId);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!trip) { setLoaded(true); return; }
+    const { days, expired } = dropExpiredCoords(trip, new Date());
+    coordsSince.current = expired ? undefined : trip.coordsSince;
+    lastDaysJson.current = JSON.stringify(days);
+    lastUpdatedAt.current = trip.updatedAt;
+    setItineraryDays(days);
+    setPrevious(trip.snapshot);
+    setLoaded(true);
+    if (expired) relocate(days);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTripId]);
+
+  // 行程或比價結果變了就存（停 600 毫秒才存）。空的行程不存
+  useEffect(() => {
+    if (!loaded || !hasItems) return;
+    const t = setTimeout(() => {
+      const now = new Date();
+      const daysJson = JSON.stringify(itineraryDays);
+      // 只有行程本身變了才算「編輯」；只是重新算出結果不改編輯時間
+      if (daysJson !== lastDaysJson.current) { lastDaysJson.current = daysJson; lastUpdatedAt.current = now.toISOString(); }
+      coordsSince.current = nextCoordsSince(itineraryDays, coordsSince.current, now);
+      let tripTwd: number | undefined = 0;
+      const segs = comparisons.map(c => {
+        const best = c.response.comparisonResults.find(r => r.isBestValue) ?? c.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go");
+        const twd = best ? toTwd(best.price_total, c.currency, fx) : undefined;
+        tripTwd = tripTwd === undefined || twd === undefined ? undefined : tripTwd + twd;
+        return { name: c.name, currency: c.currency, bestPlanName: best?.planName ?? "", bestTotal: best?.price_total ?? 0 };
+      });
+      saveTrip({
+        id: tripId,
+        primaryRegion: primaryKey,
+        title: segments.map(sg => sg.name).join("・"),
+        days: itineraryDays,
+        updatedAt: lastUpdatedAt.current || now.toISOString(),
+        coordsSince: coordsSince.current,
+        snapshot: { at: now.toISOString(), prices: currentPrices(segments.map(sg => sg.data), itineraryDays), segments: segs, ...(tripTwd ? { tripTwd } : {}) },
+      });
+      // 新的一份：網址換成 ?trip=，重新整理時接回同一份（不新增一筆瀏覽紀錄）
+      if (!openTripId && !window.location.search.includes(`trip=${tripId}`)) {
+        window.history.replaceState(null, "", `/search?${new URLSearchParams({ q: primaryKey, trip: tripId })}`);
+      }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [loaded, hasItems, itineraryDays, comparisons, fx, segments, tripId, primaryKey, openTripId]);
+
+  // 回來時價格有變：跟上次存的價格比（只比上次看過的票與通票）
+  const changes = useMemo(
+    () => (previous ? priceChanges(previous.prices, currentPrices(segments.map(sg => sg.data), itineraryDays)) : []),
+    [previous, segments, itineraryDays]
+  );
+
+  const handleDeleteTrip = () => {
+    if (!window.confirm("刪除這份行程？只會從這個瀏覽器刪掉，刪了就找不回來")) return;
+    deleteTrip(tripId);
+    router.push("/");
+  };
   
   // 2. Drag & Drop Logic (Custom Hook)
   const { 
@@ -290,7 +387,16 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
       <div className="lg:col-span-4 flex flex-col lg:h-full h-[600px] min-h-[500px]">
          <div className="flex flex-col gap-4 mb-4">
              <div className="flex justify-between items-center">
-                <h2 className="text-lg font-semibold">My Plan</h2>
+                <div>
+                  <h2 className="text-lg font-semibold">My Plan</h2>
+                  {/* 自動存在瀏覽器（UJM H 站） */}
+                  {hasItems && (
+                    <p className="text-[11px] text-slate-500">
+                      ✓ 已自動存在這個瀏覽器・
+                      <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>
+                    </p>
+                  )}
+                </div>
                 {/* 沒填住宿才需要手動加「搭一趟車」；填了住宿，路段會自動產生 */}
                 {!hasLodging && (
                 <div className="flex gap-2">
@@ -341,6 +447,10 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
          <h2 className="text-lg font-semibold mb-4">Analysis</h2>
          {comparisons.length ? (
              <div className="space-y-6">
+               {/* 回來時價格有變（UJM H 站）：放最上面 */}
+               {previous && changes.length > 0 && (
+                 <PriceChangeBanner changes={changes} previous={previous} segments={comparisons} fx={fx} />
+               )}
                {/* 整趟總計（約 NT$）：跨好幾段時放最上面（Camilla 選乙） */}
                {comparisons.length > 1 && <TripTotal segments={comparisons} fx={fx} />}
                {comparisons.map(c => (

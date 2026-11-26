@@ -1,0 +1,138 @@
+import type { ItineraryDay, SearchResults } from "./types/schema";
+
+/**
+ * 行程自動存在使用者的瀏覽器（UJM H 站，2026-11-26 Camilla 同意 Claude 建議）。
+ * - 存最近 5 份，首頁列出來；從首頁開始就是新的一份，舊的不會被蓋掉
+ * - 只存在瀏覽器（localStorage），不上傳伺服器
+ * - Google 的地點座標最多留 30 天（Google 條款），超過就丟掉，打開時用地點 ID 重查
+ * - 路線不存，每次打開重查
+ * - 記下當時每張票、每張通票的價格與資料日期，回來時比得出哪裡變了
+ */
+export const MAX_TRIPS = 5;
+export const COORDS_KEEP_DAYS = 30;
+const STORAGE_KEY = "passcompare.trips.v1";
+
+/** 上次看的時候：每張票、每張通票的價格，與每一段最划算的買法 */
+export interface TripSnapshot {
+  at: string;
+  prices: Record<string, { name: string; price: number; currency: string; dataDate?: string }>;
+  segments: { name: string; currency: string; bestPlanName: string; bestTotal: number }[];
+  /** 整趟約多少台幣（有匯率才有） */
+  tripTwd?: number;
+}
+
+export interface SavedTrip {
+  id: string;
+  /** 打開這份行程時的地區（網址的 q） */
+  primaryRegion: string;
+  /** 「東京・首爾」 */
+  title: string;
+  days: ItineraryDay[];
+  updatedAt: string;
+  /** 行程裡最早存下 Google 座標的時間；超過 30 天整份的座標一起丟掉 */
+  coordsSince?: string;
+  snapshot?: TripSnapshot;
+}
+
+// ---------- 存取（瀏覽器的 localStorage 可能被關掉，全部包 try/catch，失敗就當沒有） ----------
+
+export function listTrips(): SavedTrip[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as SavedTrip[]) : [];
+    return Array.isArray(list) ? [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getTrip(id: string): SavedTrip | undefined {
+  return listTrips().find(t => t.id === id);
+}
+
+/** 存一份；超過 5 份刪掉最久沒動的 */
+export function saveTrip(trip: SavedTrip): void {
+  try {
+    const others = listTrips().filter(t => t.id !== trip.id);
+    const next = [trip, ...others].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, MAX_TRIPS);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // 存不進去（無痕視窗、空間滿了）就算了，行程照樣能用
+  }
+}
+
+export function deleteTrip(id: string): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(listTrips().filter(t => t.id !== id)));
+  } catch {
+    // 同上
+  }
+}
+
+// ---------- 純函式（驗收測得到） ----------
+
+const hasCoords = (days: ItineraryDay[]) =>
+  days.some(d => d.lodging?.lat !== undefined || d.items.some(i => i.type === "place" && i.lat !== undefined));
+
+/** 座標從什麼時候開始存：之前就有就沿用，這次才出現就從現在算，沒有座標就清掉 */
+export function nextCoordsSince(days: ItineraryDay[], prev: string | undefined, now: Date): string | undefined {
+  if (!hasCoords(days)) return undefined;
+  return prev ?? now.toISOString();
+}
+
+/**
+ * 超過 30 天的座標丟掉（Google 條款）。地點留名稱與地點 ID，住宿留名稱，打開時再重查。
+ * 回傳拿掉座標後的行程與「要不要重查」
+ */
+export function dropExpiredCoords(trip: SavedTrip, now: Date): { days: ItineraryDay[]; expired: boolean } {
+  if (!trip.coordsSince) return { days: trip.days, expired: false };
+  const ageDays = (now.getTime() - new Date(trip.coordsSince).getTime()) / 86_400_000;
+  if (ageDays <= COORDS_KEEP_DAYS) return { days: trip.days, expired: false };
+  const days = trip.days.map(d => ({
+    ...d,
+    ...(d.lodging ? { lodging: { name: d.lodging.name } } : {}),
+    items: d.items.map(i => {
+      if (i.type !== "place") return i;
+      const { lat: _lat, lng: _lng, ...rest } = i;
+      return rest;
+    }),
+  }));
+  return { days, expired: true };
+}
+
+/** 現在這份行程用到的票與通票的價格（拿來存成「上次看的時候」） */
+export function currentPrices(datas: SearchResults[], days: ItineraryDay[]): TripSnapshot["prices"] {
+  const used = new Set(days.flatMap(d => d.items.flatMap(i => (i.type === "ticket" ? [i.refId] : []))));
+  const out: TripSnapshot["prices"] = {};
+  for (const data of datas) {
+    const currency = data.locationInfo.currencyCode;
+    for (const a of data.attractions) for (const t of a.ticketOptions) {
+      if (used.has(t.id)) out[t.id] = { name: `${a.name.replace(/\s*\(.*\)$/, "")} ${t.name}`, price: t.price, currency, dataDate: t.provenance?.fetched_at };
+    }
+    for (const p of data.passes) {
+      out[p.id] = { name: p.groupName ? `${p.groupName} ${p.name}` : p.name, price: p.price, currency, dataDate: p.provenance?.fetched_at };
+    }
+  }
+  return out;
+}
+
+export interface PriceChange { name: string; currency: string; before: number; after: number; dataDate?: string }
+
+/** 上次看到這次：同一張票、同一張通票的價格變了哪些（新加的、拿掉的不算變動） */
+export function priceChanges(prev: TripSnapshot["prices"], now: TripSnapshot["prices"]): PriceChange[] {
+  const out: PriceChange[] = [];
+  for (const [id, before] of Object.entries(prev)) {
+    const after = now[id];
+    if (!after || after.currency !== before.currency || after.price === before.price) continue;
+    out.push({ name: after.name, currency: after.currency, before: before.price, after: after.price, dataDate: after.dataDate });
+  }
+  return out;
+}
+
+/** 首頁「最近的行程」那一行：「東京・首爾，6 天，9 個地點」 */
+export function tripSummary(trip: SavedTrip): string {
+  const used = trip.days.filter(d => d.items.length);
+  const places = trip.days.reduce((n, d) => n + d.items.filter(i => i.type !== "transport").length, 0);
+  const lastDay = used.length ? Math.max(...used.map(d => d.dayIndex)) : 0;
+  return `${trip.title}${lastDay ? `，${lastDay} 天` : ""}，${places} 個地點`;
+}

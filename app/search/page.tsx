@@ -23,6 +23,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   // 瀏覽器端換城市時仍走 apiClient.search
   const searchData = getMockData(q);
 
+  // 存在瀏覽器裡的行程（UJM H 站）：伺服器讀不到，交給前端讀；只收 uuid 格式
+  const tripParam = one(p.trip);
+  const trip = tripParam && /^[0-9a-f-]{36}$/i.test(tripParam) ? tripParam : undefined;
+
   // 從首頁搜尋框或「試試看」帶進來的地點：先加在第 1 天（UJM A 站第一步）
   let initialDays: ItineraryDay[] | undefined = sample?.days;
   const name = one(p.place);
@@ -38,7 +42,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   return (
     <main className="container mx-auto p-4 md:p-6 max-w-[1600px]">
-        <WorkspaceClient initialData={searchData} city={q} initialDays={initialDays} />
+        <WorkspaceClient initialData={searchData} city={q} initialDays={trip ? undefined : initialDays} tripId={trip} />
     </main>
   );
 }

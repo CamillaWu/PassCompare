@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Map } from "lucide-react";
 import { PlaceSearch } from "@/components/features/home/place-search";
+import { RecentTrips } from "@/components/features/home/recent-trips";
 
 /**
  * 首頁（UJM A 站，2026-11-26）：不問城市。搜尋框加地點＋試試看的例子＋範例行程。
@@ -19,6 +20,9 @@ export default function Home() {
         </div>
 
         <PlaceSearch />
+
+        {/* 最近的行程（UJM H 站）：只從這個瀏覽器讀 */}
+        <RecentTrips />
 
         <div className="text-sm text-slate-500">
           還不知道要去哪？
