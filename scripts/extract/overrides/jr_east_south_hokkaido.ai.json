@@ -1,0 +1,43 @@
+{
+  "_說明": "AI（gemini-3.8-flash）依 Camilla 的是非題回答提出，2026-11-26T16:03:09.747Z",
+  "usage": {
+    "promptTokenCount": 2442,
+    "candidatesTokenCount": 224,
+    "totalTokenCount": 2666,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 2442
+      }
+    ],
+    "serviceTier": "standard"
+  },
+  "keyTier": "paid",
+  "rules": [
+    {
+      "match": "業者：JR EAST｜鐵路、巴士",
+      "action": "replace",
+      "set": {
+        "modes": [
+          "rail"
+        ]
+      },
+      "why": "AI 依回答（要補錢）：條款明確註明不適用一般 JR 巴士，僅包含 BRT，因此運具排除一般 bus 僅保留 rail"
+    },
+    {
+      "match": "業者：JR Hokkaido Lines｜鐵路",
+      "action": "addStations",
+      "stations": [
+        {
+          "nameInTerms": "大沼公園"
+        }
+      ],
+      "why": "AI 依回答（不用補錢）：旅客確認函館至大沼公園無需補錢，將大沼公園站加入適用車站清單"
+    },
+    {
+      "match": "業者：TOBU RAILWAY｜鐵路",
+      "action": "keep",
+      "why": "AI 依回答（要補錢）：東武鐵道淺草站出發的特急未直通 JR，依規定須補錢，與既有規則及條款一致"
+    }
+  ]
+}
