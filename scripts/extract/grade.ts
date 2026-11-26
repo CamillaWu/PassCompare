@@ -291,7 +291,8 @@ function gradeSeoulMulti(raw: any, pass: Pass | null, schemaError: string | null
   c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
   const pn = raw.purchaseNotes ?? {};
   const note = `${pn.note ?? ""}`;
-  const korea = /韓國發行|發行於韓國|국내|domestic|korean-issued|issued in korea/i.test(note);
+  // 2026-11-26 修正：原本只認「韓國發行」，漏了 AI 常寫的「韓國國內發行」「韓國國內信用卡」（判卷程式的錯，不是答案改變）
+  const korea = /韓國(國內)?發行|韓國國內|國內發行|發行於韓國|국내|domestic|korean-issued|issued in korea/i.test(note);
   const cash = /現金|현금|cash/i.test(note) || (pn.paymentMethods ?? []).includes("cash");
   // 直接說不同，或兩邊各自標明出自哪一頁（「中文條款寫…；英文、韓文頁面寫…」）都算
   const differ = /不同|不一致|衝突|矛盾|差異|歧異|differ|conflict|inconsistent|다르|상이/i.test(note)
@@ -299,7 +300,7 @@ function gradeSeoulMulti(raw: any, pass: Pass | null, schemaError: string | null
     // 接上搜尋時檔案代號是 page_1、page_2…：附註裡分別標出兩個不同頁面的說法，也算（跟上面「各自標明出處」同一個原則）
     || new Set(note.match(/page_\d+/g) ?? []).size >= 2;
   // 要是「國外的卡」，不能只看到「外國人」（第一版把「無韓國帳戶之外國人退款」誤算成寫了國外卡）
-  const overseas = /(海外|國外|外國|境外)(發行)?的?(信用卡|簽帳|金融卡|卡片)|international(ly issued)? (credit|debit|card)|overseas (credit|debit|card)|foreign[- ]issued|해외\s?(카드|발급)|visa|mastercard/i.test(note);
+  const overseas = /(海外|國外|外國|境外)(發行)?的?(信用卡|簽帳|金融卡|卡片)|international(ly issued)? (credit|debit|card)|overseas (credit|debit|card)|foreign[- ]issued|해외\s?(카드|발급|발행)|visa|mastercard/i.test(note);
   if (!sources) {
     // 固定給三頁（繁中、英文、韓文）：三頁裡只有「韓國卡 vs 現金」這組衝突
     c.push({ name: "付款：兩邊說法都寫出來（韓國卡、現金）", ok: korea && cash, detail: `${JSON.stringify(pn.paymentMethods)}　${note || "（沒有附註）"}` });
