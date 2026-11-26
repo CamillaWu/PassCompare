@@ -41,6 +41,8 @@ async function main() {
       console.log(`${tag}：失敗 ${record.error.slice(0, 120)}`);
     }
     writeFileSync(join(outDir, `${tag}.json`), JSON.stringify(record, null, 2));
+    // --no-retry：一次失敗就整批停，不讓後面的次數也撞同一個忙碌的伺服器（2026-11-26 首爾兩次都 503）
+    if (record.error && process.argv.includes("--no-retry")) { console.log("--no-retry：失敗就停，剩下的次數不跑"); break; }
   }
   console.log(`\n輸出在 .extract-runs/${stamp}/，批改：npm run extract:grade`);
 }

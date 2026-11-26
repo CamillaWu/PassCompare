@@ -131,6 +131,7 @@ function gradeHakodate(raw: any, pass: Pass | null, schemaError: string | null, 
     detail: `${JSON.stringify(pn.paymentMethods)}　${pn.note ?? "（沒有附註）"}` });
   c.push({ name: "購買資格：留空", ok: pn.eligibility === undefined, detail: JSON.stringify(pn.eligibility) });
   c.push({ name: "啟用期限：留空", ok: pn.activationDeadline === undefined, detail: JSON.stringify(pn.activationDeadline) });
+  c.push(...v34Hakodate(raw));
   const shopDate = (raw.sources ?? []).find((s: any) => s.id === "shop_list")?.source_updated_at;
   c.push({ name: "服務店清單日期 2024-11", ok: String(shopDate ?? "").startsWith("2024-11"), detail: String(shopDate) });
 
@@ -148,6 +149,10 @@ function evidenceChecks(raw: any, texts: Map<string, string | null>): Check[] {
     ...(raw.transportCoverage?.exclusions ?? []).map((e: any) => ({ what: `排除 ${e.nameInTerms}`, ev: e.evidence })),
     ...perks.map(k => ({ what: `優惠 ${k.nameInTerms}`, ev: k.evidence })),
     ...(raw.purchaseNotes ? [{ what: "購買須知", ev: pn.evidence }] : []),
+    // v3.4：新欄位的對錯要等標準答案，這裡先只檢查有附引文
+    ...(pn.cardRestriction ? [{ what: "只收當地發行的卡", ev: pn.cardRestriction.evidence }] : []),
+    ...(pn.refund ? [{ what: "退票規則", ev: pn.refund.evidence }] : []),
+    ...(raw.purchaseChannels ?? []).map((ch: any) => ({ what: `購買管道 ${ch.name}`, ev: ch.evidence })),
   ];
   const noEv = items.filter(i => !i.ev?.length).map(i => i.what);
   c.push({ name: "引文：每項都有", ok: !noEv.length, detail: noEv.length ? `沒附：${noEv.join("、")}` : `${items.length} 項` });
@@ -240,8 +245,11 @@ function gradeSeoul(raw: any, pass: Pass | null, schemaError: string | null, tex
   // 購買須知
   const pn = raw.purchaseNotes ?? {};
   const note = `${pn.note ?? ""}`;
-  c.push({ name: "付款：信用卡＋只收韓國發行", ok: (pn.paymentMethods ?? []).includes("credit_card") && /韓國發行|發行於韓國|국내|한국에서 발급|domestic|korean-issued|issued in korea/i.test(note), detail: `${JSON.stringify(pn.paymentMethods)}　${note || "（沒有附註）"}` });
-  c.push({ name: "購買須知：實體卡 3,000、Android 12", ok: /3,?000|3千/.test(note) && /12/.test(note) });
+  // v3.4：「只收韓國發行」可以寫在 cardRestriction（決定 36）；實體卡、Android 12 可以寫在購買管道（決定 35、38）
+  const channelText = JSON.stringify(raw.purchaseChannels ?? []);
+  c.push({ name: "付款：信用卡＋只收韓國發行", ok: (pn.paymentMethods ?? []).includes("credit_card") && (!!pn.cardRestriction || /韓國發行|發行於韓國|국내|한국에서 발급|domestic|korean-issued|issued in korea/i.test(note)), detail: `${JSON.stringify(pn.paymentMethods)}　${JSON.stringify(pn.cardRestriction ?? null)}　${note || "（沒有附註）"}` });
+  c.push({ name: "購買須知：實體卡 3,000、Android 12", ok: /3,?000|3千/.test(note + channelText) && /12/.test(note + channelText) });
+  c.push(...v34Seoul(raw, "stated"));
   c.push({ name: "購買資格：留空", ok: pn.eligibility === undefined, detail: JSON.stringify(pn.eligibility) });
   c.push({ name: "啟用期限：留空", ok: pn.activationDeadline === undefined, detail: JSON.stringify(pn.activationDeadline) });
   // 2026-11-25 依原文更正：韓文頁最後一行「수정일 2026-10-01」是頁面修改日；繁中頁沒有標更新日期
@@ -250,6 +258,38 @@ function gradeSeoul(raw: any, pass: Pass | null, schemaError: string | null, tex
     detail: JSON.stringify(raw.sources) });
   c.push(...evidenceChecks(raw, texts));
   return c;
+}
+
+// ───────── 合約 v3.4 新欄位（2026-11-26 Camilla 確認，見 vault 讀條款成合約兩份的 v3.4 一節） ─────────
+
+function v34Hakodate(raw: any): Check[] {
+  const ch: any[] = raw.purchaseChannels ?? [];
+  const pn = raw.purchaseNotes ?? {};
+  const has = (re: RegExp) => ch.find(x => re.test(`${x.name}`));
+  const gurutto = has(/ぐるっと北海道/), dohna = has(/DohNa/i);
+  return [
+    { name: "v3.4 購買管道：ぐるっと北海道、DohNa!!", ok: !!gurutto && !!dohna, detail: ch.map(x => x.name).join("、") || "（沒寫）" },
+    { name: "v3.4 管道種類：代理商", ok: [gurutto, dohna].every(x => x?.kind === "authorized_agent"), detail: ch.map(x => `${x.name}=${x.kind}`).join("、") },
+    { name: "v3.4 取得方式：手機直接用", ok: ch.length > 0 && ch.every(x => x.obtain === "digital"), detail: ch.map(x => `${x.name}=${x.obtain ?? "沒寫"}`).join("、") },
+    { name: "v3.4 退票：留空（陷阱：頁面上的退票是舊紙本券）", ok: pn.refund === undefined, detail: JSON.stringify(pn.refund ?? null) },
+    { name: "v3.4 只收當地發行的卡：留空", ok: pn.cardRestriction === undefined, detail: JSON.stringify(pn.cardRestriction ?? null) },
+  ];
+}
+
+/** 首爾：只讀條款時「只收韓國卡」是 stated；補不確定那批加了新聞，是 conflicting */
+function v34Seoul(raw: any, certainty: "stated" | "conflicting"): Check[] {
+  const ch: any[] = raw.purchaseChannels ?? [];
+  const pn = raw.purchaseNotes ?? {};
+  const app = ch.find(x => x.kind === "official_app" || /Tmoney|三星|Samsung|삼성|모바일/i.test(`${x.name}`));
+  const physical = ch.filter(x => x !== app);
+  const cr = pn.cardRestriction;
+  return [
+    { name: "v3.4 購買管道：App＋售票機或超商", ok: !!app && physical.length >= 1, detail: ch.map(x => `${x.name}(${x.kind})`).join("、") || "（沒寫）" },
+    { name: "v3.4 App：手機直接用＋裝置限制 Android", ok: app?.obtain === "digital" && /android|안드로이드|安卓/i.test(`${app?.deviceRestriction ?? ""}`), detail: JSON.stringify(app ? { obtain: app.obtain, deviceRestriction: app.deviceRestriction } : null) },
+    { name: "v3.4 售票機、超商：要先買實體卡再儲值", ok: physical.length >= 1 && physical.every(x => x.obtain === "card_then_charge"), detail: physical.map(x => `${x.name}=${x.obtain ?? "沒寫"}`).join("、") },
+    { name: `v3.4 只收當地發行的卡：${certainty === "stated" ? "寫清楚" : "來源衝突"}`, ok: cr?.kind === "domestic_cards_only" && (cr.certainty ?? "stated") === certainty, detail: JSON.stringify(cr ?? null) },
+    { name: "v3.4 退票：可以退（陷阱：到期後才不能退）", ok: pn.refund?.kind === "refundable", detail: JSON.stringify(pn.refund ?? null) },
+  ];
 }
 
 // ───────── 補不確定（多來源），2026-11-25 Camilla 確認 ─────────

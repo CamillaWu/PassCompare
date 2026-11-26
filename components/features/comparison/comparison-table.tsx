@@ -4,8 +4,9 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingDown, ExternalLink, AlertTriangle, Info, Lightbulb, ChevronDown } from "lucide-react";
-import { ComparisonResult, CompareResponse, DataFlag, FLAG_MESSAGES } from "@/lib/types/schema";
+import { ComparisonComponent, ComparisonResult, CompareResponse, DataFlag, FLAG_MESSAGES, PurchaseQuote } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
+import { formatTwd, toTwd, type FxRates } from "@/lib/fx";
 
 // 超過這個天數就在畫面上標「資料可能過期」。
 // 門檻寫在這裡是刻意的：它是產品決策，不是實作細節。
@@ -16,10 +17,15 @@ interface ComparisonTableProps {
   meta?: CompareResponse["meta"];
   assumptions?: CompareResponse["assumptions"];
   hints?: CompareResponse["hints"];
+  /** 約略台幣（UJM B 站）。沒有就不顯示 */
+  fx?: FxRates | null;
 }
 
 /** 收據上要顯示的旗標。MOCK_DATA 已經在最上方整體警告，不在每一列重複 */
-const ROW_FLAGS: DataFlag[] = ["RULE_NOT_MODELLED", "NAME_UNMATCHED", "PURCHASE_RESTRICTED", "USER_PROVIDED", "BROKEN_COVERAGE", "SOURCE_NOT_OFFICIAL", "PRICE_OUTLIER", "SOURCES_DISAGREE", "COVERAGE_UNCERTAIN"];
+const CHANNEL_LABEL = { official_site: "官網", official_app: "官方 App", counter: "窗口", ticket_machine: "售票機", authorized_agent: "官方授權代理商", official_info: "官方說明頁" } as const;
+const OBTAIN_LABEL = { digital: "手機 QR 碼直接用", exchange_required: "要到窗口換票", physical: "當場拿到實體票", card_then_charge: "要先買實體卡再儲值" } as const;
+// PURCHASE_RESTRICTED 不在這裡：v3.4 起改成方案卡第一層的提醒標籤
+const ROW_FLAGS: DataFlag[] = ["RULE_NOT_MODELLED", "NAME_UNMATCHED", "USER_PROVIDED", "BROKEN_COVERAGE", "SOURCE_NOT_OFFICIAL", "PRICE_OUTLIER", "SOURCES_DISAGREE", "COVERAGE_UNCERTAIN"];
 
 function daysSince(iso: string) {
   return (Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24);
@@ -30,12 +36,18 @@ function formatDate(iso: string) {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function ComparisonTable({ results, meta, assumptions, hints }: ComparisonTableProps) {
+export function ComparisonTable({ results, meta, assumptions, hints, fx }: ComparisonTableProps) {
   // Helper to format currency
   // 幣別跟著方案走（首爾是韓元），不能寫死日圓
   const currency = results[0]?.currency ?? "JPY";
   const fmt = (price: number) =>
     new Intl.NumberFormat('zh-TW', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(price);
+  // 約略台幣（Camilla 選乙）：本來就是台幣、或沒有匯率就不寫
+  const twd = (price: number) => {
+    if (currency === "TWD" || price === 0) return undefined;
+    const n = toTwd(price, currency, fx);
+    return n === undefined ? undefined : `約 ${formatTwd(n)}`;
+  };
 
   return (
     <Card className="w-full overflow-hidden border-teal-100 shadow-sm">
@@ -82,7 +94,7 @@ export function ComparisonTable({ results, meta, assumptions, hints }: Compariso
           {[...results]
             .sort((a, b) => Number(b.isBestValue) - Number(a.isBestValue) || a.price_total - b.price_total)
             .map(plan => (
-              <PlanCard key={plan.planId} plan={plan} fmt={fmt} defaultOpen={plan.isBestValue} />
+              <PlanCard key={plan.planId} plan={plan} fmt={fmt} twd={twd} defaultOpen={plan.isBestValue} />
             ))}
         </div>
 
@@ -109,7 +121,7 @@ export function ComparisonTable({ results, meta, assumptions, hints }: Compariso
 }
 
 /** 一個方案：標題列（名稱、總價、省多少、警告）＋可展開的收據 */
-function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n: number) => string; defaultOpen: boolean }) {
+function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt: (n: number) => string; twd: (n: number) => string | undefined; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className={cn(plan.isBestValue && "bg-orange-50/40")}>
@@ -131,12 +143,12 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
           <div className="flex flex-wrap items-center gap-1.5">
             {plan.savings !== undefined && plan.savings > 0 && (
               <span className="text-xs font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full" suppressHydrationWarning>
-                省 {fmt(plan.savings)}
+                省 {fmt(plan.savings)}{twd(plan.savings) && `（${twd(plan.savings)}）`}
               </span>
             )}
             {plan.savings !== undefined && plan.savings < 0 && (
               <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full" suppressHydrationWarning>
-                比全部單買貴 {fmt(-plan.savings)}
+                比全部單買貴 {fmt(-plan.savings)}{twd(-plan.savings) && `（${twd(-plan.savings)}）`}
               </span>
             )}
             {/* 不確定的路段（v3.3）：排名已算成自付，這裡只顯示上限，不算進總價 */}
@@ -157,12 +169,26 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <span className="text-xl font-outfit font-bold text-slate-900" suppressHydrationWarning>
-            {fmt(plan.price_total)}
+          <span className="flex flex-col items-end leading-tight">
+            <span className="text-xl font-outfit font-bold text-slate-900" suppressHydrationWarning>
+              {fmt(plan.price_total)}
+            </span>
+            {twd(plan.price_total) && <span className="text-[11px] text-slate-500">{twd(plan.price_total)}</span>}
           </span>
           <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
         </div>
       </button>
+
+      {/* 購買前的提醒（v3.4，UJM G 站）：有限制才有標籤，收合時也看得到；每張通票各自一個「怎麼買」（2026-11-26 Camilla 選甲） */}
+      {(() => {
+        const passes = plan.components.filter(c => c.type === "pass");
+        if (!passes.length) return null;
+        return (
+          <div className="px-4 pb-2 space-y-2">
+            {passes.map(c => <PassPurchase key={c.id ?? c.name} comp={c} showName={passes.length > 1} />)}
+          </div>
+        );
+      })()}
 
       {/* 方案層級的警告：例如沒填日期無法確認限定日的票，所以不列為最划算。收合時也要看得到 */}
       {plan.warnings.length > 0 && (
@@ -227,3 +253,84 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
   );
 }
 
+
+/** 一句原文＋來源連結 */
+function Quote({ q }: { q: PurchaseQuote }) {
+  return (
+    <p className="text-[11px] text-slate-500 border-l-2 border-slate-300 pl-2 my-1">
+      「{q.text}」
+      {q.sourceName && (q.sourceUrl ? (
+        <a href={q.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
+          — {q.sourceName}<ExternalLink className="w-2.5 h-2.5" />
+        </a>
+      ) : <span className="ml-1">— {q.sourceName}</span>)}
+    </p>
+  );
+}
+
+/**
+ * 一張通票的提醒標籤＋「怎麼買」（UJM G 站，2026-11-26 Camilla 選甲）。
+ * 「怎麼買」一律在原地展開（不直接開外部網頁，Camilla：「去買」聽起來是外開網頁）：
+ * 有限制的先列須知與官方原文，最後是購買管道；沒有限制的只列購買管道
+ */
+function PassPurchase({ comp, showName }: { comp: ComparisonComponent; showName: boolean }) {
+  const [open, setOpen] = useState(false);
+  const warnings = comp.purchase_warnings ?? [];
+  const info = comp.purchase_info;
+  const channels = comp.purchase_channels ?? [];
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-1">
+        {showName && <span className="text-[11px] font-medium text-slate-600 mr-1">{comp.name}</span>}
+        {warnings.map(w => (
+          <span key={w} className="inline-flex items-center gap-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5">
+            <AlertTriangle className="w-3 h-3 shrink-0" />
+            {w}
+          </span>
+        ))}
+        <button
+          onClick={() => setOpen(o => !o)}
+          aria-expanded={open}
+          className="ml-auto inline-flex items-center gap-0.5 text-[11px] text-slate-700 border border-slate-300 rounded px-2 py-0.5 hover:bg-slate-50"
+        >
+          怎麼買<ChevronDown className={cn("w-3 h-3 transition-transform", open && "rotate-180")} />
+        </button>
+      </div>
+      {open && (
+        <div className="mt-2 border-t border-slate-200 pt-2 space-y-1">
+          {info && (info.notes.length > 0 || info.quotes.length > 0) && <>
+            <p className="text-xs font-medium text-slate-800">買之前要知道</p>
+            {info.notes.map((n, i) => (
+              <div key={i}>
+                <p className="text-[11px] text-slate-700">{n.text}</p>
+                {n.quotes.map((q, j) => <Quote key={j} q={q} />)}
+              </div>
+            ))}
+            {info.quotes.length > 0 && <>
+              <p className="text-[11px] text-slate-500 pt-1">官方原文</p>
+              {info.quotes.map((q, j) => <Quote key={j} q={q} />)}
+            </>}
+          </>}
+          <p className="text-xs font-medium text-slate-800 pt-1">購買管道</p>
+          <p className="text-[11px] text-slate-500">比價用官方價格，其他管道價格可能不同</p>
+          {channels.length === 0 && <p className="text-[11px] text-slate-500">官方頁面沒有寫購買管道，請點收據裡的來源確認</p>}
+          {channels.map((ch, i) => (
+            <div key={i} className="flex items-start justify-between gap-2 border-t border-slate-100 py-1 text-[11px] text-slate-700">
+              <span>
+                {ch.kind === "official_info" ? `購買方式見${ch.name}` : `${CHANNEL_LABEL[ch.kind]}：${ch.name}`}
+                {ch.obtain && `・${OBTAIN_LABEL[ch.obtain]}`}
+                {ch.deviceRestriction && `・${ch.deviceRestriction}`}
+                {ch.note && `・${ch.note}`}
+              </span>
+              {ch.url && (
+                <a href={ch.url} target="_blank" rel="noopener noreferrer" className="shrink-0 inline-flex items-center gap-0.5 text-teal-700 hover:underline">
+                  前往<ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

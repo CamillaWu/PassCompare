@@ -120,7 +120,8 @@ export const TOKYO_DATA: CityData = {
         { mode: "quota", quota: 3, nameInTerms: "teamLab Planets TOKYO 入場券", conditions: [] },
       ],
       rawTerms: "啟用後連續 7 天內有效，任選 3 個熱門設施或體驗 (如晴空塔、teamLab、美食券)。",
-      buyUrl: "https://www.havefun-tokyo.com/",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.havefun-tokyo.com/" }],
       provenance: src("東京樂享周遊券 官方", "https://www.havefun-tokyo.com/"),
       flags: [],
     },
@@ -136,7 +137,8 @@ export const TOKYO_DATA: CityData = {
       coverage: [],
       transportCoverage: TOKYO_SUBWAY,
       rawTerms: "啟用後 24 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      buyUrl: "https://www.tokyometro.jp/en/ticket/travel/",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
       provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
       flags: [],
     },
@@ -151,7 +153,8 @@ export const TOKYO_DATA: CityData = {
       coverage: [],
       transportCoverage: TOKYO_SUBWAY,
       rawTerms: "啟用後 48 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      buyUrl: "https://www.tokyometro.jp/en/ticket/travel/",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
       provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
       flags: [],
     },
@@ -166,7 +169,8 @@ export const TOKYO_DATA: CityData = {
       coverage: [],
       transportCoverage: TOKYO_SUBWAY,
       rawTerms: "啟用後 72 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      buyUrl: "https://www.tokyometro.jp/en/ticket/travel/",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
       provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
       flags: [],
     },
@@ -279,7 +283,8 @@ export const OSAKA_DATA: CityData = {
         activationDeadline: { monthsAfterPurchase: 3 },
       },
       rawTerms: "1 日無限次搭乘大阪地鐵巴士，並可免費進入 40 個以上觀光景點。",
-      buyUrl: "https://www.osp.osaka-info.jp/en/",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.osp.osaka-info.jp/en/" }],
       provenance: src("大阪周遊卡 官方", "https://www.osp.osaka-info.jp/en/"),
       flags: [],
     },
@@ -297,7 +302,8 @@ export const OSAKA_DATA: CityData = {
         exclusions: [],
       },
       rawTerms: "使用當日大阪地鐵與巴士全線不限次數搭乘。",
-      buyUrl: "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php" }],
       provenance: src("大阪地鐵 官方", "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php"),
       flags: [],
     },
@@ -381,17 +387,64 @@ const CLIMATE_CARD_SOURCES = [
     fetched_at: "2026-11-24T12:00:00Z",
     source_updated_at: "2026-10-29T00:00:00Z",
   },
+  {
+    // 2026-11-26 補：短期券價格（含 7 日券）與文化設施折扣出自這頁
+    id: "policy_en",
+    tier: "official_other" as const,
+    name: "首爾市 Climate Card（政策資訊，英文）",
+    url: "https://english.seoul.go.kr/policy/transportation/climate-card/",
+    fetched_at: "2026-11-26T12:00:00Z",
+  },
+];
+
+/**
+ * 短期券的文化設施折扣（2026-11-26 英文政策頁）。打折不是涵蓋，只顯示不算錢（決定 25）。
+ * 入場時核對持卡人與使用期間；不得與其他折扣併用。南山、敦化門國樂堂寫 20～30%，填較低的 20%
+ */
+const CLIMATE_CARD_PERKS = [
+  { nameInTerms: "首爾植物園", offer: { kind: "percent" as const, value: 50 }, note: "入場時核對持卡人與使用期間；不得與其他折扣併用", evidence: [{ sourceId: "policy_en", quote: "Seoul Botanic Park 50% off admission" }] },
+  { nameInTerms: "首爾大公園", offer: { kind: "percent" as const, value: 50 }, note: "入場時核對持卡人與使用期間；不得與其他折扣併用", evidence: [{ sourceId: "policy_en", quote: "Seoul Grand Park 50% off admission" }] },
+  { nameInTerms: "首爾南山國樂堂、敦化門國樂堂", offer: { kind: "percent" as const, value: 20 }, note: "官方寫 20～30%，特別公演除外；不得與其他折扣併用", evidence: [{ sourceId: "policy_en", quote: "Seoul Namsan & Donhwamun Traditional Theaters 20–30% off admission" }] },
+  { nameInTerms: "The Painters", offer: { kind: "percent" as const, value: 30 }, note: "京鄉藝術山丘或 NH 藝術廳的演出，含一名同行者；不得與其他折扣併用", evidence: [{ sourceId: "policy_en", quote: "The Painters 30% off admission" }] },
 ];
 
 /** 起算是儲值那天（決定 30）；付款方式兩個官方來源不一致，兩邊都列 */
 const CLIMATE_CARD_PURCHASE = {
   paymentMethods: ["credit_card" as const],
-  note: "官方政策頁寫只收韓國發行的信用卡、提款卡；首爾市 2026-10-29 新聞說 2026 年 3 月起地鐵 1～8 號線的新型售票機可用海外信用卡購買、儲值短期券。兩邊說法不同，請以現場為準。另需購買實體卡 3,000 韓元",
+  // v3.4（決定 36）：寫成固定選項，程式才上得了標籤。兩個官方來源說法不同 → conflicting
+  cardRestriction: {
+    kind: "domestic_cards_only" as const,
+    certainty: "conflicting" as const,
+    note: "政策頁寫只收韓國發行的卡，首爾市新聞說新型售票機可用海外信用卡，兩邊說法不同，請以現場為準",
+    evidence: [
+      { sourceId: "terms", quote: "發行於韓國的信用卡與提款卡（不接受公司卡）" },
+      { sourceId: "news_20261029", quote: "自2026年3月起，首爾地鐵1至8號線273座車站的440台售票機也開始支援使用海外信用卡及簽帳金融卡購買車票，以及購買或儲值氣候同行卡短期券。" },
+    ],
+  },
+  note: "另需購買實體卡 3,000 韓元",
   evidence: [
     { sourceId: "terms", quote: "發行於韓國的信用卡與提款卡（不接受公司卡）" },
     { sourceId: "news_20261029", quote: "自2026年3月起，首爾地鐵1至8號線273座車站的440台售票機也開始支援使用海外信用卡及簽帳金融卡購買車票，以及購買或儲值氣候同行卡短期券。" },
   ],
 };
+
+const CLIMATE_CARD_CHANNELS = [
+  { kind: "official_info" as const, name: "首爾市 官方說明", url: "https://news.seoul.go.kr/traffic/archives/510651" },
+  {
+    kind: "official_app" as const,
+    name: "「行動Tmoney」或「三星錢包」App",
+    obtain: "digital" as const,
+    deviceRestriction: "只限 Android 12 以上",
+    evidence: [{ sourceId: "terms", quote: "行動卡片（搭載Android12以上版本的智慧型手機）、實體卡片（iOS用戶與數位弱勢族群）" }],
+  },
+  {
+    kind: "ticket_machine" as const,
+    name: "首爾地鐵站售票機",
+    obtain: "card_then_charge" as const,
+    note: "先買實體卡（3,000 韓元），再儲值短期券",
+    evidence: [{ sourceId: "news_20261029", quote: "購買或儲值氣候同行卡短期券" }],
+  },
+];
 
 export const SEOUL_DATA: CityData = {
   locationInfo: {
@@ -503,7 +556,8 @@ export const SEOUL_DATA: CityData = {
       perks: [{ nameInTerms: "樂天世界塔 首爾天空 展望台", offer: { kind: "percent", value: 30 } }],
       purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] },
       rawTerms: "啟用後 24 小時內，指定景點各免費入場一次；部分設施為折扣。",
-      buyUrl: "https://www.discoverseoulpass.com/",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.discoverseoulpass.com/" }],
       provenance: src("Discover Seoul Pass 官方", "https://www.discoverseoulpass.com/"),
       flags: [],
     },
@@ -517,10 +571,12 @@ export const SEOUL_DATA: CityData = {
       startTrigger: "purchase",
       coverage: [],
       transportCoverage: SEOUL_CITY_TRANSIT,
+      perks: CLIMATE_CARD_PERKS,
       purchaseNotes: CLIMATE_CARD_PURCHASE,
       sources: CLIMATE_CARD_SOURCES,
       rawTerms: "使用當日首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
-      buyUrl: "https://news.seoul.go.kr/traffic/archives/510651",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: CLIMATE_CARD_CHANNELS,
       provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),
       flags: [],
     },
@@ -534,11 +590,32 @@ export const SEOUL_DATA: CityData = {
       startTrigger: "purchase",
       coverage: [],
       transportCoverage: SEOUL_CITY_TRANSIT,
+      perks: CLIMATE_CARD_PERKS,
       purchaseNotes: CLIMATE_CARD_PURCHASE,
       sources: CLIMATE_CARD_SOURCES,
       rawTerms: "連續 3 天首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
-      buyUrl: "https://news.seoul.go.kr/traffic/archives/510651",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: CLIMATE_CARD_CHANNELS,
       provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),
+      flags: [],
+    },
+    {
+      // 2026-11-26 補：7 日券（英文政策頁）
+      id: "pass_TRN_SEL_CC7",
+      name: "7日券",
+      groupName: "氣候同行卡 短期券 (Climate Card)",
+      category: "transport",
+      price: 20000,
+      validity: { type: "consecutive_days", days: 7 },
+      startTrigger: "purchase",
+      coverage: [],
+      transportCoverage: SEOUL_CITY_TRANSIT,
+      perks: CLIMATE_CARD_PERKS,
+      purchaseNotes: CLIMATE_CARD_PURCHASE,
+      sources: CLIMATE_CARD_SOURCES,
+      rawTerms: "連續 7 天首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
+      purchaseChannels: CLIMATE_CARD_CHANNELS,
+      provenance: src("首爾市 官方", "https://english.seoul.go.kr/policy/transportation/climate-card/"),
       flags: [],
     },
   ],
@@ -612,6 +689,8 @@ export const HOKKAIDO_DATA: CityData = {
       id: "attr_HKD_001", name: "函館山纜車 (Mt. Hakodate Ropeway)", aliases: ["函館山ロープウェイ"], cityName: "函館", isPopular: true,
       description: "世界三大夜景之一。",
       location: { lat: 41.7598, lng: 140.7104 },
+      // 決定 40：去山頂展望台常搭纜車（地點 ID 取自景點召回率的標準答案，Camilla 2026-11-25 確認）
+      servesPlaces: [{ placeId: "ChIJ43_MT8vznl8RVq-6L7E6X7k", name: "函館山展望台" }],
       ticketOptions: [{ id: "tkt_HAKODATEYAMA", name: "纜車來回 (成人)", price: 1800, provenance: src("函館山纜車 官方", "https://334.co.jp/cht/"), flags: [] }],
     },
     {
@@ -651,7 +730,8 @@ export const HOKKAIDO_DATA: CityData = {
       purchaseNotes: { eligibility: "anyone", paymentMethods: ["cash"] },
       applicableArea: { cities: ["札幌"] },
       rawTerms: "週六、週日、國定假日及 12/29～1/3 的任一天，札幌市營地鐵全線不限次數搭乘（不含市電、巴士）。只收現金。",
-      buyUrl: "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html" }],
       provenance: src("札幌市交通局 官方", "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html"),
       flags: [],
     },
@@ -689,7 +769,8 @@ export const HOKKAIDO_DATA: CityData = {
       },
       applicableArea: { cities: ["札幌"] },
       rawTerms: "指定使用日當日：①河童號（かっぱライナー号）札幌⇄定山溪來回各一班，需預約、只能搭券面指定的班次；②じょうてつバス全部路線不限次數搭乘（其他業者不行）；③溫泉日歸入浴一次，6 家選 1 家（定山渓ビューホテル 週末、假日不能用；旅籠屋 定山渓商店 12 歲以下不能用）。網路價 3,500 円，窗口 3,700 円。",
-      buyUrl: "https://jotetsu.quicktrip.jp/buy",
+      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://jotetsu.quicktrip.jp/buy" }],
       provenance: src("じょうてつバス 官方", "https://jotetsu.quicktrip.jp/buy"),
       flags: [],
     },

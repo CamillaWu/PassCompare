@@ -9,6 +9,14 @@
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
+import { AttractionSchema, PassSchema, TicketSchema } from "../lib/types/schema";
+import { placeToItem } from "../lib/regions";
+import { servingAttraction, servingHint, matchAttraction } from "../lib/places/same-place";
+import { passPicks } from "../lib/recommend/pass-picks";
+import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
+import { parseCbcRates, toTwd } from "../lib/fx";
+import { currentPrices, dropExpiredCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
+import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
 
@@ -519,12 +527,252 @@ console.log("\nv3.3 折扣與優惠、購買須知");
 
   const cc = data.passes.find(p => p.id === "pass_TRN_SEL_CC1")!;
   check("氣候同行卡從儲值那天起算（purchase）", cc.startTrigger === "purchase");
-  check("氣候同行卡有兩個官方來源，引文指得到來源",
-    cc.sources?.length === 2 && cc.purchaseNotes!.evidence!.every(e => cc.sources!.some(s => s.id === e.sourceId)));
+  // 2026-11-26 加英文政策頁（7 日券、文化設施折扣），來源變 3 個
+  check("氣候同行卡至少兩個官方來源，引文（含折扣）指得到來源",
+    (cc.sources?.length ?? 0) >= 2
+      && [...cc.purchaseNotes!.evidence!, ...(cc.perks ?? []).flatMap(p => p.evidence ?? [])].every(e => cc.sources!.some(s => s.id === e.sourceId)));
+  const cc7 = data.passes.find(p => p.id === "pass_TRN_SEL_CC7");
+  check("氣候同行卡 7 日券 ₩20,000、連續 7 天、有 4 個文化設施折扣",
+    cc7?.price === 20000 && cc7.validity.type === "consecutive_days" && (cc7.validity as any).days === 7 && cc7.perks?.length === 4);
   const ccOut = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]);
   const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
   check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",
-    !!ccPass?.details.some(d => d.includes("說法不同")) && ccPass.flags.includes("PURCHASE_RESTRICTED"), JSON.stringify(ccPass?.details));
+    !!ccPass?.purchase_info?.notes.some(n => n.text.includes("說法不同")) && ccPass.flags.includes("PURCHASE_RESTRICTED"), JSON.stringify(ccPass?.purchase_info?.notes));
+}
+
+console.log("\nv3.4 購買管道、提醒標籤");
+{
+  const data = getMockData("seoul");
+  const days = [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }];
+  const passOf = (d: SearchResults, name: string) => run(d, days).results.find(r => r.planName.includes(name))?.components.find(c => c.type === "pass");
+  const cc = passOf(data, "1日券")!;
+  check("氣候同行卡：通票不再有 buy_url，改列購買管道", !cc.buy_url && cc.purchase_channels?.length === 3);
+  check("氣候同行卡：兩個官方來源說法不同 → 「可能只收當地發行的卡」", !!cc.purchase_warnings?.includes("可能只收當地發行的卡"), JSON.stringify(cc.purchase_warnings));
+  check("氣候同行卡：App 只限 Android，不算可以避開 → 照樣上「要先買實體卡」（決定 38）", !!cc.purchase_warnings?.includes("要先買實體卡"));
+  check("管道的引文不帶到比價結果", cc.purchase_channels!.every(c => !("evidence" in c)));
+
+  const base = data.passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
+  const variant = (patch: Partial<Pass>) => passOf({ ...data, passes: [{ ...base, ...patch }] }, "Discover Seoul")!;
+  const noteOnly = variant({ purchaseNotes: { eligibility: { other: "限 65 歲以上" }, note: "限網路購買" } });
+  check("只有文字（note、eligibility.other）：照樣列出，但不上標籤、不標 PURCHASE_RESTRICTED（決定 36）",
+    !!noteOnly.purchase_info?.notes.some(n => n.text.includes("限網路購買")) && !noteOnly.purchase_warnings?.length && !noteOnly.flags.includes("PURCHASE_RESTRICTED"));
+  check("不能退 → 標籤「不能退」", !!variant({ purchaseNotes: { refund: { kind: "non_refundable" } } }).purchase_warnings?.includes("不能退"));
+  const afterAct = variant({ purchaseNotes: { refund: { kind: "not_after_activation" } } });
+  check("開通後不能退：寫在須知，不上標籤", !!afterAct.purchase_info?.notes.some(n => n.text === "退票：開通後不能退") && !afterAct.purchase_warnings?.length);
+  const ch = (obtain: "digital" | "exchange_required") => ({ kind: "official_site" as const, name: "官網", url: "https://example.com/", obtain });
+  check("每個管道都要換票 → 「要到窗口換票」", !!variant({ purchaseChannels: [ch("exchange_required"), ch("exchange_required")] }).purchase_warnings?.includes("要到窗口換票"));
+  check("只有部分管道要換票：不上標籤（可以選別的管道避開）", !variant({ purchaseChannels: [ch("exchange_required"), ch("digital")] }).purchase_warnings?.includes("要到窗口換票"));
+  check("沒有裝置限制的 App 可以避開換票：不上標籤",
+    !variant({ purchaseChannels: [ch("exchange_required"), { ...ch("digital"), kind: "official_app" }] }).purchase_warnings?.includes("要到窗口換票"));
+  check("全部管道都有裝置限制：全部一起看",
+    !!variant({ purchaseChannels: [{ ...ch("exchange_required"), deviceRestriction: "只限 Android" }, { ...ch("exchange_required"), deviceRestriction: "只限 iOS" }] }).purchase_warnings?.includes("要到窗口換票"));
+  check("只收一種付款方式 → 「只能刷卡」", !!variant({ purchaseNotes: { paymentMethods: ["credit_card"] } }).purchase_warnings?.includes("只能刷卡"));
+
+  // 決定 37：只收 https
+  const bad = (url: string) => !PassSchema.safeParse({ ...base, purchaseChannels: [{ kind: "official_site", name: "x", url }] }).success;
+  check("購買管道的連結：http、javascript: 都不收", bad("http://example.com/") && bad("javascript:alert(1)"));
+  check("購買管道的連結：https 收", !bad("https://example.com/"));
+  check("景點門票的 buyUrl 也只收 https", !TicketSchema.safeParse({ ...data.attractions[0].ticketOptions[0], buyUrl: "javascript:alert(1)" }).success);
+}
+
+console.log("\n資料守門（PRD 4.2，2026-11-26）");
+{
+  const data = getMockData("seoul");
+  // Discover Seoul Pass 涵蓋 4 個景點，單買總和 94,000；行程排這 4 個
+  const days = [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ticket("tkt_CHANGDEOK"), ticket("tkt_NSEOUL"), ticket("tkt_LOTTEWORLD")] }];
+  const base = data.passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
+  const withPass = (patch: Partial<Pass>) => run({ ...data, passes: [{ ...base, ...patch }] }, days);
+  const dsp = (out: ReturnType<typeof run>) => out.results.find(r => r.planName.includes("Discover Seoul"));
+
+  const zero = withPass({ price: 0 });
+  check("價格 0：擋下，不拿來比價", !dsp(zero));
+  check("擋下的寫進計算前提", zero.assumptions.some(a => a.key === "data_guard_blocked" && a.value.includes("Discover Seoul")));
+  check("比單買總和貴 10 倍以上：擋下（多半是讀錯）", !dsp(withPass({ price: 2_000_000 })));
+
+  const dear = dsp(withPass({ price: 120_000 }))!;
+  check("比單買總和貴：標 PASS_COSTS_MORE，照樣列出", !!dear && dear.flags.includes("PASS_COSTS_MORE"));
+
+  const cheap = withPass({ price: 5_000 });
+  const cheapPlan = dsp(cheap)!;
+  check("便宜到不到一成：標 PRICE_OUTLIER", cheapPlan.flags.includes("PRICE_OUTLIER"));
+  check("帶守門旗標的方案不能當最划算（就算它最便宜）", !cheapPlan.isBestValue && cheap.results.some(r => r.isBestValue));
+  check("比最划算便宜的寫成「可能再省」", cheapPlan.warnings.some(w => w.includes("如果資料正確") && w.includes("再省")), JSON.stringify(cheapPlan.warnings));
+  check("原因寫在方案上，請使用者點來源確認", cheapPlan.warnings.some(w => w.includes("資料有疑點") && w.includes("單買總和")));
+
+  const unofficial = dsp(withPass({ provenance: { ...base.provenance, is_official: false } }))!;
+  check("來源不是官方：標 SOURCE_NOT_OFFICIAL，不能當最划算", unofficial.flags.includes("SOURCE_NOT_OFFICIAL") && !unofficial.isBestValue);
+
+  const partial = dsp(withPass({ price: 5_000, coverage: [...base.coverage, { mode: "full", nameInTerms: "對不到的設施", match: { ticketId: null, method: "unmatched" }, conditions: [] }] }))!;
+  check("有涵蓋項目對不到票券：總和算不準，不做價格比較（避免誤報）", !partial.flags.includes("PRICE_OUTLIER"));
+  const broken = dsp(withPass({ coverage: [...base.coverage, { mode: "full", nameInTerms: "消失的票", match: { ticketId: "tkt_GONE", method: "manual" }, conditions: [] }] }));
+  check("涵蓋指向不存在的票：標 BROKEN_COVERAGE", !!broken?.flags.includes("BROKEN_COVERAGE"));
+
+  const cc = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]).results.find(r => r.planName.includes("1日券"))!;
+  check("交通券算不出單買總和：跳過價格比較", !cc.flags.some(f => f === "PRICE_OUTLIER" || f === "PASS_COSTS_MORE"));
+
+  check("兩次讀到的價格不同：擋下", guardTwoReads(10000, 1000)?.level === "block" && guardTwoReads(10000, 10000) === null);
+  check("價格比上次變動 20% 以內：不查（一般調價）", guardPriceChange(1000, 1180) === null);
+  check("價格比上次變動超過 20%：擋下，要找官方改正公告", guardPriceChange(1000, 1600)?.level === "block");
+}
+
+console.log("\nv3.5 沒有門票的地點（決定 39）");
+{
+  const data = getMockData("hokkaido");
+  const base = { id: "attr_TEST_AREA", name: "湯の川溫泉 (Yunokawa Onsen)", ticketOptions: [] };
+  check("區域可以沒有票種", AttractionSchema.safeParse({ ...base, kind: "area" }).success);
+  check("一般景點沒有票種：不合格", !AttractionSchema.safeParse(base).success);
+
+  const place = (reason: "area" | "unpriced", extra = {}) => ({ instanceId: crypto.randomUUID(), type: "place" as const, name: reason === "area" ? "湯の川溫泉" : "金森紅磚倉庫", reason, ...extra });
+  const out = run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), place("area"), place("unpriced")] }]);
+  const plan = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  const areaRow = plan.components.find(c => c.name === "湯の川溫泉");
+  const unpricedRow = plan.components.find(c => c.name === "金森紅磚倉庫");
+  check("地點不收門票：全部單買只算五稜郭塔", plan.price_total === run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }]).results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total);
+  check("收據寫「區域，沒有門票」", areaRow?.notes === "區域，沒有門票" && areaRow.subtotal === 0);
+  check("收據寫「價格未查，不影響比價結果」，不標成使用者自己輸入", !!unpricedRow?.notes?.startsWith("價格未查") && !unpricedRow.flags.includes("USER_PROVIDED"));
+
+  const hotel = { name: "函館某飯店", lat: 41.7740, lng: 140.7270, cityName: "函館" };
+  const legs = buildLegRequests([{ dayIndex: 1, lodging: hotel, items: [place("area", { lat: 41.7797, lng: 140.7903 })] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
+  check("有座標的地點會產生交通路段（飯店 → 湯の川 → 飯店）", legs.length === 2 && legs[0].toName === "湯の川溫泉", JSON.stringify(legs.map(r => `${r.fromName}→${r.toName}`)));
+  const far = buildLegRequests([{ dayIndex: 1, lodging: hotel, items: [{ ...place("unpriced", { lat: 37.5796, lng: 126.977 }), reason: "other_region" as const, regionName: "首爾" }] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
+  check("別的地區的地點不產生路段（決定 39a）", far.length === 0);
+  const otherOut = run(data, [{ dayIndex: 1, items: [{ ...place("unpriced"), name: "景福宮", reason: "other_region" as const, regionName: "首爾" }] }]);
+  check("別的地區：收據寫「不在這次比價的地區（首爾）」", !!otherOut.results[0].components.find(c => c.name === "景福宮")?.notes?.includes("不在這次比價的地區（首爾）"));
+  const noCoords = buildLegRequests([{ dayIndex: 1, lodging: hotel, items: [place("unpriced")] }], data, undefined, new Date("2026-11-22T00:00:00Z"));
+  check("沒有座標的地點不產生路段", noCoords.length === 0);
+
+  const withArea = { ...data, attractions: [...data.attractions, { ...base, kind: "area" as const, location: { lat: 41.7797, lng: 140.7903 } }] };
+  const byName = placeToItem(withArea, { name: "湯の川溫泉" });
+  check("搜到區域（名稱）：加成「區域」地點，帶區域座標", byName.type === "place" && byName.reason === "area" && byName.lat === 41.7797);
+  const unknown = placeToItem(data, { name: "某個咖啡店", lat: 41.77, lng: 140.72 });
+  check("搜到不在清單的地點：加成「價格未查」地點，保留座標", unknown.type === "place" && unknown.reason === "unpriced" && unknown.lat === 41.77);
+}
+
+console.log("\nG 站 怎麼買：須知附官方原文（2026-11-26 Camilla 選甲）");
+{
+  const data = getMockData("seoul");
+  const out = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]);
+  const cc = out.results.find(r => r.planName.includes("1日券"))!.components.find(c => c.type === "pass")!;
+  const card = cc.purchase_info!.notes.find(n => n.text.startsWith("付款限制"))!;
+  check("付款限制附兩句原文，來源換成名稱與網址", card.quotes.length === 2 && card.quotes.every(q => !!q.sourceName && !!q.sourceUrl?.startsWith("https://")), JSON.stringify(card.quotes.map(q => q.sourceName)));
+  check("須知整體的原文不重複已附在個別須知下的", cc.purchase_info!.quotes.every(q => !card.quotes.some(c => c.text === q.text)));
+  check("購買須知不再放收據的 details（只留折扣與優惠）", !cc.details.some(d => d.startsWith("付款") || d.startsWith("購買須知")), JSON.stringify(cc.details));
+}
+
+console.log("\nv3.6 去這個地點常用哪張票（決定 40）");
+{
+  const data = getMockData("hokkaido");
+  const OBS = "ChIJ43_MT8vznl8RVq-6L7E6X7k"; // 函館山展望台
+  const item = placeToItem(data, { name: "函館山展望台", lat: 41.7594, lng: 140.7044, placeId: OBS });
+  check("展望台不自動加纜車票：加成地點，保留地點 ID", item.type === "place" && item.reason === "unpriced" && item.placeId === OBS);
+  check("Google 的展望台對不到纜車（距離、名稱都不像）", !matchAttraction({ id: OBS, name: "函館山展望台", lat: 41.7594, lng: 140.7044 }, data.attractions));
+  const a = servingAttraction(OBS, data.attractions);
+  check("用地點 ID 找到「去這裡常搭函館山纜車」", a?.id === "attr_HKD_001");
+  const h = a ? servingHint(data, a) : undefined;
+  check("提示寫票價，按鈕加的是纜車票", !!h?.text.startsWith("可搭函館山纜車前往・門票 ¥1,800") && h.ticketId === "tkt_HAKODATEYAMA", h?.text);
+  check("沒有地點 ID 就不提示", !servingAttraction(undefined, data.attractions));
+  check("合約：servesPlaces 只收地點 ID 與名稱", !AttractionSchema.safeParse({ ...data.attractions.find(x => x.id === "attr_HKD_001"), servesPlaces: [{ placeId: "", name: "x" }] }).success);
+  // 地點本身不收錢：只有展望台時全部單買是 0
+  const out = run(data, [{ dayIndex: 1, items: [item] }]);
+  check("只排展望台：全部單買 ¥0（不替使用者假設搭纜車）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 0);
+}
+
+console.log("\nC3 用通票可以省錢的 5 個");
+{
+  const seoul = passPicks(getMockData("seoul"));
+  check("首爾：4 個被 Discover Seoul Pass 涵蓋，依單買價格高到低", seoul.picks.map(p => p.attraction.name.replace(/\s*\(.*\)$/, "")).join("、") === "樂天世界、N首爾塔、景福宮、昌德宮", seoul.picks.map(p => p.attraction.name).join("、"));
+  check("寫「涵蓋」不寫「可省」", seoul.picks.every(p => p.label.includes("涵蓋") && !p.label.includes("省")));
+  const tokyo = passPicks(getMockData("tokyo"));
+  check("額度制寫「可選（任選 N 個）」", tokyo.picks.length > 0 && tokyo.picks.every(p => /可選（任選 \d+ 個）/.test(p.label)), tokyo.picks[0]?.label);
+  const ex = passPicks(getMockData("seoul"), seoul.picks.map(p => p.attraction.id));
+  check("熱門清單已列的不重複：全部排除時沒有推薦，但知道有涵蓋的景點", ex.picks.length === 0 && ex.coveredTotal === 4);
+  check("最多 5 個", passPicks(getMockData("seoul"), [], 2).picks.length === 2);
+  const tyo = getMockData("tokyo").attractions;
+  check("沒有座標的景點用名稱對：Google「東京晴空塔」對到我們的晴空塔", matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.id === "attr_TYO_001" || matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.name.startsWith("東京晴空塔") === true);
+  check("沒有座標的景點：名稱太短或只是相似不算（「明治神宮」對不到）", !matchAttraction({ id: "x", name: "明治神宮", lat: 35.67, lng: 139.69 }, tyo));
+}
+
+console.log("\nB 站 多地區分段（2026-11-26 Camilla：看有沒有票跨區，不看貨幣）");
+{
+  const item = (refId: string) => ({ instanceId: crypto.randomUUID(), type: "ticket" as const, refId });
+  const ride = () => ({ instanceId: crypto.randomUUID(), type: "transport" as const });
+  const days = [
+    { dayIndex: 1, items: [item("tkt_SKYTREE_01"), ride()] },
+    { dayIndex: 2, items: [item("tkt_TOWER_01")] },
+    { dayIndex: 3, items: [item("tkt_GYEONGBOK"), ride(), ride()] },
+    { dayIndex: 4, items: [ride()] },
+  ];
+  const tyoIds = getMockData("tokyo").attractions.flatMap(a => a.ticketOptions.map(t => t.id));
+  const hasTyo = ["tkt_SKYTREE_01", "tkt_TOWER_01"].every(id => tyoIds.includes(id));
+  check("（前提）東京示範資料有晴空塔、東京鐵塔的票", hasTyo, JSON.stringify(tyoIds));
+  const segs = buildSegments(days, "tokyo");
+  check("東京接首爾：分兩段，各自的資料包與貨幣", segs.length === 2 && segs[0].regionKeys.join() === "tokyo" && segs[1].regionKeys.join() === "seoul"
+    && segs[0].data.locationInfo.currencyCode === "JPY" && segs[1].data.locationInfo.currencyCode === "KRW", JSON.stringify(segs.map(x => x.regionKeys)));
+  check("天數標示：第 1～2 天東京、第 3～4 天首爾（第 4 天只有搭車，沿用前一天的地區）", segmentDayLabel(segs[0]) === "第 1～2 天" && segmentDayLabel(segs[1]) === "第 3～4 天", `${segmentDayLabel(segs[0])}／${segmentDayLabel(segs[1])}`);
+  check("搭一趟車跟著那天的地區", segs[1].days.find(d => d.dayIndex === 3)!.items.filter(i => i.type === "transport").length === 2);
+  const out = segs.map(sg => run(sg.data, sg.days));
+  check("兩段都算得出全部單買，首爾那段用韓元", out[1].results.every(r => r.currency === "KRW") && out[0].results.every(r => r.currency === "JPY"));
+  const sky = placeToItem(getMockData("tokyo"), { name: "東京晴空塔" });
+  check("搜到「東京晴空塔」（沒有座標）：用名稱對到晴空塔的票，不是價格未查", sky.type === "ticket" && sky.refId.startsWith("tkt_SKYTREE"), JSON.stringify(sky));
+  check("只有一個地區：一段，就是主要地區", buildSegments([days[0], days[1]], "tokyo").length === 1);
+  check("行程是空的：留主要地區一段", buildSegments([{ dayIndex: 1, items: [] }], "seoul")[0]?.regionKeys.join() === "seoul");
+
+  // 跨區通票：北海道的資料包也賣東京的地鐵通票 → 兩個地區合成一段（同貨幣）
+  const hkd = getMockData("hokkaido");
+  const tyoPass = getMockData("tokyo").passes[0];
+  setRegionDataForTest("hokkaido", { ...hkd, passes: [...hkd.passes, tyoPass] });
+  const goryokaku = hkd.attractions.find(a => a.id === "attr_HKD_002")!.ticketOptions[0].id;
+  const merged = buildSegments([{ dayIndex: 1, items: [item(goryokaku)] }, { dayIndex: 2, items: [item("tkt_SKYTREE_01")] }], "hokkaido");
+  check("有一張通票同時在兩個地區：合成一段一起比", merged.length === 1 && merged[0].regionKeys.length === 2 && merged[0].data.passes.filter(p => p.id === tyoPass.id).length === 1, JSON.stringify(merged.map(x => x.regionKeys)));
+  // 不同貨幣被跨區通票連起來：換匯比價還沒做，先照貨幣分開並標出來
+  setRegionDataForTest("hokkaido", undefined);
+  const sel = getMockData("seoul");
+  setRegionDataForTest("seoul", { ...sel, passes: [...sel.passes, tyoPass] });
+  const cross = buildSegments(days, "tokyo");
+  check("跨區通票但貨幣不同：先分開比，標 splitByCurrency", cross.length === 2 && cross.every(x => x.splitByCurrency), JSON.stringify(cross.map(x => [x.regionKeys, x.splitByCurrency])));
+  setRegionDataForTest("seoul", undefined);
+}
+
+console.log("\nB 站 約略台幣（中央銀行匯率）");
+{
+  const row = (d: string, twd: string, jpy: string, gbp: string, krw: string) => [d, twd, jpy, gbp, "7.8", krw, "1.3", "1.3", "7.1", "0.65", "16000", "35", "4.4", "58", "1.05", "-", "-", "-", "25000"];
+  const fx = parseCbcRates({ data: { dataSets: [row("20261029", "32.0", "160", "1.25", "1400"), row("20261030", "32.5", "-", "1.3", "-")] } });
+  check("日圓、韓元缺的那天跳過，用前一天（同一天的數字一起用）", fx?.date === "2026-10-29" && Math.abs(fx.twdPer.JPY - 0.2) < 1e-9, JSON.stringify(fx));
+  check("交叉換算：₩1,000 = NT$22.86；寫成 USD/GBP 的反過來算：£1 = NT$40", Math.abs(fx!.twdPer.KRW * 1000 - 22.857) < 0.01 && Math.abs(fx!.twdPer.GBP - 40) < 1e-9);
+  check("換成台幣取整數；沒有匯率就不給", toTwd(4600, "JPY", fx) === 920 && toTwd(100, "XYZ", fx) === undefined && toTwd(100, "JPY", null) === undefined);
+  check("格式不對回 null", parseCbcRates({}) === null && parseCbcRates({ data: { dataSets: [["20261030", "-"]] } }) === null);
+}
+
+console.log("\nv3.7 AI 讀的通票記檢查方式（決定 41）");
+{
+  const base = getMockData("hokkaido").passes[0];
+  const ok = PassSchema.safeParse({ ...base, review: { model: "gemini-3.8-flash", checkedAt: "2026-11-26T00:00:00Z", method: "autocheck+ai_verify" } }).success;
+  const old = PassSchema.safeParse({ ...base, review: { model: "x", moneyConfirmedAt: "2026-11-26T00:00:00Z", displayConfirmed: false } }).success;
+  check("review 收 model、checkedAt、method；舊格式（moneyConfirmedAt、displayConfirmed）不收", ok && !old);
+  const out = run(getMockData("hokkaido"), [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }]);
+  check("比價結果不再出現「未經人工確認」", !JSON.stringify(out).includes("未經人工確認"));
+}
+
+console.log("\nH 站 自動存在瀏覽器（2026-11-26）");
+{
+  const place = { instanceId: "p1", type: "place" as const, name: "函館山展望台", reason: "unpriced" as const, lat: 41.76, lng: 140.70, placeId: "ChIJ43_MT8vznl8RVq-6L7E6X7k" };
+  const days = [{ dayIndex: 1, lodging: { name: "函館某飯店", lat: 41.77, lng: 140.73 }, items: [place, { instanceId: "t1", type: "ticket" as const, refId: "tkt_GORYOKAKU" }] }, { dayIndex: 2, items: [] }];
+  const trip: SavedTrip = { id: "x", primaryRegion: "hokkaido", title: "北海道", days, updatedAt: "2026-11-01T00:00:00Z", coordsSince: "2026-10-01T00:00:00Z" };
+  const fresh = dropExpiredCoords(trip, new Date("2026-10-30T00:00:00Z"));
+  check("座標 29 天：留著", !fresh.expired && (fresh.days[0].items[0] as typeof place).lat === 41.76);
+  const old = dropExpiredCoords(trip, new Date("2026-11-01T00:00:00Z"));
+  const p0 = old.days[0].items[0] as typeof place;
+  check("座標超過 30 天：地點、住宿的座標拿掉，留名稱與地點 ID（Google 條款）", old.expired && p0.lat === undefined && p0.placeId === place.placeId && old.days[0].lodging?.lat === undefined && old.days[0].lodging?.name === "函館某飯店");
+  check("座標開始存的時間：之前有就沿用、沒有座標就清掉", nextCoordsSince(days, "2026-10-01T00:00:00Z", new Date()) === "2026-10-01T00:00:00Z" && nextCoordsSince([{ dayIndex: 1, items: [] }], "2026-10-01T00:00:00Z", new Date()) === undefined);
+  const data = getMockData("hokkaido");
+  const before = currentPrices([data], days);
+  check("記下用到的門票與所有通票的價格", !!before["tkt_GORYOKAKU"] && data.passes.every(p => !!before[p.id]) && !before["tkt_HAKODATEYAMA"]);
+  const pass = data.passes[0];
+  const after = currentPrices([{ ...data, passes: data.passes.map(p => p.id === pass.id ? { ...p, price: p.price + 100 } : p) }], days);
+  const ch = priceChanges(before, after);
+  check("只有漲價的那張列出來：舊價 → 新價", ch.length === 1 && ch[0].before === pass.price && ch[0].after === pass.price + 100, JSON.stringify(ch));
+  check("沒變就沒有變動", priceChanges(before, before).length === 0);
+  check("首頁那一行：「北海道，1 天，2 個地點」", tripSummary(trip) === "北海道，1 天，2 個地點", tripSummary(trip));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

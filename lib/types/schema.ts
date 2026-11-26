@@ -12,10 +12,12 @@ import { z } from "zod";
  *    沒填住宿的那天仍用「搭 N 趟」，算術驗收題走這條
  *  - 5C（本次）：一個地區多個城市、通票適用範圍、出發地／結束地、住宿經 Geocoding 轉座標、手動巴士路線、日本改用 NAVITIME
  *  - v3.3（F8 之後，決定 25～31）：交通「不確定」狀態、折扣與優惠移出涵蓋、每條規則記來源與引文
+ *  - v3.5（決定 39）：沒有門票的地點。景點加 kind（區域可以沒有票種）、行程項目加 place
+ *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.3.0";
+export const CONTRACT_VERSION = "3.7.0";
 
 // ==========================================
 // 出處與旗標
@@ -325,7 +327,49 @@ export const PurchaseNotesSchema = z.object({
     monthsAfterPurchase: z.number().int().positive().optional(),
     latestStartDate: z.string().optional(),
   }).optional(),
-  /** 列舉寫不出來的限制（v3.3，決定 31），例：只收韓國發行的卡 */
+  /**
+   * 只收當地發行的卡（v3.4，決定 36）。寫成固定選項，程式才能決定要不要上提醒標籤。
+   * 確定程度：首爾氣候同行卡政策頁寫只收韓國發行的卡、新聞說新售票機可用國外卡 → conflicting
+   */
+  cardRestriction: z.object({
+    kind: z.literal("domestic_cards_only"),
+    certainty: z.enum(["stated", "unclear", "conflicting"]).optional(),
+    note: z.string().optional(),
+    evidence,
+  }).optional(),
+  /** 退票規則（v3.4，決定 35） */
+  refund: z.object({
+    kind: z.enum(["refundable", "not_after_activation", "non_refundable"]),
+    note: z.string().optional(),
+    evidence,
+  }).optional(),
+  /** 固定選項寫不出來的限制（v3.3，決定 31）。v3.4 起只顯示，不上提醒標籤（決定 36） */
+  note: z.string().optional(),
+  evidence,
+});
+
+/** 只收 https（v3.4，決定 37）。官方網域或官方來源裡出現過的檢查在讀條款流程做 */
+const httpsUrl = z.string().url().refine(u => u.startsWith("https://"), "連結必須是 https");
+
+/**
+ * 購買管道（v3.4，決定 35）。只列官方頁面上提到的管道。
+ * official_info：還不知道有哪些管道時，連到說明購買方式的官方頁面
+ */
+export const PurchaseChannelSchema = z.object({
+  kind: z.enum(["official_site", "official_app", "counter", "ticket_machine", "authorized_agent", "official_info"]),
+  name: z.string(),
+  url: httpsUrl.optional(),
+  /**
+   * 取得方式記在每個管道上：同一張票從官方 App 買是 QR 碼直接用，從代理商買可能要到窗口換。
+   *  - digital：手機 QR 碼直接用  - exchange_required：要到窗口換實體票
+   *  - physical：當場拿到實體票   - card_then_charge：要先買實體卡再儲值
+   */
+  obtain: z.enum(["digital", "exchange_required", "physical", "card_then_charge"]).optional(),
+  /**
+   * 裝置限制（決定 38），例：「只限 Android 12 以上」。有裝置限制的管道不算「可以避開」：
+   * 氣候同行卡的 App 只限 Android，iPhone 使用者一定要買實體卡
+   */
+  deviceRestriction: z.string().optional(),
   note: z.string().optional(),
   evidence,
 });
@@ -340,7 +384,7 @@ export const TicketSchema = z.object({
   price: z.number().nonnegative(),
   description: z.string().optional(),
   rawTerms: z.string().optional(),
-  buyUrl: z.string().url().optional(),
+  buyUrl: httpsUrl.optional(),
   provenance: ProvenanceSchema,
   flags: z.array(DataFlagSchema).default([]),
 });
@@ -361,8 +405,16 @@ export const AttractionSchema = z.object({
   location: z.object({ lat: z.number(), lng: z.number() }).optional(),
   /** 屬於地區裡的哪個城市（5C）。單一城市的資料可以不填 */
   cityName: z.string().optional(),
-  ticketOptions: z.array(TicketSchema).min(1),
-});
+  /** 區域（溫泉街、老街）沒有門票，只用來排行程、算交通（v3.5，決定 39）。沒填＝attraction */
+  kind: z.enum(["attraction", "area"]).optional(),
+  /**
+   * 去這些地點常會用到這張票（v3.6，決定 40）：例如去函館山展望台常搭函館山纜車。
+   * 只用來提示使用者「可以加這張票」，不自動加（交通方式不一定，Camilla 2026-11-26 選乙）。
+   * 只存 Google 地點 ID 與名稱，不存座標（Google 條款）
+   */
+  servesPlaces: z.array(z.object({ placeId: z.string().min(1), name: z.string().min(1) })).optional(),
+  ticketOptions: z.array(TicketSchema),
+}).refine(a => a.kind === "area" || a.ticketOptions.length > 0, { message: "景點至少要有一個票種（區域除外）", path: ["ticketOptions"] });
 
 /** 通票。景點通票與交通通票共用同一個型別，用 category 區分顯示分組。 */
 export const PassSchema = z.object({
@@ -390,20 +442,22 @@ export const PassSchema = z.object({
   /** 在哪些城市有效（5C）。沒填代表整個搜尋結果都有效 */
   applicableArea: z.object({ cities: z.array(z.string()), region: z.string().optional() }).optional(),
   rawTerms: z.string().optional(),
-  buyUrl: z.string().url().optional(),
+  /** 購買管道（v3.4，決定 35），取代 v3.3 的 buyUrl */
+  purchaseChannels: z.array(PurchaseChannelSchema).optional(),
   /** 主要來源，畫面顯示用 */
   provenance: ProvenanceSchema,
   /** 全部來源（v3.3，決定 27）。規則的 evidence 指到這裡 */
   sources: z.array(SourceSchema).optional(),
   /**
-   * AI 讀條款產生的資料，人工確認到哪裡（PRD 4.2，2026-11-25）。人手寫的資料沒有這個欄位。
-   * 影響金額的欄位沒確認不會上線，所以 moneyConfirmedAt 必填；
-   * 只顯示的欄位（折扣與優惠、購買須知、頁面日期）可以先上線，displayConfirmed 為 false 時畫面標「AI 讀取，未經人工確認」
+   * AI 讀條款產生的資料是怎麼檢查的（v3.7，決定 41，2026-11-26 Camilla 選甲＋乙，PRD 4.2）。人手寫的資料沒有這個欄位。
+   * 可靠度靠程式檢查＋另一個 AI 核對＋附原文，判斷單位是每一條規則：沒通過的規則標 certainty: "unclear"（引擎當不確定），
+   * 不再標整張票「未經人工確認」。
+   * method：autocheck+ai_verify＝程式檢查＋AI 核對；manual＝舊流程人工勾確認清單（函館一日券）
    */
   review: z.object({
     model: z.string(),
-    moneyConfirmedAt: z.string().datetime(),
-    displayConfirmed: z.boolean(),
+    checkedAt: z.string().datetime(),
+    method: z.enum(["autocheck+ai_verify", "manual"]),
   }).optional(),
   flags: z.array(DataFlagSchema).default([]),
 });
@@ -443,6 +497,23 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
     type: z.literal("custom"),
     name: z.string().min(1),
     price: z.number().nonnegative(),
+    stayMinutes,
+  }),
+  /**
+   * 沒有門票的地點（v3.5，決定 39）：區域，或搜到但我們沒查價格的地點。不收門票、不參與通票涵蓋；
+   * 有座標就產生交通路段。座標存在使用者瀏覽器的行程裡，不由我們保存（Google 條款）
+   */
+  z.object({
+    instanceId: z.string(),
+    type: z.literal("place"),
+    name: z.string().min(1),
+    lat: z.number().optional(),
+    lng: z.number().optional(),
+    /** other_region（決定 39a）：在別的地區。一份行程現在只載入一個地區，B 站做多地區後拿掉 */
+    reason: z.enum(["area", "unpriced", "other_region"]),
+    regionName: z.string().optional(),
+    /** Google 地點 ID（v3.6）：用來對「去這裡常用哪張票」。只存 ID，Google 條款允許 */
+    placeId: z.string().optional(),
     stayMinutes,
   }),
 ]);
@@ -515,6 +586,9 @@ export type CompareRequest = z.infer<typeof CompareRequestSchema>;
 // 比價結果
 // ==========================================
 
+/** 「怎麼買」裡的一句官方原文（UJM G 站）。來源找不到就只有原文 */
+export const PurchaseQuoteSchema = z.object({ text: z.string(), sourceName: z.string().optional(), sourceUrl: z.string().url().optional() });
+
 export const ComponentSchema = z.object({
   type: z.enum(["ticket", "pass", "transport"]),
   id: z.string().optional(),
@@ -525,7 +599,17 @@ export const ComponentSchema = z.object({
   notes: z.string().optional(),
   /** 多行補充：涵蓋條件、預約提醒、購買須知 */
   details: z.array(z.string()).default([]),
+  /** 景點門票的購買連結。通票改看 purchase_channels（v3.4） */
   buy_url: z.string().url().optional(),
+  /** 通票的購買管道（v3.4） */
+  purchase_channels: z.array(PurchaseChannelSchema.omit({ evidence: true })).optional(),
+  /** 提醒標籤，程式依固定選項產生（v3.4，決定 36）。方案卡第一層顯示 */
+  purchase_warnings: z.array(z.string()).optional(),
+  /** 「怎麼買」展開的內容（UJM G 站，2026-11-26 Camilla 選甲）：每條須知附官方原文與來源；quotes 是須知整體的原文 */
+  purchase_info: z.object({
+    notes: z.array(z.object({ text: z.string(), quotes: z.array(PurchaseQuoteSchema) })),
+    quotes: z.array(PurchaseQuoteSchema),
+  }).optional(),
   provenance: ProvenanceSchema.optional(),
   flags: z.array(DataFlagSchema).default([]),
 });
@@ -595,12 +679,15 @@ export type Coverage = z.infer<typeof CoverageSchema>;
 export type Perk = z.infer<typeof PerkSchema>;
 export type Source = z.infer<typeof SourceSchema>;
 export type Evidence = z.infer<typeof EvidenceSchema>;
+export type PurchaseQuote = z.infer<typeof PurchaseQuoteSchema>;
+export type PurchaseNoteLine = { text: string; quotes: PurchaseQuote[] };
 export type TransportCoverage = z.infer<typeof TransportCoverageSchema>;
 export type TransportRule = z.infer<typeof TransportRuleSchema>;
 export type CoverageScope = z.infer<typeof CoverageScopeSchema>;
 export type NamedTerm = z.infer<typeof NamedTermSchema>;
 export type StationTerm = z.infer<typeof StationTermSchema>;
 export type PurchaseNotes = z.infer<typeof PurchaseNotesSchema>;
+export type PurchaseChannel = z.infer<typeof PurchaseChannelSchema>;
 export type Ticket = z.infer<typeof TicketSchema>;
 export type Attraction = z.infer<typeof AttractionSchema>;
 export type Pass = z.infer<typeof PassSchema>;

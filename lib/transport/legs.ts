@@ -111,16 +111,20 @@ export function buildLegRequests(
 
     const stops: Point[] = [];
     for (const item of day.items) {
-      if (item.type !== "ticket") continue;
-      const p = places.get(item.refId);
-      if (p) stops.push({ ...p, stay: item.stayMinutes });
+      if (item.type === "ticket") {
+        const p = places.get(item.refId);
+        if (p) stops.push({ ...p, stay: item.stayMinutes });
+      } else if (item.type === "place" && item.reason !== "other_region" && item.lat !== undefined && item.lng !== undefined) {
+        // 沒有門票的地點（v3.5）：有座標就當一站。別的地區的不算（決定 39a），不然會出現「函館飯店 → 首爾」
+        stops.push({ name: item.name, at: { lat: item.lat, lng: item.lng }, stay: item.stayMinutes });
+      }
     }
 
     const route: Point[] = [...(start ? [start] : []), ...stops, ...(end ? [end] : [])];
     if (route.length < 2) continue;
     if (stops.length === 0 && start && end && endpointKey(start.at) === endpointKey(end.at)) continue;
 
-    const cascade = day.items.some(i => (i.type === "ticket" || i.type === "custom") && i.stayMinutes);
+    const cascade = day.items.some(i => (i.type === "ticket" || i.type === "custom" || i.type === "place") && i.stayMinutes);
     const date = travelDate(startDate, day.dayIndex, today, offset);
     let minutesFromStart = 0;
 

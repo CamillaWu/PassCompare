@@ -76,12 +76,21 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     "eligibility": "anyone"（條款明寫不限）| "foreign_passport_only" | {"other":"…"},
     "paymentMethods": ["cash"|"credit_card"|"ic_card"|"mobile_pay"],
     "activationDeadline": {"monthsAfterPurchase":N, "latestStartDate":"YYYY-MM-DD"}（購買後多久內要開始用）,
+    "cardRestriction": {"kind":"domestic_cards_only", "certainty":"stated"|"unclear"|"conflicting", "note":"…", "evidence":[引文]}（只收當地發行的信用卡、提款卡時才填）,
+    "refund": {"kind":"refundable"（可以退）|"not_after_activation"（開通或使用後不能退）|"non_refundable"（買了就不能退）, "note":"手續費、期限等", "evidence":[引文]}（條款沒寫就省略）,
     "note": "上面寫不進去的購買限制",
     "evidence":[引文]},
+  "purchaseChannels": [檔案裡提到的購買管道，只列檔案寫到的，不要自己補
+    {"kind":"official_site"（官網）|"official_app"（官方 App）|"counter"（窗口、案內所、車站）|"ticket_machine"（售票機）|"authorized_agent"（官方列出的代理商，例如 Klook）。判斷官方或代理商看「誰經營這個網站或 App」：檔案寫明由票券發行單位以外的公司營運（常寫在頁尾、註腳），就填 authorized_agent，即使是官方頁面介紹的,
+     "name":"管道名稱，照抄原文（例：市電車内、函館駅前案内所）",
+     "url":"購買頁網址，只填檔案裡寫出來的完整 https 網址，沒寫就省略",
+     "deviceRestriction":"只能用特定裝置時寫出來（例：只限 Android 12 以上）",
+     "obtain":"digital"（手機 QR 碼直接用）|"exchange_required"（拿到兌換券或 QR 碼，要到窗口換實體票）|"physical"（當場拿到實體票）|"card_then_charge"（要先買實體卡再儲值）（檔案沒寫就省略）,
+     "note":"這個管道的限制（例：只收現金、只在某期間販售）", "evidence":[引文]}],
   "sources": [{"id":"檔案代號", "source_updated_at":"YYYY-MM-DD"（這份檔案的內容是哪天的資料：只看檔案自己標的「更新日期」「最後修改」「某年某月現在」。和曆換成西元（令和6年＝2024年），只寫到月就填該月 1 日。規定的生效日（「自某日起適用」）、販售期間、列印或存檔時間都不算。沒有就省略）}]
 }
 
-引文的格式：{"sourceId":"檔案代號","quote":"逐字照抄檔案裡的句子，保留原文語言"}。每條交通規則、每個排除、每個設施、每個折扣與優惠、購買須知，至少附一句。`;
+引文的格式：{"sourceId":"檔案代號","quote":"逐字照抄檔案裡的句子，保留原文語言"}。每條交通規則、每個排除、每個設施、每個折扣與優惠、購買須知、每個購買管道，至少附一句。`;
 
 const RULE_1 = `讀條款時遵守：條款列出完整清單時，沒列出的就是「不包含」，不是「沒寫」。只有「例如…等」舉例式的清單，沒列出才是「條款沒寫」。`;
 
@@ -154,6 +163,8 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
       if (useFree && /per day|PerDay|quota|HTTP (400|403|402)/i.test(e.message)) throw new Error(`免費額度用完或不能用，停止（不自動改用付費）：${e.message.slice(0, 80)}`);
       // 免費 key 的重試最多 2 次：失敗的請求也算進每天的次數（2026-11-25 一次 503 重試 5 次就吃掉一大塊）
       if (useFree && i >= 2) throw e;
+      // --no-retry：一失敗就停（2026-11-26，伺服器常 503 時，重試也會吃掉免費額度）
+      if (process.argv.includes("--no-retry")) throw e;
       const retryable = /HTTP (503|429|500)|fetch failed|ECONNRESET|ETIMEDOUT/.test(e.message) && !/per day/i.test(e.message);
       if (!retryable || i >= waits.length) throw e;
       console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
@@ -181,10 +192,41 @@ async function callOnce(contents: Content[], opts: CallOptions, key: string): Pr
 // ───────── 組成通票，並用合約檢查 ─────────
 
 /** AI 輸出 → 合約的 Pass。程式補 id、來源網址等；格式不合格回傳錯誤訊息（給重寫用） */
+/**
+ * 購買管道的連結檢查（v3.4，決定 37）：只收 https，而且網域跟某個官方來源相同，
+ * 或某個官方來源的檔案裡真的出現這個網址。通不過的拿掉連結、保留管道名稱。
+ */
+export function checkChannelUrls(key: string, raw: any): { raw: any; removed: string[] } {
+  const t = TICKETS[key];
+  const removed: string[] = [];
+  const channels = raw?.purchaseChannels;
+  if (!Array.isArray(channels)) return { raw, removed };
+  // www. 拿掉再比，官方的子網域也算
+  const hosts = new Set(t.files.map(f => { try { return new URL(f.url).hostname.replace(/^www\./, ""); } catch { return ""; } }).filter(Boolean));
+  let corpus: string | null = null;
+  const inSources = (url: string) => {
+    corpus ??= t.files.map(f => { const p = join(DOCS, f.file); return existsSync(p) ? readFileSync(p, "latin1") : ""; }).join("\n");
+    return corpus.includes(url) || corpus.includes(Buffer.from(url, "utf8").toString("latin1"));
+  };
+  const out = channels.map((c: any) => {
+    if (!c?.url) return c;
+    let ok = false;
+    try {
+      const u = new URL(c.url);
+      ok = u.protocol === "https:" && ([...hosts].some(h => u.hostname === h || u.hostname.endsWith(`.${h}`)) || inSources(c.url));
+    } catch { ok = false; }
+    if (ok) return c;
+    removed.push(`${c.name}：${c.url}`);
+    const { url: _u, ...rest } = c;
+    return rest;
+  });
+  return { raw: { ...raw, purchaseChannels: out }, removed };
+}
+
 export function toPass(key: string, raw: any): { pass: Pass | null; error: string | null } {
   const t = TICKETS[key];
   const first = t.files[0];
-  const { fieldEvidence: _fe, sources: aiSources, ...rest } = raw ?? {};
+  const { fieldEvidence: _fe, sources: aiSources, ...rest } = checkChannelUrls(key, raw ?? {}).raw;
   const candidate = {
     ...rest,
     id: `pass_EXTRACT_${key}`,

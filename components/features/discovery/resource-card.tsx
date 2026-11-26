@@ -1,3 +1,4 @@
+import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,19 +23,28 @@ interface ResourceCardProps {
   data: ResourceData;
   currencySymbol?: string;
   /** 只有景點會呼叫。refId 是被選中的票券 id */
-  onAdd?: (refId: string) => void;
+  /** 景點加門票；區域加成沒有門票的地點（v3.5） */
+  onAdd?: (item: NewItineraryItem) => void;
   draggableId?: string;
+  /** 取代說明文字的一行重點（C3：「○○券涵蓋」） */
+  note?: string;
 }
 
 /** 同一個景點有多種票時，預設挑最便宜的。這個決定有寫進計算前提。 */
 function cheapestTicket(attraction: Attraction) {
+  if (!attraction.ticketOptions.length) return undefined; // 區域沒有票種（v3.5）
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
+  const area = isAttraction && data.attraction.kind === "area";
+  // 加進行程的項目：門票，或區域（沒有門票的地點）
+  const newItem: NewItineraryItem | undefined = !isAttraction ? undefined
+    : area ? { type: "place", name: data.attraction.name, reason: "area", ...(data.attraction.location ?? {}) }
+    : ticket ? { type: "ticket", refId: ticket.id } : undefined;
 
   const title = isAttraction
     ? data.attraction.name
@@ -42,7 +52,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }
       ? `${data.pass.groupName}　${data.pass.name}`
       : data.pass.name;
 
-  const price = isAttraction ? ticket!.price : data.pass.price;
+  const price = isAttraction ? ticket?.price ?? 0 : data.pass.price;
 
   const description = isAttraction
     ? data.attraction.description
@@ -51,7 +61,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }
   const imageUrl = isAttraction ? data.attraction.imageUrl : undefined;
 
   // 信任層：來源連結與抓取時間。用詞只能說「抓取」不能說「查證」。
-  const provenance = isAttraction ? ticket!.provenance : data.pass.provenance;
+  const provenance = isAttraction ? ticket?.provenance : data.pass.provenance;
 
   const formattedPrice = new Intl.NumberFormat("ja-JP", {
     style: "decimal",
@@ -63,6 +73,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }
     data: {
       type: isAttraction ? "ticket" : "pass",
       refId: ticket?.id,
+      newItem,
       itemData: data,
     },
     disabled: !draggableId,
@@ -109,13 +120,19 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }
             <h3 className="font-semibold text-sm leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
               {title}
             </h3>
-            <span className="shrink-0 font-outfit font-bold text-primary text-sm" suppressHydrationWarning>
-              {currencySymbol}
-              {formattedPrice}
-            </span>
+            {area ? (
+              <span className="shrink-0 text-xs text-slate-500">區域，沒有門票</span>
+            ) : (
+              <span className="shrink-0 font-outfit font-bold text-primary text-sm" suppressHydrationWarning>
+                {currencySymbol}
+                {formattedPrice}
+              </span>
+            )}
           </div>
 
-          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>
+          {note
+            ? <p className="text-xs text-teal-700 line-clamp-2 leading-relaxed">單買 {currencySymbol}{formattedPrice}・{note}</p>
+            : <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
         </div>
 
         <div className="flex justify-between items-end pt-1">
@@ -125,6 +142,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }
                 熱門
               </Badge>
             )}
+            {provenance && <>
             <a
               href={provenance.source_url}
               target="_blank"
@@ -142,6 +160,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }
               })}{" "}
               抓取
             </span>
+            </>}
           </div>
 
           {isAttraction ? (
@@ -151,7 +170,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }
               className="h-6 text-[10px] hover:bg-orange-50 hover:text-orange-600 gap-1 px-2"
               onClick={(e) => {
                 e.stopPropagation();
-                onAdd?.(ticket!.id);
+                if (newItem) onAdd?.(newItem);
               }}
             >
               <Plus className="w-3 h-3" />

@@ -12,9 +12,15 @@ import type {
   Pass,
   Perk,
   PurchaseNotes,
+  PurchaseChannel,
+  PurchaseNoteLine,
+  PurchaseQuote,
+  Evidence,
+  Source,
   SearchResults,
   Ticket,
 } from "../types/schema";
+import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 
 /**
@@ -157,10 +163,13 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       else brokenTickets.push(item.refId);
     }
   }
-  const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom");
+  const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom" || i.type === "place");
   const customTotal = customItems.reduce((sum, i) => sum + (i.type === "custom" ? i.price : 0), 0);
 
-  const prepared = data.passes.map(p => preparePass(p, days, ticketIndex));
+  // 資料守門（PRD 4.2）：會讓錢算錯的通票不拿來比價，寫進計算前提；可疑的帶著問題進比價
+  const guard = guardSearchResults(data);
+  const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
+  const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex));
   const legs = request.legs ?? [];
   const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs };
 
@@ -193,7 +202,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   candidates.sort((a, b) => a.ev.cost - b.ev.cost || a.subset.length - b.subset.length);
 
   // ---- 組成方案 ----
-  const common = { ctx, data, brokenTickets, customItems, currencyCode, baselineCost: baselineEval.cost };
+  const common = { ctx, data, brokenTickets, customItems, currencyCode, baselineCost: baselineEval.cost, guard };
   const baseline = buildResult({
     ...common,
     planId: "baseline_pay_as_you_go",
@@ -212,17 +221,24 @@ export function comparePlans(request: CompareRequest): PricingOutput {
     }));
   }
 
-  // 最划算：帶 RULE_NOT_MODELLED 的方案結果可能過度樂觀，不能當冠軍。
+  // 最划算：帶 RULE_NOT_MODELLED 的方案結果可能過度樂觀，不能當冠軍；
+  // 資料守門標了旗標的也不能（PRD 4.2），比最划算便宜的改寫成「可能再省」。
   // 同價時優先全部單買（不用多買東西），其次通票張數少的（candidates 已經這樣排）。
   results.sort((a, b) => a.price_total - b.price_total);
-  const crownable = results.filter(r => !r.flags.includes("RULE_NOT_MODELLED"));
+  const suspicious = (r: ComparisonResult) => r.flags.some(f => GUARD_FLAGS.includes(f));
+  const crownable = results.filter(r => !r.flags.includes("RULE_NOT_MODELLED") && !suspicious(r));
   const cheapest = crownable[0]?.price_total;
   const winner = crownable.find(r => r.price_total === cheapest && r.planId === baseline.planId) ?? crownable[0];
   if (winner) winner.isBestValue = true;
+  for (const r of results) {
+    if (winner && suspicious(r) && r.price_total < winner.price_total) {
+      r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${(winner.price_total - r.price_total).toLocaleString()}`);
+    }
+  }
 
   return {
     results,
-    assumptions: buildAssumptions(data, itinerary.startDate, prepared, results),
+    assumptions: buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! }))),
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
 }
@@ -629,6 +645,7 @@ interface BuildArgs {
   customItems: CompareRequest["itinerary"]["days"][number]["items"];
   currencyCode: string;
   baselineCost: number;
+  guard: Map<string, GuardIssue[]>;
 }
 
 function buildResult(a: BuildArgs): ComparisonResult {
@@ -641,7 +658,12 @@ function buildResult(a: BuildArgs): ComparisonResult {
   // 通票本身
   for (const p of subset) {
     const w = ev.windows.get(p.pass.id);
-    const purchase = describePurchase(p.pass.purchaseNotes);
+    const purchase = describePurchase(p.pass.purchaseNotes, p.pass.purchaseChannels, p.pass.sources);
+    // 資料守門的旗標（PRD 4.2）：方案也帶上，才不會被選成最划算
+    const guardIssues = (a.guard.get(p.pass.id) ?? []).filter(i => i.level === "flag");
+    const guardFlags = [...new Set([...guardIssues.map(i => i.flag!), ...p.pass.flags.filter(f => GUARD_FLAGS.includes(f))])];
+    flags.push(...guardFlags);
+    if (guardIssues.length) warnings.push(`「${displayName(p.pass)}」資料有疑點：${guardIssues.map(i => i.reason).join("；")}。請點來源確認`);
     components.push({
       id: p.pass.id,
       type: "pass",
@@ -652,10 +674,16 @@ function buildResult(a: BuildArgs): ComparisonResult {
       notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}` : ""]
         .filter(Boolean)
         .join("・"),
-      details: unconfirmedLabel(p.pass, [...purchase.lines, ...describePerks(p.pass)]),
-      buy_url: p.pass.buyUrl,
+      // 購買須知改到「怎麼買」裡（UJM G 站，2026-11-26），收據只留折扣與優惠
+      details: describePerks(p.pass),
+      purchase_info: {
+        notes: purchase.notes,
+        quotes: purchase.quotes,
+      },
+      purchase_channels: p.pass.purchaseChannels?.map(({ evidence: _e, ...c }) => c),
+      purchase_warnings: purchase.warnings,
       provenance: p.pass.provenance,
-      flags: [...p.pass.flags, ...(purchase.restricted ? (["PURCHASE_RESTRICTED"] as DataFlag[]) : [])],
+      flags: [...new Set([...p.pass.flags, ...guardFlags, ...(purchase.warnings.length ? (["PURCHASE_RESTRICTED"] as DataFlag[]) : [])])],
     });
     if (ev.unverified.has(p.pass.id)) {
       flags.push("RULE_NOT_MODELLED");
@@ -701,6 +729,23 @@ function buildResult(a: BuildArgs): ComparisonResult {
   // 查不到的票：資料壞了，標出來而不是默默當成 0 元
   for (const refId of a.brokenTickets) {
     components.push({ id: refId, type: "ticket", name: "未知票券", qty: 1, subtotal: 0, details: [], flags: ["BROKEN_COVERAGE"] });
+  }
+
+  // 沒有門票的地點（v3.5，決定 39）：不收錢，每個方案都一樣，列出來讓使用者知道有算到
+  for (const item of a.customItems) {
+    if (item.type !== "place") continue;
+    components.push({
+      type: "ticket",
+      name: item.name,
+      qty: 1,
+      unit_price: 0,
+      subtotal: 0,
+      notes: item.reason === "area" ? "區域，沒有門票"
+        : item.reason === "other_region" ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ""}，價格未查，不算進比價`
+        : "價格未查，不影響比價結果（每個方案都要自付）",
+      details: [],
+      flags: [],
+    });
   }
 
   // 自訂項目：每個方案都以原價計入，通票不涵蓋
@@ -868,7 +913,8 @@ function buildAssumptions(
   data: SearchResults,
   startDate: string | undefined,
   prepared: PreparedPass[],
-  results: ComparisonResult[]
+  results: ComparisonResult[],
+  blocked: { pass: Pass; issues: GuardIssue[] }[] = []
 ): Assumption[] {
   const sym = data.locationInfo.currencySymbol;
   const list: Assumption[] = [
@@ -950,6 +996,13 @@ function buildAssumptions(
       value: "條款上的設施名稱跟景點名稱不完全一樣時，我們不猜，以原價計入並標示，請點來源確認",
     });
   }
+  if (blocked.length) {
+    list.push({
+      key: "data_guard_blocked",
+      label: "沒拿來比價的通票",
+      value: blocked.map(b => `「${displayName(b.pass)}」${b.issues.filter(i => i.level === "block").map(i => i.reason).join("；")}`).join("。") + "。資料有明顯錯誤，修好之前不列入比價",
+    });
+  }
   return list;
 }
 
@@ -979,36 +1032,67 @@ function describeValidity(pass: Pass): string {
   return `${base}，限${parts.join("、")}使用`;
 }
 
-function describePurchase(n?: PurchaseNotes): { lines: string[]; restricted: boolean } {
-  if (!n) return { lines: [], restricted: false };
-  const lines: string[] = [];
-  let restricted = false;
+/**
+ * 購買須知的文字與提醒標籤。
+ * 標籤只看固定選項（v3.4，決定 36）：note、eligibility.other 這類文字照樣列出，但不上標籤，
+ * 因為標籤會影響使用者買不買，要每次結果一樣。
+ */
+function describePurchase(n?: PurchaseNotes, channels?: PurchaseChannel[], sources?: Source[]): { lines: string[]; warnings: string[]; notes: PurchaseNoteLine[]; quotes: PurchaseQuote[] } {
+  const notes: PurchaseNoteLine[] = [];
+  const warnings: string[] = [];
+  // 原文（UJM G 站，2026-11-26 Camilla 選甲）：evidence 的 sourceId 換成來源名稱與網址，畫面才能附連結
+  const toQuotes = (ev?: Evidence[]): PurchaseQuote[] => (ev ?? []).map(e => {
+    const src = sources?.find(x => x.id === e.sourceId);
+    return { text: e.quote, ...(src ? { sourceName: src.name, sourceUrl: src.url } : {}) };
+  });
+  const add = (text: string, ev?: Evidence[]) => notes.push({ text, quotes: toQuotes(ev) });
 
-  if (n.eligibility === "foreign_passport_only") {
-    lines.push("購買須知：限持非日本護照的旅客");
-    restricted = true;
-  } else if (n.eligibility && typeof n.eligibility === "object") {
-    lines.push(`購買須知：${n.eligibility.other}`);
-    restricted = true;
+  if (n?.eligibility === "foreign_passport_only") {
+    add("購買須知：限持非日本護照的旅客");
+    warnings.push("限外國護照");
+  } else if (n?.eligibility && typeof n.eligibility === "object") {
+    add(`購買須知：${n.eligibility.other}`);
   }
-  if (n.paymentMethods?.length) {
+  if (n?.paymentMethods?.length) {
     const label = { cash: "現金", credit_card: "信用卡", ic_card: "IC 卡", mobile_pay: "行動支付" } as const;
-    lines.push(`付款方式：${n.paymentMethods.map(m => label[m]).join("、")}`);
+    add(`付款方式：${n.paymentMethods.map(m => label[m]).join("、")}`);
     // 只有一種付款方式就算限制，例如ドニチカ只收現金、大阪周遊卡只能刷卡。
-    if (n.paymentMethods.length === 1) restricted = true;
+    if (n.paymentMethods.length === 1) {
+      const only = { cash: "只收現金", credit_card: "只能刷卡", ic_card: "只收 IC 卡", mobile_pay: "只收行動支付" } as const;
+      warnings.push(only[n.paymentMethods[0]]);
+    }
   }
-  if (n.activationDeadline?.monthsAfterPurchase) {
-    lines.push(`購買後 ${n.activationDeadline.monthsAfterPurchase} 個月內要開始使用`);
+  if (n?.cardRestriction) {
+    const sure = (n.cardRestriction.certainty ?? "stated") === "stated";
+    add(`付款限制：${sure ? "" : "可能"}只收當地發行的卡${n.cardRestriction.note ? `（${n.cardRestriction.note}）` : ""}`, n.cardRestriction.evidence);
+    warnings.push(sure ? "只收當地發行的卡" : "可能只收當地發行的卡");
   }
-  if (n.activationDeadline?.latestStartDate) {
-    lines.push(`最晚 ${n.activationDeadline.latestStartDate} 前開始使用`);
+  if (n?.activationDeadline?.monthsAfterPurchase) {
+    add(`購買後 ${n.activationDeadline.monthsAfterPurchase} 個月內要開始使用`);
   }
-  // 列舉寫不出來的限制（v3.3，決定 31）。寫了就是有要注意的事
-  if (n.note) {
-    lines.push(`購買須知：${n.note}`);
-    restricted = true;
+  if (n?.activationDeadline?.latestStartDate) {
+    add(`最晚 ${n.activationDeadline.latestStartDate} 前開始使用`);
   }
-  return { lines, restricted };
+  if (n?.refund) {
+    const label = { refundable: "可以退票", not_after_activation: "開通後不能退", non_refundable: "不能退票" } as const;
+    add(`退票：${label[n.refund.kind]}${n.refund.note ? `（${n.refund.note}）` : ""}`, n.refund.evidence);
+    // 開通後不能退幾乎每張票都是，標了等於沒標
+    if (n.refund.kind === "non_refundable") warnings.push("不能退");
+  }
+  if (n?.note) add(`購買須知：${n.note}`);
+
+  // 取得方式：每個管道都要換票才上標籤。只有部分管道要換，使用者可以選別的管道避開；
+  // 但有裝置限制的管道不算可以避開（決定 38）。全部都有限制時才全部一起看
+  const all = (channels ?? []).filter(c => c.kind !== "official_info");
+  const open = all.filter(c => !c.deviceRestriction);
+  const real = open.length ? open : all;
+  if (real.length && real.every(c => c.obtain === "exchange_required")) warnings.push("要到窗口換票");
+  if (real.length && real.every(c => c.obtain === "card_then_charge")) warnings.push("要先買實體卡");
+
+  // 購買須知整體的原文（付款方式、其他須知等共用的依據）；已經附在個別須知下的不重複
+  const shown = new Set(notes.flatMap(x => x.quotes.map(q => q.text)));
+  const quotes = toQuotes(n?.evidence).filter(q => !shown.has(q.text));
+  return { lines: notes.map(x => x.text), warnings, notes, quotes };
 }
 
 /** 折扣與優惠的寫法（v3.3）。percent 是「折掉幾 %」，30 → 7 折 */
@@ -1019,12 +1103,6 @@ function describeOffer(o: Perk["offer"]): string {
   }
   if (o.kind === "amount") return `折抵 ${o.value.toLocaleString()} 的優惠`;
   return `「${o.text}」的優惠`;
-}
-
-/** 只顯示的欄位還沒人工確認時，每一行加標示（PRD 4.2，2026-11-25） */
-function unconfirmedLabel(pass: Pass, lines: string[]): string[] {
-  if (!pass.review || pass.review.displayConfirmed || !lines.length) return lines;
-  return ["以下購買須知、折扣與優惠由 AI 讀取官方條款，未經人工確認", ...lines];
 }
 
 function describePerks(pass: Pass): string[] {

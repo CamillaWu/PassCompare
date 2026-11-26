@@ -1,0 +1,35 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { findRegion } from "@/lib/regions";
+
+/**
+ * 選定建議後查座標，結束 session（PRD 4.2）。**只查基本欄位**（location、types），
+ * 查到 Pro 以上的欄位整個 session 會改算最貴的 Enterprise＋Atmosphere。名稱用建議清單裡的。
+ * 座標只用來判斷地區、對景點，不存（Google 條款，PRD 4.2）。
+ */
+const QuerySchema = z.object({
+  placeId: z.string().regex(/^[A-Za-z0-9_-]+$/).max(300),
+  sessionToken: z.string().uuid(),
+});
+
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const parsed = QuerySchema.safeParse({ placeId: url.searchParams.get("placeId"), sessionToken: url.searchParams.get("sessionToken") });
+  if (!parsed.success) return NextResponse.json({ found: false }, { status: 400 });
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (!key) return NextResponse.json({ found: false, error: "伺服器沒有設定金鑰" });
+
+  try {
+    const res = await fetch(
+      `https://places.googleapis.com/v1/places/${parsed.data.placeId}?sessionToken=${parsed.data.sessionToken}&languageCode=zh-TW`,
+      { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,types" } },
+    );
+    const json = await res.json();
+    if (!res.ok || !json.location) return NextResponse.json({ found: false, error: json.error?.status ?? `HTTP ${res.status}` });
+    const at = { lat: json.location.latitude as number, lng: json.location.longitude as number };
+    const region = findRegion(at);
+    return NextResponse.json({ found: true, ...at, region: region ? { key: region.key, name: region.name } : null });
+  } catch {
+    return NextResponse.json({ found: false, error: "連線失敗" });
+  }
+}

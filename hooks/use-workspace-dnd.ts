@@ -53,9 +53,9 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
     if (activeDragType === "resource") {
         const dayIndex = over.data.current?.dayIndex || over.data.current?.item?.dayIndex;
         if (dayIndex) {
-            // 資源庫只有景點卡片可以拖進行程，拖出來的一定是一張票。
-            const refId = active.data.current?.refId;
-            if (refId) onAddItem({ type: "ticket", refId }, dayIndex);
+            // 資源庫只有景點卡片可以拖進行程：一張票，或區域（沒有門票的地點，v3.5）
+            const newItem = active.data.current?.newItem as NewItineraryItem | undefined;
+            if (newItem) onAddItem(newItem, dayIndex);
         }
         return;
     }

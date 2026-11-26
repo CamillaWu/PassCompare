@@ -5,7 +5,8 @@ import { ItineraryDay, ItineraryItem, Lodging } from "@/lib/types/schema";
 export type NewItineraryItem =
   | { type: "ticket"; refId: string }
   | { type: "transport" }
-  | { type: "custom"; name: string; price: number };
+  | { type: "custom"; name: string; price: number }
+  | { type: "place"; name: string; reason: "area" | "unpriced" | "other_region"; regionName?: string; lat?: number; lng?: number; placeId?: string };
 import { arrayMove } from "@dnd-kit/sortable";
 import { toast } from "sonner";
 

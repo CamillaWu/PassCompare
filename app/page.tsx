@@ -1,41 +1,34 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { ArrowRight, Map } from "lucide-react";
+import { Map } from "lucide-react";
+import { PlaceSearch } from "@/components/features/home/place-search";
+import { RecentTrips } from "@/components/features/home/recent-trips";
 
+/**
+ * 首頁（UJM A 站，2026-11-26）：不問城市。搜尋框加地點＋試試看的例子＋範例行程。
+ * 貼上行程的入口要 Gemini，做好再加
+ */
 export default function Home() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-slate-100 flex flex-col items-center justify-center p-8 text-center">
-      <div className="max-w-2xl space-y-8">
+    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-slate-100 flex flex-col items-center justify-center px-4 py-12 text-center">
+      <div className="w-full max-w-2xl space-y-8">
         <div className="space-y-4">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary text-white mb-4 shadow-lg rotate-3 hover:rotate-6 transition-transform">
-                <Map className="w-8 h-8" />
-            </div>
-            <h1 className="text-5xl font-bold tracking-tight text-slate-900 font-outfit">
-                PassCompare <span className="text-primary">MVP</span>
-            </h1>
-            <p className="text-xl text-slate-600">
-                AI-powered travel pass optimization. Find the perfect combination of tickets and passes for your trip.
-            </p>
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary text-white shadow-lg rotate-3">
+            <Map className="w-8 h-8" />
+          </div>
+          <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 font-outfit">票券通卡比價王</h1>
+          <p className="text-lg text-slate-600">行程差不多了，卡在要不要買通票？加入要去的地方，幫你算哪種買法最省。</p>
         </div>
 
-        <div className="flex gap-4 justify-center">
-            <Button asChild size="lg" className="h-24 w-40 flex-col gap-2 text-lg shadow-xl shadow-orange-500/20 hover:shadow-orange-500/40 transition-all hover:-translate-y-1">
-                <Link href="/search?q=Tokyo">
-                    <span className="text-2xl">🗼</span>
-                    Tokyo
-                </Link>
-            </Button>
-            
-            <Button asChild size="lg" variant="secondary" className="h-24 w-40 flex-col gap-2 text-lg shadow-xl shadow-blue-500/10 hover:shadow-blue-500/20 transition-all hover:-translate-y-1 bg-white text-slate-900 hover:bg-slate-50 border-2 border-slate-100">
-                <Link href="/search?q=Osaka">
-                    <span className="text-2xl">🐙</span>
-                    Osaka
-                </Link>
-            </Button>
-        </div>
-        
-        <div className="pt-12 text-sm text-slate-400">
-            System Status: <span className="text-teal-600 font-medium">● Systems Operational</span>
+        <PlaceSearch />
+
+        {/* 最近的行程（UJM H 站）：只從這個瀏覽器讀 */}
+        <RecentTrips />
+
+        <div className="text-sm text-slate-500">
+          還不知道要去哪？
+          <Link href="/search?sample=hakodate" className="ml-1 text-primary font-medium hover:underline">
+            看一個函館一日的範例 →
+          </Link>
         </div>
       </div>
     </div>
