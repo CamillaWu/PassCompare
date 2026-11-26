@@ -641,6 +641,31 @@ export const ComparisonResultSchema = z.object({
   /** 方案層級的說明，對應 flags 的具體原因 */
   warnings: z.array(z.string()).default([]),
   components: z.array(ComponentSchema),
+  /**
+   * 每一天的明細（UJM E、F 站，2026-11-26）：哪幾趟車、哪個景點、哪一段路，單買要多少、這個方案實際付多少、被哪張票涵蓋。
+   * 「為什麼這樣買」與照天數對齊的比較都從這裡組，句子裡的每個數字都來自引擎。價格未查的地點不列（Camilla：不用寫）
+   */
+  daily: z.array(z.object({
+    dayIndex: z.number().int().positive(),
+    lines: z.array(z.object({
+      kind: z.enum(["ticket", "rides", "leg"]),
+      name: z.string(),
+      /** 單買要多少 */
+      single: z.number(),
+      /** 這個方案實際付多少（被涵蓋就是 0） */
+      paid: z.number(),
+      coveredBy: z.string().optional(),
+      note: z.string().optional(),
+    })),
+  })).default([]),
+  /**
+   * 通票為什麼用在這幾天（只有比整趟短的票才有）：選的區間涵蓋多少，跟次好的區間比
+   */
+  windowChoices: z.array(z.object({
+    passId: z.string(),
+    chosen: z.object({ fromDay: z.number(), toDay: z.number(), value: z.number() }),
+    nextBest: z.object({ fromDay: z.number(), toDay: z.number(), value: z.number() }).optional(),
+  })).default([]),
 });
 
 export const AssumptionSchema = z.object({

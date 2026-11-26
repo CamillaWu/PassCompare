@@ -789,6 +789,30 @@ console.log("\nv3.7 AI 讀的通票記檢查方式（決定 41）");
   check("比價結果不再出現「未經人工確認」", !JSON.stringify(out).includes("未經人工確認"));
 }
 
+console.log("\nE、F 站 每天的明細（2026-11-26）");
+{
+  const sel = getMockData("seoul");
+  const tid = (n: string) => sel.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id;
+  const days = [
+    { dayIndex: 1, items: rides(2) },
+    { dayIndex: 2, items: [ticket(tid("景福宮")), ...rides(2), ticket(tid("昌德宮")), ...rides(2), ticket(tid("N首爾塔")), ...rides(1)] },
+    { dayIndex: 3, items: [...rides(2), ticket(tid("樂天世界")), ...rides(3)] },
+    { dayIndex: 4, items: rides(2) },
+  ];
+  const out = run(sel, days, "2026-12-10");
+  const sumPaid = (r: typeof out.results[number]) => r.daily.flatMap(d => d.lines).reduce((n, l) => n + l.paid, 0) + r.passWindows.reduce((n, w) => n + sel.passes.find(p => p.id === w.passId)!.price, 0);
+  check("每個方案：每天實際付的＋通票價格＝總價", out.results.every(r => sumPaid(r) === r.price_total), JSON.stringify(out.results.map(r => [r.planName, sumPaid(r), r.price_total])));
+  const base = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  check("全部單買：每天單買的加總＝全部單買總價", base.daily.flatMap(d => d.lines).reduce((n, l) => n + l.single, 0) === base.price_total);
+  const best = out.results.find(r => r.isBestValue)!;
+  const d3 = best.daily.find(d => d.dayIndex === 3)!.lines.find(l => l.name.startsWith("樂天世界"))!;
+  check("最省錢：第 3 天樂天世界由 Discover Seoul Pass 涵蓋，付 0", d3.paid === 0 && d3.coveredBy === "pass_ATT_SEL_DSP24", JSON.stringify(d3));
+  const wc = best.windowChoices.find(w => w.passId === "pass_ATT_SEL_DSP24");
+  check("為什麼用在第 3 天：第 3 天涵蓋 ₩62,000，次好是第 2 天 ₩32,000", wc?.chosen.fromDay === 3 && wc.chosen.value === 62000 && wc.nextBest?.fromDay === 2 && wc.nextBest.value === 32000, JSON.stringify(wc));
+  const hkd = run(getMockData("hokkaido"), [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }]);
+  check("函館（另一個地區）也加得起來", hkd.results.every(r => r.daily.flatMap(d => d.lines).reduce((n, l) => n + l.paid, 0) + r.passWindows.reduce((n, w) => n + getMockData("hokkaido").passes.find(p => p.id === w.passId)!.price, 0) === r.price_total));
+}
+
 console.log("\nH 站 自動存在瀏覽器（2026-11-26）");
 {
   const place = { instanceId: "p1", type: "place" as const, name: "函館山展望台", reason: "unpriced" as const, lat: 41.76, lng: 140.70, placeId: "ChIJ43_MT8vznl8RVq-6L7E6X7k" };

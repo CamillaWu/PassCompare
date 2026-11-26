@@ -887,6 +887,18 @@ function buildResult(a: BuildArgs): ComparisonResult {
     });
   }
 
+  // 每一天的明細（UJM E、F 站）：從同一份 Evaluation 讀，不重算，所以加起來一定等於總價
+  const daily = buildDaily(ev, ctx, subset);
+  const windowChoices = subset.flatMap(p => {
+    const w = ev.windows.get(p.pass.id);
+    if (!w || p.windows.length < 2) return [];
+    const valueOf = (x: Window) => windowValue(p, x, ctx);
+    const chosen = { fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)), value: valueOf(w) };
+    const others = p.windows.filter(x => x.from !== w.from).map(x => ({ fromDay: x.from, toDay: Math.min(x.to, lastDay(ctx)), value: valueOf(x) }))
+      .sort((x, y) => y.value - x.value);
+    return [{ passId: p.pass.id, chosen, ...(others[0] ? { nextBest: others[0] } : {}) }];
+  });
+
   const okChoices = ev.legChoices.filter(c => c.option);
   const transportMinutes = okChoices.length ? okChoices.reduce((s, c) => s + c.option!.minutes, 0) : undefined;
   const fastestTransportMinutes = okChoices.length ? okChoices.reduce((s, c) => s + (c.fastestMinutes ?? 0), 0) : undefined;
@@ -909,7 +921,56 @@ function buildResult(a: BuildArgs): ComparisonResult {
     flags: [...new Set(flags)],
     warnings,
     components,
+    daily,
+    windowChoices,
   };
+}
+
+/** 每一天的明細：景點門票、搭一趟車（合在一起）、查好的路段 */
+function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): ComparisonResult["daily"] {
+  const name = (id?: string) => (id ? subset.find(p => p.pass.id === id)?.pass.id : undefined);
+  const days = new Map<number, ComparisonResult["daily"][number]["lines"]>();
+  const push = (d: number, l: ComparisonResult["daily"][number]["lines"][number]) => days.set(d, [...(days.get(d) ?? []), l]);
+  for (const v of ctx.visits) {
+    const by = ev.coveredBy.get(v.instanceId);
+    const unc = ev.uncoveredNotes.get(v.instanceId);
+    push(v.dayIndex, {
+      kind: "ticket", name: v.attraction.name.replace(/\s*\(.*\)$/, ""), single: v.ticket.price, paid: by ? 0 : v.ticket.price,
+      ...(by ? { coveredBy: name(by) } : {}), ...(unc ? { note: unc.note } : {}),
+    });
+  }
+  for (const d of ctx.days) {
+    if (!d.rides) continue;
+    const fare = d.fare ?? ctx.fare;
+    const by = ev.ridesCoveredBy.get(d.dayIndex);
+    push(d.dayIndex, { kind: "rides", name: `${d.rides} 趟車`, single: d.rides * fare, paid: by ? 0 : d.rides * fare, ...(by ? { coveredBy: by } : {}) });
+  }
+  for (const c of ev.legChoices) {
+    // 單買要多少：這段走法的票價；查不到就是估算的一趟
+    const single = c.option ? (c.option.steps.length ? (c.option.fare ?? ctx.fare) : 0) : ctx.fare;
+    push(c.leg.dayIndex, {
+      kind: "leg", name: `${c.leg.fromName}→${c.leg.toName}`, single: Math.max(single, c.cost), paid: c.cost,
+      ...(c.coveredBy ? { coveredBy: c.coveredBy.join("、") } : {}),
+    });
+  }
+  return [...days.entries()].sort((a, b) => a[0] - b[0]).map(([dayIndex, lines]) => ({ dayIndex, lines }));
+}
+
+/** 一張通票放在某個區間能涵蓋多少錢（景點＋搭一趟車）。只用來說明「為什麼用在這幾天」 */
+function windowValue(p: PreparedPass, w: Window, ctx: EvalContext): number {
+  let v = 0;
+  for (const visit of ctx.visits) {
+    if (visit.dayIndex < w.from || visit.dayIndex > w.to || p.usable.get(visit.dayIndex) === false) continue;
+    if (p.decide(visit).kind !== "none") v += visit.ticket.price;
+  }
+  if (p.pass.transportCoverage) {
+    for (const d of ctx.days) {
+      if (d.dayIndex < w.from || d.dayIndex > w.to || !d.rides) continue;
+      if (p.pass.applicableArea && d.cityName && !p.pass.applicableArea.cities.includes(d.cityName)) continue;
+      v += d.rides * (d.fare ?? ctx.fare);
+    }
+  }
+  return v;
 }
 
 /**
