@@ -523,8 +523,13 @@ console.log("\nv3.3 折扣與優惠、購買須知");
 
   const cc = data.passes.find(p => p.id === "pass_TRN_SEL_CC1")!;
   check("氣候同行卡從儲值那天起算（purchase）", cc.startTrigger === "purchase");
-  check("氣候同行卡有兩個官方來源，引文指得到來源",
-    cc.sources?.length === 2 && cc.purchaseNotes!.evidence!.every(e => cc.sources!.some(s => s.id === e.sourceId)));
+  // 2026-11-26 加英文政策頁（7 日券、文化設施折扣），來源變 3 個
+  check("氣候同行卡至少兩個官方來源，引文（含折扣）指得到來源",
+    (cc.sources?.length ?? 0) >= 2
+      && [...cc.purchaseNotes!.evidence!, ...(cc.perks ?? []).flatMap(p => p.evidence ?? [])].every(e => cc.sources!.some(s => s.id === e.sourceId)));
+  const cc7 = data.passes.find(p => p.id === "pass_TRN_SEL_CC7");
+  check("氣候同行卡 7 日券 ₩20,000、連續 7 天、有 4 個文化設施折扣",
+    cc7?.price === 20000 && cc7.validity.type === "consecutive_days" && (cc7.validity as any).days === 7 && cc7.perks?.length === 4);
   const ccOut = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]);
   const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
   check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",

@@ -382,6 +382,25 @@ const CLIMATE_CARD_SOURCES = [
     fetched_at: "2026-11-24T12:00:00Z",
     source_updated_at: "2026-10-29T00:00:00Z",
   },
+  {
+    // 2026-11-26 補：短期券價格（含 7 日券）與文化設施折扣出自這頁
+    id: "policy_en",
+    tier: "official_other" as const,
+    name: "首爾市 Climate Card（政策資訊，英文）",
+    url: "https://english.seoul.go.kr/policy/transportation/climate-card/",
+    fetched_at: "2026-11-26T12:00:00Z",
+  },
+];
+
+/**
+ * 短期券的文化設施折扣（2026-11-26 英文政策頁）。打折不是涵蓋，只顯示不算錢（決定 25）。
+ * 入場時核對持卡人與使用期間；不得與其他折扣併用。南山、敦化門國樂堂寫 20～30%，填較低的 20%
+ */
+const CLIMATE_CARD_PERKS = [
+  { nameInTerms: "首爾植物園", offer: { kind: "percent" as const, value: 50 }, note: "入場時核對持卡人與使用期間；不得與其他折扣併用", evidence: [{ sourceId: "policy_en", quote: "Seoul Botanic Park 50% off admission" }] },
+  { nameInTerms: "首爾大公園", offer: { kind: "percent" as const, value: 50 }, note: "入場時核對持卡人與使用期間；不得與其他折扣併用", evidence: [{ sourceId: "policy_en", quote: "Seoul Grand Park 50% off admission" }] },
+  { nameInTerms: "首爾南山國樂堂、敦化門國樂堂", offer: { kind: "percent" as const, value: 20 }, note: "官方寫 20～30%，特別公演除外；不得與其他折扣併用", evidence: [{ sourceId: "policy_en", quote: "Seoul Namsan & Donhwamun Traditional Theaters 20–30% off admission" }] },
+  { nameInTerms: "The Painters", offer: { kind: "percent" as const, value: 30 }, note: "京鄉藝術山丘或 NH 藝術廳的演出，含一名同行者；不得與其他折扣併用", evidence: [{ sourceId: "policy_en", quote: "The Painters 30% off admission" }] },
 ];
 
 /** 起算是儲值那天（決定 30）；付款方式兩個官方來源不一致，兩邊都列 */
@@ -547,6 +566,7 @@ export const SEOUL_DATA: CityData = {
       startTrigger: "purchase",
       coverage: [],
       transportCoverage: SEOUL_CITY_TRANSIT,
+      perks: CLIMATE_CARD_PERKS,
       purchaseNotes: CLIMATE_CARD_PURCHASE,
       sources: CLIMATE_CARD_SOURCES,
       rawTerms: "使用當日首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
@@ -565,12 +585,32 @@ export const SEOUL_DATA: CityData = {
       startTrigger: "purchase",
       coverage: [],
       transportCoverage: SEOUL_CITY_TRANSIT,
+      perks: CLIMATE_CARD_PERKS,
       purchaseNotes: CLIMATE_CARD_PURCHASE,
       sources: CLIMATE_CARD_SOURCES,
       rawTerms: "連續 3 天首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
       // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
       purchaseChannels: CLIMATE_CARD_CHANNELS,
       provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),
+      flags: [],
+    },
+    {
+      // 2026-11-26 補：7 日券（英文政策頁）
+      id: "pass_TRN_SEL_CC7",
+      name: "7日券",
+      groupName: "氣候同行卡 短期券 (Climate Card)",
+      category: "transport",
+      price: 20000,
+      validity: { type: "consecutive_days", days: 7 },
+      startTrigger: "purchase",
+      coverage: [],
+      transportCoverage: SEOUL_CITY_TRANSIT,
+      perks: CLIMATE_CARD_PERKS,
+      purchaseNotes: CLIMATE_CARD_PURCHASE,
+      sources: CLIMATE_CARD_SOURCES,
+      rawTerms: "連續 7 天首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
+      purchaseChannels: CLIMATE_CARD_CHANNELS,
+      provenance: src("首爾市 官方", "https://english.seoul.go.kr/policy/transportation/climate-card/"),
       flags: [],
     },
   ],
