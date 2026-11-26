@@ -119,10 +119,16 @@ export const JAPAN_RAIL_PASS_7: Pass = PassSchema.parse({
           "label": "section",
           "stations": [
             {
-              "nameInTerms": "Miyajima"
+              "nameInTerms": "Miyajima",
+              "aliases": [
+                "宮島"
+              ]
             },
             {
-              "nameInTerms": "Miyajimaguchi"
+              "nameInTerms": "Miyajimaguchi",
+              "aliases": [
+                "宮島口"
+              ]
             }
           ],
           "incomplete": false
@@ -199,13 +205,22 @@ export const JAPAN_RAIL_PASS_7: Pass = PassSchema.parse({
           "label": "section",
           "stations": [
             {
-              "nameInTerms": "Hachinohe"
+              "nameInTerms": "Hachinohe",
+              "aliases": [
+                "八戸"
+              ]
             },
             {
-              "nameInTerms": "Aomori"
+              "nameInTerms": "Aomori",
+              "aliases": [
+                "青森"
+              ]
             },
             {
-              "nameInTerms": "Noheji"
+              "nameInTerms": "Noheji",
+              "aliases": [
+                "野辺地"
+              ]
             }
           ],
           "incomplete": false
@@ -235,10 +250,16 @@ export const JAPAN_RAIL_PASS_7: Pass = PassSchema.parse({
           "label": "section",
           "stations": [
             {
-              "nameInTerms": "Kanazawa"
+              "nameInTerms": "Kanazawa",
+              "aliases": [
+                "金沢"
+              ]
             },
             {
-              "nameInTerms": "Tsubata"
+              "nameInTerms": "Tsubata",
+              "aliases": [
+                "津幡"
+              ]
             }
           ],
           "incomplete": false
@@ -268,10 +289,16 @@ export const JAPAN_RAIL_PASS_7: Pass = PassSchema.parse({
           "label": "section",
           "stations": [
             {
-              "nameInTerms": "Toyama"
+              "nameInTerms": "Toyama",
+              "aliases": [
+                "富山"
+              ]
             },
             {
-              "nameInTerms": "Takaoka"
+              "nameInTerms": "Takaoka",
+              "aliases": [
+                "高岡"
+              ]
             }
           ],
           "incomplete": false
@@ -301,10 +328,16 @@ export const JAPAN_RAIL_PASS_7: Pass = PassSchema.parse({
           "label": "section",
           "stations": [
             {
-              "nameInTerms": "Echizen-Hanandō"
+              "nameInTerms": "Echizen-Hanandō",
+              "aliases": [
+                "越前花堂"
+              ]
             },
             {
-              "nameInTerms": "Fukui"
+              "nameInTerms": "Fukui",
+              "aliases": [
+                "福井"
+              ]
             }
           ],
           "incomplete": false

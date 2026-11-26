@@ -377,9 +377,9 @@ function publish(key: string) {
   const blocks = sheet.split(/^### /m).slice(1).map(b => [...b.matchAll(/^- \[[xX]\] (.+?)(?:\s+✅.*)?$/gm)].map(m => m[1].trim())[0]);
   const pending = units.filter(u => u.final !== "算進排名");
   pending.forEach((u, i) => { u.answer = blocks[i]; });
-  // 人寫的 overrides 優先；沒有就用 AI 依回答提出的（suggest）
+  // 規則修改用 AI 依回答提出的（suggest，2026-11-27 Camilla 決定不再手寫）；真的要人工改時才放 <票>.json，那個優先
   const ovHuman = join(ROOT, "scripts/extract/overrides", `${key}.json`), ovAi = join(ROOT, "scripts/extract/overrides", `${key}.ai.json`);
-  const ovFile = process.argv.includes("--ai-overrides") || !existsSync(ovHuman) ? ovAi : ovHuman;
+  const ovFile = existsSync(ovHuman) ? ovHuman : ovAi;
   const ov: any[] = existsSync(ovFile) ? JSON.parse(readFileSync(ovFile, "utf8")).rules ?? [] : [];
   const aliasDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/operator-aliases.json"), "utf8"));
 
@@ -420,6 +420,10 @@ function publish(key: string) {
   // 業者的當地名稱（路線資料用日文）
   for (const r of tc.rules ?? []) for (const op of r.operators ?? [])
     if (aliasDict[op.nameInTerms]) op.aliases = [...new Set([...(op.aliases ?? []), ...aliasDict[op.nameInTerms]])];
+  // 車站的當地名稱（2026-11-27：AI 依回答改規則時不會補，改用固定對照表）
+  const stationDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/station-aliases.json"), "utf8"));
+  for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
+    if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
   result.transportCoverage = tc;
   // 售價、效期、起算：沒通過就不能上線（這三個沒有「不確定」可以退）
   const bad = units.filter(u => ["price", "validity", "startTrigger"].includes(u.field) && u.final !== "算進排名");
