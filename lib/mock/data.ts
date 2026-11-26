@@ -564,14 +564,15 @@ export const HOKKAIDO_DATA: CityData = {
   cities: [
     { cityName: "札幌", center: { lat: 43.0618, lng: 141.3545 }, hub: { name: "札幌站", lat: 43.0687, lng: 141.3508 }, singleRideFare: 210 },
     { cityName: "函館", center: { lat: 41.7687, lng: 140.7288 }, hub: { name: "函館站", lat: 41.7737, lng: 140.7264 }, singleRideFare: 210 },
-    { cityName: "洞爺湖", center: { lat: 42.5654, lng: 140.8187 }, hub: { name: "洞爺站", lat: 42.5658, lng: 140.7804 }, singleRideFare: 340 },
+    // 洞爺站座標 2026-11-26 依 NAVITIME 車站座標修正（原本差約 2 公里，路線會多走 48 分鐘被濾掉）
+    { cityName: "洞爺湖", center: { lat: 42.5654, lng: 140.8187 }, hub: { name: "洞爺站", lat: 42.5506, lng: 140.7636 }, singleRideFare: 340 },
   ],
   hubs: [
     { id: "CTS", name: "新千歲機場", lat: 42.7875, lng: 141.681 },
     { id: "HKD", name: "函館機場", lat: 41.7700, lng: 140.8219 },
     { id: "SAPPORO_STN", name: "札幌站", lat: 43.0687, lng: 141.3508 },
     { id: "HAKODATE_STN", name: "函館站", lat: 41.7737, lng: 140.7264 },
-    { id: "TOYA_STN", name: "洞爺站", lat: 42.5658, lng: 140.7804 },
+    { id: "TOYA_STN", name: "洞爺站", lat: 42.5506, lng: 140.7636 },
   ],
   // NAVITIME 免費版沒有巴士。這兩段是 Camilla 行程裡的觀光巴士，票價照她查的官方來源（2026-11-22 標準答案 B1、B3）。
   manualRoutes: [
@@ -582,7 +583,7 @@ export const HOKKAIDO_DATA: CityData = {
       provenance: src("じょうてつバス 官方", "https://www.jotetsu.co.jp/bus/global/qlqoi200000002wi-att/qlqoi20000000bd2.pdf"),
     },
     {
-      from: { name: "洞爺站", lat: 42.5658, lng: 140.7804, radiusKm: 1.0 },
+      from: { name: "洞爺站", lat: 42.5506, lng: 140.7636, radiusKm: 1.0 },
       to: { name: "洞爺湖溫泉", lat: 42.5654, lng: 140.8187, radiusKm: 1.5 },
       options: [{ minutes: 20, fare: 400, steps: [{ mode: "bus", operatorName: "道南バス", lineName: "洞爺湖温泉線", minutes: 17, fromStop: { name: "洞爺駅" }, toStop: { name: "洞爺湖温泉" } }] }],
       provenance: src("道南バス 官方", "https://www.donanbus.co.jp/map/toyako_toyakoonsen/"),

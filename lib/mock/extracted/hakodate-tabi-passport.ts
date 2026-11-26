@@ -71,7 +71,10 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       {
         "operators": [
           {
-            "nameInTerms": "道南いさりび鉄道"
+            "nameInTerms": "道南いさりび鉄道",
+            "aliases": [
+              "道南いさりび鉄道株式会社"
+            ]
           }
         ],
         "modes": [
@@ -91,7 +94,10 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       {
         "operators": [
           {
-            "nameInTerms": "函館バス"
+            "nameInTerms": "函館バス",
+            "aliases": [
+              "函館バス株式会社"
+            ]
           }
         ],
         "modes": [
@@ -112,7 +118,11 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       {
         "operators": [
           {
-            "nameInTerms": "函館市電"
+            "nameInTerms": "函館市電",
+            "aliases": [
+              "函館市企業局交通部",
+              "函館市企業局"
+            ]
           }
         ],
         "modes": [

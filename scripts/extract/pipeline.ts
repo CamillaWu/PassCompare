@@ -415,6 +415,10 @@ function approve(key: string) {
     console.log("還不能上線：\n" + problems.map(p => `- ${p}`).join("\n"));
     process.exit(1);
   }
+  // 業者的當地名稱（2026-11-26：真實站名測試發現「函館市電」對不上 NAVITIME 的「函館市企業局交通部」）
+  const aliasDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/operator-aliases.json"), "utf8"));
+  for (const r of result.transportCoverage?.rules ?? []) for (const op of r.operators ?? [])
+    if (aliasDict[op.nameInTerms]) op.aliases = [...new Set([...(op.aliases ?? []), ...aliasDict[op.nameInTerms]])];
   const { pass, error } = toPass(key, result);
   if (!pass) throw new Error(`組出來的通票格式不合格：${error}`);
 
