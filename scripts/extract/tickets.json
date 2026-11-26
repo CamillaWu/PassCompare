@@ -124,5 +124,117 @@
       }
     ],
     "fetched_at": "2026-11-25T00:00:00Z"
+  },
+  "hokkaido_rail": {
+    "name": "Hokkaido Rail Pass 5日券（成人，事先購買）",
+    "focus": "同一頁有好幾種票（Hokkaido Rail Pass 5、7、10 日，Sapporo-Noboribetsu Area Pass，Sapporo-Furano Area Pass），只填「Hokkaido Rail Pass 5 日（成人、事先購買價）」這一張。事先購買與車站購買價格不同，售價填事先購買價，另一個寫進購買須知。",
+    "files": [
+      {
+        "id": "hrp_page",
+        "tier": "terms",
+        "name": "JR 北海道 Rail Pass 官方頁",
+        "url": "https://www.jrhokkaido.co.jp/global/english/ticket/railpass/index.html",
+        "file": "【大範圍】JR北海道 Rail Pass 官方頁（2026-11-26）.html"
+      },
+      {
+        "id": "hrp_pamphlet",
+        "tier": "terms",
+        "name": "JR 北海道 Rail Pass 手冊",
+        "url": "https://www.jrhokkaido.co.jp/global/pdf/e-railpass_pamphlet.pdf",
+        "file": "【大範圍】JR北海道 Rail Pass 手冊（2026-11-26）.pdf"
+      },
+      {
+        "id": "hrp_bus",
+        "tier": "terms",
+        "name": "JR 北海道 Rail Pass 可搭巴士路線",
+        "url": "https://www.jrhokkaido.co.jp/global/pdf/e-railpass-busroute.pdf",
+        "file": "【大範圍】JR北海道 Rail Pass 巴士路線（2026-11-26）.pdf"
+      }
+    ],
+    "fetched_at": "2026-11-26T00:00:00Z"
+  },
+  "jr_east_south_hokkaido": {
+    "name": "JR East-South Hokkaido Rail Pass（成人）",
+    "focus": "只填「JR East-South Hokkaido Rail Pass（成人）」這一張。範圍地圖沒有附上：JR 北海道的範圍只寫「Hakodate, Sapporo, Otaru area」，到哪一站為止條款文字沒寫清楚時，照規則標不確定。",
+    "files": [
+      {
+        "id": "jre_page",
+        "tier": "terms",
+        "name": "JR 東日本 通票介紹頁與旅客條款（文字）",
+        "url": "https://www.jreast.co.jp/en/multi/pass/easthokkaido.html",
+        "file": "【大範圍】JR東日本 East-South Hokkaido Rail Pass（2026-11-26）.html"
+      }
+    ],
+    "fetched_at": "2026-11-26T00:00:00Z"
+  },
+  "jr_tohoku_south_hokkaido": {
+    "name": "JR Tohoku-South Hokkaido Rail Pass（成人）",
+    "focus": "只填「JR Tohoku-South Hokkaido Rail Pass（成人）」這一張。範圍地圖沒有附上：JR 北海道的範圍只寫「Hakodate, Sapporo, Otaru area」，到哪一站為止條款文字沒寫清楚時，照規則標不確定。",
+    "files": [
+      {
+        "id": "jre_page",
+        "tier": "terms",
+        "name": "JR 東日本 通票介紹頁與旅客條款（文字）",
+        "url": "https://www.jreast.co.jp/en/multi/pass/tohokuhokkaido.html",
+        "file": "【大範圍】JR東日本 Tohoku-South Hokkaido Rail Pass（2026-11-26）.html"
+      }
+    ],
+    "fetched_at": "2026-11-26T00:00:00Z"
+  },
+  "jrp": {
+    "name": "JAPAN RAIL PASS 7日（普通車，成人）",
+    "focus": "同一組頁面有普通車與綠色車廂、7／14／21 日，只填「普通車 7 日（成人）」這一張。官網購買與海外代理店價格若不同，售價填官網價格，另一個寫進購買須知。",
+    "files": [
+      {
+        "id": "jrp_conditions",
+        "tier": "terms",
+        "name": "JAPAN RAIL PASS 使用條件",
+        "url": "https://japanrailpass.net/en/use/conditions-for-use/",
+        "file": "【大範圍】JAPAN RAIL PASS 使用條件（2026-11-26）.html"
+      },
+      {
+        "id": "jrp_riyou",
+        "tier": "terms",
+        "name": "JAPAN RAIL PASS 可搭乘範圍",
+        "url": "https://japanrailpass.net/en/about_jrp/riyou/",
+        "file": "【大範圍】JAPAN RAIL PASS 可搭乘範圍（2026-11-26）.html"
+      },
+      {
+        "id": "jrp_route",
+        "tier": "terms",
+        "name": "JAPAN RAIL PASS 路線",
+        "url": "https://japanrailpass.net/en/about_jrp/route/",
+        "file": "【大範圍】JAPAN RAIL PASS 路線（2026-11-26）.html"
+      },
+      {
+        "id": "jrp_price",
+        "tier": "terms",
+        "name": "JAPAN RAIL PASS 價格",
+        "url": "https://japanrailpass.net/en/purchase/price/",
+        "file": "【大範圍】JAPAN RAIL PASS 價格（2026-11-26）.html"
+      }
+    ],
+    "fetched_at": "2026-11-26T00:00:00Z"
+  },
+  "hakodate_passport": {
+    "name": "はこだて旅するパスポート（成人）",
+    "focus": "只填「はこだて旅するパスポート 1日間（成人）」這一張（另有 2日間）。紙本與電子票同價；購買地點、購買方式寫進購買須知。",
+    "files": [
+      {
+        "id": "jr_passport",
+        "tier": "terms",
+        "name": "JR 北海道 はこだて旅するパスポート",
+        "url": "https://www.jrhokkaido.co.jp/travel/hakodate-passport/",
+        "file": "【大範圍】JR北海道 はこだて旅するパスポート（2026-11-26）.html"
+      },
+      {
+        "id": "hakobus_page",
+        "tier": "official_other",
+        "name": "函館バス 観光乗車券ページ",
+        "url": "https://hakobus.co.jp/visitors/tourist-passes/",
+        "file": "【補不確定 函館】函館バス 観光乗車券ページ（2026-11-25）.html"
+      }
+    ],
+    "fetched_at": "2026-11-26T00:00:00Z"
   }
 }

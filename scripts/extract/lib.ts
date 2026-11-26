@@ -15,6 +15,7 @@ const KEY = get("GEMINI_API_KEY");
 /** 免費專案的 key（2026-11-25）：先用免費的，次數用完或免費方案不支援時自動換付費的。只送公開的官方條款與網頁 */
 const FREE_KEY = get("GEMINI_API_KEY_FREE");
 let useFree = !!FREE_KEY && !process.argv.includes("--paid");
+const FREE_THEN_PAID = process.argv.includes("--free-then-paid");
 /** 每個測試跑幾次：預設 1 次（省錢），要看穩定度再加 --runs=3 */
 export const RUNS = Number(process.argv.find(a => a.startsWith("--runs="))?.split("=")[1] ?? 1);
 /**
@@ -144,6 +145,12 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
       return { ...(await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!)), keyTier: useFree ? "free" : "paid" };
     } catch (e: any) {
       // 只用免費額度（2026-11-26 Camilla 選乙）：免費 key 失敗就停，不自動改用付費 key；要用付費請明確加 --paid
+      // --free-then-paid（2026-11-26 Camilla：先用免費的，免費的不行再用付費）：免費 key 額度用完、不能用、或重試 2 次還失敗，就改用付費 key 繼續
+      const freeDead = useFree && (/per day|PerDay|quota|HTTP (400|403|402)/i.test(e.message) || i >= 2);
+      if (freeDead && FREE_THEN_PAID && KEY) {
+        console.log(`  免費 key 不行（${e.message.slice(0, 40)}…），改用付費 key`);
+        useFree = false; i = -1; continue;
+      }
       if (useFree && /per day|PerDay|quota|HTTP (400|403|402)/i.test(e.message)) throw new Error(`免費額度用完或不能用，停止（不自動改用付費）：${e.message.slice(0, 80)}`);
       // 免費 key 的重試最多 2 次：失敗的請求也算進每天的次數（2026-11-25 一次 503 重試 5 次就吃掉一大塊）
       if (useFree && i >= 2) throw e;
