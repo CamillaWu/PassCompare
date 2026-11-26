@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingDown, ExternalLink, AlertTriangle, Info, Lightbulb, ChevronDown } from "lucide-react";
-import { ComparisonResult, CompareResponse, DataFlag, FLAG_MESSAGES } from "@/lib/types/schema";
+import { ComparisonComponent, ComparisonResult, CompareResponse, DataFlag, FLAG_MESSAGES, PurchaseQuote } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
 
 // 超過這個天數就在畫面上標「資料可能過期」。
@@ -167,18 +167,13 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
         </div>
       </button>
 
-      {/* 購買前的提醒（v3.4，UJM G 站）：有限制才出現，收合時也看得到，比價時就知道買不買得了 */}
+      {/* 購買前的提醒（v3.4，UJM G 站）：有限制才有標籤，收合時也看得到；每張通票各自一個「怎麼買」（2026-11-26 Camilla 選甲） */}
       {(() => {
-        const passes = plan.components.filter(c => c.type === "pass" && c.purchase_warnings?.length);
+        const passes = plan.components.filter(c => c.type === "pass");
         if (!passes.length) return null;
         return (
-          <div className="px-4 pb-2 flex flex-wrap gap-1">
-            {passes.flatMap(c => c.purchase_warnings!.map(w => (
-              <span key={`${c.id}-${w}`} className="inline-flex items-center gap-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5">
-                <AlertTriangle className="w-3 h-3 shrink-0" />
-                {passes.length > 1 ? `${c.name}：${w}` : w}
-              </span>
-            )))}
+          <div className="px-4 pb-2 space-y-2">
+            {passes.map(c => <PassPurchase key={c.id ?? c.name} comp={c} showName={passes.length > 1} />)}
           </div>
         );
       })()}
@@ -209,21 +204,6 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
                   {/* 涵蓋條件、預約提醒、購買須知 */}
                   {comp.details.map((d, i) => (
                     <div key={i} className="text-[11px] text-slate-500 mt-0.5">{d}</div>
-                  ))}
-                  {/* 購買管道（v3.4）。official_info：還不知道有哪些管道，連到官方說明頁 */}
-                  {comp.purchase_channels?.map((ch, i) => (
-                    <div key={`ch-${i}`} className="text-[11px] text-slate-600 mt-0.5">
-                      {ch.kind === "official_info" ? "購買方式見官方頁面" : `購買：${CHANNEL_LABEL[ch.kind]}・${ch.name}`}
-                      {ch.obtain && `（${OBTAIN_LABEL[ch.obtain]}）`}
-                      {ch.deviceRestriction && `｜${ch.deviceRestriction}`}
-                      {ch.note && `｜${ch.note}`}
-                      {ch.url && (
-                        <a href={ch.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
-                          {ch.kind === "official_info" ? "開啟" : "去買"}
-                          <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
-                      )}
-                    </div>
                   ))}
                   {/* 旗標：每一個都對應一句可以直接顯示的話 */}
                   {comp.flags.filter(f => ROW_FLAGS.includes(f)).map(f => (
@@ -261,3 +241,85 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
   );
 }
 
+
+/** 一句原文＋來源連結 */
+function Quote({ q }: { q: PurchaseQuote }) {
+  return (
+    <p className="text-[11px] text-slate-500 border-l-2 border-slate-300 pl-2 my-1">
+      「{q.text}」
+      {q.sourceName && (q.sourceUrl ? (
+        <a href={q.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
+          — {q.sourceName}<ExternalLink className="w-2.5 h-2.5" />
+        </a>
+      ) : <span className="ml-1">— {q.sourceName}</span>)}
+    </p>
+  );
+}
+
+/**
+ * 一張通票的提醒標籤＋「怎麼買」（UJM G 站，2026-11-26 Camilla 選甲）。
+ * 「怎麼買」一律在原地展開（不直接開外部網頁，Camilla：「去買」聽起來是外開網頁）：
+ * 有限制的先列須知與官方原文，最後是購買管道；沒有限制的只列購買管道
+ */
+function PassPurchase({ comp, showName }: { comp: ComparisonComponent; showName: boolean }) {
+  const [open, setOpen] = useState(false);
+  const warnings = comp.purchase_warnings ?? [];
+  const info = comp.purchase_info;
+  const channels = comp.purchase_channels ?? [];
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-1">
+        {showName && <span className="text-[11px] font-medium text-slate-600 mr-1">{comp.name}</span>}
+        {warnings.map(w => (
+          <span key={w} className="inline-flex items-center gap-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5">
+            <AlertTriangle className="w-3 h-3 shrink-0" />
+            {w}
+          </span>
+        ))}
+        <button
+          onClick={() => setOpen(o => !o)}
+          aria-expanded={open}
+          className="ml-auto inline-flex items-center gap-0.5 text-[11px] text-slate-700 border border-slate-300 rounded px-2 py-0.5 hover:bg-slate-50"
+        >
+          怎麼買<ChevronDown className={cn("w-3 h-3 transition-transform", open && "rotate-180")} />
+        </button>
+      </div>
+      {open && (
+        <div className="mt-2 border-t border-slate-200 pt-2 space-y-1">
+          {info && (info.notes.length > 0 || info.quotes.length > 0) && <>
+            <p className="text-xs font-medium text-slate-800">買之前要知道</p>
+            {info.unconfirmed && <p className="text-[11px] text-amber-700">以下由 AI 讀取官方條款，還沒經過人工確認</p>}
+            {info.notes.map((n, i) => (
+              <div key={i}>
+                <p className="text-[11px] text-slate-700">{n.text}</p>
+                {n.quotes.map((q, j) => <Quote key={j} q={q} />)}
+              </div>
+            ))}
+            {info.quotes.length > 0 && <>
+              <p className="text-[11px] text-slate-500 pt-1">官方原文</p>
+              {info.quotes.map((q, j) => <Quote key={j} q={q} />)}
+            </>}
+          </>}
+          <p className="text-xs font-medium text-slate-800 pt-1">購買管道</p>
+          <p className="text-[11px] text-slate-500">比價用官方價格，其他管道價格可能不同</p>
+          {channels.length === 0 && <p className="text-[11px] text-slate-500">官方頁面沒有寫購買管道，請點收據裡的來源確認</p>}
+          {channels.map((ch, i) => (
+            <div key={i} className="flex items-start justify-between gap-2 border-t border-slate-100 py-1 text-[11px] text-slate-700">
+              <span>
+                {ch.kind === "official_info" ? `購買方式見${ch.name}` : `${CHANNEL_LABEL[ch.kind]}：${ch.name}`}
+                {ch.obtain && `・${OBTAIN_LABEL[ch.obtain]}`}
+                {ch.deviceRestriction && `・${ch.deviceRestriction}`}
+                {ch.note && `・${ch.note}`}
+              </span>
+              {ch.url && (
+                <a href={ch.url} target="_blank" rel="noopener noreferrer" className="shrink-0 inline-flex items-center gap-0.5 text-teal-700 hover:underline">
+                  前往<ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

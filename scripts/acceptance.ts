@@ -534,7 +534,7 @@ console.log("\nv3.3 折扣與優惠、購買須知");
   const ccOut = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]);
   const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
   check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",
-    !!ccPass?.details.some(d => d.includes("說法不同")) && ccPass.flags.includes("PURCHASE_RESTRICTED"), JSON.stringify(ccPass?.details));
+    !!ccPass?.purchase_info?.notes.some(n => n.text.includes("說法不同")) && ccPass.flags.includes("PURCHASE_RESTRICTED"), JSON.stringify(ccPass?.purchase_info?.notes));
 }
 
 console.log("\nv3.4 購買管道、提醒標籤");
@@ -552,10 +552,10 @@ console.log("\nv3.4 購買管道、提醒標籤");
   const variant = (patch: Partial<Pass>) => passOf({ ...data, passes: [{ ...base, ...patch }] }, "Discover Seoul")!;
   const noteOnly = variant({ purchaseNotes: { eligibility: { other: "限 65 歲以上" }, note: "限網路購買" } });
   check("只有文字（note、eligibility.other）：照樣列出，但不上標籤、不標 PURCHASE_RESTRICTED（決定 36）",
-    noteOnly.details.some(d => d.includes("限網路購買")) && !noteOnly.purchase_warnings?.length && !noteOnly.flags.includes("PURCHASE_RESTRICTED"));
+    !!noteOnly.purchase_info?.notes.some(n => n.text.includes("限網路購買")) && !noteOnly.purchase_warnings?.length && !noteOnly.flags.includes("PURCHASE_RESTRICTED"));
   check("不能退 → 標籤「不能退」", !!variant({ purchaseNotes: { refund: { kind: "non_refundable" } } }).purchase_warnings?.includes("不能退"));
   const afterAct = variant({ purchaseNotes: { refund: { kind: "not_after_activation" } } });
-  check("開通後不能退：寫在須知，不上標籤", afterAct.details.includes("退票：開通後不能退") && !afterAct.purchase_warnings?.length);
+  check("開通後不能退：寫在須知，不上標籤", !!afterAct.purchase_info?.notes.some(n => n.text === "退票：開通後不能退") && !afterAct.purchase_warnings?.length);
   const ch = (obtain: "digital" | "exchange_required") => ({ kind: "official_site" as const, name: "官網", url: "https://example.com/", obtain });
   check("每個管道都要換票 → 「要到窗口換票」", !!variant({ purchaseChannels: [ch("exchange_required"), ch("exchange_required")] }).purchase_warnings?.includes("要到窗口換票"));
   check("只有部分管道要換票：不上標籤（可以選別的管道避開）", !variant({ purchaseChannels: [ch("exchange_required"), ch("digital")] }).purchase_warnings?.includes("要到窗口換票"));
@@ -643,6 +643,17 @@ console.log("\nv3.5 沒有門票的地點（決定 39）");
   check("搜到區域（名稱）：加成「區域」地點，帶區域座標", byName.type === "place" && byName.reason === "area" && byName.lat === 41.7797);
   const unknown = placeToItem(data, { name: "某個咖啡店", lat: 41.77, lng: 140.72 });
   check("搜到不在清單的地點：加成「價格未查」地點，保留座標", unknown.type === "place" && unknown.reason === "unpriced" && unknown.lat === 41.77);
+}
+
+console.log("\nG 站 怎麼買：須知附官方原文（2026-11-26 Camilla 選甲）");
+{
+  const data = getMockData("seoul");
+  const out = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]);
+  const cc = out.results.find(r => r.planName.includes("1日券"))!.components.find(c => c.type === "pass")!;
+  const card = cc.purchase_info!.notes.find(n => n.text.startsWith("付款限制"))!;
+  check("付款限制附兩句原文，來源換成名稱與網址", card.quotes.length === 2 && card.quotes.every(q => !!q.sourceName && !!q.sourceUrl?.startsWith("https://")), JSON.stringify(card.quotes.map(q => q.sourceName)));
+  check("須知整體的原文不重複已附在個別須知下的", cc.purchase_info!.quotes.every(q => !card.quotes.some(c => c.text === q.text)));
+  check("購買須知不再放收據的 details（只留折扣與優惠）", !cc.details.some(d => d.startsWith("付款") || d.startsWith("購買須知")), JSON.stringify(cc.details));
 }
 
 console.log("\nv3.6 去這個地點常用哪張票（決定 40）");

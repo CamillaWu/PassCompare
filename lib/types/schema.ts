@@ -585,6 +585,9 @@ export type CompareRequest = z.infer<typeof CompareRequestSchema>;
 // 比價結果
 // ==========================================
 
+/** 「怎麼買」裡的一句官方原文（UJM G 站）。來源找不到就只有原文 */
+export const PurchaseQuoteSchema = z.object({ text: z.string(), sourceName: z.string().optional(), sourceUrl: z.string().url().optional() });
+
 export const ComponentSchema = z.object({
   type: z.enum(["ticket", "pass", "transport"]),
   id: z.string().optional(),
@@ -601,6 +604,13 @@ export const ComponentSchema = z.object({
   purchase_channels: z.array(PurchaseChannelSchema.omit({ evidence: true })).optional(),
   /** 提醒標籤，程式依固定選項產生（v3.4，決定 36）。方案卡第一層顯示 */
   purchase_warnings: z.array(z.string()).optional(),
+  /** 「怎麼買」展開的內容（UJM G 站，2026-11-26 Camilla 選甲）：每條須知附官方原文與來源；quotes 是須知整體的原文 */
+  purchase_info: z.object({
+    notes: z.array(z.object({ text: z.string(), quotes: z.array(PurchaseQuoteSchema) })),
+    quotes: z.array(PurchaseQuoteSchema),
+    /** AI 讀的、還沒人工確認 */
+    unconfirmed: z.boolean(),
+  }).optional(),
   provenance: ProvenanceSchema.optional(),
   flags: z.array(DataFlagSchema).default([]),
 });
@@ -670,6 +680,8 @@ export type Coverage = z.infer<typeof CoverageSchema>;
 export type Perk = z.infer<typeof PerkSchema>;
 export type Source = z.infer<typeof SourceSchema>;
 export type Evidence = z.infer<typeof EvidenceSchema>;
+export type PurchaseQuote = z.infer<typeof PurchaseQuoteSchema>;
+export type PurchaseNoteLine = { text: string; quotes: PurchaseQuote[] };
 export type TransportCoverage = z.infer<typeof TransportCoverageSchema>;
 export type TransportRule = z.infer<typeof TransportRuleSchema>;
 export type CoverageScope = z.infer<typeof CoverageScopeSchema>;

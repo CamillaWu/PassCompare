@@ -13,6 +13,10 @@ import type {
   Perk,
   PurchaseNotes,
   PurchaseChannel,
+  PurchaseNoteLine,
+  PurchaseQuote,
+  Evidence,
+  Source,
   SearchResults,
   Ticket,
 } from "../types/schema";
@@ -654,7 +658,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
   // 通票本身
   for (const p of subset) {
     const w = ev.windows.get(p.pass.id);
-    const purchase = describePurchase(p.pass.purchaseNotes, p.pass.purchaseChannels);
+    const purchase = describePurchase(p.pass.purchaseNotes, p.pass.purchaseChannels, p.pass.sources);
     // 資料守門的旗標（PRD 4.2）：方案也帶上，才不會被選成最划算
     const guardIssues = (a.guard.get(p.pass.id) ?? []).filter(i => i.level === "flag");
     const guardFlags = [...new Set([...guardIssues.map(i => i.flag!), ...p.pass.flags.filter(f => GUARD_FLAGS.includes(f))])];
@@ -670,7 +674,13 @@ function buildResult(a: BuildArgs): ComparisonResult {
       notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}` : ""]
         .filter(Boolean)
         .join("・"),
-      details: unconfirmedLabel(p.pass, [...purchase.lines, ...describePerks(p.pass)]),
+      // 購買須知改到「怎麼買」裡（UJM G 站，2026-11-26），收據只留折扣與優惠
+      details: unconfirmedLabel(p.pass, describePerks(p.pass)),
+      purchase_info: {
+        notes: purchase.notes,
+        quotes: purchase.quotes,
+        unconfirmed: !!p.pass.review && !p.pass.review.displayConfirmed,
+      },
       purchase_channels: p.pass.purchaseChannels?.map(({ evidence: _e, ...c }) => c),
       purchase_warnings: purchase.warnings,
       provenance: p.pass.provenance,
@@ -1028,19 +1038,25 @@ function describeValidity(pass: Pass): string {
  * 標籤只看固定選項（v3.4，決定 36）：note、eligibility.other 這類文字照樣列出，但不上標籤，
  * 因為標籤會影響使用者買不買，要每次結果一樣。
  */
-function describePurchase(n?: PurchaseNotes, channels?: PurchaseChannel[]): { lines: string[]; warnings: string[] } {
-  const lines: string[] = [];
+function describePurchase(n?: PurchaseNotes, channels?: PurchaseChannel[], sources?: Source[]): { lines: string[]; warnings: string[]; notes: PurchaseNoteLine[]; quotes: PurchaseQuote[] } {
+  const notes: PurchaseNoteLine[] = [];
   const warnings: string[] = [];
+  // 原文（UJM G 站，2026-11-26 Camilla 選甲）：evidence 的 sourceId 換成來源名稱與網址，畫面才能附連結
+  const toQuotes = (ev?: Evidence[]): PurchaseQuote[] => (ev ?? []).map(e => {
+    const src = sources?.find(x => x.id === e.sourceId);
+    return { text: e.quote, ...(src ? { sourceName: src.name, sourceUrl: src.url } : {}) };
+  });
+  const add = (text: string, ev?: Evidence[]) => notes.push({ text, quotes: toQuotes(ev) });
 
   if (n?.eligibility === "foreign_passport_only") {
-    lines.push("購買須知：限持非日本護照的旅客");
+    add("購買須知：限持非日本護照的旅客");
     warnings.push("限外國護照");
   } else if (n?.eligibility && typeof n.eligibility === "object") {
-    lines.push(`購買須知：${n.eligibility.other}`);
+    add(`購買須知：${n.eligibility.other}`);
   }
   if (n?.paymentMethods?.length) {
     const label = { cash: "現金", credit_card: "信用卡", ic_card: "IC 卡", mobile_pay: "行動支付" } as const;
-    lines.push(`付款方式：${n.paymentMethods.map(m => label[m]).join("、")}`);
+    add(`付款方式：${n.paymentMethods.map(m => label[m]).join("、")}`);
     // 只有一種付款方式就算限制，例如ドニチカ只收現金、大阪周遊卡只能刷卡。
     if (n.paymentMethods.length === 1) {
       const only = { cash: "只收現金", credit_card: "只能刷卡", ic_card: "只收 IC 卡", mobile_pay: "只收行動支付" } as const;
@@ -1049,22 +1065,22 @@ function describePurchase(n?: PurchaseNotes, channels?: PurchaseChannel[]): { li
   }
   if (n?.cardRestriction) {
     const sure = (n.cardRestriction.certainty ?? "stated") === "stated";
-    lines.push(`付款限制：${sure ? "" : "可能"}只收當地發行的卡${n.cardRestriction.note ? `（${n.cardRestriction.note}）` : ""}`);
+    add(`付款限制：${sure ? "" : "可能"}只收當地發行的卡${n.cardRestriction.note ? `（${n.cardRestriction.note}）` : ""}`, n.cardRestriction.evidence);
     warnings.push(sure ? "只收當地發行的卡" : "可能只收當地發行的卡");
   }
   if (n?.activationDeadline?.monthsAfterPurchase) {
-    lines.push(`購買後 ${n.activationDeadline.monthsAfterPurchase} 個月內要開始使用`);
+    add(`購買後 ${n.activationDeadline.monthsAfterPurchase} 個月內要開始使用`);
   }
   if (n?.activationDeadline?.latestStartDate) {
-    lines.push(`最晚 ${n.activationDeadline.latestStartDate} 前開始使用`);
+    add(`最晚 ${n.activationDeadline.latestStartDate} 前開始使用`);
   }
   if (n?.refund) {
     const label = { refundable: "可以退票", not_after_activation: "開通後不能退", non_refundable: "不能退票" } as const;
-    lines.push(`退票：${label[n.refund.kind]}${n.refund.note ? `（${n.refund.note}）` : ""}`);
+    add(`退票：${label[n.refund.kind]}${n.refund.note ? `（${n.refund.note}）` : ""}`, n.refund.evidence);
     // 開通後不能退幾乎每張票都是，標了等於沒標
     if (n.refund.kind === "non_refundable") warnings.push("不能退");
   }
-  if (n?.note) lines.push(`購買須知：${n.note}`);
+  if (n?.note) add(`購買須知：${n.note}`);
 
   // 取得方式：每個管道都要換票才上標籤。只有部分管道要換，使用者可以選別的管道避開；
   // 但有裝置限制的管道不算可以避開（決定 38）。全部都有限制時才全部一起看
@@ -1074,7 +1090,10 @@ function describePurchase(n?: PurchaseNotes, channels?: PurchaseChannel[]): { li
   if (real.length && real.every(c => c.obtain === "exchange_required")) warnings.push("要到窗口換票");
   if (real.length && real.every(c => c.obtain === "card_then_charge")) warnings.push("要先買實體卡");
 
-  return { lines, warnings };
+  // 購買須知整體的原文（付款方式、其他須知等共用的依據）；已經附在個別須知下的不重複
+  const shown = new Set(notes.flatMap(x => x.quotes.map(q => q.text)));
+  const quotes = toQuotes(n?.evidence).filter(q => !shown.has(q.text));
+  return { lines: notes.map(x => x.text), warnings, notes, quotes };
 }
 
 /** 折扣與優惠的寫法（v3.3）。percent 是「折掉幾 %」，30 → 7 折 */
