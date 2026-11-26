@@ -300,7 +300,6 @@ function PassPurchase({ comp, showName }: { comp: ComparisonComponent; showName:
         <div className="mt-2 border-t border-slate-200 pt-2 space-y-1">
           {info && (info.notes.length > 0 || info.quotes.length > 0) && <>
             <p className="text-xs font-medium text-slate-800">買之前要知道</p>
-            {info.unconfirmed && <p className="text-[11px] text-amber-700">以下由 AI 讀取官方條款，還沒經過人工確認</p>}
             {info.notes.map((n, i) => (
               <div key={i}>
                 <p className="text-[11px] text-slate-700">{n.text}</p>

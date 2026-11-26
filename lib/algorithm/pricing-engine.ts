@@ -675,11 +675,10 @@ function buildResult(a: BuildArgs): ComparisonResult {
         .filter(Boolean)
         .join("・"),
       // 購買須知改到「怎麼買」裡（UJM G 站，2026-11-26），收據只留折扣與優惠
-      details: unconfirmedLabel(p.pass, describePerks(p.pass)),
+      details: describePerks(p.pass),
       purchase_info: {
         notes: purchase.notes,
         quotes: purchase.quotes,
-        unconfirmed: !!p.pass.review && !p.pass.review.displayConfirmed,
       },
       purchase_channels: p.pass.purchaseChannels?.map(({ evidence: _e, ...c }) => c),
       purchase_warnings: purchase.warnings,
@@ -1104,12 +1103,6 @@ function describeOffer(o: Perk["offer"]): string {
   }
   if (o.kind === "amount") return `折抵 ${o.value.toLocaleString()} 的優惠`;
   return `「${o.text}」的優惠`;
-}
-
-/** 只顯示的欄位還沒人工確認時，每一行加標示（PRD 4.2，2026-11-25） */
-function unconfirmedLabel(pass: Pass, lines: string[]): string[] {
-  if (!pass.review || pass.review.displayConfirmed || !lines.length) return lines;
-  return ["以下購買須知、折扣與優惠由 AI 讀取官方條款，未經人工確認", ...lines];
 }
 
 function describePerks(pass: Pass): string[] {

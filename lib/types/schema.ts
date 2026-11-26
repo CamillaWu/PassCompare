@@ -17,7 +17,7 @@ import { z } from "zod";
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.6.0";
+export const CONTRACT_VERSION = "3.7.0";
 
 // ==========================================
 // 出處與旗標
@@ -449,14 +449,15 @@ export const PassSchema = z.object({
   /** 全部來源（v3.3，決定 27）。規則的 evidence 指到這裡 */
   sources: z.array(SourceSchema).optional(),
   /**
-   * AI 讀條款產生的資料，人工確認到哪裡（PRD 4.2，2026-11-25）。人手寫的資料沒有這個欄位。
-   * 影響金額的欄位沒確認不會上線，所以 moneyConfirmedAt 必填；
-   * 只顯示的欄位（折扣與優惠、購買須知、頁面日期）可以先上線，displayConfirmed 為 false 時畫面標「AI 讀取，未經人工確認」
+   * AI 讀條款產生的資料是怎麼檢查的（v3.7，決定 41，2026-11-26 Camilla 選甲＋乙，PRD 4.2）。人手寫的資料沒有這個欄位。
+   * 可靠度靠程式檢查＋另一個 AI 核對＋附原文，判斷單位是每一條規則：沒通過的規則標 certainty: "unclear"（引擎當不確定），
+   * 不再標整張票「未經人工確認」。
+   * method：autocheck+ai_verify＝程式檢查＋AI 核對；manual＝舊流程人工勾確認清單（函館一日券）
    */
   review: z.object({
     model: z.string(),
-    moneyConfirmedAt: z.string().datetime(),
-    displayConfirmed: z.boolean(),
+    checkedAt: z.string().datetime(),
+    method: z.enum(["autocheck+ai_verify", "manual"]),
   }).optional(),
   flags: z.array(DataFlagSchema).default([]),
 });
@@ -608,8 +609,6 @@ export const ComponentSchema = z.object({
   purchase_info: z.object({
     notes: z.array(z.object({ text: z.string(), quotes: z.array(PurchaseQuoteSchema) })),
     quotes: z.array(PurchaseQuoteSchema),
-    /** AI 讀的、還沒人工確認 */
-    unconfirmed: z.boolean(),
   }).optional(),
   provenance: ProvenanceSchema.optional(),
   flags: z.array(DataFlagSchema).default([]),

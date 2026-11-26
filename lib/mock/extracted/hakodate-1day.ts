@@ -279,7 +279,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
   "purchaseChannels": [{ "kind": "official_info", "name": "官方頁面", "url": "https://www.city.hakodate.hokkaido.jp/tram/value-ticket/" }],
   "review": {
     "model": "gemini-3.8-flash",
-    "moneyConfirmedAt": "2026-11-24T17:40:55.421Z",
-    "displayConfirmed": true
+    "checkedAt": "2026-11-24T17:40:55.421Z",
+    "method": "manual"
   }
 });

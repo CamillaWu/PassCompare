@@ -743,6 +743,16 @@ console.log("\nB 站 約略台幣（中央銀行匯率）");
   check("格式不對回 null", parseCbcRates({}) === null && parseCbcRates({ data: { dataSets: [["20261030", "-"]] } }) === null);
 }
 
+console.log("\nv3.7 AI 讀的通票記檢查方式（決定 41）");
+{
+  const base = getMockData("hokkaido").passes[0];
+  const ok = PassSchema.safeParse({ ...base, review: { model: "gemini-3.8-flash", checkedAt: "2026-11-26T00:00:00Z", method: "autocheck+ai_verify" } }).success;
+  const old = PassSchema.safeParse({ ...base, review: { model: "x", moneyConfirmedAt: "2026-11-26T00:00:00Z", displayConfirmed: false } }).success;
+  check("review 收 model、checkedAt、method；舊格式（moneyConfirmedAt、displayConfirmed）不收", ok && !old);
+  const out = run(getMockData("hokkaido"), [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }]);
+  check("比價結果不再出現「未經人工確認」", !JSON.stringify(out).includes("未經人工確認"));
+}
+
 console.log("\nH 站 自動存在瀏覽器（2026-11-26）");
 {
   const place = { instanceId: "p1", type: "place" as const, name: "函館山展望台", reason: "unpriced" as const, lat: 41.76, lng: 140.70, placeId: "ChIJ43_MT8vznl8RVq-6L7E6X7k" };

@@ -289,7 +289,8 @@ function approve(key: string) {
     provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
     // 價格變動大時，人工找到的官方改正公告當依據（PRD 4.2）
     ...(announcement ? { sources: [...(pass.sources ?? []), { id: "price_announcement", tier: "official_other" as const, name: "官方改正公告（人工確認）", url: announcement, fetched_at: new Date().toISOString() }] } : {}),
-    review: { model: reads[0].modelVersion ?? MODEL, moneyConfirmedAt: new Date().toISOString(), displayConfirmed },
+    // v3.7（決定 41）：記檢查方式。這條舊流程是人工勾確認清單；新流程（程式檢查＋AI 核對）寫 method: "autocheck+ai_verify"
+    review: { model: reads[0].modelVersion ?? MODEL, checkedAt: new Date().toISOString(), method: "manual" as const },
   };
   const body = `import { PassSchema, type Pass } from "../../types/schema";
 
