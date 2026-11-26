@@ -11,6 +11,7 @@ import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, PassSchema, TicketSchema } from "../lib/types/schema";
 import { placeToItem } from "../lib/regions";
+import { servingAttraction, servingHint, matchAttraction } from "../lib/places/same-place";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
@@ -636,6 +637,24 @@ console.log("\nv3.5 沒有門票的地點（決定 39）");
   check("搜到區域（名稱）：加成「區域」地點，帶區域座標", byName.type === "place" && byName.reason === "area" && byName.lat === 41.7797);
   const unknown = placeToItem(data, { name: "某個咖啡店", lat: 41.77, lng: 140.72 });
   check("搜到不在清單的地點：加成「價格未查」地點，保留座標", unknown.type === "place" && unknown.reason === "unpriced" && unknown.lat === 41.77);
+}
+
+console.log("\nv3.6 去這個地點常用哪張票（決定 40）");
+{
+  const data = getMockData("hokkaido");
+  const OBS = "ChIJ43_MT8vznl8RVq-6L7E6X7k"; // 函館山展望台
+  const item = placeToItem(data, { name: "函館山展望台", lat: 41.7594, lng: 140.7044, placeId: OBS });
+  check("展望台不自動加纜車票：加成地點，保留地點 ID", item.type === "place" && item.reason === "unpriced" && item.placeId === OBS);
+  check("Google 的展望台對不到纜車（距離、名稱都不像）", !matchAttraction({ id: OBS, name: "函館山展望台", lat: 41.7594, lng: 140.7044 }, data.attractions));
+  const a = servingAttraction(OBS, data.attractions);
+  check("用地點 ID 找到「去這裡常搭函館山纜車」", a?.id === "attr_HKD_001");
+  const h = a ? servingHint(data, a) : undefined;
+  check("提示寫票價，按鈕加的是纜車票", !!h?.text.startsWith("可搭函館山纜車前往・門票 ¥1,800") && h.ticketId === "tkt_HAKODATEYAMA", h?.text);
+  check("沒有地點 ID 就不提示", !servingAttraction(undefined, data.attractions));
+  check("合約：servesPlaces 只收地點 ID 與名稱", !AttractionSchema.safeParse({ ...data.attractions.find(x => x.id === "attr_HKD_001"), servesPlaces: [{ placeId: "", name: "x" }] }).success);
+  // 地點本身不收錢：只有展望台時全部單買是 0
+  const out = run(data, [{ dayIndex: 1, items: [item] }]);
+  check("只排展望台：全部單買 ¥0（不替使用者假設搭纜車）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 0);
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Loader2, Plus } from "lucide-react";
-import type { Attraction, ItineraryDay, SearchResults } from "@/lib/types/schema";
+import type { ItineraryDay, SearchResults } from "@/lib/types/schema";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
-import { distM, googleMapsUrl, matchAttraction, type GooglePlace } from "@/lib/places/same-place";
+import { distM, googleMapsUrl, matchAttraction, passesCovering, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
 import { REGIONS } from "@/lib/regions";
 
 interface Props {
@@ -61,12 +61,6 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
     }
   }, [cities]);
 
-  // 對到我們的景點：門票價格＋哪些通票涵蓋
-  const coveredBy = (a: Attraction) => {
-    const ids = new Set(a.ticketOptions.map(t => t.id));
-    return data.passes.filter(p => p.coverage.some(c => c.match?.ticketId && ids.has(c.match.ticketId)))
-      .map(p => p.groupName ?? p.name);
-  };
   const rows = cities.map(c => {
     const r = (memo.get(keyOf(c)) ?? results[keyOf(c)] ?? "loading") as GooglePlace[] | "error" | "loading";
     const places = Array.isArray(r) ? r : [];
@@ -90,11 +84,13 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
           {row.state === "error" && <p className="text-xs text-amber-800">熱門景點暫時查不到，可以直接用上面的搜尋框加地點</p>}
           {row.items.map(({ p, a }) => {
             const ticket = a?.ticketOptions.length ? [...a.ticketOptions].sort((x, y) => x.price - y.price)[0] : undefined;
-            const passes = a ? coveredBy(a) : [];
+            const passes = a ? passesCovering(data, a) : [];
+            // 對不到票、但去這裡常用某張票（v3.6，決定 40）：只提示
+            const serving = !a ? servingAttraction(p.id, data.attractions) : undefined;
             const item: NewItineraryItem = a?.kind === "area"
               ? { type: "place", name: a.name, reason: "area", lat: p.lat, lng: p.lng }
               : ticket ? { type: "ticket", refId: ticket.id }
-              : { type: "place", name: p.name, reason: "unpriced", lat: p.lat, lng: p.lng };
+              : { type: "place", name: p.name, reason: "unpriced", lat: p.lat, lng: p.lng, placeId: p.id };
             return (
               <div key={p.id} className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
                 <div className="min-w-0">
@@ -107,7 +103,10 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                       {passes.length > 0 && <span className="ml-1 text-teal-700">・{passes.join("、")}涵蓋</span>}
                     </p>
                   ) : (
-                    <p className="text-[11px] text-slate-500">價格未查，不影響比價結果</p>
+                    <>
+                      <p className="text-[11px] text-slate-500">價格未查，不影響比價結果</p>
+                      {serving && <p className="text-[11px] text-teal-700">{servingHint(data, serving).text}</p>}
+                    </>
                   )}
                   <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-[10px] text-teal-700 hover:underline">
                     在 Google Maps 查看<ExternalLink className="w-2.5 h-2.5" />

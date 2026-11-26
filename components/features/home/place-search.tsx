@@ -7,7 +7,7 @@ import { Loader2, MapPin, Search } from "lucide-react";
 interface Suggestion { placeId: string; mainText: string; secondaryText: string }
 
 /** 選定的地點：名稱用建議清單的，座標只拿來判斷地區與對景點，不存（PRD 4.2） */
-export interface PickedPlace { name: string; lat: number; lng: number; region: { key: string; name: string } }
+export interface PickedPlace { name: string; placeId: string; lat: number; lng: number; region: { key: string; name: string } }
 
 /** 「試試看」（UJM A 站決定乙）：點了就加進行程。都是熱門地區、對得到景點清單的 */
 const EXAMPLES = [
@@ -63,14 +63,14 @@ export function PlaceSearch({ onPicked, compact = false }: {
       setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京、大阪、首爾、北海道；其他地區之後會自動在背景查。`);
       return;
     }
-    const picked: PickedPlace = { name: s.mainText, lat: res.lat, lng: res.lng, region: res.region };
+    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region };
     if (onPicked) {
       // 畫面回傳一句話就顯示（例如換地區的說明），沒回傳就清空輸入框
       const note = onPicked(picked);
       if (note) setMessage(note); else setInput("");
       return;
     }
-    const go = new URLSearchParams({ q: res.region.key, place: s.mainText, lat: String(res.lat), lng: String(res.lng) });
+    const go = new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng) });
     router.push(`/search?${go}`);
   };
 

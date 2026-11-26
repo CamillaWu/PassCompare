@@ -1,4 +1,4 @@
-import type { Attraction } from "../types/schema";
+import type { Attraction, SearchResults } from "../types/schema";
 import { attractionAliases } from "../algorithm/name-match";
 
 /**
@@ -50,3 +50,25 @@ export function matchAttraction(place: GooglePlace, attractions: Attraction[]): 
 /** Google Maps 網址：用地點 ID 組，不呼叫 API、免費（PRD 4.2） */
 export const googleMapsUrl = (p: { id: string; name: string }) =>
   `https://www.google.com/maps/search/?api=1&${new URLSearchParams({ query: p.name, query_place_id: p.id })}`;
+
+/** 去這個地點常會用到哪個景點的票（v3.6，決定 40）：只提示，不自動加 */
+export function servingAttraction(placeId: string | undefined, attractions: Attraction[]): Attraction | undefined {
+  if (!placeId) return undefined;
+  return attractions.find(a => a.ticketOptions.length > 0 && (a.servesPlaces ?? []).some(p => p.placeId === placeId));
+}
+
+/** 哪些通票涵蓋這個景點的票 */
+export function passesCovering(data: SearchResults, a: Attraction): string[] {
+  const ids = new Set(a.ticketOptions.map(t => t.id));
+  return data.passes.filter(p => p.coverage.some(c => c.match?.ticketId && ids.has(c.match.ticketId)))
+    .map(p => p.groupName ?? p.name);
+}
+
+/** 提示文字：「可搭函館山纜車前往・門票 ¥1,800・○○券涵蓋」 */
+export function servingHint(data: SearchResults, a: Attraction): { text: string; ticketId: string } {
+  const t = [...a.ticketOptions].sort((x, y) => x.price - y.price)[0];
+  const passes = passesCovering(data, a);
+  const name = a.name.replace(/\s*\(.*\)$/, "");
+  const sym = data.locationInfo.currencySymbol;
+  return { text: `可搭${name}前往・門票 ${sym}${t.price.toLocaleString()}${passes.length ? `・${passes.join("、")}涵蓋` : ""}`, ticketId: t.id };
+}

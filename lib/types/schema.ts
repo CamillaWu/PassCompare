@@ -17,7 +17,7 @@ import { z } from "zod";
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.5.0";
+export const CONTRACT_VERSION = "3.6.0";
 
 // ==========================================
 // 出處與旗標
@@ -407,6 +407,12 @@ export const AttractionSchema = z.object({
   cityName: z.string().optional(),
   /** 區域（溫泉街、老街）沒有門票，只用來排行程、算交通（v3.5，決定 39）。沒填＝attraction */
   kind: z.enum(["attraction", "area"]).optional(),
+  /**
+   * 去這些地點常會用到這張票（v3.6，決定 40）：例如去函館山展望台常搭函館山纜車。
+   * 只用來提示使用者「可以加這張票」，不自動加（交通方式不一定，Camilla 2026-11-26 選乙）。
+   * 只存 Google 地點 ID 與名稱，不存座標（Google 條款）
+   */
+  servesPlaces: z.array(z.object({ placeId: z.string().min(1), name: z.string().min(1) })).optional(),
   ticketOptions: z.array(TicketSchema),
 }).refine(a => a.kind === "area" || a.ticketOptions.length > 0, { message: "景點至少要有一個票種（區域除外）", path: ["ticketOptions"] });
 
@@ -505,6 +511,8 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
     /** other_region（決定 39a）：在別的地區。一份行程現在只載入一個地區，B 站做多地區後拿掉 */
     reason: z.enum(["area", "unpriced", "other_region"]),
     regionName: z.string().optional(),
+    /** Google 地點 ID（v3.6）：用來對「去這裡常用哪張票」。只存 ID，Google 條款允許 */
+    placeId: z.string().optional(),
     stayMinutes,
   }),
 ]);

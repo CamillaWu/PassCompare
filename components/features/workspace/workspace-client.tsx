@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay } from "@/lib/types/schema";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
@@ -11,6 +11,7 @@ import { Loader2, AlertTriangle } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { placeToItem, REGIONS } from "@/lib/regions";
+import { servingAttraction, servingHint } from "@/lib/places/same-place";
 import { Badge } from "@/components/ui/badge";
 
 interface WorkspaceClientProps {
@@ -55,12 +56,24 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
 
   const handlePicked = (place: PickedPlace): string | void => {
     if (place.region.key !== currentRegion?.key) {
-      addItem({ type: "place", name: place.name, reason: "other_region", regionName: place.region.name, lat: place.lat, lng: place.lng });
+      addItem({ type: "place", name: place.name, reason: "other_region", regionName: place.region.name, lat: place.lat, lng: place.lng, placeId: place.placeId });
       return `「${place.name}」在${place.region.name}，已加進行程，但這份行程比的是${currentData.locationInfo.cityName}的通票，所以它不算進比價。一份行程同時比好幾個地區還在做`;
     }
     const { instanceId: _id, ...item } = placeToItem(currentData, place);
     addItem(item as NewItineraryItem);
   };
+
+  // 地點的提示（v3.6，決定 40）：去這裡常用某張票，只提示、不自動加；同一天已經有那張票就不再提示
+  const placeHint = useCallback((dayIndex: number, item: ItineraryItem) => {
+    if (item.type !== "place" || item.reason === "other_region") return undefined;
+    const a = servingAttraction(item.placeId, currentData.attractions);
+    if (!a) return undefined;
+    const ids = new Set(a.ticketOptions.map(t => t.id));
+    const day = itineraryDays.find(d => d.dayIndex === dayIndex);
+    if (day?.items.some(i => i.type === "ticket" && ids.has(i.refId))) return undefined;
+    const h = servingHint(currentData, a);
+    return { text: h.text, onAdd: () => addItem({ type: "ticket", refId: h.ticketId }, dayIndex) };
+  }, [currentData, itineraryDays, addItem]);
 
   // 行程卡片顯示票券名稱，不顯示 id
   const ticketNames = useMemo(() => {
@@ -290,6 +303,7 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
                 onSetEndpoint={setEndpoint}
                 onSetStartTime={setStartTime}
                 onSetStayMinutes={setStayMinutes}
+                placeHint={placeHint}
             />
          </div>
       </div>

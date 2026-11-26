@@ -643,6 +643,8 @@ export const HOKKAIDO_DATA: CityData = {
       id: "attr_HKD_001", name: "函館山纜車 (Mt. Hakodate Ropeway)", aliases: ["函館山ロープウェイ"], cityName: "函館", isPopular: true,
       description: "世界三大夜景之一。",
       location: { lat: 41.7598, lng: 140.7104 },
+      // 決定 40：去山頂展望台常搭纜車（地點 ID 取自景點召回率的標準答案，Camilla 2026-11-25 確認）
+      servesPlaces: [{ placeId: "ChIJ43_MT8vznl8RVq-6L7E6X7k", name: "函館山展望台" }],
       ticketOptions: [{ id: "tkt_HAKODATEYAMA", name: "纜車來回 (成人)", price: 1800, provenance: src("函館山纜車 官方", "https://334.co.jp/cht/"), flags: [] }],
     },
     {

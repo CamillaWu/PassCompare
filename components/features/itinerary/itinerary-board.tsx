@@ -25,6 +25,8 @@ interface ItineraryBoardProps {
   onSetEndpoint?: (dayIndex: number, which: "startFrom" | "endAt", hubId: string) => void;
   onSetStartTime?: (dayIndex: number, time: string) => void;
   onSetStayMinutes?: (dayIndex: number, instanceId: string, minutes: number) => void;
+  /** 地點的提示（v3.6，決定 40）：去這裡常用某張票，給一個「加入」按鈕。沒有就不顯示 */
+  placeHint?: (dayIndex: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined;
 }
 
 /** 停留時間選項。選填（決定 14），大多數人不會排到這麼細 */
@@ -51,7 +53,8 @@ function dayLabel(startDate: string | undefined, dayIndex: number): string | nul
 }
 
 // 1. Sortable Item Component
-function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetStayMinutes }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void, ticketNames?: Record<string, string>, onSetStayMinutes?: (d: number, id: string, m: number) => void }) {
+function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetStayMinutes, placeHint }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void, ticketNames?: Record<string, string>, onSetStayMinutes?: (d: number, id: string, m: number) => void, placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined }) {
+  const hint = item.type === "place" ? placeHint?.(dayIndex, item) : undefined;
   const {
     attributes,
     listeners,
@@ -106,6 +109,12 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
         <p className="text-xs text-muted-foreground">
            {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? '自己輸入' : item.type === 'place' ? (item.reason === 'area' ? '區域，沒有門票' : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價` : '價格未查，不影響比價結果') : '門票'}
         </p>
+        {hint && (
+          <p className="text-[11px] text-teal-700">
+            {hint.text}
+            <button onClick={hint.onAdd} onPointerDown={e => e.stopPropagation()} className="ml-1 underline hover:text-teal-900">加入這張票</button>
+          </p>
+        )}
       </div>
 
       {/* 停留時間：選填。填了才一路推算每段幾點出發 */}
@@ -140,7 +149,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
 }
 
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, hubs = [], onSetEndpoint }: {
+function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
     day: ItineraryDay,
     onRemoveItem?: (d: number, id: string) => void,
     startDate?: string,
@@ -159,6 +168,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     onSetLodging?: (d: number, name: string) => void,
     onSetStartTime?: (d: number, time: string) => void,
     onSetStayMinutes?: (d: number, id: string, m: number) => void,
+    placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined,
 }) {
     const { setNodeRef, isOver } = useDroppable({
         id: `day-${day.dayIndex}`, // Droppable ID for receiving new items
@@ -275,6 +285,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                                 onRemove={onRemoveItem} 
                                 ticketNames={ticketNames}
                                 onSetStayMinutes={onSetStayMinutes}
+                                placeHint={placeHint}
                             />
                         ))
                     )}
@@ -298,7 +309,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, hubs, onSetEndpoint }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   return (
     <Card className="h-full flex flex-col bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
@@ -332,6 +343,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
                         onSetLodging={onSetLodging}
                         onSetStartTime={onSetStartTime}
                         onSetStayMinutes={onSetStayMinutes}
+                        placeHint={placeHint}
                     />
                 ))}
             </div>
