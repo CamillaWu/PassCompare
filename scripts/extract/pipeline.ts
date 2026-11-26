@@ -13,7 +13,7 @@
  *   npm run extract:pipeline -- sheet hakodate     用最近一次讀取重產確認清單（不花錢）
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
-import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join, resolve } from "path";
 import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callGemini, checkChannelUrls } from "./lib";
 import { checkUnits, sourceTexts } from "./autocheck";
@@ -299,6 +299,58 @@ ${list}
   console.log(`${TICKETS[key].name}：算進排名 ${ok.length}、待回答 ${q.length}（${r.keyTier ?? ""}）`);
 }
 
+// ───────── suggest：AI 依是非題回答提出「規則要怎麼改」（取代 Claude 手寫 overrides，2026-11-26）─────────
+
+/**
+ * 是非題只問一個例子，答案要變成規則的修改要判斷（例：「一般巴士要補錢」→ 拿掉巴士，不是整條標不確定）。
+ * 一張票一次請求：把有回答（不含「看不出來」）的規則、題目、答案、原文給 AI，輸出跟 overrides/<票>.json 同格式，
+ * 存成 overrides/<票>.ai.json。publish 先用人寫的 overrides，沒有才用 AI 的。
+ */
+async function suggest(key: string, dir: string) {
+  requireEnv();
+  const units: any[] = JSON.parse(readFileSync(join(dir, "units.json"), "utf8"));
+  const sheet = readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`), "utf8");
+  const blocks = sheet.split(/^### /m).slice(1).map(b => [...b.matchAll(/^- \[[xX]\] (.+?)(?:\s+✅.*)?$/gm)].map(m => m[1].trim())[0]);
+  const pending = units.filter(u => u.final !== "算進排名");
+  pending.forEach((u, i) => { u.answer = blocks[i]; });
+  const answered = pending.filter(u => u.answer && u.answer !== "看不出來" && u.field === "rules");
+  if (!answered.length) { console.log("沒有需要改規則的回答"); return; }
+  const list = answered.map((u, i) => [
+    `#${i}　規則（JSON）：${JSON.stringify({ operators: u.value.operators, modes: u.value.modes, scope: u.value.scope, certainty: u.value.certainty })}`,
+    `   顯示：${u.text}`,
+    `   題目：${u.ai?.question?.text ?? ""}　旅客回答：${u.answer}`,
+    ...(u.evidence ?? []).slice(0, 2).map((e: any) => `   原文 ${e.sourceId}：「${String(e.quote).replace(/\n/g, " ")}」`),
+    `   AI 核對意見：${u.ai?.why ?? ""}`,
+  ].join("\n")).join("\n");
+  const prompt = `下面是從「${TICKETS[key].name}」條款讀出的交通規則。每條規則問了旅客一個具體例子的是非題，旅客回答了。
+請根據回答與上面的官方檔案，決定每條規則怎麼改。只根據檔案與回答，不要用其他知識。
+
+可用的 action：
+- "keep"：回答跟規則一致，照用
+- "unclear"：回答顯示規則有問題，但不知道怎麼改，整條標不確定
+- "replace"：只改規則的一部分，set 只能有 modes（可選 subway、rail、bus、tram、monorail、ferry、ropeway）或 certainty（"stated"）
+- "addStations"：車站清單補上回答確認的車站，stations 是 [{"nameInTerms":"當地語言站名"}]；可加 aliases（{"英文站名":["當地語言站名"]}）把清單上英文站名對到當地語言；可加 set:{"certainty":"stated"}
+
+規則：
+${list}
+
+只輸出 JSON：{"rules":[{"id":編號,"action":"…","set":{…},"stations":[…],"aliases":{…},"why":"一句繁體中文理由"}]}（用不到的欄位省略）`;
+  console.log(`依回答提出修改：${answered.length} 條…`);
+  const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+  const res = JSON.parse(r.text).rules as any[];
+  const ALLOWED = new Set(["keep", "unclear", "replace", "addStations"]);
+  const rules = res.filter(x => answered[x.id] && ALLOWED.has(x.action)).map(x => {
+    const set = x.set ? Object.fromEntries(Object.entries(x.set).filter(([k]) => k === "modes" || k === "certainty")) : undefined;
+    return { match: answered[x.id].text.split("｜").slice(0, 2).join("｜"), action: x.action,
+      ...(set && Object.keys(set).length ? { set } : {}), ...(x.stations ? { stations: x.stations } : {}), ...(x.aliases ? { aliases: x.aliases } : {}),
+      why: `AI 依回答（${answered[x.id].answer}）：${x.why ?? ""}` };
+  });
+  const out = join(ROOT, "scripts/extract/overrides", `${key}.ai.json`);
+  writeFileSync(out, JSON.stringify({ _說明: `AI（${MODEL}）依 Camilla 的是非題回答提出，${new Date().toISOString()}`, usage: r.usage, keyTier: r.keyTier, rules }, null, 2));
+  console.log(`寫入 ${out.replace(ROOT + "/", "")}（${r.keyTier ?? ""}）`);
+  for (const x of rules) console.log(`  ${x.action}　${x.match}　${x.set ? JSON.stringify(x.set) : ""}${x.stations ? " 加站 " + x.stations.map((s: any) => s.nameInTerms).join("、") : ""}　${x.why.slice(0, 80)}`);
+}
+
 // ───────── publish：程式檢查＋AI 核對＋是非題回答 → 組成通票（2026-11-26 取代 approve）─────────
 
 const POSITIVE = ["不用補錢", "包含"], NEGATIVE = ["要補錢", "不包含"];
@@ -325,7 +377,9 @@ function publish(key: string) {
   const blocks = sheet.split(/^### /m).slice(1).map(b => [...b.matchAll(/^- \[[xX]\] (.+?)(?:\s+✅.*)?$/gm)].map(m => m[1].trim())[0]);
   const pending = units.filter(u => u.final !== "算進排名");
   pending.forEach((u, i) => { u.answer = blocks[i]; });
-  const ovFile = join(ROOT, "scripts/extract/overrides", `${key}.json`);
+  // 人寫的 overrides 優先；沒有就用 AI 依回答提出的（suggest）
+  const ovHuman = join(ROOT, "scripts/extract/overrides", `${key}.json`), ovAi = join(ROOT, "scripts/extract/overrides", `${key}.ai.json`);
+  const ovFile = process.argv.includes("--ai-overrides") || !existsSync(ovHuman) ? ovAi : ovHuman;
   const ov: any[] = existsSync(ovFile) ? JSON.parse(readFileSync(ovFile, "utf8")).rules ?? [] : [];
   const aliasDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/operator-aliases.json"), "utf8"));
 
@@ -377,10 +431,15 @@ function publish(key: string) {
     ...pass, id: cfg.id,
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
-    rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對（2026-11-26），每條規則附原文。${cfg.summary}`,
-    buyUrl: TICKETS[key].files[0].url,
+    rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
+    // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
+    purchaseChannels: pass.purchaseChannels?.length ? pass.purchaseChannels
+      : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[key].files[0].url }],
     provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
+    // v3.7（決定 41）：記檢查方式。checkedAt＝AI 核對完成的時間
+    review: { model: reads[0].modelVersion ?? MODEL, checkedAt: statSync(join(dir, "verify.json")).mtime.toISOString(), method: "autocheck+ai_verify" as const },
   };
+  delete (final as any).buyUrl;
   const body = `import { PassSchema, type Pass } from "../../types/schema";
 
 /**
@@ -509,12 +568,17 @@ export const ${cfg.exportName}: Pass = PassSchema.parse(${JSON.stringify(final, 
 
 async function main() {
   const [cmd, key] = process.argv.slice(2);
-  if (!key || !TICKETS[key] || !["read", "sheet", "check", "verify", "publish", "approve"].includes(cmd)) {
-    console.error(`用法：npm run extract:pipeline -- read|sheet|check|verify|publish|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
+  if (!key || !TICKETS[key] || !["read", "sheet", "check", "verify", "suggest", "publish", "approve"].includes(cmd)) {
+    console.error(`用法：npm run extract:pipeline -- read|sheet|check|verify|suggest|publish|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
     process.exit(1);
   }
   if (cmd === "read") await read(key);
   else if (cmd === "publish") publish(key);
+  else if (cmd === "suggest") {
+    const latest = readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1);
+    if (!latest) throw new Error("還沒有讀過這張票");
+    await suggest(key, join(runsDir, latest));
+  }
   else if (cmd === "verify") {
     const latest = readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1);
     if (!latest) throw new Error("還沒有讀過這張票");

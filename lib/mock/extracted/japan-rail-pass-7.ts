@@ -498,6 +498,17 @@ export const JAPAN_RAIL_PASS_7: Pass = PassSchema.parse({
     ],
     "region": "全國"
   },
-  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對（2026-11-26），每條規則附原文。全國 JR（希望號、瑞穗號要另購專用車票），連續 7 天。",
-  "buyUrl": "https://japanrailpass.net/en/use/conditions-for-use/"
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。全國 JR（希望號、瑞穗號要另購專用車票），連續 7 天。",
+  "purchaseChannels": [
+    {
+      "kind": "official_info",
+      "name": "官方頁面",
+      "url": "https://japanrailpass.net/en/use/conditions-for-use/"
+    }
+  ],
+  "review": {
+    "model": "gemini-3.8-flash",
+    "checkedAt": "2026-11-26T13:35:52.865Z",
+    "method": "autocheck+ai_verify"
+  }
 });
