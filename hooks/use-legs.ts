@@ -10,6 +10,7 @@ type LegResult = { status: "ok" | "pending" | "unavailable"; options: LegOption[
  * 引擎在前端即時重算，但查路線要經過伺服器（金鑰不能放瀏覽器），所以是非同步的：
  * 新的路段先標「查詢中」，引擎照樣算（以一趟估算並標示），查回來再重算一次。
  * 查過的路段留在這個 hook 裡重複使用，拖曳同一段不會重複付費。
+ * 只放記憶體、只在這次開著的頁面（2026-11-26 Camilla 選乙，Google 條款）：不寫 localStorage、不送回伺服器存；存行程時也不存路線，重開時重查
  */
 export function useLegs(days: ItineraryDay[], data: SearchResults, startDate: string | undefined) {
   const requests = useMemo(() => buildLegRequests(days, data, startDate), [days, data, startDate]);

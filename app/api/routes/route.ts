@@ -28,8 +28,8 @@ const BodySchema = z.object({
   utcOffsetMinutes: z.number().int().default(540),
 });
 
-const CACHE_MS = 30 * 60 * 1000;
-const cache = new Map<string, { at: number; body: unknown }>();
+// 不在伺服器快取路線（2026-11-26 Camilla 選乙）：Google 服務條款 3.2.3(b) 不允許快取 Routes 的時間、路線、業者、票價，
+// 專屬條款 20.3 只允許座標存 30 天。同一個使用者這次開著的頁面裡已查過的路段由前端 useLegs 保留，關掉頁面就沒了
 
 const FIELD_MASK = [
   "routes.duration",
@@ -49,14 +49,8 @@ export async function POST(request: Request) {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
 
-  const cacheKey = JSON.stringify(parsed.data);
-  const hit = cache.get(cacheKey);
-  if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json(hit.body);
-
   if (parsed.data.provider === "navitime") {
-    const body = await queryNavitime(parsed.data);
-    if (body.status === "ok") cache.set(cacheKey, { at: Date.now(), body });
-    return NextResponse.json(body);
+    return NextResponse.json(await queryNavitime(parsed.data));
   }
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
@@ -84,7 +78,6 @@ export async function POST(request: Request) {
     }
     const options = toLegOptions(json.routes ?? []);
     const body = { status: options.length ? "ok" : "unavailable", options };
-    cache.set(cacheKey, { at: Date.now(), body });
     return NextResponse.json(body);
   } catch {
     return NextResponse.json({ status: "unavailable", options: [], reason: "Routes API 連線失敗" });
