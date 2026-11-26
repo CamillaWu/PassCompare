@@ -1,0 +1,158 @@
+/**
+ * 程式自動檢查（PRD 4.2，2026-11-26 Camilla 選甲＋乙）
+ *
+ * 可靠度靠程式檢查與附原文，不靠人工勾選；判斷單位是「每一條規則」。
+ * 這裡是不用 AI 的檢查（第一階段）：
+ *   ① 讀兩次一致　② 每條都有引文，而且引文真的在官方頁裡
+ *   ③ 金額、天數的數字在引文裡找得到　④ 條款寫清楚（不是「沒寫清楚」或不完整的車站清單）
+ * 全部通過 → 直接算進排名；沒通過 → 之後轉成中文是非題（第二階段，要用 AI 產生問題與核對）。
+ */
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from "fs";
+import { execFileSync } from "child_process";
+import { join, extname, basename } from "path";
+import { ROOT, DOCS, TICKETS, htmlToText } from "./lib";
+
+export const norm = (s: unknown) => String(s ?? "").normalize("NFKC").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
+
+const textCache = join(ROOT, ".extract-runs", ".pdf-text");
+function pdfText(file: string): string {
+  mkdirSync(textCache, { recursive: true });
+  const cached = join(textCache, `${basename(file)}.txt`);
+  if (!existsSync(cached)) {
+    const swift = join(textCache, "pdftxt.swift");
+    writeFileSync(swift, 'import PDFKit\nlet d = PDFDocument(url: URL(fileURLWithPath: CommandLine.arguments[1]))!\nprint(d.string ?? "")\n');
+    writeFileSync(cached, execFileSync("swift", [swift, join(DOCS, file)], { encoding: "utf8", maxBuffer: 64 << 20 }));
+  }
+  return readFileSync(cached, "utf8");
+}
+
+/** 每個檔案代號的文字（正規化過）；圖片是 null（程式讀不到文字） */
+export function sourceTexts(key: string): Map<string, string | null> {
+  return new Map(TICKETS[key].files.map(f => {
+    const ext = extname(f.file).toLowerCase();
+    const t = ext === ".pdf" ? pdfText(f.file) : ext === ".html" ? htmlToText(readFileSync(join(DOCS, f.file), "utf8")) : null;
+    return [f.id, t === null ? null : norm(t)];
+  }));
+}
+
+/** 引文有多少比例在原文裡（連續 4 字以上的片段才算） */
+export function coverage(quote: string, hay: string): number {
+  const q = norm(quote);
+  if (!q) return 1;
+  if (q.length < 4) return hay.includes(q) ? 1 : 0;
+  let covered = 0;
+  for (let i = 0; i < q.length;) {
+    let lo = 0, hi = q.length - i;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (hay.includes(q.slice(i, i + mid))) lo = mid; else hi = mid - 1; }
+    if (lo >= 4) { covered += lo; i += lo; } else i++;
+  }
+  return covered / q.length;
+}
+
+export type Unit = {
+  /** 欄位，例：price、rules */
+  field: string;
+  label: string;
+  /** 給人看的一行 */
+  text: string;
+  value: any;
+  evidence: { sourceId: string; quote: string }[];
+  /** 這條規則的程式檢查結果 */
+  passed: boolean;
+  reasons: string[];
+};
+
+const FIELD_LABEL: Record<string, string> = { price: "售價", validity: "效期", startTrigger: "起算方式", coverage: "涵蓋設施", rules: "交通規則", exclusions: "交通排除" };
+
+/** 數字的各種寫法：22000、22,000、２２，０００ 正規化後都一樣；英文寫成單字的（Six consecutive days）也算 */
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twentyone"];
+const KANJI = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+const hasNumber = (quotes: string[], n: number) => quotes.some(q => {
+  const t = norm(q);
+  return t.includes(String(n)) || (WORDS[n] && new RegExp(WORDS[n]).test(t)) || (KANJI[n] && t.includes(KANJI[n] + "日"));
+});
+
+/** 兩段文字像不像：其中一個包含另一個，或兩字片段重疊 ≥ 0.5（同一條規則兩次措辭不同） */
+function similar(x: string, y: string): boolean {
+  const a = norm(x), b = norm(y);
+  if (!a || !b) return a === b;
+  if (a.includes(b) || b.includes(a)) return true;
+  const grams = (t: string) => new Set(Array.from({ length: t.length - 1 }, (_, i) => t.slice(i, i + 2)));
+  const ga = grams(a), gb = grams(b);
+  let inter = 0; for (const g of ga) if (gb.has(g)) inter++;
+  return (2 * inter) / (ga.size + gb.size) >= 0.5;
+}
+
+/** 同一條規則：完全一樣，或關鍵欄位一樣、名稱相似 */
+function sameElement(field: string, x: any, y: any, canon: (v: any) => string): boolean {
+  if (canon([x]) === canon([y])) return true;
+  if (field === "exclusions") return x.kind === y.kind && similar(x.nameInTerms, y.nameInTerms);
+  if (field === "coverage") return x.mode === y.mode && (x.quota ?? null) === (y.quota ?? null) && similar(x.nameInTerms, y.nameInTerms);
+  if (field === "rules") {
+    const ops = (r: any) => (r.operators ?? []).map((o: any) => o.nameInTerms).join(" ");
+    const modes = (r: any) => [...(r.modes ?? [])].sort().join(",");
+    const list = (r: any) => [...(r.scope?.lines ?? []), ...(r.scope?.stations ?? [])].map((l: any) => norm(l.nameInTerms)).sort().join(",");
+    // 全線 vs 只列出唯一一條路線（Aoimori Railway Line）視為同一件事
+    const scopeOk = x.scope?.kind === y.scope?.kind ? list(x) === list(y) || similar(list(x), list(y))
+      : [x, y].every(r => r.scope?.kind === "all_lines" || (r.scope?.kind === "listed_lines" && (r.scope.lines ?? []).length === 1));
+    return similar(ops(x), ops(y)) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated");
+  }
+  return false;
+}
+
+/**
+ * 把兩次讀取拆成「每一條規則」，逐條跑程式檢查。
+ * show/canon 由呼叫端提供（跟確認清單共用，避免兩份不同的顯示方式）。
+ */
+export function checkUnits(
+  a: any, b: any | undefined, texts: Map<string, string | null>,
+  items: { key: string; get: (r: any) => any; canon: (v: any) => string; show: (v: any) => string[] }[],
+): Unit[] {
+  const units: Unit[] = [];
+  const byKey = new Map(items.map(i => [i.key, i]));
+
+  for (const field of ["price", "validity", "startTrigger", "coverage", "rules", "exclusions"]) {
+    const item = byKey.get(field)!;
+    const va = item.get(a);
+    const vb = b ? item.get(b) : undefined;
+    const scalar = !Array.isArray(va);
+    const elems: any[] = scalar ? [va] : va;
+    for (const el of elems) {
+      const reasons: string[] = [];
+      // ① 讀兩次一致
+      if (!b) reasons.push("只有一次讀取合格，沒辦法比對");
+      else if (scalar ? item.canon(va) !== item.canon(vb) : !(vb as any[]).some(x => sameElement(field, el, x, item.canon)))
+        reasons.push("兩次讀到的不一樣");
+      // ② 引文
+      const ev: { sourceId: string; quote: string }[] = scalar ? (a.fieldEvidence?.[field] ?? []) : (el?.evidence ?? []);
+      if (!ev.length) reasons.push("沒有附原文");
+      for (const e of ev) {
+        const hay = texts.get(e.sourceId);
+        if (hay === undefined) reasons.push(`原文出處 ${e.sourceId} 不存在`);
+        else if (hay === null) reasons.push(`原文在圖片裡，程式檢查不了（${e.sourceId}）`);
+        else if (coverage(e.quote, hay) < 0.6) reasons.push(`原文在官方頁裡找不到：「${String(e.quote).slice(0, 30)}…」`);
+      }
+      const qs = ev.map(e => e.quote);
+      // ③ 數字
+      if (field === "price" && typeof el === "number" && !hasNumber(qs, el)) reasons.push(`原文裡找不到金額 ${el}`);
+      if (field === "validity" && el && (el.days ?? el.hours) && !hasNumber(qs, el.days ?? el.hours))
+        reasons.push(`原文裡找不到天數或時數 ${el.days ?? el.hours}`);
+      // ④ 寫清楚
+      if (field === "rules") {
+        if (el.certainty && el.certainty !== "stated") reasons.push(`條款${el.certainty === "conflicting" ? "各來源說法衝突" : "沒寫清楚"}${el.certaintyNote ? `：${el.certaintyNote}` : ""}`);
+        if (el.scope?.kind === "listed_stations" && el.scope.incomplete) reasons.push("車站清單不完整（只知道部分車站）");
+      }
+      units.push({
+        field, label: FIELD_LABEL[field], text: item.show(scalar ? el : [el]).join("；"), value: el,
+        evidence: ev, passed: !reasons.length, reasons: [...new Set(reasons)],
+      });
+    }
+    // 第 2 次有、第 1 次沒有的規則：也是不一致
+    if (!scalar && b) for (const x of vb as any[]) {
+      if ((va as any[]).some(y => sameElement(field, y, x, item.canon))) continue;
+      units.push({ field, label: FIELD_LABEL[field], text: item.show([x]).join("；"), value: x, evidence: x?.evidence ?? [],
+        passed: false, reasons: ["只有第 2 次讀到這條"] });
+    }
+  }
+  return units;
+}

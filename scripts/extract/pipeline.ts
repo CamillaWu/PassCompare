@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "fs";
 import { join, resolve } from "path";
 import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass } from "./lib";
+import { checkUnits, sourceTexts } from "./autocheck";
 
 /** 確認清單放在 vault（F8_DOCS_DIR 是 vault 的 3 Resources/PDFs） */
 const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗證/確認清單");
@@ -179,6 +180,33 @@ function writeSheet(key: string, dir: string) {
   console.log(`\n確認清單：${sheet}`);
 }
 
+// ───────── check：程式自動檢查，每一條規則（2026-11-26 取代人工確認）─────────
+
+/** 跑程式檢查，產生檢查結果（不花錢）。通過的直接算進排名；沒通過的之後轉成中文是非題 */
+function check(key: string, dir: string) {
+  const ok = ["1", "2"].map(t => JSON.parse(readFileSync(join(dir, `read-${t}.json`), "utf8"))).filter(r => !r.error);
+  if (!ok.length) { console.log("兩次都不合格，原始輸出在", dir); return; }
+  const units = checkUnits(ok[0].parsed, ok[1]?.parsed, sourceTexts(key), ITEMS);
+  const pass = units.filter(u => u.passed), fail = units.filter(u => !u.passed);
+  const out = [
+    `# 檢查結果：${TICKETS[key].name}`, ``,
+    `批次：\`${dir.replace(ROOT + "/", "")}\`　模型：${MODEL}`, ``,
+    `可靠度靠程式檢查與附原文，不靠人工勾選（PRD 4.2，2026-11-26）。這份**不用勾**，只是讓你知道結果。`, ``,
+    `程式檢查四項：①讀兩次一致　②有附原文、原文真的在官方頁裡　③金額與天數的數字在原文找得到　④條款寫清楚`, ``,
+    `## 通過：直接算進排名（${pass.length} 條）`, ``,
+    ...pass.map(u => `- **${u.label}**：${u.text}`), ``,
+    `## 沒通過：之後轉成中文是非題（${fail.length} 條）`, ``,
+    `問題還沒產生（第二階段要用 AI 核對與出題）。沒人回答之前，這幾條當「不確定」：涉及的路段顯示「可能再省」，不影響同一張票的其他規則。`, ``,
+    ...fail.flatMap(u => [`### ${u.label}：${u.text.slice(0, 80)}`, ``, ...u.reasons.map(r => `- ${r}`),
+      ...(u.evidence.length ? [``, `原文：`, ...u.evidence.slice(0, 2).map(e => `> ${e.sourceId}「${String(e.quote).replace(/\n/g, " ")}」`)] : []), ``]),
+  ];
+  mkdirSync(REVIEW_DIR, { recursive: true });
+  const sheet = join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`);
+  writeFileSync(sheet, out.join("\n"));
+  writeFileSync(join(dir, "units.json"), JSON.stringify(units, null, 2));
+  console.log(`${TICKETS[key].name}：通過 ${pass.length}、沒通過 ${fail.length} → ${sheet.replace(REVIEW_DIR + "/", "")}`);
+}
+
 // ───────── approve：讀勾選、組成通票 ─────────
 
 function approve(key: string) {
@@ -252,12 +280,16 @@ export const ${cfg.exportName}: Pass = PassSchema.parse(${JSON.stringify(final, 
 
 async function main() {
   const [cmd, key] = process.argv.slice(2);
-  if (!key || !TICKETS[key] || !["read", "sheet", "approve"].includes(cmd)) {
-    console.error(`用法：npm run extract:pipeline -- read|sheet|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
+  if (!key || !TICKETS[key] || !["read", "sheet", "check", "approve"].includes(cmd)) {
+    console.error(`用法：npm run extract:pipeline -- read|sheet|check|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
     process.exit(1);
   }
   if (cmd === "read") await read(key);
-  else if (cmd === "sheet") {
+  else if (cmd === "check") {
+    const latest = readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1);
+    if (!latest) throw new Error("還沒有讀過這張票");
+    check(key, join(runsDir, latest));
+  } else if (cmd === "sheet") {
     const latest = readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1);
     if (!latest) throw new Error("還沒有讀過這張票");
     writeSheet(key, join(runsDir, latest));
