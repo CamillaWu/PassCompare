@@ -15,7 +15,7 @@
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "fs";
 import { join, resolve } from "path";
-import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass } from "./lib";
+import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callGemini } from "./lib";
 import { checkUnits, sourceTexts } from "./autocheck";
 
 /** 確認清單放在 vault（F8_DOCS_DIR 是 vault 的 3 Resources/PDFs） */
@@ -207,6 +207,63 @@ function check(key: string, dir: string) {
   console.log(`${TICKETS[key].name}：通過 ${pass.length}、沒通過 ${fail.length} → ${sheet.replace(REVIEW_DIR + "/", "")}`);
 }
 
+// ───────── verify：第二階段，AI 核對每一條規則＋沒通過的轉成中文是非題 ─────────
+
+/**
+ * 一張票一次請求：把官方檔案和所有規則一起給 AI，逐條問「原文支持這條嗎」。
+ * 程式檢查或 AI 核對沒通過的，請 AI 改寫成旅客看得懂的中文是非題（具體的路段或設施＋中文翻譯的原文）。
+ */
+async function verify(key: string, dir: string) {
+  requireEnv();
+  const unitsFile = join(dir, "units.json");
+  if (!existsSync(unitsFile)) check(key, dir);
+  const units: any[] = JSON.parse(readFileSync(unitsFile, "utf8"));
+  const list = units.map((u, i) => [
+    `#${i}　${u.label}：${u.text}`,
+    ...(u.evidence ?? []).slice(0, 3).map((e: any) => `   引文 ${e.sourceId}：「${String(e.quote).replace(/\n/g, " ")}」`),
+    ...(u.passed ? [] : [`   程式檢查沒通過：${u.reasons.join("；")}`]),
+  ].join("\n")).join("\n");
+  const prompt = `你是票券條款的核對員。上面附上「${TICKETS[key].name}」的官方檔案。下面是另一個 AI 從這些檔案讀出來的規則，每條有編號。
+
+只根據檔案核對，不要用檔案以外的知識。逐條判斷：
+- supported："yes"＝檔案明確支持這條（內容、範圍、交通工具都對）；"no"＝檔案寫的跟這條不一樣（例如條款寫不能搭巴士，這條卻包含巴士）；"unclear"＝檔案沒寫清楚，無法判斷
+- why：一句繁體中文說明理由，引用檔案的關鍵字
+- 只有 supported 不是 "yes"，或這條標了「程式檢查沒通過」時，才寫 question：給不懂日文、英文的旅客回答的繁體中文是非題。要具體（舉一段真實會搭的路段或一個設施，例如「從函館站搭 JR 到大沼公園站，用這張票要不要補錢？」），附上原文的中文翻譯。options 固定是 ["要補錢","不用補錢","看不出來"]（設施類改成 ["包含","不包含","看不出來"]）
+
+規則：
+${list}
+
+只輸出 JSON：{"results":[{"id":編號,"supported":"yes"|"no"|"unclear","why":"…","question":{"text":"…","quoteZh":"原文的中文翻譯","options":["…"]}}]}（不需要 question 的就省略）`;
+  console.log(`核對 ${units.length} 條…`);
+  const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+  const res = JSON.parse(r.text).results as any[];
+  writeFileSync(join(dir, "verify.json"), JSON.stringify({ model: MODEL, usage: r.usage, keyTier: r.keyTier, results: res }, null, 2));
+  for (const [i, u] of units.entries()) {
+    const v = res.find(x => x.id === i);
+    u.ai = v ?? { supported: "unclear", why: "AI 沒回這條" };
+    u.final = u.passed && u.ai.supported === "yes" ? "算進排名" : "不確定（待回答）";
+  }
+  writeFileSync(unitsFile, JSON.stringify(units, null, 2));
+  const ok = units.filter(u => u.final === "算進排名"), q = units.filter(u => u.final !== "算進排名");
+  const out = [
+    `# 檢查結果：${TICKETS[key].name}`, ``,
+    `批次：\`${dir.replace(ROOT + "/", "")}\`　模型：${MODEL}`, ``,
+    `可靠度靠程式檢查＋AI 核對＋附原文，不靠人工勾選（PRD 4.2，2026-11-26）。`, ``,
+    `## 算進排名（程式檢查與 AI 核對都通過，${ok.length} 條）`, ``,
+    ...ok.map(u => `- **${u.label}**：${u.text}`), ``,
+    `## 不確定，待回答（${q.length} 條）`, ``,
+    `沒人回答之前，這幾條當「不確定」：涉及的路段顯示「可能再省」，不影響同一張票的其他規則。知道答案就勾一個；不知道就不用勾。`, ``,
+    ...q.flatMap(u => [
+      `### ${u.label}：${u.text.slice(0, 80)}`, ``,
+      ...(u.passed ? [] : [`- 程式檢查：${u.reasons.join("；")}`]),
+      `- AI 核對：${({ yes: "原文支持", no: "原文不支持", unclear: "原文沒寫清楚" } as any)[u.ai.supported] ?? u.ai.supported}。${u.ai.why ?? ""}`, ``,
+      ...(u.ai.question ? [`**${u.ai.question.text}**`, ``, `原文（中譯）：${u.ai.question.quoteZh ?? ""}`, ``, ...(u.ai.question.options ?? []).map((o: string) => `- [ ] ${o}`)] : []), ``,
+    ]),
+  ];
+  writeFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`), out.join("\n"));
+  console.log(`${TICKETS[key].name}：算進排名 ${ok.length}、待回答 ${q.length}（${r.keyTier ?? ""}）`);
+}
+
 // ───────── approve：讀勾選、組成通票 ─────────
 
 function approve(key: string) {
@@ -280,12 +337,16 @@ export const ${cfg.exportName}: Pass = PassSchema.parse(${JSON.stringify(final, 
 
 async function main() {
   const [cmd, key] = process.argv.slice(2);
-  if (!key || !TICKETS[key] || !["read", "sheet", "check", "approve"].includes(cmd)) {
-    console.error(`用法：npm run extract:pipeline -- read|sheet|check|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
+  if (!key || !TICKETS[key] || !["read", "sheet", "check", "verify", "approve"].includes(cmd)) {
+    console.error(`用法：npm run extract:pipeline -- read|sheet|check|verify|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
     process.exit(1);
   }
   if (cmd === "read") await read(key);
-  else if (cmd === "check") {
+  else if (cmd === "verify") {
+    const latest = readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1);
+    if (!latest) throw new Error("還沒有讀過這張票");
+    await verify(key, join(runsDir, latest));
+  } else if (cmd === "check") {
     const latest = readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1);
     if (!latest) throw new Error("還沒有讀過這張票");
     check(key, join(runsDir, latest));
