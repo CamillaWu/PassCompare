@@ -29,6 +29,8 @@ interface WorkspaceClientProps {
   initialDays?: ItineraryDay[];
   /** 打開瀏覽器裡存的行程（UJM H 站）。沒有就是新的一份 */
   tripId?: string;
+  /** 範例行程：使用者改過一個地方才存（2026-11-26 Camilla 選甲，不然多點幾次範例就佔滿 5 份） */
+  isSample?: boolean;
 }
 
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners } from "@dnd-kit/core";
@@ -38,7 +40,7 @@ import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 
-export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId }: WorkspaceClientProps) {
+export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
   const { 
       itineraryDays, 
@@ -181,6 +183,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const coordsSince = useRef<string | undefined>(undefined);
   const lastDaysJson = useRef<string>("");
   const lastUpdatedAt = useRef<string>("");
+  // 範例行程一打開的樣子：跟它一樣就不存
+  const sampleJson = useRef<string | undefined>(isSample ? JSON.stringify(itineraryDays) : undefined);
+  const [sampleStart] = useState(() => (isSample ? JSON.stringify(itineraryDays) : undefined));
+  const untouchedSample = sampleStart !== undefined && JSON.stringify(itineraryDays) === sampleStart;
 
   /** 座標過期後重查：地點用地點 ID（Place Details 基本欄位），住宿用名稱重新 Geocoding */
   const relocate = async (days: ItineraryDay[]) => {
@@ -220,6 +226,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 行程或比價結果變了就存（停 600 毫秒才存）。空的行程不存
   useEffect(() => {
     if (!loaded || !hasItems) return;
+    if (sampleJson.current !== undefined) {
+      if (JSON.stringify(itineraryDays) === sampleJson.current) return;
+      sampleJson.current = undefined; // 改過了，之後照常存
+    }
     const t = setTimeout(() => {
       const now = new Date();
       const daysJson = JSON.stringify(itineraryDays);
@@ -390,7 +400,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 <div>
                   <h2 className="text-lg font-semibold">My Plan</h2>
                   {/* 自動存在瀏覽器（UJM H 站） */}
-                  {hasItems && (
+                  {hasItems && untouchedSample && (
+                    <p className="text-[11px] text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
+                  )}
+                  {hasItems && !untouchedSample && (
                     <p className="text-[11px] text-slate-500">
                       ✓ 已自動存在這個瀏覽器・
                       <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>

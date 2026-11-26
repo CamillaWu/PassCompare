@@ -42,7 +42,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   return (
     <main className="container mx-auto p-4 md:p-6 max-w-[1600px]">
-        <WorkspaceClient initialData={searchData} city={q} initialDays={trip ? undefined : initialDays} tripId={trip} />
+        <WorkspaceClient initialData={searchData} city={q} initialDays={trip ? undefined : initialDays} tripId={trip} isSample={!!sample && !trip} />
     </main>
   );
 }
