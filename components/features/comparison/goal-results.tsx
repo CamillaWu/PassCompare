@@ -126,6 +126,34 @@ export function GoalResults({ segment, fmt, showName, onExpand }: Props) {
   );
 }
 
+/**
+ * 通票排成固定的軌道，各天才對得齊、不會上上下下（2026-11-27 Camilla：天數的呈現像波浪）：
+ * 交通票一條、景點票一條，順序固定；同一種票天數不重疊就放同一條（3 日券接 7 日券像一條時間軸），重疊才多開一條。
+ * 軌道數由整張表一起決定，每一列的軌道位置都一樣
+ */
+type Lane = { category: string; windows: ComparisonResult["passWindows"] };
+function laneLayout(rows: ComparisonResult[], data: SearchResults): { lanes: (r: ComparisonResult) => Lane[]; laneCount: Record<string, number> } {
+  const cat = (id: string) => data.passes.find(p => p.id === id)?.category ?? "attraction";
+  const pack = (r: ComparisonResult, category: string) => {
+    const lanes: ComparisonResult["passWindows"][] = [];
+    for (const w of [...r.passWindows].filter(w => cat(w.passId) === category).sort((a, b) => a.fromDay - b.fromDay)) {
+      const lane = lanes.find(l => l.every(x => x.toDay < w.fromDay || x.fromDay > w.toDay));
+      if (lane) lane.push(w); else lanes.push([w]);
+    }
+    return lanes;
+  };
+  const order = ["transport", "attraction"];
+  const laneCount: Record<string, number> = {};
+  for (const c of order) laneCount[c] = Math.max(0, ...rows.map(r => pack(r, c).length));
+  return {
+    laneCount,
+    lanes: r => order.flatMap(c => {
+      const packed = pack(r, c);
+      return Array.from({ length: laneCount[c] }, (_, i) => ({ category: c, windows: packed[i] ?? [] }));
+    }),
+  };
+}
+
 /** 整個畫面寬度的完整比較 */
 export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
   segment: SegmentResult; fmt: (n: number) => string; currencyToggle: React.ReactNode; onClose: () => void;
@@ -140,6 +168,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
 
   // 表格的列：照總價排；全部單買固定放最後
   const rows = [...results].filter(r => r.planId !== BASELINE_ID).sort((a, b) => a.price_total - b.price_total).concat(baseline ? [baseline] : []);
+  const layout = laneLayout(rows, data);
   const goalOf = (r: ComparisonResult) => GOALS.filter(g => goals[g]?.planId === r.planId).map(g => GOAL_LABEL[g]);
   const dayLabel = (d: number) => {
     const lines = baseline?.daily.find(x => x.dayIndex === d)?.lines ?? [];
@@ -204,16 +233,16 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
                       const paid = r.daily.find(x => x.dayIndex === d)?.lines.reduce((n, l) => n + l.paid, 0) ?? 0;
                       return (
                         <td key={d} className="px-0 py-2">
-                          {r.passWindows.map((w, i) => {
-                            const on = d >= w.fromDay && d <= w.toDay;
+                          {layout.lanes(r).map((lane, li) => {
+                            const w = lane.windows.find(x => d >= x.fromDay && d <= x.toDay);
+                            const color = lane.category === "transport" ? "bg-sky-100 text-sky-900" : "bg-violet-100 text-violet-900";
                             return (
-                              <div key={w.passId} className={cn("mb-1 h-5 truncate text-[11px] leading-5",
-                                on ? "bg-sky-100 text-sky-900" : "",
-                                on && d === w.fromDay ? "ml-1 rounded-l pl-1.5" : "",
-                                on && d === w.toDay ? "mr-1 rounded-r" : "",
-                                i === 0 ? "" : "")}
-                                title={on ? passName(data, w.passId) : undefined}>
-                                {on && (d === w.fromDay || d === dayIdx[0]) ? passName(data, w.passId) : "\u00a0"}
+                              <div key={li} className={cn("mb-1 h-5 truncate text-[11px] leading-5",
+                                w ? color : "",
+                                w && d === w.fromDay ? "ml-1 rounded-l pl-1.5" : "",
+                                w && d === w.toDay ? "mr-1 rounded-r" : "")}
+                                title={w ? passName(data, w.passId) : undefined}>
+                                {w && (d === w.fromDay || d === dayIdx[0]) ? passName(data, w.passId) : "\u00a0"}
                               </div>
                             );
                           })}
@@ -235,7 +264,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
               })}
             </tbody>
           </table>
-          <p className="sticky left-0 px-4 py-2 text-[11px] text-slate-500 border-t border-slate-100">藍色是通票用的天數；天數多時可以左右捲動；「另付」是那天沒被通票涵蓋、要另外付的錢。點一列看那種買法的原因與明細</p>
+          <p className="sticky left-0 px-4 py-2 text-[11px] text-slate-500 border-t border-slate-100">藍色是交通票、紫色是景點票，長條是它用的天數；天數多時可以左右捲動；「另付」是那天沒被通票涵蓋、要另外付的錢。點一列看那種買法的原因與明細</p>
         </div>
 
         {/* 選中的買法：左邊原因與要買的票，右邊每天的明細 */}
