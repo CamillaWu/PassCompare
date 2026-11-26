@@ -322,6 +322,42 @@ console.log("\n首爾公車：發照單位");
 }
 
 // ------------------------------------------------------------
+// 日本的公車沒有路線資料（PRD 4.2，2026-11-26）：兩端在通票公車範圍附近算「可能涵蓋」
+console.log("\n日本公車：查不到路線時用範圍判斷");
+{
+  const data = getMockData("hokkaido");
+  const lodging = { name: "函館某飯店", lat: 41.774, lng: 140.727, cityName: "函館" };
+  const noRoute = (toName: string, to: { lat: number; lng: number }): LegInput => ({
+    dayIndex: 1, fromName: "函館站", toName, status: "unavailable", options: [],
+    from: { name: "函館站", lat: 41.7737, lng: 140.7264 }, to: { name: toName, ...to },
+  });
+  const planOf = (legs: LegInput[], passes = data.passes) =>
+    run({ ...data, passes }, [{ dayIndex: 1, lodging, items: [] }], undefined, legs).results.find(r => r.planName.includes("函館バス"));
+  const kosetsu = planOf([noRoute("香雪園", { lat: 41.7959, lng: 140.798 })]);
+  check("香雪園（市中心 6 公里）：列出一日券方案，可能再省一趟", kosetsu?.uncertainSavings === 210, JSON.stringify(kosetsu?.uncertainSavings));
+  check("收據寫原因：查不到路線、可能可以搭範圍內的公車",
+    !!kosetsu?.components.find(c => c.type === "transport")?.details.some(d => d.includes("查不到「函館站→香雪園」") && d.includes("可能可以搭")));
+  check("金額照樣保守算一趟（不影響排名）", !!kosetsu && !kosetsu.isBestValue);
+  const onuma = planOf([noRoute("大沼國定公園", { lat: 42.008, lng: 140.668 })]);
+  check("大沼（約 25 公里，超出範圍）：不算可能涵蓋", !onuma || !onuma.uncertainSavings, JSON.stringify(onuma?.uncertainSavings));
+  const noCoords = planOf([{ dayIndex: 1, fromName: "函館站", toName: "香雪園", status: "unavailable", options: [] }]);
+  check("沒有兩端位置：不猜", !noCoords || !noCoords.uncertainSavings);
+
+  // 站點清單有座標時，改用站距離（500 公尺）判斷，比城市範圍嚴格
+  const base = data.passes.find(p => p.id === "pass_TRN_HKD_1DAY")!;
+  const listed: Pass = { ...base, id: "pass_TEST_BUS_LISTED", transportCoverage: { exclusions: [], rules: [{
+    operators: [{ nameInTerms: "函館バス" }], modes: ["bus"],
+    scope: { kind: "listed_stations", label: "area", stations: [
+      { nameInTerms: "函館駅前", lat: 41.7737, lng: 140.7264 },
+      { nameInTerms: "湯の川温泉", lat: 41.7795, lng: 140.7898 },
+    ] } }] } };
+  const near = planOf([noRoute("湯の川", { lat: 41.7790, lng: 140.7905 })], [listed]);
+  check("兩端都在清單上的站 500 公尺內：可能涵蓋", near?.uncertainSavings === 210, JSON.stringify(near?.uncertainSavings));
+  const far = planOf([noRoute("香雪園", { lat: 41.7959, lng: 140.798 })], [listed]);
+  check("有站點座標時，離站太遠就不算（就算在城市範圍內）", !far || !far.uncertainSavings, JSON.stringify(far?.uncertainSavings));
+}
+
+// ------------------------------------------------------------
 // v3.1：交通涵蓋的路線、區間、區域（決定 17～20）
 console.log("\nv3.1 範圍：名稱比對");
 {
