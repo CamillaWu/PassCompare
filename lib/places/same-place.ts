@@ -47,10 +47,16 @@ export function matchAttraction(place: GooglePlace, attractions: Attraction[]): 
     .filter(a => a.location && distM(place, a.location) <= NEAR_M)
     .find(a => [a.name, ...attractionAliases(a)].some(n => similar(place.name, n) >= SIMILAR));
   if (near) return near;
-  // 沒有座標的景點（東京、大阪示範資料）只能比名稱：要互相包含（「東京晴空塔」⊂「東京晴空塔 (Tokyo Skytree)」）、
-  // 至少 3 個字，而且只對到一個才算，避免「東京」這種短名稱亂對
-  const byName = attractions.filter(a => !a.location && [a.name, ...attractionAliases(a)]
-    .some(n => Math.min(norm(n).length, norm(place.name).length) >= 3 && similar(place.name, n) === 1));
+  return matchAttractionByName(place.name, attractions.filter(a => !a.location));
+}
+
+/**
+ * 只比名稱：要互相包含（「東京晴空塔」⊂「東京晴空塔 (Tokyo Skytree)」）、至少 3 個字，而且只對到一個才算，
+ * 避免「東京」這種短名稱亂對。給沒有座標的景點（東京、大阪示範資料）、或地點沒有座標時用
+ */
+export function matchAttractionByName(name: string, attractions: Attraction[]): Attraction | undefined {
+  const byName = attractions.filter(a => [a.name, ...attractionAliases(a)]
+    .some(n => Math.min(norm(n).length, norm(name).length) >= 3 && similar(name, n) === 1));
   return byName.length === 1 ? byName[0] : undefined;
 }
 

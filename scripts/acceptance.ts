@@ -13,6 +13,8 @@ import { AttractionSchema, PassSchema, TicketSchema } from "../lib/types/schema"
 import { placeToItem } from "../lib/regions";
 import { servingAttraction, servingHint, matchAttraction } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
+import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
+import { parseCbcRates, toTwd } from "../lib/fx";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
@@ -687,6 +689,57 @@ console.log("\nC3 用通票可以省錢的 5 個");
   const tyo = getMockData("tokyo").attractions;
   check("沒有座標的景點用名稱對：Google「東京晴空塔」對到我們的晴空塔", matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.id === "attr_TYO_001" || matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.name.startsWith("東京晴空塔") === true);
   check("沒有座標的景點：名稱太短或只是相似不算（「明治神宮」對不到）", !matchAttraction({ id: "x", name: "明治神宮", lat: 35.67, lng: 139.69 }, tyo));
+}
+
+console.log("\nB 站 多地區分段（2026-11-26 Camilla：看有沒有票跨區，不看貨幣）");
+{
+  const item = (refId: string) => ({ instanceId: crypto.randomUUID(), type: "ticket" as const, refId });
+  const ride = () => ({ instanceId: crypto.randomUUID(), type: "transport" as const });
+  const days = [
+    { dayIndex: 1, items: [item("tkt_SKYTREE_01"), ride()] },
+    { dayIndex: 2, items: [item("tkt_TOWER_01")] },
+    { dayIndex: 3, items: [item("tkt_GYEONGBOK"), ride(), ride()] },
+    { dayIndex: 4, items: [ride()] },
+  ];
+  const tyoIds = getMockData("tokyo").attractions.flatMap(a => a.ticketOptions.map(t => t.id));
+  const hasTyo = ["tkt_SKYTREE_01", "tkt_TOWER_01"].every(id => tyoIds.includes(id));
+  check("（前提）東京示範資料有晴空塔、東京鐵塔的票", hasTyo, JSON.stringify(tyoIds));
+  const segs = buildSegments(days, "tokyo");
+  check("東京接首爾：分兩段，各自的資料包與貨幣", segs.length === 2 && segs[0].regionKeys.join() === "tokyo" && segs[1].regionKeys.join() === "seoul"
+    && segs[0].data.locationInfo.currencyCode === "JPY" && segs[1].data.locationInfo.currencyCode === "KRW", JSON.stringify(segs.map(x => x.regionKeys)));
+  check("天數標示：第 1～2 天東京、第 3～4 天首爾（第 4 天只有搭車，沿用前一天的地區）", segmentDayLabel(segs[0]) === "第 1～2 天" && segmentDayLabel(segs[1]) === "第 3～4 天", `${segmentDayLabel(segs[0])}／${segmentDayLabel(segs[1])}`);
+  check("搭一趟車跟著那天的地區", segs[1].days.find(d => d.dayIndex === 3)!.items.filter(i => i.type === "transport").length === 2);
+  const out = segs.map(sg => run(sg.data, sg.days));
+  check("兩段都算得出全部單買，首爾那段用韓元", out[1].results.every(r => r.currency === "KRW") && out[0].results.every(r => r.currency === "JPY"));
+  const sky = placeToItem(getMockData("tokyo"), { name: "東京晴空塔" });
+  check("搜到「東京晴空塔」（沒有座標）：用名稱對到晴空塔的票，不是價格未查", sky.type === "ticket" && sky.refId.startsWith("tkt_SKYTREE"), JSON.stringify(sky));
+  check("只有一個地區：一段，就是主要地區", buildSegments([days[0], days[1]], "tokyo").length === 1);
+  check("行程是空的：留主要地區一段", buildSegments([{ dayIndex: 1, items: [] }], "seoul")[0]?.regionKeys.join() === "seoul");
+
+  // 跨區通票：北海道的資料包也賣東京的地鐵通票 → 兩個地區合成一段（同貨幣）
+  const hkd = getMockData("hokkaido");
+  const tyoPass = getMockData("tokyo").passes[0];
+  setRegionDataForTest("hokkaido", { ...hkd, passes: [...hkd.passes, tyoPass] });
+  const goryokaku = hkd.attractions.find(a => a.id === "attr_HKD_002")!.ticketOptions[0].id;
+  const merged = buildSegments([{ dayIndex: 1, items: [item(goryokaku)] }, { dayIndex: 2, items: [item("tkt_SKYTREE_01")] }], "hokkaido");
+  check("有一張通票同時在兩個地區：合成一段一起比", merged.length === 1 && merged[0].regionKeys.length === 2 && merged[0].data.passes.filter(p => p.id === tyoPass.id).length === 1, JSON.stringify(merged.map(x => x.regionKeys)));
+  // 不同貨幣被跨區通票連起來：換匯比價還沒做，先照貨幣分開並標出來
+  setRegionDataForTest("hokkaido", undefined);
+  const sel = getMockData("seoul");
+  setRegionDataForTest("seoul", { ...sel, passes: [...sel.passes, tyoPass] });
+  const cross = buildSegments(days, "tokyo");
+  check("跨區通票但貨幣不同：先分開比，標 splitByCurrency", cross.length === 2 && cross.every(x => x.splitByCurrency), JSON.stringify(cross.map(x => [x.regionKeys, x.splitByCurrency])));
+  setRegionDataForTest("seoul", undefined);
+}
+
+console.log("\nB 站 約略台幣（中央銀行匯率）");
+{
+  const row = (d: string, twd: string, jpy: string, gbp: string, krw: string) => [d, twd, jpy, gbp, "7.8", krw, "1.3", "1.3", "7.1", "0.65", "16000", "35", "4.4", "58", "1.05", "-", "-", "-", "25000"];
+  const fx = parseCbcRates({ data: { dataSets: [row("20261029", "32.0", "160", "1.25", "1400"), row("20261030", "32.5", "-", "1.3", "-")] } });
+  check("日圓、韓元缺的那天跳過，用前一天（同一天的數字一起用）", fx?.date === "2026-10-29" && Math.abs(fx.twdPer.JPY - 0.2) < 1e-9, JSON.stringify(fx));
+  check("交叉換算：₩1,000 = NT$22.86；寫成 USD/GBP 的反過來算：£1 = NT$40", Math.abs(fx!.twdPer.KRW * 1000 - 22.857) < 0.01 && Math.abs(fx!.twdPer.GBP - 40) < 1e-9);
+  check("換成台幣取整數；沒有匯率就不給", toTwd(4600, "JPY", fx) === 920 && toTwd(100, "XYZ", fx) === undefined && toTwd(100, "JPY", null) === undefined);
+  check("格式不對回 null", parseCbcRates({}) === null && parseCbcRates({ data: { dataSets: [["20261030", "-"]] } }) === null);
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

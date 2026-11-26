@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingDown, ExternalLink, AlertTriangle, Info, Lightbulb, ChevronDown } from "lucide-react";
 import { ComparisonComponent, ComparisonResult, CompareResponse, DataFlag, FLAG_MESSAGES, PurchaseQuote } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
+import { formatTwd, toTwd, type FxRates } from "@/lib/fx";
 
 // 超過這個天數就在畫面上標「資料可能過期」。
 // 門檻寫在這裡是刻意的：它是產品決策，不是實作細節。
@@ -16,6 +17,8 @@ interface ComparisonTableProps {
   meta?: CompareResponse["meta"];
   assumptions?: CompareResponse["assumptions"];
   hints?: CompareResponse["hints"];
+  /** 約略台幣（UJM B 站）。沒有就不顯示 */
+  fx?: FxRates | null;
 }
 
 /** 收據上要顯示的旗標。MOCK_DATA 已經在最上方整體警告，不在每一列重複 */
@@ -33,12 +36,18 @@ function formatDate(iso: string) {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function ComparisonTable({ results, meta, assumptions, hints }: ComparisonTableProps) {
+export function ComparisonTable({ results, meta, assumptions, hints, fx }: ComparisonTableProps) {
   // Helper to format currency
   // 幣別跟著方案走（首爾是韓元），不能寫死日圓
   const currency = results[0]?.currency ?? "JPY";
   const fmt = (price: number) =>
     new Intl.NumberFormat('zh-TW', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(price);
+  // 約略台幣（Camilla 選乙）：本來就是台幣、或沒有匯率就不寫
+  const twd = (price: number) => {
+    if (currency === "TWD" || price === 0) return undefined;
+    const n = toTwd(price, currency, fx);
+    return n === undefined ? undefined : `約 ${formatTwd(n)}`;
+  };
 
   return (
     <Card className="w-full overflow-hidden border-teal-100 shadow-sm">
@@ -85,7 +94,7 @@ export function ComparisonTable({ results, meta, assumptions, hints }: Compariso
           {[...results]
             .sort((a, b) => Number(b.isBestValue) - Number(a.isBestValue) || a.price_total - b.price_total)
             .map(plan => (
-              <PlanCard key={plan.planId} plan={plan} fmt={fmt} defaultOpen={plan.isBestValue} />
+              <PlanCard key={plan.planId} plan={plan} fmt={fmt} twd={twd} defaultOpen={plan.isBestValue} />
             ))}
         </div>
 
@@ -112,7 +121,7 @@ export function ComparisonTable({ results, meta, assumptions, hints }: Compariso
 }
 
 /** 一個方案：標題列（名稱、總價、省多少、警告）＋可展開的收據 */
-function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n: number) => string; defaultOpen: boolean }) {
+function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt: (n: number) => string; twd: (n: number) => string | undefined; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className={cn(plan.isBestValue && "bg-orange-50/40")}>
@@ -134,12 +143,12 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
           <div className="flex flex-wrap items-center gap-1.5">
             {plan.savings !== undefined && plan.savings > 0 && (
               <span className="text-xs font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full" suppressHydrationWarning>
-                省 {fmt(plan.savings)}
+                省 {fmt(plan.savings)}{twd(plan.savings) && `（${twd(plan.savings)}）`}
               </span>
             )}
             {plan.savings !== undefined && plan.savings < 0 && (
               <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full" suppressHydrationWarning>
-                比全部單買貴 {fmt(-plan.savings)}
+                比全部單買貴 {fmt(-plan.savings)}{twd(-plan.savings) && `（${twd(-plan.savings)}）`}
               </span>
             )}
             {/* 不確定的路段（v3.3）：排名已算成自付，這裡只顯示上限，不算進總價 */}
@@ -160,8 +169,11 @@ function PlanCard({ plan, fmt, defaultOpen }: { plan: ComparisonResult; fmt: (n:
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <span className="text-xl font-outfit font-bold text-slate-900" suppressHydrationWarning>
-            {fmt(plan.price_total)}
+          <span className="flex flex-col items-end leading-tight">
+            <span className="text-xl font-outfit font-bold text-slate-900" suppressHydrationWarning>
+              {fmt(plan.price_total)}
+            </span>
+            {twd(plan.price_total) && <span className="text-[11px] text-slate-500">{twd(plan.price_total)}</span>}
           </span>
           <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
         </div>

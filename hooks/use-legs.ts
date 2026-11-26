@@ -12,26 +12,35 @@ type LegResult = { status: "ok" | "pending" | "unavailable"; options: LegOption[
  * 查過的路段留在這個 hook 裡重複使用，拖曳同一段不會重複付費。
  * 只放記憶體、只在這次開著的頁面（2026-11-26 Camilla 選乙，Google 條款）：不寫 localStorage、不送回伺服器存；存行程時也不存路線，重開時重查
  */
-export function useLegs(days: ItineraryDay[], data: SearchResults, startDate: string | undefined) {
-  const requests = useMemo(() => buildLegRequests(days, data, startDate), [days, data, startDate]);
+export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[], startDate: string | undefined) {
+  // 多地區（UJM B 站）：每一段用自己的資料包查（日本走 NAVITIME、韓國走 Google），時區也各自的
+  const perGroup = useMemo(
+    () => groups.map(g => ({
+      offset: g.data.locationInfo.utcOffsetMinutes ?? 540,
+      requests: buildLegRequests(g.days, g.data, startDate),
+    })),
+    [groups, startDate]
+  );
   const [results, setResults] = useState<Record<string, LegResult>>({});
   const inFlight = useRef(new Set<string>());
 
   useEffect(() => {
-    const offset = data.locationInfo.utcOffsetMinutes ?? 540;
-    for (const req of requests) {
-      // 手動整理的觀光巴士不用查（5C）
-      if (req.manual || results[req.key] || inFlight.current.has(req.key)) continue;
-      inFlight.current.add(req.key);
-      fetchLeg(req, offset)
-        .then(r => setResults(prev => ({ ...prev, [req.key]: r })))
-        .finally(() => inFlight.current.delete(req.key));
+    for (const g of perGroup) {
+      for (const req of g.requests) {
+        // 手動整理的觀光巴士不用查（5C）
+        if (req.manual || results[req.key] || inFlight.current.has(req.key)) continue;
+        inFlight.current.add(req.key);
+        fetchLeg(req, g.offset)
+          .then(r => setResults(prev => ({ ...prev, [req.key]: r })))
+          .finally(() => inFlight.current.delete(req.key));
+      }
     }
-  }, [requests, results, data]);
+  }, [perGroup, results]);
 
-  const legs: LegInput[] = useMemo(
+  /** 每一段各自的路段，順序跟 groups 一樣 */
+  const legsByGroup: LegInput[][] = useMemo(
     () =>
-      requests.map(req => {
+      perGroup.map(g => g.requests.map(req => {
         const r: LegResult | undefined = req.manual ? { status: "ok", options: req.manual.options } : results[req.key];
         return {
           dayIndex: req.dayIndex,
@@ -40,11 +49,11 @@ export function useLegs(days: ItineraryDay[], data: SearchResults, startDate: st
           status: r?.status ?? "pending",
           options: r?.options ?? [],
         };
-      }),
-    [requests, results]
+      })),
+    [perGroup, results]
   );
 
-  return { legs, requests };
+  return { legsByGroup };
 }
 
 async function fetchLeg(req: LegRequest, utcOffsetMinutes: number): Promise<LegResult> {

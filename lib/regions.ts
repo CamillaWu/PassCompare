@@ -1,6 +1,7 @@
 import { getMockData } from "./mock/data";
 import { distanceKm } from "./transport/legs";
 import { attractionAliases, matchName, normalizeName } from "./algorithm/name-match";
+import { matchAttractionByName } from "./places/same-place";
 import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
 
 /**
@@ -53,6 +54,8 @@ export function placeToItem(data: SearchResults, place: { name: string; lat?: nu
     const target = normalizeName(place.name);
     attractionId = data.attractions.find(a => a.kind === "area" && [a.name, ...attractionAliases(a)].some(n => normalizeName(n) === target))?.id;
   }
+  // 名稱互相包含（「東京晴空塔」對「東京晴空塔 (Tokyo Skytree)」），只對到一個才算
+  if (!attractionId) attractionId = matchAttractionByName(place.name, data.attractions)?.id;
   if (!attractionId && place.lat !== undefined && place.lng !== undefined) {
     const near = data.attractions
       .filter(a => a.location)
