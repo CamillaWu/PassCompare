@@ -56,3 +56,8 @@ next-env.d.ts
 /.extract-runs/
 /.extract-build
 /.search-runs/
+
+# worktree 用捷徑連到主資料夾時，捷徑本身也要忽略（結尾有 / 的規則只擋資料夾）
+/scripts/private
+/.extract-runs
+/.search-runs

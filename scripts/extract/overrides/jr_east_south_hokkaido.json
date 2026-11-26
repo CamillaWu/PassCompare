@@ -1,0 +1,44 @@
+{
+  "_說明": "Camilla 2026-11-26 回答是非題後，Claude 依回答修正（是非題只問一個例子，怎麼改規則要看是哪種錯）",
+  "rules": [
+    {
+      "match": "業者：JR EAST｜鐵路、巴士",
+      "action": "replace",
+      "set": {
+        "modes": [
+          "rail"
+        ]
+      },
+      "why": "回答：JR 東日本一般路線巴士要補錢。條款寫 not valid for JR buses；BRT 是巴士但條款說可搭，交通方式分不出 BRT，保守只留鐵路"
+    },
+    {
+      "match": "業者：JR Hokkaido Lines",
+      "action": "addStations",
+      "stations": [
+        {
+          "nameInTerms": "大沼公園"
+        }
+      ],
+      "aliases": {
+        "Hakodate": [
+          "函館"
+        ],
+        "Sapporo": [
+          "札幌"
+        ],
+        "Otaru": [
+          "小樽"
+        ]
+      },
+      "why": "回答：函館到大沼公園不用補錢。清單仍不完整，不在清單上的站照樣當不確定",
+      "set": {
+        "certainty": "stated"
+      }
+    },
+    {
+      "match": "業者：TOBU RAILWAY",
+      "action": "keep",
+      "why": "回答：淺草搭特急到日光要補錢，跟這條規則（只有 4 站）一致"
+    }
+  ]
+}

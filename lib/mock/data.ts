@@ -2,6 +2,11 @@ import { CONTRACT_VERSION } from "../types/schema";
 import type { SearchResults, Provenance, TransportCoverage } from "../types/schema";
 import { resolveCoverageMatches } from "../algorithm/name-match";
 import { HAKODATE_1DAY } from "./extracted/hakodate-1day";
+import { HOKKAIDO_RAIL_PASS_5 } from "./extracted/hokkaido-rail-pass-5";
+import { JR_EAST_SOUTH_HOKKAIDO } from "./extracted/jr-east-south-hokkaido";
+import { JR_TOHOKU_SOUTH_HOKKAIDO } from "./extracted/jr-tohoku-south-hokkaido";
+import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
+import { HAKODATE_TABI_PASSPORT } from "./extracted/hakodate-tabi-passport";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -622,33 +627,12 @@ export const HOKKAIDO_DATA: CityData = {
     },
   ],
   passes: [
-    {
-      id: "pass_RAIL_HOKKAIDO5",
-      name: "連續5日",
-      groupName: "北海道鐵路周遊券 (Hokkaido Rail Pass)",
-      category: "transport",
-      price: 22000,
-      validity: { type: "consecutive_days", days: 5 },
-      startTrigger: "specified_date",
-      coverage: [],
-      transportCoverage: {
-        // 原本整張寫「依路線圖」，其實鐵路是「全線＋排除」；巴士只有部分路線，還沒有清單，用備援
-        rules: [
-          { operators: [{ nameInTerms: "JR北海道", aliases: ["北海道旅客鉄道"] }], modes: ["rail"], scope: { kind: "all_lines" } },
-          { operators: [{ nameInTerms: "JR北海道バス" }], modes: ["bus"], scope: { kind: "map_area", note: "只有部分 JR 北海道巴士路線" } },
-        ],
-        exclusions: [
-          { nameInTerms: "北海道新幹線", kind: "not_covered" },
-          { nameInTerms: "SL冬の湿原号", kind: "surcharge", note: "需另購指定席券" },
-        ],
-      },
-      purchaseNotes: { eligibility: "foreign_passport_only", paymentMethods: ["cash", "credit_card"], activationDeadline: { monthsAfterPurchase: 3 } },
-      applicableArea: { cities: ["札幌", "函館", "洞爺湖"], region: "北海道" },
-      rawTerms: "從指定日期起連續 5 天，JR 北海道線所有列車（不含北海道新幹線）的普通車廂指定席、自由席，以及部分 JR 北海道巴士。限持非日本護照的旅客。",
-      buyUrl: "https://www.jrhokkaido.co.jp/global/chinese/ticket/railpass/index.html",
-      provenance: src("JR 北海道 官方", "https://www.jrhokkaido.co.jp/global/chinese/ticket/railpass/index.html"),
-      flags: [],
-    },
+    // 2026-11-26：大範圍通票改由 AI 讀官方條款產生（程式檢查＋AI 核對，PRD 4.2），取代原本手寫的 Hokkaido Rail Pass
+    HOKKAIDO_RAIL_PASS_5,
+    JR_EAST_SOUTH_HOKKAIDO,
+    JR_TOHOKU_SOUTH_HOKKAIDO,
+    JAPAN_RAIL_PASS_7,
+    HAKODATE_TABI_PASSPORT,
     {
       id: "pass_TRN_SPK_DONICHIKA",
       name: "ドニチカキップ",

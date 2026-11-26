@@ -23,11 +23,22 @@ const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗�
 const runsDir = join(ROOT, ".extract-runs");
 
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
-const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; summary: string }> = {
+const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
   },
+  // 2026-11-26：北海道行程用得到的大範圍通票（程式檢查＋AI 核對後上線，不靠人工勾選）
+  hokkaido_rail: { file: "hokkaido-rail-pass-5.ts", exportName: "HOKKAIDO_RAIL_PASS_5", id: "pass_RAIL_HOKKAIDO5", cities: ["札幌", "函館", "洞爺湖"], region: "北海道",
+    groupName: "北海道鐵路周遊券 (Hokkaido Rail Pass)", passName: "連續5日", summary: "JR 北海道全線（不含北海道新幹線、道南漁火鐵道）與部分 JR 北海道巴士，連續 5 天。" },
+  jr_east_south_hokkaido: { file: "jr-east-south-hokkaido.ts", exportName: "JR_EAST_SOUTH_HOKKAIDO", id: "pass_RAIL_JRE_SHKD", cities: ["函館", "札幌"], region: "東日本＋南北海道",
+    groupName: "JR East-South Hokkaido Rail Pass", passName: "連續6日", summary: "JR 東日本、北海道新幹線、JR 北海道函館札幌小樽一帶，連續 6 天。" },
+  jr_tohoku_south_hokkaido: { file: "jr-tohoku-south-hokkaido.ts", exportName: "JR_TOHOKU_SOUTH_HOKKAIDO", id: "pass_RAIL_JRT_SHKD", cities: ["函館", "札幌"], region: "東北＋南北海道",
+    groupName: "JR Tohoku-South Hokkaido Rail Pass", passName: "連續6日", summary: "JR 東日本（東北）、北海道新幹線、JR 北海道函館札幌小樽一帶，連續 6 天。" },
+  jrp: { file: "japan-rail-pass-7.ts", exportName: "JAPAN_RAIL_PASS_7", id: "pass_RAIL_JRP7", cities: ["札幌", "函館", "洞爺湖"], region: "全國",
+    groupName: "JAPAN RAIL PASS（普通車）", passName: "7日", summary: "全國 JR（希望號、瑞穗號要另購專用車票），連續 7 天。" },
+  hakodate_passport: { file: "hakodate-tabi-passport.ts", exportName: "HAKODATE_TABI_PASSPORT", id: "pass_TRN_HKD_PASSPORT1", cities: ["函館"], region: "函館周邊",
+    groupName: "はこだて旅するパスポート", passName: "1日間", summary: "市電全線、函館巴士指定區域、道南漁火鐵道全線、JR 函館本線函館〜森，當天有效。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -264,6 +275,104 @@ ${list}
   console.log(`${TICKETS[key].name}：算進排名 ${ok.length}、待回答 ${q.length}（${r.keyTier ?? ""}）`);
 }
 
+// ───────── publish：程式檢查＋AI 核對＋是非題回答 → 組成通票（2026-11-26 取代 approve）─────────
+
+const POSITIVE = ["不用補錢", "包含"], NEGATIVE = ["要補錢", "不包含"];
+
+/**
+ * 每一條規則怎麼處理：
+ *  - 算進排名（程式檢查＋AI 核對都通過）→ 照用
+ *  - 交通規則：回答「不用補錢」→ 照用；其他（要補錢、看不出來、沒回答）→ 標「沒寫清楚」，引擎當不確定（可能再省）
+ *  - 交通排除：回答「不用補錢／包含」→ 拿掉；其他 → 照用（多算排除只會讓結果保守，不會讓使用者多花錢）
+ *  - 涵蓋設施：只有回答「包含」才用
+ *  - 只在第 2 次讀到的：上面判斷結果是「用」才加進去
+ * 是非題只問一個例子，有時要改規則的某一部分（例如拿掉巴士），這種由 overrides/<票>.json 指定。
+ */
+function publish(key: string) {
+  const cfg = OUTPUT[key];
+  if (!cfg) { console.error(`「${key}」還沒有上線設定（pipeline.ts 的 OUTPUT）`); process.exit(1); }
+  const dir = join(runsDir, readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1)!);
+  const units: any[] = JSON.parse(readFileSync(join(dir, "units.json"), "utf8"));
+  if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
+  const reads = ["1", "2"].map(t => JSON.parse(readFileSync(join(dir, `read-${t}.json`), "utf8"))).filter(r => !r.error);
+  const [a] = reads.map(r => r.parsed);
+  const sheet = readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`), "utf8");
+  // 待回答的區塊照順序對到 final 不是「算進排名」的規則
+  const blocks = sheet.split(/^### /m).slice(1).map(b => [...b.matchAll(/^- \[[xX]\] (.+?)(?:\s+✅.*)?$/gm)].map(m => m[1].trim())[0]);
+  const pending = units.filter(u => u.final !== "算進排名");
+  pending.forEach((u, i) => { u.answer = blocks[i]; });
+  const ovFile = join(ROOT, "scripts/extract/overrides", `${key}.json`);
+  const ov: any[] = existsSync(ovFile) ? JSON.parse(readFileSync(ovFile, "utf8")).rules ?? [] : [];
+  const aliasDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/operator-aliases.json"), "utf8"));
+
+  const result = JSON.parse(JSON.stringify(a));
+  const tc = result.transportCoverage ?? { rules: [], exclusions: [] };
+  const log: string[] = [];
+  const pick = (field: string) => field === "rules" ? (tc.rules ??= []) : field === "exclusions" ? (tc.exclusions ??= []) : (result.coverage ??= []);
+  const sameObj = (x: any, y: any) => JSON.stringify(x) === JSON.stringify(y);
+  for (const u of units.filter(u => ["rules", "exclusions", "coverage"].includes(u.field))) {
+    const list = pick(u.field);
+    const inA = list.some((x: any) => sameObj(x, u.value));
+    const o = ov.find(x => u.text.startsWith(x.match));
+    let action: string;
+    if (o) action = o.action;
+    else if (u.final === "算進排名") action = "keep";
+    else if (u.field === "rules") action = POSITIVE.includes(u.answer) ? "keep" : "unclear";
+    else if (u.field === "exclusions") action = POSITIVE.includes(u.answer) ? "drop" : "keep";
+    else action = u.answer === "包含" ? "keep" : "drop";
+    const idx = list.findIndex((x: any) => sameObj(x, u.value));
+    const target = inA ? list[idx] : JSON.parse(JSON.stringify(u.value));
+    if (action === "drop") { if (inA) list.splice(idx, 1); log.push(`拿掉：${u.text.slice(0, 50)}`); continue; }
+    if (action === "unclear") {
+      if (!inA) { log.push(`不加（只有第 2 次、沒確認）：${u.text.slice(0, 50)}`); continue; }
+      target.certainty = "unclear";
+      target.certaintyNote = target.certaintyNote ?? `程式檢查或 AI 核對沒通過：${u.ai?.why ?? u.reasons.join("；")}`;
+      log.push(`標不確定：${u.text.slice(0, 50)}`);
+    }
+    if (action === "replace") { Object.assign(target, o.set); log.push(`修正：${u.text.slice(0, 50)} → ${JSON.stringify(o.set)}（${o.why}）`); }
+    if (action === "addStations") {
+      target.scope.stations.push(...o.stations);
+      for (const st of target.scope.stations) if (o.aliases?.[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...o.aliases[st.nameInTerms]])];
+      log.push(`加車站：${o.stations.map((x: any) => x.nameInTerms).join("、")}（${o.why}）`);
+      if (o.set) { Object.assign(target, o.set); if (o.set.certainty === "stated") delete target.certaintyNote; }
+    }
+    if (action === "keep" && !inA) log.push(`加進來（只有第 2 次讀到、已確認）：${u.text.slice(0, 50)}`);
+    if (!inA) list.push(target);
+  }
+  // 業者的當地名稱（路線資料用日文）
+  for (const r of tc.rules ?? []) for (const op of r.operators ?? [])
+    if (aliasDict[op.nameInTerms]) op.aliases = [...new Set([...(op.aliases ?? []), ...aliasDict[op.nameInTerms]])];
+  result.transportCoverage = tc;
+  // 售價、效期、起算：沒通過就不能上線（這三個沒有「不確定」可以退）
+  const bad = units.filter(u => ["price", "validity", "startTrigger"].includes(u.field) && u.final !== "算進排名");
+  if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
+
+  const { pass, error } = toPass(key, result);
+  if (!pass) throw new Error(`組出來的通票格式不合格：${error}`);
+  const final = {
+    ...pass, id: cfg.id,
+    ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
+    applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
+    rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對（2026-11-26），每條規則附原文。${cfg.summary}`,
+    buyUrl: TICKETS[key].files[0].url,
+    provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
+  };
+  const body = `import { PassSchema, type Pass } from "../../types/schema";
+
+/**
+ * ${TICKETS[key].name}：AI 讀官方條款產生的合約資料
+ *
+ * 由 npm run extract:pipeline -- publish ${key} 產生，不要手改：要更新就重跑 read → check → verify → publish。
+ * 批次 ${dir.replace(ROOT + "/", "")}；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
+${log.map(l => ` *   - ${l}`).join("\n")}
+ */
+export const ${cfg.exportName}: Pass = PassSchema.parse(${JSON.stringify(final, null, 2)});
+`;
+  writeFileSync(join(ROOT, "lib/mock/extracted", cfg.file), body);
+  console.log(`已寫入 lib/mock/extracted/${cfg.file}\n${log.map(l => `  ${l}`).join("\n")}`);
+}
+
 // ───────── approve：讀勾選、組成通票 ─────────
 
 function approve(key: string) {
@@ -337,11 +446,12 @@ export const ${cfg.exportName}: Pass = PassSchema.parse(${JSON.stringify(final, 
 
 async function main() {
   const [cmd, key] = process.argv.slice(2);
-  if (!key || !TICKETS[key] || !["read", "sheet", "check", "verify", "approve"].includes(cmd)) {
-    console.error(`用法：npm run extract:pipeline -- read|sheet|check|verify|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
+  if (!key || !TICKETS[key] || !["read", "sheet", "check", "verify", "publish", "approve"].includes(cmd)) {
+    console.error(`用法：npm run extract:pipeline -- read|sheet|check|verify|publish|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
     process.exit(1);
   }
   if (cmd === "read") await read(key);
+  else if (cmd === "publish") publish(key);
   else if (cmd === "verify") {
     const latest = readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1);
     if (!latest) throw new Error("還沒有讀過這張票");
