@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Loader2, Plus } from "lucide-react";
+import { ExternalLink, Loader2, MapPin, Plus } from "lucide-react";
 import type { ItineraryDay, SearchResults } from "@/lib/types/schema";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
-import { distM, googleMapsUrl, matchAttraction, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
+import { attractionLink, distM, googleMapsUrl, matchAttraction, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
 import { coverageLabel } from "@/lib/recommend/pass-picks";
 import { REGIONS } from "@/lib/regions";
 
@@ -95,13 +95,23 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
             return (
               <div key={p.id} className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900 truncate">{p.name}</p>
+                  {/* 標題一律連 Google Maps（2026-11-27 Camilla 選甲：同一個位置永遠代表同一件事） */}
+                  <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
+                    className="group inline-flex max-w-full items-center gap-1 text-sm font-medium text-slate-900 hover:text-teal-700">
+                    <span className="truncate group-hover:underline">{p.name}</span>
+                    <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-teal-700" />
+                  </a>
                   {a?.kind === "area" ? (
                     <p className="text-[11px] text-slate-500">區域，沒有門票</p>
                   ) : ticket ? (
                     <p className="text-[11px] text-slate-700">
                       門票 {sym}{ticket.price.toLocaleString()}
                       {covered && <span className="ml-1 text-teal-700">・{covered}</span>}
+                      {a && attractionLink(a) && (
+                        <a href={attractionLink(a)!.url} target="_blank" rel="noopener noreferrer" className="ml-1.5 inline-flex items-center gap-0.5 text-sky-700 hover:underline">
+                          官網<ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      )}
                     </p>
                   ) : (
                     <>
@@ -109,9 +119,6 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                       {serving && <p className="text-[11px] text-teal-700">{servingHint(data, serving).text}</p>}
                     </>
                   )}
-                  <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-[10px] text-teal-700 hover:underline">
-                    在 Google Maps 查看<ExternalLink className="w-2.5 h-2.5" />
-                  </a>
                 </div>
                 <button onClick={() => onAdd(item)} className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-slate-600 hover:bg-orange-50 hover:text-orange-600">
                   <Plus className="w-3 h-3" />加入

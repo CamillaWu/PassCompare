@@ -1,8 +1,9 @@
+import { attractionLink, googleMapsSearchUrl } from "@/lib/places/same-place";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Plus, ExternalLink } from "lucide-react";
+import { Plus, ExternalLink, MapPin } from "lucide-react";
 import Image from "next/image";
 import { Attraction, Pass } from "@/lib/types/schema";
 import { useDraggable } from "@dnd-kit/core";
@@ -117,9 +118,18 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
       <div className="flex-1 flex flex-col justify-between p-2 min-w-0">
         <div className="space-y-1">
           <div className="flex justify-between items-start gap-2">
-            <h3 className="font-semibold text-sm leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
-              {title}
-            </h3>
+            {/* 標題一律連 Google Maps（用名稱查），官網另外放小字（2026-11-27 Camilla 選甲） */}
+            {isAttraction ? (
+              <a href={googleMapsSearchUrl(data.attraction.name.replace(/\s*\(.*\)$/, ""))} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
+                onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
+                className="font-semibold text-sm leading-tight text-foreground line-clamp-1 hover:text-teal-700 hover:underline">
+                {title}<MapPin className="inline w-3 h-3 ml-1 -mt-0.5 text-slate-400" />
+              </a>
+            ) : (
+              <h3 className="font-semibold text-sm leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
+                {title}
+              </h3>
+            )}
             {area ? (
               <span className="shrink-0 text-xs text-slate-500">區域，沒有門票</span>
             ) : (
@@ -141,6 +151,13 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
               <Badge variant="secondary" className="text-[9px] h-4 px-1 bg-amber-100 text-orange-800 border-0">
                 熱門
               </Badge>
+            )}
+            {isAttraction && attractionLink(data.attraction) && (
+              <a href={attractionLink(data.attraction)!.url} target="_blank" rel="noopener noreferrer"
+                onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
+                className="inline-flex items-center gap-0.5 text-[9px] h-4 px-1 text-sky-700 hover:underline">
+                官網<ExternalLink className="w-2 h-2" />
+              </a>
             )}
             {provenance && <>
             <a

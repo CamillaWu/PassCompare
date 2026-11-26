@@ -166,17 +166,17 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
 
         {/* 照天數對齊：每一列一種買法，通票橫跨它用的天數，下面一行是那天另外付的 */}
         <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
+          <table className="w-full border-collapse text-sm" style={{ minWidth: 224 + dayIdx.length * 108 + 128 }}>
             <thead>
               <tr className="text-left text-xs text-slate-500">
-                <th className="w-56 px-4 py-2 font-medium">買法</th>
+                <th className="sticky left-0 z-10 w-56 bg-white px-4 py-2 font-medium">買法</th>
                 {dayIdx.map(d => (
-                  <th key={d} className="px-2 py-2 font-medium align-bottom">
+                  <th key={d} className="min-w-[108px] px-2 py-2 font-medium align-bottom">
                     <span className="block text-slate-700">第 {d} 天</span>
                     <span className="block font-normal truncate max-w-[10rem]">{dayLabel(d)}</span>
                   </th>
                 ))}
-                <th className="w-32 px-4 py-2 text-right font-medium">總金額</th>
+                <th className="sticky right-0 z-10 w-32 bg-white px-4 py-2 text-right font-medium">總金額</th>
               </tr>
             </thead>
             <tbody>
@@ -188,12 +188,15 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
                   <tr
                     key={r.planId}
                     onClick={() => setPicked(r.planId)}
-                    className={cn("cursor-pointer border-t border-slate-100 align-top", on ? "bg-teal-50/70" : "hover:bg-slate-50")}
+                    className={cn("group cursor-pointer border-t border-slate-100 align-top", on ? "bg-teal-50" : "hover:bg-slate-50")}
                   >
-                    <td className="px-4 py-3">
-                      <p className={cn("font-medium leading-snug", on ? "text-teal-800" : "text-slate-800")}>
-                        {r.planId === BASELINE_ID ? "全部單買" : r.passWindows.map(w => passName(data, w.passId)).join("＋")}
-                      </p>
+                    <td className={cn("sticky left-0 z-10 px-4 py-3", on ? "bg-teal-50" : "bg-white")}>
+                      {/* 一張通票一行，三張的組合也看得清楚 */}
+                      <div className={cn("font-medium leading-snug", on ? "text-teal-800" : "text-slate-800")}>
+                        {r.planId === BASELINE_ID ? "全部單買" : r.passWindows.map((w, i) => (
+                          <p key={w.passId} className="text-[13px]">{i > 0 && <span className="text-slate-400">＋</span>}{passName(data, w.passId)}</p>
+                        ))}
+                      </div>
                       {tags.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{tags.map(t => <span key={t} className="rounded bg-teal-100 px-1.5 py-0.5 text-[11px] text-teal-800">{t}</span>)}</p>}
                     </td>
                     {/* 通票的天數：每張通票固定佔一行，用到的那幾天連成一條；沒用到的天留空，各天才對得齊 */}
@@ -220,7 +223,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
                         </td>
                       );
                     })}
-                    <td className="px-4 py-3 text-right">
+                    <td className={cn("sticky right-0 z-10 px-4 py-3 text-right", on ? "bg-teal-50" : "bg-white")}>
                       <p className="font-semibold text-slate-900" suppressHydrationWarning>{fmt(r.price_total)}</p>
                       {r.planId !== BASELINE_ID && diff !== 0 && (
                         <p className={cn("text-[11px]", diff > 0 ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>{diff > 0 ? `省 ${fmt(diff)}` : `貴 ${fmt(-diff)}`}</p>
@@ -232,7 +235,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
               })}
             </tbody>
           </table>
-          <p className="px-4 py-2 text-[11px] text-slate-500 border-t border-slate-100">藍色是通票用的天數；「另付」是那天沒被通票涵蓋、要另外付的錢。點一列看那種買法的原因與明細</p>
+          <p className="sticky left-0 px-4 py-2 text-[11px] text-slate-500 border-t border-slate-100">藍色是通票用的天數；天數多時可以左右捲動；「另付」是那天沒被通票涵蓋、要另外付的錢。點一列看那種買法的原因與明細</p>
         </div>
 
         {/* 選中的買法：左邊原因與要買的票，右邊每天的明細 */}

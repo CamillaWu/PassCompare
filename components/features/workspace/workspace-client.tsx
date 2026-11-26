@@ -422,7 +422,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* MIDDLE: Itinerary (4 cols) */}
-      <div className="lg:col-span-4 flex flex-col lg:h-full h-[600px] min-h-[500px]">
+      <div className="lg:col-span-5 flex flex-col lg:h-full h-[600px] min-h-[500px]">
          <div className="flex flex-col gap-4 mb-4">
              <div className="flex justify-between items-center">
                 <div>
@@ -484,7 +484,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* RIGHT: Comparison (5 cols) */}
-      <div className="lg:col-span-5 lg:h-full h-auto lg:overflow-y-auto overflow-visible pb-20">
+      <div className="lg:col-span-4 lg:h-full h-auto lg:overflow-y-auto overflow-visible pb-20">
          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
            {comparisons.length > 0 && currencyToggle}
