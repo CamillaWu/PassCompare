@@ -12,6 +12,7 @@ import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from
 import { AttractionSchema, PassSchema, TicketSchema } from "../lib/types/schema";
 import { placeToItem } from "../lib/regions";
 import { servingAttraction, servingHint, matchAttraction } from "../lib/places/same-place";
+import { passPicks } from "../lib/recommend/pass-picks";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
@@ -660,6 +661,21 @@ console.log("\nv3.6 去這個地點常用哪張票（決定 40）");
   // 地點本身不收錢：只有展望台時全部單買是 0
   const out = run(data, [{ dayIndex: 1, items: [item] }]);
   check("只排展望台：全部單買 ¥0（不替使用者假設搭纜車）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 0);
+}
+
+console.log("\nC3 用通票可以省錢的 5 個");
+{
+  const seoul = passPicks(getMockData("seoul"));
+  check("首爾：4 個被 Discover Seoul Pass 涵蓋，依單買價格高到低", seoul.picks.map(p => p.attraction.name.replace(/\s*\(.*\)$/, "")).join("、") === "樂天世界、N首爾塔、景福宮、昌德宮", seoul.picks.map(p => p.attraction.name).join("、"));
+  check("寫「涵蓋」不寫「可省」", seoul.picks.every(p => p.label.includes("涵蓋") && !p.label.includes("省")));
+  const tokyo = passPicks(getMockData("tokyo"));
+  check("額度制寫「可選（任選 N 個）」", tokyo.picks.length > 0 && tokyo.picks.every(p => /可選（任選 \d+ 個）/.test(p.label)), tokyo.picks[0]?.label);
+  const ex = passPicks(getMockData("seoul"), seoul.picks.map(p => p.attraction.id));
+  check("熱門清單已列的不重複：全部排除時沒有推薦，但知道有涵蓋的景點", ex.picks.length === 0 && ex.coveredTotal === 4);
+  check("最多 5 個", passPicks(getMockData("seoul"), [], 2).picks.length === 2);
+  const tyo = getMockData("tokyo").attractions;
+  check("沒有座標的景點用名稱對：Google「東京晴空塔」對到我們的晴空塔", matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.id === "attr_TYO_001" || matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.name.startsWith("東京晴空塔") === true);
+  check("沒有座標的景點：名稱太短或只是相似不算（「明治神宮」對不到）", !matchAttraction({ id: "x", name: "明治神宮", lat: 35.67, lng: 139.69 }, tyo));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

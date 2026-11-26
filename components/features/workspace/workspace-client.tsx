@@ -12,6 +12,7 @@ import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { placeToItem, REGIONS } from "@/lib/regions";
 import { servingAttraction, servingHint } from "@/lib/places/same-place";
+import { passPicks } from "@/lib/recommend/pass-picks";
 import { Badge } from "@/components/ui/badge";
 
 interface WorkspaceClientProps {
@@ -52,7 +53,7 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
   const currentRegion = REGIONS.find(r => r.key === currentCity.toLowerCase() || r.name === currentCity || r.name === currentData.locationInfo.cityName);
   // 熱門 10 個已經列過的景點，下面不重複
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
-  const otherAttractions = currentData.attractions.filter(a => !matchedIds.includes(a.id));
+  const passPickResult = useMemo(() => passPicks(currentData, matchedIds), [currentData, matchedIds]);
 
   const handlePicked = (place: PickedPlace): string | void => {
     if (place.region.key !== currentRegion?.key) {
@@ -206,28 +207,28 @@ export function WorkspaceClient({ initialData, city, initialDays }: WorkspaceCli
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
                 <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} onAdd={addItem} onMatched={setMatchedIds} />
 
-                {/* 2. 有門票資料、但不在熱門 10 個的景點（過渡，C3 做好換成「用通票可以省錢的 5 個」，2026-11-26 Camilla 選乙） */}
+                {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                         <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-slate-400 pl-2">有門票資料的景點</h3>
+                         <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-teal-500 pl-2">用通票可以省錢</h3>
                          <Badge variant="secondary" className="text-[10px]">拖進行程</Badge>
                     </div>
-                    {/* 一個地區有好幾個城市時，依城市分組（5C） */}
-                    {[...new Set(otherAttractions.map(a => a.cityName ?? ""))].map(city => (
-                      <div key={city} className="space-y-3">
-                        {city && currentData.cities.length > 1 && (
-                            <p className="text-xs font-medium text-slate-500 pt-1">{city}</p>
-                        )}
-                        {otherAttractions.filter(a => (a.cityName ?? "") === city).map(attr => (
-                            <ResourceCard
-                                key={attr.id}
-                                data={{ kind: "attraction", attraction: attr }}
-                                currencySymbol={currentData.locationInfo.currencySymbol}
-                                onAdd={(item) => addItem(item)}
-                                draggableId={`source-${attr.id}`}
-                            />
-                        ))}
-                      </div>
+                    <p className="text-[10px] text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
+                    {passPickResult.picks.length === 0 ? (
+                        <p className="text-xs text-slate-500">
+                            {passPickResult.coveredTotal > 0
+                              ? "通票涵蓋的景點都在上面的熱門景點裡（標「○○涵蓋」）"
+                              : "這個地區的通票沒有包含景點門票，省錢主要在交通"}
+                        </p>
+                    ) : passPickResult.picks.map(({ attraction: attr, label }) => (
+                        <ResourceCard
+                            key={attr.id}
+                            data={{ kind: "attraction", attraction: attr }}
+                            currencySymbol={currentData.locationInfo.currencySymbol}
+                            onAdd={(item) => addItem(item)}
+                            draggableId={`source-${attr.id}`}
+                            note={label}
+                        />
                     ))}
                 </div>
 

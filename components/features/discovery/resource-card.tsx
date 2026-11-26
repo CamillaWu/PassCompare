@@ -26,6 +26,8 @@ interface ResourceCardProps {
   /** 景點加門票；區域加成沒有門票的地點（v3.5） */
   onAdd?: (item: NewItineraryItem) => void;
   draggableId?: string;
+  /** 取代說明文字的一行重點（C3：「○○券涵蓋」） */
+  note?: string;
 }
 
 /** 同一個景點有多種票時，預設挑最便宜的。這個決定有寫進計算前提。 */
@@ -34,7 +36,7 @@ function cheapestTicket(attraction: Attraction) {
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
@@ -128,7 +130,9 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId }
             )}
           </div>
 
-          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>
+          {note
+            ? <p className="text-xs text-teal-700 line-clamp-2 leading-relaxed">單買 {currencySymbol}{formattedPrice}・{note}</p>
+            : <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
         </div>
 
         <div className="flex justify-between items-end pt-1">

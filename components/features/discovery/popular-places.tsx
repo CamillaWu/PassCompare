@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Loader2, Plus } from "lucide-react";
 import type { ItineraryDay, SearchResults } from "@/lib/types/schema";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
-import { distM, googleMapsUrl, matchAttraction, passesCovering, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
+import { distM, googleMapsUrl, matchAttraction, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
+import { coverageLabel } from "@/lib/recommend/pass-picks";
 import { REGIONS } from "@/lib/regions";
 
 interface Props {
@@ -84,7 +85,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
           {row.state === "error" && <p className="text-xs text-amber-800">熱門景點暫時查不到，可以直接用上面的搜尋框加地點</p>}
           {row.items.map(({ p, a }) => {
             const ticket = a?.ticketOptions.length ? [...a.ticketOptions].sort((x, y) => x.price - y.price)[0] : undefined;
-            const passes = a ? passesCovering(data, a) : [];
+            const covered = a ? coverageLabel(data, a) : "";
             // 對不到票、但去這裡常用某張票（v3.6，決定 40）：只提示
             const serving = !a ? servingAttraction(p.id, data.attractions) : undefined;
             const item: NewItineraryItem = a?.kind === "area"
@@ -100,7 +101,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                   ) : ticket ? (
                     <p className="text-[11px] text-slate-700">
                       門票 {sym}{ticket.price.toLocaleString()}
-                      {passes.length > 0 && <span className="ml-1 text-teal-700">・{passes.join("、")}涵蓋</span>}
+                      {covered && <span className="ml-1 text-teal-700">・{covered}</span>}
                     </p>
                   ) : (
                     <>

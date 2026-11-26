@@ -80,7 +80,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     "note": "上面寫不進去的購買限制",
     "evidence":[引文]},
   "purchaseChannels": [檔案裡提到的購買管道，只列檔案寫到的，不要自己補
-    {"kind":"official_site"（官網）|"official_app"（官方 App）|"counter"（窗口、案內所、車站）|"ticket_machine"（售票機）|"authorized_agent"（官方列出的代理商，例如 Klook）,
+    {"kind":"official_site"（官網）|"official_app"（官方 App）|"counter"（窗口、案內所、車站）|"ticket_machine"（售票機）|"authorized_agent"（官方列出的代理商，例如 Klook）。判斷官方或代理商看「誰經營這個網站或 App」：檔案寫明由票券發行單位以外的公司營運（常寫在頁尾、註腳），就填 authorized_agent，即使是官方頁面介紹的,
      "name":"管道名稱，照抄原文（例：市電車内、函館駅前案内所）",
      "url":"購買頁網址，只填檔案裡寫出來的完整 https 網址，沒寫就省略",
      "deviceRestriction":"只能用特定裝置時寫出來（例：只限 Android 12 以上）",

@@ -1,5 +1,6 @@
 import type { Attraction, SearchResults } from "../types/schema";
 import { attractionAliases } from "../algorithm/name-match";
+import { coverageLabel } from "../recommend/pass-picks";
 
 /**
  * 是不是同一個地方（F10，2026-11-25，函館 10/10）：地點 ID 相同，或 300 公尺內、名稱像、主要類型相容。
@@ -42,9 +43,15 @@ export function samePlace(a: GooglePlace, b: GooglePlace): boolean {
 
 /** Google 的地點對到我們的景點（我們的景點沒有地點 ID，用距離＋名稱或別名；我們沒存類型，所以不比類型） */
 export function matchAttraction(place: GooglePlace, attractions: Attraction[]): Attraction | undefined {
-  return attractions
+  const near = attractions
     .filter(a => a.location && distM(place, a.location) <= NEAR_M)
     .find(a => [a.name, ...attractionAliases(a)].some(n => similar(place.name, n) >= SIMILAR));
+  if (near) return near;
+  // 沒有座標的景點（東京、大阪示範資料）只能比名稱：要互相包含（「東京晴空塔」⊂「東京晴空塔 (Tokyo Skytree)」）、
+  // 至少 3 個字，而且只對到一個才算，避免「東京」這種短名稱亂對
+  const byName = attractions.filter(a => !a.location && [a.name, ...attractionAliases(a)]
+    .some(n => Math.min(norm(n).length, norm(place.name).length) >= 3 && similar(place.name, n) === 1));
+  return byName.length === 1 ? byName[0] : undefined;
 }
 
 /** Google Maps 網址：用地點 ID 組，不呼叫 API、免費（PRD 4.2） */
@@ -57,18 +64,11 @@ export function servingAttraction(placeId: string | undefined, attractions: Attr
   return attractions.find(a => a.ticketOptions.length > 0 && (a.servesPlaces ?? []).some(p => p.placeId === placeId));
 }
 
-/** 哪些通票涵蓋這個景點的票 */
-export function passesCovering(data: SearchResults, a: Attraction): string[] {
-  const ids = new Set(a.ticketOptions.map(t => t.id));
-  return data.passes.filter(p => p.coverage.some(c => c.match?.ticketId && ids.has(c.match.ticketId)))
-    .map(p => p.groupName ?? p.name);
-}
-
 /** 提示文字：「可搭函館山纜車前往・門票 ¥1,800・○○券涵蓋」 */
 export function servingHint(data: SearchResults, a: Attraction): { text: string; ticketId: string } {
   const t = [...a.ticketOptions].sort((x, y) => x.price - y.price)[0];
-  const passes = passesCovering(data, a);
+  const label = coverageLabel(data, a);
   const name = a.name.replace(/\s*\(.*\)$/, "");
   const sym = data.locationInfo.currencySymbol;
-  return { text: `可搭${name}前往・門票 ${sym}${t.price.toLocaleString()}${passes.length ? `・${passes.join("、")}涵蓋` : ""}`, ticketId: t.id };
+  return { text: `可搭${name}前往・門票 ${sym}${t.price.toLocaleString()}${label ? `・${label}` : ""}`, ticketId: t.id };
 }
