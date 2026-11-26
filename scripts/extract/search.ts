@@ -160,12 +160,16 @@ async function pickImages(cands: Cand[], ids: string[]): Promise<Map<number, Par
 async function readFound(batch: string, e2e: boolean) {
   const src = join(ROOT, ".search-runs", batch);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const out = join(ROOT, ".extract-runs", `search-${stamp}`);
+  // --into=<既有批次>：補跑的結果存進原本那批；--n=3：只跑第幾次搜尋（只重跑出問題的）
+  const into = process.argv.find(a => a.startsWith("--into="))?.split("=")[1];
+  const onlyN = Number(process.argv.find(a => a.startsWith("--n="))?.split("=")[1] ?? 0);
+  const out = join(ROOT, ".extract-runs", into ?? `search-${stamp}`);
   mkdirSync(out, { recursive: true });
   const only = process.argv.slice(2).find(x => !x.startsWith("--"));
   for (const key of only ? [only] : ["hakodate", "seoul"]) {
     for (let n = 1; existsSync(join(src, `${key}-${n}.json`)); n++) {
       const tag = `${key}-${n}`;
+      if (onlyN && n !== onlyN) continue;
       const rec = JSON.parse(readFileSync(join(src, `${tag}.json`), "utf8"));
       // --e2e：官方頁面全部讀（不只有票價的那頁），依 AI 標的頁面種類分級：條款本文是第一級，其他是官方其他頁面
       const picked = rec.checks.filter((c: any) => c.official === "官方" && c.opens && (e2e || c.isTicket));
@@ -194,7 +198,8 @@ async function readFound(batch: string, e2e: boolean) {
       }, null, 2));
     }
   }
-  console.log(`\n輸出在 .extract-runs/search-${stamp}/，批改：npm run extract:grade -- .extract-runs/search-${stamp}`);
+  const name = into ?? `search-${stamp}`;
+  console.log(`\n輸出在 .extract-runs/${name}/，批改：npm run extract:grade -- .extract-runs/${name}`);
 }
 
 async function main() {
