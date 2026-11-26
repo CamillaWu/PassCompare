@@ -256,6 +256,17 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
     ],
     "region": "北海道"
   },
-  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對（2026-11-26），每條規則附原文。JR 北海道全線（不含北海道新幹線、道南漁火鐵道）與部分 JR 北海道巴士，連續 5 天。",
-  "buyUrl": "https://www.jrhokkaido.co.jp/global/english/ticket/railpass/index.html"
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。JR 北海道全線（不含北海道新幹線、道南漁火鐵道）與部分 JR 北海道巴士，連續 5 天。",
+  "purchaseChannels": [
+    {
+      "kind": "official_info",
+      "name": "官方頁面",
+      "url": "https://www.jrhokkaido.co.jp/global/english/ticket/railpass/index.html"
+    }
+  ],
+  "review": {
+    "model": "gemini-3.8-flash",
+    "checkedAt": "2026-11-26T13:35:37.181Z",
+    "method": "autocheck+ai_verify"
+  }
 });

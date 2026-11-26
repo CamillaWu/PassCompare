@@ -268,6 +268,17 @@ export const JR_TOHOKU_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
     ],
     "region": "東北＋南北海道"
   },
-  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對（2026-11-26），每條規則附原文。JR 東日本（東北）、北海道新幹線、JR 北海道函館札幌小樽一帶，連續 6 天。",
-  "buyUrl": "https://www.jreast.co.jp/en/multi/pass/tohokuhokkaido.html"
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。JR 東日本（東北）、北海道新幹線、JR 北海道函館札幌小樽一帶，連續 6 天。",
+  "purchaseChannels": [
+    {
+      "kind": "official_info",
+      "name": "官方頁面",
+      "url": "https://www.jreast.co.jp/en/multi/pass/tohokuhokkaido.html"
+    }
+  ],
+  "review": {
+    "model": "gemini-3.8-flash",
+    "checkedAt": "2026-11-26T13:35:13.346Z",
+    "method": "autocheck+ai_verify"
+  }
 });

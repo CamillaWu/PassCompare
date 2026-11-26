@@ -253,6 +253,17 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
     ],
     "region": "函館周邊"
   },
-  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對（2026-11-26），每條規則附原文。市電全線、函館巴士指定區域、道南漁火鐵道全線、JR 函館本線函館〜森，當天有效。",
-  "buyUrl": "https://www.jrhokkaido.co.jp/travel/hakodate-passport/"
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。市電全線、函館巴士指定區域、道南漁火鐵道全線、JR 函館本線函館〜森，當天有效。",
+  "purchaseChannels": [
+    {
+      "kind": "official_info",
+      "name": "官方頁面",
+      "url": "https://www.jrhokkaido.co.jp/travel/hakodate-passport/"
+    }
+  ],
+  "review": {
+    "model": "gemini-3.8-flash",
+    "checkedAt": "2026-11-26T13:36:15.682Z",
+    "method": "autocheck+ai_verify"
+  }
 });

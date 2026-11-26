@@ -13,7 +13,7 @@
  *   npm run extract:pipeline -- sheet hakodate     用最近一次讀取重產確認清單（不花錢）
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
-import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join, resolve } from "path";
 import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callGemini, checkChannelUrls } from "./lib";
 import { checkUnits, sourceTexts } from "./autocheck";
@@ -377,10 +377,15 @@ function publish(key: string) {
     ...pass, id: cfg.id,
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
-    rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對（2026-11-26），每條規則附原文。${cfg.summary}`,
-    buyUrl: TICKETS[key].files[0].url,
+    rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
+    // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
+    purchaseChannels: pass.purchaseChannels?.length ? pass.purchaseChannels
+      : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[key].files[0].url }],
     provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
+    // v3.7（決定 41）：記檢查方式。checkedAt＝AI 核對完成的時間
+    review: { model: reads[0].modelVersion ?? MODEL, checkedAt: statSync(join(dir, "verify.json")).mtime.toISOString(), method: "autocheck+ai_verify" as const },
   };
+  delete (final as any).buyUrl;
   const body = `import { PassSchema, type Pass } from "../../types/schema";
 
 /**
