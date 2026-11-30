@@ -386,10 +386,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     }),
   };
 
-  // 桌機行程上方的摘要條：跟手機底部那條同一個說法（第一段的最划算方案）
+  // 桌機行程上方的摘要條：跟手機底部那條同一個說法（第一段的最划算方案）。
+  // 沒有方案被標最划算時退回「不買通票」，不拿最便宜的：那可能是規則沒算進去的方案（CLAUDE.md 規則 3）
   const desktopBest = (() => {
     const first = comparisons[0];
-    const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? [...first.response.comparisonResults].sort((a, b) => a.price_total - b.price_total)[0]) : undefined;
+    const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
     if (!first || !best) return "";
     return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${fmtFor(first.currency)(best.price_total)}（${best.planName}）`;
   })();
@@ -595,7 +596,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 手機版底部：在「行程」時顯示最省錢、三個分頁（2026-11-27 Camilla 同意） */}
       {(() => {
         const first = comparisons[0];
-        const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? [...first.response.comparisonResults].sort((a, b) => a.price_total - b.price_total)[0]) : undefined;
+        const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
         const fmtBest = best && first ? fmtFor(first.currency)(comparisons.length > 1 ? best.price_total : best.price_total) : "";
         const tabs = [
           { k: "find" as const, label: "找地點", Icon: SearchIcon },
