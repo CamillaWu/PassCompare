@@ -39,6 +39,7 @@ import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
+import { noteDegraded } from "@/lib/degraded";
 
 /** 手機版（< lg，1024px）：一次只顯示一個分頁、加入時選第幾天（2026-11-27 Camilla 同意） */
 const MOBILE_QUERY = "(max-width: 1023px)";
@@ -162,6 +163,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         body: JSON.stringify({ address: trimmed, ...(region ? { region } : {}) }),
       });
       const geo = await res.json();
+      noteDegraded(geo);
       if (geo.found) {
         setLodging(dayIndex, { name: trimmed, lat: geo.lat, lng: geo.lng, cityName: nearestCity(dayData, geo) });
       }
@@ -225,7 +227,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       for (const i of d.items) {
         if (i.type !== "place" || !i.placeId) continue;
         const q = new URLSearchParams({ placeId: i.placeId, sessionToken: crypto.randomUUID() });
-        const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).catch(() => null);
+        const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => null);
         if (!res?.found) continue;
         setItineraryDays(prev => prev.map(day => ({
           ...day,

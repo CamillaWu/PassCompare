@@ -7,6 +7,7 @@ import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { attractionLink, distM, googleMapsUrl, matchAttraction, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
 import { coverageLabel } from "@/lib/recommend/pass-picks";
 import { REGIONS } from "@/lib/regions";
+import { noteDegraded } from "@/lib/degraded";
 
 interface Props {
   data: SearchResults;
@@ -55,6 +56,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
       if (memo.has(key)) continue;
       const q = new URLSearchParams({ city: c.name, lat: String(c.center.lat), lng: String(c.center.lng) });
       fetch(`/api/places/popular?${q}`).then(r => r.json()).then(j => {
+        noteDegraded(j);
         if (j.error && !j.places?.length) { setResults(r => ({ ...r, [key]: "error" })); return; }
         memo.set(key, j.places);
         setResults(r => ({ ...r, [key]: j.places }));
