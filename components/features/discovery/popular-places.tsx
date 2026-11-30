@@ -16,6 +16,8 @@ interface Props {
   onAdd: (item: NewItineraryItem) => void;
   /** 對到我們景點的 ID，讓下面「有門票資料的景點」不重複列 */
   onMatched?: (attractionIds: string[]) => void;
+  /** 搜尋框選到的城市（2026-11-30 Camilla 選甲）：離這裡最近的城市排第一個查 */
+  focus?: { lat: number; lng: number };
 }
 
 /** 同一個瀏覽器分頁裡查過的就不再查（每次打開地區算一次 Google 費用）。只放記憶體、不存 */
@@ -25,7 +27,7 @@ const memo = new Map<string, GooglePlace[]>();
  * C 站 C2（2026-11-26）：熱門 10 個從 Google 即時查，對到我們的景點就顯示門票價格與「○○券涵蓋」。
  * 只查行程裡出現的城市（北海道有三個城市），行程空的就查第一個，一次最多 2 個城市。
  */
-export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched }: Props) {
+export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus }: Props) {
   const sym = data.locationInfo.currencySymbol;
 
   // 要查的城市：有中心點的城市清單；東京、大阪示範資料沒有城市清單，用地區中心
@@ -43,9 +45,12 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
         if (near) used.add(near.name);
       }
     }
-    const picked = list.filter(c => used.has(c.name)).slice(0, 2);
-    return picked.length ? picked : list.slice(0, 1);
-  }, [data, regionKey, itineraryDays]);
+    const picked = list.filter(c => used.has(c.name));
+    // 使用者剛選的城市排最前面，再接行程裡的城市；一次最多 2 個城市不變（控制 Google 費用）
+    const focused = focus ? [...list].sort((x, y) => distM(focus, x.center) - distM(focus, y.center))[0] : undefined;
+    const ordered = focused ? [focused, ...picked.filter(c => c.name !== focused.name)] : picked;
+    return ordered.length ? ordered.slice(0, 2) : list.slice(0, 1);
+  }, [data, regionKey, itineraryDays, focus]);
 
   // 查回來的結果；還沒回來的城市顯示「查詢中」（從 memo 讀，不在 effect 裡同步設定狀態）
   const [results, setResults] = useState<Record<string, GooglePlace[] | "error">>({});

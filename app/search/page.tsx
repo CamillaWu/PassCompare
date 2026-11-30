@@ -40,9 +40,13 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     initialDays = [{ dayIndex: 1, items: [item] }, { dayIndex: 2, items: [] }, { dayIndex: 3, items: [] }];
   }
 
+  // 首頁搜尋框選到城市（2026-11-30 Camilla 選甲）：不加地點，只讓熱門景點先列那個城市
+  const [nLat, nLng] = (one(p.near) ?? "").split(",").map(Number);
+  const near = Number.isFinite(nLat) && Number.isFinite(nLng) && one(p.near) ? { lat: nLat, lng: nLng } : undefined;
+
   return (
     <main className="container mx-auto p-4 md:p-6 max-w-[1600px]">
-        <WorkspaceClient initialData={searchData} city={q} initialDays={trip ? undefined : initialDays} tripId={trip} isSample={!!sample && !trip} />
+        <WorkspaceClient initialData={searchData} city={q} initialDays={trip ? undefined : initialDays} tripId={trip} isSample={!!sample && !trip} near={near} />
     </main>
   );
 }

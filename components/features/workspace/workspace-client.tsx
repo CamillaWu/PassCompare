@@ -32,6 +32,8 @@ interface WorkspaceClientProps {
   tripId?: string;
   /** 範例行程：使用者改過一個地方才存（2026-11-26 Camilla 選甲，不然多點幾次範例就佔滿 5 份） */
   isSample?: boolean;
+  /** 首頁搜尋框選到城市（2026-11-30 Camilla 選甲）：熱門景點先列離這裡最近的城市 */
+  near?: { lat: number; lng: number };
 }
 
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners } from "@dnd-kit/core";
@@ -51,7 +53,7 @@ function subscribeMobile(cb: () => void) {
 }
 const useIsMobile = () => useSyncExternalStore(subscribeMobile, () => window.matchMedia(MOBILE_QUERY).matches, () => false);
 
-export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample }: WorkspaceClientProps) {
+export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample, near }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
   const { 
       itineraryDays, 
@@ -98,7 +100,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
   const passPickResult = useMemo(() => passPicks(currentData, matchedIds), [currentData, matchedIds]);
 
+  // 熱門景點先列哪個城市：首頁或搜尋框選到的城市
+  const [focus, setFocus] = useState(near);
   const handlePicked = (place: PickedPlace): string | void => {
+    // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
+    if (place.isArea) {
+      if (place.region.key !== currentRegion?.key) return `「${place.name}」在${place.region.name}。熱門景點只列這次比價的地區，請直接搜那邊的景點加進行程`;
+      setFocus({ lat: place.lat, lng: place.lng });
+      return `「${place.name}」是城市，下面的熱門景點已經換成這附近的，從那裡挑`;
+    }
     // 別的地區（UJM B 站）：載入那個地區的資料包，照樣對景點、加門票；比價時另外分一段（有跨區通票才合在一起）
     if (place.region.key !== currentRegion?.key) {
       const { instanceId: _other, ...other } = placeToItem(regionData(place.region.key), place);
@@ -414,7 +424,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
-                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} onAdd={requestAdd} onMatched={setMatchedIds} />
+                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 <div className="space-y-3">
