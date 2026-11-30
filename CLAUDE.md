@@ -61,6 +61,7 @@
 ### 6. git
 
 - 階段性 commit 不用問，做完告訴她 commit 了什麼；**每次 push 都要先問**（2026-11-25 Camilla 改的）
+- 例外：PR 開著 Auto-fix 時，依 Auto-fix 通知修的（CI 失敗、衝突、審查意見）修好、驗證過就直接 push，做完告訴她改了什麼（2026-11-30 Camilla 同意）
 - 從 main 開短分支，做完開 PR 合回 main；commit 前先確認自己在哪條分支，只 add 自己改的檔案
 - 金鑰只放 `.env.local`（已被 `.gitignore` 排除），不寫進程式碼，也不貼在對話裡
 
