@@ -105,7 +105,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
           <Image src={imageUrl} alt={title} fill className="object-cover" sizes="96px" />
         ) : (
           <div
-            className={`w-full h-full flex items-center justify-center text-xs p-2 text-center font-medium ${
+            className={`w-full h-full flex items-center justify-center text-sm p-2 text-center font-medium ${
               isAttraction ? "bg-orange-50 text-orange-700" : "bg-teal-50 text-teal-700"
             }`}
           >
@@ -122,18 +122,18 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
             {isAttraction ? (
               <a href={googleMapsSearchUrl(data.attraction.name.replace(/\s*\(.*\)$/, ""))} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
                 onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
-                className="font-semibold text-sm leading-tight text-foreground line-clamp-1 hover:text-teal-700 hover:underline">
+                className="font-semibold text-base leading-tight text-foreground line-clamp-1 hover:text-teal-700 hover:underline">
                 {title}<MapPin className="inline w-3 h-3 ml-1 -mt-0.5 text-slate-400" />
               </a>
             ) : (
-              <h3 className="font-semibold text-sm leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
+              <h3 className="font-semibold text-base leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
                 {title}
               </h3>
             )}
             {area ? (
-              <span className="shrink-0 text-xs text-slate-500">區域，沒有門票</span>
+              <span className="shrink-0 text-sm text-slate-500">區域，沒有門票</span>
             ) : (
-              <span className="shrink-0 font-outfit font-bold text-primary text-sm" suppressHydrationWarning>
+              <span className="shrink-0 font-outfit font-bold text-primary text-base" suppressHydrationWarning>
                 {currencySymbol}
                 {formattedPrice}
               </span>
@@ -141,8 +141,8 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
           </div>
 
           {note
-            ? <p className="text-xs text-teal-700 line-clamp-2 leading-relaxed">單買 {currencySymbol}{formattedPrice}・{note}</p>
-            : <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
+            ? <p className="text-sm text-teal-700 line-clamp-2 leading-relaxed">單買 {currencySymbol}{formattedPrice}・{note}</p>
+            : <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
         </div>
 
         <div className="flex justify-between items-end pt-1">
@@ -184,7 +184,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
             <Button
               size="sm"
               variant="ghost"
-              className="h-6 text-[10px] hover:bg-orange-50 hover:text-orange-600 gap-1 px-2"
+              className="h-6 text-xs hover:bg-orange-50 hover:text-orange-600 gap-1 px-2"
               onClick={(e) => {
                 e.stopPropagation();
                 if (newItem) onAdd?.(newItem);
@@ -194,7 +194,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
               加入
             </Button>
           ) : (
-            <span className="text-[10px] text-slate-400 px-2">由系統判斷是否划算</span>
+            <span className="text-xs text-slate-400 px-2">由系統判斷是否划算</span>
           )}
         </div>
       </div>

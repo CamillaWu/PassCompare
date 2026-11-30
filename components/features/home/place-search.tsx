@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, MapPin, Search } from "lucide-react";
 import { noteDegraded } from "@/lib/degraded";
@@ -9,7 +9,14 @@ import { searchNotice } from "@/lib/places/search-notice";
 interface Suggestion { placeId: string; mainText: string; secondaryText: string }
 
 /** 選定的地點：名稱用建議清單的，座標只拿來判斷地區與對景點，不存（PRD 4.2） */
-export interface PickedPlace { name: string; placeId: string; lat: number; lng: number; region: { key: string; name: string } }
+export interface PickedPlace {
+  name: string; placeId: string; lat: number; lng: number; region: { key: string; name: string };
+  /**
+   * 選到的是城市或區域（2026-11-30 Camilla 選甲）。城市沒有門票可比，不能當景點加進行程；
+   * 改打開那個城市的熱門景點清單讓使用者挑。判斷跟住宿搜尋框同一套（Google 類型，基本欄位，不多花錢）
+   */
+  isArea: boolean;
+}
 
 /** 「試試看」（UJM A 站決定乙）：點了就加進行程。都是熱門地區、對得到景點清單的 */
 const EXAMPLES = [
@@ -32,6 +39,10 @@ export function PlaceSearch({ onPicked, compact = false }: {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // 鍵盤選的那一筆（2026-11-30 Camilla 選甲：Enter 選亮起的那筆，預設第一筆）
+  const [active, setActive] = useState(0);
+  // 清單還沒出來就按了 Enter：等清單回來直接選第一筆，不讓使用者覺得「沒反應」
+  const enterPending = useRef(false);
   const session = useRef<string>("");
   const newSession = () => { session.current = crypto.randomUUID(); };
 
@@ -46,9 +57,16 @@ export function PlaceSearch({ onPicked, compact = false }: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input: text, sessionToken: session.current }),
       }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [], error: "連線失敗" }));
-      setSuggestions(res.suggestions ?? []);
+      const list: Suggestion[] = res.suggestions ?? [];
+      setSuggestions(list);
+      setActive(0);
       // 出錯或找不到都要說出來，不然看起來像沒反應
       setMessage(searchNotice(res, text));
+      // 建議還沒回來就按了 Enter：等回來直接選第一筆；沒有建議時上面那句已經說明原因
+      if (enterPending.current) {
+        enterPending.current = false;
+        if (list.length) choose(list[0]);
+      }
     }, 300);
     return () => clearTimeout(t);
   }, [input]);
@@ -67,15 +85,32 @@ export function PlaceSearch({ onPicked, compact = false }: {
       setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京、大阪、首爾、北海道；其他地區之後會自動在背景查。`);
       return;
     }
-    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region };
+    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region, isArea: res.kind === "area" };
     if (onPicked) {
       // 畫面回傳一句話就顯示（例如換地區的說明），沒回傳就清空輸入框
       const note = onPicked(picked);
       if (note) setMessage(note); else setInput("");
       return;
     }
-    const go = new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng) });
+    // 首頁選到城市：不加進行程，打開地區、熱門景點先列這個城市的（near 只拿來挑城市，不存）
+    const go = picked.isArea
+      ? new URLSearchParams({ q: res.region.key, near: `${res.lat},${res.lng}` })
+      : new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng) });
     router.push(`/search?${go}`);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // 注音、日文輸入法選字時按的 Enter 是在確定文字，不是送出
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === "ArrowDown" && suggestions.length) { e.preventDefault(); setActive(i => (i + 1) % suggestions.length); }
+    else if (e.key === "ArrowUp" && suggestions.length) { e.preventDefault(); setActive(i => (i - 1 + suggestions.length) % suggestions.length); }
+    else if (e.key === "Escape") setSuggestions([]);
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      if (loading) return;
+      if (suggestions.length) choose(suggestions[Math.min(active, suggestions.length - 1)]);
+      else if (input.trim()) enterPending.current = true;
+    }
   };
 
   return (
@@ -84,7 +119,11 @@ export function PlaceSearch({ onPicked, compact = false }: {
         <Search className={`absolute top-1/2 -translate-y-1/2 text-slate-400 ${compact ? "left-3 w-4 h-4" : "left-4 w-5 h-5"}`} />
         <input
           value={input}
-          onChange={e => { setInput(e.target.value); if (!e.target.value.trim()) { setSuggestions([]); setMessage(null); } }}
+          onChange={e => { setInput(e.target.value); setMessage(null); if (!e.target.value.trim()) setSuggestions([]); }}
+          onKeyDown={onKeyDown}
+          role="combobox"
+          aria-expanded={suggestions.length > 0}
+          aria-autocomplete="list"
           placeholder="搜尋要去的地方，例如：函館山、景福宮"
           aria-label="搜尋要去的地方"
           className={compact
@@ -94,8 +133,15 @@ export function PlaceSearch({ onPicked, compact = false }: {
         {loading && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-slate-400" />}
         {suggestions.length > 0 && (
           <div className="absolute z-10 mt-2 w-full rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden">
-            {suggestions.map(s => (
-              <button key={s.placeId} onClick={() => choose(s)} className="w-full flex items-start gap-2 px-4 py-2.5 text-left hover:bg-slate-50">
+            {suggestions.map((s, i) => (
+              <button
+                key={s.placeId}
+                role="option"
+                aria-selected={i === active}
+                onClick={() => choose(s)}
+                onMouseEnter={() => setActive(i)}
+                className={`w-full flex items-start gap-2 px-4 py-2.5 text-left ${i === active ? "bg-orange-50" : ""}`}
+              >
                 <MapPin className="w-4 h-4 mt-1 shrink-0 text-slate-400" />
                 <span>
                   <span className="block text-slate-900">{s.mainText}</span>
@@ -104,7 +150,10 @@ export function PlaceSearch({ onPicked, compact = false }: {
               </button>
             ))}
             {/* Google 條款：自動建議要標示 */}
-            <div className="px-4 py-1.5 text-right text-[11px] text-slate-400 border-t border-slate-100">Powered by Google</div>
+            <div className="flex justify-between px-4 py-1.5 text-[11px] text-slate-400 border-t border-slate-100">
+              <span>↑↓ 換一筆，Enter 選定</span>
+              <span>Powered by Google</span>
+            </div>
           </div>
         )}
       </div>

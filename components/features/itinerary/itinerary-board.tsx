@@ -91,7 +91,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
           value={item.stayMinutes ?? 0}
           onChange={e => onSetStayMinutes(dayIndex, item.instanceId, Number(e.target.value))}
           onPointerDown={e => e.stopPropagation()}
-          className="text-[11px] text-slate-500 bg-transparent border border-slate-200 rounded px-1 py-0.5"
+          className="text-xs text-slate-500 bg-transparent border border-slate-200 rounded px-1 py-0.5"
           aria-label="停留時間（選填）"
         >
           {STAY_OPTIONS.map(m => (
@@ -117,15 +117,15 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       </div>
       
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-slate-900 truncate">
+        <p className="text-base font-medium text-slate-900 truncate">
           {item.type === 'transport' ? '搭一趟車' : item.type === 'custom' || item.type === 'place' ? item.name : (ticketNames?.[item.refId] ?? item.refId)}
         </p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
            {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? '自己輸入' : item.type === 'place' ? (item.reason === 'area' ? '區域，沒有門票' : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價` : '價格未查，不影響比價結果') : '門票'}
         </p>
         {stay && <div className="mt-1 lg:hidden">{stay}</div>}
         {hint && (
-          <p className="text-[11px] text-teal-700">
+          <p className="text-xs text-teal-700">
             {hint.text}
             <button onClick={hint.onAdd} onPointerDown={e => e.stopPropagation()} className="ml-1 underline hover:text-teal-900">加入這張票</button>
           </p>
@@ -184,18 +184,18 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
         <div className="space-y-3">
              {/* Day Header */}
             <div className={`flex items-center gap-3 p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
-                <div className="bg-slate-900 text-white text-xs font-bold px-2 py-1 rounded shadow-sm">
+                <div className="bg-slate-900 text-white text-sm font-bold px-2 py-1 rounded shadow-sm">
                 DAY {day.dayIndex}
                 </div>
                 {dayLabel(startDate, day.dayIndex) && (
-                    <span className="text-xs text-slate-500">{dayLabel(startDate, day.dayIndex)}</span>
+                    <span className="text-sm text-slate-500">{dayLabel(startDate, day.dayIndex)}</span>
                 )}
                 <Separator className="flex-1" />
             </div>
 
             {/* 住宿與出發時間。住宿用搜尋框（UJM D 站，2026-11-30 Camilla 選甲）；附地圖連結讓使用者確認位置 */}
             {onSetLodging && (
-              <div className="flex flex-wrap items-start gap-2 pl-3 text-xs text-slate-600">
+              <div className="flex flex-wrap items-start gap-2 pl-3 text-sm text-slate-600">
                 <LodgingSearch
                   dayIndex={day.dayIndex}
                   lodging={day.lodging}
@@ -235,7 +235,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
 
             {/* 出發地／結束地：預設前一晚與今晚住宿，可以改成機場等（決定 16） */}
             {onSetEndpoint && hubs.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 pl-3 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-2 pl-3 text-xs text-slate-500">
                 <label className="inline-flex items-center gap-1">
                   從
                   <select
@@ -275,7 +275,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     strategy={verticalListSortingStrategy}
                 >
                     {day.items.length === 0 && !isOver ? (
-                        <div className="text-xs text-muted-foreground pl-4 italic py-4 border border-dashed border-slate-200 rounded mx-2">
+                        <div className="text-sm text-muted-foreground pl-4 italic py-4 border border-dashed border-slate-200 rounded mx-2">
                             Drop items here...
                         </div>
                     ) : (
@@ -298,7 +298,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
             {legs.length > 0 && (
               <div className="ml-5 space-y-1">
                 {legs.map((leg, i) => (
-                  <div key={i} className="flex items-start gap-1.5 text-[11px] text-slate-500">
+                  <div key={i} className="flex items-start gap-1.5 text-xs text-slate-500">
                     {leg.status === "pending"
                       ? <Loader2 className="w-3 h-3 mt-0.5 animate-spin shrink-0" />
                       : <Train className="w-3 h-3 mt-0.5 text-blue-400 shrink-0" />}

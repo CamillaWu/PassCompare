@@ -6,7 +6,7 @@ import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight } from "lucide-react";
+import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
@@ -32,6 +32,8 @@ interface WorkspaceClientProps {
   tripId?: string;
   /** 範例行程：使用者改過一個地方才存（2026-11-26 Camilla 選甲，不然多點幾次範例就佔滿 5 份） */
   isSample?: boolean;
+  /** 首頁搜尋框選到城市（2026-11-30 Camilla 選甲）：熱門景點先列離這裡最近的城市 */
+  near?: { lat: number; lng: number };
 }
 
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners } from "@dnd-kit/core";
@@ -51,7 +53,7 @@ function subscribeMobile(cb: () => void) {
 }
 const useIsMobile = () => useSyncExternalStore(subscribeMobile, () => window.matchMedia(MOBILE_QUERY).matches, () => false);
 
-export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample }: WorkspaceClientProps) {
+export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample, near }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
   const { 
       itineraryDays, 
@@ -98,7 +100,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
   const passPickResult = useMemo(() => passPicks(currentData, matchedIds), [currentData, matchedIds]);
 
+  // 熱門景點先列哪個城市：首頁或搜尋框選到的城市
+  const [focus, setFocus] = useState(near);
   const handlePicked = (place: PickedPlace): string | void => {
+    // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
+    if (place.isArea) {
+      if (place.region.key !== currentRegion?.key) return `「${place.name}」在${place.region.name}。熱門景點只列這次比價的地區，請直接搜那邊的景點加進行程`;
+      setFocus({ lat: place.lat, lng: place.lng });
+      return `「${place.name}」是城市，下面的熱門景點已經換成這附近的，從那裡挑`;
+    }
     // 別的地區（UJM B 站）：載入那個地區的資料包，照樣對景點、加門票；比價時另外分一段（有跨區通票才合在一起）
     if (place.region.key !== currentRegion?.key) {
       const { instanceId: _other, ...other } = placeToItem(regionData(place.region.key), place);
@@ -320,7 +330,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   }, [money, fx]);
   const localSymbols = [...new Set(comparisons.map(c => c.data.locationInfo.currencySymbol))].join("／") || currentData.locationInfo.currencySymbol;
   const currencyToggle = fx ? (
-    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500">
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-slate-500">
       <span className="whitespace-nowrap">金額顯示</span>
       <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
         {(["twd", "local"] as const).map(m => (
@@ -329,7 +339,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
           </button>
         ))}
       </span>
-      {money === "twd" && <span className="text-[11px] text-slate-400">約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>}
+      {money === "twd" && <span className="text-xs text-slate-400">約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>}
     </span>
   ) : null;
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
@@ -376,6 +386,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     }),
   };
 
+  // 桌機行程上方的摘要條：跟手機底部那條同一個說法（第一段的最划算方案）。
+  // 沒有方案被標最划算時退回「不買通票」，不拿最便宜的：那可能是規則沒算進去的方案（CLAUDE.md 規則 3）
+  const desktopBest = (() => {
+    const first = comparisons[0];
+    const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
+    if (!first || !best) return "";
+    return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${fmtFor(first.currency)(best.price_total)}（${best.planName}）`;
+  })();
+
   return (
     <DndContext 
         id="workspace-dnd-context"
@@ -385,10 +404,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         onDragEnd={handleDragEnd}
         collisionDetection={closestCorners}
     >
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[calc(100vh-8rem)] h-auto">
+    {/* 桌機兩欄、比價結果放下方（2026-11-30 Camilla 選甲）：三欄並排每欄太窄、字只能很小。
+        上面兩欄固定一個螢幕高、各自捲動；結果整列在下面，寬度夠放三個目標卡片 */}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-auto">
       
-      {/* LEFT: Discovery (3 cols) */}
-      <div className={`min-w-0 lg:col-span-3 space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-24 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
+      {/* 左：找地點 */}
+      <div className={`min-w-0 lg:col-span-5 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-24 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
@@ -396,14 +417,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             </h2>
             {/* C 站 C1（2026-11-26）：不讓使用者選城市，跟首頁同一個搜尋框。地區由地點決定（PRD 4.2） */}
             <PlaceSearch compact onPicked={handlePicked} />
-            <p className="text-[11px] text-slate-500">比價的地區：{segments.map(sg => sg.name).join("、")}（由行程的地點決定）</p>
+            <p className="text-xs text-slate-500">比價的地區：{segments.map(sg => sg.name).join("、")}（由行程的地點決定）</p>
         </div>
         
         {/* 示範資料警告。整個資源庫的票價與時間戳都是編造的，要在最上面講清楚。 */}
         {currentData.meta?.flags?.includes("MOCK_DATA") && (
             <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-900">
+                <p className="text-sm text-amber-900">
                     <span className="font-semibold">示範資料。</span>
                     票價、來源連結與更新時間皆未經查證，請勿依此購票。
                 </p>
@@ -414,17 +435,17 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
-                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} onAdd={requestAdd} onMatched={setMatchedIds} />
+                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                         <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-teal-500 pl-2">用通票可以省錢</h3>
-                         <Badge variant="secondary" className="text-[10px]">拖進行程</Badge>
+                         <h3 className="text-base font-semibold text-slate-900 border-l-4 border-teal-500 pl-2">用通票可以省錢</h3>
+                         <Badge variant="secondary" className="text-xs">拖進行程</Badge>
                     </div>
-                    <p className="text-[10px] text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
+                    <p className="text-xs text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
                     {passPickResult.picks.length === 0 ? (
-                        <p className="text-xs text-slate-500">
+                        <p className="text-sm text-slate-500">
                             {passPickResult.coveredTotal > 0
                               ? "通票涵蓋的景點都在上面的熱門景點裡（標「○○涵蓋」）"
                               : "這個地區的通票沒有包含景點門票，省錢主要在交通"}
@@ -447,10 +468,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                     if (passes.length === 0) return null;
                     return (
                       <div key={category} className="space-y-3">
-                        <h3 className={`text-sm font-semibold text-slate-900 border-l-4 pl-2 ${category === "attraction" ? "border-teal-500" : "border-blue-500"}`}>
+                        <h3 className={`text-base font-semibold text-slate-900 border-l-4 pl-2 ${category === "attraction" ? "border-teal-500" : "border-blue-500"}`}>
                             {category === "attraction" ? "景點通票" : "交通通票"}
                         </h3>
-                        <p className="text-[10px] text-muted-foreground">不用自己選，排完行程系統會算要不要買</p>
+                        <p className="text-xs text-muted-foreground">不用自己選，排完行程系統會算要不要買</p>
                         <div className="space-y-3">
                             {passes.map(pass => (
                                 <ResourceCard
@@ -468,18 +489,28 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         </div>
       </div>
 
-      {/* MIDDLE: Itinerary (4 cols) */}
-      <div className={`min-w-0 lg:col-span-5 lg:flex flex-col lg:h-full h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
+      {/* 右：行程 */}
+      <div className={`min-w-0 lg:col-span-7 lg:flex flex-col lg:h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
          <div className="flex flex-col gap-4 mb-4">
+             {/* 結果放到下方之後，拖景點的人看不到結論變了：上面放一條摘要，點了捲到結果（決定同上） */}
+             {desktopBest && (
+               <button
+                 onClick={() => document.getElementById("compare-results")?.scrollIntoView({ behavior: "smooth" })}
+                 className="hidden lg:flex items-center justify-between rounded-xl bg-slate-900 px-4 py-2.5 text-base text-white shadow"
+               >
+                 <span>{desktopBest}</span>
+                 <span className="inline-flex items-center gap-1">看比較<ChevronDown className="w-4 h-4" /></span>
+               </button>
+             )}
              <div className="flex justify-between items-center">
                 <div>
                   <h2 className="text-lg font-semibold">My Plan</h2>
                   {/* 自動存在瀏覽器（UJM H 站） */}
                   {hasItems && untouchedSample && (
-                    <p className="text-[11px] text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
+                    <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
                   )}
                   {hasItems && !untouchedSample && (
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-slate-500">
                       ✓ 已自動存在這個瀏覽器・
                       <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>
                     </p>
@@ -501,16 +532,16 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              </div>
 
              {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
-             <label className="flex items-center gap-2 text-sm text-slate-600">
+             <label className="flex items-center gap-2 text-base text-slate-600">
                 <span className="shrink-0">出發日期</span>
                 <input
                     type="date"
                     value={startDate}
                     onChange={e => setStartDate(e.target.value)}
-                    className="flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-sm"
+                    className="flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-base"
                     aria-label="出發日期（選填）"
                 />
-                <span className="text-[11px] text-slate-400 shrink-0">選填</span>
+                <span className="text-xs text-slate-400 shrink-0">選填</span>
              </label>
          </div>
          <div className="flex-1 overflow-hidden border rounded-xl shadow-inner bg-slate-50/50">
@@ -530,8 +561,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          </div>
       </div>
 
-      {/* RIGHT: Comparison (5 cols) */}
-      <div className={`min-w-0 lg:col-span-4 lg:h-full h-auto lg:overflow-y-auto overflow-visible pb-24 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
+      {/* 下方：比價結果（整列） */}
+      <div id="compare-results" className={`min-w-0 lg:col-span-12 scroll-mt-4 h-auto overflow-visible pb-24 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
            {comparisons.length > 0 && currencyToggle}
@@ -557,7 +588,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          ) : (
              <div className="h-64 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-muted-foreground p-8 text-center bg-slate-50">
                  <p className="mb-2">把景點拖進行程，這裡會即時算出最划算的買法</p>
-                 <p className="text-xs">行程每改一次就重算一次，不用按按鈕</p>
+                 <p className="text-sm">行程每改一次就重算一次，不用按按鈕</p>
              </div>
          )}
       </div>
@@ -565,7 +596,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 手機版底部：在「行程」時顯示最省錢、三個分頁（2026-11-27 Camilla 同意） */}
       {(() => {
         const first = comparisons[0];
-        const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? [...first.response.comparisonResults].sort((a, b) => a.price_total - b.price_total)[0]) : undefined;
+        const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
         const fmtBest = best && first ? fmtFor(first.currency)(comparisons.length > 1 ? best.price_total : best.price_total) : "";
         const tabs = [
           { k: "find" as const, label: "找地點", Icon: SearchIcon },
@@ -575,7 +606,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         return (
           <div className="lg:hidden fixed inset-x-0 bottom-0 z-40">
             {mobileTab === "plan" && best && (
-              <button onClick={() => setMobileTab("results")} className="mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center justify-between rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
+              <button onClick={() => setMobileTab("results")} className="mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center justify-between rounded-xl bg-slate-900 px-4 py-2.5 text-base text-white shadow-lg">
                 <span>{comparisons.length > 1 ? `${first!.name} ` : ""}最省錢 {fmtBest}</span>
                 <span className="inline-flex items-center">看結果<ChevronRight className="w-4 h-4" /></span>
               </button>
@@ -583,7 +614,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             <nav className="grid grid-cols-3 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
               {tabs.map(({ k, label, Icon }) => (
                 <button key={k} onClick={() => { setMobileTab(k); window.scrollTo(0, 0); }}
-                  className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${mobileTab === k ? "text-teal-700 font-semibold" : "text-slate-500"}`}>
+                  className={`flex flex-col items-center gap-0.5 py-2 text-xs ${mobileTab === k ? "text-teal-700 font-semibold" : "text-slate-500"}`}>
                   <Icon className="w-5 h-5" />{label}
                 </button>
               ))}
@@ -596,18 +627,18 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {pendingAdd && (
         <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/30" onClick={() => setPendingAdd(null)}>
           <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={e => e.stopPropagation()}>
-            <p className="text-sm font-semibold text-slate-900">
+            <p className="text-base font-semibold text-slate-900">
               「{pendingAdd.type === "ticket" ? (ticketNames[pendingAdd.refId]?.split("　")[0] ?? "這個景點") : pendingAdd.type === "place" || pendingAdd.type === "custom" ? pendingAdd.name : "搭一趟車"}」加到第幾天？
             </p>
             <div className="mt-3 grid grid-cols-4 gap-2">
               {itineraryDays.map(d => (
-                <button key={d.dayIndex} onClick={() => addToDay(d.dayIndex)} className="rounded-lg border border-slate-300 py-2 text-sm text-slate-800 hover:bg-slate-50">
+                <button key={d.dayIndex} onClick={() => addToDay(d.dayIndex)} className="rounded-lg border border-slate-300 py-2 text-base text-slate-800 hover:bg-slate-50">
                   第 {d.dayIndex} 天
                 </button>
               ))}
-              <button onClick={() => addToDay("new")} className="rounded-lg border border-dashed border-slate-300 py-2 text-sm text-slate-600">＋新的一天</button>
+              <button onClick={() => addToDay("new")} className="rounded-lg border border-dashed border-slate-300 py-2 text-base text-slate-600">＋新的一天</button>
             </div>
-            <button onClick={() => setPendingAdd(null)} className="mt-3 w-full py-2 text-sm text-slate-500">取消</button>
+            <button onClick={() => setPendingAdd(null)} className="mt-3 w-full py-2 text-base text-slate-500">取消</button>
           </div>
         </div>
       )}
@@ -633,7 +664,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                              // Itinerary Item Preview
                              <div className="bg-white border p-3 rounded-lg shadow-lg flex items-center gap-3">
                                  <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">?</div>
-                                 <div className="font-bold text-sm">{activeDragItem.id || 'Item'}</div>
+                                 <div className="font-bold text-base">{activeDragItem.id || 'Item'}</div>
                              </div>
                          )}
                     </div>

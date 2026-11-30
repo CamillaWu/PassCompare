@@ -16,6 +16,8 @@ interface Props {
   onAdd: (item: NewItineraryItem) => void;
   /** 對到我們景點的 ID，讓下面「有門票資料的景點」不重複列 */
   onMatched?: (attractionIds: string[]) => void;
+  /** 搜尋框選到的城市（2026-11-30 Camilla 選甲）：離這裡最近的城市排第一個查 */
+  focus?: { lat: number; lng: number };
 }
 
 /** 同一個瀏覽器分頁裡查過的就不再查（每次打開地區算一次 Google 費用）。只放記憶體、不存 */
@@ -25,7 +27,7 @@ const memo = new Map<string, GooglePlace[]>();
  * C 站 C2（2026-11-26）：熱門 10 個從 Google 即時查，對到我們的景點就顯示門票價格與「○○券涵蓋」。
  * 只查行程裡出現的城市（北海道有三個城市），行程空的就查第一個，一次最多 2 個城市。
  */
-export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched }: Props) {
+export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus }: Props) {
   const sym = data.locationInfo.currencySymbol;
 
   // 要查的城市：有中心點的城市清單；東京、大阪示範資料沒有城市清單，用地區中心
@@ -43,9 +45,12 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
         if (near) used.add(near.name);
       }
     }
-    const picked = list.filter(c => used.has(c.name)).slice(0, 2);
-    return picked.length ? picked : list.slice(0, 1);
-  }, [data, regionKey, itineraryDays]);
+    const picked = list.filter(c => used.has(c.name));
+    // 使用者剛選的城市排最前面，再接行程裡的城市；一次最多 2 個城市不變（控制 Google 費用）
+    const focused = focus ? [...list].sort((x, y) => distM(focus, x.center) - distM(focus, y.center))[0] : undefined;
+    const ordered = focused ? [focused, ...picked.filter(c => c.name !== focused.name)] : picked;
+    return ordered.length ? ordered.slice(0, 2) : list.slice(0, 1);
+  }, [data, regionKey, itineraryDays, focus]);
 
   // 查回來的結果；還沒回來的城市顯示「查詢中」（從 memo 讀，不在 effect 裡同步設定狀態）
   const [results, setResults] = useState<Record<string, GooglePlace[] | "error">>({});
@@ -77,14 +82,14 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-900 border-l-4 border-orange-500 pl-2">熱門景點</h3>
-        <span className="text-[10px] text-slate-400">來源：Google Maps</span>
+        <h3 className="text-base font-semibold text-slate-900 border-l-4 border-orange-500 pl-2">熱門景點</h3>
+        <span className="text-xs text-slate-400">來源：Google Maps</span>
       </div>
       {rows.map(row => (
         <div key={row.city} className="space-y-2">
-          {rows.length > 1 || data.cities.length > 1 ? <p className="text-xs font-medium text-slate-500">{row.city}</p> : null}
-          {row.state === "loading" && <p className="flex items-center gap-1 text-xs text-slate-500"><Loader2 className="w-3 h-3 animate-spin" />查詢中…</p>}
-          {row.state === "error" && <p className="text-xs text-amber-800">熱門景點暫時查不到，可以直接用上面的搜尋框加地點</p>}
+          {rows.length > 1 || data.cities.length > 1 ? <p className="text-sm font-medium text-slate-500">{row.city}</p> : null}
+          {row.state === "loading" && <p className="flex items-center gap-1 text-sm text-slate-500"><Loader2 className="w-3 h-3 animate-spin" />查詢中…</p>}
+          {row.state === "error" && <p className="text-sm text-amber-800">熱門景點暫時查不到，可以直接用上面的搜尋框加地點</p>}
           {row.items.map(({ p, a }) => {
             const ticket = a?.ticketOptions.length ? [...a.ticketOptions].sort((x, y) => x.price - y.price)[0] : undefined;
             const covered = a ? coverageLabel(data, a) : "";
@@ -99,14 +104,14 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                 <div className="min-w-0">
                   {/* 標題一律連 Google Maps（2026-11-27 Camilla 選甲：同一個位置永遠代表同一件事） */}
                   <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
-                    className="group inline-flex max-w-full items-center gap-1 text-sm font-medium text-slate-900 hover:text-teal-700">
+                    className="group inline-flex max-w-full items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
                     <span className="truncate group-hover:underline">{p.name}</span>
                     <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-teal-700" />
                   </a>
                   {a?.kind === "area" ? (
-                    <p className="text-[11px] text-slate-500">區域，沒有門票</p>
+                    <p className="text-xs text-slate-500">區域，沒有門票</p>
                   ) : ticket ? (
-                    <p className="text-[11px] text-slate-700">
+                    <p className="text-xs text-slate-700">
                       門票 {sym}{ticket.price.toLocaleString()}
                       {covered && <span className="ml-1 text-teal-700">・{covered}</span>}
                       {a && attractionLink(a) && (
@@ -117,12 +122,12 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                     </p>
                   ) : (
                     <>
-                      <p className="text-[11px] text-slate-500">價格未查，不影響比價結果</p>
-                      {serving && <p className="text-[11px] text-teal-700">{servingHint(data, serving).text}</p>}
+                      <p className="text-xs text-slate-500">價格未查，不影響比價結果</p>
+                      {serving && <p className="text-xs text-teal-700">{servingHint(data, serving).text}</p>}
                     </>
                   )}
                 </div>
-                <button onClick={() => onAdd(item)} className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+                <button onClick={() => onAdd(item)} className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-orange-50 hover:text-orange-600">
                   <Plus className="w-3 h-3" />加入
                 </button>
               </div>
