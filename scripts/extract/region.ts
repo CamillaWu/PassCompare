@@ -37,12 +37,19 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 12, name: "Okinawa FunPASS", main: true, match: [/fun ?pass|好好玩沖繩/i] },
       { id: 11, name: "JTB とくとくパス", main: true, match: [/とくとく|tokutoku/i] },
       { id: 0, name: "Go!Go! 四合一（不計分）", main: false, score: "none", match: [/go ?! ?go|gogo/i] },
-      { id: 2, name: "沖縄路線バス周遊パス", main: true, match: [/周遊パス|路線バス周遊|路線巴士周遊|OTOPa|okinawa bus pass|bus.*pass/i] },
+      // 2026-12-01 第一次實跑：「沖縄路線バス オフ・ピーク1日パス」沒對到，補「路線バス…パス」
+      { id: 2, name: "沖縄路線バス周遊パス", main: true, match: [/周遊パス|路線バス.*パス|路線バス周遊|路線巴士周遊|OTOPa|okinawa bus pass|bus.*pass/i] },
+      // 2026-12-01 第一次實跑：AI 列的舊商品。リウボウ旅行的「エンジョイフリーパス」頁現在賣的是とくとくパス，
+      // AI 寫的「美麗海＋11 處設施、¥4,300」是改版前的內容 → 過時的票，算錯（待 Camilla 確認）
+      { id: 0, name: "美ら海エンジョイパス（舊商品，算錯）", main: false, score: "wrong", match: [/エンジョイ|enjoy ?pass/i] },
+      // 2026-12-01 第一次實跑：AI 找到、標準答案漏的真票（官方頁 yanbaru-expressbus.com/freepass），待 Camilla 確認加進標準答案
+      { id: 20, name: "古宇利フリーきっぷ（やんばる急行三島線）", main: false, match: [/古宇利.*(フリー|自由)|三島線.*(フリー|乗り放題)/] },
       { id: 14, name: "東京バス（沖縄）フリーパス", main: false, match: [/東京バス|東京巴士|tokyo ?bus/i] },
       { id: 15, name: "沖縄エアポートシャトル", main: true, match: [/エアポートシャトル|airport shuttle|機場接駁/i] },
       { id: 17, name: "美ら海水族館企画きっぷ", main: false, match: [/企画きっぷ|企劃/] },
       { id: 18, name: "やんばる急行＋美ら海門票套票", main: false, match: [/やんばる急行|山原急行|yanbaru express/i, /美ら海|美麗海|水族館|aquarium/i] },
-      { id: 16, name: "やんばる急行 往復券", main: false, match: [/やんばる急行|山原急行|yanbaru express/i] },
+      // 要有「往復」才算：只寫やんばる急行的（例：古宇利フリーきっぷ）第一次實跑被誤分到這裡
+      { id: 16, name: "やんばる急行 往復券", main: false, match: [/やんばる急行|山原急行|yanbaru express/i, /往復|來回|round/i] },
       { id: 9, name: "117 高速巴士來回券", main: true, match: [/117/] },
       { id: 10, name: "沖縄巴士高速來回 9 折", main: false, match: [/沖縄バス|沖繩巴士|okinawa bus/i, /往復|來回|round/i] },
       { id: 5, name: "土日祝1日限定フリー乗車券", main: false, match: [/土日祝|週末|weekend/i] },
