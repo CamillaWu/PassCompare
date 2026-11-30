@@ -2,6 +2,8 @@
 
 這是 Camilla 學 AI PM 的專案。工作方式是**先教後做**：先講清楚概念與選項，她決定之後才動手。
 
+**工作流程（分支、Gemini 用量與記帳、vault 與看板規則）寫在 `pass-compare` skill**（`.claude/skills/pass-compare/SKILL.md`），做事前先讀。這份只放寫程式的規則。
+
 ## 文件在哪裡
 
 規格與決策都在 Obsidian vault，不在這個倉庫：
@@ -58,7 +60,8 @@
 
 ### 6. git
 
-- **沒有 Camilla 明確同意，不 commit、不推 GitHub**
+- 階段性 commit 不用問，做完告訴她 commit 了什麼；**每次 push 都要先問**（2026-11-25 Camilla 改的）
+- 從 main 開短分支，做完開 PR 合回 main；commit 前先確認自己在哪條分支，只 add 自己改的檔案
 - 金鑰只放 `.env.local`（已被 `.gitignore` 排除），不寫進程式碼，也不貼在對話裡
 
 ### 7. 寫法

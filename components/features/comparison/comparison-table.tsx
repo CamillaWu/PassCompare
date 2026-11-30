@@ -273,7 +273,7 @@ function Quote({ q }: { q: PurchaseQuote }) {
  * 「怎麼買」一律在原地展開（不直接開外部網頁，Camilla：「去買」聽起來是外開網頁）：
  * 有限制的先列須知與官方原文，最後是購買管道；沒有限制的只列購買管道
  */
-function PassPurchase({ comp, showName }: { comp: ComparisonComponent; showName: boolean }) {
+export function PassPurchase({ comp, showName }: { comp: ComparisonComponent; showName: boolean }) {
   const [open, setOpen] = useState(false);
   const warnings = comp.purchase_warnings ?? [];
   const info = comp.purchase_info;

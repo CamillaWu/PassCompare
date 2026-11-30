@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem } from "@/lib/types/schema";
+import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
+import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
-import { ComparisonTable } from "@/components/features/comparison/comparison-table";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle } from "lucide-react";
+import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
+import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { placeToItem, REGIONS } from "@/lib/regions";
 import { servingAttraction, servingHint } from "@/lib/places/same-place";
@@ -16,9 +16,10 @@ import { passPicks } from "@/lib/recommend/pass-picks";
 import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
+import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
-import { toTwd } from "@/lib/fx";
+import { formatTwd, toTwd } from "@/lib/fx";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 
@@ -39,6 +40,16 @@ import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
+import { noteDegraded } from "@/lib/degraded";
+
+/** 手機版（< lg，1024px）：一次只顯示一個分頁、加入時選第幾天（2026-11-27 Camilla 同意） */
+const MOBILE_QUERY = "(max-width: 1023px)";
+function subscribeMobile(cb: () => void) {
+  const m = window.matchMedia(MOBILE_QUERY);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+}
+const useIsMobile = () => useSyncExternalStore(subscribeMobile, () => window.matchMedia(MOBILE_QUERY).matches, () => false);
 
 export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
@@ -54,6 +65,26 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       setStartTime,
       setStayMinutes,
   } = useItinerary(initialDays);
+
+  // ---------- 手機版 ----------
+  const isMobile = useIsMobile();
+  // 打開已經有地點的行程（範例、存好的、首頁帶地點進來）先看行程；空的先找地點
+  const [mobileTab, setMobileTab] = useState<"find" | "plan" | "results">(() => (openTripId || initialDays?.some(d => d.items.length) ? "plan" : "find"));
+  // 手機不能拖曳：點「加入」先問加到第幾天
+  const [pendingAdd, setPendingAdd] = useState<NewItineraryItem | null>(null);
+  const requestAdd = useCallback((item: NewItineraryItem) => {
+    if (isMobile) setPendingAdd(item); else addItem(item);
+  }, [isMobile, addItem]);
+  const addToDay = (dayIndex: number | "new") => {
+    if (!pendingAdd) return;
+    if (dayIndex === "new") {
+      const next = Math.max(0, ...itineraryDays.map(d => d.dayIndex)) + 1;
+      setItineraryDays(prev => [...prev, { dayIndex: next, items: [] }]);
+      // 新的一天加進去之後再放項目（同一輪更新裡那天還不存在）
+      setTimeout(() => addItem(pendingAdd, next), 0);
+    } else addItem(pendingAdd, dayIndex);
+    setPendingAdd(null);
+  };
 
   // Discovery State
   // 地區由打開這一頁的地點決定（PRD 4.2）；不再有切換城市
@@ -71,11 +102,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     // 別的地區（UJM B 站）：載入那個地區的資料包，照樣對景點、加門票；比價時另外分一段（有跨區通票才合在一起）
     if (place.region.key !== currentRegion?.key) {
       const { instanceId: _other, ...other } = placeToItem(regionData(place.region.key), place);
-      addItem(other as NewItineraryItem);
+      requestAdd(other as NewItineraryItem);
       return `「${place.name}」在${place.region.name}，已加進行程。${place.region.name}的部分會另外比價`;
     }
     const { instanceId: _id, ...item } = placeToItem(currentData, place);
-    addItem(item as NewItineraryItem);
+    requestAdd(item as NewItineraryItem);
   };
 
   // 多地區（UJM B 站，2026-11-26）：行程照地區切段，各段各自比價；有跨區通票的地區合成一段
@@ -117,25 +148,41 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const { legsByGroup } = useLegs(legGroups, startDate || undefined);
   const hasLodging = itineraryDays.some(d => d.lodging || d.startFrom || d.endAt);
 
-  // 住宿打字後經 Geocoding 轉座標，再判斷最近的城市（決定 15）。先存名字，查到座標再補上
-  const handleSetLodging = async (dayIndex: number, name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return setLodging(dayIndex, undefined);
-    setLodging(dayIndex, { name: trimmed });
+  /** 那天屬於哪一段，就用那一段的資料判斷城市（多地區） */
+  const dataForDay = (dayIndex: number) =>
+    segments.find(sg => sg.days.some(d => d.dayIndex === dayIndex && d.items.length))?.data ?? currentData;
+
+  // 住宿從搜尋框選（UJM D 站，決定 42）：座標、地點 ID、類型都跟著來，只要照座標判斷最近的城市
+  const handleSetLodging = (dayIndex: number, l: PickedLodging | undefined) => {
+    if (!l) return setLodging(dayIndex, undefined);
+    setLodging(dayIndex, { ...l, cityName: nearestCity(dataForDay(dayIndex), l) });
+  };
+
+  /**
+   * 座標過期（30 天，Google 條款）後重查住宿。有地點 ID 用 Place Details 基本欄位；
+   * v3.8 之前打字存的住宿只有名稱，照舊用 Geocoding
+   */
+  const relocateLodging = async (dayIndex: number, l: Lodging) => {
+    const dayData = dataForDay(dayIndex);
     try {
-      // 那天屬於哪一段，就用那一段的國家與城市（多地區）
-      const dayData = segments.find(sg => sg.days.some(d => d.dayIndex === dayIndex && d.items.length))?.data ?? currentData;
-      const country = dayData.locationInfo.countryName;
-      const region = country === "日本" ? "jp" : country === "韓國" ? "kr" : undefined;
-      const res = await fetch("/api/geocode", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: trimmed, ...(region ? { region } : {}) }),
-      });
-      const geo = await res.json();
-      if (geo.found) {
-        setLodging(dayIndex, { name: trimmed, lat: geo.lat, lng: geo.lng, cityName: nearestCity(dayData, geo) });
+      let at: { lat: number; lng: number } | undefined;
+      if (l.placeId) {
+        const q = new URLSearchParams({ placeId: l.placeId, sessionToken: crypto.randomUUID() });
+        const res = await fetch(`/api/places/details?${q}`).then(r => r.json());
+        noteDegraded(res);
+        if (res.found) at = { lat: res.lat, lng: res.lng };
+      } else {
+        const country = dayData.locationInfo.countryName;
+        const region = country === "日本" ? "jp" : country === "韓國" ? "kr" : undefined;
+        const res = await fetch("/api/geocode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address: l.name, ...(region ? { region } : {}) }),
+        }).then(r => r.json());
+        noteDegraded(res);
+        if (res.found) at = { lat: res.lat, lng: res.lng };
       }
+      if (at) setLodging(dayIndex, { ...l, ...at, cityName: nearestCity(dayData, at) });
     } catch {
       // 查不到就只留名字，路段改用城市大站或地址文字估算
     }
@@ -144,7 +191,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 引擎在前端即時重算（PRD v0.4）：純規則計算、不呼叫 AI、不打 API，
   // 所以行程一變就重算，不需要按鈕。
   const hasItems = itineraryDays.some(d => d.items.length > 0);
-  const comparisons: { name: string; days: string; currency: string; response: CompareResponse }[] = useMemo(() => {
+  const comparisons: { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }[] = useMemo(() => {
     if (!hasItems) return [];
     return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
       const i = segments.indexOf(sg);
@@ -158,6 +205,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         name: sg.name,
         days: segmentDayLabel(sg),
         currency: sg.data.locationInfo.currencyCode,
+        data: sg.data,
         response: {
           meta: {
             contract_version: CONTRACT_VERSION,
@@ -191,11 +239,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   /** 座標過期後重查：地點用地點 ID（Place Details 基本欄位），住宿用名稱重新 Geocoding */
   const relocate = async (days: ItineraryDay[]) => {
     for (const d of days) {
-      if (d.lodging?.name) handleSetLodging(d.dayIndex, d.lodging.name);
+      if (d.lodging?.name) relocateLodging(d.dayIndex, d.lodging);
       for (const i of d.items) {
         if (i.type !== "place" || !i.placeId) continue;
         const q = new URLSearchParams({ placeId: i.placeId, sessionToken: crypto.randomUUID() });
-        const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).catch(() => null);
+        const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => null);
         if (!res?.found) continue;
         setItineraryDays(prev => prev.map(day => ({
           ...day,
@@ -260,6 +308,33 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     return () => clearTimeout(t);
   }, [loaded, hasItems, itineraryDays, comparisons, fx, segments, tripId, primaryKey, openTripId]);
 
+  // 金額只顯示一種幣別，可以切換（E、F 站，2026-11-26 Camilla）：預設台幣（熟悉的貨幣才知道價值），沒有匯率就用當地貨幣
+  const [money, setMoney] = useState<"twd" | "local">("twd");
+  const fmtFor = useCallback((currency: string) => (n: number) => {
+    if (money === "twd" && currency !== "TWD") {
+      const t = toTwd(n, currency, fx);
+      // 「約」只寫在幣別切換旁一次，不在每個數字前面重複（Camilla：資訊太多）
+      if (t !== undefined) return formatTwd(t);
+    }
+    return new Intl.NumberFormat("zh-TW", { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
+  }, [money, fx]);
+  const localSymbols = [...new Set(comparisons.map(c => c.data.locationInfo.currencySymbol))].join("／") || currentData.locationInfo.currencySymbol;
+  const currencyToggle = fx ? (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500">
+      <span className="whitespace-nowrap">金額顯示</span>
+      <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
+        {(["twd", "local"] as const).map(m => (
+          <button key={m} onClick={() => setMoney(m)} className={`whitespace-nowrap px-2.5 py-1 ${money === m ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
+            {m === "twd" ? "台幣" : `當地（${localSymbols}）`}
+          </button>
+        ))}
+      </span>
+      {money === "twd" && <span className="text-[11px] text-slate-400">約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>}
+    </span>
+  ) : null;
+  // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
+  const [expanded, setExpanded] = useState<string | null>(null);
+
   // 回來時價格有變：跟上次存的價格比（只比上次看過的票與通票）
   const changes = useMemo(
     () => (previous ? priceChanges(previous.prices, currentPrices(segments.map(sg => sg.data), itineraryDays)) : []),
@@ -310,10 +385,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         onDragEnd={handleDragEnd}
         collisionDetection={closestCorners}
     >
-    <div className="grid lg:grid-cols-12 gap-6 lg:h-[calc(100vh-8rem)] h-auto">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-[calc(100vh-8rem)] h-auto">
       
       {/* LEFT: Discovery (3 cols) */}
-      <div className="lg:col-span-3 space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-10 lg:pb-20 scrollbar-hide flex flex-col">
+      <div className={`min-w-0 lg:col-span-3 space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-24 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
@@ -339,7 +414,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
-                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} onAdd={addItem} onMatched={setMatchedIds} />
+                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} onAdd={requestAdd} onMatched={setMatchedIds} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 <div className="space-y-3">
@@ -359,7 +434,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                             key={attr.id}
                             data={{ kind: "attraction", attraction: attr }}
                             currencySymbol={currentData.locationInfo.currencySymbol}
-                            onAdd={(item) => addItem(item)}
+                            onAdd={(item) => requestAdd(item)}
                             draggableId={`source-${attr.id}`}
                             note={label}
                         />
@@ -394,7 +469,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* MIDDLE: Itinerary (4 cols) */}
-      <div className="lg:col-span-4 flex flex-col lg:h-full h-[600px] min-h-[500px]">
+      <div className={`min-w-0 lg:col-span-5 lg:flex flex-col lg:h-full h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
          <div className="flex flex-col gap-4 mb-4">
              <div className="flex justify-between items-center">
                 <div>
@@ -456,8 +531,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* RIGHT: Comparison (5 cols) */}
-      <div className="lg:col-span-5 lg:h-full h-auto lg:overflow-y-auto overflow-visible pb-20">
-         <h2 className="text-lg font-semibold mb-4">Analysis</h2>
+      <div className={`min-w-0 lg:col-span-4 lg:h-full h-auto lg:overflow-y-auto overflow-visible pb-24 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
+         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+           <h2 className="text-lg font-semibold">比價結果</h2>
+           {comparisons.length > 0 && currencyToggle}
+         </div>
          {comparisons.length ? (
              <div className="space-y-6">
                {/* 回來時價格有變（UJM H 站）：放最上面 */}
@@ -467,18 +545,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                {/* 整趟總計（約 NT$）：跨好幾段時放最上面（Camilla 選乙） */}
                {comparisons.length > 1 && <TripTotal segments={comparisons} fx={fx} />}
                {comparisons.map(c => (
-                 <div key={c.name} className="space-y-2">
-                   {comparisons.length > 1 && (
-                     <h3 className="text-sm font-semibold text-slate-800">{c.days}・{c.name}</h3>
-                   )}
-                   <ComparisonTable
-                      results={c.response.comparisonResults}
-                      meta={c.response.meta}
-                      assumptions={c.response.assumptions}
-                      hints={c.response.hints}
-                      fx={fx}
-                   />
-                 </div>
+                 <GoalResults
+                   key={c.name}
+                   segment={c}
+                   fmt={fmtFor(c.currency)}
+                   showName={comparisons.length > 1}
+                   onExpand={() => setExpanded(c.name)}
+                 />
                ))}
              </div>
          ) : (
@@ -489,6 +562,62 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          )}
       </div>
       
+      {/* 手機版底部：在「行程」時顯示最省錢、三個分頁（2026-11-27 Camilla 同意） */}
+      {(() => {
+        const first = comparisons[0];
+        const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? [...first.response.comparisonResults].sort((a, b) => a.price_total - b.price_total)[0]) : undefined;
+        const fmtBest = best && first ? fmtFor(first.currency)(comparisons.length > 1 ? best.price_total : best.price_total) : "";
+        const tabs = [
+          { k: "find" as const, label: "找地點", Icon: SearchIcon },
+          { k: "plan" as const, label: "行程", Icon: CalendarDays },
+          { k: "results" as const, label: "比價結果", Icon: Receipt },
+        ];
+        return (
+          <div className="lg:hidden fixed inset-x-0 bottom-0 z-40">
+            {mobileTab === "plan" && best && (
+              <button onClick={() => setMobileTab("results")} className="mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center justify-between rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
+                <span>{comparisons.length > 1 ? `${first!.name} ` : ""}最省錢 {fmtBest}</span>
+                <span className="inline-flex items-center">看結果<ChevronRight className="w-4 h-4" /></span>
+              </button>
+            )}
+            <nav className="grid grid-cols-3 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
+              {tabs.map(({ k, label, Icon }) => (
+                <button key={k} onClick={() => { setMobileTab(k); window.scrollTo(0, 0); }}
+                  className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${mobileTab === k ? "text-teal-700 font-semibold" : "text-slate-500"}`}>
+                  <Icon className="w-5 h-5" />{label}
+                </button>
+              ))}
+            </nav>
+          </div>
+        );
+      })()}
+
+      {/* 手機版：加到第幾天 */}
+      {pendingAdd && (
+        <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/30" onClick={() => setPendingAdd(null)}>
+          <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={e => e.stopPropagation()}>
+            <p className="text-sm font-semibold text-slate-900">
+              「{pendingAdd.type === "ticket" ? (ticketNames[pendingAdd.refId]?.split("　")[0] ?? "這個景點") : pendingAdd.type === "place" || pendingAdd.type === "custom" ? pendingAdd.name : "搭一趟車"}」加到第幾天？
+            </p>
+            <div className="mt-3 grid grid-cols-4 gap-2">
+              {itineraryDays.map(d => (
+                <button key={d.dayIndex} onClick={() => addToDay(d.dayIndex)} className="rounded-lg border border-slate-300 py-2 text-sm text-slate-800 hover:bg-slate-50">
+                  第 {d.dayIndex} 天
+                </button>
+              ))}
+              <button onClick={() => addToDay("new")} className="rounded-lg border border-dashed border-slate-300 py-2 text-sm text-slate-600">＋新的一天</button>
+            </div>
+            <button onClick={() => setPendingAdd(null)} className="mt-3 w-full py-2 text-sm text-slate-500">取消</button>
+          </div>
+        </div>
+      )}
+
+      {/* 完整比較：整個畫面寬度（UJM E 站） */}
+      {expanded && (() => {
+        const c = comparisons.find(x => x.name === expanded);
+        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} currencyToggle={currencyToggle} onClose={() => setExpanded(null)} /> : null;
+      })()}
+
       {/* Drag Overlay - Client Only Portal */}
       {mounted && createPortal(
           <DragOverlay dropAnimation={dropAnimation}>

@@ -19,6 +19,7 @@ import { currentPrices, dropExpiredCoords, nextCoordsSince, priceChanges, tripSu
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
+import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 
 let failed = 0;
@@ -790,6 +791,30 @@ console.log("\nv3.7 AI 讀的通票記檢查方式（決定 41）");
   check("比價結果不再出現「未經人工確認」", !JSON.stringify(out).includes("未經人工確認"));
 }
 
+console.log("\nE、F 站 每天的明細（2026-11-26）");
+{
+  const sel = getMockData("seoul");
+  const tid = (n: string) => sel.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id;
+  const days = [
+    { dayIndex: 1, items: rides(2) },
+    { dayIndex: 2, items: [ticket(tid("景福宮")), ...rides(2), ticket(tid("昌德宮")), ...rides(2), ticket(tid("N首爾塔")), ...rides(1)] },
+    { dayIndex: 3, items: [...rides(2), ticket(tid("樂天世界")), ...rides(3)] },
+    { dayIndex: 4, items: rides(2) },
+  ];
+  const out = run(sel, days, "2026-12-10");
+  const sumPaid = (r: typeof out.results[number]) => r.daily.flatMap(d => d.lines).reduce((n, l) => n + l.paid, 0) + r.passWindows.reduce((n, w) => n + sel.passes.find(p => p.id === w.passId)!.price, 0);
+  check("每個方案：每天實際付的＋通票價格＝總價", out.results.every(r => sumPaid(r) === r.price_total), JSON.stringify(out.results.map(r => [r.planName, sumPaid(r), r.price_total])));
+  const base = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  check("全部單買：每天單買的加總＝全部單買總價", base.daily.flatMap(d => d.lines).reduce((n, l) => n + l.single, 0) === base.price_total);
+  const best = out.results.find(r => r.isBestValue)!;
+  const d3 = best.daily.find(d => d.dayIndex === 3)!.lines.find(l => l.name.startsWith("樂天世界"))!;
+  check("最省錢：第 3 天樂天世界由 Discover Seoul Pass 涵蓋，付 0", d3.paid === 0 && d3.coveredBy === "pass_ATT_SEL_DSP24", JSON.stringify(d3));
+  const wc = best.windowChoices.find(w => w.passId === "pass_ATT_SEL_DSP24");
+  check("為什麼用在第 3 天：第 3 天涵蓋 ₩62,000，次好是第 2 天 ₩32,000", wc?.chosen.fromDay === 3 && wc.chosen.value === 62000 && wc.nextBest?.fromDay === 2 && wc.nextBest.value === 32000, JSON.stringify(wc));
+  const hkd = run(getMockData("hokkaido"), [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }]);
+  check("函館（另一個地區）也加得起來", hkd.results.every(r => r.daily.flatMap(d => d.lines).reduce((n, l) => n + l.paid, 0) + r.passWindows.reduce((n, w) => n + getMockData("hokkaido").passes.find(p => p.id === w.passId)!.price, 0) === r.price_total));
+}
+
 console.log("\nH 站 自動存在瀏覽器（2026-11-26）");
 {
   const place = { instanceId: "p1", type: "place" as const, name: "函館山展望台", reason: "unpriced" as const, lat: 41.76, lng: 140.70, placeId: "ChIJ43_MT8vznl8RVq-6L7E6X7k" };
@@ -827,6 +852,35 @@ console.log("\nGoogle 配額用完時降級（PRD 4.2，2026-11-30）");
   const pop = demoPopular({ lat: 41.7687, lng: 140.7288 });
   check("熱門景點退路：函館附近的示範景點，不含札幌的", pop.length > 0 && pop.every(p => p.lat < 42.5), JSON.stringify(pop.map(p => p.name)));
   check("降級說明有寫明天會恢復", DEGRADED.message.includes("明天"));
+}
+
+console.log("\nD 站 住宿用搜尋框（契約 v3.8 決定 42，2026-11-30）");
+{
+  check("Google 類型 lodging → 飯店", lodgingKind(["lodging", "point_of_interest", "establishment"]) === "hotel");
+  check("地鐵站 → 車站", lodgingKind(["subway_station", "transit_station", "point_of_interest"]) === "station");
+  check("すすきの（sublocality、political）→ 區域", lodgingKind(["sublocality_level_1", "sublocality", "political"]) === "area");
+  check("札幌市（locality）→ 區域", lodgingKind(["locality", "political"]) === "area");
+  check("景點（tourist_attraction）→ 其他地點，直接用", lodgingKind(["tourist_attraction", "point_of_interest"]) === "place");
+  check("飯店同時帶 political 也先當飯店", lodgingKind(["political", "lodging"]) === "hotel");
+  check("沒有類型（示範地點）→ 其他地點", lodgingKind(undefined) === "place");
+
+  const seoul = [{ n: "首爾站", lat: 37.5547, lng: 126.9707 }, { n: "Seoul Station", lat: 37.5553, lng: 126.9723 }, { n: "明洞", lat: 37.5609, lng: 126.9863 }, { n: "會賢", lat: 37.5585, lng: 126.9782 }, { n: "乙支路入口", lat: 37.5660, lng: 126.9826 }];
+  const ded = dedupeStations(seoul).map(x => x.n);
+  check("附近車站：相距 250 公尺內的同一站（首爾站／Seoul Station）只留一筆，最多 3 個", ded.join() === "首爾站,明洞,會賢", ded.join());
+
+  const data = getMockData("hokkaido");
+  const area = run(data, [{ dayIndex: 1, lodging: { name: "すすきの", lat: 43.055, lng: 141.353, kind: "area" }, items: [ticket("tkt_GORYOKAKU")] }]);
+  const a = area.assumptions.find(x => x.key === "lodging_area");
+  check("住宿是區域：計算前提寫出「以區域中心估算」與區域名稱", !!a && a.value.includes("すすきの") && a.value.includes("估算"), JSON.stringify(a));
+  const station = run(data, [{ dayIndex: 1, lodging: { name: "すすきの站", lat: 43.055, lng: 141.353, kind: "station" }, items: [ticket("tkt_GORYOKAKU")] }]);
+  check("住宿是車站：沒有區域的計算前提", !station.assumptions.some(x => x.key === "lodging_area"));
+  check("區域只影響說明，不改金額", area.results.map(r => r.price_total).join() === station.results.map(r => r.price_total).join());
+
+  const trip: SavedTrip = { id: "y", primaryRegion: "hokkaido", title: "北海道", updatedAt: "2026-11-01T00:00:00Z", coordsSince: "2026-10-01T00:00:00Z",
+    days: [{ dayIndex: 1, lodging: { name: "すすきの站", lat: 43.05, lng: 141.35, placeId: "ChIJabc", kind: "station" }, items: [] }] };
+  const old = dropExpiredCoords(trip, new Date("2026-11-01T00:00:00Z"));
+  const l = old.days[0].lodging!;
+  check("座標超過 30 天：住宿留地點 ID 與類型，之後用 ID 重查", l.lat === undefined && l.placeId === "ChIJabc" && l.kind === "station");
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

@@ -78,3 +78,18 @@ export function servingHint(data: SearchResults, a: Attraction): { text: string;
   const sym = data.locationInfo.currencySymbol;
   return { text: `可搭${name}前往・門票 ${sym}${t.price.toLocaleString()}${label ? `・${label}` : ""}`, ticketId: t.id };
 }
+
+/**
+ * 景點的官網（2026-11-27 Camilla 選甲：標題一律連 Google Maps，同一個位置永遠代表同一件事；
+ * 有官網的另外在價格後面放小字「官網 ↗」）。官網欄位優先；沒有就用門票資料來自官方頁面的那一頁（來源名稱寫「官方」「官網」）
+ */
+export function attractionLink(a: Attraction): { url: string; label: "官網" } | undefined {
+  if (a.officialWebsite) return { url: a.officialWebsite, label: "官網" };
+  const prov = [...a.ticketOptions].sort((x, y) => x.price - y.price)[0]?.provenance;
+  if (prov && /官方|官網/.test(prov.source_name)) return { url: prov.source_url, label: "官網" };
+  return undefined;
+}
+
+/** 沒有地點 ID 時（我們自己的景點資料）：用名稱查 Google Maps，不呼叫 API、免費 */
+export const googleMapsSearchUrl = (name: string) =>
+  `https://www.google.com/maps/search/?api=1&${new URLSearchParams({ query: name })}`;

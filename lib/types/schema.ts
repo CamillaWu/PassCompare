@@ -17,7 +17,7 @@ import { z } from "zod";
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.7.0";
+export const CONTRACT_VERSION = "3.8.0";
 
 // ==========================================
 // 出處與旗標
@@ -522,12 +522,22 @@ export const ItineraryDaySchema = z.object({
   /** 第幾天。引擎不准把這個欄位攤平掉，效期檢查靠它 */
   dayIndex: z.number().int().positive(),
   items: z.array(ItineraryItemSchema),
-  /** 當晚住宿。打字輸入，經 Geocoding 轉座標並判斷城市（決定 15）；沒填就沿用前一晚 */
+  /**
+   * 當晚住宿。從搜尋框選（v3.8 決定 42，取代決定 15 的打字＋Geocoding）；沒填就沿用前一晚。
+   * 舊資料只有名稱、沒有 kind，照舊當確切地點。
+   */
   lodging: z.object({
     name: z.string().min(1),
     lat: z.number().optional(),
     lng: z.number().optional(),
     cityName: z.string().optional(),
+    /** Google 地點 ID：座標 30 天後丟掉時，用它重查（只存 ID，Google 條款允許） */
+    placeId: z.string().optional(),
+    /**
+     * 飯店民宿／車站／區域／其他地點，由 Google 地點類型判斷。
+     * area 是使用者選了「就用這個區域」或附近找不到車站：交通時間以區域中心估算，計算前提要寫出來
+     */
+    kind: z.enum(["hotel", "station", "area", "place"]).optional(),
   }).optional(),
   /** 出發地（hub id）。沒填就是前一晚住宿 */
   startFrom: z.string().optional(),
@@ -641,6 +651,31 @@ export const ComparisonResultSchema = z.object({
   /** 方案層級的說明，對應 flags 的具體原因 */
   warnings: z.array(z.string()).default([]),
   components: z.array(ComponentSchema),
+  /**
+   * 每一天的明細（UJM E、F 站，2026-11-26）：哪幾趟車、哪個景點、哪一段路，單買要多少、這個方案實際付多少、被哪張票涵蓋。
+   * 「為什麼這樣買」與照天數對齊的比較都從這裡組，句子裡的每個數字都來自引擎。價格未查的地點不列（Camilla：不用寫）
+   */
+  daily: z.array(z.object({
+    dayIndex: z.number().int().positive(),
+    lines: z.array(z.object({
+      kind: z.enum(["ticket", "rides", "leg"]),
+      name: z.string(),
+      /** 單買要多少 */
+      single: z.number(),
+      /** 這個方案實際付多少（被涵蓋就是 0） */
+      paid: z.number(),
+      coveredBy: z.string().optional(),
+      note: z.string().optional(),
+    })),
+  })).default([]),
+  /**
+   * 通票為什麼用在這幾天（只有比整趟短的票才有）：選的區間涵蓋多少，跟次好的區間比
+   */
+  windowChoices: z.array(z.object({
+    passId: z.string(),
+    chosen: z.object({ fromDay: z.number(), toDay: z.number(), value: z.number() }),
+    nextBest: z.object({ fromDay: z.number(), toDay: z.number(), value: z.number() }).optional(),
+  })).default([]),
 });
 
 export const AssumptionSchema = z.object({
