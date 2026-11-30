@@ -20,6 +20,7 @@ import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
+import { searchNotice } from "../lib/places/search-notice";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 
 let failed = 0;
@@ -881,6 +882,14 @@ console.log("\nD 站 住宿用搜尋框（契約 v3.8 決定 42，2026-11-30）"
   const old = dropExpiredCoords(trip, new Date("2026-11-01T00:00:00Z"));
   const l = old.days[0].lodging!;
   check("座標超過 30 天：住宿留地點 ID 與類型，之後用 ID 重查", l.lat === undefined && l.placeId === "ChIJabc" && l.kind === "station");
+}
+
+console.log("\n搜尋框出錯要說出來（2026-11-30）");
+{
+  check("有建議：不說話", searchNotice({ suggestions: [{}] }, "函館") === null);
+  check("伺服器出錯（例如沒有金鑰）：說搜尋暫時不能用", searchNotice({ suggestions: [], error: "伺服器沒有設定金鑰" }, "函館") === "搜尋暫時不能用，請稍後再試");
+  check("真的找不到：請使用者換個寫法，並帶上他打的字", searchNotice({ suggestions: [] }, "zzqx")?.includes("找不到「zzqx」") === true);
+  check("配額用完（有示範地點與降級說明）：這裡不另外說", searchNotice({ suggestions: [], degraded: {} }, "函館") === null);
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

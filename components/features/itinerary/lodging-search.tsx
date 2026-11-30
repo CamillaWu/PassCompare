@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BedDouble, Loader2, MapPin, Train, X } from "lucide-react";
 import { noteDegraded } from "@/lib/degraded";
+import { searchNotice } from "@/lib/places/search-notice";
 import type { Lodging } from "@/lib/types/schema";
 
 interface Suggestion { placeId: string; mainText: string; secondaryText: string }
@@ -52,8 +53,10 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input: text, sessionToken: session.current }),
-      }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [] }));
+      }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [], error: "連線失敗" }));
       setSuggestions(res.suggestions ?? []);
+      // 出錯或找不到都要說出來，不然看起來像沒反應
+      setMessage(searchNotice(res, text));
     }, 300);
     return () => clearTimeout(t);
   }, [input]);
@@ -78,10 +81,15 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
     const picked: PickedLodging = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, kind: res.kind ?? "place" };
     if (picked.kind !== "area") { setLoading(false); finish(picked); return; }
     const near = await fetch(`/api/places/stations?${new URLSearchParams({ lat: String(res.lat), lng: String(res.lng) })}`)
-      .then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ stations: [] }));
+      .then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ stations: [], error: "連線失敗" }));
     setLoading(false);
-    // 附近找不到車站（或配額用完）：直接用區域，比價時計算前提會寫是估算
-    if (!near.stations?.length) { finish(picked); return; }
+    // 附近找不到車站（或配額用完、出錯）：直接用區域，比價時計算前提會寫是估算。
+    // 出錯時多說一句，不然使用者不知道為什麼沒有車站可選
+    if (!near.stations?.length) {
+      finish(picked);
+      if (near.error) setMessage("暫時查不到附近車站，先用區域估算；之後可以點住宿名稱換成車站");
+      return;
+    }
     setArea({ picked, stations: near.stations });
   };
 
@@ -97,7 +105,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
             <input
               autoFocus={editing}
               value={input}
-              onChange={e => { setInput(e.target.value); setArea(null); if (!e.target.value.trim()) setSuggestions([]); }}
+              onChange={e => { setInput(e.target.value); setArea(null); if (!e.target.value.trim()) { setSuggestions([]); setMessage(null); } }}
               onKeyDown={e => { if (e.key === "Escape") { setEditing(false); setInput(""); setSuggestions([]); } }}
               placeholder={inheritedName ? `沿用前一晚：${inheritedName}` : "搜尋當晚住的飯店或車站"}
               className="w-full rounded border border-slate-200 bg-white px-2 py-1 pr-6"
