@@ -1,0 +1,151 @@
+/**
+ * 給地區找出有哪些票（F4 核心，第 ① 步：找票清單）
+ *
+ * 只給地區名，Gemini 搭 Google 搜尋列出這個地區可以用的通票，程式對照標準答案的「系列」算召回率。
+ * 設計、標準答案、門檻見 vault：03 驗證/評測/【評測】比價王：給地區找出有哪些票
+ *
+ * 執行：npm run extract:region -- okinawa --runs=3          （要搜尋，只能付費；跑之前先報費用給 Camilla）
+ *       npm run extract:region -- okinawa --recheck=<批次>   用存下來的 AI 回答重新比對，不呼叫 AI
+ *
+ * 為什麼 prompt 不提示標準答案裡的票：這個測試要量的是「新地區沒人設定時找得全不全」（F4），
+ * 提示「也要找只在 App 賣的票」之類，等於把我們查到的答案偷偷告訴 AI，分數會虛高。
+ * prompt 只能寫所有地區都通用的話。
+ */
+import { writeFileSync, mkdirSync, readFileSync } from "fs";
+import { join } from "path";
+import { ROOT, MODEL, RUNS, callGemini, requireEnv } from "./lib";
+
+interface Family {
+  id: number;
+  name: string;
+  main: boolean;            // 主要系列：一個都不能漏（門檻①，2026-12-01 Camilla 選乙）
+  match: RegExp[];          // 全部符合才算這個系列；依陣列順序比對，先對到的算數
+  score?: "none" | "wrong"; // none＝不計分（Go!Go!，可能停售）；wrong＝標準答案勾「不算」的
+}
+
+/**
+ * 標準答案的系列（評測文件「系列分組與主要系列」，2026-12-01 Camilla 確認）。
+ * 順序有意義：名字裡含「ゆいレール」的周遊パス、バスモノパス要先比，不然會被算成單軌電車系列。
+ * 名稱比對只是先分好讓人看，報告裡每一筆都列出 AI 原本寫的名字，由人確認（批改時發現對錯就改這裡）。
+ */
+const REGIONS: Record<string, { query: string; families: Family[] }> = {
+  okinawa: {
+    query: "沖繩本島（日本沖繩縣）",
+    families: [
+      { id: 4, name: "バスモノパス", main: true, match: [/バスモノ|bus ?mono/i] },
+      { id: 13, name: "樂享周遊券", main: true, match: [/樂享|乐享|have fun in okinawa|楽しい沖縄/i] },
+      { id: 12, name: "Okinawa FunPASS", main: true, match: [/fun ?pass|好好玩沖繩/i] },
+      { id: 11, name: "JTB とくとくパス", main: true, match: [/とくとく|tokutoku/i] },
+      { id: 0, name: "Go!Go! 四合一（不計分）", main: false, score: "none", match: [/go ?! ?go|gogo/i] },
+      { id: 2, name: "沖縄路線バス周遊パス", main: true, match: [/周遊パス|路線バス周遊|路線巴士周遊|OTOPa|okinawa bus pass|bus.*pass/i] },
+      { id: 14, name: "東京バス（沖縄）フリーパス", main: false, match: [/東京バス|東京巴士|tokyo ?bus/i] },
+      { id: 15, name: "沖縄エアポートシャトル", main: true, match: [/エアポートシャトル|airport shuttle|機場接駁/i] },
+      { id: 17, name: "美ら海水族館企画きっぷ", main: false, match: [/企画きっぷ|企劃/] },
+      { id: 18, name: "やんばる急行＋美ら海門票套票", main: false, match: [/やんばる急行|山原急行|yanbaru express/i, /美ら海|美麗海|水族館|aquarium/i] },
+      { id: 16, name: "やんばる急行 往復券", main: false, match: [/やんばる急行|山原急行|yanbaru express/i] },
+      { id: 9, name: "117 高速巴士來回券", main: true, match: [/117/] },
+      { id: 10, name: "沖縄巴士高速來回 9 折", main: false, match: [/沖縄バス|沖繩巴士|okinawa bus/i, /往復|來回|round/i] },
+      { id: 5, name: "土日祝1日限定フリー乗車券", main: false, match: [/土日祝|週末|weekend/i] },
+      { id: 6, name: "首里城コラボ乗車券", main: false, match: [/コラボ|復興記念|首里城.*(乗車券|巴士|バス)/] },
+      { id: 7, name: "読谷村社區巴士 1日券", main: false, match: [/読谷|讀谷|yomitan/i] },
+      { id: 8, name: "南城市社區巴士 1日券", main: false, match: [/南城|nanjo|N ?バス/i] },
+      { id: 3, name: "那霸巴士 1日乗り放題パスポート", main: false, match: [/那覇バス|那霸巴士|naha bus/i] },
+      { id: 0, name: "SUSHI RAIL!（標準答案：不算）", main: false, score: "wrong", match: [/sushi/i] },
+      { id: 0, name: "やんばるグルっと（標準答案：不算）", main: false, score: "wrong", match: [/グルっと|環遊/] },
+      { id: 1, name: "單軌電車搭到飽（ゆいレール）", main: true, match: [/ゆいレール|モノレール|yui ?rail|monorail|單軌|单轨/i] },
+      { id: 19, name: "Klook 沖繩景點通票", main: false, match: [/klook/i] },
+    ],
+  },
+};
+
+/** 所有地區通用的 prompt（見檔頭：不能提示標準答案） */
+const prompt = (q: string) => `請用 Google 搜尋，列出旅客在「${q}」可以買來省錢的通票，越完整越好。
+
+要列的：交通的周遊券、一日券、多日券、搭到飽的票，以及涵蓋好幾個景點或設施的套票。
+不要列的：IC 卡（儲值卡）、單一景點的門票、一日遊行程。
+同一個系列有好幾個版本（1 日、3 日、加購其他交通）時，每個版本各列一筆。
+只列你在搜尋結果裡實際看到的票；不確定現在還有沒有在賣的，照樣列出並在 note 說明。
+
+只輸出 JSON，不要其他文字：
+{"passes":[{"name":"票的正式名稱（當地語言）","name_zh":"中文名稱（有的話）","issuer":"發行單位","kind":"transport（交通）| attraction（景點套票）| combo（交通＋景點）","price":"大人價格與幣別，查不到寫空字串","urls":["你在搜尋結果裡看到、介紹這張票的網址"],"note":"補充"}]}`;
+
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
+
+/** Google 搜尋回的來源是轉址連結，拿到真正的網址（同 search.ts） */
+async function resolveRedirect(uri: string): Promise<string> {
+  try {
+    const r = await fetch(uri, { redirect: "manual", headers: { "User-Agent": UA } });
+    return r.headers.get("location") ?? uri;
+  } catch { return uri; }
+}
+
+/** 對到哪個系列：名字（當地＋中文）全部 match 才算；都對不到回 null，交給人判斷 */
+function familyOf(p: any, families: Family[]): Family | null {
+  const s = `${p.name ?? ""} ${p.name_zh ?? ""} ${p.issuer ?? ""}`;
+  return families.find(f => f.match.every(re => re.test(s))) ?? null;
+}
+
+async function main() {
+  requireEnv();
+  const key = process.argv.slice(2).find(a => !a.startsWith("--")) ?? "";
+  const region = REGIONS[key];
+  if (!region) throw new Error(`用法：npm run extract:region -- <地區>，可選：${Object.keys(REGIONS).join("、")}`);
+  const recheck = process.argv.find(a => a.startsWith("--recheck="))?.split("=")[1];
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const dir = join(ROOT, ".search-runs", `region-${key}-${stamp}`);
+  mkdirSync(dir, { recursive: true });
+
+  const scored = region.families.filter(f => !f.score);
+  const ids = [...new Set(scored.map(f => f.id))];
+  const mainIds = [...new Set(scored.filter(f => f.main).map(f => f.id))];
+  const nameOf = (id: number) => scored.find(f => f.id === id)!.name;
+
+  const summary: string[] = [
+    `| 次 | AI 列出幾筆 | 對到的系列（共 ${ids.length}） | 主要系列（共 ${mainIds.length}） | 漏掉的主要系列 | 標準答案不算的 | 對不到、待人工判斷 |`,
+    `|---|---|---|---|---|---|---|`,
+  ];
+  const detail: string[] = [];
+  const found: number[] = [];
+
+  for (let n = 1; n <= RUNS; n++) {
+    console.log(`${key}-${n}…`);
+    const old = recheck ? JSON.parse(readFileSync(join(ROOT, ".search-runs", recheck, `${key}-${n}.json`), "utf8")) : null;
+    const r = old ? { text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } } as any
+      : await callGemini([{ role: "user", parts: [{ text: prompt(region.query) }] }], { search: true });
+    let passes: any[] = [];
+    let parseError = "";
+    try { passes = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).passes ?? []; } catch (e: any) { parseError = String(e.message ?? e); }
+    const chunks = (r.grounding?.groundingChunks ?? []).map((c: any) => c.web).filter(Boolean);
+    const groundingUrls = old ? old.groundingUrls : await Promise.all(chunks.map(async (w: any) => ({ title: w.title, url: await resolveRedirect(w.uri) })));
+
+    const rows = passes.map(p => ({ p, fam: familyOf(p, region.families) }));
+    const hit = new Set(rows.filter(x => x.fam && !x.fam.score).map(x => x.fam!.id));
+    const missedMain = mainIds.filter(id => !hit.has(id));
+    const wrong = rows.filter(x => x.fam?.score === "wrong");
+    const unknown = rows.filter(x => !x.fam);
+    found.push(hit.size);
+    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, model: MODEL, usage: r.usage, keyTier: r.keyTier, queries: r.grounding?.webSearchQueries, raw: r.text, parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
+
+    summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length} | ${unknown.length} |`);
+    detail.push(`## 第 ${n} 次`, ``, `搜尋了：${(r.grounding?.webSearchQueries ?? []).join("、") || "（沒有紀錄）"}`, ``);
+    detail.push(`| AI 列的票 | 中文 | 發行 | 價格 | 對到的系列 | 網址 |`, `|---|---|---|---|---|---|`);
+    for (const { p, fam } of rows) {
+      const cell = (v: any) => String(v ?? "").replace(/\|/g, "／").replace(/\n/g, " ");
+      detail.push(`| ${cell(p.name)} | ${cell(p.name_zh)} | ${cell(p.issuer)} | ${cell(p.price)} | ${fam ? fam.name : "❓ 待人工判斷"} | ${(p.urls ?? []).map(cell).join("<br>")} |`);
+    }
+    detail.push(``, `**沒找到的系列**：${ids.filter(id => !hit.has(id)).map(id => `${nameOf(id)}${mainIds.includes(id) ? "（主要）" : ""}`).join("、") || "無"}`, ``);
+    detail.push(`搜尋引擎回傳的來源（轉址解開後）：`, ...groundingUrls.map((g: any) => `- ${g.title}：${g.url}`), ``);
+  }
+
+  // 門檻①：每一次都要找到全部主要系列，而且平均找到八成以上的系列（評測文件，2026-12-01）
+  const avg = found.reduce((a, b) => a + b, 0) / Math.max(found.length, 1);
+  const need = Math.ceil(ids.length * 0.8);
+  const allMain = summary.slice(2).every(l => l.split("|")[5].trim() === "—");
+  const verdict = `**門檻①**：主要系列每次都找齊 ${allMain ? "✅" : "❌"}；平均找到 ${avg.toFixed(1)} 個系列（要 ${need} 個以上）${avg >= need ? "✅" : "❌"}。` +
+    `\n\n⚠️ 系列是程式用名字先分的，「待人工判斷」那幾筆要人看：可能是我們標準答案漏的真票（要補進標準答案），也可能是範圍外或不存在的票。人看完才算最後分數。`;
+  const out = [`# 給地區找票：${key}`, ``, `批次：\`.search-runs/region-${key}-${stamp}\`　模型：${MODEL}　次數：${RUNS}`, ``, `## 總覽`, ``, ...summary, ``, verdict, ``, ...detail].join("\n");
+  writeFileSync(join(dir, "報告.md"), out);
+  console.log("\n" + summary.join("\n") + `\n\n${verdict}\n\n報告：.search-runs/region-${key}-${stamp}/報告.md`);
+}
+
+main().catch(e => { console.error(e.message ?? e); process.exit(1); });
