@@ -1,0 +1,66 @@
+import { getMockData } from "./mock/data";
+import { REGIONS, findRegion } from "./regions";
+import { normalizeName, attractionAliases } from "./algorithm/name-match";
+import type { GooglePlace } from "./places/same-place";
+import { distanceKm } from "./transport/legs";
+
+/**
+ * Google 地圖配額用完時降級（PRD 4.2「每日配額設在免費額度內，超過就降級但還能用」，2026-11-26）。
+ *
+ * 配額是 Camilla 在 Google Cloud 主控台設的硬上限：超過 Google 直接拒絕、不收費。
+ * 這裡把拒絕變成「還能用的退路」，不讓畫面壞掉：
+ *   - 搜尋框、熱門景點：改用示範資料裡的地點（id 前面加 demo-，details 不查 Google 就能回答）
+ *   - 交通路段：回 unavailable，引擎本來就會改用每趟估算
+ *   - 冷門地區：背景讀取還沒做；做了之後也要接這裡
+ * 回應裡加 degraded，畫面可以據此顯示一句說明（文字在 DEGRADED.message）。
+ */
+export const DEGRADED = {
+  reason: "quota" as const,
+  message: "今天的地圖查詢量用完了，先用示範地點與每趟車資估算；明天會恢復",
+};
+
+/** Google 各 API 表示「配額用完」的方式不同：Places、Routes 用 HTTP 429／RESOURCE_EXHAUSTED，Geocoding 用 status 字串 */
+export function isQuotaError(httpStatus: number, json: any): boolean {
+  return httpStatus === 429
+    || json?.error?.status === "RESOURCE_EXHAUSTED"
+    || json?.status === "OVER_QUERY_LIMIT"
+    || json?.status === "OVER_DAILY_LIMIT";
+}
+
+/** 示範資料裡的所有景點，帶地區 */
+function demoPlaces() {
+  return REGIONS.flatMap(r => getMockData(r.key).attractions
+    .filter(a => a.location)
+    .map(a => ({ a, region: r })));
+}
+
+export const DEMO_PREFIX = "demo-";
+
+/** 搜尋框退路：名稱或別名包含輸入文字的示範地點，最多 5 個 */
+export function demoSuggestions(input: string) {
+  const q = normalizeName(input);
+  return demoPlaces()
+    .filter(({ a }) => [a.name, ...attractionAliases(a)].some(n => normalizeName(n).includes(q)))
+    .slice(0, 5)
+    .map(({ a, region }) => ({ placeId: `${DEMO_PREFIX}${a.id}`, mainText: a.name, secondaryText: `${region.name}（示範地點）` }));
+}
+
+/** details 退路：示範地點不查 Google */
+export function demoDetails(placeId: string) {
+  const hit = demoPlaces().find(({ a }) => `${DEMO_PREFIX}${a.id}` === placeId);
+  if (!hit) return null;
+  const at = { lat: hit.a.location!.lat, lng: hit.a.location!.lng };
+  const region = findRegion(at);
+  return { found: true, ...at, region: region ? { key: region.key, name: region.name } : null };
+}
+
+/** 熱門景點退路：這個城市附近（30 公里）示範資料裡的景點，熱門的排前面 */
+export function demoPopular(center: { lat: number; lng: number }): GooglePlace[] {
+  const region = findRegion(center);
+  if (!region) return [];
+  return getMockData(region.key).attractions
+    .filter(a => a.location && distanceKm(a.location, center) <= 30)
+    .sort((x, y) => Number(!!y.isPopular) - Number(!!x.isPopular))
+    .slice(0, 10)
+    .map(a => ({ id: `${DEMO_PREFIX}${a.id}`, name: a.name, lat: a.location!.lat, lng: a.location!.lng }));
+}

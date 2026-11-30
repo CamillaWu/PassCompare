@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findRegion } from "@/lib/regions";
+import { DEGRADED, DEMO_PREFIX, demoDetails, isQuotaError } from "@/lib/quota";
 
 /**
  * 選定建議後查座標，結束 session（PRD 4.2）。**只查基本欄位**（location、types），
@@ -16,6 +17,8 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const parsed = QuerySchema.safeParse({ placeId: url.searchParams.get("placeId"), sessionToken: url.searchParams.get("sessionToken") });
   if (!parsed.success) return NextResponse.json({ found: false }, { status: 400 });
+  // 示範地點（配額用完時搜尋框給的）不查 Google
+  if (parsed.data.placeId.startsWith(DEMO_PREFIX)) return NextResponse.json(demoDetails(parsed.data.placeId) ?? { found: false });
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) return NextResponse.json({ found: false, error: "伺服器沒有設定金鑰" });
 
@@ -25,6 +28,7 @@ export async function GET(request: Request) {
       { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,types" } },
     );
     const json = await res.json();
+    if (isQuotaError(res.status, json)) return NextResponse.json({ found: false, error: "quota", degraded: DEGRADED });
     if (!res.ok || !json.location) return NextResponse.json({ found: false, error: json.error?.status ?? `HTTP ${res.status}` });
     const at = { lat: json.location.latitude as number, lng: json.location.longitude as number };
     const region = findRegion(at);

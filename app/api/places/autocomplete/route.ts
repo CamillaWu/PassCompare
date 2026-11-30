@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { DEGRADED, demoSuggestions, isQuotaError } from "@/lib/quota";
 
 /**
  * 搜尋框的自動建議（PRD 4.2，2026-11-26 Camilla 選甲）。
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
       body: JSON.stringify({ input: parsed.data.input, sessionToken: parsed.data.sessionToken, languageCode: "zh-TW" }),
     });
     const json = await res.json();
+    // 配額用完：改找示範地點（PRD 4.2 降級）
+    if (isQuotaError(res.status, json)) return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: DEGRADED });
     if (!res.ok) return NextResponse.json({ suggestions: [], error: json.error?.status ?? `HTTP ${res.status}` });
     const suggestions = (json.suggestions ?? [])
       .map((s: any) => s.placePrediction)

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { DEGRADED, isQuotaError } from "@/lib/quota";
 import { toLegOptions, toLegOptionsNavitime, utcToLocalString } from "@/lib/transport/legs";
 
 /**
@@ -72,6 +73,8 @@ export async function POST(request: Request) {
       }),
     });
     const json = await res.json();
+    // 配額用完：引擎改用每趟估算（PRD 4.2 降級），多回 degraded 讓畫面說明原因
+    if (isQuotaError(res.status, json)) return NextResponse.json({ status: "unavailable", options: [], reason: "quota", degraded: DEGRADED });
     if (!res.ok) {
       // 配額用完、金鑰限制等都落在這裡。不重試，交給引擎以一趟估算並標示。
       return NextResponse.json({ status: "unavailable", options: [], reason: `Routes API ${res.status}` });
@@ -104,6 +107,8 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
       headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": NAVITIME_HOST },
     });
     // 每月 500 次用完會回錯誤，硬上限不會多收錢。交給引擎以一趟估算並標示
+    // RapidAPI 免費方案每月 500 次硬上限，用完回 429：一樣降級成每趟估算
+    if (res.status === 429) return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED };
     if (!res.ok) return { status: "unavailable", options: [], reason: `NAVITIME ${res.status}` };
     const json = await res.json();
     const options = toLegOptionsNavitime(json.items ?? []);
