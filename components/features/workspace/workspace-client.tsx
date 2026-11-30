@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
-import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem } from "@/lib/types/schema";
+import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
+import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { placeToItem, REGIONS } from "@/lib/regions";
 import { servingAttraction, servingHint } from "@/lib/places/same-place";
@@ -147,26 +148,41 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const { legsByGroup } = useLegs(legGroups, startDate || undefined);
   const hasLodging = itineraryDays.some(d => d.lodging || d.startFrom || d.endAt);
 
-  // 住宿打字後經 Geocoding 轉座標，再判斷最近的城市（決定 15）。先存名字，查到座標再補上
-  const handleSetLodging = async (dayIndex: number, name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return setLodging(dayIndex, undefined);
-    setLodging(dayIndex, { name: trimmed });
+  /** 那天屬於哪一段，就用那一段的資料判斷城市（多地區） */
+  const dataForDay = (dayIndex: number) =>
+    segments.find(sg => sg.days.some(d => d.dayIndex === dayIndex && d.items.length))?.data ?? currentData;
+
+  // 住宿從搜尋框選（UJM D 站，決定 42）：座標、地點 ID、類型都跟著來，只要照座標判斷最近的城市
+  const handleSetLodging = (dayIndex: number, l: PickedLodging | undefined) => {
+    if (!l) return setLodging(dayIndex, undefined);
+    setLodging(dayIndex, { ...l, cityName: nearestCity(dataForDay(dayIndex), l) });
+  };
+
+  /**
+   * 座標過期（30 天，Google 條款）後重查住宿。有地點 ID 用 Place Details 基本欄位；
+   * v3.8 之前打字存的住宿只有名稱，照舊用 Geocoding
+   */
+  const relocateLodging = async (dayIndex: number, l: Lodging) => {
+    const dayData = dataForDay(dayIndex);
     try {
-      // 那天屬於哪一段，就用那一段的國家與城市（多地區）
-      const dayData = segments.find(sg => sg.days.some(d => d.dayIndex === dayIndex && d.items.length))?.data ?? currentData;
-      const country = dayData.locationInfo.countryName;
-      const region = country === "日本" ? "jp" : country === "韓國" ? "kr" : undefined;
-      const res = await fetch("/api/geocode", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: trimmed, ...(region ? { region } : {}) }),
-      });
-      const geo = await res.json();
-      noteDegraded(geo);
-      if (geo.found) {
-        setLodging(dayIndex, { name: trimmed, lat: geo.lat, lng: geo.lng, cityName: nearestCity(dayData, geo) });
+      let at: { lat: number; lng: number } | undefined;
+      if (l.placeId) {
+        const q = new URLSearchParams({ placeId: l.placeId, sessionToken: crypto.randomUUID() });
+        const res = await fetch(`/api/places/details?${q}`).then(r => r.json());
+        noteDegraded(res);
+        if (res.found) at = { lat: res.lat, lng: res.lng };
+      } else {
+        const country = dayData.locationInfo.countryName;
+        const region = country === "日本" ? "jp" : country === "韓國" ? "kr" : undefined;
+        const res = await fetch("/api/geocode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address: l.name, ...(region ? { region } : {}) }),
+        }).then(r => r.json());
+        noteDegraded(res);
+        if (res.found) at = { lat: res.lat, lng: res.lng };
       }
+      if (at) setLodging(dayIndex, { ...l, ...at, cityName: nearestCity(dayData, at) });
     } catch {
       // 查不到就只留名字，路段改用城市大站或地址文字估算
     }
@@ -223,7 +239,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   /** 座標過期後重查：地點用地點 ID（Place Details 基本欄位），住宿用名稱重新 Geocoding */
   const relocate = async (days: ItineraryDay[]) => {
     for (const d of days) {
-      if (d.lodging?.name) handleSetLodging(d.dayIndex, d.lodging.name);
+      if (d.lodging?.name) relocateLodging(d.dayIndex, d.lodging);
       for (const i of d.items) {
         if (i.type !== "place" || !i.placeId) continue;
         const q = new URLSearchParams({ placeId: i.placeId, sessionToken: crypto.randomUUID() });

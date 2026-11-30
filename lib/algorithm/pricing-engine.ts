@@ -241,7 +241,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
 
   return {
     results,
-    assumptions: buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! }))),
+    assumptions: buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! })), itinerary.days),
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
 }
@@ -1020,7 +1020,8 @@ function buildAssumptions(
   startDate: string | undefined,
   prepared: PreparedPass[],
   results: ComparisonResult[],
-  blocked: { pass: Pass; issues: GuardIssue[] }[] = []
+  blocked: { pass: Pass; issues: GuardIssue[] }[] = [],
+  days: CompareRequest["itinerary"]["days"] = []
 ): Assumption[] {
   const sym = data.locationInfo.currencySymbol;
   const list: Assumption[] = [
@@ -1056,6 +1057,16 @@ function buildAssumptions(
     },
     { key: "tax", label: "稅金", value: "所有金額視為含稅" },
   ];
+
+  // 住宿只填了區域（v3.8 決定 42）：不改算法，但要讓使用者看得到交通時間是估算
+  const areaNights = days.filter(d => d.lodging?.kind === "area").map(d => d.lodging!.name);
+  if (areaNights.length) {
+    list.push({
+      key: "lodging_area",
+      label: "住宿是區域",
+      value: `住宿只填了區域（${[...new Set(areaNights)].join("、")}），起訖點以區域中心估算，交通時間可能不準。選一個車站或飯店會比較準`,
+    });
+  }
 
   if (results.some(r => r.components.some(c => c.name.startsWith("交通路段")))) {
     list.push({
