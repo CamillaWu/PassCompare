@@ -22,6 +22,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 - **main 是唯一的主線**。新工作從 main 開短分支，多個對話平行時用 worktree `~/my_projects/pass_compare-<名稱>`，做完開 PR 合回 main，合完刪分支與資料夾
 - **commit 前先看 `git branch --show-current`**：主資料夾常被別的對話切到它的分支，別把自己的 commit 落在別人分支上。只 `git add` 自己改的檔案
 - 階段性 commit 不用問，做完告訴她 commit 了什麼；**每次 push 都要先問**
+- 例外：PR 開著 Auto-fix 時，依 Auto-fix 通知修的（CI 失敗、衝突、審查意見）修好、驗證過就直接 push，做完告訴她改了什麼（2026-11-30）。Vercel 部署通知這種不用修的留言不動
 - 合併前跑 `npx tsc --noEmit` 與 `npm run acceptance`（含私人驗收）
 - 不再用的檔案直接移到垃圾桶，不留【作廢】副本
 
