@@ -1,28 +1,28 @@
 {
-  "_說明": "AI（gemini-3.8-flash）依 Camilla 的是非題回答提出，2026-11-30T10:00:03.190Z",
+  "_說明": "AI（gemini-3.8-flash）依 Camilla 的是非題回答提出，2026-11-30T10:09:09.783Z",
   "usage": {
-    "promptTokenCount": 18645,
-    "candidatesTokenCount": 52,
-    "totalTokenCount": 19207,
+    "promptTokenCount": 18740,
+    "candidatesTokenCount": 78,
+    "totalTokenCount": 19292,
     "promptTokensDetails": [
-      {
-        "modality": "TEXT",
-        "tokenCount": 519
-      },
       {
         "modality": "IMAGE",
         "tokenCount": 18126
+      },
+      {
+        "modality": "TEXT",
+        "tokenCount": 614
       }
     ],
-    "thoughtsTokenCount": 510,
+    "thoughtsTokenCount": 474,
     "serviceTier": "standard"
   },
   "keyTier": "paid",
   "rules": [
     {
-      "match": "業者：じょうてつバス｜巴士",
-      "action": "unclear",
-      "why": "AI 依回答（不用補錢）：旅客回答與套票條款顯示一日乘車券不僅限於河童號，因現有操作無法變更路線適用範圍，故標記為不確定。"
+      "match": "業者：じょうてつバス｜巴士｜只有這些路線：かっぱライナー号｜寫清楚",
+      "action": "drop",
+      "why": "AI 依回答（不用補錢）：套票包含一日乘車券可搭乘定鐵巴士其他路線，不限於河童號，情況已由已確認的定鐵巴士全線規則涵蓋"
     }
   ]
 }

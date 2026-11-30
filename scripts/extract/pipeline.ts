@@ -334,6 +334,8 @@ async function suggest(key: string, dir: string) {
     ...(u.evidence ?? []).slice(0, 2).map((e: any) => `   原文 ${e.sourceId}：「${String(e.quote).replace(/\n/g, " ")}」`),
     `   AI 核對意見：${u.ai?.why ?? ""}`,
   ].join("\n")).join("\n");
+  // 2026-11-30：drop 要看「另一條已確認的規則」有沒有涵蓋，所以把已確認的交通規則也給 AI 看（沒給的話它無從判斷，只會 keep 或 unclear）
+  const confirmed = units.filter(u => u.final === "算進排名" && u.field === "rules").map(u => `- ${u.text}`).join("\n") || "（沒有）";
   const prompt = `下面是從「${TICKETS[key].name}」條款讀出的交通規則。每條規則問了旅客一個具體例子的是非題，旅客回答了。
 請根據回答與上面的官方檔案，決定每條規則怎麼改。只根據檔案與回答，不要用其他知識。
 
@@ -343,6 +345,9 @@ async function suggest(key: string, dir: string) {
 - "unclear"：回答顯示規則有問題，但不知道怎麼改，整條標不確定
 - "replace"：只改規則的一部分，set 只能有 modes（可選 subway、rail、bus、tram、monorail、ferry、ropeway）或 certainty（"stated"）
 - "addStations"：車站清單補上回答確認的車站，stations 是 [{"nameInTerms":"當地語言站名"}]；可加 aliases（{"英文站名":["當地語言站名"]}）把清單上英文站名對到當地語言；可加 set:{"certainty":"stated"}
+
+已確認、照用的規則（不用改，只用來判斷要不要 drop）：
+${confirmed}
 
 規則：
 ${list}
@@ -354,7 +359,8 @@ ${list}
   const ALLOWED = new Set(["keep", "drop", "unclear", "replace", "addStations"]);
   const rules = res.filter(x => answered[x.id] && ALLOWED.has(x.action)).map(x => {
     const set = x.set ? Object.fromEntries(Object.entries(x.set).filter(([k]) => k === "modes" || k === "certainty")) : undefined;
-    return { match: answered[x.id].text.split("｜").slice(0, 2).join("｜"), action: x.action,
+    // 2026-11-30：match 用整條規則的文字。只取前兩段（業者｜交通工具）會連同一業者「已確認」的規則一起配到（定鐵：全線那條差點被 drop）
+    return { match: answered[x.id].text, action: x.action,
       ...(set && Object.keys(set).length ? { set } : {}), ...(x.stations ? { stations: x.stations } : {}), ...(x.aliases ? { aliases: x.aliases } : {}),
       why: `AI 依回答（${answered[x.id].answer}）：${x.why ?? ""}` };
   });
