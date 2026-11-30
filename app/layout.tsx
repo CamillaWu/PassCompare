@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 };
 
 import { Toaster } from "@/components/ui/sonner";
+import { DegradedNotice } from "@/components/features/degraded-notice";
 
 export default function RootLayout({
   children,
@@ -29,6 +30,8 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        {/* Google 配額用完時的提示，同一頁只顯示一次 */}
+        <DegradedNotice />
         {children}
         <Toaster />
       </body>

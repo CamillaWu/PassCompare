@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ItineraryDay, LegInput, LegOption, SearchResults } from "@/lib/types/schema";
 import { buildLegRequests, LegRequest } from "@/lib/transport/legs";
+import { noteDegraded } from "@/lib/degraded";
 
 type LegResult = { status: "ok" | "pending" | "unavailable"; options: LegOption[] };
 
@@ -74,6 +75,7 @@ async function fetchLeg(req: LegRequest, utcOffsetMinutes: number): Promise<LegR
     });
     if (!res.ok) return { status: "unavailable", options: [] };
     const body = await res.json();
+    noteDegraded(body);
     return { status: body.status === "ok" ? "ok" : "unavailable", options: body.options ?? [] };
   } catch {
     return { status: "unavailable", options: [] };

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, MapPin, Search } from "lucide-react";
+import { noteDegraded } from "@/lib/degraded";
 
 interface Suggestion { placeId: string; mainText: string; secondaryText: string }
 
@@ -43,7 +44,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input: text, sessionToken: session.current }),
-      }).then(r => r.json()).catch(() => ({ suggestions: [] }));
+      }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [] }));
       setSuggestions(res.suggestions ?? []);
     }, 300);
     return () => clearTimeout(t);
@@ -53,7 +54,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
     setLoading(true);
     setMessage(null);
     const q = new URLSearchParams({ placeId: s.placeId, sessionToken: session.current });
-    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).catch(() => ({ found: false }));
+    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ found: false }));
     newSession(); // session 結束，下一次搜尋用新的
     setLoading(false);
     setSuggestions([]);
