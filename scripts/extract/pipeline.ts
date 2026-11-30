@@ -264,7 +264,7 @@ async function verify(key: string, dir: string) {
 只根據檔案核對，不要用檔案以外的知識。逐條判斷：
 - supported："yes"＝檔案明確支持這條（內容、範圍、交通工具都對）；"no"＝檔案寫的跟這條不一樣（例如條款寫不能搭巴士，這條卻包含巴士）；"unclear"＝檔案沒寫清楚，無法判斷
 - why：一句繁體中文說明理由，引用檔案的關鍵字
-- 只有 supported 不是 "yes"，或這條標了「程式檢查沒通過」時，才寫 question：給不懂日文、英文的旅客回答的繁體中文是非題。要具體（舉一段真實會搭的路段或一個設施，例如「從函館站搭 JR 到大沼公園站，用這張票要不要補錢？」），附上原文的中文翻譯。options 固定是 ["要補錢","不用補錢","看不出來"]（設施類改成 ["包含","不包含","看不出來"]）
+- 只有 supported 不是 "yes"，或這條標了「程式檢查沒通過」時，才寫 question：給不懂日文、英文的旅客回答的繁體中文是非題。要具體（舉一段真實會搭的路段或一個設施，例如「從函館站搭 JR 到大沼公園站，用這張票要不要另外付錢？」），附上原文的中文翻譯。題目一定要問成「要不要另外付錢」（交通）或「包不包含」（設施），讓選項對得上；不要問「是否有效」「是否作廢」。「另外付錢」包含補差額與重新買票。options 固定是 ["要另外付錢","不用另外付錢","看不出來"]（設施類改成 ["包含","不包含","看不出來"]）
 
 規則：
 ${list}
@@ -339,6 +339,7 @@ async function suggest(key: string, dir: string) {
 
 可用的 action：
 - "keep"：回答跟規則一致，照用
+- "drop"：回答顯示這條規則多餘或錯誤，而且回答的情況已經由「另一條已確認的規則」涵蓋（例如：這條說只限某路線，但另一條已確認同業者全部路線都能搭），整條拿掉
 - "unclear"：回答顯示規則有問題，但不知道怎麼改，整條標不確定
 - "replace"：只改規則的一部分，set 只能有 modes（可選 subway、rail、bus、tram、monorail、ferry、ropeway）或 certainty（"stated"）
 - "addStations"：車站清單補上回答確認的車站，stations 是 [{"nameInTerms":"當地語言站名"}]；可加 aliases（{"英文站名":["當地語言站名"]}）把清單上英文站名對到當地語言；可加 set:{"certainty":"stated"}
@@ -350,7 +351,7 @@ ${list}
   console.log(`依回答提出修改：${answered.length} 條…`);
   const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
   const res = JSON.parse(r.text).rules as any[];
-  const ALLOWED = new Set(["keep", "unclear", "replace", "addStations"]);
+  const ALLOWED = new Set(["keep", "drop", "unclear", "replace", "addStations"]);
   const rules = res.filter(x => answered[x.id] && ALLOWED.has(x.action)).map(x => {
     const set = x.set ? Object.fromEntries(Object.entries(x.set).filter(([k]) => k === "modes" || k === "certainty")) : undefined;
     return { match: answered[x.id].text.split("｜").slice(0, 2).join("｜"), action: x.action,
@@ -365,7 +366,8 @@ ${list}
 
 // ───────── publish：程式檢查＋AI 核對＋是非題回答 → 組成通票（2026-11-26 取代 approve）─────────
 
-const POSITIVE = ["不用補錢", "包含"], NEGATIVE = ["要補錢", "不包含"];
+// 2026-11-30 選項從「要補錢」改成「要另外付錢」（Camilla：途中下車是要重買票，不是補錢）；舊題目的答案照樣認
+const POSITIVE = ["不用另外付錢", "不用補錢", "包含"], NEGATIVE = ["要另外付錢", "要補錢", "不包含"];
 
 /**
  * 每一條規則怎麼處理：

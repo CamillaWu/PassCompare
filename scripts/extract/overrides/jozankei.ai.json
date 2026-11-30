@@ -1,0 +1,28 @@
+{
+  "_說明": "AI（gemini-3.8-flash）依 Camilla 的是非題回答提出，2026-11-30T10:00:03.190Z",
+  "usage": {
+    "promptTokenCount": 18645,
+    "candidatesTokenCount": 52,
+    "totalTokenCount": 19207,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 519
+      },
+      {
+        "modality": "IMAGE",
+        "tokenCount": 18126
+      }
+    ],
+    "thoughtsTokenCount": 510,
+    "serviceTier": "standard"
+  },
+  "keyTier": "paid",
+  "rules": [
+    {
+      "match": "業者：じょうてつバス｜巴士",
+      "action": "unclear",
+      "why": "AI 依回答（不用補錢）：旅客回答與套票條款顯示一日乘車券不僅限於河童號，因現有操作無法變更路線適用範圍，故標記為不確定。"
+    }
+  ]
+}
