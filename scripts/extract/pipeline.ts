@@ -153,7 +153,8 @@ async function read(key: string) {
     console.log(r.error ? `  重寫 ${r.attempts.length - 1} 次後仍不合格：${r.error}` : `  完成${r.attempts.length > 1 ? `（重寫 ${r.attempts.length - 1} 次後合格）` : ""}`);
     reads.push(r);
   }
-  writeSheet(key, dir);
+  // 2026-11-26 起不用人工勾選的確認清單，讀完直接跑程式檢查（下一步 verify）
+  check(key, dir);
 }
 
 /** 從存好的兩次讀取產生確認清單（改清單格式時可以重產，不用重讀、不花錢） */
@@ -269,10 +270,21 @@ async function verify(key: string, dir: string) {
 ${list}
 
 只輸出 JSON：{"results":[{"id":編號,"supported":"yes"|"no"|"unclear","why":"…","question":{"text":"…","quoteZh":"原文的中文翻譯","options":["…"]}}]}（不需要 question 的就省略）`;
-  console.log(`核對 ${units.length} 條…`);
-  const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
-  const res = JSON.parse(r.text).results as any[];
-  writeFileSync(join(dir, "verify.json"), JSON.stringify({ model: MODEL, usage: r.usage, keyTier: r.keyTier, results: res }, null, 2));
+  // --reuse：重跑程式檢查後，沿用上次存下的 AI 核對結果（規則一樣、順序一樣），不再花錢
+  const saved = join(dir, "verify.json");
+  let r: { keyTier?: string; usage?: any };
+  let res: any[];
+  if (process.argv.includes("--reuse") && existsSync(saved)) {
+    const v = JSON.parse(readFileSync(saved, "utf8"));
+    if (v.count !== undefined && v.count !== units.length) throw new Error("規則數量跟上次核對時不同，不能沿用，要重新核對");
+    r = { keyTier: "沿用上次" }; res = v.results;
+    console.log(`沿用上次的 AI 核對（${units.length} 條）`);
+  } else {
+    console.log(`核對 ${units.length} 條…`);
+    const g = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+    r = g; res = JSON.parse(g.text).results as any[];
+    writeFileSync(saved, JSON.stringify({ model: MODEL, usage: g.usage, keyTier: g.keyTier, count: units.length, results: res }, null, 2));
+  }
   for (const [i, u] of units.entries()) {
     const v = res.find(x => x.id === i);
     u.ai = v ?? { supported: "unclear", why: "AI 沒回這條" };
