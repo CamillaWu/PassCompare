@@ -1,0 +1,24 @@
+{
+  "_說明": "AI（gemini-3.8-flash）依 Camilla 的是非題回答提出，2026-11-26T16:03:19.731Z",
+  "usage": {
+    "promptTokenCount": 5595,
+    "candidatesTokenCount": 64,
+    "totalTokenCount": 6471,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 5595
+      }
+    ],
+    "thoughtsTokenCount": 812,
+    "serviceTier": "standard"
+  },
+  "keyTier": "paid",
+  "rules": [
+    {
+      "match": "業者：Japan Railways (JR Line)｜巴士",
+      "action": "keep",
+      "why": "AI 依回答（不用補錢）：旅客回答不用補錢與官方檔案明確記載可搭乘 BRT 系統一致，因此維持此規則。"
+    }
+  ]
+}
