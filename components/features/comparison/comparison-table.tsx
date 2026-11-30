@@ -58,7 +58,7 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx }: Compa
             </CardTitle>
             {/* 信任機制 2：資料抓取時間與來源數量，必顯。 */}
             {meta && (
-              <p className="text-xs text-slate-500 mt-1" suppressHydrationWarning>
+              <p className="text-sm text-slate-500 mt-1" suppressHydrationWarning>
                 資料抓取時間 {formatDate(meta.generated_at)}
                 {typeof meta.source_count === "number" && ` ・ 引用 ${meta.source_count} 個資料來源`}
               </p>
@@ -69,7 +69,7 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx }: Compa
                 {hints.map(h => (
                   <div key={h.passId} className="flex items-start gap-1.5 rounded-md border border-teal-200 bg-teal-50 px-3 py-2">
                     <Lightbulb className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
-                    <p className="text-xs text-teal-900" suppressHydrationWarning>{h.message}</p>
+                    <p className="text-sm text-teal-900" suppressHydrationWarning>{h.message}</p>
                   </div>
                 ))}
               </div>
@@ -79,7 +79,7 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx }: Compa
             {meta?.flags?.includes("MOCK_DATA") && (
               <div className="flex items-start gap-1.5 mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-900">
+                <p className="text-sm text-amber-900">
                   <span className="font-semibold">示範資料，請勿依此購票。</span>
                   以下所有票價、來源連結與更新時間都是人工編造的，沒有經過查證。
                   接上真實資料來源之後這段警告才會消失。
@@ -101,13 +101,13 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx }: Compa
         {/* 信任機制 4：計算前提公開。假設變了，結果就必須重算。 */}
         {assumptions && assumptions.length > 0 && (
           <div className="border-t bg-slate-50/60 px-6 py-4">
-            <h4 className="flex items-center gap-1.5 text-sm font-semibold text-slate-700 mb-2">
+            <h4 className="flex items-center gap-1.5 text-base font-semibold text-slate-700 mb-2">
               <Info className="w-4 h-4 text-slate-400" />
               這個結果建立在以下前提上
             </h4>
             <ul className="space-y-1">
               {assumptions.map(a => (
-                <li key={a.key} className="text-xs text-slate-600 flex gap-2">
+                <li key={a.key} className="text-sm text-slate-600 flex gap-2">
                   <span className="text-slate-400 shrink-0 w-28">{a.label}</span>
                   <span>{a.value}</span>
                 </li>
@@ -142,24 +142,24 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {plan.savings !== undefined && plan.savings > 0 && (
-              <span className="text-xs font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full" suppressHydrationWarning>
+              <span className="text-sm font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full" suppressHydrationWarning>
                 省 {fmt(plan.savings)}{twd(plan.savings) && `（${twd(plan.savings)}）`}
               </span>
             )}
             {plan.savings !== undefined && plan.savings < 0 && (
-              <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full" suppressHydrationWarning>
+              <span className="text-sm font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full" suppressHydrationWarning>
                 比全部單買貴 {fmt(-plan.savings)}{twd(-plan.savings) && `（${twd(-plan.savings)}）`}
               </span>
             )}
             {/* 不確定的路段（v3.3）：排名已算成自付，這裡只顯示上限，不算進總價 */}
             {plan.uncertainSavings !== undefined && plan.uncertainSavings > 0 && (
-              <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-dashed border-amber-300 px-2 py-0.5 rounded-full" suppressHydrationWarning>
+              <span className="text-sm font-medium text-amber-700 bg-amber-50 border border-dashed border-amber-300 px-2 py-0.5 rounded-full" suppressHydrationWarning>
                 可能再省 {fmt(plan.uncertainSavings)}
               </span>
             )}
             {/* 交通時間（模組 5B）：跟每段都挑最快的走法比，多花幾分鐘 */}
             {plan.transportMinutes !== undefined && (
-              <span className="text-[11px] text-slate-500">
+              <span className="text-xs text-slate-500">
                 搭車 {plan.transportMinutes} 分
                 {plan.fastestTransportMinutes !== undefined && plan.transportMinutes > plan.fastestTransportMinutes
                   ? `（比最快多 ${plan.transportMinutes - plan.fastestTransportMinutes} 分）`
@@ -173,7 +173,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
             <span className="text-xl font-outfit font-bold text-slate-900" suppressHydrationWarning>
               {fmt(plan.price_total)}
             </span>
-            {twd(plan.price_total) && <span className="text-[11px] text-slate-500">{twd(plan.price_total)}</span>}
+            {twd(plan.price_total) && <span className="text-xs text-slate-500">{twd(plan.price_total)}</span>}
           </span>
           <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
         </div>
@@ -194,7 +194,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
       {plan.warnings.length > 0 && (
         <div className="px-4 pb-2 space-y-1">
           {plan.warnings.map((w, i) => (
-            <div key={i} className="flex items-start gap-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+            <div key={i} className="flex items-start gap-1 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
               <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
               {w}
             </div>
@@ -208,18 +208,18 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
             const prov = comp.provenance;
             const stale = prov && daysSince(prov.fetched_at) > STALE_AFTER_DAYS;
             return (
-              <div key={idx} className="flex items-start gap-2 text-sm border-b border-dashed border-slate-100 last:border-0 pb-2 last:pb-0">
+              <div key={idx} className="flex items-start gap-2 text-base border-b border-dashed border-slate-100 last:border-0 pb-2 last:pb-0">
                 <div className="mt-0.5 text-slate-400">{comp.qty && comp.qty > 1 ? `${comp.qty}x` : "•"}</div>
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-slate-800">{comp.name}</div>
-                  {comp.notes && <div className="text-xs text-slate-500 mt-0.5">{comp.notes}</div>}
+                  {comp.notes && <div className="text-sm text-slate-500 mt-0.5">{comp.notes}</div>}
                   {/* 涵蓋條件、預約提醒、購買須知 */}
                   {comp.details.map((d, i) => (
-                    <div key={i} className="text-[11px] text-slate-500 mt-0.5">{d}</div>
+                    <div key={i} className="text-xs text-slate-500 mt-0.5">{d}</div>
                   ))}
                   {/* 旗標：每一個都對應一句可以直接顯示的話 */}
                   {comp.flags.filter(f => ROW_FLAGS.includes(f)).map(f => (
-                    <div key={f} className="flex items-start gap-1 text-[11px] text-amber-700 mt-0.5">
+                    <div key={f} className="flex items-start gap-1 text-xs text-amber-700 mt-0.5">
                       <AlertTriangle className="w-2.5 h-2.5 shrink-0 mt-0.5" />
                       {FLAG_MESSAGES[f]}
                     </div>
@@ -227,11 +227,11 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
                   {/* 信任層：每一筆金額的來源連結與抓取時間。用詞是「抓取」不是「查證」。 */}
                   {prov && (
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
-                      <a href={prov.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-[11px] text-teal-700 hover:underline">
+                      <a href={prov.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-teal-700 hover:underline">
                         {prov.source_name}
                         <ExternalLink className="w-2.5 h-2.5" />
                       </a>
-                      <span className={cn("inline-flex items-center gap-0.5 text-[11px]", stale ? "text-amber-700 font-medium" : "text-slate-400")} suppressHydrationWarning>
+                      <span className={cn("inline-flex items-center gap-0.5 text-xs", stale ? "text-amber-700 font-medium" : "text-slate-400")} suppressHydrationWarning>
                         {stale && <AlertTriangle className="w-2.5 h-2.5" />}
                         {formatDate(prov.fetched_at)} 抓取
                         {stale && "（可能過期）"}
@@ -239,11 +239,11 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
                     </div>
                   )}
                 </div>
-                <div className="text-slate-600 font-mono text-xs shrink-0" suppressHydrationWarning>{fmt(comp.subtotal)}</div>
+                <div className="text-slate-600 font-mono text-sm shrink-0" suppressHydrationWarning>{fmt(comp.subtotal)}</div>
               </div>
             );
           })}
-          <div className="flex justify-between border-t pt-2 text-sm font-bold">
+          <div className="flex justify-between border-t pt-2 text-base font-bold">
             <span className="text-slate-600">合計</span>
             <span className={plan.isBestValue ? "text-primary" : "text-slate-700"} suppressHydrationWarning>{fmt(plan.price_total)}</span>
           </div>
@@ -257,7 +257,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
 /** 一句原文＋來源連結 */
 function Quote({ q }: { q: PurchaseQuote }) {
   return (
-    <p className="text-[11px] text-slate-500 border-l-2 border-slate-300 pl-2 my-1">
+    <p className="text-xs text-slate-500 border-l-2 border-slate-300 pl-2 my-1">
       「{q.text}」
       {q.sourceName && (q.sourceUrl ? (
         <a href={q.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
@@ -281,9 +281,9 @@ export function PassPurchase({ comp, showName }: { comp: ComparisonComponent; sh
   return (
     <div>
       <div className="flex flex-wrap items-center gap-1">
-        {showName && <span className="text-[11px] font-medium text-slate-600 mr-1">{comp.name}</span>}
+        {showName && <span className="text-xs font-medium text-slate-600 mr-1">{comp.name}</span>}
         {warnings.map(w => (
-          <span key={w} className="inline-flex items-center gap-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5">
+          <span key={w} className="inline-flex items-center gap-1 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5">
             <AlertTriangle className="w-3 h-3 shrink-0" />
             {w}
           </span>
@@ -291,7 +291,7 @@ export function PassPurchase({ comp, showName }: { comp: ComparisonComponent; sh
         <button
           onClick={() => setOpen(o => !o)}
           aria-expanded={open}
-          className="ml-auto inline-flex items-center gap-0.5 text-[11px] text-slate-700 border border-slate-300 rounded px-2 py-0.5 hover:bg-slate-50"
+          className="ml-auto inline-flex items-center gap-0.5 text-xs text-slate-700 border border-slate-300 rounded px-2 py-0.5 hover:bg-slate-50"
         >
           怎麼買<ChevronDown className={cn("w-3 h-3 transition-transform", open && "rotate-180")} />
         </button>
@@ -299,23 +299,23 @@ export function PassPurchase({ comp, showName }: { comp: ComparisonComponent; sh
       {open && (
         <div className="mt-2 border-t border-slate-200 pt-2 space-y-1">
           {info && (info.notes.length > 0 || info.quotes.length > 0) && <>
-            <p className="text-xs font-medium text-slate-800">買之前要知道</p>
+            <p className="text-sm font-medium text-slate-800">買之前要知道</p>
             {info.notes.map((n, i) => (
               <div key={i}>
-                <p className="text-[11px] text-slate-700">{n.text}</p>
+                <p className="text-xs text-slate-700">{n.text}</p>
                 {n.quotes.map((q, j) => <Quote key={j} q={q} />)}
               </div>
             ))}
             {info.quotes.length > 0 && <>
-              <p className="text-[11px] text-slate-500 pt-1">官方原文</p>
+              <p className="text-xs text-slate-500 pt-1">官方原文</p>
               {info.quotes.map((q, j) => <Quote key={j} q={q} />)}
             </>}
           </>}
-          <p className="text-xs font-medium text-slate-800 pt-1">購買管道</p>
-          <p className="text-[11px] text-slate-500">比價用官方價格，其他管道價格可能不同</p>
-          {channels.length === 0 && <p className="text-[11px] text-slate-500">官方頁面沒有寫購買管道，請點收據裡的來源確認</p>}
+          <p className="text-sm font-medium text-slate-800 pt-1">購買管道</p>
+          <p className="text-xs text-slate-500">比價用官方價格，其他管道價格可能不同</p>
+          {channels.length === 0 && <p className="text-xs text-slate-500">官方頁面沒有寫購買管道，請點收據裡的來源確認</p>}
           {channels.map((ch, i) => (
-            <div key={i} className="flex items-start justify-between gap-2 border-t border-slate-100 py-1 text-[11px] text-slate-700">
+            <div key={i} className="flex items-start justify-between gap-2 border-t border-slate-100 py-1 text-xs text-slate-700">
               <span>
                 {ch.kind === "official_info" ? `購買方式見${ch.name}` : `${CHANNEL_LABEL[ch.kind]}：${ch.name}`}
                 {ch.obtain && `・${OBTAIN_LABEL[ch.obtain]}`}

@@ -34,18 +34,18 @@ export function PriceChangeBanner({ changes, previous, segments, fx }: Props) {
   }
   return (
     <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
-      <p className="flex items-center gap-1 text-sm font-semibold">
+      <p className="flex items-center gap-1 text-base font-semibold">
         <AlertTriangle className="w-4 h-4" />上次看之後價格有變（上次 {md(previous.at)}）
       </p>
       {changes.map((c, i) => (
-        <p key={i} className="text-xs mt-1">
+        <p key={i} className="text-sm mt-1">
           {c.name}：{money(c.before, c.currency)} → {money(c.after, c.currency)}
           {c.dataDate && `（官方資料 ${md(c.dataDate)} 更新）`}
         </p>
       ))}
-      {lines.map((l, i) => <p key={`l${i}`} className="text-xs mt-1">{l}</p>)}
+      {lines.map((l, i) => <p key={`l${i}`} className="text-sm mt-1">{l}</p>)}
       {diffTwd !== undefined && diffTwd !== 0 && (
-        <p className="text-xs mt-1">整趟比上次{diffTwd > 0 ? "多" : "少"}約 {formatTwd(Math.abs(diffTwd))}</p>
+        <p className="text-sm mt-1">整趟比上次{diffTwd > 0 ? "多" : "少"}約 {formatTwd(Math.abs(diffTwd))}</p>
       )}
     </div>
   );

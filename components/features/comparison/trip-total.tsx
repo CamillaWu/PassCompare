@@ -29,10 +29,10 @@ export function TripTotal({ segments, fx }: Props) {
   return (
     <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
       <div className="flex items-baseline justify-between">
-        <span className="text-sm font-semibold text-slate-900">整趟大約</span>
+        <span className="text-base font-semibold text-slate-900">整趟大約</span>
         <span className="text-lg font-bold text-slate-900">{formatTwd(best)}</span>
       </div>
-      <p className="text-[11px] text-slate-500 mt-0.5">
+      <p className="text-xs text-slate-500 mt-0.5">
         {saved > 0 ? `比全部單買省約 ${formatTwd(saved)}・` : ""}
         每一段照最划算的買法加總；
         <a href={FX_SOURCE.url} target="_blank" rel="noopener noreferrer" className="text-teal-700 hover:underline">{FX_SOURCE.name}</a>

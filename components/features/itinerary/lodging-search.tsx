@@ -119,12 +119,12 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
                     <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
                     <span>
                       <span className="block text-slate-900">{s.mainText}</span>
-                      {s.secondaryText && <span className="block text-[11px] text-slate-500">{s.secondaryText}</span>}
+                      {s.secondaryText && <span className="block text-xs text-slate-500">{s.secondaryText}</span>}
                     </span>
                   </button>
                 ))}
                 {/* Google 條款：自動建議要標示 */}
-                <div className="px-3 py-1 text-right text-[10px] text-slate-400 border-t border-slate-100">Powered by Google</div>
+                <div className="px-3 py-1 text-right text-xs text-slate-400 border-t border-slate-100">Powered by Google</div>
               </div>
             )}
           </div>
@@ -132,7 +132,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
           <div className="flex flex-1 flex-wrap items-center gap-1.5">
             <button onClick={() => setEditing(true)} className="text-slate-800 hover:underline text-left" title="換住宿">{own}</button>
             {lodging?.kind && (
-              <span className={`rounded px-1.5 py-0.5 text-[10px] ${lodging.kind === "area" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
+              <span className={`rounded px-1.5 py-0.5 text-xs ${lodging.kind === "area" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
                 {KIND_LABEL[lodging.kind]}
               </span>
             )}
@@ -142,17 +142,17 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
           </div>
         )}
         {editing && own && (
-          <button onClick={() => { setEditing(false); setInput(""); setSuggestions([]); setArea(null); }} className="text-slate-400 hover:text-slate-700 text-[11px]">取消</button>
+          <button onClick={() => { setEditing(false); setInput(""); setSuggestions([]); setArea(null); }} className="text-slate-400 hover:text-slate-700 text-xs">取消</button>
         )}
       </div>
 
       {/* 空著時不擋排行程，只提示可以先選車站（UJM D 站） */}
       {!own && !inheritedName && !area && !input && (
-        <p className="pl-5 text-[11px] text-slate-400">還沒訂飯店也可以先選一個車站當出發點，交通時間才算得出來</p>
+        <p className="pl-5 text-xs text-slate-400">還沒訂飯店也可以先選一個車站當出發點，交通時間才算得出來</p>
       )}
 
       {area && (
-        <div className="ml-5 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900 space-y-1.5">
+        <div className="ml-5 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 space-y-1.5">
           <p>「{area.picked.name}」是一個區域，範圍太大，交通時間會不準。還沒訂飯店？選一個車站當出發點：</p>
           <div className="flex flex-wrap gap-1.5">
             {area.stations.map(st => (
@@ -169,7 +169,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
         </div>
       )}
 
-      {message && <p className="pl-5 text-[11px] text-amber-800">{message}</p>}
+      {message && <p className="pl-5 text-xs text-amber-800">{message}</p>}
     </div>
   );
 }
