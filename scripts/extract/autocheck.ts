@@ -83,7 +83,7 @@ export type Unit = {
   reasons: string[];
 };
 
-const FIELD_LABEL: Record<string, string> = { price: "售價", validity: "效期", startTrigger: "起算方式", coverage: "涵蓋設施", rules: "交通規則", exclusions: "交通排除" };
+const FIELD_LABEL: Record<string, string> = { price: "售價", validity: "效期", startTrigger: "起算方式", usableOn: "可用日", coverage: "涵蓋設施", rules: "交通規則", exclusions: "交通排除" };
 
 /** 數字的各種寫法：22000、22,000、２２，０００ 正規化後都一樣；英文寫成單字的（Six consecutive days）也算 */
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twentyone"];
@@ -132,10 +132,12 @@ export function checkUnits(
   const units: Unit[] = [];
   const byKey = new Map(items.map(i => [i.key, i]));
 
-  for (const field of ["price", "validity", "startTrigger", "coverage", "rules", "exclusions"]) {
+  for (const field of ["price", "validity", "startTrigger", "usableOn", "coverage", "rules", "exclusions"]) {
     const item = byKey.get(field)!;
     const va = item.get(a);
     const vb = b ? item.get(b) : undefined;
+    // 可用日（2026-11-30 加）：兩次都沒讀到＝每天都能用，不用檢查。只有一次讀到算「兩次不一樣」
+    if (field === "usableOn" && va === undefined && vb === undefined) continue;
     const scalar = !Array.isArray(va);
     const elems: any[] = scalar ? [va] : va;
     for (const el of elems) {

@@ -24,7 +24,9 @@ const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗�
 const runsDir = join(ROOT, ".extract-runs");
 
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
-const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string }> = {
+const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
+  /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
+  category?: "transport" | "attraction" }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -40,6 +42,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "JAPAN RAIL PASS（普通車）", passName: "7日", summary: "全國 JR（希望號、瑞穗號要另購專用車票），連續 7 天。" },
   hakodate_passport: { file: "hakodate-tabi-passport.ts", exportName: "HAKODATE_TABI_PASSPORT", id: "pass_TRN_HKD_PASSPORT1", cities: ["函館"], region: "函館周邊",
     groupName: "はこだて旅するパスポート", passName: "1日間", summary: "市電全線、函館巴士指定區域、道南漁火鐵道全線、JR 函館本線函館〜森，當天有效。" },
+  // 2026-11-30：北海道最後兩張手寫的票改走讀條款流程（北海道全部通票都經過讀條款）
+  donichika: { file: "donichika.ts", exportName: "DONICHIKA", id: "pass_TRN_SPK_DONICHIKA", cities: ["札幌"],
+    groupName: "札幌市營地鐵", passName: "ドニチカキップ", summary: "週六、週日、國定假日及 12/29～1/3 的任一天，札幌市營地鐵全線不限次數搭乘（不含市電、巴士）。" },
+  jozankei: { file: "jozankei-onsen-pack.ts", exportName: "JOZANKEI_ONSEN_PACK", id: "pass_ATT_JOZANKEI", cities: ["札幌"], category: "attraction",
+    groupName: "定鐵巴士 定山溪", passName: "溫泉套票（線上版）",
+    summary: "指定使用日當天：河童號札幌⇄定山溪來回各一班（要預約）、じょうてつバス全線、溫泉日歸入浴 6 家選 1 家。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -86,6 +94,14 @@ const ITEMS: Item[] = [
   { key: "startTrigger", label: "起算方式", hint: "從哪一天開始算效期。", money: true, alwaysReview: false,
     get: r => r.startTrigger, set: (r, v) => { r.startTrigger = v; }, canon: v => String(v),
     show: v => [({ first_use: "開始使用那天", specified_date: "買的時候指定日期", purchase: "購買或儲值那天" } as Record<string, string>)[v] ?? "（沒填）"] },
+  // 2026-11-30（Camilla 選甲）：讀條款也讀「哪幾天能用」。ドニチカキップ 只限週末假日，沒讀到的話引擎會當成每天能用（過度樂觀）
+  { key: "usableOn", label: "可用日", hint: "只有特定日子才能用（例：只限週末、假日）。沒填代表每天都能用。", money: true, alwaysReview: false,
+    get: r => r.usableOn, set: (r, v) => { if (v === undefined) delete r.usableOn; else r.usableOn = v; }, canon: v => JSON.stringify(v ?? null),
+    show: v => [v ? [
+      v.weekdays?.length ? `週${v.weekdays.map((d: number) => "日一二三四五六"[d]).join("、")}` : "",
+      v.holidays ? "國定假日" : "",
+      ...(v.extraDateRanges ?? []).map((x: any) => `${x.start}～${x.end}`),
+    ].filter(Boolean).join("、") : "每天"] },
   { key: "coverage", label: "涵蓋設施（票價已包含）", hint: "買了票就能免費進去的設施。只是出示票券打折、送東西的不算，那些在第二段的「折扣與優惠」。", money: true, alwaysReview: false,
     get: r => r.coverage ?? [], set: (r, v) => { r.coverage = v; },
     canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.nameInTerms)}`))),
@@ -445,14 +461,14 @@ function publish(key: string) {
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
   result.transportCoverage = tc;
-  // 售價、效期、起算：沒通過就不能上線（這三個沒有「不確定」可以退）
-  const bad = units.filter(u => ["price", "validity", "startTrigger"].includes(u.field) && u.final !== "算進排名");
+  // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名");
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(key, result);
   if (!pass) throw new Error(`組出來的通票格式不合格：${error}`);
   const final = {
-    ...pass, id: cfg.id,
+    ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
     rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,

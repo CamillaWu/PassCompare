@@ -51,7 +51,9 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     {"type":"consecutive_days","days":N}    啟用後連續 N 天
     {"type":"date_range","start":"YYYY-MM-DD","end":"YYYY-MM-DD"},
   "startTrigger": "first_use"（開始使用那天）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）,
-  "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文]},
+  "usableOn": 只有特定日子才能用時才填（例：只限週六、週日、國定假日），每天都能用就省略。
+    {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
+  "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},
   "coverage": [票價已經包含的設施（免費入場，或任選 N 個）。出示票券才打折或送東西的不放這裡
     {"mode":"full"|"quota", "quota":N（quota 才有）, "nameInTerms":"設施名，照抄原文",
      "conditions":[{"kind":"other","text":"限制"}], "evidence":[引文]}],
