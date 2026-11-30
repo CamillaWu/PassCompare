@@ -86,6 +86,19 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
     }
   };
 
+  const stay = item.type !== "transport" && onSetStayMinutes ? (<select
+          value={item.stayMinutes ?? 0}
+          onChange={e => onSetStayMinutes(dayIndex, item.instanceId, Number(e.target.value))}
+          onPointerDown={e => e.stopPropagation()}
+          className="text-[11px] text-slate-500 bg-transparent border border-slate-200 rounded px-1 py-0.5"
+          aria-label="停留時間（選填）"
+        >
+          {STAY_OPTIONS.map(m => (
+            <option key={m} value={m}>{m === 0 ? "停留（選填）" : m < 60 ? `停留 ${m} 分` : `停留 ${m / 60} 小時`}</option>
+          ))}
+        </select>
+  ) : null;
+
   return (
     <div 
       ref={setNodeRef} 
@@ -109,6 +122,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
         <p className="text-xs text-muted-foreground">
            {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? '自己輸入' : item.type === 'place' ? (item.reason === 'area' ? '區域，沒有門票' : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價` : '價格未查，不影響比價結果') : '門票'}
         </p>
+        {stay && <div className="mt-1 lg:hidden">{stay}</div>}
         {hint && (
           <p className="text-[11px] text-teal-700">
             {hint.text}
@@ -117,25 +131,13 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
         )}
       </div>
 
-      {/* 停留時間：選填。填了才一路推算每段幾點出發 */}
-      {item.type !== "transport" && onSetStayMinutes && (
-        <select
-          value={item.stayMinutes ?? 0}
-          onChange={e => onSetStayMinutes(dayIndex, item.instanceId, Number(e.target.value))}
-          onPointerDown={e => e.stopPropagation()}
-          className="text-[11px] text-slate-500 bg-transparent border border-slate-200 rounded px-1 py-0.5"
-          aria-label="停留時間（選填）"
-        >
-          {STAY_OPTIONS.map(m => (
-            <option key={m} value={m}>{m === 0 ? "停留（選填）" : m < 60 ? `停留 ${m} 分` : `停留 ${m / 60} 小時`}</option>
-          ))}
-        </select>
-      )}
+      {/* 停留時間：選填。填了才一路推算每段幾點出發。桌面放右邊；手機放在名稱下面，不擠壓名稱 */}
+      {stay && <div className="hidden lg:block">{stay}</div>}
 
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+        className="h-8 w-8 shrink-0 text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
         onClick={(e) => {
              e.stopPropagation(); // prevent drag
              onRemove?.(dayIndex, item.instanceId!)
@@ -324,7 +326,8 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
       </CardHeader>
       
       <CardContent className="flex-1 p-0 overflow-hidden relative">
-        <ScrollArea className="h-full w-full">
+        {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
+        <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
             <div className="p-4 space-y-8 pb-20"> {/* pb-20 for bottom space */}
                 {days.map((day) => (
                     <DayLane

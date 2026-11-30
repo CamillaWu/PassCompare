@@ -66,10 +66,20 @@ function coveredSummary(r: ComparisonResult, passId: string): { text: string; va
  * 2. 只用幾天的通票：為什麼放在這幾天（跟次好的區間比）
  * 3. 沒被涵蓋、要另外付的：最多列兩天，其他合成一句
  */
-export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: number) => string, cheapest?: ComparisonResult): string[] {
+export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: number) => string, cheapest?: ComparisonResult, all?: ComparisonResult[]): string[] {
   const out: string[] = [];
   if (r.planId === BASELINE_ID) {
     out.push("每一趟車、每一個景點都在現場單買，不買任何通票");
+    // 全部單買最划算時，說明為什麼沒有通票划算：跟最接近的那個比
+    const closest = (all ?? []).filter(x => x.planId !== BASELINE_ID).sort((a, b) => a.price_total - b.price_total)[0];
+    if (closest && closest.price_total > r.price_total) {
+      const parts = closest.passWindows.map(w => {
+        const p = data.passes.find(x => x.id === w.passId);
+        const c = coveredSummary(closest, w.passId);
+        return p ? `${closest.passWindows.length > 1 ? passName(data, p.id) + " " : "票價 "}${fmt(p.price)}，但涵蓋的${c.text ? join("", c.text) : "東西"}單買只要 ${fmt(c.value)}` : "";
+      }).filter(Boolean);
+      out.push(`沒有通票划算。最接近的是${closest.passWindows.map(w => passName(data, w.passId)).join("＋")}，貴 ${fmt(closest.price_total - r.price_total)}${parts.length ? `：${parts.join("；")}` : ""}`);
+    }
   }
   for (const w of r.passWindows) {
     const p = data.passes.find(x => x.id === w.passId);

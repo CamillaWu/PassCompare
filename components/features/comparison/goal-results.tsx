@@ -80,10 +80,10 @@ function GoalTabs({ goals, goal, picked, baseline, fmt, onPick, size }: {
 }
 
 /** 一個買法的結論與原因 */
-function PlanSummary({ plan, data, fmt, cheapest, baseline, max }: {
-  plan: ComparisonResult; data: SearchResults; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number;
+function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all }: {
+  plan: ComparisonResult; data: SearchResults; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number; all: ComparisonResult[];
 }) {
-  const reasons = explain(plan, data, fmt, cheapest);
+  const reasons = explain(plan, data, fmt, cheapest, all);
   const diff = baseline ? baseline.price_total - plan.price_total : 0;
   const title = plan.planId === BASELINE_ID ? "全部單買" : plan.passWindows.map(w => passName(data, w.passId)).join("＋");
   return (
@@ -117,7 +117,7 @@ export function GoalResults({ segment, fmt, showName, onExpand }: Props) {
       {showName && <h3 className="text-sm font-semibold text-slate-800">{segment.days}・{segment.name}</h3>}
       <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="sm" />
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <PlanSummary plan={plan} data={segment.data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} />
+        <PlanSummary plan={plan} data={segment.data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} />
         <button onClick={onExpand} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-teal-700 hover:underline">
           <Maximize2 className="w-3.5 h-3.5" />看完整比較（每天的明細、其他買法）
         </button>
@@ -177,15 +177,15 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-50 overflow-y-auto">
-      <div className="mx-auto max-w-6xl px-6 py-6 space-y-5">
+      <div className="mx-auto max-w-6xl px-4 md:px-6 py-5 md:py-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs text-slate-500">完整比較</p>
             <h2 className="text-xl font-semibold text-slate-900">{segment.name}・{segment.days}</h2>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {currencyToggle}
-            <button onClick={onClose} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100">
+            <button onClick={onClose} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100">
               <X className="w-4 h-4" />回到行程
             </button>
           </div>
@@ -194,7 +194,29 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
         <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="lg" />
 
         {/* 照天數對齊：每一列一種買法，通票橫跨它用的天數，下面一行是那天另外付的 */}
-        <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+        {/* 手機：不放寬表格，改成每種買法一行，點了看細節 */}
+        <div className="md:hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+          {rows.map(r => {
+            const on = r.planId === plan.planId;
+            const diff = baseline ? baseline.price_total - r.price_total : 0;
+            return (
+              <button key={r.planId} onClick={() => setPicked(r.planId)} className={cn("flex w-full items-center justify-between gap-3 px-4 py-3 text-left", on && "bg-teal-50")}>
+                <span className="min-w-0">
+                  <span className={cn("block text-sm font-medium", on ? "text-teal-800" : "text-slate-800")}>
+                    {r.planId === BASELINE_ID ? "全部單買" : r.passWindows.map(w => passName(data, w.passId)).join("＋")}
+                  </span>
+                  {goalOf(r).length > 0 && <span className="mt-0.5 flex gap-1">{goalOf(r).map(t => <span key={t} className="rounded bg-teal-100 px-1.5 text-[11px] text-teal-800">{t}</span>)}</span>}
+                </span>
+                <span className="shrink-0 text-right" suppressHydrationWarning>
+                  <span className="block text-sm font-semibold text-slate-900">{fmt(r.price_total)}</span>
+                  {r.planId !== BASELINE_ID && diff !== 0 && <span className={cn("block text-[11px]", diff > 0 ? "text-teal-700" : "text-slate-500")}>{diff > 0 ? `省 ${fmt(diff)}` : `貴 ${fmt(-diff)}`}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="hidden md:block rounded-xl border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full border-collapse text-sm" style={{ minWidth: 224 + dayIdx.length * 108 + 128 }}>
             <thead>
               <tr className="text-left text-xs text-slate-500">
@@ -272,7 +294,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
           <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-5">
               {picked && <p className="mb-2 text-xs text-teal-700">正在看其他買法・<button className="underline" onClick={() => setPicked(null)}>回到{GOAL_LABEL[goal]}</button></p>}
-              <PlanSummary plan={plan} data={data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} />
+              <PlanSummary plan={plan} data={data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} />
             </div>
             {passes.length > 0 && (
               <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">

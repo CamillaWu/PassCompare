@@ -94,7 +94,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
       style={style}
       {...listeners}
       {...attributes}
-      className={`flex flex-row overflow-hidden hover:shadow-md transition-shadow h-28 group relative ${
+      className={`flex flex-row overflow-hidden hover:shadow-md transition-shadow min-h-28 group relative ${
         draggableId ? "cursor-grab active:cursor-grabbing" : ""
       } ${isDragging ? "shadow-xl ring-2 ring-primary" : ""}`}
       aria-label={title}
