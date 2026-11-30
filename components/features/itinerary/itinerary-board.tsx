@@ -3,9 +3,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Train, Trash2, GripVertical, BedDouble, ExternalLink, Loader2 } from "lucide-react";
+import { CalendarDays, MapPin, Train, Trash2, GripVertical, ExternalLink, Loader2 } from "lucide-react";
 import { Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { effectiveLodging } from "@/lib/transport/legs";
+import { LodgingSearch, type PickedLodging } from "./lodging-search";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -19,7 +20,7 @@ interface ItineraryBoardProps {
   ticketNames?: Record<string, string>;
   /** 查好的路段（模組 5B） */
   legs?: LegInput[];
-  onSetLodging?: (dayIndex: number, name: string) => void;
+  onSetLodging?: (dayIndex: number, l: PickedLodging | undefined) => void;
   /** 可選的出發地／結束地（機場、主要車站）。決定 16：只能從清單選 */
   hubs?: Hub[];
   onSetEndpoint?: (dayIndex: number, which: "startFrom" | "endAt", hubId: string) => void;
@@ -151,7 +152,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
 }
 
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
+function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lodgingPlaceId, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
     day: ItineraryDay,
     onRemoveItem?: (d: number, id: string) => void,
     startDate?: string,
@@ -159,6 +160,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     legs: LegInput[],
     /** 實際住宿（含沿用前一晚） */
     lodgingName?: string,
+    /** 住宿的 Google 地點 ID：地圖連結直接指到那個地點 */
+    lodgingPlaceId?: string,
     /** 住宿經 Geocoding 判斷出來的城市 */
     lodgingCity?: string,
     /** 住宿有沒有轉成座標 */
@@ -167,7 +170,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     inheritedLodging: boolean,
     hubs?: Hub[],
     onSetEndpoint?: (d: number, which: "startFrom" | "endAt", hubId: string) => void,
-    onSetLodging?: (d: number, name: string) => void,
+    onSetLodging?: (d: number, l: PickedLodging | undefined) => void,
     onSetStartTime?: (d: number, time: string) => void,
     onSetStayMinutes?: (d: number, id: string, m: number) => void,
     placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined,
@@ -190,22 +193,19 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 <Separator className="flex-1" />
             </div>
 
-            {/* 住宿與出發時間（模組 5B）。住宿打字，原文交給 Routes API；附地圖連結讓使用者確認位置 */}
+            {/* 住宿與出發時間。住宿用搜尋框（UJM D 站，2026-11-30 Camilla 選甲）；附地圖連結讓使用者確認位置 */}
             {onSetLodging && (
-              <div className="flex flex-wrap items-center gap-2 pl-3 text-xs text-slate-600">
-                <BedDouble className="w-3.5 h-3.5 text-slate-400" />
-                <input
-                  key={`${day.dayIndex}-${day.lodging?.name ?? ""}`}
-                  defaultValue={day.lodging?.name ?? ""}
-                  placeholder={inheritedLodging && lodgingName ? `沿用前一晚：${lodgingName}` : "當晚住宿（飯店名或地址）"}
-                  onBlur={e => onSetLodging(day.dayIndex, e.target.value)}
-                  onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                  className="flex-1 min-w-[160px] rounded border border-slate-200 bg-white px-2 py-1"
-                  aria-label={`第 ${day.dayIndex} 天住宿`}
+              <div className="flex flex-wrap items-start gap-2 pl-3 text-xs text-slate-600">
+                <LodgingSearch
+                  dayIndex={day.dayIndex}
+                  lodging={day.lodging}
+                  inheritedName={inheritedLodging ? lodgingName : undefined}
+                  onPick={l => onSetLodging(day.dayIndex, l)}
+                  onClear={() => onSetLodging(day.dayIndex, undefined)}
                 />
                 {lodgingName && (
                   <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lodgingName)}`}
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lodgingName)}${lodgingPlaceId ? `&query_place_id=${lodgingPlaceId}` : ""}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-0.5 text-teal-700 hover:underline"
@@ -338,6 +338,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
                         ticketNames={ticketNames}
                         legs={legs.filter(l => l.dayIndex === day.dayIndex)}
                         lodgingName={lodging.get(day.dayIndex)?.name}
+                        lodgingPlaceId={lodging.get(day.dayIndex)?.placeId}
                         lodgingCity={lodging.get(day.dayIndex)?.cityName}
                         lodgingLocated={lodging.get(day.dayIndex)?.lat !== undefined}
                         hubs={hubs}

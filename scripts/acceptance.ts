@@ -19,6 +19,7 @@ import { currentPrices, dropExpiredCoords, nextCoordsSince, priceChanges, tripSu
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
+import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 
 let failed = 0;
@@ -851,6 +852,35 @@ console.log("\nGoogle 配額用完時降級（PRD 4.2，2026-11-30）");
   const pop = demoPopular({ lat: 41.7687, lng: 140.7288 });
   check("熱門景點退路：函館附近的示範景點，不含札幌的", pop.length > 0 && pop.every(p => p.lat < 42.5), JSON.stringify(pop.map(p => p.name)));
   check("降級說明有寫明天會恢復", DEGRADED.message.includes("明天"));
+}
+
+console.log("\nD 站 住宿用搜尋框（契約 v3.8 決定 42，2026-11-30）");
+{
+  check("Google 類型 lodging → 飯店", lodgingKind(["lodging", "point_of_interest", "establishment"]) === "hotel");
+  check("地鐵站 → 車站", lodgingKind(["subway_station", "transit_station", "point_of_interest"]) === "station");
+  check("すすきの（sublocality、political）→ 區域", lodgingKind(["sublocality_level_1", "sublocality", "political"]) === "area");
+  check("札幌市（locality）→ 區域", lodgingKind(["locality", "political"]) === "area");
+  check("景點（tourist_attraction）→ 其他地點，直接用", lodgingKind(["tourist_attraction", "point_of_interest"]) === "place");
+  check("飯店同時帶 political 也先當飯店", lodgingKind(["political", "lodging"]) === "hotel");
+  check("沒有類型（示範地點）→ 其他地點", lodgingKind(undefined) === "place");
+
+  const seoul = [{ n: "首爾站", lat: 37.5547, lng: 126.9707 }, { n: "Seoul Station", lat: 37.5553, lng: 126.9723 }, { n: "明洞", lat: 37.5609, lng: 126.9863 }, { n: "會賢", lat: 37.5585, lng: 126.9782 }, { n: "乙支路入口", lat: 37.5660, lng: 126.9826 }];
+  const ded = dedupeStations(seoul).map(x => x.n);
+  check("附近車站：相距 250 公尺內的同一站（首爾站／Seoul Station）只留一筆，最多 3 個", ded.join() === "首爾站,明洞,會賢", ded.join());
+
+  const data = getMockData("hokkaido");
+  const area = run(data, [{ dayIndex: 1, lodging: { name: "すすきの", lat: 43.055, lng: 141.353, kind: "area" }, items: [ticket("tkt_GORYOKAKU")] }]);
+  const a = area.assumptions.find(x => x.key === "lodging_area");
+  check("住宿是區域：計算前提寫出「以區域中心估算」與區域名稱", !!a && a.value.includes("すすきの") && a.value.includes("估算"), JSON.stringify(a));
+  const station = run(data, [{ dayIndex: 1, lodging: { name: "すすきの站", lat: 43.055, lng: 141.353, kind: "station" }, items: [ticket("tkt_GORYOKAKU")] }]);
+  check("住宿是車站：沒有區域的計算前提", !station.assumptions.some(x => x.key === "lodging_area"));
+  check("區域只影響說明，不改金額", area.results.map(r => r.price_total).join() === station.results.map(r => r.price_total).join());
+
+  const trip: SavedTrip = { id: "y", primaryRegion: "hokkaido", title: "北海道", updatedAt: "2026-11-01T00:00:00Z", coordsSince: "2026-10-01T00:00:00Z",
+    days: [{ dayIndex: 1, lodging: { name: "すすきの站", lat: 43.05, lng: 141.35, placeId: "ChIJabc", kind: "station" }, items: [] }] };
+  const old = dropExpiredCoords(trip, new Date("2026-11-01T00:00:00Z"));
+  const l = old.days[0].lodging!;
+  check("座標超過 30 天：住宿留地點 ID 與類型，之後用 ID 重查", l.lat === undefined && l.placeId === "ChIJabc" && l.kind === "station");
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

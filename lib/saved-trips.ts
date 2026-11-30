@@ -81,7 +81,7 @@ export function nextCoordsSince(days: ItineraryDay[], prev: string | undefined, 
 }
 
 /**
- * 超過 30 天的座標丟掉（Google 條款）。地點留名稱與地點 ID，住宿留名稱，打開時再重查。
+ * 超過 30 天的座標丟掉（Google 條款）。地點留名稱與地點 ID，住宿留名稱、地點 ID 與類型，打開時再重查。
  * 回傳拿掉座標後的行程與「要不要重查」
  */
 export function dropExpiredCoords(trip: SavedTrip, now: Date): { days: ItineraryDay[]; expired: boolean } {
@@ -90,7 +90,8 @@ export function dropExpiredCoords(trip: SavedTrip, now: Date): { days: Itinerary
   if (ageDays <= COORDS_KEEP_DAYS) return { days: trip.days, expired: false };
   const days = trip.days.map(d => ({
     ...d,
-    ...(d.lodging ? { lodging: { name: d.lodging.name } } : {}),
+    // 住宿留名稱、地點 ID 與類型（v3.8）：有 ID 就能用 Place Details 重查，不用再靠名稱猜
+    ...(d.lodging ? { lodging: { name: d.lodging.name, ...(d.lodging.placeId ? { placeId: d.lodging.placeId } : {}), ...(d.lodging.kind ? { kind: d.lodging.kind } : {}) } } : {}),
     items: d.items.map(i => {
       if (i.type !== "place") return i;
       const { lat: _lat, lng: _lng, ...rest } = i;
