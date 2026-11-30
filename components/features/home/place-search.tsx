@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, MapPin, Search } from "lucide-react";
 import { noteDegraded } from "@/lib/degraded";
+import { searchNotice } from "@/lib/places/search-notice";
 
 interface Suggestion { placeId: string; mainText: string; secondaryText: string }
 
@@ -44,8 +45,10 @@ export function PlaceSearch({ onPicked, compact = false }: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input: text, sessionToken: session.current }),
-      }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [] }));
+      }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [], error: "連線失敗" }));
       setSuggestions(res.suggestions ?? []);
+      // 出錯或找不到都要說出來，不然看起來像沒反應
+      setMessage(searchNotice(res, text));
     }, 300);
     return () => clearTimeout(t);
   }, [input]);
@@ -81,7 +84,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
         <Search className={`absolute top-1/2 -translate-y-1/2 text-slate-400 ${compact ? "left-3 w-4 h-4" : "left-4 w-5 h-5"}`} />
         <input
           value={input}
-          onChange={e => { setInput(e.target.value); if (!e.target.value.trim()) setSuggestions([]); }}
+          onChange={e => { setInput(e.target.value); if (!e.target.value.trim()) { setSuggestions([]); setMessage(null); } }}
           placeholder="搜尋要去的地方，例如：函館山、景福宮"
           aria-label="搜尋要去的地方"
           className={compact
