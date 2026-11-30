@@ -21,7 +21,28 @@ function pdfText(file: string): string {
   if (!existsSync(cached)) {
     const swift = join(textCache, "pdftxt.swift");
     writeFileSync(swift, 'import PDFKit\nlet d = PDFDocument(url: URL(fileURLWithPath: CommandLine.arguments[1]))!\nprint(d.string ?? "")\n');
-    writeFileSync(cached, execFileSync("swift", [swift, join(DOCS, file)], { encoding: "utf8", maxBuffer: 64 << 20 }));
+    let text = execFileSync("swift", [swift, join(DOCS, file)], { encoding: "utf8", maxBuffer: 64 << 20 });
+    // 截圖存成的 PDF 沒有文字層：改用 macOS 內建的文字辨識（Vision，不用 AI、不花錢），引文才檢查得了（2026-11-30）
+    if (text.trim().length < 20) {
+      const ocr = join(textCache, "pdfocr.swift");
+      writeFileSync(ocr, `import PDFKit
+import Vision
+let d = PDFDocument(url: URL(fileURLWithPath: CommandLine.arguments[1]))!
+for i in 0..<d.pageCount {
+  let page = d.page(at: i)!
+  let box = page.bounds(for: .mediaBox)
+  let img = page.thumbnail(of: CGSize(width: box.width * 3, height: box.height * 3), for: .mediaBox)
+  guard let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { continue }
+  let req = VNRecognizeTextRequest()
+  req.recognitionLevel = .accurate
+  req.recognitionLanguages = ["ja-JP", "en-US"]
+  try? VNImageRequestHandler(cgImage: cg).perform([req])
+  for o in req.results ?? [] { print(o.topCandidates(1).first?.string ?? "") }
+}
+`);
+      text = execFileSync("swift", [ocr, join(DOCS, file)], { encoding: "utf8", maxBuffer: 64 << 20 });
+    }
+    writeFileSync(cached, text);
   }
   return readFileSync(cached, "utf8");
 }
@@ -62,7 +83,7 @@ export type Unit = {
   reasons: string[];
 };
 
-const FIELD_LABEL: Record<string, string> = { price: "售價", validity: "效期", startTrigger: "起算方式", coverage: "涵蓋設施", rules: "交通規則", exclusions: "交通排除" };
+const FIELD_LABEL: Record<string, string> = { price: "售價", validity: "效期", startTrigger: "起算方式", usableOn: "可用日", coverage: "涵蓋設施", rules: "交通規則", exclusions: "交通排除" };
 
 /** 數字的各種寫法：22000、22,000、２２，０００ 正規化後都一樣；英文寫成單字的（Six consecutive days）也算 */
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twentyone"];
@@ -111,10 +132,12 @@ export function checkUnits(
   const units: Unit[] = [];
   const byKey = new Map(items.map(i => [i.key, i]));
 
-  for (const field of ["price", "validity", "startTrigger", "coverage", "rules", "exclusions"]) {
+  for (const field of ["price", "validity", "startTrigger", "usableOn", "coverage", "rules", "exclusions"]) {
     const item = byKey.get(field)!;
     const va = item.get(a);
     const vb = b ? item.get(b) : undefined;
+    // 可用日（2026-11-30 加）：兩次都沒讀到＝每天都能用，不用檢查。只有一次讀到算「兩次不一樣」
+    if (field === "usableOn" && va === undefined && vb === undefined) continue;
     const scalar = !Array.isArray(va);
     const elems: any[] = scalar ? [va] : va;
     for (const el of elems) {

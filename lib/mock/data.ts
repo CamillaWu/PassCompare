@@ -7,6 +7,8 @@ import { JR_EAST_SOUTH_HOKKAIDO } from "./extracted/jr-east-south-hokkaido";
 import { JR_TOHOKU_SOUTH_HOKKAIDO } from "./extracted/jr-tohoku-south-hokkaido";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { HAKODATE_TABI_PASSPORT } from "./extracted/hakodate-tabi-passport";
+import { DONICHIKA } from "./extracted/donichika";
+import { JOZANKEI_ONSEN_PACK } from "./extracted/jozankei-onsen-pack";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -680,7 +682,8 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_TVTOWER", name: "展望台 (成人)", price: 1000, provenance: src("札幌電視塔 官方", "https://www.tv-tower.co.jp/"), flags: [] }],
     },
     {
-      id: "attr_SPK_003", name: "定山溪 ふる川 (Jozankei Furukawa)", cityName: "札幌",
+      // 別名：定鐵溫泉套票條款寫「ぬくもりの宿ふる川」（2026-11-30 改讀條款版後，靠別名對到，不再手動對）
+      id: "attr_SPK_003", name: "定山溪 ふる川 (Jozankei Furukawa)", aliases: ["ぬくもりの宿ふる川"], cityName: "札幌",
       description: "定山溪溫泉的日歸泡湯。",
       location: { lat: 42.9669, lng: 141.1625 },
       ticketOptions: [{ id: "tkt_FURUKAWA", name: "日歸入浴 (成人)", price: 1500, provenance: src("ふる川 官方", "https://www.yado-furu.com/spa/"), flags: [] }],
@@ -713,67 +716,11 @@ export const HOKKAIDO_DATA: CityData = {
     JR_TOHOKU_SOUTH_HOKKAIDO,
     JAPAN_RAIL_PASS_7,
     HAKODATE_TABI_PASSPORT,
-    {
-      id: "pass_TRN_SPK_DONICHIKA",
-      name: "ドニチカキップ",
-      groupName: "札幌市營地鐵",
-      category: "transport",
-      price: 520,
-      validity: { type: "calendar_days", days: 1 },
-      usableOn: { weekdays: [0, 6], holidays: true, extraDateRanges: [{ start: "12-29", end: "01-03" }] },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: {
-        rules: [{ operators: [{ nameInTerms: "札幌市交通局" }], modes: ["subway"], scope: { kind: "all_lines" } }],
-        exclusions: [],
-      },
-      purchaseNotes: { eligibility: "anyone", paymentMethods: ["cash"] },
-      applicableArea: { cities: ["札幌"] },
-      rawTerms: "週六、週日、國定假日及 12/29～1/3 的任一天，札幌市營地鐵全線不限次數搭乘（不含市電、巴士）。只收現金。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html" }],
-      provenance: src("札幌市交通局 官方", "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html"),
-      flags: [],
-    },
+    // 2026-11-30：ドニチカキップ、定鐵溫泉套票也改由 AI 讀官方條款產生，北海道已經沒有手寫的通票
+    DONICHIKA,
     // 第一張由 AI 讀官方條款產生的票（2026-11-25），取代原本手寫、沒有出處的「市電1日乗車券 ¥800」
     HAKODATE_1DAY,
-    {
-      id: "pass_ATT_JOZANKEI",
-      name: "溫泉套票（線上版）",
-      groupName: "定鐵巴士 定山溪",
-      category: "attraction",
-      price: 3500,
-      validity: { type: "calendar_days", days: 1 },
-      startTrigger: "specified_date",
-      // 2026-11-23 依官方購票頁「セット券の詳細」與路線圖確認（vault 3 Resources/PDFs：
-      // 【定鐵】温泉日帰りパック 購票頁截圖（2026-11-23）、【定鐵】じょうてつバス 路線図（2026-03-19 版））
-      // 溫泉：6 家選 1 家（quota 共用一個額度）。ふる川 只是其中一家，不是固定
-      coverage: [
-        // 條款名「ぬくもりの宿ふる川」跟景點名「定山溪 ふる川」對不上，手動對
-        { mode: "quota", quota: 1, nameInTerms: "ぬくもりの宿ふる川", match: { ticketId: "tkt_FURUKAWA", method: "manual" }, conditions: [] },
-        { mode: "quota", quota: 1, nameInTerms: "定山渓万世閣ホテルミリオーネ", conditions: [] },
-        { mode: "quota", quota: 1, nameInTerms: "湯の花定山渓殿", conditions: [] },
-        { mode: "quota", quota: 1, nameInTerms: "やわらぎの里 豊平峡温泉", conditions: [] },
-        { mode: "quota", quota: 1, nameInTerms: "定山渓ビューホテル", conditions: [{ kind: "other", text: "週六、週日、國定假日，以及暑假、寒假等特定期間不能用" }] },
-        { mode: "quota", quota: 1, nameInTerms: "旅籠屋 定山渓商店", conditions: [{ kind: "other", text: "12 歲以下不能用" }] },
-      ],
-      transportCoverage: {
-        // 「一日乗車券 全日使用可能」＋「当券はじょうてつバスのみ」：じょうてつバス全部路線都能搭，其他業者不行。
-        // 河童號也是じょうてつバス的路線，所以不另列；它要預約（來回各一班、只能在指定站上下車）寫在 rawTerms 提醒
-        rules: [{
-          operators: [{ nameInTerms: "じょうてつバス", aliases: ["定鉄バス", "定鐵巴士"] }],
-          modes: ["bus"],
-          scope: { kind: "all_lines" },
-        }],
-        exclusions: [],
-      },
-      applicableArea: { cities: ["札幌"] },
-      rawTerms: "指定使用日當日：①河童號（かっぱライナー号）札幌⇄定山溪來回各一班，需預約、只能搭券面指定的班次；②じょうてつバス全部路線不限次數搭乘（其他業者不行）；③溫泉日歸入浴一次，6 家選 1 家（定山渓ビューホテル 週末、假日不能用；旅籠屋 定山渓商店 12 歲以下不能用）。網路價 3,500 円，窗口 3,700 円。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://jotetsu.quicktrip.jp/buy" }],
-      provenance: src("じょうてつバス 官方", "https://jotetsu.quicktrip.jp/buy"),
-      flags: [],
-    },
+    JOZANKEI_ONSEN_PACK,
   ],
 };
 

@@ -1,0 +1,28 @@
+{
+  "_說明": "AI（gemini-3.8-flash）依 Camilla 的是非題回答提出，2026-11-30T10:09:09.783Z",
+  "usage": {
+    "promptTokenCount": 18740,
+    "candidatesTokenCount": 78,
+    "totalTokenCount": 19292,
+    "promptTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 18126
+      },
+      {
+        "modality": "TEXT",
+        "tokenCount": 614
+      }
+    ],
+    "thoughtsTokenCount": 474,
+    "serviceTier": "standard"
+  },
+  "keyTier": "paid",
+  "rules": [
+    {
+      "match": "業者：じょうてつバス｜巴士｜只有這些路線：かっぱライナー号｜寫清楚",
+      "action": "drop",
+      "why": "AI 依回答（不用補錢）：套票包含一日乘車券可搭乘定鐵巴士其他路線，不限於河童號，情況已由已確認的定鐵巴士全線規則涵蓋"
+    }
+  ]
+}

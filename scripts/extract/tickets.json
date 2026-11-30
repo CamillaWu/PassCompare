@@ -236,5 +236,54 @@
       }
     ],
     "fetched_at": "2026-11-26T00:00:00Z"
+  },
+  "donichika": {
+    "name": "ドニチカキップ（大人）",
+    "focus": "只填「ドニチカキップ 大人」這一張。只能在週六、週日、國定假日、年末年始其中一天使用，請寫進可使用日。",
+    "files": [
+      {
+        "id": "spk_page",
+        "tier": "terms",
+        "name": "札幌市交通局 ドニチカキップ",
+        "url": "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html",
+        "file": "【大範圍】札幌市交通局 ドニチカキップ（2026-11-30）.html"
+      }
+    ],
+    "fetched_at": "2026-11-30T00:00:00Z"
+  },
+  "jozankei": {
+    "name": "定山渓温泉 日帰りパック（線上版）",
+    "focus": "只填「温泉日帰りパック（線上版，大人）」這一張：河童號來回、じょうてつバス一日乘車、溫泉日歸入浴（6 家選 1 家）。可以選的溫泉設施每一家各列一個 coverage（mode 填 quota、quota 填 1），nameInTerms 照抄設施名；某家有自己的限制就寫在那家的 conditions。窗口價與網路價不同時，售價填網路價，窗口價寫進購買須知。",
+    "files": [
+      {
+        "id": "buy_page",
+        "tier": "terms",
+        "name": "JYOTETSU TRAVEL 温泉日帰りパック 購票頁",
+        "url": "https://jotetsu.quicktrip.jp/buy",
+        "file": "【定鐵】温泉日帰りパック 購票頁截圖（2026-11-23）.pdf"
+      },
+      {
+        "id": "plan_detail",
+        "tier": "terms",
+        "name": "じょうてつバス 温泉日帰りパック券(定山渓プラン) 方案詳細",
+        "url": "https://www.jotetsu.co.jp/bus/busplan/",
+        "file": "【定鐵】温泉日帰りパック 定山渓プラン 方案詳細（2026-11-30）.html"
+      },
+      {
+        "id": "kappa",
+        "tier": "official_other",
+        "name": "定山渓温泉かっぱライナー号",
+        "url": "https://www.jotetsu.co.jp/",
+        "file": "【F8 定鐵】定山渓温泉かっぱライナー号（日文原頁）.pdf"
+      },
+      {
+        "id": "route_map",
+        "tier": "official_other",
+        "name": "じょうてつバス 路線図（2026-03-19 版）",
+        "url": "https://www.jotetsu.co.jp/bus/global/qlqoi200000002wi-att/qlqoi20000000bd2.pdf",
+        "file": "【定鐵】じょうてつバス 路線図（2026-03-19 版）.pdf"
+      }
+    ],
+    "fetched_at": "2026-11-23T00:00:00Z"
   }
 }

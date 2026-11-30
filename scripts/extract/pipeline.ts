@@ -24,7 +24,9 @@ const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗�
 const runsDir = join(ROOT, ".extract-runs");
 
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
-const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string }> = {
+const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
+  /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
+  category?: "transport" | "attraction" }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -40,6 +42,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "JAPAN RAIL PASS（普通車）", passName: "7日", summary: "全國 JR（希望號、瑞穗號要另購專用車票），連續 7 天。" },
   hakodate_passport: { file: "hakodate-tabi-passport.ts", exportName: "HAKODATE_TABI_PASSPORT", id: "pass_TRN_HKD_PASSPORT1", cities: ["函館"], region: "函館周邊",
     groupName: "はこだて旅するパスポート", passName: "1日間", summary: "市電全線、函館巴士指定區域、道南漁火鐵道全線、JR 函館本線函館〜森，當天有效。" },
+  // 2026-11-30：北海道最後兩張手寫的票改走讀條款流程（北海道全部通票都經過讀條款）
+  donichika: { file: "donichika.ts", exportName: "DONICHIKA", id: "pass_TRN_SPK_DONICHIKA", cities: ["札幌"],
+    groupName: "札幌市營地鐵", passName: "ドニチカキップ", summary: "週六、週日、國定假日及 12/29～1/3 的任一天，札幌市營地鐵全線不限次數搭乘（不含市電、巴士）。" },
+  jozankei: { file: "jozankei-onsen-pack.ts", exportName: "JOZANKEI_ONSEN_PACK", id: "pass_ATT_JOZANKEI", cities: ["札幌"], category: "attraction",
+    groupName: "定鐵巴士 定山溪", passName: "溫泉套票（線上版）",
+    summary: "指定使用日當天：河童號札幌⇄定山溪來回各一班（要預約）、じょうてつバス全線、溫泉日歸入浴 6 家選 1 家。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -86,6 +94,14 @@ const ITEMS: Item[] = [
   { key: "startTrigger", label: "起算方式", hint: "從哪一天開始算效期。", money: true, alwaysReview: false,
     get: r => r.startTrigger, set: (r, v) => { r.startTrigger = v; }, canon: v => String(v),
     show: v => [({ first_use: "開始使用那天", specified_date: "買的時候指定日期", purchase: "購買或儲值那天" } as Record<string, string>)[v] ?? "（沒填）"] },
+  // 2026-11-30（Camilla 選甲）：讀條款也讀「哪幾天能用」。ドニチカキップ 只限週末假日，沒讀到的話引擎會當成每天能用（過度樂觀）
+  { key: "usableOn", label: "可用日", hint: "只有特定日子才能用（例：只限週末、假日）。沒填代表每天都能用。", money: true, alwaysReview: false,
+    get: r => r.usableOn, set: (r, v) => { if (v === undefined) delete r.usableOn; else r.usableOn = v; }, canon: v => JSON.stringify(v ?? null),
+    show: v => [v ? [
+      v.weekdays?.length ? `週${v.weekdays.map((d: number) => "日一二三四五六"[d]).join("、")}` : "",
+      v.holidays ? "國定假日" : "",
+      ...(v.extraDateRanges ?? []).map((x: any) => `${x.start}～${x.end}`),
+    ].filter(Boolean).join("、") : "每天"] },
   { key: "coverage", label: "涵蓋設施（票價已包含）", hint: "買了票就能免費進去的設施。只是出示票券打折、送東西的不算，那些在第二段的「折扣與優惠」。", money: true, alwaysReview: false,
     get: r => r.coverage ?? [], set: (r, v) => { r.coverage = v; },
     canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.nameInTerms)}`))),
@@ -153,7 +169,8 @@ async function read(key: string) {
     console.log(r.error ? `  重寫 ${r.attempts.length - 1} 次後仍不合格：${r.error}` : `  完成${r.attempts.length > 1 ? `（重寫 ${r.attempts.length - 1} 次後合格）` : ""}`);
     reads.push(r);
   }
-  writeSheet(key, dir);
+  // 2026-11-26 起不用人工勾選的確認清單，讀完直接跑程式檢查（下一步 verify）
+  check(key, dir);
 }
 
 /** 從存好的兩次讀取產生確認清單（改清單格式時可以重產，不用重讀、不花錢） */
@@ -263,16 +280,27 @@ async function verify(key: string, dir: string) {
 只根據檔案核對，不要用檔案以外的知識。逐條判斷：
 - supported："yes"＝檔案明確支持這條（內容、範圍、交通工具都對）；"no"＝檔案寫的跟這條不一樣（例如條款寫不能搭巴士，這條卻包含巴士）；"unclear"＝檔案沒寫清楚，無法判斷
 - why：一句繁體中文說明理由，引用檔案的關鍵字
-- 只有 supported 不是 "yes"，或這條標了「程式檢查沒通過」時，才寫 question：給不懂日文、英文的旅客回答的繁體中文是非題。要具體（舉一段真實會搭的路段或一個設施，例如「從函館站搭 JR 到大沼公園站，用這張票要不要補錢？」），附上原文的中文翻譯。options 固定是 ["要補錢","不用補錢","看不出來"]（設施類改成 ["包含","不包含","看不出來"]）
+- 只有 supported 不是 "yes"，或這條標了「程式檢查沒通過」時，才寫 question：給不懂日文、英文的旅客回答的繁體中文是非題。要具體（舉一段真實會搭的路段或一個設施，例如「從函館站搭 JR 到大沼公園站，用這張票要不要另外付錢？」），附上原文的中文翻譯。題目一定要問成「要不要另外付錢」（交通）或「包不包含」（設施），讓選項對得上；不要問「是否有效」「是否作廢」。「另外付錢」包含補差額與重新買票。options 固定是 ["要另外付錢","不用另外付錢","看不出來"]（設施類改成 ["包含","不包含","看不出來"]）
 
 規則：
 ${list}
 
 只輸出 JSON：{"results":[{"id":編號,"supported":"yes"|"no"|"unclear","why":"…","question":{"text":"…","quoteZh":"原文的中文翻譯","options":["…"]}}]}（不需要 question 的就省略）`;
-  console.log(`核對 ${units.length} 條…`);
-  const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
-  const res = JSON.parse(r.text).results as any[];
-  writeFileSync(join(dir, "verify.json"), JSON.stringify({ model: MODEL, usage: r.usage, keyTier: r.keyTier, results: res }, null, 2));
+  // --reuse：重跑程式檢查後，沿用上次存下的 AI 核對結果（規則一樣、順序一樣），不再花錢
+  const saved = join(dir, "verify.json");
+  let r: { keyTier?: string; usage?: any };
+  let res: any[];
+  if (process.argv.includes("--reuse") && existsSync(saved)) {
+    const v = JSON.parse(readFileSync(saved, "utf8"));
+    if (v.count !== undefined && v.count !== units.length) throw new Error("規則數量跟上次核對時不同，不能沿用，要重新核對");
+    r = { keyTier: "沿用上次" }; res = v.results;
+    console.log(`沿用上次的 AI 核對（${units.length} 條）`);
+  } else {
+    console.log(`核對 ${units.length} 條…`);
+    const g = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+    r = g; res = JSON.parse(g.text).results as any[];
+    writeFileSync(saved, JSON.stringify({ model: MODEL, usage: g.usage, keyTier: g.keyTier, count: units.length, results: res }, null, 2));
+  }
   for (const [i, u] of units.entries()) {
     const v = res.find(x => x.id === i);
     u.ai = v ?? { supported: "unclear", why: "AI 沒回這條" };
@@ -322,14 +350,20 @@ async function suggest(key: string, dir: string) {
     ...(u.evidence ?? []).slice(0, 2).map((e: any) => `   原文 ${e.sourceId}：「${String(e.quote).replace(/\n/g, " ")}」`),
     `   AI 核對意見：${u.ai?.why ?? ""}`,
   ].join("\n")).join("\n");
+  // 2026-11-30：drop 要看「另一條已確認的規則」有沒有涵蓋，所以把已確認的交通規則也給 AI 看（沒給的話它無從判斷，只會 keep 或 unclear）
+  const confirmed = units.filter(u => u.final === "算進排名" && u.field === "rules").map(u => `- ${u.text}`).join("\n") || "（沒有）";
   const prompt = `下面是從「${TICKETS[key].name}」條款讀出的交通規則。每條規則問了旅客一個具體例子的是非題，旅客回答了。
 請根據回答與上面的官方檔案，決定每條規則怎麼改。只根據檔案與回答，不要用其他知識。
 
 可用的 action：
 - "keep"：回答跟規則一致，照用
+- "drop"：回答顯示這條規則多餘或錯誤，而且回答的情況已經由「另一條已確認的規則」涵蓋（例如：這條說只限某路線，但另一條已確認同業者全部路線都能搭），整條拿掉
 - "unclear"：回答顯示規則有問題，但不知道怎麼改，整條標不確定
 - "replace"：只改規則的一部分，set 只能有 modes（可選 subway、rail、bus、tram、monorail、ferry、ropeway）或 certainty（"stated"）
 - "addStations"：車站清單補上回答確認的車站，stations 是 [{"nameInTerms":"當地語言站名"}]；可加 aliases（{"英文站名":["當地語言站名"]}）把清單上英文站名對到當地語言；可加 set:{"certainty":"stated"}
+
+已確認、照用的規則（不用改，只用來判斷要不要 drop）：
+${confirmed}
 
 規則：
 ${list}
@@ -338,10 +372,11 @@ ${list}
   console.log(`依回答提出修改：${answered.length} 條…`);
   const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
   const res = JSON.parse(r.text).rules as any[];
-  const ALLOWED = new Set(["keep", "unclear", "replace", "addStations"]);
+  const ALLOWED = new Set(["keep", "drop", "unclear", "replace", "addStations"]);
   const rules = res.filter(x => answered[x.id] && ALLOWED.has(x.action)).map(x => {
     const set = x.set ? Object.fromEntries(Object.entries(x.set).filter(([k]) => k === "modes" || k === "certainty")) : undefined;
-    return { match: answered[x.id].text.split("｜").slice(0, 2).join("｜"), action: x.action,
+    // 2026-11-30：match 用整條規則的文字。只取前兩段（業者｜交通工具）會連同一業者「已確認」的規則一起配到（定鐵：全線那條差點被 drop）
+    return { match: answered[x.id].text, action: x.action,
       ...(set && Object.keys(set).length ? { set } : {}), ...(x.stations ? { stations: x.stations } : {}), ...(x.aliases ? { aliases: x.aliases } : {}),
       why: `AI 依回答（${answered[x.id].answer}）：${x.why ?? ""}` };
   });
@@ -353,7 +388,8 @@ ${list}
 
 // ───────── publish：程式檢查＋AI 核對＋是非題回答 → 組成通票（2026-11-26 取代 approve）─────────
 
-const POSITIVE = ["不用補錢", "包含"], NEGATIVE = ["要補錢", "不包含"];
+// 2026-11-30 選項從「要補錢」改成「要另外付錢」（Camilla：途中下車是要重買票，不是補錢）；舊題目的答案照樣認
+const POSITIVE = ["不用另外付錢", "不用補錢", "包含"], NEGATIVE = ["要另外付錢", "要補錢", "不包含"];
 
 /**
  * 每一條規則怎麼處理：
@@ -425,14 +461,14 @@ function publish(key: string) {
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
   result.transportCoverage = tc;
-  // 售價、效期、起算：沒通過就不能上線（這三個沒有「不確定」可以退）
-  const bad = units.filter(u => ["price", "validity", "startTrigger"].includes(u.field) && u.final !== "算進排名");
+  // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名");
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(key, result);
   if (!pass) throw new Error(`組出來的通票格式不合格：${error}`);
   const final = {
-    ...pass, id: cfg.id,
+    ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
     rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
