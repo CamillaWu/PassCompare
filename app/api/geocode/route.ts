@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { DEGRADED, isQuotaError } from "@/lib/quota";
 
 /**
  * 住宿地址轉座標（決定 15）。Google Geocoding API，Essentials，每月 10,000 次免費。
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
   try {
     const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);
     const json = await res.json();
+    if (isQuotaError(res.status, json)) return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED });
     const first = json.results?.[0];
     const body = first
       ? { found: true, lat: first.geometry.location.lat, lng: first.geometry.location.lng, formattedAddress: first.formatted_address }

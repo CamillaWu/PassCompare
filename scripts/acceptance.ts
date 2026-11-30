@@ -19,6 +19,7 @@ import { currentPrices, dropExpiredCoords, nextCoordsSince, priceChanges, tripSu
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
+import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 
 let failed = 0;
 let id = 0;
@@ -809,6 +810,23 @@ console.log("\nH 站 自動存在瀏覽器（2026-11-26）");
   check("只有漲價的那張列出來：舊價 → 新價", ch.length === 1 && ch[0].before === pass.price && ch[0].after === pass.price + 100, JSON.stringify(ch));
   check("沒變就沒有變動", priceChanges(before, before).length === 0);
   check("首頁那一行：「北海道，1 天，2 個地點」", tripSummary(trip) === "北海道，1 天，2 個地點", tripSummary(trip));
+}
+
+
+console.log("\nGoogle 配額用完時降級（PRD 4.2，2026-11-30）");
+{
+  check("Places／Routes 回 429 算配額用完", isQuotaError(429, {}));
+  check("Places 回 RESOURCE_EXHAUSTED 算配額用完", isQuotaError(200, { error: { status: "RESOURCE_EXHAUSTED" } }));
+  check("Geocoding 回 OVER_QUERY_LIMIT 算配額用完", isQuotaError(200, { status: "OVER_QUERY_LIMIT" }));
+  check("金鑰錯誤（403）不算配額用完", !isQuotaError(403, { error: { status: "PERMISSION_DENIED" } }));
+  const sug = demoSuggestions("函館山");
+  check("搜尋框退路：打「函館山」找得到示範地點", sug.length > 0 && sug.every(x => x.placeId.startsWith(DEMO_PREFIX)), JSON.stringify(sug));
+  const d = sug[0] && demoDetails(sug[0].placeId);
+  check("示範地點選了之後不用查 Google 就知道地區（北海道）", !!d && d.region?.key === "hokkaido", JSON.stringify(d));
+  check("不存在的示範地點回 null", demoDetails(`${DEMO_PREFIX}nope`) === null);
+  const pop = demoPopular({ lat: 41.7687, lng: 140.7288 });
+  check("熱門景點退路：函館附近的示範景點，不含札幌的", pop.length > 0 && pop.every(p => p.lat < 42.5), JSON.stringify(pop.map(p => p.name)));
+  check("降級說明有寫明天會恢復", DEGRADED.message.includes("明天"));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

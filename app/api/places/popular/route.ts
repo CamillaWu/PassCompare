@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { samePlace, type GooglePlace } from "@/lib/places/same-place";
+import { DEGRADED, demoPopular, isQuotaError } from "@/lib/quota";
 
 /**
  * 熱門 10 個景點（C 站 C2，PRD 4.2 2026-11-26）：打開一個地區查一次 Google，依評論數排序
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
       }),
     });
     const json = await res.json();
+    if (isQuotaError(res.status, json)) return NextResponse.json({ places: demoPopular({ lat, lng }), degraded: DEGRADED });
     if (!res.ok) return NextResponse.json({ places: [], error: json.error?.status ?? `HTTP ${res.status}` });
 
     const all = ((json.places ?? []) as RawPlace[])
