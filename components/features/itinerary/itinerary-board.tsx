@@ -72,33 +72,26 @@ const bare = (s: string) => s.replace(/\s*[（(].*[）)]\s*$/, "").trim();
  */
 function legsBeforeItems(items: ItineraryItem[], legs: LegInput[], ticketNames?: Record<string, string>) {
   const before: LegInput[][] = items.map(() => []);
-  // 每個項目上面最近的一個地點名稱：路段起點不是它時（中間的地點沒有座標、不算一站），要寫出從哪裡出發
-  const prevName: (string | undefined)[] = [];
-  let last: string | undefined;
   let next = 0;
   items.forEach((item, i) => {
     const name = item.type === "ticket" ? (ticketNames?.[item.refId] ?? "").split("　")[0] : item.type === "place" ? item.name : "";
-    prevName[i] = last;
-    if (name) last = name;
     if (!name) return;
     const hit = legs.findIndex((l, k) => k >= next && bare(l.toName) === bare(name));
     if (hit < 0) return;
     before[i] = legs.slice(next, hit + 1);
     next = hit + 1;
   });
-  return { before, prevName, after: legs.slice(next) };
+  return { before, after: legs.slice(next) };
 }
 
-function LegRow({ leg, prev }: { leg: LegInput; prev?: string }) {
+/** 兩個地點之間的一行交通：寫出起訖與走法，跟原本列在最下面的寫法一樣（2026-12-01 Camilla：只寫走法看不出是哪一段） */
+function LegRow({ leg }: { leg: LegInput }) {
   return (
-    <div className="ml-6 flex items-start gap-1.5 py-0.5 text-xs text-slate-500">
+    <div className="ml-6 flex items-start gap-1.5 py-1 text-sm text-slate-500">
       {leg.status === "pending"
-        ? <Loader2 className="w-3 h-3 mt-0.5 animate-spin shrink-0" />
-        : <Train className="w-3 h-3 mt-0.5 text-blue-400 shrink-0" />}
-      <span>
-        {(!prev || bare(prev) !== bare(leg.fromName)) && <span className="text-slate-700">從{leg.fromName}　</span>}
-        {legSummary(leg)}
-      </span>
+        ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0" />
+        : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />}
+      <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
     </div>
   );
 }
@@ -392,7 +385,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     ) : (
                         day.items.map((item, i) => (
                             <div key={item.instanceId}>
-                            {placed.before[i].map((leg, k) => <LegRow key={k} leg={leg} prev={k === 0 ? placed.prevName[i] : placed.before[i][k - 1].toName} />)}
+                            {placed.before[i].map((leg, k) => <LegRow key={k} leg={leg} />)}
                             <SortableItineraryItem 
                                 key={item.instanceId} 
                                 item={item} 
@@ -410,15 +403,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
 
             {/* 對不到項目的路段（多半是最後回住宿那段）：寫出起訖，才知道是哪一段 */}
             {placed.after.length > 0 && (
-              <div className="ml-5 space-y-1">
-                {placed.after.map((leg, i) => (
-                  <div key={i} className="flex items-start gap-1.5 text-xs text-slate-500">
-                    {leg.status === "pending"
-                      ? <Loader2 className="w-3 h-3 mt-0.5 animate-spin shrink-0" />
-                      : <Train className="w-3 h-3 mt-0.5 text-blue-400 shrink-0" />}
-                    <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
-                  </div>
-                ))}
+              <div className="space-y-0.5">
+                {placed.after.map((leg, i) => <LegRow key={i} leg={leg} />)}
               </div>
             )}
         </div>
