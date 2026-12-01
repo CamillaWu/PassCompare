@@ -19,6 +19,8 @@ interface Props {
   onMatched?: (attractionIds: string[]) => void;
   /** 搜尋框選到的城市（2026-11-30 Camilla 選甲）：離這裡最近的城市排第一個查 */
   focus?: { lat: number; lng: number };
+  /** 加入按鈕的字：桌機寫加到第幾天（決定 1 乙） */
+  addLabel?: string;
 }
 
 /** 同一個瀏覽器分頁裡查過的就不再查（每次打開地區算一次 Google 費用）。只放記憶體、不存 */
@@ -28,7 +30,7 @@ const memo = new Map<string, GooglePlace[]>();
  * C 站 C2（2026-11-26）：熱門 10 個從 Google 即時查，對到我們的景點就顯示門票價格與「○○券涵蓋」。
  * 只查行程裡出現的城市（北海道有三個城市），行程空的就查第一個，一次最多 2 個城市。
  */
-export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus }: Props) {
+export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus, addLabel = "加入" }: Props) {
   const sym = data.locationInfo.currencySymbol;
 
   // 要查的城市：有中心點的城市清單；東京、大阪示範資料沒有城市清單，用地區中心
@@ -145,7 +147,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                   )}
                 </div>
                 <button onClick={() => onAdd(item)} className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-orange-50 hover:text-orange-600">
-                  <Plus className="w-3 h-3" />加入
+                  <Plus className="w-3 h-3" />{addLabel}
                 </button>
               </DraggableRow>
             );

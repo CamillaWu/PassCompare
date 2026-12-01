@@ -123,6 +123,46 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
     setItineraryDays(prev => prev.map(d => (d.dayIndex === dayIndex ? { ...d, startTime: time || undefined } : d)));
   }, []);
 
+  // ---------- 天數（2026-12-01 Camilla 選乙：拖曳天數標題排序、每天可刪、最下面新增一天） ----------
+  // dayIndex 同時是「第幾天」：新增、刪除、排序之後一律重新編號成 1..N，住宿、出發時間跟著那一天走
+  const renumber = (days: ItineraryDay[]) => days.map((d, i) => ({ ...d, dayIndex: i + 1 }));
+
+  /** 在最後面加一天，回傳新的天數 */
+  const addDay = useCallback(() => {
+    setItineraryDays(prev => [...prev, { dayIndex: prev.length + 1, items: [] }]);
+  }, []);
+
+  /** 刪掉一天，後面的天往前補。至少留一天（契約：days 至少 1 天） */
+  const removeDay = useCallback((dayIndex: number) => {
+    setItineraryDays(prev => (prev.length <= 1 ? prev : renumber(prev.filter(d => d.dayIndex !== dayIndex))));
+  }, []);
+
+  /** 把第 from 天移到第 to 天的位置 */
+  const moveDay = useCallback((from: number, to: number) => {
+    setItineraryDays(prev => {
+      const a = prev.findIndex(d => d.dayIndex === from);
+      const b = prev.findIndex(d => d.dayIndex === to);
+      if (a < 0 || b < 0 || a === b) return prev;
+      return renumber(arrayMove(prev, a, b));
+    });
+  }, []);
+
+  /**
+   * 複製一個項目到某一天的最後（2026-12-01 Camilla 選甲：車站之類的地點不用重查）。
+   * 停留時間一起複製；"new" 代表新開一天放進去
+   */
+  const copyItem = useCallback((fromDay: number, instanceId: string, toDay: number | "new") => {
+    setItineraryDays(prev => {
+      const item = prev.find(d => d.dayIndex === fromDay)?.items.find(i => i.instanceId === instanceId);
+      if (!item) return prev;
+      const copy = { ...item, instanceId: crypto.randomUUID() } as ItineraryItem;
+      const days = toDay === "new" ? [...prev, { dayIndex: prev.length + 1, items: [] }] : prev;
+      const target = toDay === "new" ? prev.length + 1 : toDay;
+      toast.success("已複製", { description: `加到第 ${target} 天最後` });
+      return days.map(d => (d.dayIndex === target ? { ...d, items: [...d.items, copy] } : d));
+    });
+  }, []);
+
   /** 停留時間（分鐘），選填。0 代表清除 */
   const setStayMinutes = useCallback((dayIndex: number, instanceId: string, minutes: number) => {
     setItineraryDays(prev => prev.map(d => {
@@ -138,6 +178,10 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
   }, []);
 
   return {
+    addDay,
+    removeDay,
+    moveDay,
+    copyItem,
     itineraryDays,
     setItineraryDays,
     setLodging,

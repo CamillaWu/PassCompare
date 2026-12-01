@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronRight, Maximize2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Maximize2, X } from "lucide-react";
 import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
 import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseCount, type GoalKey } from "@/lib/recommend/goals";
@@ -155,9 +155,13 @@ function laneLayout(rows: ComparisonResult[], data: SearchResults): { lanes: (r:
 }
 
 /** 整個畫面寬度的完整比較 */
-export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
-  segment: SegmentResult; fmt: (n: number) => string; currencyToggle: React.ReactNode; onClose: () => void;
+export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, showName }: {
+  segment: SegmentResult; fmt: (n: number) => string; currencyToggle?: React.ReactNode; onClose?: () => void;
+  /** 桌機直接放在比價結果下方（2026-12-01 Camilla 選甲）：不蓋住整個畫面，明細可收合、預設展開 */
+  inline?: boolean;
+  showName?: boolean;
 }) {
+  const [detailOpen, setDetailOpen] = useState(true);
   const results = segment.response.comparisonResults;
   const { goals, goal, setGoal, picked, setPicked, plan } = useGoalState(results);
   if (!goals || !plan) return null;
@@ -175,23 +179,8 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
     return lines.filter(l => l.kind !== "rides").map(l => l.name).slice(0, 3).join("、");
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-50 overflow-y-auto">
-      <div className="mx-auto max-w-6xl px-4 md:px-6 py-5 md:py-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm text-slate-500">完整比較</p>
-            <h2 className="text-xl font-semibold text-slate-900">{segment.name}・{segment.days}</h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {currencyToggle}
-            <button onClick={onClose} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-700 hover:bg-slate-100">
-              <X className="w-4 h-4" />回到行程
-            </button>
-          </div>
-        </div>
-
-        <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="lg" />
+  const tabs = <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="lg" />;
+  const table = (<>
 
         {/* 照天數對齊：每一列一種買法，通票橫跨它用的天數，下面一行是那天另外付的 */}
         {/* 手機：不放寬表格，改成每種買法一行，點了看細節 */}
@@ -288,8 +277,10 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
           </table>
           <p className="sticky left-0 px-4 py-2 text-xs text-slate-500 border-t border-slate-100">藍色是交通票、紫色是景點票，長條是它用的天數；天數多時可以左右捲動；「另付」是那天沒被通票涵蓋、要另外付的錢。點一列看那種買法的原因與明細</p>
         </div>
+  </>);
 
-        {/* 選中的買法：左邊原因與要買的票，右邊每天的明細 */}
+  const detail = (
+        /* 選中的買法：左邊原因與要買的票，右邊每天的明細 */
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -339,14 +330,54 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
             </div>
           </div>
         </div>
+  );
 
-        {/* 核對用：原本的收據（來源、抓取時間、旗標） */}
+  const receipt = (
+        /* 核對用：原本的收據（來源、抓取時間、旗標） */
         <details className="rounded-xl border border-slate-200 bg-white">
           <summary className="cursor-pointer px-5 py-3 text-base text-slate-700">看收據、來源與計算前提</summary>
           <div className="px-5 pb-5">
             <ComparisonTable results={[plan]} meta={segment.response.meta} assumptions={segment.response.assumptions} hints={segment.response.hints} />
           </div>
         </details>
+  );
+
+  if (inline) {
+    // 桌機：選中買法的摘要一直在；比較表、每天明細、收據放在可收合的區塊，預設展開
+    return (
+      <div className="space-y-4">
+        {showName && <h3 className="text-base font-semibold text-slate-800">{segment.days}・{segment.name}</h3>}
+        {tabs}
+        {detail}
+        <button onClick={() => setDetailOpen(v => !v)} aria-expanded={detailOpen}
+          className="inline-flex items-center gap-1 text-base font-medium text-teal-700 hover:underline">
+          {detailOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          {detailOpen ? "收起其他買法與收據" : "看其他買法、收據與計算前提"}
+        </button>
+        {detailOpen && <>{table}{receipt}</>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-50 overflow-y-auto">
+      <div className="mx-auto max-w-6xl px-4 md:px-6 py-5 md:py-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm text-slate-500">完整比較</p>
+            <h2 className="text-xl font-semibold text-slate-900">{segment.name}・{segment.days}</h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {currencyToggle}
+            <button onClick={onClose} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-700 hover:bg-slate-100">
+              <X className="w-4 h-4" />回到行程
+            </button>
+          </div>
+        </div>
+        {tabs}
+        {table}
+        {detail}
+        {receipt}
       </div>
     </div>
   );

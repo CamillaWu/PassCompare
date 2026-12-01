@@ -36,7 +36,7 @@ interface WorkspaceClientProps {
   near?: { lat: number; lng: number };
 }
 
-import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners } from "@dnd-kit/core";
+import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners, type CollisionDetection } from "@dnd-kit/core";
 import { createPortal } from "react-dom";
 import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
@@ -66,7 +66,16 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       setEndpoint,
       setStartTime,
       setStayMinutes,
+      addDay,
+      removeDay,
+      moveDay,
+      copyItem,
   } = useItinerary(initialDays);
+
+  // 桌機按「加入」加到哪一天（2026-12-01 Camilla 選 1 乙）：點天數標題切換，預設第 1 天。
+  // 天數刪掉之後超過範圍就退回最後一天
+  const [targetDayRaw, setTargetDay] = useState(1);
+  const targetDay = Math.min(targetDayRaw, itineraryDays.length);
 
   // ---------- 手機版 ----------
   const isMobile = useIsMobile();
@@ -75,8 +84,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 手機不能拖曳：點「加入」先問加到第幾天
   const [pendingAdd, setPendingAdd] = useState<NewItineraryItem | null>(null);
   const requestAdd = useCallback((item: NewItineraryItem) => {
-    if (isMobile) setPendingAdd(item); else addItem(item);
-  }, [isMobile, addItem]);
+    if (isMobile) setPendingAdd(item); else addItem(item, targetDay);
+  }, [isMobile, addItem, targetDay]);
+  const addLabel = isMobile ? "加入" : `加到第 ${targetDay} 天`;
   const addToDay = (dayIndex: number | "new") => {
     if (!pendingAdd) return;
     if (dayIndex === "new") {
@@ -382,8 +392,19 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       itineraryDays,
       onAddItem: addItem,
       onReorderItem: reorderItem,
-      onMoveItem: moveItemBetweenDays
+      onMoveItem: moveItemBetweenDays,
+      onMoveDay: (from, to) => {
+        moveDay(from, to);
+        // 目標天跟著那一天走，不然拖完會指到別天
+        setTargetDay(t => (t === from ? to : from < to && t > from && t <= to ? t - 1 : from > to && t >= to && t < from ? t + 1 : t));
+      },
   });
+
+  // 拖整天時只跟「天」比位置；拖地點時不跟整天的區塊比，才會插到地點之間
+  const collisionDetection: CollisionDetection = (args) => {
+    const isDay = args.active.data.current?.type === "day";
+    return closestCorners({ ...args, droppableContainers: args.droppableContainers.filter(c => (c.data.current?.type === "day") === isDay) });
+  };
 
   // Hydration fix
   const [mounted, setMounted] = useState(false);
@@ -415,7 +436,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         onDragStart={handleDragStart} 
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
-        collisionDetection={closestCorners}
+        collisionDetection={collisionDetection}
     >
     {/* 桌機兩欄、比價結果放下方（2026-11-30 Camilla 選甲）：三欄並排每欄太窄、字只能很小。
         上面兩欄固定一個螢幕高、各自捲動；結果整列在下面，寬度夠放三個目標卡片 */}
@@ -451,7 +472,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
-                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} />
+                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} addLabel={addLabel} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 <div className="space-y-3">
@@ -475,6 +496,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                             onAdd={(item) => requestAdd(item)}
                             draggableId={`source-${attr.id}`}
                             note={label}
+                            addLabel={addLabel}
                         />
                     ))}
                     </>}
@@ -593,6 +615,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 onSetStartTime={setStartTime}
                 onSetStayMinutes={setStayMinutes}
                 placeHint={placeHint}
+                dayActions={{
+                  onAddDay: () => { addDay(); setTargetDay(itineraryDays.length + 1); },
+                  onRemoveDay: removeDay,
+                  onCopyItem: copyItem,
+                  // 手機加入時本來就會問第幾天，不需要目標天
+                  ...(isMobile ? {} : { targetDay, onSelectTarget: setTargetDay }),
+                }}
             />
          </div>
       </div>
@@ -612,13 +641,20 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                {/* 整趟總計（約 NT$）：跨好幾段時放最上面（Camilla 選乙） */}
                {comparisons.length > 1 && <TripTotal segments={comparisons} fx={fx} />}
                {comparisons.map(c => (
-                 <GoalResults
-                   key={c.name}
-                   segment={c}
-                   fmt={fmtFor(c.currency)}
-                   showName={comparisons.length > 1}
-                   onExpand={() => setExpanded(c.name)}
-                 />
+                 <div key={c.name}>
+                   {/* 桌機直接展開明細（2026-12-01 Camilla 選甲）；手機維持精簡版＋全螢幕完整比較 */}
+                   <div className="hidden lg:block">
+                     <FullCompare inline segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
+                   </div>
+                   <div className="lg:hidden">
+                     <GoalResults
+                       segment={c}
+                       fmt={fmtFor(c.currency)}
+                       showName={comparisons.length > 1}
+                       onExpand={() => setExpanded(c.name)}
+                     />
+                   </div>
+                 </div>
                ))}
              </div>
          ) : (
@@ -701,7 +737,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                              <div className="bg-white border p-3 rounded-lg shadow-lg flex items-center gap-3">
                                  <GripVertical className="w-4 h-4 text-slate-400" />
                                  <div className="font-medium text-base truncate">
-                                   {activeDragType === "resource" ? activeDragItem.label
+                                   {activeDragType === "day" ? `DAY ${activeDragItem.dayIndex}`
+                                     : activeDragType === "resource" ? activeDragItem.label
                                      : activeDragItem.type === "ticket" ? (ticketNames[activeDragItem.refId] ?? "門票")
                                      : activeDragItem.type === "transport" ? "搭一趟車"
                                      : activeDragItem.name}

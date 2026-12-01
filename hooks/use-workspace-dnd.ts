@@ -8,11 +8,12 @@ interface UseWorkspaceDndProps {
     onAddItem: (item: NewItineraryItem, targetDayIndex?: number, atIndex?: number) => void;
     onReorderItem: (dayIndex: number, oldIndex: number, newIndex: number) => void;
     onMoveItem: (sourceDay: number, destDay: number, itemId: string, newIndex: number) => void;
+    onMoveDay?: (from: number, to: number) => void;
 }
 
-export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMoveItem }: UseWorkspaceDndProps) {
+export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMoveItem, onMoveDay }: UseWorkspaceDndProps) {
   const [activeDragItem, setActiveDragItem] = useState<any>(null);
-  const [activeDragType, setActiveDragType] = useState<"resource" | "itinerary-item" | null>(null);
+  const [activeDragType, setActiveDragType] = useState<"resource" | "itinerary-item" | "day" | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -31,6 +32,9 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
         setActiveDragType("resource");
         // 熱門景點沒有資源卡片的資料，只帶名稱（label）給拖曳中的預覽
         setActiveDragItem(active.data.current?.itemData ?? { label: active.data.current?.label });
+    } else if (type === "day") {
+        setActiveDragType("day");
+        setActiveDragItem({ dayIndex: active.data.current?.dayIndex });
     } else if (type === "itinerary-item") {
         setActiveDragType("itinerary-item");
         setActiveDragItem(active.data.current?.item);
@@ -49,6 +53,14 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
     setActiveDragType(null);
 
     if (!over) return;
+
+    // 拖整天排序（2026-12-01 Camilla 選 7 乙）
+    if (activeDragType === "day") {
+        const from = active.data.current?.dayIndex;
+        const to = over.data.current?.dayIndex;
+        if (from && to && from !== to) onMoveDay?.(from, to);
+        return;
+    }
 
     // SCENARIO 1: Adding New Resource
     if (activeDragType === "resource") {

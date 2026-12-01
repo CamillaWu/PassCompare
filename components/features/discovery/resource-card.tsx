@@ -29,6 +29,8 @@ interface ResourceCardProps {
   draggableId?: string;
   /** 取代說明文字的一行重點（C3：「○○券涵蓋」） */
   note?: string;
+  /** 加入按鈕的字（決定 1 乙：桌機寫加到第幾天） */
+  addLabel?: string;
 }
 
 /** 「由 AI 讀官方條款產生（模型），經程式檢查與 AI 核對，每條規則附原文。」這一句 */
@@ -43,7 +45,7 @@ function cheapestTicket(attraction: Attraction) {
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入" }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
@@ -199,7 +201,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
               }}
             >
               <Plus className="w-3 h-3" />
-              加入
+              {addLabel}
             </Button>
           ) : (
             <span className="text-xs text-slate-400 px-2">由系統判斷是否划算</span>
