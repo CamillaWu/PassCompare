@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, GripVertical, Loader2, MapPin, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, GripVertical, Loader2, MapPin, Plus } from "lucide-react";
 import { useDraggable } from "@dnd-kit/core";
 import type { ItineraryDay, SearchResults } from "@/lib/types/schema";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
@@ -76,6 +76,11 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
     return { city: c.name, state: r, items: places.map(p => ({ p, a: matchAttraction(p, data.attractions) })) };
   });
 
+  // 每個城市可以收合（2026-12-01 Camilla：城市一多清單就超長）。預設只展開第一個城市，其他收起來
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [allOpen, setAllOpen] = useState(true);
+  const isOpen = (city: string, i: number) => open[city] ?? i === 0;
+
   const matchedIds = rows.flatMap(r => r.items.map(x => x.a?.id).filter(Boolean)) as string[];
   const matchedKey = matchedIds.join(",");
   useEffect(() => { onMatched?.(matchedKey ? matchedKey.split(",") : []); }, [matchedKey, onMatched]);
@@ -83,12 +88,23 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-base font-semibold text-slate-900 border-l-4 border-orange-500 pl-2">熱門景點</h3>
+        <button onClick={() => setAllOpen(v => !v)} aria-expanded={allOpen}
+          className="flex items-center gap-1 text-base font-semibold text-slate-900 border-l-4 border-orange-500 pl-2 hover:text-slate-600">
+          {allOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}熱門景點
+        </button>
         <span className="text-xs text-slate-400">來源：Google Maps</span>
       </div>
-      {rows.map(row => (
+      {allOpen && rows.map((row, ri) => (
         <div key={row.city} className="space-y-2">
-          {rows.length > 1 || data.cities.length > 1 ? <p className="text-sm font-medium text-slate-500">{row.city}</p> : null}
+          {rows.length > 1 || data.cities.length > 1 ? (
+            <button onClick={() => setOpen(o => ({ ...o, [row.city]: !isOpen(row.city, ri) }))}
+              className="flex w-full items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800" aria-expanded={isOpen(row.city, ri)}>
+              {isOpen(row.city, ri) ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+              {row.city}
+              {!isOpen(row.city, ri) && Array.isArray(row.state) && <span className="font-normal text-slate-400">（{row.items.length} 個）</span>}
+            </button>
+          ) : null}
+          {isOpen(row.city, ri) && <>
           {row.state === "loading" && <p className="flex items-center gap-1 text-sm text-slate-500"><Loader2 className="w-3 h-3 animate-spin" />查詢中…</p>}
           {row.state === "error" && <p className="text-sm text-amber-800">熱門景點暫時查不到，可以直接用上面的搜尋框加地點</p>}
           {row.items.map(({ p, a }) => {
@@ -134,6 +150,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
               </DraggableRow>
             );
           })}
+          </>}
         </div>
       ))}
     </div>

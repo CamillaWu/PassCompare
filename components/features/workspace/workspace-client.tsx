@@ -345,6 +345,16 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   ) : null;
   // 桌機可以收起左欄「找地點」，行程變全寬（2026-12-01 Camilla）。手機本來就一次一個分頁，不受影響
   const [findCollapsed, setFindCollapsed] = useState(false);
+  // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
+  const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({ picks: true, attraction: false, transport: false });
+  const sectionHeader = (key: string, title: string, border: string, count?: number) => (
+    <button onClick={() => setSectionOpen(s => ({ ...s, [key]: !s[key] }))} aria-expanded={sectionOpen[key]}
+      className={`flex items-center gap-1 text-base font-semibold text-slate-900 border-l-4 pl-2 hover:text-slate-600 ${border}`}>
+      {sectionOpen[key] ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+      {title}
+      {!sectionOpen[key] && count !== undefined && <span className="text-sm font-normal text-slate-400">（{count}）</span>}
+    </button>
+  );
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -446,9 +456,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                         <h3 className="text-base font-semibold text-slate-900 border-l-4 border-teal-500 pl-2">用通票可以省錢</h3>
+                         {sectionHeader("picks", "用通票可以省錢", "border-teal-500", passPickResult.picks.length)}
                          <Badge variant="secondary" className="text-xs">拖進行程</Badge>
                     </div>
+                    {sectionOpen.picks && <>
                     <p className="text-xs text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
                     {passPickResult.picks.length === 0 ? (
                         <p className="text-sm text-slate-500">
@@ -466,6 +477,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                             note={label}
                         />
                     ))}
+                    </>}
                 </div>
 
                 {/* 3. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
@@ -474,9 +486,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                     if (passes.length === 0) return null;
                     return (
                       <div key={category} className="space-y-3">
-                        <h3 className={`text-base font-semibold text-slate-900 border-l-4 pl-2 ${category === "attraction" ? "border-teal-500" : "border-blue-500"}`}>
-                            {category === "attraction" ? "景點通票" : "交通通票"}
-                        </h3>
+                        {sectionHeader(category, category === "attraction" ? "景點通票" : "交通通票", category === "attraction" ? "border-teal-500" : "border-blue-500", passes.length)}
+                        {sectionOpen[category] && <>
                         <p className="text-xs text-muted-foreground">不用自己選，排完行程系統會算要不要買</p>
                         {/* AI 讀條款的出處說明：整區說一次，不在每張卡片重複（2026-12-01 Camilla） */}
                         {(() => {
@@ -496,6 +507,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                 />
                             ))}
                         </div>
+                        </>}
                       </div>
                     );
                 })}
