@@ -82,20 +82,21 @@ export function sampleItinerary(key: string): { region: string; days: ItineraryD
   const data = getMockData("hokkaido");
   const id = () => crypto.randomUUID();
   const ticket = (attractionId: string): ItineraryItem => ({ instanceId: id(), type: "ticket", refId: cheapestTicket(data, attractionId)! });
-  const ride = (): ItineraryItem => ({ instanceId: id(), type: "transport" });
-  // 不在景點清單裡的：價格未查，不影響比價結果（v3.5 地點）
-  const place = (name: string): ItineraryItem => ({ instanceId: id(), type: "place", name, reason: "unpriced" });
+  // 不在景點清單裡的：價格未查，不影響比價結果（v3.5 地點）。帶座標才會產生路段
+  const place = (name: string, lat: number, lng: number): ItineraryItem => ({ instanceId: id(), type: "place", name, reason: "unpriced", lat, lng });
   return {
     region: "hokkaido",
     days: [
-      // 住湯の川溫泉的一天，搭 6 趟（2026-11-26 Camilla 選甲：照實呈現，不為了讓通票贏而多排車程）。
-      // 照每趟 ¥210 估算，一日券 ¥1,600 不划算；估算偏低是另一件事（Kanban）
-      { dayIndex: 1, items: [
-        ride(), place("函館朝市"),
-        ride(), ticket("attr_HKD_002"),
-        ride(), place("香雪園（見晴公園）"), ride(),
-        ride(), place("金森紅磚倉庫"), ticket("attr_HKD_001"),
-        ride(),
+      // 住湯の川溫泉的一天（2026-11-26 Camilla 選甲：照實呈現，不為了讓通票贏而多排車程）。
+      // v3.10 拿掉「搭一趟車」（決定 44，Camilla 選甲）：原本 6 趟改成填住宿，路段自動產生
+      // 「飯店 → 朝市 → 五稜郭塔 → 香雪園 → 金森 → 函館山纜車 → 飯店」，金額照 NAVITIME 查到的票價。
+      // 住宿是區域（湯の川溫泉一帶，座標同驗收題的電車站附近），計算前提會說交通時間是估算
+      { dayIndex: 1, lodging: { name: "湯の川溫泉", lat: 41.7795, lng: 140.7898, cityName: "函館", kind: "area" }, items: [
+        place("函館朝市", 41.7737, 140.7265),
+        ticket("attr_HKD_002"),
+        place("香雪園（見晴公園）", 41.7959, 140.798),
+        place("金森紅磚倉庫", 41.7667, 140.7170),
+        ticket("attr_HKD_001"),
       ] },
       { dayIndex: 2, items: [] },
     ],

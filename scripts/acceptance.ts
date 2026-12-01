@@ -10,12 +10,12 @@ import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, PassSchema, TicketSchema } from "../lib/types/schema";
-import { placeToItem } from "../lib/regions";
+import { placeToItem, sampleItinerary } from "../lib/regions";
 import { servingAttraction, servingHint, matchAttraction } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { parseCbcRates, toTwd } from "../lib/fx";
-import { currentPrices, dropExpiredCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
+import { currentPrices, dropExpiredCoords, dropRides, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
@@ -890,6 +890,40 @@ console.log("\n搜尋框出錯要說出來（2026-11-30）");
   check("伺服器出錯（例如沒有金鑰）：說搜尋暫時不能用", searchNotice({ suggestions: [], error: "伺服器沒有設定金鑰" }, "函館") === "搜尋暫時不能用，請稍後再試");
   check("真的找不到：請使用者換個寫法，並帶上他打的字", searchNotice({ suggestions: [] }, "zzqx")?.includes("找不到「zzqx」") === true);
   check("配額用完（有示範地點與降級說明）：這裡不另外說", searchNotice({ suggestions: [], degraded: {} }, "函館") === null);
+}
+
+console.log("\n拿掉「搭一趟車」：沒住宿的天查景點之間的路段（v3.10 決定 44，2026-12-01）");
+{
+  const data = getMockData("hokkaido");
+  const now = new Date("2026-11-22T00:00:00Z");
+  const kanemori = { instanceId: "k1", type: "place" as const, name: "金森紅磚倉庫", reason: "unpriced" as const, lat: 41.7667, lng: 140.7170 };
+  const noLodging = buildLegRequests([{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), kanemori, ticket("tkt_HAKODATEYAMA")] }], data, undefined, now);
+  check("沒住宿：路段是景點到景點（五稜郭塔 → 金森 → 函館山），2 段", noLodging.length === 2 && noLodging[0].fromName === "五稜郭塔" && noLodging[1].toName === "函館山纜車",
+    JSON.stringify(noLodging.map(r => `${r.fromName}→${r.toName}`)));
+  const one = buildLegRequests([{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }], data, undefined, now);
+  check("沒住宿、只有一個景點：沒有路段", one.length === 0, JSON.stringify(one.map(r => `${r.fromName}→${r.toName}`)));
+
+  const out = run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }, { dayIndex: 2, items: [] }]);
+  const a = out.assumptions.find(x => x.key === "no_lodging_legs");
+  check("計算前提：第 1 天沒有住宿，往返飯店的交通沒算", !!a && a.value.includes("第 1 天") && a.value.includes("往返飯店的交通沒算"), JSON.stringify(a));
+  check("沒排東西的天不列進去", !!a && !a.value.includes("2"), JSON.stringify(a));
+  check("單一景點、沒有路段：交通算 0（全部單買＝門票 ¥1,200）", out.results.find(r => r.planName === "全部單買")?.price_total === 1200,
+    String(out.results.find(r => r.planName === "全部單買")?.price_total));
+  const withLodging = run(data, [{ dayIndex: 1, lodging: { name: "湯の川溫泉", lat: 41.7795, lng: 140.7898 }, items: [ticket("tkt_GORYOKAKU")] }]);
+  check("有住宿：沒有這條計算前提", !withLodging.assumptions.some(x => x.key === "no_lodging_legs"));
+  const s = run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }]).assumptions.find(x => x.key === "single_ride_fare");
+  check("沒有「搭 N 趟」的行程：交通前提不再寫「以趟數估算」", !!s && !s.value.includes("趟數"), JSON.stringify(s));
+
+  const old: SavedTrip = { id: "r", primaryRegion: "hokkaido", title: "北海道", updatedAt: "2026-11-01T00:00:00Z",
+    days: [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(2)] }] };
+  check("舊行程的「搭一趟車」讀進來直接移除", dropRides(old).days[0].items.map(i => i.type).join() === "ticket");
+
+  const sample = sampleItinerary("hakodate")!;
+  check("範例行程沒有「搭一趟車」", !sample.days.some(d => d.items.some(i => i.type === "transport")));
+  const sampleLegs = buildLegRequests(sample.days, getMockData(sample.region), undefined, now);
+  check("範例行程：飯店 → 朝市 → 五稜郭塔 → 香雪園 → 金森 → 函館山纜車 → 飯店，6 段",
+    sampleLegs.map(r => r.toName).join() === "函館朝市,五稜郭塔,香雪園（見晴公園）,金森紅磚倉庫,函館山纜車,湯の川溫泉" && sampleLegs[0].fromName === "湯の川溫泉",
+    JSON.stringify(sampleLegs.map(r => `${r.fromName}→${r.toName}`)));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

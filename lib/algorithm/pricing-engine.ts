@@ -22,7 +22,7 @@ import type {
 } from "../types/schema";
 import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
-import { distanceKm } from "../transport/legs";
+import { distanceKm, effectiveLodging } from "../transport/legs";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -38,8 +38,10 @@ import { distanceKm } from "../transport/legs";
  *  - 名稱對不上但看起來像同一個設施：不猜，標 NAME_UNMATCHED
  *  - 票券用不上的提示：只說差幾天、挪了能省多少，不改行程
  *
- * 5B：填了住宿的日子，交通改用前端查好的路段。每個方案每段在最多 3 條走法裡挑自付最少的，
- *     一條走法有一段沒被涵蓋就付整趟（決定 12）。沒填住宿的日子仍用「搭 N 趟」。
+ * 5B：交通用前端查好的路段。每個方案每段在最多 3 條走法裡挑自付最少的，
+ *     一條走法有一段沒被涵蓋就付整趟（決定 12）。
+ *     v3.10（決定 44）：沒填住宿的日子也查景點之間的路段，畫面不再有「搭一趟車」。
+ *     趟數算法（rides）只留給算術驗收題當輸入：那些題目的答案本來就是「地鐵 3 趟 ¥630」。
  *
  * v3.3：路段分「涵蓋／不確定／不涵蓋」。不確定的段保守地自付（排名只算涵蓋），
  *       另算「可能再省」並標 COVERAGE_UNCERTAIN，不影響最划算資格。折扣與優惠只顯示不算錢。
@@ -151,7 +153,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const { currencyCode, currencySymbol } = data.locationInfo;
 
   const ticketIndex = indexTickets(data);
-  // 有路段的日子用路段算交通，「搭一趟車」不計；沒有路段的日子沿用趟數
+  // 有路段的日子用路段算交通，「搭一趟車」不計；沒有路段的日子沿用趟數（只有算術驗收題會走到，決定 44）
   const legDays = new Set((request.legs ?? []).map(l => l.dayIndex));
   const days = buildDays(itinerary.days, itinerary.startDate, legDays, data);
   const dayIndices = days.map(d => d.dayIndex);
@@ -1024,11 +1026,15 @@ function buildAssumptions(
   days: CompareRequest["itinerary"]["days"] = []
 ): Assumption[] {
   const sym = data.locationInfo.currencySymbol;
+  // 「搭 N 趟」只有算術驗收題會帶進來（決定 44）；使用者的行程只會有路段，單程票價是查不到路線時的估算
+  const hasRides = days.some(d => d.items.some(i => i.type === "transport"));
   const list: Assumption[] = [
     {
       key: "single_ride_fare",
       label: "交通",
-      value: `以趟數估算，每趟 ${sym}${data.singleRideFare}。含交通的通票在使用的那幾天，假設每一趟都在它的範圍內（之後接上路線資料會逐段比對業者）`,
+      value: hasRides
+        ? `以趟數估算，每趟 ${sym}${data.singleRideFare}。含交通的通票在使用的那幾天，假設每一趟都在它的範圍內`
+        : `交通照路段算；查不到路線、或還在查的路段，以單程 ${sym}${data.singleRideFare} 估算`,
     },
     {
       key: "hours_to_days",
@@ -1058,6 +1064,22 @@ function buildAssumptions(
     { key: "tax", label: "稅金", value: "所有金額視為含稅" },
   ];
 
+  // 沒有住宿也沒選起訖點的天（決定 44）：路段只有景點之間，往返飯店兩段沒算。
+  // 每個方案都少算一樣的段，不影響排名，所以不加旗標（比照決定 39a、43）；少算交通只會讓通票看起來比較不划算，是保守的方向
+  const sortedDays = [...days].sort((a, b) => a.dayIndex - b.dayIndex);
+  const nightOf = effectiveLodging(sortedDays);
+  const noLodgingDays = sortedDays.filter((d, i) =>
+    !nightOf.get(d.dayIndex) && !(i > 0 && nightOf.get(sortedDays[i - 1].dayIndex)) && !d.startFrom && !d.endAt &&
+    d.items.some(it => it.type === "ticket" || (it.type === "place" && it.reason !== "other_region"))
+  ).map(d => d.dayIndex);
+  if (noLodgingDays.length) {
+    list.push({
+      key: "no_lodging_legs",
+      label: "沒有住宿的日子",
+      value: `第 ${noLodgingDays.join("、")} 天沒有住宿，往返飯店的交通沒算，只算景點之間的路段（只排一個景點的那天就沒有交通）。填了住宿會自動補上`,
+    });
+  }
+
   // 住宿只填了區域（v3.8 決定 42）：不改算法，但要讓使用者看得到交通時間是估算
   const areaNights = days.filter(d => d.lodging?.kind === "area").map(d => d.lodging!.name);
   if (areaNights.length) {
@@ -1072,7 +1094,7 @@ function buildAssumptions(
     list.push({
       key: "legs",
       label: "交通路段",
-      value: "填了住宿的日子，路段由住宿與景點順序自動產生，查最多 3 種走法（日本用 NAVITIME，其他地區用 Google Routes API），每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算",
+      value: "路段由住宿（或選的起訖點）與景點順序自動產生，查最多 3 種走法（日本用 NAVITIME，其他地區用 Google Routes API），每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算",
     });
     list.push({
       key: "coverage_scope",

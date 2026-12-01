@@ -164,9 +164,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 出發日期選填（契約 v3 決定 1）。有填才檢查限定日的票
   const [startDate, setStartDate] = useState<string>("");
 
-  // 填了住宿的日子，路段由這裡非同步查回來（模組 5B）；查到之前引擎以一趟估算
+  // 路段由這裡非同步查回來（沒住宿的天是景點之間，決定 44）；查到之前引擎以一趟估算
   const { legsByGroup } = useLegs(legGroups, startDate || undefined);
-  const hasLodging = itineraryDays.some(d => d.lodging || d.startFrom || d.endAt);
 
   /** 那天屬於哪一段，就用那一段的資料判斷城市（多地區） */
   const dataForDay = (dayIndex: number) =>
@@ -574,19 +573,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                     </p>
                   )}
                 </div>
-                {/* 沒填住宿才需要手動加「搭一趟車」；填了住宿，路段會自動產生 */}
-                {!hasLodging && (
-                <div className="flex gap-2">
-                    <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        className="text-orange-600 bg-orange-50 hover:bg-orange-100"
-                        onClick={() => addItem({ type: "transport" })}
-                    >
-                        + 搭一趟車
-                    </Button>
-                </div>
-                )}
              </div>
 
              {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
@@ -700,7 +686,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/30" onClick={() => setPendingAdd(null)}>
           <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={e => e.stopPropagation()}>
             <p className="text-base font-semibold text-slate-900">
-              「{pendingAdd.type === "ticket" ? (ticketNames[pendingAdd.refId]?.split("　")[0] ?? "這個景點") : pendingAdd.type === "place" || pendingAdd.type === "custom" ? pendingAdd.name : "搭一趟車"}」加到第幾天？
+              「{pendingAdd.type === "ticket" ? (ticketNames[pendingAdd.refId]?.split("　")[0] ?? "這個景點") : pendingAdd.name}」加到第幾天？
             </p>
             <div className="mt-3 grid grid-cols-4 gap-2">
               {itineraryDays.map(d => (
@@ -740,7 +726,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                    {activeDragType === "day" ? `DAY ${activeDragItem.dayIndex}`
                                      : activeDragType === "resource" ? activeDragItem.label
                                      : activeDragItem.type === "ticket" ? (ticketNames[activeDragItem.refId] ?? "門票")
-                                     : activeDragItem.type === "transport" ? "搭一趟車"
                                      : activeDragItem.name}
                                  </div>
                              </div>
