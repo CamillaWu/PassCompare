@@ -5,7 +5,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy } from "lucide-react";
 import { createContext, useContext } from "react";
-import { Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
+import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
+import { EndpointSelect } from "./endpoint-select";
 import { effectiveLodging } from "@/lib/transport/legs";
 import { LodgingSearch, type PickedLodging } from "./lodging-search";
 import { useDroppable } from "@dnd-kit/core";
@@ -24,7 +25,7 @@ interface ItineraryBoardProps {
   onSetLodging?: (dayIndex: number, l: PickedLodging | undefined) => void;
   /** 可選的出發地／結束地（機場、主要車站）。決定 16：只能從清單選 */
   hubs?: Hub[];
-  onSetEndpoint?: (dayIndex: number, which: "startFrom" | "endAt", hubId: string) => void;
+  onSetEndpoint?: (dayIndex: number, which: "startFrom" | "endAt", value: DayEndpoint | undefined) => void;
   onSetStartTime?: (dayIndex: number, time: string) => void;
   onSetStayMinutes?: (dayIndex: number, instanceId: string, minutes: number) => void;
   /** 地點的提示（v3.6，決定 40）：去這裡常用某張票，給一個「加入」按鈕。沒有就不顯示 */
@@ -257,7 +258,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     /** 這晚沒填、沿用前一晚時為 true */
     inheritedLodging: boolean,
     hubs?: Hub[],
-    onSetEndpoint?: (d: number, which: "startFrom" | "endAt", hubId: string) => void,
+    onSetEndpoint?: (d: number, which: "startFrom" | "endAt", value: DayEndpoint | undefined) => void,
     onSetLodging?: (d: number, l: PickedLodging | undefined) => void,
     onSetStartTime?: (d: number, time: string) => void,
     onSetStayMinutes?: (d: number, id: string, m: number) => void,
@@ -347,34 +348,30 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
               </div>
             )}
 
-            {/* 出發地／結束地：預設前一晚與今晚住宿，可以改成機場等（決定 16） */}
-            {onSetEndpoint && hubs.length > 0 && (
+            {/* 出發地／結束地：預設前一晚與今晚住宿，可以改成清單裡的機場、車站，或搜尋其他地點（決定 16、43） */}
+            {onSetEndpoint && (
               <div className="flex flex-wrap items-center gap-2 pl-3 text-xs text-slate-500">
-                <label className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1">
                   從
-                  <select
-                    value={day.startFrom ?? ""}
-                    onChange={e => onSetEndpoint(day.dayIndex, "startFrom", e.target.value)}
-                    className="rounded border border-slate-200 bg-white px-1 py-0.5"
-                    aria-label={`第 ${day.dayIndex} 天出發地`}
-                  >
-                    <option value="">前一晚住宿</option>
-                    {hubs.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
-                  </select>
+                  <EndpointSelect
+                    value={day.startFrom}
+                    hubs={hubs}
+                    emptyLabel="前一晚住宿"
+                    ariaLabel={`第 ${day.dayIndex} 天出發地`}
+                    onChange={v => onSetEndpoint(day.dayIndex, "startFrom", v)}
+                  />
                   出發
-                </label>
-                <label className="inline-flex items-center gap-1">
+                </span>
+                <span className="inline-flex items-center gap-1">
                   結束於
-                  <select
-                    value={day.endAt ?? ""}
-                    onChange={e => onSetEndpoint(day.dayIndex, "endAt", e.target.value)}
-                    className="rounded border border-slate-200 bg-white px-1 py-0.5"
-                    aria-label={`第 ${day.dayIndex} 天結束地`}
-                  >
-                    <option value="">今晚住宿</option>
-                    {hubs.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
-                  </select>
-                </label>
+                  <EndpointSelect
+                    value={day.endAt}
+                    hubs={hubs}
+                    emptyLabel="今晚住宿"
+                    ariaLabel={`第 ${day.dayIndex} 天結束地`}
+                    onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)}
+                  />
+                </span>
               </div>
             )}
 

@@ -1,4 +1,5 @@
-import type { Attraction, SearchResults, Ticket } from "../types/schema";
+import type { Attraction, ItineraryDay, SearchResults, Ticket } from "../types/schema";
+import { distanceKm } from "../transport/legs";
 
 /**
  * C 站 C3（2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）：
@@ -29,10 +30,36 @@ export function coverageLabel(data: SearchResults, a: Attraction): string {
   return parts.join("・");
 }
 
-export function passPicks(data: SearchResults, excludeIds: string[] = [], limit = PASS_PICKS_LIMIT): { picks: PassPick[]; coveredTotal: number } {
+type LatLng = { lat: number; lng: number };
+
+/**
+ * 行程裡有座標的點：門票景點的位置、沒有門票的地點、每晚住宿（跟「載入哪些地區」看的東西一樣：地點與住宿）。
+ * 在別的地區的地點（other_region）不算：它們不在這次比價的地區
+ */
+export function tripAnchors(data: SearchResults, days: ItineraryDay[]): LatLng[] {
+  const at = new Map(data.attractions.flatMap(a => a.ticketOptions.map(t => [t.id, a.location] as const)));
+  const out: LatLng[] = [];
+  for (const d of days) {
+    if (d.lodging?.lat !== undefined && d.lodging.lng !== undefined) out.push({ lat: d.lodging.lat, lng: d.lodging.lng });
+    for (const i of d.items) {
+      if (i.type === "ticket" && at.get(i.refId)) out.push(at.get(i.refId)!);
+      if (i.type === "place" && i.reason !== "other_region" && i.lat !== undefined && i.lng !== undefined) out.push({ lat: i.lat, lng: i.lng });
+    }
+  }
+  return out;
+}
+
+/**
+ * near：只列離這些點 radiusKm 內的景點（2026-12-01 Camilla 選甲，PRD 4.2）。
+ * 起因：函館的推薦列出定山溪溫泉（札幌附近，約 250 公里）——原本從整個北海道挑、不看距離。
+ * 呼叫端傳行程地點；行程還沒有地點時傳打開的城市中心。不傳或空陣列＝不過濾（維持舊行為）。
+ * 景點沒有座標（東京、大阪示範資料）就照列：判斷不了距離，寧可多列一個推薦，不要漏掉
+ */
+export function passPicks(data: SearchResults, excludeIds: string[] = [], limit = PASS_PICKS_LIMIT, near: LatLng[] = [], radiusKm = 30): { picks: PassPick[]; coveredTotal: number } {
   const all: PassPick[] = [];
   for (const a of data.attractions) {
     if (!a.ticketOptions.length) continue;
+    if (near.length && a.location && !near.some(p => distanceKm(p, a.location!) <= radiusKm)) continue;
     const label = coverageLabel(data, a);
     if (!label) continue;
     // 卡片「加入」用最便宜的票，排序也用它（同一個景點不會因為有貴的票種被排前面）
