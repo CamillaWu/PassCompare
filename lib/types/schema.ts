@@ -17,7 +17,7 @@ import { z } from "zod";
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.8.0";
+export const CONTRACT_VERSION = "3.9.0";
 
 // ==========================================
 // 出處與旗標
@@ -103,6 +103,8 @@ export const LocationInfoSchema = z.object({
   utcOffsetMinutes: z.number().int().optional(),
   /** 路線資料來源。日本的大眾運輸 Google 查不到，改用 NAVITIME（台帳 F7 補記） */
   routeProvider: z.enum(["google", "navitime"]).optional(),
+  /** 地區所在國家（ISO 3166-1 二碼）。跟搜尋到的起訖點比，判斷是不是在別的國家（v3.9 決定 43） */
+  countryCode: z.string().optional(),
 });
 
 const LatLngSchema = z.object({ lat: z.number(), lng: z.number() });
@@ -518,6 +520,26 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
+/**
+ * 每天的出發地／結束地（v3.9 決定 43）。
+ * 字串＝清單裡的機場、車站（hub id），舊資料與選清單都是這種；
+ * 物件＝「其他地點…」搜尋到的地點。座標跟住宿一樣存在使用者瀏覽器。
+ * countryCode 用來判斷是不是在別的國家：別的國家查不到路線，硬算會變成「以一趟單程估算」，錯得離譜，所以不算、寫進計算前提
+ */
+export const EndpointSchema = z.union([
+  z.string().min(1),
+  z.object({
+    name: z.string().min(1),
+    /** 座標 30 天後丟掉（Google 條款），只留名稱與地點 ID，打開時用 ID 重查 */
+    lat: z.number().optional(),
+    lng: z.number().optional(),
+    placeId: z.string().optional(),
+    kind: z.enum(["hotel", "station", "area", "place"]).optional(),
+    /** ISO 3166-1 二碼。配額用完的示範地點沒有，當作同一個國家 */
+    countryCode: z.string().optional(),
+  }),
+]);
+
 export const ItineraryDaySchema = z.object({
   /** 第幾天。引擎不准把這個欄位攤平掉，效期檢查靠它 */
   dayIndex: z.number().int().positive(),
@@ -539,10 +561,10 @@ export const ItineraryDaySchema = z.object({
      */
     kind: z.enum(["hotel", "station", "area", "place"]).optional(),
   }).optional(),
-  /** 出發地（hub id）。沒填就是前一晚住宿 */
-  startFrom: z.string().optional(),
-  /** 結束地（hub id）。沒填就是今晚住宿 */
-  endAt: z.string().optional(),
+  /** 出發地：清單的 hub id，或搜尋到的地點（v3.9 決定 43）。沒填就是前一晚住宿 */
+  startFrom: EndpointSchema.optional(),
+  /** 結束地：同上。沒填就是今晚住宿 */
+  endAt: EndpointSchema.optional(),
   /** 當天出發時間 HH:MM，預設 09:00 */
   startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
 });
@@ -737,6 +759,7 @@ export type LegInput = z.infer<typeof LegInputSchema>;
 export type TransportMode = z.infer<typeof TransportModeSchema>;
 export type CityInfo = z.infer<typeof CityInfoSchema>;
 export type Hub = z.infer<typeof HubSchema>;
+export type DayEndpoint = z.infer<typeof EndpointSchema>;
 export type ManualRoute = z.infer<typeof ManualRouteSchema>;
 export type Lodging = NonNullable<ItineraryDay["lodging"]>;
 export type ComparisonResult = z.infer<typeof ComparisonResultSchema>;

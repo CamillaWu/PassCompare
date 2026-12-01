@@ -1,13 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { BedDouble, Loader2, MapPin, Train, X } from "lucide-react";
-import { noteDegraded } from "@/lib/degraded";
-import { searchNotice } from "@/lib/places/search-notice";
+import { useState } from "react";
+import { BedDouble, Loader2, X } from "lucide-react";
 import type { Lodging } from "@/lib/types/schema";
-
-interface Suggestion { placeId: string; mainText: string; secondaryText: string }
-interface Station { placeId: string; name: string; lat: number; lng: number }
+import { usePlacePick } from "@/hooks/use-place-pick";
+import { AreaStations, SuggestionList } from "./place-pick-parts";
 
 /** 選定的住宿，城市由畫面照座標判斷（cityName 不在這裡算） */
 export type PickedLodging = Required<Pick<Lodging, "name" | "lat" | "lng" | "placeId" | "kind">>;
@@ -21,7 +18,7 @@ const KIND_LABEL: Record<NonNullable<Lodging["kind"]>, string> = {
 
 /**
  * 住宿搜尋框（UJM D 站，Camilla 2026-11-30 選甲：留在每天卡片原位）。
- * 跟加地點用同一套自動建議（session token，選定後查基本欄位結束 session，PRD 4.2 計費）。
+ * 搜尋流程在 usePlacePick（跟每天的起訖點共用，v3.9 決定 43）。
  * 搜到區域不直接用：區域中心可能在公園裡，交通時間不準，先列附近 2～3 個車站讓人選（決定 42）。
  */
 export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClear }: {
@@ -34,64 +31,9 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
   onClear: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [input, setInput] = useState("");
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  /** 搜到區域時暫存：等使用者選車站或「就用這個區域」 */
-  const [area, setArea] = useState<{ picked: PickedLodging; stations: Station[] } | null>(null);
-  const session = useRef("");
-  const newSession = () => { session.current = crypto.randomUUID(); };
-
-  useEffect(() => {
-    if (!session.current) newSession();
-    const text = input.trim();
-    if (!text) return;
-    // 打字停 300 毫秒才查：每次建議都算一次請求（前 12 次計費）
-    const t = setTimeout(async () => {
-      const res = await fetch("/api/places/autocomplete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: text, sessionToken: session.current }),
-      }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [], error: "連線失敗" }));
-      setSuggestions(res.suggestions ?? []);
-      // 出錯或找不到都要說出來，不然看起來像沒反應
-      setMessage(searchNotice(res, text));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [input]);
-
-  const finish = (l: PickedLodging) => {
-    onPick(l);
-    setArea(null);
-    setEditing(false);
-    setInput("");
-    setMessage(null);
-  };
-
-  const choose = async (s: Suggestion) => {
-    setLoading(true);
-    setMessage(null);
-    setSuggestions([]);
-    const q = new URLSearchParams({ placeId: s.placeId, sessionToken: session.current });
-    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ found: false }));
-    newSession();
-    if (!res.found) { setLoading(false); setMessage("查不到這個地方的位置，換個寫法再試一次"); return; }
-    // 示範地點（配額用完時）沒有 kind，當一般地點
-    const picked: PickedLodging = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, kind: res.kind ?? "place" };
-    if (picked.kind !== "area") { setLoading(false); finish(picked); return; }
-    const near = await fetch(`/api/places/stations?${new URLSearchParams({ lat: String(res.lat), lng: String(res.lng) })}`)
-      .then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ stations: [], error: "連線失敗" }));
-    setLoading(false);
-    // 附近找不到車站（或配額用完、出錯）：直接用區域，比價時計算前提會寫是估算。
-    // 出錯時多說一句，不然使用者不知道為什麼沒有車站可選
-    if (!near.stations?.length) {
-      finish(picked);
-      if (near.error) setMessage("暫時查不到附近車站，先用區域估算；之後可以點住宿名稱換成車站");
-      return;
-    }
-    setArea({ picked, stations: near.stations });
-  };
+  // 住宿不存國家（只有起訖點要判斷國外），選定後收起編輯
+  const pick = usePlacePick(({ countryCode: _c, ...l }) => { onPick(l); setEditing(false); });
+  const { input, suggestions, loading, message, area } = pick;
 
   const own = lodging?.name;
   const showBox = editing || !own;
@@ -105,28 +47,14 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
             <input
               autoFocus={editing}
               value={input}
-              onChange={e => { setInput(e.target.value); setArea(null); if (!e.target.value.trim()) { setSuggestions([]); setMessage(null); } }}
-              onKeyDown={e => { if (e.key === "Escape") { setEditing(false); setInput(""); setSuggestions([]); } }}
+              onChange={e => pick.setInput(e.target.value)}
+              onKeyDown={e => { if (e.key === "Escape") { setEditing(false); pick.reset(); } }}
               placeholder={inheritedName ? `沿用前一晚：${inheritedName}` : "搜尋當晚住的飯店或車站"}
               className="w-full rounded border border-slate-200 bg-white px-2 py-1 pr-6"
               aria-label={`第 ${dayIndex} 天住宿`}
             />
             {loading && <Loader2 className="absolute right-1.5 top-1.5 w-3.5 h-3.5 animate-spin text-slate-400" />}
-            {suggestions.length > 0 && (
-              <div className="absolute z-20 mt-1 w-full rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
-                {suggestions.map(s => (
-                  <button key={s.placeId} onClick={() => choose(s)} className="w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-slate-50">
-                    <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
-                    <span>
-                      <span className="block text-slate-900">{s.mainText}</span>
-                      {s.secondaryText && <span className="block text-xs text-slate-500">{s.secondaryText}</span>}
-                    </span>
-                  </button>
-                ))}
-                {/* Google 條款：自動建議要標示 */}
-                <div className="px-3 py-1 text-right text-xs text-slate-400 border-t border-slate-100">Powered by Google</div>
-              </div>
-            )}
+            <SuggestionList suggestions={suggestions} onChoose={pick.choose} />
           </div>
         ) : (
           <div className="flex flex-1 flex-wrap items-center gap-1.5">
@@ -142,7 +70,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
           </div>
         )}
         {editing && own && (
-          <button onClick={() => { setEditing(false); setInput(""); setSuggestions([]); setArea(null); }} className="text-slate-400 hover:text-slate-700 text-xs">取消</button>
+          <button onClick={() => { setEditing(false); pick.reset(); }} className="text-slate-400 hover:text-slate-700 text-xs">取消</button>
         )}
       </div>
 
@@ -152,21 +80,13 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
       )}
 
       {area && (
-        <div className="ml-5 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 space-y-1.5">
-          <p>「{area.picked.name}」是一個區域，範圍太大，交通時間會不準。還沒訂飯店？選一個車站當出發點：</p>
-          <div className="flex flex-wrap gap-1.5">
-            {area.stations.map(st => (
-              <button
-                key={st.placeId}
-                onClick={() => finish({ name: st.name, placeId: st.placeId, lat: st.lat, lng: st.lng, kind: "station" })}
-                className="inline-flex items-center gap-1 rounded border border-amber-300 bg-white px-2 py-0.5 text-slate-800 hover:border-primary hover:text-primary"
-              >
-                <Train className="w-3 h-3" />{st.name}
-              </button>
-            ))}
-            <button onClick={() => finish(area.picked)} className="px-1 text-amber-800 underline">就用「{area.picked.name}」</button>
-          </div>
-        </div>
+        <AreaStations
+          className="ml-5"
+          area={area}
+          lead="還沒訂飯店？選一個車站當出發點："
+          onStation={pick.pickStation}
+          onUseArea={() => pick.finish(area.picked)}
+        />
       )}
 
       {message && <p className="pl-5 text-xs text-amber-800">{message}</p>}
