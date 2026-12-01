@@ -71,8 +71,18 @@ export function deleteTrip(id: string): void {
 
 // ---------- 純函式（驗收測得到） ----------
 
+const endpointHasCoords = (e: ItineraryDay["startFrom"]) => !!e && typeof e !== "string" && e.lat !== undefined;
+
 const hasCoords = (days: ItineraryDay[]) =>
-  days.some(d => d.lodging?.lat !== undefined || d.items.some(i => i.type === "place" && i.lat !== undefined));
+  days.some(d => d.lodging?.lat !== undefined || endpointHasCoords(d.startFrom) || endpointHasCoords(d.endAt)
+    || d.items.some(i => i.type === "place" && i.lat !== undefined));
+
+/** 搜尋到的起訖點（v3.9 決定 43）拿掉座標，留名稱、地點 ID、類型、國家；清單的 hub id 不是 Google 資料，照留 */
+function stripEndpoint(e: ItineraryDay["startFrom"]): ItineraryDay["startFrom"] {
+  if (!e || typeof e === "string") return e;
+  const { lat: _lat, lng: _lng, ...rest } = e;
+  return rest;
+}
 
 /** 座標從什麼時候開始存：之前就有就沿用，這次才出現就從現在算，沒有座標就清掉 */
 export function nextCoordsSince(days: ItineraryDay[], prev: string | undefined, now: Date): string | undefined {
@@ -92,6 +102,8 @@ export function dropExpiredCoords(trip: SavedTrip, now: Date): { days: Itinerary
     ...d,
     // 住宿留名稱、地點 ID 與類型（v3.8）：有 ID 就能用 Place Details 重查，不用再靠名稱猜
     ...(d.lodging ? { lodging: { name: d.lodging.name, ...(d.lodging.placeId ? { placeId: d.lodging.placeId } : {}), ...(d.lodging.kind ? { kind: d.lodging.kind } : {}) } } : {}),
+    ...(d.startFrom ? { startFrom: stripEndpoint(d.startFrom) } : {}),
+    ...(d.endAt ? { endAt: stripEndpoint(d.endAt) } : {}),
     items: d.items.map(i => {
       if (i.type !== "place") return i;
       const { lat: _lat, lng: _lng, ...rest } = i;

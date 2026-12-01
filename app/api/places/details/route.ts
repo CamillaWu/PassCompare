@@ -5,7 +5,7 @@ import { lodgingKind } from "@/lib/places/place-kind";
 import { DEGRADED, DEMO_PREFIX, demoDetails, isQuotaError } from "@/lib/quota";
 
 /**
- * 選定建議後查座標，結束 session（PRD 4.2）。**只查基本欄位**（location、types），
+ * 選定建議後查座標，結束 session（PRD 4.2）。**只查基本欄位**（location、types、addressComponents），
  * 查到 Pro 以上的欄位整個 session 會改算最貴的 Enterprise＋Atmosphere。名稱用建議清單裡的。
  * 座標只用來判斷地區、對景點，不存（Google 條款，PRD 4.2）。
  */
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   try {
     const res = await fetch(
       `https://places.googleapis.com/v1/places/${parsed.data.placeId}?sessionToken=${parsed.data.sessionToken}&languageCode=zh-TW`,
-      { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,types" } },
+      { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,types,addressComponents" } },
     );
     const json = await res.json();
     if (isQuotaError(res.status, json)) return NextResponse.json({ found: false, error: "quota", degraded: DEGRADED });
@@ -34,7 +34,13 @@ export async function GET(request: Request) {
     const at = { lat: json.location.latitude as number, lng: json.location.longitude as number };
     const region = findRegion(at);
     // kind 給住宿搜尋框用（v3.8 決定 42）：types 本來就在基本欄位裡，不多花錢
-    return NextResponse.json({ found: true, ...at, region: region ? { key: region.key, name: region.name } : null, kind: lodgingKind(json.types) });
+    // 國家給起訖點用（v3.9 決定 43）：addressComponents 跟 location、types 同屬 Essentials，不多花錢
+    const country = (json.addressComponents as { shortText?: string; types?: string[] }[] | undefined)
+      ?.find(c => c.types?.includes("country"))?.shortText;
+    return NextResponse.json({
+      found: true, ...at, region: region ? { key: region.key, name: region.name } : null, kind: lodgingKind(json.types),
+      ...(country ? { countryCode: country } : {}),
+    });
   } catch {
     return NextResponse.json({ found: false, error: "連線失敗" });
   }

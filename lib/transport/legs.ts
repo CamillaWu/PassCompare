@@ -1,4 +1,4 @@
-import type { ItineraryDay, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
+import type { DayEndpoint, ItineraryDay, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
 
 /**
  * 從行程產生要查的路段（模組 5B、5C）。純函式，前端與驗收腳本都能用。
@@ -10,6 +10,7 @@ import type { ItineraryDay, LegOption, Lodging, ManualRoute, SearchResults, Tran
  *  - 住宿有座標就用座標（Geocoding，決定 15）；沒有座標時，Google 用地址文字、NAVITIME 用城市大站
  *  - 路線 API 查不到的觀光巴士用手動資料；只有一端在範圍內就拆成兩段
  *  - 出發時間：每天一個（預設 09:00）。有人填了停留時間，才一路推算每段幾點出發（決定 14）
+ *  - 出發地／結束地可以是清單外的地點（v3.9 決定 43）：同一國家照常查；在別的國家的那一端不算（見 resolveEndpoint）
  */
 
 export type Endpoint = { address: string } | { lat: number; lng: number };
@@ -75,6 +76,90 @@ function lodgingPoint(l: Lodging, data: SearchResults, provider: "google" | "nav
   return city ? { name: `${l.name}（以${city.hub.name}估算）`, at: { lat: city.hub.lat, lng: city.hub.lng } } : undefined;
 }
 
+/**
+ * 出發地／結束地 → 路段的端點（v3.9 決定 43）。
+ *  - 字串：清單的 hub id。查不到（例如換了地區）回 undefined，呼叫的人改用住宿
+ *  - 地點：直接用座標。在別的國家回 abroad：路線查不到，若照「查不到以一趟單程估算」會算成幾百日圓，
+ *    錯得離譜，所以這一端不算，改寫進計算前提（比照決定 39a 別的地區的地點）
+ */
+export function resolveEndpoint(e: DayEndpoint | undefined, data: SearchResults): { point?: Point; abroad?: boolean } {
+  if (!e) return {};
+  if (typeof e === "string") {
+    const h = data.hubs.find(x => x.id === e);
+    return h ? { point: { name: h.name, at: { lat: h.lat, lng: h.lng } } } : {};
+  }
+  const home = data.locationInfo.countryCode;
+  // 兩邊都知道國家才判斷；示範地點沒有國家，當作同一國家
+  if (e.countryCode && home && e.countryCode.toUpperCase() !== home.toUpperCase()) return { abroad: true };
+  // 座標過期丟掉、還在用地點 ID 重查：Google 可以用名稱查，NAVITIME 只吃座標，先回 undefined（暫時改用住宿）
+  if (e.lat === undefined || e.lng === undefined) {
+    return data.locationInfo.routeProvider === "navitime" ? {} : { point: { name: e.name, at: { address: e.name } } };
+  }
+  return { point: { name: e.name, at: { lat: e.lat, lng: e.lng } } };
+}
+
+/** 起訖點的顯示名稱（計算前提用） */
+export function endpointName(e: DayEndpoint, data: SearchResults): string {
+  return typeof e === "string" ? (data.hubs.find(x => x.id === e)?.name ?? e) : e.name;
+}
+
+/**
+ * 起訖點造成「有一段沒算」的計算前提（v3.9 決定 43）。純函式，引擎呼叫。
+ *  - endpoint_abroad：出發地或結束地在別的國家，那一端的交通沒算
+ *  - endpoint_gap：某天選了結束地，隔天的出發點（隔天選的出發地，或當晚住宿）不是同一個地方。
+ *    例如夜行巴士、渡輪：第 N 天結束於 大洗港、第 N+1 天從 苫小牧港 出發。中間那段沒算，只會少算省下的錢（保守）
+ *  - endpoint_area：起訖點只選了區域，以區域中心估算（同住宿的 lodging_area）
+ */
+export function endpointNotes(days: ItineraryDay[], data: SearchResults): { key: string; label: string; value: string }[] {
+  const sorted = [...days].sort((a, b) => a.dayIndex - b.dayIndex);
+  const lodging = effectiveLodging(sorted);
+  const country = data.locationInfo.countryName;
+  const abroad: string[] = [];
+  const gaps: string[] = [];
+  const areas = new Set<string>();
+  for (let i = 0; i < sorted.length; i++) {
+    const day = sorted[i];
+    for (const [which, e] of [["出發地", day.startFrom], ["結束地", day.endAt]] as const) {
+      if (!e) continue;
+      if (resolveEndpoint(e, data).abroad) abroad.push(`第 ${day.dayIndex} 天的${which}「${endpointName(e, data)}」`);
+      if (typeof e !== "string" && e.kind === "area") areas.add(e.name);
+    }
+    const next = sorted[i + 1];
+    if (!day.endAt || !next) continue;
+    const end = resolveEndpoint(day.endAt, data);
+    if (!end.point) continue;
+    const nextStart = next.startFrom ? resolveEndpoint(next.startFrom, data) : {};
+    if (nextStart.abroad) continue;
+    const tonight = lodging.get(day.dayIndex);
+    const startPoint = nextStart.point ?? (tonight ? lodgingPoint(tonight, data, data.locationInfo.routeProvider ?? "google") : undefined);
+    if (!startPoint || endpointKey(startPoint.at) === endpointKey(end.point.at)) continue;
+    gaps.push(`第 ${day.dayIndex} 天結束於 ${end.point.name}、第 ${next.dayIndex} 天從 ${startPoint.name} 出發`);
+  }
+  const out: { key: string; label: string; value: string }[] = [];
+  if (abroad.length) {
+    out.push({
+      key: "endpoint_abroad",
+      label: "起訖點在國外",
+      value: `${abroad.join("、")}不在${country}，查不到路線，這段交通沒算進比價（每個方案都一樣，不影響哪個最划算）`,
+    });
+  }
+  if (gaps.length) {
+    out.push({
+      key: "endpoint_gap",
+      label: "兩天之間沒算的交通",
+      value: `${gaps.join("；")}，中間這段（例如夜行巴士、渡輪）沒算進比價。如果有通票涵蓋這段，實際能省得更多`,
+    });
+  }
+  if (areas.size) {
+    out.push({
+      key: "endpoint_area",
+      label: "起訖點是區域",
+      value: `出發地或結束地只選了區域（${[...areas].join("、")}），以區域中心估算，交通時間可能不準。選一個車站會比較準`,
+    });
+  }
+  return out;
+}
+
 export function buildLegRequests(
   days: ItineraryDay[],
   data: SearchResults,
@@ -84,7 +169,6 @@ export function buildLegRequests(
   const provider = data.locationInfo.routeProvider ?? "google";
   const lodging = effectiveLodging(days);
   const offset = data.locationInfo.utcOffsetMinutes ?? 540;
-  const hubs = new Map(data.hubs.map(h => [h.id, h]));
   const places = new Map<string, { name: string; at: Endpoint }>();
   for (const a of data.attractions) {
     if (!a.location) continue;
@@ -100,14 +184,14 @@ export function buildLegRequests(
     // 沒有任何住宿資訊，也沒選起訖點：沒有起終點，沿用趟數
     if (!tonight && !lastNight && !day.startFrom && !day.endAt) continue;
 
-    const hubPoint = (id?: string): Point | undefined => {
-      const h = id ? hubs.get(id) : undefined;
-      return h ? { name: h.name, at: { lat: h.lat, lng: h.lng } } : undefined;
-    };
-    const start = hubPoint(day.startFrom) ?? (lastNight ? lodgingPoint(lastNight, data, provider) : undefined)
-      ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
+    const from = resolveEndpoint(day.startFrom, data);
+    const to = resolveEndpoint(day.endAt, data);
+    // 出發地在別的國家（從首爾飛來）：不用住宿頂替，路段從第一個景點開始（決定 43）
+    const start = from.abroad ? undefined
+      : from.point ?? (lastNight ? lodgingPoint(lastNight, data, provider) : undefined)
+        ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
     // 結束地：選了就用，沒選就回今晚住宿（含沿用前一晚）。最後一天要去機場，選「結束於 新千歲機場」
-    const end = hubPoint(day.endAt) ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
+    const end = to.abroad ? undefined : to.point ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
 
     const stops: Point[] = [];
     for (const item of day.items) {

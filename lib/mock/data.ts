@@ -39,7 +39,7 @@ const TOKYO_SUBWAY: TransportCoverage = {
 // ==========================================
 
 export const TOKYO_DATA: CityData = {
-  locationInfo: { cityName: "東京", countryName: "日本", currencyCode: "JPY", currencySymbol: "¥" },
+  locationInfo: { cityName: "東京", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥" },
   singleRideFare: 210,
   attractions: [
     {
@@ -184,7 +184,7 @@ export const TOKYO_DATA: CityData = {
 // ==========================================
 
 export const OSAKA_DATA: CityData = {
-  locationInfo: { cityName: "大阪", countryName: "日本", currencyCode: "JPY", currencySymbol: "¥" },
+  locationInfo: { cityName: "大阪", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥" },
   singleRideFare: 210,
   attractions: [
     {
@@ -452,6 +452,7 @@ export const SEOUL_DATA: CityData = {
   locationInfo: {
     cityName: "首爾",
     countryName: "韓國",
+    countryCode: "KR",
     currencyCode: "KRW",
     currencySymbol: "₩",
     utcOffsetMinutes: 540,
@@ -634,6 +635,7 @@ export const HOKKAIDO_DATA: CityData = {
   locationInfo: {
     cityName: "北海道",
     countryName: "日本",
+    countryCode: "JP",
     currencyCode: "JPY",
     currencySymbol: "¥",
     utcOffsetMinutes: 540,

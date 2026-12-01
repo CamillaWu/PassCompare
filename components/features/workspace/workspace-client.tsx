@@ -257,6 +257,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const relocate = async (days: ItineraryDay[]) => {
     for (const d of days) {
       if (d.lodging?.name) relocateLodging(d.dayIndex, d.lodging);
+      // 搜尋到的起訖點（v3.9 決定 43）：用地點 ID 重查座標
+      for (const which of ["startFrom", "endAt"] as const) {
+        const e = d[which];
+        if (!e || typeof e === "string" || !e.placeId || e.lat !== undefined) continue;
+        const q = new URLSearchParams({ placeId: e.placeId, sessionToken: crypto.randomUUID() });
+        const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => null);
+        if (res?.found) setEndpoint(d.dayIndex, which, { ...e, lat: res.lat, lng: res.lng });
+      }
       for (const i of d.items) {
         if (i.type !== "place" || !i.placeId) continue;
         const q = new URLSearchParams({ placeId: i.placeId, sessionToken: crypto.randomUUID() });
