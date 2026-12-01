@@ -10,9 +10,9 @@ import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, Ch
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
-import { placeToItem, REGIONS } from "@/lib/regions";
+import { placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
 import { servingAttraction, servingHint } from "@/lib/places/same-place";
-import { passPicks } from "@/lib/recommend/pass-picks";
+import { passPicks, tripAnchors } from "@/lib/recommend/pass-picks";
 import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
@@ -98,10 +98,17 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const currentRegion = REGIONS.find(r => r.key === currentCity.toLowerCase() || r.name === currentCity || r.name === currentData.locationInfo.cityName);
   // 熱門 10 個已經列過的景點，下面不重複
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
-  const passPickResult = useMemo(() => passPicks(currentData, matchedIds), [currentData, matchedIds]);
 
   // 熱門景點先列哪個城市：首頁或搜尋框選到的城市
   const [focus, setFocus] = useState(near);
+
+  // 「用通票可以省錢」只列離行程地點 30 公里內的（2026-12-01 Camilla 選甲，PRD 4.2）；
+  // 行程還沒有地點時，用打開的城市中心（搜尋框選到的城市，沒有就是這個地區的第一個城市）
+  const passPickResult = useMemo(() => {
+    const anchors = tripAnchors(currentData, itineraryDays);
+    const fallback = focus ?? currentData.cities[0]?.center ?? currentRegion?.centers[0];
+    return passPicks(currentData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM);
+  }, [currentData, matchedIds, itineraryDays, focus, currentRegion]);
   const handlePicked = (place: PickedPlace): string | void => {
     // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
     if (place.isArea) {
