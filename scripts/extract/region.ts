@@ -42,8 +42,8 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
       // 2026-12-01 第一次實跑：AI 列的舊商品。リウボウ旅行的「エンジョイフリーパス」頁現在賣的是とくとくパス，
       // AI 寫的「美麗海＋11 處設施、¥4,300」是改版前的內容 → 過時的票，算錯（待 Camilla 確認）
       { id: 0, name: "美ら海エンジョイパス（舊商品，算錯）", main: false, score: "wrong", match: [/エンジョイ|enjoy ?pass/i] },
-      // 2026-12-01 第一次實跑：AI 找到、標準答案漏的真票（官方頁 yanbaru-expressbus.com/freepass），待 Camilla 確認加進標準答案
-      { id: 20, name: "古宇利フリーきっぷ（やんばる急行三島線）", main: false, match: [/古宇利.*(フリー|自由)|三島線.*(フリー|乗り放題)/] },
+      // 2026-12-01 第一次實跑：AI 找到的真票（官方頁 yanbaru-expressbus.com/freepass），Camilla 勾「不算」→ 列出來算多列
+      { id: 0, name: "古宇利フリーきっぷ（標準答案：不算）", main: false, score: "wrong", match: [/古宇利.*(フリー|自由)|三島線.*(フリー|乗り放題)/] },
       { id: 14, name: "東京バス（沖縄）フリーパス", main: false, match: [/東京バス|東京巴士|tokyo ?bus/i] },
       { id: 15, name: "沖縄エアポートシャトル", main: true, match: [/エアポートシャトル|airport shuttle|機場接駁/i] },
       { id: 17, name: "美ら海水族館企画きっぷ", main: false, match: [/企画きっぷ|企劃/] },
@@ -65,10 +65,24 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
   },
 };
 
-/** 所有地區通用的 prompt（見檔頭：不能提示標準答案） */
-const prompt = (q: string) => `請用 Google 搜尋，列出旅客在「${q}」可以買來省錢的通票，越完整越好。
+/**
+ * 所有地區通用的 prompt（見檔頭：不能提示標準答案）
+ *
+ * 2026-12-01 第二輪：範圍補上「來回優惠票、回數券」。第一次實跑漏掉的兩個主要系列（117 來回券、機場接駁巴士）
+ * 剛好都是這一類，而 prompt 沒問、標準答案卻算（Camilla 勾 14、15、32、33 算）→ 是測試範圍沒對齊，不是提示答案。
+ *
+ * focus（--split）：交通、景點分兩次問。第一次實跑每次只列 22～25 筆，熱門票的版本佔掉名額，冷門的擠不進來；
+ * 分兩次問看能不能突破。分類是所有地區都通用的，不算針對沖繩的設定。
+ */
+type Focus = "all" | "transport" | "attraction";
+const SCOPE: Record<Focus, string> = {
+  all: `要列的：交通的周遊券、一日券、多日券、搭到飽的票、來回優惠票與回數券，以及涵蓋好幾個景點或設施的套票（含交通＋景點的組合票）。`,
+  transport: `這次只列交通票：周遊券、一日券、多日券、搭到飽的票、來回優惠票與回數券（鐵路、單軌、路線巴士、機場巴士、社區巴士都算）。景點套票另外問，這次不要列。`,
+  attraction: `這次只列套票：涵蓋好幾個景點或設施的套票、交通＋景點的組合票。單純的交通票另外問，這次不要列。`,
+};
+const prompt = (q: string, focus: Focus = "all") => `請用 Google 搜尋，列出旅客在「${q}」可以買來省錢的通票，越完整越好。
 
-要列的：交通的周遊券、一日券、多日券、搭到飽的票，以及涵蓋好幾個景點或設施的套票。
+${SCOPE[focus]}
 不要列的：IC 卡（儲值卡）、單一景點的門票、一日遊行程。
 同一個系列有好幾個版本（1 日、3 日、加購其他交通）時，每個版本各列一筆。
 只列你在搜尋結果裡實際看到的票；不確定現在還有沒有在賣的，照樣列出並在 note 說明。
@@ -98,8 +112,9 @@ async function main() {
   const region = REGIONS[key];
   if (!region) throw new Error(`用法：npm run extract:region -- <地區>，可選：${Object.keys(REGIONS).join("、")}`);
   const recheck = process.argv.find(a => a.startsWith("--recheck="))?.split("=")[1];
+  const split = process.argv.includes("--split");
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const dir = join(ROOT, ".search-runs", `region-${key}-${stamp}`);
+  const dir = join(ROOT, ".search-runs", `region-${key}${split ? "-split" : ""}-${stamp}`);
   mkdirSync(dir, { recursive: true });
 
   const scored = region.families.filter(f => !f.score);
@@ -117,12 +132,21 @@ async function main() {
   for (let n = 1; n <= RUNS; n++) {
     console.log(`${key}-${n}…`);
     const old = recheck ? JSON.parse(readFileSync(join(ROOT, ".search-runs", recheck, `${key}-${n}.json`), "utf8")) : null;
-    const r = old ? { text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } } as any
-      : await callGemini([{ role: "user", parts: [{ text: prompt(region.query) }] }], { search: true });
+    // --split：交通、套票各問一次，兩份清單合起來算這一次的結果（費用是兩倍）
+    const focuses: Focus[] = split ? ["transport", "attraction"] : ["all"];
+    const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
+      : await Promise.all(focuses.map(f => callGemini([{ role: "user", parts: [{ text: prompt(region.query, f) }] }], { search: true })));
     let passes: any[] = [];
     let parseError = "";
-    try { passes = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).passes ?? []; } catch (e: any) { parseError = String(e.message ?? e); }
-    const chunks = (r.grounding?.groundingChunks ?? []).map((c: any) => c.web).filter(Boolean);
+    for (const c of calls) {
+      try { passes.push(...(JSON.parse(c.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).passes ?? [])); } catch (e: any) { parseError = String(e.message ?? e); }
+    }
+    const r = {
+      usage: calls.map(c => c.usage),
+      keyTier: calls[0]?.keyTier,
+      grounding: { webSearchQueries: calls.flatMap(c => c.grounding?.webSearchQueries ?? []) },
+    };
+    const chunks = calls.flatMap(c => (c.grounding?.groundingChunks ?? []).map((g: any) => g.web).filter(Boolean));
     const groundingUrls = old ? old.groundingUrls : await Promise.all(chunks.map(async (w: any) => ({ title: w.title, url: await resolveRedirect(w.uri) })));
 
     const rows = passes.map(p => ({ p, fam: familyOf(p, region.families) }));
@@ -131,7 +155,7 @@ async function main() {
     const wrong = rows.filter(x => x.fam?.score === "wrong");
     const unknown = rows.filter(x => !x.fam);
     found.push(hit.size);
-    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, model: MODEL, usage: r.usage, keyTier: r.keyTier, queries: r.grounding?.webSearchQueries, raw: r.text, parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
+    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, model: MODEL, split, usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
 
     summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length} | ${unknown.length} |`);
     detail.push(`## 第 ${n} 次`, ``, `搜尋了：${(r.grounding?.webSearchQueries ?? []).join("、") || "（沒有紀錄）"}`, ``);
