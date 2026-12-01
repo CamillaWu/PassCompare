@@ -150,7 +150,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
               </button>
             ))}
             {/* Google 條款：自動建議要標示 */}
-            <div className="flex justify-between px-4 py-1.5 text-[11px] text-slate-400 border-t border-slate-100">
+            <div className="flex justify-between px-4 py-1.5 text-xs text-slate-400 border-t border-slate-100">
               <span>↑↓ 換一筆，Enter 選定</span>
               <span>Powered by Google</span>
             </div>

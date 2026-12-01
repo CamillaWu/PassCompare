@@ -156,15 +156,15 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
         <div className="flex justify-between items-end pt-1">
           <div className="flex items-center gap-1">
             {isAttraction && data.attraction.isPopular && (
-              <Badge variant="secondary" className="text-[9px] h-4 px-1 bg-amber-100 text-orange-800 border-0">
+              <Badge variant="secondary" className="text-xs h-5 px-1 bg-amber-100 text-orange-800 border-0">
                 熱門
               </Badge>
             )}
             {isAttraction && attractionLink(data.attraction) && (
               <a href={attractionLink(data.attraction)!.url} target="_blank" rel="noopener noreferrer"
                 onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
-                className="inline-flex items-center gap-0.5 text-[9px] h-4 px-1 text-sky-700 hover:underline">
-                官網<ExternalLink className="w-2 h-2" />
+                className="inline-flex items-center gap-0.5 text-xs h-5 px-1 text-sky-700 hover:underline">
+                官網<ExternalLink className="w-3 h-3" />
               </a>
             )}
             {provenance && <>
@@ -173,12 +173,12 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-0.5 text-[9px] h-4 px-1 text-slate-500 hover:text-teal-700 hover:underline"
+              className="inline-flex items-center gap-0.5 text-xs h-5 px-1 text-slate-500 hover:text-teal-700 hover:underline"
             >
               來源
-              <ExternalLink className="w-2 h-2" />
+              <ExternalLink className="w-3 h-3" />
             </a>
-            <span className="text-[9px] h-4 px-1 leading-4 text-slate-400" suppressHydrationWarning>
+            <span className="text-xs h-5 px-1 leading-5 text-slate-400" suppressHydrationWarning>
               {new Date(provenance.fetched_at).toLocaleDateString("zh-TW", {
                 month: "2-digit",
                 day: "2-digit",

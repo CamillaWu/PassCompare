@@ -268,7 +268,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose }: {
                               </div>
                             );
                           })}
-                          <div className={cn("px-2 text-[12px]", paid ? "text-slate-700" : "text-slate-400")} suppressHydrationWarning>
+                          <div className={cn("px-2 text-xs", paid ? "text-slate-700" : "text-slate-400")} suppressHydrationWarning>
                             {paid ? `另付 ${fmt(paid)}` : "—"}
                           </div>
                         </td>
