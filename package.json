@@ -10,10 +10,11 @@
     "acceptance": "rm -rf .acceptance-build && tsc scripts/acceptance.ts $(ls scripts/private/*.ts 2>/dev/null) --outDir .acceptance-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict && node .acceptance-build/scripts/acceptance.js && for f in .acceptance-build/scripts/private/*.js; do [ ! -e \"$f\" ] || node \"$f\" || exit 1; done",
     "extract": "npm run -s extract:build && node .extract-build/scripts/extract/run.js",
     "extract:grade": "npm run -s extract:build && node .extract-build/scripts/extract/grade.js",
-    "extract:build": "rm -rf .extract-build && tsc scripts/extract/run.ts scripts/extract/grade.ts scripts/extract/pipeline.ts scripts/extract/search.ts scripts/extract/unofficial.ts --outDir .extract-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict",
+    "extract:build": "rm -rf .extract-build && tsc scripts/extract/run.ts scripts/extract/grade.ts scripts/extract/pipeline.ts scripts/extract/search.ts scripts/extract/unofficial.ts scripts/extract/region.ts --outDir .extract-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict",
     "extract:pipeline": "npm run -s extract:build && node .extract-build/scripts/extract/pipeline.js",
     "extract:search": "npm run -s extract:build && node .extract-build/scripts/extract/search.js",
     "extract:unofficial": "npm run -s extract:build && node .extract-build/scripts/extract/unofficial.js",
+    "extract:region": "npm run -s extract:build && node .extract-build/scripts/extract/region.js",
     "station-test": "rm -rf .station-build && tsc scripts/station-test.ts --outDir .station-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict && node .station-build/scripts/station-test.js"
   },
   "dependencies": {
