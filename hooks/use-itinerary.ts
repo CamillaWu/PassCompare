@@ -26,7 +26,7 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
    * 由誰決定買哪一種票，是產品決定：目前由資源卡片挑最便宜的那張，
    * 並在計算前提裡揭露這件事。
    */
-  const addItem = useCallback((item: NewItineraryItem, targetDayIndex?: number) => {
+  const addItem = useCallback((item: NewItineraryItem, targetDayIndex?: number, atIndex?: number) => {
     setItineraryDays(prev => {
       const targetDay = targetDayIndex
          ? prev.find(d => d.dayIndex === targetDayIndex)
@@ -38,13 +38,10 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
 
       return prev.map(day => {
         if (day.dayIndex === targetDay.dayIndex) {
-            return {
-                ...day,
-                items: [
-                    ...day.items,
-                    { instanceId: crypto.randomUUID(), ...item } as ItineraryItem
-                ]
-            };
+            const added = { instanceId: crypto.randomUUID(), ...item } as ItineraryItem;
+            const items = [...day.items];
+            items.splice(atIndex ?? items.length, 0, added);
+            return { ...day, items };
         }
         return day;
       });

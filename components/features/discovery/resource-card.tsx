@@ -31,6 +31,12 @@ interface ResourceCardProps {
   note?: string;
 }
 
+/** 「由 AI 讀官方條款產生（模型），經程式檢查與 AI 核對，每條規則附原文。」這一句 */
+export const AI_NOTE = /^由 AI 讀官方條款產生（([^）]*)），經程式檢查與 AI 核對，每條規則附原文。/;
+export function stripAiNote(text: string | undefined): string {
+  return (text ?? "").replace(AI_NOTE, "");
+}
+
 /** 同一個景點有多種票時，預設挑最便宜的。這個決定有寫進計算前提。 */
 function cheapestTicket(attraction: Attraction) {
   if (!attraction.ticketOptions.length) return undefined; // 區域沒有票種（v3.5）
@@ -55,9 +61,11 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
 
   const price = isAttraction ? ticket?.price ?? 0 : data.pass.price;
 
+  // AI 產生的通票，條款摘要前面有一句固定的出處說明。卡片只有兩行，這句改成在「通票」區塊標題下統一說一次
+  // （2026-12-01 Camilla：太佔簡介的空間），卡片只留真正的涵蓋範圍
   const description = isAttraction
     ? data.attraction.description
-    : data.pass.rawTerms;
+    : stripAiNote(data.pass.rawTerms);
 
   const imageUrl = isAttraction ? data.attraction.imageUrl : undefined;
 

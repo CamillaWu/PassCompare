@@ -3,10 +3,10 @@
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
-import { ResourceCard } from "@/components/features/discovery/resource-card";
+import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown } from "lucide-react";
+import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
@@ -339,9 +339,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
           </button>
         ))}
       </span>
-      {money === "twd" && <span className="text-xs text-slate-400">約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>}
+      {/* 切到當地貨幣時只隱藏、不拿掉，切換按鈕的位置才不會跳（2026-12-01 Camilla） */}
+      <span className={`text-xs text-slate-400 ${money === "twd" ? "" : "invisible"}`} aria-hidden={money !== "twd"}>約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>
     </span>
   ) : null;
+  // 桌機可以收起左欄「找地點」，行程變全寬（2026-12-01 Camilla）。手機本來就一次一個分頁，不受影響
+  const [findCollapsed, setFindCollapsed] = useState(false);
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -409,11 +412,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-auto">
       
       {/* 左：找地點 */}
-      <div className={`min-w-0 lg:col-span-5 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-24 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 lg:col-span-5 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-24 lg:pb-20 scrollbar-hide ${findCollapsed ? "lg:hidden" : "lg:flex"} flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
                 {isLoadingCity && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+                <button onClick={() => setFindCollapsed(true)} className="ml-auto hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="收起找地點，行程變寬">
+                  <PanelLeftClose className="w-4 h-4" />收起
+                </button>
             </h2>
             {/* C 站 C1（2026-11-26）：不讓使用者選城市，跟首頁同一個搜尋框。地區由地點決定（PRD 4.2） */}
             <PlaceSearch compact onPicked={handlePicked} />
@@ -472,6 +478,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                             {category === "attraction" ? "景點通票" : "交通通票"}
                         </h3>
                         <p className="text-xs text-muted-foreground">不用自己選，排完行程系統會算要不要買</p>
+                        {/* AI 讀條款的出處說明：整區說一次，不在每張卡片重複（2026-12-01 Camilla） */}
+                        {(() => {
+                          const models = [...new Set(passes.map(p => p.rawTerms?.match(AI_NOTE)?.[1]).filter(Boolean))];
+                          return models.length ? (
+                            <p className="text-xs text-slate-400">
+                              {passes.every(p => AI_NOTE.test(p.rawTerms ?? "")) ? "這些" : "部分"}通票規則由 AI 讀官方條款產生（{models.join("、")}），經程式檢查與 AI 核對，每條規則附原文
+                            </p>
+                          ) : null;
+                        })()}
                         <div className="space-y-3">
                             {passes.map(pass => (
                                 <ResourceCard
@@ -490,21 +505,30 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* 右：行程 */}
-      <div className={`min-w-0 lg:col-span-7 lg:flex flex-col lg:h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 ${findCollapsed ? "lg:col-span-12" : "lg:col-span-7"} lg:flex flex-col lg:h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
          <div className="flex flex-col gap-4 mb-4">
              {/* 結果放到下方之後，拖景點的人看不到結論變了：上面放一條摘要，點了捲到結果（決定同上） */}
              {desktopBest && (
                <button
                  onClick={() => document.getElementById("compare-results")?.scrollIntoView({ behavior: "smooth" })}
-                 className="hidden lg:flex items-center justify-between rounded-xl bg-slate-900 px-4 py-2.5 text-base text-white shadow"
+                 className="hidden lg:flex items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-2.5 text-base text-white shadow"
+                 title={desktopBest}
                >
-                 <span>{desktopBest}</span>
-                 <span className="inline-flex items-center gap-1">看比較<ChevronDown className="w-4 h-4" /></span>
+                 {/* 方案名稱可能很長（兩張通票），截成一行，不擠壓「看比較」 */}
+                 <span className="min-w-0 truncate text-left">{desktopBest}</span>
+                 <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">看比較<ChevronDown className="w-4 h-4" /></span>
                </button>
              )}
              <div className="flex justify-between items-center">
                 <div>
-                  <h2 className="text-lg font-semibold">My Plan</h2>
+                  <h2 className="text-lg font-semibold flex items-center gap-2">
+                    {findCollapsed && (
+                      <button onClick={() => setFindCollapsed(false)} className="hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="打開找地點">
+                        <PanelLeftOpen className="w-4 h-4" />找地點
+                      </button>
+                    )}
+                    My Plan
+                  </h2>
                   {/* 自動存在瀏覽器（UJM H 站） */}
                   {hasItems && untouchedSample && (
                     <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
@@ -655,16 +679,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             {activeDragItem ? (
                 <div className="w-[300px] cursor-grabbing">
                     <div className="shadow-2xl ring-2 ring-primary rounded-xl overflow-hidden bg-background scale-105">
-                         {activeDragType === "resource" ? (
+                         {activeDragType === "resource" && activeDragItem.kind ? (
                              <ResourceCard 
                              data={{...activeDragItem, type: "attraction"}} 
                              currencySymbol={currentData.locationInfo.currencySymbol} 
                           />
                          ) : (
-                             // Itinerary Item Preview
+                             // 拖曳中的預覽：顯示名稱（原本顯示「?」與內部 id，看不出拖的是什麼）
                              <div className="bg-white border p-3 rounded-lg shadow-lg flex items-center gap-3">
-                                 <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">?</div>
-                                 <div className="font-bold text-base">{activeDragItem.id || 'Item'}</div>
+                                 <GripVertical className="w-4 h-4 text-slate-400" />
+                                 <div className="font-medium text-base truncate">
+                                   {activeDragType === "resource" ? activeDragItem.label
+                                     : activeDragItem.type === "ticket" ? (ticketNames[activeDragItem.refId] ?? "門票")
+                                     : activeDragItem.type === "transport" ? "搭一趟車"
+                                     : activeDragItem.name}
+                                 </div>
                              </div>
                          )}
                     </div>

@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Train, Trash2, GripVertical, ExternalLink, Loader2 } from "lucide-react";
+import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2 } from "lucide-react";
 import { Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { effectiveLodging } from "@/lib/transport/legs";
 import { LodgingSearch, type PickedLodging } from "./lodging-search";
@@ -41,6 +41,46 @@ function legSummary(leg: LegInput): string {
   const how = fastest.steps.length ? fastest.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
   const more = leg.options.length > 1 ? `・另有 ${leg.options.length - 1} 種走法` : "";
   return `${how}・${fastest.minutes} 分${more}`;
+}
+
+/** 路段兩端的名稱跟行程項目比對用：去掉結尾的括號說明（路段那邊也是這樣縮短的） */
+const bare = (s: string) => s.replace(/\s*[（(].*[）)]\s*$/, "").trim();
+
+/**
+ * 把路段放到行程項目之間（2026-12-01 Camilla：統一列在最下面很難對照）。
+ * 路段照順序走：每個項目前面放「到這裡」為止的路段；對不到名稱的（例如沒有座標的項目）留到最後，跟以前一樣
+ */
+function legsBeforeItems(items: ItineraryItem[], legs: LegInput[], ticketNames?: Record<string, string>) {
+  const before: LegInput[][] = items.map(() => []);
+  // 每個項目上面最近的一個地點名稱：路段起點不是它時（中間的地點沒有座標、不算一站），要寫出從哪裡出發
+  const prevName: (string | undefined)[] = [];
+  let last: string | undefined;
+  let next = 0;
+  items.forEach((item, i) => {
+    const name = item.type === "ticket" ? (ticketNames?.[item.refId] ?? "").split("　")[0] : item.type === "place" ? item.name : "";
+    prevName[i] = last;
+    if (name) last = name;
+    if (!name) return;
+    const hit = legs.findIndex((l, k) => k >= next && bare(l.toName) === bare(name));
+    if (hit < 0) return;
+    before[i] = legs.slice(next, hit + 1);
+    next = hit + 1;
+  });
+  return { before, prevName, after: legs.slice(next) };
+}
+
+function LegRow({ leg, prev }: { leg: LegInput; prev?: string }) {
+  return (
+    <div className="ml-6 flex items-start gap-1.5 py-0.5 text-xs text-slate-500">
+      {leg.status === "pending"
+        ? <Loader2 className="w-3 h-3 mt-0.5 animate-spin shrink-0" />
+        : <Train className="w-3 h-3 mt-0.5 text-blue-400 shrink-0" />}
+      <span>
+        {(!prev || bare(prev) !== bare(leg.fromName)) && <span className="text-slate-700">從{leg.fromName}　</span>}
+        {legSummary(leg)}
+      </span>
+    </div>
+  );
 }
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -82,7 +122,9 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   const renderItemIcon = (type: ItineraryItem["type"]) => {
     switch (type) {
       case "transport": return <Train className="w-4 h-4 text-blue-500" />;
-      case "ticket": return <MapPin className="w-4 h-4 text-orange-500" />;
+      // 門票用票券圖示、地點用地標（2026-12-01 Camilla：原本兩個反了，地標應該代表地點）
+      case "ticket": return <Ticket className="w-4 h-4 text-orange-500" />;
+      case "place": return <MapPin className="w-4 h-4 text-slate-500" />;
       default: return <div className="w-2 h-2 rounded-full bg-slate-400" />;
     }
   };
@@ -104,7 +146,8 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
     <div 
       ref={setNodeRef} 
       style={style}
-      className={`group flex items-center gap-3 p-2 rounded-lg border transition-all ml-2 
+      // 只對顏色做轉場：transition-all 會連 transform 一起轉場，跟拖曳函式庫自己的位移動畫打架，拖起來一頓一頓的
+      className={`group flex items-center gap-3 p-2 rounded-lg border transition-colors ml-2 
         ${isDragging ? "bg-blue-50 border-blue-200" : "bg-slate-50/50 hover:bg-white border-transparent hover:border-slate-100/50 hover:shadow-sm"}`}
     >
       {/* Drag Handle */}
@@ -175,6 +218,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     onSetStayMinutes?: (d: number, id: string, m: number) => void,
     placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined,
 }) {
+    const placed = legsBeforeItems(day.items, legs, ticketNames);
     const { setNodeRef, isOver } = useDroppable({
         id: `day-${day.dayIndex}`, // Droppable ID for receiving new items
         data: { dayIndex: day.dayIndex, type: 'day-lane' }
@@ -279,7 +323,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                             Drop items here...
                         </div>
                     ) : (
-                        day.items.map((item) => (
+                        day.items.map((item, i) => (
+                            <div key={item.instanceId}>
+                            {placed.before[i].map((leg, k) => <LegRow key={k} leg={leg} prev={k === 0 ? placed.prevName[i] : placed.before[i][k - 1].toName} />)}
                             <SortableItineraryItem 
                                 key={item.instanceId} 
                                 item={item} 
@@ -289,15 +335,16 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                                 onSetStayMinutes={onSetStayMinutes}
                                 placeHint={placeHint}
                             />
+                            </div>
                         ))
                     )}
                 </SortableContext>
             </div>
 
-            {/* 自動產生的路段 */}
-            {legs.length > 0 && (
+            {/* 對不到項目的路段（多半是最後回住宿那段）：寫出起訖，才知道是哪一段 */}
+            {placed.after.length > 0 && (
               <div className="ml-5 space-y-1">
-                {legs.map((leg, i) => (
+                {placed.after.map((leg, i) => (
                   <div key={i} className="flex items-start gap-1.5 text-xs text-slate-500">
                     {leg.status === "pending"
                       ? <Loader2 className="w-3 h-3 mt-0.5 animate-spin shrink-0" />

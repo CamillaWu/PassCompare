@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Loader2, MapPin, Plus } from "lucide-react";
+import { ExternalLink, GripVertical, Loader2, MapPin, Plus } from "lucide-react";
+import { useDraggable } from "@dnd-kit/core";
 import type { ItineraryDay, SearchResults } from "@/lib/types/schema";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { attractionLink, distM, googleMapsUrl, matchAttraction, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
@@ -100,8 +101,8 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
               : ticket ? { type: "ticket", refId: ticket.id }
               : { type: "place", name: p.name, reason: "unpriced", lat: p.lat, lng: p.lng, placeId: p.id };
             return (
-              <div key={p.id} className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-                <div className="min-w-0">
+              <DraggableRow key={p.id} id={`popular-${p.id}`} item={item} label={p.name}>
+                <div className="min-w-0 flex-1">
                   {/* 標題一律連 Google Maps（2026-11-27 Camilla 選甲：同一個位置永遠代表同一件事） */}
                   <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
                     className="group inline-flex max-w-full items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
@@ -130,11 +131,33 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                 <button onClick={() => onAdd(item)} className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-orange-50 hover:text-orange-600">
                   <Plus className="w-3 h-3" />加入
                 </button>
-              </div>
+              </DraggableRow>
             );
           })}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * 熱門景點可以直接拖進某一天（桌機）。2026-11-26 熱門清單改成 Google 即時查之後漏了拖曳，
+ * 只剩「用通票可以省錢」能拖（2026-12-01 Camilla 發現）。手機沒有拖曳，靠「加入」選天數
+ */
+function DraggableRow({ id, item, label, children }: { id: string; item: NewItineraryItem; label: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id,
+    data: { type: "ticket", newItem: item, label },
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      className={`group flex items-start justify-between gap-2 rounded-lg border bg-white px-3 py-2 lg:cursor-grab lg:active:cursor-grabbing ${isDragging ? "border-orange-300 opacity-40" : "border-slate-200 hover:border-slate-300"}`}
+    >
+      <GripVertical className="hidden lg:block w-4 h-4 mt-1 -ml-1 shrink-0 text-slate-300 group-hover:text-slate-500" aria-hidden />
+      {children}
     </div>
   );
 }
