@@ -1,6 +1,8 @@
 import { getMockData } from "@/lib/mock/data";
 import { WorkspaceClient } from "@/components/features/workspace/workspace-client";
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { Map } from "lucide-react";
 import { placeToItem, sampleItinerary } from "@/lib/regions";
 import type { ItineraryDay } from "@/lib/types/schema";
 
@@ -45,7 +47,12 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const near = Number.isFinite(nLat) && Number.isFinite(nLng) && one(p.near) ? { lat: nLat, lng: nLng } : undefined;
 
   return (
-    <main className="container mx-auto p-4 md:p-6 max-w-[1600px]">
+    <main className="container mx-auto p-4 md:p-6 md:pt-3 max-w-[1600px]">
+        {/* 回首頁（2026-12-01 Camilla：整頁沒有辦法回去重新搜地區）。行程自動存在瀏覽器，離開不會不見 */}
+        <Link href="/" className="mb-3 inline-flex items-center gap-2 text-base font-semibold text-slate-800 hover:text-primary">
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-white"><Map className="h-4 w-4" /></span>
+          票券通卡比價王
+        </Link>
         <WorkspaceClient initialData={searchData} city={q} initialDays={trip ? undefined : initialDays} tripId={trip} isSample={!!sample && !trip} near={near} />
     </main>
   );

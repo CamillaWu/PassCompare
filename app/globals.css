@@ -4,6 +4,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* 全站最小字 13px（2026-12-01 Camilla：最小的字太小）。原本 text-xs 是 12px，另有 9～11px 的寫死字級，一併改用 text-xs */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);

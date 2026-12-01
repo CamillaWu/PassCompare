@@ -3,10 +3,10 @@
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
-import { ResourceCard } from "@/components/features/discovery/resource-card";
+import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-card";
 import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown } from "lucide-react";
+import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
@@ -36,7 +36,7 @@ interface WorkspaceClientProps {
   near?: { lat: number; lng: number };
 }
 
-import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners } from "@dnd-kit/core";
+import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners, type CollisionDetection } from "@dnd-kit/core";
 import { createPortal } from "react-dom";
 import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
@@ -66,7 +66,16 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       setEndpoint,
       setStartTime,
       setStayMinutes,
+      addDay,
+      removeDay,
+      moveDay,
+      copyItem,
   } = useItinerary(initialDays);
+
+  // 桌機按「加入」加到哪一天（2026-12-01 Camilla 選 1 乙）：點天數標題切換，預設第 1 天。
+  // 天數刪掉之後超過範圍就退回最後一天
+  const [targetDayRaw, setTargetDay] = useState(1);
+  const targetDay = Math.min(targetDayRaw, itineraryDays.length);
 
   // ---------- 手機版 ----------
   const isMobile = useIsMobile();
@@ -75,8 +84,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 手機不能拖曳：點「加入」先問加到第幾天
   const [pendingAdd, setPendingAdd] = useState<NewItineraryItem | null>(null);
   const requestAdd = useCallback((item: NewItineraryItem) => {
-    if (isMobile) setPendingAdd(item); else addItem(item);
-  }, [isMobile, addItem]);
+    if (isMobile) setPendingAdd(item); else addItem(item, targetDay);
+  }, [isMobile, addItem, targetDay]);
+  const addLabel = isMobile ? "加入" : `加到第 ${targetDay} 天`;
   const addToDay = (dayIndex: number | "new") => {
     if (!pendingAdd) return;
     if (dayIndex === "new") {
@@ -354,9 +364,22 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
           </button>
         ))}
       </span>
-      {money === "twd" && <span className="text-xs text-slate-400">約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>}
+      {/* 切到當地貨幣時只隱藏、不拿掉，切換按鈕的位置才不會跳（2026-12-01 Camilla） */}
+      <span className={`text-xs text-slate-400 ${money === "twd" ? "" : "invisible"}`} aria-hidden={money !== "twd"}>約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>
     </span>
   ) : null;
+  // 桌機可以收起左欄「找地點」，行程變全寬（2026-12-01 Camilla）。手機本來就一次一個分頁，不受影響
+  const [findCollapsed, setFindCollapsed] = useState(false);
+  // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
+  const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({ picks: true, attraction: false, transport: false });
+  const sectionHeader = (key: string, title: string, border: string, count?: number) => (
+    <button onClick={() => setSectionOpen(s => ({ ...s, [key]: !s[key] }))} aria-expanded={sectionOpen[key]}
+      className={`flex items-center gap-1 text-base font-semibold text-slate-900 border-l-4 pl-2 hover:text-slate-600 ${border}`}>
+      {sectionOpen[key] ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+      {title}
+      {!sectionOpen[key] && count !== undefined && <span className="text-sm font-normal text-slate-400">（{count}）</span>}
+    </button>
+  );
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -384,8 +407,19 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       itineraryDays,
       onAddItem: addItem,
       onReorderItem: reorderItem,
-      onMoveItem: moveItemBetweenDays
+      onMoveItem: moveItemBetweenDays,
+      onMoveDay: (from, to) => {
+        moveDay(from, to);
+        // 目標天跟著那一天走，不然拖完會指到別天
+        setTargetDay(t => (t === from ? to : from < to && t > from && t <= to ? t - 1 : from > to && t >= to && t < from ? t + 1 : t));
+      },
   });
+
+  // 拖整天時只跟「天」比位置；拖地點時不跟整天的區塊比，才會插到地點之間
+  const collisionDetection: CollisionDetection = (args) => {
+    const isDay = args.active.data.current?.type === "day";
+    return closestCorners({ ...args, droppableContainers: args.droppableContainers.filter(c => (c.data.current?.type === "day") === isDay) });
+  };
 
   // Hydration fix
   const [mounted, setMounted] = useState(false);
@@ -417,18 +451,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         onDragStart={handleDragStart} 
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
-        collisionDetection={closestCorners}
+        collisionDetection={collisionDetection}
     >
     {/* 桌機兩欄、比價結果放下方（2026-11-30 Camilla 選甲）：三欄並排每欄太窄、字只能很小。
         上面兩欄固定一個螢幕高、各自捲動；結果整列在下面，寬度夠放三個目標卡片 */}
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-auto">
       
       {/* 左：找地點 */}
-      <div className={`min-w-0 lg:col-span-5 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-24 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 lg:col-span-5 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-24 lg:pb-20 scrollbar-hide ${findCollapsed ? "lg:hidden" : "lg:flex"} flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
                 {isLoadingCity && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+                <button onClick={() => setFindCollapsed(true)} className="ml-auto hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="收起找地點，行程變寬">
+                  <PanelLeftClose className="w-4 h-4" />收起
+                </button>
             </h2>
             {/* C 站 C1（2026-11-26）：不讓使用者選城市，跟首頁同一個搜尋框。地區由地點決定（PRD 4.2） */}
             <PlaceSearch compact onPicked={handlePicked} />
@@ -450,14 +487,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
-                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} />
+                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} addLabel={addLabel} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                         <h3 className="text-base font-semibold text-slate-900 border-l-4 border-teal-500 pl-2">用通票可以省錢</h3>
+                         {sectionHeader("picks", "用通票可以省錢", "border-teal-500", passPickResult.picks.length)}
                          <Badge variant="secondary" className="text-xs">拖進行程</Badge>
                     </div>
+                    {sectionOpen.picks && <>
                     <p className="text-xs text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
                     {passPickResult.picks.length === 0 ? (
                         <p className="text-sm text-slate-500">
@@ -474,8 +512,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                             onAdd={(item) => requestAdd(item)}
                             draggableId={`source-${attr.id}`}
                             note={label}
+                            addLabel={addLabel}
                         />
                     ))}
+                    </>}
                 </div>
 
                 {/* 3. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
@@ -484,10 +524,18 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                     if (passes.length === 0) return null;
                     return (
                       <div key={category} className="space-y-3">
-                        <h3 className={`text-base font-semibold text-slate-900 border-l-4 pl-2 ${category === "attraction" ? "border-teal-500" : "border-blue-500"}`}>
-                            {category === "attraction" ? "景點通票" : "交通通票"}
-                        </h3>
+                        {sectionHeader(category, category === "attraction" ? "景點通票" : "交通通票", category === "attraction" ? "border-teal-500" : "border-blue-500", passes.length)}
+                        {sectionOpen[category] && <>
                         <p className="text-xs text-muted-foreground">不用自己選，排完行程系統會算要不要買</p>
+                        {/* AI 讀條款的出處說明：整區說一次，不在每張卡片重複（2026-12-01 Camilla） */}
+                        {(() => {
+                          const models = [...new Set(passes.map(p => p.rawTerms?.match(AI_NOTE)?.[1]).filter(Boolean))];
+                          return models.length ? (
+                            <p className="text-xs text-slate-400">
+                              {passes.every(p => AI_NOTE.test(p.rawTerms ?? "")) ? "這些" : "部分"}通票規則由 AI 讀官方條款產生（{models.join("、")}），經程式檢查與 AI 核對，每條規則附原文
+                            </p>
+                          ) : null;
+                        })()}
                         <div className="space-y-3">
                             {passes.map(pass => (
                                 <ResourceCard
@@ -497,6 +545,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                 />
                             ))}
                         </div>
+                        </>}
                       </div>
                     );
                 })}
@@ -506,21 +555,30 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* 右：行程 */}
-      <div className={`min-w-0 lg:col-span-7 lg:flex flex-col lg:h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 ${findCollapsed ? "lg:col-span-12" : "lg:col-span-7"} lg:flex flex-col lg:h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
          <div className="flex flex-col gap-4 mb-4">
              {/* 結果放到下方之後，拖景點的人看不到結論變了：上面放一條摘要，點了捲到結果（決定同上） */}
              {desktopBest && (
                <button
                  onClick={() => document.getElementById("compare-results")?.scrollIntoView({ behavior: "smooth" })}
-                 className="hidden lg:flex items-center justify-between rounded-xl bg-slate-900 px-4 py-2.5 text-base text-white shadow"
+                 className="hidden lg:flex items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-2.5 text-base text-white shadow"
+                 title={desktopBest}
                >
-                 <span>{desktopBest}</span>
-                 <span className="inline-flex items-center gap-1">看比較<ChevronDown className="w-4 h-4" /></span>
+                 {/* 方案名稱可能很長（兩張通票），截成一行，不擠壓「看比較」 */}
+                 <span className="min-w-0 truncate text-left">{desktopBest}</span>
+                 <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">看比較<ChevronDown className="w-4 h-4" /></span>
                </button>
              )}
              <div className="flex justify-between items-center">
                 <div>
-                  <h2 className="text-lg font-semibold">My Plan</h2>
+                  <h2 className="text-lg font-semibold flex items-center gap-2">
+                    {findCollapsed && (
+                      <button onClick={() => setFindCollapsed(false)} className="hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="打開找地點">
+                        <PanelLeftOpen className="w-4 h-4" />找地點
+                      </button>
+                    )}
+                    My Plan
+                  </h2>
                   {/* 自動存在瀏覽器（UJM H 站） */}
                   {hasItems && untouchedSample && (
                     <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
@@ -573,6 +631,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 onSetStartTime={setStartTime}
                 onSetStayMinutes={setStayMinutes}
                 placeHint={placeHint}
+                dayActions={{
+                  onAddDay: () => { addDay(); setTargetDay(itineraryDays.length + 1); },
+                  onRemoveDay: removeDay,
+                  onCopyItem: copyItem,
+                  // 手機加入時本來就會問第幾天，不需要目標天
+                  ...(isMobile ? {} : { targetDay, onSelectTarget: setTargetDay }),
+                }}
             />
          </div>
       </div>
@@ -592,13 +657,20 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                {/* 整趟總計（約 NT$）：跨好幾段時放最上面（Camilla 選乙） */}
                {comparisons.length > 1 && <TripTotal segments={comparisons} fx={fx} />}
                {comparisons.map(c => (
-                 <GoalResults
-                   key={c.name}
-                   segment={c}
-                   fmt={fmtFor(c.currency)}
-                   showName={comparisons.length > 1}
-                   onExpand={() => setExpanded(c.name)}
-                 />
+                 <div key={c.name}>
+                   {/* 桌機直接展開明細（2026-12-01 Camilla 選甲）；手機維持精簡版＋全螢幕完整比較 */}
+                   <div className="hidden lg:block">
+                     <FullCompare inline segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
+                   </div>
+                   <div className="lg:hidden">
+                     <GoalResults
+                       segment={c}
+                       fmt={fmtFor(c.currency)}
+                       showName={comparisons.length > 1}
+                       onExpand={() => setExpanded(c.name)}
+                     />
+                   </div>
+                 </div>
                ))}
              </div>
          ) : (
@@ -671,16 +743,22 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             {activeDragItem ? (
                 <div className="w-[300px] cursor-grabbing">
                     <div className="shadow-2xl ring-2 ring-primary rounded-xl overflow-hidden bg-background scale-105">
-                         {activeDragType === "resource" ? (
+                         {activeDragType === "resource" && activeDragItem.kind ? (
                              <ResourceCard 
                              data={{...activeDragItem, type: "attraction"}} 
                              currencySymbol={currentData.locationInfo.currencySymbol} 
                           />
                          ) : (
-                             // Itinerary Item Preview
+                             // 拖曳中的預覽：顯示名稱（原本顯示「?」與內部 id，看不出拖的是什麼）
                              <div className="bg-white border p-3 rounded-lg shadow-lg flex items-center gap-3">
-                                 <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">?</div>
-                                 <div className="font-bold text-base">{activeDragItem.id || 'Item'}</div>
+                                 <GripVertical className="w-4 h-4 text-slate-400" />
+                                 <div className="font-medium text-base truncate">
+                                   {activeDragType === "day" ? `DAY ${activeDragItem.dayIndex}`
+                                     : activeDragType === "resource" ? activeDragItem.label
+                                     : activeDragItem.type === "ticket" ? (ticketNames[activeDragItem.refId] ?? "門票")
+                                     : activeDragItem.type === "transport" ? "搭一趟車"
+                                     : activeDragItem.name}
+                                 </div>
                              </div>
                          )}
                     </div>

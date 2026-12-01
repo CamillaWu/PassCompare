@@ -5,14 +5,15 @@ import type { NewItineraryItem } from "./use-itinerary";
 
 interface UseWorkspaceDndProps {
     itineraryDays: ItineraryDay[];
-    onAddItem: (item: NewItineraryItem, targetDayIndex?: number) => void;
+    onAddItem: (item: NewItineraryItem, targetDayIndex?: number, atIndex?: number) => void;
     onReorderItem: (dayIndex: number, oldIndex: number, newIndex: number) => void;
     onMoveItem: (sourceDay: number, destDay: number, itemId: string, newIndex: number) => void;
+    onMoveDay?: (from: number, to: number) => void;
 }
 
-export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMoveItem }: UseWorkspaceDndProps) {
+export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMoveItem, onMoveDay }: UseWorkspaceDndProps) {
   const [activeDragItem, setActiveDragItem] = useState<any>(null);
-  const [activeDragType, setActiveDragType] = useState<"resource" | "itinerary-item" | null>(null);
+  const [activeDragType, setActiveDragType] = useState<"resource" | "itinerary-item" | "day" | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -29,7 +30,11 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
     // 景點卡片自契約 v3（2026-11-22）起送出的 type 是 "ticket"，漏了它就拖不進行程
     if (type === "ticket" || type === "attraction" || type === "pass" || type === "transport") {
         setActiveDragType("resource");
-        setActiveDragItem(active.data.current?.itemData);
+        // 熱門景點沒有資源卡片的資料，只帶名稱（label）給拖曳中的預覽
+        setActiveDragItem(active.data.current?.itemData ?? { label: active.data.current?.label });
+    } else if (type === "day") {
+        setActiveDragType("day");
+        setActiveDragItem({ dayIndex: active.data.current?.dayIndex });
     } else if (type === "itinerary-item") {
         setActiveDragType("itinerary-item");
         setActiveDragItem(active.data.current?.item);
@@ -49,13 +54,24 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
 
     if (!over) return;
 
+    // 拖整天排序（2026-12-01 Camilla 選 7 乙）
+    if (activeDragType === "day") {
+        const from = active.data.current?.dayIndex;
+        const to = over.data.current?.dayIndex;
+        if (from && to && from !== to) onMoveDay?.(from, to);
+        return;
+    }
+
     // SCENARIO 1: Adding New Resource
     if (activeDragType === "resource") {
         const dayIndex = over.data.current?.dayIndex || over.data.current?.item?.dayIndex;
         if (dayIndex) {
             // 資源庫只有景點卡片可以拖進行程：一張票，或區域（沒有門票的地點，v3.5）
             const newItem = active.data.current?.newItem as NewItineraryItem | undefined;
-            if (newItem) onAddItem(newItem, dayIndex);
+            // 放在某個項目上就插在它前面，放在空白處才加到最後
+            const day = itineraryDays.find(d => d.dayIndex === dayIndex);
+            const at = over.data.current?.type === "itinerary-item" ? day?.items.findIndex(i => i.instanceId === over.id) : undefined;
+            if (newItem) onAddItem(newItem, dayIndex, at !== undefined && at >= 0 ? at : undefined);
         }
         return;
     }

@@ -29,6 +29,14 @@ interface ResourceCardProps {
   draggableId?: string;
   /** 取代說明文字的一行重點（C3：「○○券涵蓋」） */
   note?: string;
+  /** 加入按鈕的字（決定 1 乙：桌機寫加到第幾天） */
+  addLabel?: string;
+}
+
+/** 「由 AI 讀官方條款產生（模型），經程式檢查與 AI 核對，每條規則附原文。」這一句 */
+export const AI_NOTE = /^由 AI 讀官方條款產生（([^）]*)），經程式檢查與 AI 核對，每條規則附原文。/;
+export function stripAiNote(text: string | undefined): string {
+  return (text ?? "").replace(AI_NOTE, "");
 }
 
 /** 同一個景點有多種票時，預設挑最便宜的。這個決定有寫進計算前提。 */
@@ -37,7 +45,7 @@ function cheapestTicket(attraction: Attraction) {
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入" }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
@@ -55,9 +63,11 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
 
   const price = isAttraction ? ticket?.price ?? 0 : data.pass.price;
 
+  // AI 產生的通票，條款摘要前面有一句固定的出處說明。卡片只有兩行，這句改成在「通票」區塊標題下統一說一次
+  // （2026-12-01 Camilla：太佔簡介的空間），卡片只留真正的涵蓋範圍
   const description = isAttraction
     ? data.attraction.description
-    : data.pass.rawTerms;
+    : stripAiNote(data.pass.rawTerms);
 
   const imageUrl = isAttraction ? data.attraction.imageUrl : undefined;
 
@@ -148,15 +158,15 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
         <div className="flex justify-between items-end pt-1">
           <div className="flex items-center gap-1">
             {isAttraction && data.attraction.isPopular && (
-              <Badge variant="secondary" className="text-[9px] h-4 px-1 bg-amber-100 text-orange-800 border-0">
+              <Badge variant="secondary" className="text-xs h-5 px-1 bg-amber-100 text-orange-800 border-0">
                 熱門
               </Badge>
             )}
             {isAttraction && attractionLink(data.attraction) && (
               <a href={attractionLink(data.attraction)!.url} target="_blank" rel="noopener noreferrer"
                 onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
-                className="inline-flex items-center gap-0.5 text-[9px] h-4 px-1 text-sky-700 hover:underline">
-                官網<ExternalLink className="w-2 h-2" />
+                className="inline-flex items-center gap-0.5 text-xs h-5 px-1 text-sky-700 hover:underline">
+                官網<ExternalLink className="w-3 h-3" />
               </a>
             )}
             {provenance && <>
@@ -165,12 +175,12 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-0.5 text-[9px] h-4 px-1 text-slate-500 hover:text-teal-700 hover:underline"
+              className="inline-flex items-center gap-0.5 text-xs h-5 px-1 text-slate-500 hover:text-teal-700 hover:underline"
             >
               來源
-              <ExternalLink className="w-2 h-2" />
+              <ExternalLink className="w-3 h-3" />
             </a>
-            <span className="text-[9px] h-4 px-1 leading-4 text-slate-400" suppressHydrationWarning>
+            <span className="text-xs h-5 px-1 leading-5 text-slate-400" suppressHydrationWarning>
               {new Date(provenance.fetched_at).toLocaleDateString("zh-TW", {
                 month: "2-digit",
                 day: "2-digit",
@@ -191,7 +201,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
               }}
             >
               <Plus className="w-3 h-3" />
-              加入
+              {addLabel}
             </Button>
           ) : (
             <span className="text-xs text-slate-400 px-2">由系統判斷是否划算</span>

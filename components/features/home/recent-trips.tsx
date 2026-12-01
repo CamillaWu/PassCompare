@@ -32,14 +32,14 @@ export function RecentTrips() {
         >
           <span className="min-w-0">
             <span className="block text-sm text-slate-900 truncate">{tripSummary(t)}</span>
-            <span className="block text-[11px] text-slate-500">
+            <span className="block text-xs text-slate-500">
               {md(t.updatedAt)} 編輯{t.snapshot?.tripTwd ? `・上次看整趟約 ${formatTwd(t.snapshot.tripTwd)}` : ""}
             </span>
           </span>
           <span className="shrink-0 inline-flex items-center gap-0.5 text-xs text-teal-700">繼續<ArrowRight className="w-3 h-3" /></span>
         </Link>
       ))}
-      <p className="text-[11px] text-slate-400">只存在這個瀏覽器，最多 5 份</p>
+      <p className="text-xs text-slate-400">只存在這個瀏覽器，最多 5 份</p>
     </div>
   );
 }
