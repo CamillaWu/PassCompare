@@ -455,7 +455,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                         <p className="text-sm text-slate-500">
                             {passPickResult.coveredTotal > 0
                               ? "通票涵蓋的景點都在上面的熱門景點裡（標「○○涵蓋」）"
-                              : "這個地區的通票沒有包含景點門票，省錢主要在交通"}
+                              // 只看 30 公里內之後（2026-12-01），遠處可能有涵蓋景點（函館看不到定山溪），所以說「附近」
+                              : "附近的景點沒有通票涵蓋，省錢主要在交通"}
                         </p>
                     ) : passPickResult.picks.map(({ attraction: attr, label }) => (
                         <ResourceCard
