@@ -9,7 +9,7 @@
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { AttractionSchema, PassSchema, TicketSchema } from "../lib/types/schema";
+import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
 import { placeToItem, sampleItinerary } from "../lib/regions";
 import { servingAttraction, servingHint, matchAttraction } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
@@ -882,6 +882,53 @@ console.log("\nD 站 住宿用搜尋框（契約 v3.8 決定 42，2026-11-30）"
   const old = dropExpiredCoords(trip, new Date("2026-11-01T00:00:00Z"));
   const l = old.days[0].lodging!;
   check("座標超過 30 天：住宿留地點 ID 與類型，之後用 ID 重查", l.lat === undefined && l.placeId === "ChIJabc" && l.kind === "station");
+}
+
+console.log("\n起訖點不限清單（v3.9 決定 43）");
+{
+  const data = getMockData("hokkaido");
+  const now = new Date("2026-11-22T00:00:00Z");
+  const hakodate = { name: "函館某飯店", lat: 41.7740, lng: 140.7270, cityName: "函館" };
+  const sendai = { name: "仙台駅", lat: 38.2601, lng: 140.8821, placeId: "ChIJsendai", kind: "station" as const, countryCode: "JP" };
+  const seoul = { name: "仁川國際機場", lat: 37.4602, lng: 126.4407, kind: "place" as const, countryCode: "KR" };
+
+  check("舊資料：hub id 字串照樣讀得回來", ItineraryDaySchema.safeParse({ dayIndex: 1, startFrom: "CTS", items: [] }).success);
+  check("新資料：搜尋到的地點讀得回來", ItineraryDaySchema.safeParse({ dayIndex: 1, startFrom: sendai, items: [] }).success);
+  check("座標過期的地點（只剩名稱與 ID）也讀得回來", ItineraryDaySchema.safeParse({ dayIndex: 1, endAt: { name: "仙台駅", placeId: "x" }, items: [] }).success);
+
+  const a = buildLegRequests([{ dayIndex: 1, startFrom: sendai, lodging: hakodate, items: [ticket("tkt_GORYOKAKU")] }], data, undefined, now);
+  check("同一國家、在比價地區外：第一段從仙台駅出發，用 NAVITIME 查", a[0]?.fromName === "仙台駅" && a[0]?.provider === "navitime" && "lat" in a[0].origin, JSON.stringify(a.map(r => `${r.fromName}→${r.toName}`)));
+
+  const daysAbroad: ItineraryDay[] = [{ dayIndex: 1, startFrom: seoul, lodging: hakodate, items: [ticket("tkt_GORYOKAKU")] }];
+  const b = buildLegRequests(daysAbroad, data, undefined, now);
+  check("在別的國家：不產生從仁川出發的路段，從第一個景點開始", b.length === 1 && !b.some(r => r.fromName.includes("仁川")), JSON.stringify(b.map(r => `${r.fromName}→${r.toName}`)));
+  const outAbroad = run(data, daysAbroad);
+  const ab = outAbroad.assumptions.find(x => x.key === "endpoint_abroad");
+  check("在別的國家：計算前提寫出哪一天、哪個地點、這段沒算", !!ab && ab.value.includes("第 1 天") && ab.value.includes("仁川國際機場") && ab.value.includes("沒算"), JSON.stringify(ab));
+  const noCountry = buildLegRequests([{ dayIndex: 1, startFrom: { ...seoul, countryCode: undefined }, lodging: hakodate, items: [] }], data, undefined, now);
+  check("沒有國家（示範地點）：當作同一國家照常查", noCountry[0]?.fromName === "仁川國際機場");
+
+  const ferry: ItineraryDay[] = [
+    { dayIndex: 1, lodging: hakodate, endAt: { name: "大洗港", lat: 36.3087, lng: 140.5752, countryCode: "JP" }, items: [] },
+    { dayIndex: 2, startFrom: { name: "苫小牧港", lat: 42.6406, lng: 141.6311, countryCode: "JP" }, lodging: hakodate, items: [ticket("tkt_GORYOKAKU")] },
+  ];
+  const f = buildLegRequests(ferry, data, undefined, now);
+  check("夜行渡輪：第 2 天從苫小牧港出發，沒有大洗港 → 苫小牧港的路段", f.some(r => r.dayIndex === 2 && r.fromName === "苫小牧港") && !f.some(r => r.fromName === "大洗港"), JSON.stringify(f.map(r => `${r.dayIndex}:${r.fromName}→${r.toName}`)));
+  const gap = run(data, ferry).assumptions.find(x => x.key === "endpoint_gap");
+  check("夜行渡輪：計算前提寫出「第 1 天結束於 大洗港、第 2 天從 苫小牧港 出發」沒算", !!gap && gap.value.includes("大洗港") && gap.value.includes("苫小牧港"), JSON.stringify(gap));
+  const same = run(data, [
+    { dayIndex: 1, lodging: hakodate, endAt: "HAKODATE_STN", items: [] },
+    { dayIndex: 2, startFrom: "HAKODATE_STN", items: [ticket("tkt_GORYOKAKU")] },
+  ]);
+  check("結束地與隔天出發地同一個：沒有「中間沒算」的計算前提", !same.assumptions.some(x => x.key === "endpoint_gap"));
+  check("一般行程（沒選起訖點）：沒有起訖點的計算前提", !run(data, [{ dayIndex: 1, lodging: hakodate, items: [ticket("tkt_GORYOKAKU")] }]).assumptions.some(x => x.key.startsWith("endpoint_")));
+
+  const trip: SavedTrip = { id: "z", primaryRegion: "hokkaido", title: "北海道", updatedAt: "2026-11-01T00:00:00Z", coordsSince: "2026-10-01T00:00:00Z",
+    days: [{ dayIndex: 1, startFrom: sendai, endAt: "CTS", items: [] }] };
+  const old = dropExpiredCoords(trip, new Date("2026-11-01T00:00:00Z")).days[0];
+  const sf = old.startFrom;
+  check("座標超過 30 天：起訖點留名稱、地點 ID 與國家，清單的 hub id 不動", typeof sf === "object" && sf.lat === undefined && sf.placeId === "ChIJsendai" && sf.countryCode === "JP" && old.endAt === "CTS", JSON.stringify(old));
+  check("起訖點有座標也算「存了座標」", nextCoordsSince([{ dayIndex: 1, startFrom: sendai, items: [] }], undefined, now) !== undefined);
 }
 
 console.log("\n搜尋框出錯要說出來（2026-11-30）");

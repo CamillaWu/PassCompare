@@ -22,7 +22,7 @@ import type {
 } from "../types/schema";
 import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
-import { distanceKm, effectiveLodging } from "../transport/legs";
+import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -1089,6 +1089,9 @@ function buildAssumptions(
       value: `住宿只填了區域（${[...new Set(areaNights)].join("、")}），起訖點以區域中心估算，交通時間可能不準。選一個車站或飯店會比較準`,
     });
   }
+
+  // 起訖點在國外、兩天之間沒算的段、起訖點是區域（v3.9 決定 43）：刻意不算的要讓使用者看得到
+  list.push(...endpointNotes(days, data));
 
   if (results.some(r => r.components.some(c => c.name.startsWith("交通路段")))) {
     list.push({

@@ -10,9 +10,9 @@ import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, Ch
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
-import { placeToItem, REGIONS } from "@/lib/regions";
+import { placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
 import { servingAttraction, servingHint } from "@/lib/places/same-place";
-import { passPicks } from "@/lib/recommend/pass-picks";
+import { passPicks, tripAnchors } from "@/lib/recommend/pass-picks";
 import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
@@ -108,10 +108,17 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const currentRegion = REGIONS.find(r => r.key === currentCity.toLowerCase() || r.name === currentCity || r.name === currentData.locationInfo.cityName);
   // 熱門 10 個已經列過的景點，下面不重複
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
-  const passPickResult = useMemo(() => passPicks(currentData, matchedIds), [currentData, matchedIds]);
 
   // 熱門景點先列哪個城市：首頁或搜尋框選到的城市
   const [focus, setFocus] = useState(near);
+
+  // 「用通票可以省錢」只列離行程地點 30 公里內的（2026-12-01 Camilla 選甲，PRD 4.2）；
+  // 行程還沒有地點時，用打開的城市中心（搜尋框選到的城市，沒有就是這個地區的第一個城市）
+  const passPickResult = useMemo(() => {
+    const anchors = tripAnchors(currentData, itineraryDays);
+    const fallback = focus ?? currentData.cities[0]?.center ?? currentRegion?.centers[0];
+    return passPicks(currentData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM);
+  }, [currentData, matchedIds, itineraryDays, focus, currentRegion]);
   const handlePicked = (place: PickedPlace): string | void => {
     // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
     if (place.isArea) {
@@ -259,6 +266,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const relocate = async (days: ItineraryDay[]) => {
     for (const d of days) {
       if (d.lodging?.name) relocateLodging(d.dayIndex, d.lodging);
+      // 搜尋到的起訖點（v3.9 決定 43）：用地點 ID 重查座標
+      for (const which of ["startFrom", "endAt"] as const) {
+        const e = d[which];
+        if (!e || typeof e === "string" || !e.placeId || e.lat !== undefined) continue;
+        const q = new URLSearchParams({ placeId: e.placeId, sessionToken: crypto.randomUUID() });
+        const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => null);
+        if (res?.found) setEndpoint(d.dayIndex, which, { ...e, lat: res.lat, lng: res.lng });
+      }
       for (const i of d.items) {
         if (i.type !== "place" || !i.placeId) continue;
         const q = new URLSearchParams({ placeId: i.placeId, sessionToken: crypto.randomUUID() });
@@ -485,7 +500,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                         <p className="text-sm text-slate-500">
                             {passPickResult.coveredTotal > 0
                               ? "通票涵蓋的景點都在上面的熱門景點裡（標「○○涵蓋」）"
-                              : "這個地區的通票沒有包含景點門票，省錢主要在交通"}
+                              // 只看 30 公里內之後（2026-12-01），遠處可能有涵蓋景點（函館看不到定山溪），所以說「附近」
+                              : "附近的景點沒有通票涵蓋，省錢主要在交通"}
                         </p>
                     ) : passPickResult.picks.map(({ attraction: attr, label }) => (
                         <ResourceCard
