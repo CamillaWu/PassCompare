@@ -32,7 +32,101 @@ interface ItineraryBoardProps {
   placeHint?: (dayIndex: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined;
   /** 天數與複製（2026-12-01 Camilla 選 7 乙、8 甲）、加入的目標天（1 乙） */
   dayActions?: DayActions;
+  /** 還沒排（v3.11，決定 45）：不算進比價，放在行程最上方（2026-12-02 Camilla 選甲） */
+  unscheduled?: ItineraryItem[];
+  itemActions?: ItemActions;
+  /** 自訂項目價格前面的幣別符號 */
+  currencySymbol?: string;
 }
+
+/** 貼上行程之後要用的操作（v3.11）：確認、換地點、排到某天、自訂項目 */
+export interface ItemActions {
+  onConfirm: (instanceId: string) => void;
+  onPickCandidate: (instanceId: string, index: number) => void;
+  onSchedule: (instanceId: string, dayIndex: number) => void;
+  onRemoveUnscheduled: (instanceId: string) => void;
+  onSetCustom: (instanceId: string, name: string, price: number | undefined) => void;
+  onAddCustom: (dayIndex: number, name: string, price: number | undefined) => void;
+}
+const ItemActionsContext = createContext<(ItemActions & { currencySymbol: string }) | undefined>(undefined);
+
+/** 價格輸入：空白＝沒填（v3.11：不用 0，0 是免費） */
+const parsePrice = (s: string) => { const n = Number(s.replace(/[,\s]/g, "")); return s.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined; };
+
+/** 自訂項目的價格，就地改（看板第 3 張，2026-12-02 Camilla 選甲） */
+function CustomPrice({ item }: { item: Extract<ItineraryItem, { type: "custom" }> }) {
+  const ia = useContext(ItemActionsContext);
+  const [v, setV] = useState(item.price?.toString() ?? "");
+  if (!ia) return null;
+  const commit = () => { const p = parsePrice(v); if (p !== item.price) ia.onSetCustom(item.instanceId, item.name, p); };
+  return (
+    <span className="inline-flex items-center gap-1" onPointerDown={e => e.stopPropagation()}>
+      {ia.currencySymbol}
+      <input value={v} onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+        inputMode="numeric" placeholder="價格（選填）" aria-label={`${item.name} 的價格（選填）`}
+        className="w-24 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-sm text-slate-700" />
+      {item.price === undefined && <span className="text-xs text-slate-400">沒填不算進總額</span>}
+    </span>
+  );
+}
+
+/** 每天最下面「＋ 自訂項目」：就地填名稱與價格（選填）（看板第 3 張，2026-12-02 Camilla 選甲） */
+function AddCustom({ dayIndex }: { dayIndex: number }) {
+  const ia = useContext(ItemActionsContext);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("");
+  if (!ia) return null;
+  if (!open) return (
+    <button onClick={() => setOpen(true)} className="ml-5 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-primary">
+      <Plus className="w-3.5 h-3.5" />自訂項目
+    </button>
+  );
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    ia.onAddCustom(dayIndex, name.trim().slice(0, 100), parsePrice(price));
+    setName(""); setPrice(""); setOpen(false);
+  };
+  return (
+    <form onSubmit={add} className="ml-5 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 text-sm">
+      <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="名稱，例如：一日團、租車" aria-label="自訂項目名稱" className="min-w-0 flex-1 rounded border border-slate-200 px-2 py-1" />
+      <span className="inline-flex items-center gap-1">{ia.currencySymbol}
+        <input value={price} onChange={e => setPrice(e.target.value)} inputMode="numeric" placeholder="價格（選填）" aria-label="自訂項目價格（選填）" className="w-28 rounded border border-slate-200 px-2 py-1" />
+      </span>
+      <button className="rounded bg-slate-900 px-3 py-1 text-white disabled:opacity-40" disabled={!name.trim()}>加入</button>
+      <button type="button" onClick={() => setOpen(false)} className="text-slate-500 hover:underline">取消</button>
+    </form>
+  );
+}
+
+/** 還沒排（v3.11）：放在行程最上方，用「排到第 N 天」移進去 */
+function UnscheduledSection({ items, dayCount, ticketNames }: { items: ItineraryItem[]; dayCount: number; ticketNames?: Record<string, string> }) {
+  const ia = useContext(ItemActionsContext);
+  if (!items.length || !ia) return null;
+  return (
+    <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 space-y-2">
+      <p className="text-sm font-semibold text-slate-800">還沒排 <span className="font-normal text-slate-500">（{items.length} 個，不算進比價；排到某一天才算）</span></p>
+      {items.map(item => (
+        <div key={item.instanceId} className="flex flex-wrap items-center gap-2 rounded-md bg-white px-2 py-1.5 text-sm">
+          <span className="min-w-0 flex-1 truncate text-slate-900">{itemName(item, ticketNames)}</span>
+          {item.alternative && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">備選</span>}
+          <select value="" onChange={e => { if (e.target.value) ia.onSchedule(item.instanceId, Number(e.target.value)); }}
+            className="rounded border border-slate-200 bg-white px-1 py-0.5 text-sm text-primary" aria-label={`把「${itemName(item, ticketNames)}」排到第幾天`}>
+            <option value="" disabled>排到第幾天…</option>
+            {Array.from({ length: dayCount }, (_, i) => i + 1).map(d => <option key={d} value={d}>第 {d} 天</option>)}
+          </select>
+          <button onClick={() => ia.onRemoveUnscheduled(item.instanceId)} className="text-slate-400 hover:text-red-500" aria-label={`刪除「${itemName(item, ticketNames)}」`}>
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const itemName = (item: ItineraryItem, ticketNames?: Record<string, string>) =>
+  item.type === "transport" ? "搭一趟車" : item.type === "ticket" ? (ticketNames?.[item.refId] ?? item.refId) : item.name;
 
 export interface DayActions {
   onAddDay: () => void;
@@ -112,8 +206,9 @@ function dayLabel(startDate: string | undefined, dayIndex: number): string | nul
 
 // 1. Sortable Item Component
 function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetStayMinutes, placeHint }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void, ticketNames?: Record<string, string>, onSetStayMinutes?: (d: number, id: string, m: number) => void, placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined }) {
-  const hint = item.type === "place" ? placeHint?.(dayIndex, item) : undefined;
+  const hint = item.type === "place" && !item.pending ? placeHint?.(dayIndex, item) : undefined;
   const actions = useContext(DayActionsContext);
+  const ia = useContext(ItemActionsContext);
   const {
     attributes,
     listeners,
@@ -169,10 +264,11 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   return (
     <div 
       ref={setNodeRef} 
+      id={`item-${item.instanceId}`}
       style={style}
       // 只對顏色做轉場：transition-all 會連 transform 一起轉場，跟拖曳函式庫自己的位移動畫打架，拖起來一頓一頓的
       className={`group flex items-center gap-3 p-2 rounded-lg border transition-colors ml-2 
-        ${isDragging ? "bg-blue-50 border-blue-200" : "bg-slate-50/50 hover:bg-white border-transparent hover:border-slate-100/50 hover:shadow-sm"}`}
+        ${isDragging ? "bg-blue-50 border-blue-200" : item.pending ? "bg-amber-50 border-amber-300" : "bg-slate-50/50 hover:bg-white border-transparent hover:border-slate-100/50 hover:shadow-sm"}`}
     >
       {/* Drag Handle */}
       <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing p-1 -ml-1 text-slate-300 hover:text-slate-500 transition-colors" aria-label="Drag to reorder">
@@ -187,9 +283,31 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
         <p className="text-base font-medium text-slate-900 truncate">
           {item.type === 'transport' ? '搭一趟車' : item.type === 'custom' || item.type === 'place' ? item.name : (ticketNames?.[item.refId] ?? item.refId)}
         </p>
+        {item.pending ? (
+          // 待確認（v3.11）：就地標黃，確認前不算進比價（2026-12-02 Camilla 選甲）
+          <div className="text-sm text-amber-900" onPointerDown={e => e.stopPropagation()}>
+            <p>要你確認，確認前不算進比價{item.pending.note ? `：${item.pending.note}` : ""}</p>
+            {ia && (
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                <button onClick={() => ia.onConfirm(item.instanceId)} className="font-medium underline hover:text-amber-950">對，是這裡</button>
+                {item.pending.candidates?.map((c, k) => (
+                  <button key={k} onClick={() => ia.onPickCandidate(item.instanceId, k)} className="underline hover:text-amber-950">換成「{c.name}」</button>
+                ))}
+                {item.type === "place" && item.placeId && (
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name)}&query_place_id=${item.placeId}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-teal-700 hover:underline">
+                    看地圖 <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
+              </p>
+            )}
+          </div>
+        ) : (
         <p className="text-sm text-muted-foreground">
-           {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? '自己輸入' : item.type === 'place' ? (item.reason === 'area' ? '區域，沒有門票' : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價` : '價格未查，不影響比價結果') : '門票'}
+           {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? (ia ? <span className="inline-flex flex-wrap items-center gap-1">自己輸入・<CustomPrice item={item} /></span> : '自己輸入') : item.type === 'place' ? (item.reason === 'area' ? '區域，沒有門票' : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價` : '價格未查，不影響比價結果') : '門票'}
         </p>
+        )}
+        {/* 貼上的原文跟顯示的名稱不一樣時，寫出原文，才對得起來（v3.11 pastedText） */}
+        {item.pastedText && item.type !== "custom" && <p className="text-xs text-slate-400 truncate">原文：{item.pastedText}</p>}
         {stay && <div className="mt-1 lg:hidden">{stay}</div>}
         {hint && (
           <p className="text-xs text-teal-700">
@@ -421,6 +539,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 </SortableContext>
             </div>
 
+            <AddCustom dayIndex={day.dayIndex} />
+
             {/* 對不到項目的路段（多半是最後回住宿那段）：寫出起訖，才知道是哪一段 */}
             {placed.after.length > 0 && (
               <div className="space-y-0.5">
@@ -432,7 +552,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "" }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const [draggingDay, setDraggingDay] = useState(false);
   const [foldedDays, setFoldedDays] = useState<Set<number>>(new Set());
@@ -469,6 +589,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <DraggingDayContext.Provider value={draggingDay}>
     <FoldContext.Provider value={fold}>
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
+    <ItemActionsContext.Provider value={itemActions ? { ...itemActions, currencySymbol } : undefined}>
     <Card className="h-full flex flex-col bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
       <CardHeader className="pb-3 border-b flex flex-row items-center justify-between sticky top-0 bg-white/90 z-20 backdrop-blur">
         <CardTitle className="text-lg flex items-center gap-2">
@@ -484,6 +605,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
         <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
             <div className="p-4 space-y-8 pb-20"> {/* pb-20 for bottom space */}
+                <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
                 <SortableContext id="sortable-days" items={days.map(d => `daysort-${d.dayIndex}`)} strategy={verticalListSortingStrategy}>
                 {days.map((day) => (
                     <DayLane
@@ -516,6 +638,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
         </ScrollArea>
       </CardContent>
     </Card>
+    </ItemActionsContext.Provider>
     </DayActionsContext.Provider>
     </FoldContext.Provider>
     </DraggingDayContext.Provider>

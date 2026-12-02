@@ -15,10 +15,11 @@ import { z } from "zod";
  *  - v3.5（決定 39）：沒有門票的地點。景點加 kind（區域可以沒有票種）、行程項目加 place
  *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
  *  - v3.10（決定 44）：拿掉畫面上的「搭一趟車」，沒住宿的天查景點到景點的路段
+ *  - v3.11（決定 45）：貼上行程的「先不算」：還沒排區、待確認、備選；自訂項目價格選填
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.10.0";
+export const CONTRACT_VERSION = "3.11.0";
 
 // ==========================================
 // 出處與旗標
@@ -491,16 +492,49 @@ export type SearchResults = z.infer<typeof SearchResultsSchema>;
 /** 停留時間選填（決定 14）：決策時刻的使用者常常還沒排到每個點待多久 */
 const stayMinutes = z.number().int().positive().optional();
 
+/**
+ * 待確認（v3.11，決定 45）：貼上行程時程式搜到的地點可能不對。使用者確認前不算進比價（門票與交通都不算）：
+ * 位置可能搜錯，算下去的金額也是錯的，算不準就保守（CLAUDE.md 規則 3）
+ *  - name_mismatch：AI 給的搜尋名稱與原文寫法搜到不同地方（AI 會編名稱、拼錯）
+ *  - far_from_day：離當天其他地點很遠（活動名稱常搜到別處）
+ */
+export const PendingSchema = z.object({
+  reason: z.enum(["name_mismatch", "far_from_day"]),
+  /** 顯示用的一句話，例「離當天其他地點約 80 公里」 */
+  note: z.string().max(200).optional(),
+  /** 其他可能的地點，例如原文寫法搜到的那一個。座標跟行程一樣只存在使用者瀏覽器 */
+  candidates: z.array(z.object({
+    name: z.string().min(1).max(200),
+    placeId: z.string().optional(),
+    lat: z.number().optional(),
+    lng: z.number().optional(),
+  })).max(3).optional(),
+});
+
+/** 四種行程項目共用的選填欄位（v3.11，決定 45） */
+const itemExtras = {
+  pending: PendingSchema.optional(),
+  /** 備選（原文寫備案、有時間再去、二選一）：放在還沒排，使用者拖進某天才算。算進去通票會看起來比實際划算 */
+  alternative: z.boolean().optional(),
+  /** 從貼上文字的哪一行來，原樣抄下。只存在使用者瀏覽器（資安第 7 條） */
+  pastedText: z.string().max(200).optional(),
+};
+
 export const ItineraryItemSchema = z.discriminatedUnion("type", [
-  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string(), stayMinutes }),
+  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string(), stayMinutes, ...itemExtras }),
   /** 搭一趟車。只給算術驗收題用；舊行程讀進來會被移除。那天有路段就不計 */
-  z.object({ instanceId: z.string(), type: z.literal("transport") }),
+  z.object({ instanceId: z.string(), type: z.literal("transport"), ...itemExtras }),
   z.object({
     instanceId: z.string(),
     type: z.literal("custom"),
     name: z.string().min(1),
-    price: z.number().nonnegative(),
+    /**
+     * 選填（v3.11，決定 45）：沒填＝還不知道價格，不算進總額並寫進計算前提。不用 0：0 是假資料，分不出免費和沒填。
+     * 自訂項目不參與通票涵蓋、每個方案都要付，少算只讓總額變低，不影響哪個方案最划算
+     */
+    price: z.number().nonnegative().optional(),
     stayMinutes,
+    ...itemExtras,
   }),
   /**
    * 沒有門票的地點（v3.5，決定 39）：區域，或搜到但我們沒查價格的地點。不收門票、不參與通票涵蓋；
@@ -518,6 +552,7 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
     /** Google 地點 ID（v3.6）：用來對「去這裡常用哪張票」。只存 ID，Google 條款允許 */
     placeId: z.string().optional(),
     stayMinutes,
+    ...itemExtras,
   }),
 ]);
 
@@ -605,6 +640,11 @@ export const ItinerarySchema = z.object({
   /** 選填。YYYY-MM-DD。第 N 天 = startDate + (N - 1)。限定日票、季節票、5B 的班表都要它 */
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   days: z.array(ItineraryDaySchema).min(1),
+  /**
+   * 還沒排（v3.11，決定 45）：不屬於任何一天的項目，例如沒寫第幾天的行程、備選。引擎不算，只在計算前提寫有幾個。
+   * 不用「第 0 天」：會被誤算成效期的一天
+   */
+  unscheduled: z.array(ItineraryItemSchema).optional(),
 });
 
 export const CompareRequestSchema = z.object({
@@ -755,6 +795,7 @@ export type Pass = z.infer<typeof PassSchema>;
 export type Itinerary = z.infer<typeof ItinerarySchema>;
 export type ItineraryDay = z.infer<typeof ItineraryDaySchema>;
 export type ItineraryItem = z.infer<typeof ItineraryItemSchema>;
+export type Pending = z.infer<typeof PendingSchema>;
 export type LegOption = z.infer<typeof LegOptionSchema>;
 export type LegInput = z.infer<typeof LegInputSchema>;
 export type TransportMode = z.infer<typeof TransportModeSchema>;

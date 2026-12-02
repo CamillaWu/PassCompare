@@ -1,3 +1,4 @@
+import { countableDays } from "../itinerary/countable";
 import type { DayEndpoint, ItineraryDay, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
 
 /**
@@ -167,6 +168,8 @@ export function buildLegRequests(
   startDate: string | undefined,
   today: Date = new Date()
 ): LegRequest[] {
+  // 待確認的地點不產生路段（v3.11，決定 45）：位置可能搜錯，查出來的交通費也是錯的
+  days = countableDays(days);
   const provider = data.locationInfo.routeProvider ?? "google";
   const lodging = effectiveLodging(days);
   const offset = data.locationInfo.utcOffsetMinutes ?? 540;
