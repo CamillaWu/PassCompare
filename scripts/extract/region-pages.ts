@@ -15,6 +15,9 @@
 import { writeFileSync, mkdirSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { lookup } from "dns/promises";
+import { spawn } from "child_process";
+import { tmpdir } from "os";
+import { existsSync } from "fs";
 import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
@@ -30,7 +33,7 @@ const NOT_FOUND = /ページが見つかりません|お探しのページ|404 N
 const ENDED = /販売(を)?終了|販売(を)?停止|販売中止|受付(を)?終了|取り扱い(を)?終了|取扱終了|サービス(を)?終了|停止販售|停售|已停止販售|已下架|no longer (available|sold)|discontinued/i;
 const PRICE = /[¥￥]\s?\d|\d[\d,]*\s?円|NT\$\s?\d|HK\$\s?\d|US\$\s?\d|\d[\d,]*\s?(日圓|日元)/;
 
-type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean };
+type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean; rendered?: boolean; oldNews?: string; noPrice?: boolean };
 
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const kindOf = (h: string): Check["kind"] => PLATFORM_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "售票平台" : BLOG_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "不採用" : "其他網站";
@@ -46,17 +49,57 @@ async function isPublic(u: string): Promise<boolean> {
   } catch { return false; }
 }
 
-/** 票名有幾成出現在頁面上：用兩個字一組比（名字寫法常有空格、括號、全半形差異） */
+/**
+ * 票名有幾成「連續地」出現在頁面上：票名（去掉括號裡的補充）最長有多長的一段原封不動出現在頁面，除以票名長度。
+ * 名字寫法常有空格、括號、全半形差異，先統一。
+ *
+ * 2026-12-02 改（② 第一次跑後）：原本用「兩個字一組有幾成出現」，停售的「沖縄エンジョイパス」被 JTB とくとくパス 的頁面命中 62%
+ * （頁面根本沒有エンジョイ，只是「沖縄」「パス」等零散的字都有）。改成看連續的一段，相似但不同的票名就分得開。
+ */
 function nameScore(name: string, text: string): number {
-  const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s・･\-－—（）()［］\[\]「」『』【】<>＜＞!！?？,，.。:：/／+＋]/g, "");
+  const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s・･\-－—（）()［］\[\]「」『』【】<>＜＞!！?？,，.。:：/／+＋"'“”]/g, "");
   const core = norm(name.replace(/[（(【\[].*?[）)】\]]/g, "")) || norm(name);
   const t = norm(text);
   if (core.length < 2) return 0;
-  const grams = new Set<string>();
-  for (let i = 0; i < core.length - 1; i++) grams.add(core.slice(i, i + 2));
-  let hit = 0;
-  for (const g of grams) if (t.includes(g)) hit++;
-  return hit / grams.size;
+  let best = 0;
+  for (let i = 0; i < core.length && core.length - i > best; i++) {
+    let lo = best + 1, hi = core.length - i;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (t.includes(core.slice(i, i + mid))) { best = mid; lo = mid + 1; } else hi = mid - 1; }
+  }
+  return best / core.length;
+}
+
+/**
+ * 頁面內容是瀏覽器裡跑程式才產生的（例：Jorudan 售票頁），直接抓只拿到空殼。
+ * 用這台電腦上的 Chrome 在背景打開，讀它產生後的內容（2026-12-02，② 第一次跑後加）。
+ * 只用在「打得開但內容幾乎是空的」頁面；**被擋（403 等）的不用 Chrome 再試**，那等於繞過對方的阻擋
+ */
+const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+function renderWithChrome(url: string): Promise<string> {
+  if (!existsSync(CHROME)) return Promise.resolve("");
+  return new Promise(res => {
+    const out: Buffer[] = [];
+    const p = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${join(tmpdir(), "region-pages-chrome")}`, "--virtual-time-budget=8000", "--dump-dom", url], { stdio: ["ignore", "pipe", "ignore"] });
+    const timer = setTimeout(() => p.kill(), 30000);
+    p.stdout.on("data", d => out.push(d));
+    p.on("close", () => { clearTimeout(timer); res(Buffer.concat(out).toString("utf8")); });
+  });
+}
+
+/**
+ * 舊的新聞或公告頁不能當「現在還在賣」的證據（2026-12-02，② 第一次跑後加）：
+ * my route 2023-05-29「セットチケット販売開始」的新聞頁還在，停售的套票就被判成可用。
+ * 規則：網址或頁面看起來是新聞／公告（news、topics、お知らせ、公開日…），頁面前段出現的日期最新的一個超過 12 個月 → 舊新聞
+ */
+function oldNews(url: string, head: string): string {
+  const newsLike = /news|topics|info(rmation)?\/|article|archives|press|\/\d{4}\/\d{2}\//i.test(url) || /公開日|発行日|掲載日|お知らせ|ニュース|プレスリリース|發佈日期|發行日期/.test(head);
+  if (!newsLike) return "";
+  const dates: number[] = [];
+  for (const m of head.matchAll(/(20\d{2})\s*[年\/.\-]\s*(\d{1,2})\s*[月\/.\-]\s*(\d{1,2})/g)) dates.push(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  for (const m of head.matchAll(/(\d{1,2})\/(\d{1,2})\/(20\d{2})/g)) dates.push(Date.UTC(+m[3], +m[2] - 1, +m[1]));
+  if (!dates.length) return "";
+  const newest = Math.max(...dates);
+  return Date.now() - newest > 365 * 864e5 ? new Date(newest).toISOString().slice(0, 10) : "";
 }
 
 async function checkUrl(url: string, name: string): Promise<Check> {
@@ -74,14 +117,22 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     if (finalHost && finalHost !== base.host) { base.finalUrl = r.url; base.host = finalHost; base.kind = kindOf(finalHost); }
     if (r.status === 403 || r.status === 429 || r.status === 503) return { ...base, status: `擋自動抓取（${r.status}）` };
     if (buf.byteLength > 5_000_000) return { ...base, status: "檔案太大，不檢查" };
-    const text = htmlToText(new TextDecoder("utf-8").decode(buf));
+    let text = htmlToText(new TextDecoder("utf-8").decode(buf));
+    let rendered = false;
+    if (r.ok && (text.length < 1500 || nameScore(name, text) < 0.3)) {
+      const html = await renderWithChrome(r.url || url);
+      if (html) { const t2 = htmlToText(html); if (t2.length > text.length) { text = t2; rendered = true; } }
+    }
     const head = text.slice(0, 4000);
     const notFound = r.status === 404 || r.status === 410 || NOT_FOUND.test(head);
     const ended = head.match(ENDED)?.[0] ?? "";
     const nameHit = nameScore(name, text);
     const price = PRICE.test(text);
-    const usable = r.ok && !notFound && !ended && nameHit >= 0.6 && price && base.kind !== "不採用";
-    return { ...base, status: String(r.status), notFound, ended, nameHit, price, usable };
+    const old = oldNews(r.url || url, head);
+    // 價格寫在圖片裡的官網常常看不到價格（周遊パス 官網首頁），票名命中八成以上就不要求價格，另外記「沒看到價格」（2026-12-02 加）
+    const nameOk = nameHit >= 0.6 && (price || nameHit >= 0.8);
+    const usable = r.ok && !notFound && !ended && !old && nameOk && base.kind !== "不採用";
+    return { ...base, status: String(r.status), notFound, ended, nameHit, price, usable, rendered, oldNews: old, noPrice: nameOk && !price };
   } catch (e: any) {
     return { ...base, status: `打不開（${String(e.name === "AbortError" ? "逾時" : e.message ?? e).slice(0, 30)}）` };
   }
@@ -180,7 +231,7 @@ async function main() {
     `| 真票誤標成停售 | ${realWrong} | 最多 1 張 ${realWrong <= 1 ? "✅" : "❌"} |`, ``,
     `真票：${dist(real)}　停售：${dist(stale)}`, ``,
     `| 系列 | 考的票 | 結論 | 各網址（狀態、票名命中、價格、停售字樣） |`, `|---|---|---|---|`,
-    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}`).join("<br>") || "（沒有網址）"} |`),
+    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}`).join("<br>") || "（沒有網址）"} |`),
   ];
   writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   writeFileSync(join(dir, "報告.md"), lines.join("\n"));
