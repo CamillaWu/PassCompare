@@ -50,11 +50,12 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx }: Compa
   };
 
   return (
-    <Card className="w-full overflow-hidden border-teal-100 shadow-sm">
-        <CardHeader className="bg-gradient-to-r from-orange-50 to-white border-b pb-4">
-            <CardTitle className="text-xl flex items-center gap-2">
-                <TrendingDown className="text-primary w-6 h-6" />
-                Price Comparison
+    <Card className="w-full overflow-hidden border-slate-200 shadow-none">
+        {/* 標題列用白底：原本橘色漸層放在收合區塊裡，看起來像跑版（2026-12-02 Camilla） */}
+        <CardHeader className="bg-white border-b pb-4">
+            <CardTitle className="text-lg flex items-center gap-2">
+                <TrendingDown className="text-primary w-5 h-5" />
+                收據與資料來源
             </CardTitle>
             {/* 信任機制 2：資料抓取時間與來源數量，必顯。 */}
             {meta && (

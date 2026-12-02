@@ -3,13 +3,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy } from "lucide-react";
-import { createContext, useContext } from "react";
+import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronRight } from "lucide-react";
+import { createContext, useContext, useState } from "react";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
 import { effectiveLodging } from "@/lib/transport/legs";
 import { LodgingSearch, type PickedLodging } from "./lodging-search";
-import { useDroppable } from "@dnd-kit/core";
+import { useDndMonitor, useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
@@ -45,6 +45,10 @@ export interface DayActions {
 
 /** 天數操作往下傳到每一天、每個項目，不用一層層加 props */
 const DayActionsContext = createContext<DayActions & { dayCount: number } | undefined>(undefined);
+/** 正在拖整天：每天都先收起來，只剩標題，才拖得動（2026-12-02 Camilla：天數展開時太長、很難拖） */
+const DraggingDayContext = createContext(false);
+/** 哪幾天收起來：由整個行程記（照位置），排序、刪天時跟著那一天走，不留在原本的位置 */
+const FoldContext = createContext<{ folded: (d: number) => boolean; toggle: (d: number) => void }>({ folded: () => false, toggle: () => {} });
 
 /**
  * 停留時間：小時＋分鐘兩格（2026-12-01 Camilla 選甲：原本 7 個固定選項太僵硬）。
@@ -266,6 +270,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     // 整天可以拖曳排序（2026-12-01 Camilla 選乙），抓的是天數標題左邊的把手
     const sortable = useSortable({ id: `daysort-${day.dayIndex}`, data: { type: "day", dayIndex: day.dayIndex } });
     const isTarget = actions?.targetDay === day.dayIndex;
+    // 每天可以收合（2026-12-02 Camilla）；拖整天時全部暫時收起
+    const fold = useContext(FoldContext);
+    const draggingDay = useContext(DraggingDayContext);
+    const collapsed = fold.folded(day.dayIndex) || draggingDay;
+    const itemNames = day.items.flatMap(i => i.type === "ticket" ? [(ticketNames?.[i.refId] ?? "門票").split("　")[0]] : i.type === "transport" ? [] : [i.name]);
     const removeDay = () => {
         if (!actions) return;
         if (day.items.length && !window.confirm(`刪除第 ${day.dayIndex} 天？這天的 ${day.items.length} 個地點也會一起刪掉`)) return;
@@ -276,6 +285,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
         <div ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-3">
              {/* Day Header */}
             <div className={`group/day flex items-center gap-2 p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
+                <button onClick={() => fold.toggle(day.dayIndex)} className="text-slate-400 hover:text-slate-700" aria-expanded={!collapsed} aria-label={collapsed ? `展開第 ${day.dayIndex} 天` : `收起第 ${day.dayIndex} 天`}>
+                  {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
                 {actions && (
                   <span {...sortable.attributes} {...sortable.listeners} className="hidden lg:inline-flex cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500" aria-label={`拖曳第 ${day.dayIndex} 天調整順序`}>
                     <GripVertical className="w-4 h-4" />
@@ -301,6 +313,13 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 )}
             </div>
 
+            {collapsed ? (
+              // 收起來時只留一行摘要；還是可以把地點拖進來
+              <div ref={setNodeRef} className={`ml-3 rounded-lg border-l-2 pl-3 py-1.5 text-sm text-slate-500 truncate ${isOver ? "border-orange-200 bg-orange-50/40" : "border-slate-100"}`}>
+                {lodgingName && <span className="text-slate-600">住 {lodgingName}・</span>}
+                {itemNames.length ? `${itemNames.length} 個地點：${itemNames.join("、")}` : "還沒有地點"}
+              </div>
+            ) : (<>
             {/* 住宿與出發時間。住宿用搜尋框（UJM D 站，2026-11-30 Camilla 選甲）；附地圖連結讓使用者確認位置 */}
             {onSetLodging && (
               <div className="flex flex-wrap items-start gap-2 pl-3 text-sm text-slate-600">
@@ -407,14 +426,48 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 {placed.after.map((leg, i) => <LegRow key={i} leg={leg} />)}
               </div>
             )}
+            </>)}
         </div>
     );
 }
 
 export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
+  const [draggingDay, setDraggingDay] = useState(false);
+  const [foldedDays, setFoldedDays] = useState<Set<number>>(new Set());
+  useDndMonitor({
+    onDragStart: e => setDraggingDay(e.active.data.current?.type === "day"),
+    onDragEnd: e => {
+      setDraggingDay(false);
+      // 整天換位置（跟 moveDay 同一套）：收合狀態跟著那一天走
+      const from = e.active.data.current?.type === "day" ? e.active.data.current?.dayIndex : undefined;
+      const to = e.over?.data.current?.dayIndex;
+      if (!from || !to || from === to) return;
+      setFoldedDays(prev => {
+        const flags = days.map(d => prev.has(d.dayIndex));
+        const [moved] = flags.splice(from - 1, 1);
+        flags.splice(to - 1, 0, moved);
+        return new Set(flags.flatMap((f, i) => (f ? [i + 1] : [])));
+      });
+    },
+    onDragCancel: () => setDraggingDay(false),
+  });
+  const fold = {
+    folded: (d: number) => foldedDays.has(d),
+    toggle: (d: number) => setFoldedDays(prev => { const n = new Set(prev); if (n.has(d)) n.delete(d); else n.add(d); return n; }),
+  };
+  // 刪掉一天：後面的天往前補，收合狀態也往前補
+  const actionsWithFold = dayActions && {
+    ...dayActions,
+    onRemoveDay: (d: number) => {
+      setFoldedDays(prev => new Set([...prev].flatMap(x => (x === d ? [] : [x > d ? x - 1 : x]))));
+      dayActions.onRemoveDay(d);
+    },
+  };
   return (
-    <DayActionsContext.Provider value={dayActions ? { ...dayActions, dayCount: days.length } : undefined}>
+    <DraggingDayContext.Provider value={draggingDay}>
+    <FoldContext.Provider value={fold}>
+    <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
     <Card className="h-full flex flex-col bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
       <CardHeader className="pb-3 border-b flex flex-row items-center justify-between sticky top-0 bg-white/90 z-20 backdrop-blur">
         <CardTitle className="text-lg flex items-center gap-2">
@@ -463,5 +516,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
       </CardContent>
     </Card>
     </DayActionsContext.Provider>
+    </FoldContext.Provider>
+    </DraggingDayContext.Provider>
   );
 }

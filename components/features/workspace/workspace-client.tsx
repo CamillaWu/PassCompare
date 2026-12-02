@@ -36,7 +36,7 @@ interface WorkspaceClientProps {
   near?: { lat: number; lng: number };
 }
 
-import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners, type CollisionDetection } from "@dnd-kit/core";
+import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners, MeasuringStrategy, type CollisionDetection } from "@dnd-kit/core";
 import { createPortal } from "react-dom";
 import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
@@ -451,6 +451,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
         collisionDetection={collisionDetection}
+        // 拖整天時每天會收起來、位置全變，要一直重新量，不然會對到收起前的位置
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
     >
     {/* 桌機兩欄、比價結果放下方（2026-11-30 Camilla 選甲）：三欄並排每欄太窄、字只能很小。
         上面兩欄固定一個螢幕高、各自捲動；結果整列在下面，寬度夠放三個目標卡片 */}
