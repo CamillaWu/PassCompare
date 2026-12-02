@@ -1,0 +1,187 @@
+/**
+ * 給地區找票，第 ② 步：每張票找頁面＋排除停售的票（F4）
+ *
+ * 輸入是第 ① 步（region.ts）存下來的清單：21 個系列各挑 1 張代表，加上標準答案判定「算錯」的停售票（考程式抓不抓得出來）。
+ * 每張：Gemini 搜尋這張票的頁面 → 程式打開每個網址檢查：打得開、內容有票名與價格、有沒有寫停售或「找不到頁面」。
+ * 設計與門檻見 vault：03 驗證/評測/【評測】比價王：給地區找出有哪些票（② 那一段，2026-12-02 Camilla 同意）
+ *
+ * 執行：npm run extract:region-pages -- <第①步批次> --dry    不呼叫 AI：只檢查第 ① 步 AI 附的網址（免費試流程）
+ *       npm run extract:region-pages -- <第①步批次> --reuse=<這支程式的批次>   不呼叫 AI：重用上次搜尋到的網址，重新打開檢查、重新判斷
+ *       npm run extract:region-pages -- <第①步批次> --paid   正式跑（每張 1 次搜尋，跑之前先報費用給 Camilla）
+ *
+ * 為什麼停售由程式判斷、不問 AI：F5、F8 證明 AI 的判斷不可靠，第 ① 步也看到 AI 把舊商品當成現行的票。
+ * 為什麼不用每個地區的官方網域名單：那就是 F4 要證明可以不做的人工設定（12-01 Camilla 選乙：用通用規則＋全球售票平台名單）。
+ */
+import { writeFileSync, mkdirSync, readFileSync, readdirSync } from "fs";
+import { join } from "path";
+import { lookup } from "dns/promises";
+import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
+
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
+
+/** 全球售票平台（不分地區，跟 region.ts 的 PLATFORMS 同一個想法：規則層維護，不算插手） */
+const PLATFORM_DOMAINS = ["klook.com", "kkday.com", "jorudan.co.jp", "activityjapan.com", "veltra.com", "asoview.com", "his-j.com", "jtb.co.jp", "rakuten.co.jp", "l-tike.com", "otopa.jp", "myroute.fun", "okinawa-smashif.com"];
+/** 不採用：個人部落格平台（評測文件 12-01 決定的「不採用」名單） */
+const BLOG_DOMAINS = ["ameblo.jp", "note.com", "hatenablog.com", "hatena.ne.jp", "fc2.com", "livedoor.blog", "blogspot.com", "pixnet.net", "medium.com", "tabirai.net"];
+
+/** 找不到頁面（網站改版後舊網址常回 200，要看內容；跟 search.ts 同一個想法） */
+const NOT_FOUND = /ページが見つかりません|お探しのページ|404 Not Found|Page not found|找不到頁面|頁面不存在|该页面不存在|ページは存在しません/i;
+/** 停售的字樣：只看頁面前段（後段常是別的商品或新聞列表，容易誤判） */
+const ENDED = /販売(を)?終了|販売(を)?停止|販売中止|受付(を)?終了|取り扱い(を)?終了|取扱終了|サービス(を)?終了|停止販售|停售|已停止販售|已下架|no longer (available|sold)|discontinued/i;
+const PRICE = /[¥￥]\s?\d|\d[\d,]*\s?円|NT\$\s?\d|HK\$\s?\d|US\$\s?\d|\d[\d,]*\s?(日圓|日元)/;
+
+type Check = { url: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean };
+
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const kindOf = (h: string): Check["kind"] => PLATFORM_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "售票平台" : BLOG_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "不採用" : "其他網站";
+
+/** 擋內部位址（《資安清單》第 4 條 SSRF：抓搜尋到的網址前要擋） */
+async function isPublic(u: string): Promise<boolean> {
+  let url: URL;
+  try { url = new URL(u); } catch { return false; }
+  if (!/^https?:$/.test(url.protocol)) return false;
+  try {
+    const { address } = await lookup(url.hostname);
+    return !/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|::1|fc|fd|fe80)/i.test(address);
+  } catch { return false; }
+}
+
+/** 票名有幾成出現在頁面上：用兩個字一組比（名字寫法常有空格、括號、全半形差異） */
+function nameScore(name: string, text: string): number {
+  const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s・･\-－—（）()［］\[\]「」『』【】<>＜＞!！?？,，.。:：/／+＋]/g, "");
+  const core = norm(name.replace(/[（(【\[].*?[）)】\]]/g, "")) || norm(name);
+  const t = norm(text);
+  if (core.length < 2) return 0;
+  const grams = new Set<string>();
+  for (let i = 0; i < core.length - 1; i++) grams.add(core.slice(i, i + 2));
+  let hit = 0;
+  for (const g of grams) if (t.includes(g)) hit++;
+  return hit / grams.size;
+}
+
+async function checkUrl(url: string, name: string): Promise<Check> {
+  const host = hostOf(url);
+  const base: Check = { url, host, kind: kindOf(host), status: "", notFound: false, ended: "", nameHit: 0, price: false, usable: false };
+  if (!(await isPublic(url))) return { ...base, status: "不檢查（不是公開網址）" };
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "ja,zh-TW;q=0.8,en;q=0.6" }, redirect: "follow", signal: ctrl.signal });
+    const buf = await r.arrayBuffer();
+    clearTimeout(timer);
+    if (r.status === 403 || r.status === 429 || r.status === 503) return { ...base, status: `擋自動抓取（${r.status}）` };
+    if (buf.byteLength > 5_000_000) return { ...base, status: "檔案太大，不檢查" };
+    const text = htmlToText(new TextDecoder("utf-8").decode(buf));
+    const head = text.slice(0, 4000);
+    const notFound = r.status === 404 || r.status === 410 || NOT_FOUND.test(head);
+    const ended = head.match(ENDED)?.[0] ?? "";
+    const nameHit = nameScore(name, text);
+    const price = PRICE.test(text);
+    const usable = r.ok && !notFound && !ended && nameHit >= 0.6 && price && base.kind !== "不採用";
+    return { ...base, status: String(r.status), notFound, ended, nameHit, price, usable };
+  } catch (e: any) {
+    return { ...base, status: `打不開（${String(e.name === "AbortError" ? "逾時" : e.message ?? e).slice(0, 30)}）` };
+  }
+}
+
+/**
+ * 一張票的結論（程式判斷）：
+ * - 可用：至少一個網址通過全部檢查
+ * - 可能停售：沒有可用的，而且**講這張票的頁面**（票名命中六成以上）寫了停售。要有正面證據
+ * - 無法確認：網站擋自動抓取或打不開
+ * - 找不到頁面：其他（網址 404、頁面看不出票名或價格）
+ *
+ * 2026-12-02 改（試跑 --dry 發現，待 Camilla 確認）：原本「打得開的網址全是找不到頁面 → 可能停售」。
+ * 試跑時第 ① 步 AI 附的網址約一半是 404，但ゆいレール、那霸巴士、讀谷巴士的票都還在賣：404 只代表網址壞了，不代表票停售。
+ * 照原規則 7 張真票會被誤標停售，所以改成要有「頁面寫停售」的正面證據；網址壞了另外標「找不到頁面」。
+ * 四種結論裡只有「可用」會被當成能買的票，其他三種在產品上都不能當成可以買。
+ */
+type Verdict = "可用" | "可能停售" | "無法確認" | "找不到頁面";
+function verdict(cs: Check[]): Verdict {
+  if (cs.some(c => c.usable)) return "可用";
+  if (cs.some(c => c.ended && c.nameHit >= 0.6)) return "可能停售";
+  if (cs.some(c => c.status.startsWith("擋") || c.status.startsWith("打不開"))) return "無法確認";
+  return "找不到頁面";
+}
+
+const prompt = (name: string, issuer: string, region: string) => `請用 Google 搜尋「${name}」（發行單位：${issuer || "不明"}，地區：${region}）這張票的頁面。
+優先找發行單位的官方頁；官方頁找不到時，找售票網站上這張票的頁面。最多列 3 個網址，只列你在搜尋結果裡實際看到的。
+不用判斷這張票現在還有沒有在賣。
+
+只輸出 JSON，不要其他文字：{"urls":["網址"]}`;
+
+async function resolveRedirect(uri: string): Promise<string> {
+  try { const r = await fetch(uri, { redirect: "manual", headers: { "User-Agent": UA } }); return r.headers.get("location") ?? uri; } catch { return uri; }
+}
+
+async function main() {
+  const batch = process.argv.slice(2).find(a => !a.startsWith("--")) ?? "";
+  const reuse = process.argv.find(a => a.startsWith("--reuse="))?.split("=")[1];
+  const dry = process.argv.includes("--dry") || !!reuse;
+  if (!dry) requireEnv();
+  const reused: Record<string, string[]> = reuse ? Object.fromEntries(JSON.parse(readFileSync(join(ROOT, ".search-runs", reuse, "結果.json"), "utf8")).map((r: any) => [r.family, r.urls])) : {};
+  const src = join(ROOT, ".search-runs", batch);
+  const files = readdirSync(src).filter(f => /-\d+\.json$/.test(f)).sort();
+  if (!files.length) throw new Error(`找不到第 ① 步的批次：${batch}`);
+
+  // 每個系列挑第一筆（照第 1、2、3 次的順序）；名字有「算錯」的是停售或舊名稱，留下來考程式；其他標準答案不算或不計分的不考
+  const picked = new Map<string, any>();
+  for (const f of files) for (const r of JSON.parse(readFileSync(join(src, f), "utf8")).rows) {
+    if (!r.family || picked.has(r.family)) continue;
+    if (/不計分|標準答案：不算/.test(r.family)) continue;
+    picked.set(r.family, r);
+  }
+  const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[] }));
+  const region = "沖繩本島（日本沖繩縣）";
+  console.log(`考題 ${tickets.length} 張（真票 ${tickets.filter(t => !t.stale).length}、停售 ${tickets.filter(t => t.stale).length}）${dry ? "，--dry 不呼叫 AI" : ""}`);
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const dir = join(ROOT, ".search-runs", `region-pages-${reuse ? "reuse-" : dry ? "dry-" : ""}${stamp}`);
+  mkdirSync(dir, { recursive: true });
+
+  const results: any[] = [];
+  for (const t of tickets) {
+    process.stdout.write(`${t.name.slice(0, 30)}… `);
+    let urls = reuse ? (reused[t.family] ?? []) : t.aiUrls;
+    let usage: any = null;
+    if (!dry) {
+      const r = await callGemini([{ role: "user", parts: [{ text: prompt(t.name, t.issuer, region) }] }], { search: true });
+      usage = r.usage;
+      let listed: string[] = [];
+      try { listed = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).urls ?? []; } catch { /* 格式錯就只用搜尋來源 */ }
+      // AI 寫的網址常是轉址或編的，搜尋引擎實際回傳的來源也一起檢查
+      const chunks = (r.grounding?.groundingChunks ?? []).map((g: any) => g.web?.uri).filter(Boolean).slice(0, 5);
+      const grounded = await Promise.all(chunks.map(resolveRedirect));
+      urls = [...new Set([...listed, ...grounded])].slice(0, 6);
+    }
+    const checks = await Promise.all(urls.map(u => checkUrl(u, t.name)));
+    const v = verdict(checks);
+    console.log(v);
+    results.push({ ...t, urls, usage, checks, verdict: v });
+  }
+
+  const real = results.filter(r => !r.stale), stale = results.filter(r => r.stale);
+  const mainFamilies = /單軌電車|周遊パス|バスモノ|117|とくとく|FunPASS|樂享|エアポートシャトル/;
+  const realOk = real.filter(r => r.verdict === "可用").length;
+  const mainOk = real.filter(r => mainFamilies.test(r.family)).every(r => r.verdict === "可用");
+  // 停售的票「沒被當成可用」就算標出（四種結論只有「可用」會被當成能買）；真票誤標只算「可能停售」（正面說它停售了）
+  const staleHit = stale.filter(r => r.verdict !== "可用").length;
+  const realWrong = real.filter(r => r.verdict === "可能停售").length;
+  const dist = (rs: any[]) => (["可用", "可能停售", "無法確認", "找不到頁面"] as Verdict[]).map(v => `${v} ${rs.filter(r => r.verdict === v).length}`).join("、");
+  const need = Math.ceil(real.length * 0.9);
+  const lines = [
+    `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI）" : `模型：${MODEL}`}`, ``,
+    `| 量什麼 | 結果 | 門檻 |`, `|---|---|---|`,
+    `| 真票找到可用頁面 | ${realOk}／${real.length}；主要系列全部 ${mainOk ? "✅" : "❌"} | 主要全部、${need} 張以上 ${mainOk && realOk >= need ? "✅" : "❌"} |`,
+    `| 停售的票被標出 | ${staleHit}／${stale.length} | 3 張以上 ${staleHit >= 3 ? "✅" : "❌"} |`,
+    `| 真票誤標成停售 | ${realWrong} | 最多 1 張 ${realWrong <= 1 ? "✅" : "❌"} |`, ``,
+    `真票：${dist(real)}　停售：${dist(stale)}`, ``,
+    `| 系列 | 考的票 | 結論 | 各網址（狀態、票名命中、價格、停售字樣） |`, `|---|---|---|---|`,
+    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}`).join("<br>") || "（沒有網址）"} |`),
+  ];
+  writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
+  writeFileSync(join(dir, "報告.md"), lines.join("\n"));
+  console.log("\n" + lines.slice(4, 11).join("\n") + `\n\n報告：.search-runs/${dir.split("/.search-runs/")[1]}/報告.md`);
+}
+
+main().catch(e => { console.error(e.message ?? e); process.exit(1); });
