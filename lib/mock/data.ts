@@ -39,12 +39,15 @@ const TOKYO_SUBWAY: TransportCoverage = {
 // ==========================================
 
 export const TOKYO_DATA: CityData = {
-  locationInfo: { cityName: "東京", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥" },
+  // 日本的大眾運輸路線 Google 查不到，跟北海道一樣用 NAVITIME（2026-12-02 補座標時一起補）
+  locationInfo: { cityName: "東京", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥", utcOffsetMinutes: 540, routeProvider: "navitime" },
   singleRideFare: 210,
   attractions: [
     {
       id: "attr_TYO_001",
       name: "東京晴空塔 (Tokyo Skytree)",
+      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
+      location: { lat: 35.7101, lng: 139.8107 },
       isPopular: true,
       description: "東京的天際線地標，高達 634 公尺。在天望甲板可俯瞰關東平原，天氣好時更能遠眺富士山絕景。",
       imageUrl: "https://placehold.co/800x600?text=Tokyo+Skytree",
@@ -73,6 +76,8 @@ export const TOKYO_DATA: CityData = {
     {
       id: "attr_TYO_002",
       name: "東京鐵塔 (Tokyo Tower)",
+      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
+      location: { lat: 35.6586, lng: 139.7454 },
       isPopular: true,
       description: "象徵東京的經典紅塔，浪漫與歷史的結合。Main Deck (150m) 提供迷人的城市夜景體驗。",
       officialWebsite: "https://www.tokyotower.co.jp/",
@@ -90,6 +95,8 @@ export const TOKYO_DATA: CityData = {
     {
       id: "attr_TYO_003",
       name: "teamLab Planets TOKYO",
+      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
+      location: { lat: 35.6491, lng: 139.7898 },
       isPopular: true,
       description: "身臨其境的數位藝術展，赤腳走入水中與花朵交織的夢幻世界，是全球最熱門的打卡聖地。",
       officialWebsite: "https://www.teamlab.art/e/planets/",
@@ -184,12 +191,15 @@ export const TOKYO_DATA: CityData = {
 // ==========================================
 
 export const OSAKA_DATA: CityData = {
-  locationInfo: { cityName: "大阪", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥" },
+  // 日本的大眾運輸路線 Google 查不到，跟北海道一樣用 NAVITIME（2026-12-02 補座標時一起補）
+  locationInfo: { cityName: "大阪", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥", utcOffsetMinutes: 540, routeProvider: "navitime" },
   singleRideFare: 210,
   attractions: [
     {
       id: "attr_OSA_001",
       name: "日本環球影城 (USJ)",
+      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
+      location: { lat: 34.6654, lng: 135.4323 },
       isPopular: true,
       description: "亞洲首屈一指的主題樂園，盡情探索哈利波特魔法世界與超級任天堂世界的無限樂趣。",
       imageUrl: "https://placehold.co/800x600?text=Universal+Studios+Japan",
@@ -208,6 +218,8 @@ export const OSAKA_DATA: CityData = {
     {
       id: "attr_OSA_002",
       name: "大阪城天守閣 (Osaka Castle)",
+      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
+      location: { lat: 34.6873, lng: 135.5262 },
       isPopular: true,
       description: "豐臣秀吉的歷史名城，登上天守閣可一覽大阪公園四季美景，是大阪最具代表性的歷史地標。",
       officialWebsite: "https://www.osakacastle.net/english/",
@@ -225,6 +237,8 @@ export const OSAKA_DATA: CityData = {
     {
       id: "attr_OSA_003",
       name: "梅田藍天大廈 (Umeda Sky Building)",
+      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
+      location: { lat: 34.7053, lng: 135.4903 },
       isPopular: true,
       description: "被譽為未來凱旋門的壯觀建築，其空中庭園展望台可享受 360 度無死角的大阪璀璨夜景。",
       officialWebsite: "https://www.skybldg.co.jp/en/observatory/",
