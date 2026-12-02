@@ -1,3 +1,4 @@
+import { countableDays, notCountedNotes } from "../itinerary/countable";
 import type {
   Assumption,
   Attraction,
@@ -149,7 +150,9 @@ interface EvalContext {
 // ==========================================
 
 export function comparePlans(request: CompareRequest): PricingOutput {
-  const { searchResults: data, itinerary } = request;
+  const { searchResults: data } = request;
+  // 待確認的項目確認前不算（v3.11，決定 45）；還沒排的本來就不在 days 裡。原本的行程只拿來寫計算前提
+  const itinerary = { ...request.itinerary, days: countableDays(request.itinerary.days) };
   const { currencyCode, currencySymbol } = data.locationInfo;
 
   const ticketIndex = indexTickets(data);
@@ -169,7 +172,8 @@ export function comparePlans(request: CompareRequest): PricingOutput {
     }
   }
   const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom" || i.type === "place");
-  const customTotal = customItems.reduce((sum, i) => sum + (i.type === "custom" ? i.price : 0), 0);
+  // 沒填價格的自訂項目不算進總額（v3.11）：每個方案都要付，少算不影響排名，計算前提會寫出來
+  const customTotal = customItems.reduce((sum, i) => sum + (i.type === "custom" ? (i.price ?? 0) : 0), 0);
 
   // 資料守門（PRD 4.2）：會讓錢算錯的通票不拿來比價，寫進計算前提；可疑的帶著問題進比價
   const guard = guardSearchResults(data);
@@ -243,7 +247,10 @@ export function comparePlans(request: CompareRequest): PricingOutput {
 
   return {
     results,
-    assumptions: buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! })), itinerary.days),
+    assumptions: [
+      ...buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! })), itinerary.days),
+      ...notCountedNotes(request.itinerary),
+    ],
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
 }
@@ -795,16 +802,16 @@ function buildResult(a: BuildArgs): ComparisonResult {
     });
   }
 
-  // 自訂項目：每個方案都以原價計入，通票不涵蓋
+  // 自訂項目：每個方案都以原價計入，通票不涵蓋。沒填價格的列出來但算 0（v3.11），寫明沒算
   for (const item of a.customItems) {
     if (item.type !== "custom") continue;
     components.push({
       type: "ticket",
       name: item.name,
       qty: 1,
-      unit_price: item.price,
-      subtotal: item.price,
-      notes: "你自己輸入的，未納入通票涵蓋判斷",
+      ...(item.price !== undefined ? { unit_price: item.price } : {}),
+      subtotal: item.price ?? 0,
+      notes: item.price !== undefined ? "你自己輸入的，未納入通票涵蓋判斷" : "價格未填，沒算進總額（每個方案都要付，不影響哪個方案最划算）",
       details: [],
       flags: ["USER_PROVIDED"],
     });

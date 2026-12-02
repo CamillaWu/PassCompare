@@ -973,5 +973,44 @@ console.log("\n拿掉「搭一趟車」：沒住宿的天查景點之間的路�
     JSON.stringify(sampleLegs.map(r => `${r.fromName}→${r.toName}`)));
 }
 
+
+console.log("\n貼上行程的「先不算」：待確認、還沒排、沒填價格的自訂項目（v3.11 決定 45，2026-12-02）");
+{
+  const data = getMockData("hokkaido");
+  const now = new Date("2026-11-22T00:00:00Z");
+  const base = run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }]);
+  const baseTotal = base.results.find(r => r.planName === "全部單買")!.price_total;
+  const pendingTicket = { ...ticket("tkt_HAKODATEYAMA"), pending: { reason: "far_from_day" as const, note: "離當天其他地點約 80 公里" } };
+  const withPending = run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), pendingTicket] }]);
+  check("待確認的門票不算：全部單買跟只有五稜郭塔一樣", withPending.results.find(r => r.planName === "全部單買")!.price_total === baseTotal,
+    String(withPending.results.find(r => r.planName === "全部單買")!.price_total));
+  const pa = withPending.assumptions.find(x => x.key === "pending_items");
+  check("計算前提：1 筆待確認（第 1 天），門票與交通都沒算", !!pa && pa.value.includes("1 筆") && pa.value.includes("第 1 天"), JSON.stringify(pa));
+
+  const kanemori = { instanceId: "pk", type: "place" as const, name: "金森紅磚倉庫", reason: "unpriced" as const, lat: 41.7667, lng: 140.7170 };
+  const pendingPlace = { ...kanemori, instanceId: "pk2", pending: { reason: "name_mismatch" as const } };
+  const legs = buildLegRequests([{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), pendingPlace, ticket("tkt_HAKODATEYAMA")] }], data, undefined, now);
+  check("待確認的地點不產生路段：五稜郭塔 → 函館山纜車，1 段", legs.length === 1 && legs[0].fromName === "五稜郭塔" && legs[0].toName === "函館山纜車",
+    JSON.stringify(legs.map(r => `${r.fromName}→${r.toName}`)));
+
+  const withUnscheduled = comparePlans({ searchResults: data, userInfo: { language: "zh-TW" },
+    itinerary: { days: [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }], unscheduled: [ticket("tkt_HAKODATEYAMA"), { ...kanemori, alternative: true }] } });
+  check("還沒排的不算：全部單買跟只有五稜郭塔一樣", withUnscheduled.results.find(r => r.planName === "全部單買")!.price_total === baseTotal);
+  const ua = withUnscheduled.assumptions.find(x => x.key === "unscheduled_items");
+  check("計算前提：還沒排的 2 個項目（其中 1 個是備選）", !!ua && ua.value.includes("2 個") && ua.value.includes("1 個是備選"), JSON.stringify(ua));
+
+  const noPrice = { instanceId: "c1", type: "custom" as const, name: "下午自由逛" };
+  const priced = { instanceId: "c2", type: "custom" as const, name: "一日團", price: 8000 };
+  const withCustom = run(data, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), noPrice, priced] }]);
+  const b = withCustom.results.find(r => r.planName === "全部單買")!;
+  check("有價格的自訂項目照算、沒價格的算 0：總額多 ¥8,000", b.price_total === baseTotal + 8000, String(b.price_total));
+  const c = b.components.find(x => x.name === "下午自由逛");
+  check("沒價格的自訂項目列在收據上，寫「價格未填」", !!c && c.subtotal === 0 && !!c.notes?.includes("價格未填"), JSON.stringify(c));
+  const ca = withCustom.assumptions.find(x => x.key === "custom_no_price");
+  check("計算前提：1 個自訂項目沒填價格", !!ca && ca.value.includes("1 個"), JSON.stringify(ca));
+  check("自訂項目沒價格也通過格式檢查", ItineraryDaySchema.safeParse({ dayIndex: 1, items: [noPrice] }).success);
+  check("一般行程沒有這三條計算前提", !base.assumptions.some(x => ["pending_items", "unscheduled_items", "custom_no_price"].includes(x.key)));
+}
+
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
 process.exit(failed === 0 ? 0 : 1);
