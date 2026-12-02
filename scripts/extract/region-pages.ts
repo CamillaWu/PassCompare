@@ -7,6 +7,7 @@
  *
  * 執行：npm run extract:region-pages -- <第①步批次> --dry    不呼叫 AI：只檢查第 ① 步 AI 附的網址（免費試流程）
  *       npm run extract:region-pages -- <第①步批次> --reuse=<這支程式的批次>   不呼叫 AI：重用上次搜尋到的網址，重新打開檢查、重新判斷
+ *       加 --ai-read：每個打得開的頁面請 AI 讀（附原句、程式核對），不加就是程式自己比票名
  *       npm run extract:region-pages -- <第①步批次> --paid   正式跑（每張 1 次搜尋，跑之前先報費用給 Camilla）
  *
  * 為什麼停售由程式判斷、不問 AI：F5、F8 證明 AI 的判斷不可靠，第 ① 步也看到 AI 把舊商品當成現行的票。
@@ -33,7 +34,8 @@ const NOT_FOUND = /ページが見つかりません|お探しのページ|404 N
 const ENDED = /販売(を)?終了|販売(を)?停止|販売中止|受付(を)?終了|取り扱い(を)?終了|取扱終了|サービス(を)?終了|停止販售|停售|已停止販售|已下架|no longer (available|sold)|discontinued/i;
 const PRICE = /[¥￥]\s?\d|\d[\d,]*\s?円|NT\$\s?\d|HK\$\s?\d|US\$\s?\d|\d[\d,]*\s?(日圓|日元)/;
 
-type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean; rendered?: boolean; oldNews?: string; noPrice?: boolean };
+type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean; rendered?: boolean; oldNews?: string; noPrice?: boolean;
+  ai?: { same_ticket: boolean; name_quote: string; price_quote: string; status: string; status_quote: string; verified: { name: boolean; price: boolean; status: boolean } }; aiUsage?: any; _text?: string };
 
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const kindOf = (h: string): Check["kind"] => PLATFORM_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "售票平台" : BLOG_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "不採用" : "其他網站";
@@ -132,10 +134,51 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     // 價格寫在圖片裡的官網常常看不到價格（周遊パス 官網首頁），票名命中八成以上就不要求價格，另外記「沒看到價格」（2026-12-02 加）
     const nameOk = nameHit >= 0.6 && (price || nameHit >= 0.8);
     const usable = r.ok && !notFound && !ended && !old && nameOk && base.kind !== "不採用";
-    return { ...base, status: String(r.status), notFound, ended, nameHit, price, usable, rendered, oldNews: old, noPrice: nameOk && !price };
+    return { ...base, status: String(r.status), notFound, ended, nameHit, price, usable, rendered, oldNews: old, noPrice: nameOk && !price, _text: r.ok && !notFound ? text : undefined };
   } catch (e: any) {
     return { ...base, status: `打不開（${String(e.name === "AbortError" ? "逾時" : e.message ?? e).slice(0, 30)}）` };
   }
+}
+
+/**
+ * --ai-read（2026-12-02 Camilla 選甲）：AI 讀頁面、附原句，程式核對原句真的在頁面上。
+ * 為什麼：程式自己比票名，寬了停售的票混進來（Enjoy Pass），嚴了真的票漏掉（AI 寫的票名比頁面長）。
+ * 認出「名字寫法不同的同一張票」是 AI 擅長的；AI 會編，所以每個判斷都要附頁面原句，程式逐字核對（跟讀條款同一招，F5、F8）。
+ * AI 只讀這一頁、不判斷其他事；用不用這頁、算不算停售還是程式決定。
+ */
+const normQ = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
+const quoted = (q: string, text: string) => !!q && normQ(q).length >= 4 && normQ(text).includes(normQ(q));
+const readPrompt = (name: string, issuer: string, text: string) => `下面是一個網頁的文字。請判斷這頁有沒有在介紹或販售「${name}」（發行單位：${issuer || "不明"}）這張票。
+名稱寫法可能不同（省略公司名、中日英不同寫法、同一張票的其他天數版本都算同一張）；不同的票（只是名字相似、或同一家公司的別張票）不算。
+只根據這頁的文字回答，不要用其他知識。
+
+只輸出 JSON：
+{"same_ticket": true 或 false,
+ "name_quote": "頁面上指這張票的那句，逐字照抄；same_ticket 是 false 就留空字串",
+ "price_quote": "頁面上這張票價格的那句，逐字照抄；沒寫就留空字串",
+ "status": "on_sale（頁面寫正在販售或可以購買）| ended（頁面寫這張票已經停售、販售結束、停止販售）| unclear（看不出來）",
+ "status_quote": "判斷 status 的那句，逐字照抄；unclear 就留空字串"}
+
+網頁文字：
+${text.slice(0, 12000)}`;
+
+async function aiRead(c: Check, name: string, issuer: string): Promise<void> {
+  const text = c._text ?? "";
+  if (!text || text.length < 200 || c.kind === "不採用") return;
+  const r = await callGemini([{ role: "user", parts: [{ text: readPrompt(name, issuer, text) }] }], { json: true });
+  c.aiUsage = r.usage;
+  let a: any = {};
+  try { a = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { return; }
+  const verified = { name: quoted(a.name_quote, text), price: quoted(a.price_quote, text), status: quoted(a.status_quote, text) };
+  c.ai = { same_ticket: !!a.same_ticket, name_quote: a.name_quote ?? "", price_quote: a.price_quote ?? "", status: a.status ?? "unclear", status_quote: a.status_quote ?? "", verified };
+  // 程式決定：AI 說是同一張票、而且原句真的在頁面上 → 這頁講的是這張票
+  const about = c.ai.same_ticket && verified.name;
+  const endedAi = about && c.ai.status === "ended" && verified.status;
+  c.ended = endedAi ? c.ai.status_quote.slice(0, 40) : "";
+  c.nameHit = about ? 1 : 0;
+  c.price = verified.price;
+  c.noPrice = about && !verified.price;
+  c.usable = /^2\d\d$/.test(c.status) && !c.notFound && about && !endedAi && !c.oldNews;  // 部落格在上面已經排除
 }
 
 /**
@@ -153,7 +196,8 @@ async function checkUrl(url: string, name: string): Promise<Check> {
 type Verdict = "可用" | "可能停售" | "無法確認" | "找不到頁面";
 function verdict(cs: Check[]): Verdict {
   if (cs.some(c => c.usable)) return "可用";
-  if (cs.some(c => c.ended && c.nameHit >= 0.6)) return "可能停售";
+  // 停售的證據不採部落格平台（2026-12-02 Camilla 選甲：部落格、論壇只當線索；程式分不出官方與新聞，只能排除部落格名單）
+  if (cs.some(c => c.ended && c.nameHit >= 0.6 && c.kind !== "不採用")) return "可能停售";
   if (cs.some(c => c.status.startsWith("擋") || c.status.startsWith("打不開"))) return "無法確認";
   return "找不到頁面";
 }
@@ -172,7 +216,8 @@ async function main() {
   const batch = process.argv.slice(2).find(a => !a.startsWith("--")) ?? "";
   const reuse = process.argv.find(a => a.startsWith("--reuse="))?.split("=")[1];
   const dry = process.argv.includes("--dry") || !!reuse;
-  if (!dry) requireEnv();
+  const aiReadMode = process.argv.includes("--ai-read");
+  if (!dry || aiReadMode) requireEnv();
   const reused: Record<string, string[]> = reuse ? Object.fromEntries(JSON.parse(readFileSync(join(ROOT, ".search-runs", reuse, "結果.json"), "utf8")).map((r: any) => [r.family, r.urls])) : {};
   const src = join(ROOT, ".search-runs", batch);
   const files = readdirSync(src).filter(f => /-\d+\.json$/.test(f)).sort();
@@ -190,7 +235,7 @@ async function main() {
   console.log(`考題 ${tickets.length} 張（真票 ${tickets.filter(t => !t.stale).length}、停售 ${tickets.filter(t => t.stale).length}）${dry ? "，--dry 不呼叫 AI" : ""}`);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const dir = join(ROOT, ".search-runs", `region-pages-${reuse ? "reuse-" : dry ? "dry-" : ""}${stamp}`);
+  const dir = join(ROOT, ".search-runs", `region-pages-${aiReadMode ? "airead-" : ""}${reuse ? "reuse-" : dry ? "dry-" : ""}${stamp}`);
   mkdirSync(dir, { recursive: true });
 
   const results: any[] = [];
@@ -209,6 +254,8 @@ async function main() {
       urls = [...new Set([...listed, ...grounded])].slice(0, 6);
     }
     const checks = await Promise.all(urls.map(u => checkUrl(u, t.name)));
+    if (aiReadMode) for (const c of checks) await aiRead(c, t.name, t.issuer);
+    for (const c of checks) delete c._text;
     const v = verdict(checks);
     console.log(v);
     results.push({ ...t, urls, usage, checks, verdict: v });
@@ -231,7 +278,7 @@ async function main() {
     `| 真票誤標成停售 | ${realWrong} | 最多 1 張 ${realWrong <= 1 ? "✅" : "❌"} |`, ``,
     `真票：${dist(real)}　停售：${dist(stale)}`, ``,
     `| 系列 | 考的票 | 結論 | 各網址（狀態、票名命中、價格、停售字樣） |`, `|---|---|---|---|`,
-    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}`).join("<br>") || "（沒有網址）"} |`),
+    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}${c.ai ? ` AI:${c.ai.same_ticket ? "同一張" : "不同"}/${c.ai.status}${c.ai.verified.name ? "" : "（原句對不上）"}` : ""}`).join("<br>") || "（沒有網址）"} |`),
   ];
   writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   writeFileSync(join(dir, "報告.md"), lines.join("\n"));
