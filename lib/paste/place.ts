@@ -1,7 +1,7 @@
 import type { DayEndpoint, ItineraryDay, ItineraryItem, Lodging, SearchResults } from "../types/schema";
 import { placeToItem } from "../regions";
 import { nearestCity } from "../transport/legs";
-import { distM, samePlace, similar, type GooglePlace } from "../places/same-place";
+import { distM, matchAttraction, samePlace, similar, type GooglePlace } from "../places/same-place";
 import { lodgingKind } from "../places/place-kind";
 import { isQuotaError } from "../quota";
 import type { AiItem, AiOutput } from "./read";
@@ -107,6 +107,21 @@ async function checkText(f: Found, s: Searcher, center?: { lat: number; lng: num
   f.textHit = await s.search(f.ai.text, center);
 }
 
+/**
+ * 搜到的地點 → 行程項目。不直接用 placeToItem：它名稱對不到時，會拿 300 公尺內任何一個有門票的景點，不比名稱。
+ * 2026-12-02 實測：論壇行程的「札幌市時計台」「大通公園」都在電視塔 300 公尺內，三個全變成電視塔門票，全部單買多算 ¥2,000，
+ * 通票也會看起來比實際划算（CLAUDE.md 規則 3：算不準要保守）。這裡改成先比名稱，再用「300 公尺內而且名稱像」（matchAttraction，熱門景點同一套）
+ */
+function pasteItem(data: SearchResults, hit: Hit): ItineraryItem {
+  const byName = placeToItem(data, { name: hit.name, placeId: hit.id }); // 沒給座標：只比名稱與別名
+  const coords = { lat: hit.lat, lng: hit.lng };
+  if (byName.type === "ticket") return byName;
+  if (byName.type === "place" && byName.reason === "area") return { ...coords, ...byName };
+  const near = matchAttraction(hit, data.attractions);
+  if (near) return placeToItem(data, { name: near.name, placeId: hit.id, ...(near.location ?? coords) });
+  return { ...byName, ...coords } as ItineraryItem;
+}
+
 export interface PasteSummary {
   days: number;
   places: number;
@@ -173,7 +188,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
           if (i === 0 && j === 0) { startFrom = ep; continue; }
           if (i === ai.days.length - 1 && j === d.items.length - 1) { endAt = ep; continue; }
         }
-        item = { ...placeToItem(data, { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id }), pastedText: clip(it.text) };
+        item = { ...pasteItem(data, hit), pastedText: clip(it.text) };
         summary.places++;
         if (f.textHit && !sameSpot(f.textHit, hit)) {
           item.pending = {

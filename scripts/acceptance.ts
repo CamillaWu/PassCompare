@@ -1078,6 +1078,16 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("總結：2 天、2 筆要確認、3 個自訂項目、1 個還沒排", r.summary.days === 2 && r.summary.pending === 2 && r.summary.custom === 3 && r.summary.unscheduled === 1, JSON.stringify(r.summary));
   check("每天的行程都通過契約格式檢查", r.days.every(d => ItineraryDaySchema.safeParse(d).success));
 
+  // 2026-12-02 實測：時計台、大通公園都在電視塔 300 公尺內，被換成電視塔門票
+  const tv = data.attractions.find(a => a.id.includes("TVTOWER") || a.name.includes("電視塔"));
+  if (tv?.location) {
+    const near: typeof P = { ...P, "札幌市時計台": { name: "札幌市時計台", lat: tv.location.lat + 0.0012, lng: tv.location.lng - 0.002, types: ["tourist_attraction"] } };
+    const s: Searcher = { calls: 0, async search(q) { const p = near[q]; return p ? { id: `id-${p.name}`, ...p } : null; } };
+    const r2 = await toItinerary(AiOutputSchema.parse({ days: [{ items: [{ text: "時計台", searchName: "札幌市時計台", type: "attraction" }, { text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, s);
+    const first = r2.days[0].items[0];
+    check("電視塔 300 公尺內、名稱不像的時計台：不變成電視塔門票", first.type === "place" && first.name === "札幌市時計台", JSON.stringify(first));
+  } else check("示範資料有札幌電視塔（測時計台用）", false);
+
   const undated = await toItinerary(AiOutputSchema.parse({ undated: true, days: [{ day: 1, items: [
     { text: "函館朝市", searchName: "函館朝市", type: "attraction" }, { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }] }] }), data, fake());
   check("沒分天：全部放進還沒排，給 3 個空的天", undated.unscheduled.length === 2 && undated.days.length === 3 && undated.days.every(d => !d.items.length) && undated.summary.days === 0);
