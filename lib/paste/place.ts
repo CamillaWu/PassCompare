@@ -41,7 +41,11 @@ const isAirport = (h: Hit) => h.types.some(t => t === "airport" || t === "intern
 export interface Searcher { search(q: string, near?: { lat: number; lng: number }): Promise<Hit | null>; calls: number }
 
 /** Google 地點文字搜尋，取第一筆。同一個查詢在同一份行程裡只搜一次 */
-export function googleSearcher(key: string): Searcher {
+/**
+ * take：真的打 Google 前呼叫，回 false＝這個月的免費額度用完（lib/limits.ts gsearchTake），照配額用完一樣降級。
+ * 寫成參數，驗收腳本不用碰 Upstash
+ */
+export function googleSearcher(key: string, take: () => Promise<boolean> = async () => true): Searcher {
   const cache = new Map<string, Promise<Hit | null>>();
   const s: Searcher = {
     calls: 0,
@@ -50,6 +54,7 @@ export function googleSearcher(key: string): Searcher {
       if (!cache.has(ck)) {
         s.calls++;
         cache.set(ck, (async () => {
+          if (!(await take())) throw new QuotaError();
           // 有當天範圍時用偏好（bias）而不是限制：偏好附近、但真的在別處的地點還找得到
           const where = near
             ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: NEAR_DAY_M } } }

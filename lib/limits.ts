@@ -13,15 +13,20 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
  */
 
 export const PASTE_PER_PERSON = 10;
-/** 全站每天讀幾次貼上的行程（Camilla 2026-12-02：5 次，回溯測試夠用）。要調整改 Vercel 環境變數，不用改程式 */
-export const pasteSiteLimit = () => Number(process.env.PASTE_DAILY_SITE_LIMIT ?? 5);
+/**
+ * 全站每天讀幾次貼上的行程。2026-12-02 晚上 Camilla 改成 3（原本 5）：Google 文字搜尋絕對不能超過免費額度，
+ * 每日配額 160，一份行程約搜 40～60 次。要調整改 Vercel 環境變數，不用改程式
+ */
+export const pasteSiteLimit = () => Number(process.env.PASTE_DAILY_SITE_LIMIT ?? 3);
 
 /** 「每天」照台灣時間換日（使用者在台灣） */
 export const today = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now);
+/** 「本月」照台灣時間，例 2026-12 */
+export const thisMonth = (now = new Date()) => today(now).slice(0, 7);
 
 interface Store {
   get(key: string): Promise<number>;
-  incr(key: string): Promise<number>;
+  incr(key: string, ttlSeconds?: number): Promise<number>;
 }
 
 function upstash(url: string, token: string): Store {
@@ -38,7 +43,7 @@ function upstash(url: string, token: string): Store {
   return {
     async get(key) { return Number((await call([["GET", key]]))[0]?.result ?? 0); },
     // 兩天後自動刪掉：只需要今天的數字
-    async incr(key) { return Number((await call([["INCR", key], ["EXPIRE", key, 172800]]))[0]?.result ?? 0); },
+    async incr(key, ttl = 172800) { return Number((await call([["INCR", key], ["EXPIRE", key, ttl]]))[0]?.result ?? 0); },
   };
 }
 
@@ -84,7 +89,7 @@ export function isAdmin(cookieValue: string | undefined): boolean {
 
 export type LimitCheck =
   | { ok: true; remaining: number; admin: boolean }
-  | { ok: false; which: "person" | "site" | "not_configured" };
+  | { ok: false; which: "person" | "site" | "monthly" | "not_configured" };
 
 const keys = (person: string, day = today()) => ({ person: `paste:${day}:p:${person}`, site: `paste:${day}:all` });
 
@@ -93,6 +98,8 @@ export async function checkPaste(person: string, admin: boolean): Promise<LimitC
   const store = getStore();
   if (!store) return { ok: false, which: "not_configured" };
   const k = keys(person);
+  // 這個月的地點搜尋額度用完：管理者也停（2026-12-02 Camilla：絕對不能超過免費額度）
+  if (!(await gsearchAllowed("paste"))) return { ok: false, which: "monthly" };
   const [mine, all] = await Promise.all([store.get(k.person), store.get(k.site)]);
   const siteLeft = pasteSiteLimit() - all;
   if (siteLeft <= 0) return { ok: false, which: "site" };
@@ -115,4 +122,33 @@ export async function recordPaste(person: string): Promise<void> {
 export async function pasteRemaining(person: string, admin: boolean): Promise<number | null> {
   const c = await checkPaste(person, admin);
   return c.ok ? c.remaining : c.which === "not_configured" ? null : 0;
+}
+
+// ---------- Google 文字搜尋的每月免費額度（2026-12-02 晚上 Camilla 選甲：配額 160＋程式每月記帳） ----------
+/**
+ * 主控台的每日配額把兩種計費合在一起算，只靠配額保證不了不超過免費額度：
+ *  - 貼上行程：一般欄位（Text Search Pro），每月免費 5,000 → 程式在 4,800 停
+ *  - 熱門景點：含評論數（Text Search Enterprise），每月免費 1,000 → 程式在 950 停
+ * 留一點空間給評測腳本與重試。正式網站沒有 Upstash 時兩者都不打 Google（不能默默失效）
+ */
+export const GSEARCH_MONTHLY = { paste: 4800, popular: 950 } as const;
+export type GSearchKind = keyof typeof GSEARCH_MONTHLY;
+const gKey = (kind: GSearchKind, now = new Date()) => `gsearch:${thisMonth(now)}:${kind}`;
+/** 本月還能不能打 Google。沒有儲存（正式網站沒設 Upstash）＝不能 */
+export async function gsearchAllowed(kind: GSearchKind): Promise<boolean> {
+  const store = getStore();
+  if (!store) return false;
+  try { return (await store.get(gKey(kind))) < GSEARCH_MONTHLY[kind]; } catch { return false; }
+}
+/** 真的打了 Google 才記一次；40 天後自動刪掉 */
+export async function gsearchRecord(kind: GSearchKind): Promise<number> {
+  const store = getStore();
+  if (!store) return Infinity;
+  return store.incr(gKey(kind), 40 * 86400);
+}
+/**
+ * 先記再打：記完超過上限就不打（同時很多請求時也不會超過太多）。回 false＝這個月用完了
+ */
+export async function gsearchTake(kind: GSearchKind): Promise<boolean> {
+  try { return (await gsearchRecord(kind)) <= GSEARCH_MONTHLY[kind]; } catch { return false; }
 }

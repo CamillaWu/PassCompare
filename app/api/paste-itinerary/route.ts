@@ -4,7 +4,7 @@ import { z } from "zod";
 import { MAX_CHARS, GeminiError, readItinerary, usd } from "@/lib/paste/read";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
-import { ADMIN_COOKIE, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste } from "@/lib/limits";
+import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste } from "@/lib/limits";
 
 /**
  * 貼上行程（UJM 入口二，看板 MVP 第 2 張）。網站上唯一呼叫 AI 的地方（PRD 2.3）。
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
   if (!key) return NextResponse.json({ status: "error", message: "伺服器沒有設定地圖金鑰" });
   try {
     // MVP 只做北海道（MVP 完成定義）；搜尋也限北海道範圍
-    const result = await toItinerary(out, regionData("hokkaido"), googleSearcher(key));
+    const result = await toItinerary(out, regionData("hokkaido"), googleSearcher(key, () => gsearchTake("paste")));
     logUsage({ status: "ok", chars: length, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
     return NextResponse.json({ status: "ok", region: "hokkaido", undated: !!out.undated, ...result, remaining });
   } catch (e) {
