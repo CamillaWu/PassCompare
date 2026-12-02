@@ -11,7 +11,7 @@ import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
 import { placeToItem, sampleItinerary } from "../lib/regions";
-import { servingAttraction, servingHint, matchAttraction } from "../lib/places/same-place";
+import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { parseCbcRates, toTwd } from "../lib/fx";
@@ -971,6 +971,24 @@ console.log("\n拿掉「搭一趟車」：沒住宿的天查景點之間的路�
   check("範例行程：飯店 → 朝市 → 五稜郭塔 → 香雪園 → 金森 → 函館山纜車 → 飯店，6 段",
     sampleLegs.map(r => r.toName).join() === "函館朝市,五稜郭塔,香雪園（見晴公園）,金森紅磚倉庫,函館山纜車,湯の川溫泉" && sampleLegs[0].fromName === "湯の川溫泉",
     JSON.stringify(sampleLegs.map(r => `${r.fromName}→${r.toName}`)));
+}
+
+console.log("\n搜尋框：300 公尺內要名稱也像才加門票（2026-12-02 Camilla 選甲）");
+{
+  const data = getMockData("hokkaido");
+  const tv = data.attractions.find(a => a.id === "attr_SPK_002")!.location!;
+  // 時計台、大通公園東端都在電視塔 300 公尺內；以前只看距離，三個全變成電視塔門票
+  const clock = { name: "札幌市時計台", lat: 43.0625, lng: 141.3536 };
+  const park = { name: "大通公園", lat: 43.0605, lng: 141.3545 };
+  check("測資前提：時計台、大通公園都在電視塔 300 公尺內", [clock, park].every(p => distM(p, tv) <= 300));
+  for (const p of [clock, park]) {
+    const it = placeToItem(data, p);
+    check(`「${p.name}」不變成電視塔門票：加成價格未查的地點，保留座標`, it.type === "place" && it.reason === "unpriced" && it.name === p.name && it.lat === p.lat, JSON.stringify(it));
+  }
+  const tower = placeToItem(data, { name: "札幌電視塔", lat: 43.0612, lng: 141.3563 });
+  check("「札幌電視塔」照樣對到電視塔門票", tower.type === "ticket" && tower.refId === "tkt_TVTOWER", JSON.stringify(tower));
+  const out = run(data, [{ dayIndex: 1, items: [placeToItem(data, clock), placeToItem(data, park), tower] }]);
+  check("時計台＋大通公園＋電視塔：全部單買 ¥1,000（只有電視塔收錢）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 1000);
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
