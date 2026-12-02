@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronRight } from "lucide-react";
+import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
@@ -285,9 +285,6 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
         <div ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-3">
              {/* Day Header */}
             <div className={`group/day flex items-center gap-2 p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
-                <button onClick={() => fold.toggle(day.dayIndex)} className="text-slate-400 hover:text-slate-700" aria-expanded={!collapsed} aria-label={collapsed ? `展開第 ${day.dayIndex} 天` : `收起第 ${day.dayIndex} 天`}>
-                  {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </button>
                 {actions && (
                   <span {...sortable.attributes} {...sortable.listeners} className="hidden lg:inline-flex cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500" aria-label={`拖曳第 ${day.dayIndex} 天調整順序`}>
                     <GripVertical className="w-4 h-4" />
@@ -311,6 +308,10 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
+                {/* 收合放最右邊（2026-12-02 Camilla：左邊已經有把手與天數，太雜） */}
+                <button onClick={() => fold.toggle(day.dayIndex)} className="text-slate-400 hover:text-slate-700" aria-expanded={!collapsed} aria-label={collapsed ? `展開第 ${day.dayIndex} 天` : `收起第 ${day.dayIndex} 天`}>
+                  {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+                </button>
             </div>
 
             {collapsed ? (
