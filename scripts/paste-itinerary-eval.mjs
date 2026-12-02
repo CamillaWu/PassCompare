@@ -21,7 +21,7 @@
  * Google 條款只允許永久存地點 ID：存檔只存 ID，不存 Google 的名稱與座標
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { searchText, samePlace } from "./places-lib.mjs";
+import { searchText, samePlace, normName, distM } from "./places-lib.mjs";
 
 const DIR = "scripts/private/paste-itinerary/";
 const env = readFileSync(".env.local", "utf8");
@@ -112,6 +112,13 @@ async function callGemini(text, priv) {
 }
 
 // ───────── 算分 ─────────
+/**
+ * 同一個地方：places-lib 的 samePlace（ID 相同，或 300 公尺內而且名稱像），再加「名稱完全一樣、2 公里內」。
+ * 溫泉街這種區域在 Google 上有好幾筆同名的地點、彼此相距超過 300 公尺（2026-12-02 第一輪：
+ * AI 搜「洞爺湖温泉街」第一筆是「洞爺湖温泉」，標準答案查到的也叫「洞爺湖温泉」，卻被判成不同地方）
+ */
+const AREA_M = 2000;
+const sameSpot = (a, b) => samePlace(a, b) || (!!a.location && !!b.location && normName(a.displayName?.text) === normName(b.displayName?.text) && distM(a.location, b.location) <= AREA_M);
 const PLACE_TYPES = new Set(["attraction", "food", "shop", "lodging"]);
 
 async function score(c, ai, field) {
@@ -127,7 +134,7 @@ async function score(c, ai, field) {
       const cands = flat.filter(it => it.type === "tour" && !used.has(it));
       m = cands.find(it => it.day === gi.day) ?? cands[0];
     } else {
-      const cands = flat.filter(it => it.hit && !used.has(it) && gi.places.some(p => samePlace(it.hit, p)));
+      const cands = flat.filter(it => it.hit && !used.has(it) && gi.places.some(p => sameSpot(it.hit, p)));
       m = cands.find(it => it.day === gi.day) ?? cands[0];
     }
     if (m) used.add(m);
@@ -166,6 +173,9 @@ const rescore = arg("rescore");
 const saved = rescore ? JSON.parse(readFileSync(rescore, "utf8")) : null;
 const READ_ONLY = process.argv.includes("--read-only");
 const results = [];
+const OUT = `${DIR}run-${new Date().toISOString().replace(/[:.]/g, "-")}${DEV ? "-dev" : ""}${READ_ONLY ? "-read" : ""}.json`;
+// 每題做完就存一次：2026-12-02 第一輪在題目 5 遇到 503 中斷，題目 1～4 的 AI 輸出（付費）沒存到，只能重跑
+const save = () => { if (!saved) writeFileSync(OUT, JSON.stringify(results, null, 2)); };
 let tokens = { paidIn: 0, paidOut: 0, freeCalls: 0, paidCalls: 0 };
 if (!READ_ONLY) for (const key of Object.keys(GOLDEN)) await resolveGolden(key, false);
 for (const c of CASES.filter(c => !only || only.includes(c.id))) {
@@ -176,13 +186,16 @@ for (const c of CASES.filter(c => !only || only.includes(c.id))) {
   } else {
     const text = readFileSync(DIR + c.file, "utf8");
     console.log(`題目 ${c.id}：呼叫 ${MODEL}（${c.private ? "付費" : "免費"} key）…`);
-    const r = await callGemini(text, c.private);
+    let r;
+    try { r = await callGemini(text, c.private); }
+    catch (e) { console.log(`  題目 ${c.id} 失敗，跳過：${e.message.slice(0, 80)}`); continue; }
     ai = r.json;
     const u = r.usage ?? {};
     meta = { tier: r.tier, modelVersion: r.modelVersion, usage: u };
+    console.log(`  用量：輸入 ${u.promptTokenCount}、輸出 ${u.candidatesTokenCount}、思考 ${u.thoughtsTokenCount ?? 0} tokens`);
     if (r.tier === "paid") { tokens.paidCalls++; tokens.paidIn += u.promptTokenCount ?? 0; tokens.paidOut += (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0); } else tokens.freeCalls++;
   }
-  if (READ_ONLY) { results.push({ id: c.id, ai, meta }); console.log(`  讀到 ${ai.days.length} 天、${ai.days.reduce((a, d) => a + d.items.length, 0)} 個項目`); continue; }
+  if (READ_ONLY) { results.push({ id: c.id, ai, meta }); save(); console.log(`  讀到 ${ai.days.length} 天、${ai.days.reduce((a, d) => a + d.items.length, 0)} 個項目`); continue; }
   const byText = await score(c, ai, "text");
   const byName = await score(c, ai, "searchName");
   report(c, byText, "text");
@@ -190,6 +203,7 @@ for (const c of CASES.filter(c => !only || only.includes(c.id))) {
   // 存檔：AI 輸出（行程內容，所以放 private）＋分數；Google 只存地點 ID
   const strip = r => ({ ...r, extra: r.extra.map(({ hitName, ...x }) => x) });
   results.push({ id: c.id, ai, meta, byText: strip(byText), byName: strip(byName) });
+  save();
 }
 
 // 合計（題目 1～4 同一份內容，另外算）
@@ -206,8 +220,4 @@ if (!READ_ONLY) for (const [name, f] of [["原文寫法", "byText"], ["AI 搜尋
 // 價格：Gemini 3.8 Flash 輸入 $0.75、輸出（含思考）$3.75／百萬 tokens（成本模型 2026-11）；--dev 的 Flash-Lite 便宜很多，這裡照 Flash 算是上限
 const usd = (tokens.paidIn * 0.75 + tokens.paidOut * 3.75) / 1e6;
 console.log(`\nGemini：付費 ${tokens.paidCalls} 次（輸入 ${tokens.paidIn}、輸出含思考 ${tokens.paidOut} tokens，約 US$${usd.toFixed(4)}）、免費 ${tokens.freeCalls} 次；Google 搜尋 ${googleCalls} 次`);
-if (!saved) {
-  const out = `${DIR}run-${new Date().toISOString().replace(/[:.]/g, "-")}${DEV ? "-dev" : ""}.json`;
-  writeFileSync(out, JSON.stringify(results, null, 2));
-  console.log(`存檔：${out}`);
-}
+if (!saved) console.log(`存檔：${OUT}`);
