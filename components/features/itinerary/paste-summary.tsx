@@ -1,0 +1,50 @@
+import { X } from "lucide-react";
+import type { PasteSummary } from "@/lib/paste/place";
+
+/** 首頁讀完行程交給規劃頁的東西：總結與原文（復原時放回輸入框）。只在這個分頁的 sessionStorage */
+export interface PasteNote { summary: PasteSummary; text: string }
+
+/**
+ * 貼上行程讀完的總結列（UJM 入口二，2026-12-02 Camilla 選甲）：
+ * 「讀到 8 天、26 個地點；2 行沒讀懂（已放進自訂項目）；1 筆要你確認」＋復原。
+ * 要確認的筆數照目前的行程算（確認一筆就少一筆），點了跳到下一筆
+ */
+export function PasteSummaryBar({ note, pendingIds, unscheduledCount, showTransport, onToggleTransport, onUndo, onClose }: {
+  note: PasteNote;
+  pendingIds: string[];
+  unscheduledCount: number;
+  showTransport: boolean;
+  onToggleTransport: () => void;
+  onUndo: () => void;
+  onClose: () => void;
+}) {
+  const s = note.summary;
+  const jump = () => {
+    const el = document.getElementById(`item-${pendingIds[0]}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  const parts = [
+    s.days ? `讀到 ${s.days} 天、${s.places} 個地點` : `讀到 ${s.places} 個地點（看不出是哪一天，先放進「還沒排」）`,
+    s.custom ? `${s.custom} 行沒讀懂或不是地點（已放進自訂項目，可以補價格或刪掉）` : "",
+    s.unsearched ? `${s.unsearched} 個地點今天的地圖查詢量用完、沒搜到（已放進自訂項目）` : "",
+    unscheduledCount && s.days ? `${unscheduledCount} 個還沒排（含備選）` : "",
+  ].filter(Boolean);
+  return (
+    <div className={`rounded-xl border px-4 py-3 text-sm ${pendingIds.length ? "border-amber-300 bg-amber-50 text-amber-950" : "border-teal-200 bg-teal-50 text-teal-950"}`}>
+      <div className="flex items-start gap-2">
+        <p className="flex-1">
+          {parts.join("；")}
+          {pendingIds.length > 0 && <>；<button onClick={jump} className="font-semibold underline">{pendingIds.length} 筆要你確認</button>（確認前不算進比價）</>}
+          {s.transportLines.length > 0 && <>；<button onClick={onToggleTransport} className="underline">{s.transportLines.length} 行交通沒放進行程</button>（交通費照景點之間的路段算）</>}
+        </p>
+        <button onClick={onUndo} className="shrink-0 underline" title="刪掉這份行程，回首頁，原文放回輸入框">復原</button>
+        <button onClick={onClose} className="shrink-0 opacity-60 hover:opacity-100" aria-label="關閉總結"><X className="w-4 h-4" /></button>
+      </div>
+      {showTransport && s.transportLines.length > 0 && (
+        <ul className="mt-2 list-disc pl-5 text-xs opacity-80">
+          {s.transportLines.map((l, i) => <li key={i}>{l}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}

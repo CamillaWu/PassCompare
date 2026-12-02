@@ -1,4 +1,4 @@
-import type { ItineraryDay, SearchResults } from "./types/schema";
+import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
 
 /**
  * 行程自動存在使用者的瀏覽器（UJM H 站，2026-11-26 Camilla 同意 Claude 建議）。
@@ -28,6 +28,8 @@ export interface SavedTrip {
   /** 「東京・首爾」 */
   title: string;
   days: ItineraryDay[];
+  /** 還沒排（v3.11，決定 45）：貼上行程的備選、沒分天的地點。不算進比價 */
+  unscheduled?: ItineraryItem[];
   updatedAt: string;
   /** 行程裡最早存下 Google 座標的時間；超過 30 天整份的座標一起丟掉 */
   coordsSince?: string;
@@ -81,9 +83,17 @@ export function deleteTrip(id: string): void {
 
 const endpointHasCoords = (e: ItineraryDay["startFrom"]) => !!e && typeof e !== "string" && e.lat !== undefined;
 
-const hasCoords = (days: ItineraryDay[]) =>
-  days.some(d => d.lodging?.lat !== undefined || endpointHasCoords(d.startFrom) || endpointHasCoords(d.endAt)
-    || d.items.some(i => i.type === "place" && i.lat !== undefined));
+const itemHasCoords = (i: ItineraryItem) => (i.type === "place" && i.lat !== undefined) || !!i.pending?.candidates?.some(c => c.lat !== undefined);
+const hasCoords = (days: ItineraryDay[], unscheduled: ItineraryItem[] = []) =>
+  days.some(d => d.lodging?.lat !== undefined || endpointHasCoords(d.startFrom) || endpointHasCoords(d.endAt) || d.items.some(itemHasCoords))
+    || unscheduled.some(itemHasCoords);
+
+/** 地點與待確認的候選地點拿掉座標，留名稱與地點 ID（v3.11：候選地點的座標也是 Google 資料） */
+function stripItem(i: ItineraryItem): ItineraryItem {
+  const out = i.type === "place" ? (({ lat: _lat, lng: _lng, ...rest }) => rest)(i) as ItineraryItem : i;
+  if (!out.pending?.candidates) return out;
+  return { ...out, pending: { ...out.pending, candidates: out.pending.candidates.map(({ lat: _a, lng: _b, ...c }) => c) } };
+}
 
 /** 搜尋到的起訖點（v3.9 決定 43）拿掉座標，留名稱、地點 ID、類型、國家；清單的 hub id 不是 Google 資料，照留 */
 function stripEndpoint(e: ItineraryDay["startFrom"]): ItineraryDay["startFrom"] {
@@ -93,8 +103,8 @@ function stripEndpoint(e: ItineraryDay["startFrom"]): ItineraryDay["startFrom"] 
 }
 
 /** 座標從什麼時候開始存：之前就有就沿用，這次才出現就從現在算，沒有座標就清掉 */
-export function nextCoordsSince(days: ItineraryDay[], prev: string | undefined, now: Date): string | undefined {
-  if (!hasCoords(days)) return undefined;
+export function nextCoordsSince(days: ItineraryDay[], prev: string | undefined, now: Date, unscheduled: ItineraryItem[] = []): string | undefined {
+  if (!hasCoords(days, unscheduled)) return undefined;
   return prev ?? now.toISOString();
 }
 
@@ -102,23 +112,20 @@ export function nextCoordsSince(days: ItineraryDay[], prev: string | undefined, 
  * 超過 30 天的座標丟掉（Google 條款）。地點留名稱與地點 ID，住宿留名稱、地點 ID 與類型，打開時再重查。
  * 回傳拿掉座標後的行程與「要不要重查」
  */
-export function dropExpiredCoords(trip: SavedTrip, now: Date): { days: ItineraryDay[]; expired: boolean } {
-  if (!trip.coordsSince) return { days: trip.days, expired: false };
+export function dropExpiredCoords(trip: SavedTrip, now: Date): { days: ItineraryDay[]; unscheduled: ItineraryItem[]; expired: boolean } {
+  const unscheduled = trip.unscheduled ?? [];
+  if (!trip.coordsSince) return { days: trip.days, unscheduled, expired: false };
   const ageDays = (now.getTime() - new Date(trip.coordsSince).getTime()) / 86_400_000;
-  if (ageDays <= COORDS_KEEP_DAYS) return { days: trip.days, expired: false };
+  if (ageDays <= COORDS_KEEP_DAYS) return { days: trip.days, unscheduled, expired: false };
   const days = trip.days.map(d => ({
     ...d,
     // 住宿留名稱、地點 ID 與類型（v3.8）：有 ID 就能用 Place Details 重查，不用再靠名稱猜
     ...(d.lodging ? { lodging: { name: d.lodging.name, ...(d.lodging.placeId ? { placeId: d.lodging.placeId } : {}), ...(d.lodging.kind ? { kind: d.lodging.kind } : {}) } } : {}),
     ...(d.startFrom ? { startFrom: stripEndpoint(d.startFrom) } : {}),
     ...(d.endAt ? { endAt: stripEndpoint(d.endAt) } : {}),
-    items: d.items.map(i => {
-      if (i.type !== "place") return i;
-      const { lat: _lat, lng: _lng, ...rest } = i;
-      return rest;
-    }),
+    items: d.items.map(stripItem),
   }));
-  return { days, expired: true };
+  return { days, unscheduled: unscheduled.map(stripItem), expired: true };
 }
 
 /** 現在這份行程用到的票與通票的價格（拿來存成「上次看的時候」） */

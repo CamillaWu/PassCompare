@@ -4,7 +4,8 @@ import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-card";
-import { ItineraryBoard } from "@/components/features/itinerary/itinerary-board";
+import { ItineraryBoard, type ItemActions } from "@/components/features/itinerary/itinerary-board";
+import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
@@ -70,6 +71,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       removeDay,
       moveDay,
       copyItem,
+      unscheduled,
+      setUnscheduled,
+      scheduleItem,
+      removeUnscheduled,
+      updateItem,
   } = useItinerary(initialDays);
 
   // 桌機按「加入」加到哪一天（2026-12-01 Camilla 選 1 乙）：點天數標題切換，預設第 1 天。
@@ -217,10 +223,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 引擎在前端即時重算（PRD v0.4）：純規則計算、不呼叫 AI、不打 API，
   // 所以行程一變就重算，不需要按鈕。
   const hasItems = itineraryDays.some(d => d.items.length > 0);
+  // 只有「還沒排」的行程（貼上沒分天的行程）也要存（v3.11）
+  const hasAnything = hasItems || unscheduled.length > 0;
   // 比價等畫面畫完才算（2026-12-02 Camilla 回報刪地點、刪住宿很卡）：刪掉的東西先從畫面消失，比價下一拍再算，
   // 算的這段時間結果區先顯示上一次的。連續改好幾下只算最後一次。
-  // 行程、路段、日期包成同一份一起延後，算的時候三者一定對得上，不會拿新行程配舊路段
-  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems }), [segments, legsByGroup, startDate, hasItems]);
+  // 行程、路段、日期、還沒排的包成同一份一起延後，算的時候一定對得上，不會拿新行程配舊路段
+  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems, unscheduled }), [segments, legsByGroup, startDate, hasItems, unscheduled]);
   const [paintedInput, setPaintedInput] = useState(engineInput);
   useEffect(() => {
     // requestAnimationFrame 在下一次畫面更新前執行，裡面再排 setTimeout，就一定在畫面更新之後
@@ -229,13 +237,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     return () => { cancelAnimationFrame(r); clearTimeout(t); };
   }, [engineInput]);
   const comparisons: { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }[] = useMemo(() => {
-    const { segments, legsByGroup, startDate, hasItems } = paintedInput;
+    const { segments, legsByGroup, startDate, hasItems, unscheduled } = paintedInput;
     if (!hasItems) return [];
     return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
       const i = segments.indexOf(sg);
       const { results, assumptions, hints } = comparePlans({
         searchResults: sg.data,
-        itinerary: { days: sg.days, ...(startDate ? { startDate } : {}) },
+        // 還沒排的不屬於任何一段，交給第一段寫進計算前提（v3.11）
+        itinerary: { days: sg.days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
         legs: legsByGroup[i] ?? [],
         userInfo: { language: "zh-TW" },
       });
@@ -306,11 +315,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     const trip = getTrip(openTripId);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!trip) { setLoaded(true); return; }
-    const { days, expired } = dropExpiredCoords(trip, new Date());
+    const { days, unscheduled: later, expired } = dropExpiredCoords(trip, new Date());
     coordsSince.current = expired ? undefined : trip.coordsSince;
-    lastDaysJson.current = JSON.stringify(days);
+    lastDaysJson.current = JSON.stringify([days, later]);
     lastUpdatedAt.current = trip.updatedAt;
     setItineraryDays(days);
+    setUnscheduled(later);
     setPrevious(trip.snapshot);
     setLoaded(true);
     if (expired) relocate(days);
@@ -319,17 +329,17 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 行程或比價結果變了就存（停 600 毫秒才存）。空的行程不存
   useEffect(() => {
-    if (!loaded || !hasItems) return;
+    if (!loaded || !hasAnything) return;
     if (sampleJson.current !== undefined) {
       if (JSON.stringify(itineraryDays) === sampleJson.current) return;
       sampleJson.current = undefined; // 改過了，之後照常存
     }
     const t = setTimeout(() => {
       const now = new Date();
-      const daysJson = JSON.stringify(itineraryDays);
+      const daysJson = JSON.stringify([itineraryDays, unscheduled]);
       // 只有行程本身變了才算「編輯」；只是重新算出結果不改編輯時間
       if (daysJson !== lastDaysJson.current) { lastDaysJson.current = daysJson; lastUpdatedAt.current = now.toISOString(); }
-      coordsSince.current = nextCoordsSince(itineraryDays, coordsSince.current, now);
+      coordsSince.current = nextCoordsSince(itineraryDays, coordsSince.current, now, unscheduled);
       let tripTwd: number | undefined = 0;
       const segs = comparisons.map(c => {
         const best = c.response.comparisonResults.find(r => r.isBestValue) ?? c.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go");
@@ -342,6 +352,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         primaryRegion: primaryKey,
         title: segments.map(sg => sg.name).join("・"),
         days: itineraryDays,
+        ...(unscheduled.length ? { unscheduled } : {}),
         updatedAt: lastUpdatedAt.current || now.toISOString(),
         coordsSince: coordsSince.current,
         snapshot: { at: now.toISOString(), prices: currentPrices(segments.map(sg => sg.data), itineraryDays), segments: segs, ...(tripTwd ? { tripTwd } : {}) },
@@ -352,7 +363,68 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       }
     }, 600);
     return () => clearTimeout(t);
-  }, [loaded, hasItems, itineraryDays, comparisons, fx, segments, tripId, primaryKey, openTripId]);
+  }, [loaded, hasAnything, itineraryDays, unscheduled, comparisons, fx, segments, tripId, primaryKey, openTripId]);
+
+  // ---------- 貼上行程讀完（UJM 入口二，2026-12-02 Camilla 選甲）：上方一條總結列＋復原 ----------
+  // 首頁讀完把總結放在這個分頁的 sessionStorage（不上傳），打開這份行程時讀一次
+  const [paste, setPaste] = useState<PasteNote | null>(null);
+  useEffect(() => {
+    if (!openTripId) return;
+    try {
+      const raw = window.sessionStorage.getItem(`paste:${openTripId}`);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (raw) setPaste(JSON.parse(raw));
+    } catch { /* 讀不到就不顯示總結列 */ }
+  }, [openTripId]);
+  const closePaste = () => {
+    setPaste(null);
+    try { window.sessionStorage.removeItem(`paste:${tripId}`); } catch { /* 同上 */ }
+  };
+  // 復原：刪掉這份行程，回首頁，原文放回輸入框（使用者貼的東西不能消失）
+  const undoPaste = () => {
+    if (!paste) return;
+    try {
+      window.sessionStorage.setItem("paste-restore", paste.text);
+      window.sessionStorage.removeItem(`paste:${tripId}`);
+    } catch { /* 同上 */ }
+    deleteTrip(tripId);
+    router.push("/");
+  };
+  const pendingIds = [...itineraryDays.flatMap(d => d.items), ...unscheduled].filter(i => i.pending).map(i => i.instanceId);
+  const [showTransport, setShowTransport] = useState(false);
+
+  // 待確認、還沒排、自訂項目（v3.11）
+  const itemActions: ItemActions = {
+    onConfirm: id => updateItem(id, i => { const { pending: _p, ...rest } = i; void _p; return rest as ItineraryItem; }),
+    onPickCandidate: async (id, k) => {
+      const item = [...itineraryDays.flatMap(d => d.items), ...unscheduled].find(i => i.instanceId === id);
+      const c = item?.pending?.candidates?.[k];
+      if (!item || !c) return;
+      let at = c.lat !== undefined && c.lng !== undefined ? { lat: c.lat, lng: c.lng } : undefined;
+      // 座標超過 30 天被丟掉了：用地點 ID 重查
+      if (!at && c.placeId) {
+        const q = new URLSearchParams({ placeId: c.placeId, sessionToken: crypto.randomUUID() });
+        const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => null);
+        if (res?.found) at = { lat: res.lat, lng: res.lng };
+      }
+      const next = placeToItem(currentData, { name: c.name, placeId: c.placeId, ...(at ?? {}) });
+      updateItem(id, old => ({
+        ...next,
+        instanceId: old.instanceId,
+        ...(old.pastedText ? { pastedText: old.pastedText } : {}),
+        ...(old.type !== "transport" && old.stayMinutes && next.type !== "transport" ? { stayMinutes: old.stayMinutes } : {}),
+      } as ItineraryItem));
+    },
+    onSchedule: scheduleItem,
+    onRemoveUnscheduled: removeUnscheduled,
+    onSetCustom: (id, name, price) => updateItem(id, i => {
+      if (i.type !== "custom") return null;
+      const { price: _old, ...rest } = i;
+      void _old;
+      return price === undefined ? { ...rest, name } : { ...rest, name, price };
+    }),
+    onAddCustom: (dayIndex, name, price) => addItem(price === undefined ? { type: "custom", name } : { type: "custom", name, price }, dayIndex),
+  };
 
   // 金額只顯示一種幣別，可以切換（E、F 站，2026-11-26 Camilla）：預設台幣（熟悉的貨幣才知道價值），沒有匯率就用當地貨幣
   const [money, setMoney] = useState<"twd" | "local">("twd");
@@ -582,6 +654,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">看比較<ChevronDown className="w-4 h-4" /></span>
                </button>
              )}
+             {paste && (
+               <PasteSummaryBar note={paste} pendingIds={pendingIds} unscheduledCount={unscheduled.length}
+                 showTransport={showTransport} onToggleTransport={() => setShowTransport(s => !s)} onUndo={undoPaste} onClose={closePaste} />
+             )}
              <div className="flex justify-between items-center">
                 <div>
                   <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -593,10 +669,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                     My Plan
                   </h2>
                   {/* 自動存在瀏覽器（UJM H 站） */}
-                  {hasItems && untouchedSample && (
+                  {hasAnything && untouchedSample && (
                     <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
                   )}
-                  {hasItems && !untouchedSample && (
+                  {hasAnything && !untouchedSample && (
                     <p className="text-xs text-slate-500">
                       ✓ 已自動存在這個瀏覽器・
                       <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>
@@ -631,6 +707,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 onSetStartTime={setStartTime}
                 onSetStayMinutes={setStayMinutes}
                 placeHint={placeHint}
+                unscheduled={unscheduled}
+                itemActions={itemActions}
+                currencySymbol={currentData.locationInfo.currencySymbol}
                 dayActions={{
                   onAddDay: () => { addDay(); setTargetDay(itineraryDays.length + 1); },
                   onRemoveDay: removeDay,

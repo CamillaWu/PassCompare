@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { samePlace, type GooglePlace } from "@/lib/places/same-place";
 import { DEGRADED, demoPopular, isQuotaError } from "@/lib/quota";
+import { gsearchTake } from "@/lib/limits";
 
 /**
  * 熱門 10 個景點（C 站 C2，PRD 4.2 2026-11-26）：打開一個地區查一次 Google，依評論數排序
@@ -23,6 +24,8 @@ export async function GET(request: Request) {
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) return NextResponse.json({ places: [], error: "伺服器沒有設定金鑰" });
   const { city, lat, lng } = parsed.data;
+  // 每月免費額度（含評論數每月 1,000）：程式在 950 停，跟配額用完走同一條降級路（2026-12-02 晚上 Camilla 選甲）
+  if (!(await gsearchTake("popular"))) return NextResponse.json({ places: demoPopular({ lat, lng }), degraded: DEGRADED });
 
   try {
     const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
