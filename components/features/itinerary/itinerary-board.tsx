@@ -3,13 +3,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy } from "lucide-react";
-import { createContext, useContext } from "react";
+import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp } from "lucide-react";
+import { createContext, useContext, useState } from "react";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
 import { effectiveLodging } from "@/lib/transport/legs";
 import { LodgingSearch, type PickedLodging } from "./lodging-search";
-import { useDroppable } from "@dnd-kit/core";
+import { useDndMonitor, useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
@@ -45,6 +45,10 @@ export interface DayActions {
 
 /** 天數操作往下傳到每一天、每個項目，不用一層層加 props */
 const DayActionsContext = createContext<DayActions & { dayCount: number } | undefined>(undefined);
+/** 正在拖整天：每天都先收起來，只剩標題，才拖得動（2026-12-02 Camilla：天數展開時太長、很難拖） */
+const DraggingDayContext = createContext(false);
+/** 哪幾天收起來：由整個行程記（照位置），排序、刪天時跟著那一天走，不留在原本的位置 */
+const FoldContext = createContext<{ folded: (d: number) => boolean; toggle: (d: number) => void }>({ folded: () => false, toggle: () => {} });
 
 /**
  * 停留時間：小時＋分鐘兩格（2026-12-01 Camilla 選甲：原本 7 個固定選項太僵硬）。
@@ -72,33 +76,26 @@ const bare = (s: string) => s.replace(/\s*[（(].*[）)]\s*$/, "").trim();
  */
 function legsBeforeItems(items: ItineraryItem[], legs: LegInput[], ticketNames?: Record<string, string>) {
   const before: LegInput[][] = items.map(() => []);
-  // 每個項目上面最近的一個地點名稱：路段起點不是它時（中間的地點沒有座標、不算一站），要寫出從哪裡出發
-  const prevName: (string | undefined)[] = [];
-  let last: string | undefined;
   let next = 0;
   items.forEach((item, i) => {
     const name = item.type === "ticket" ? (ticketNames?.[item.refId] ?? "").split("　")[0] : item.type === "place" ? item.name : "";
-    prevName[i] = last;
-    if (name) last = name;
     if (!name) return;
     const hit = legs.findIndex((l, k) => k >= next && bare(l.toName) === bare(name));
     if (hit < 0) return;
     before[i] = legs.slice(next, hit + 1);
     next = hit + 1;
   });
-  return { before, prevName, after: legs.slice(next) };
+  return { before, after: legs.slice(next) };
 }
 
-function LegRow({ leg, prev }: { leg: LegInput; prev?: string }) {
+/** 兩個地點之間的一行交通：寫出起訖與走法，跟原本列在最下面的寫法一樣（2026-12-01 Camilla：只寫走法看不出是哪一段） */
+function LegRow({ leg }: { leg: LegInput }) {
   return (
-    <div className="ml-6 flex items-start gap-1.5 py-0.5 text-xs text-slate-500">
+    <div className="ml-6 flex items-start gap-1.5 py-1 text-sm text-slate-500">
       {leg.status === "pending"
-        ? <Loader2 className="w-3 h-3 mt-0.5 animate-spin shrink-0" />
-        : <Train className="w-3 h-3 mt-0.5 text-blue-400 shrink-0" />}
-      <span>
-        {(!prev || bare(prev) !== bare(leg.fromName)) && <span className="text-slate-700">從{leg.fromName}　</span>}
-        {legSummary(leg)}
-      </span>
+        ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0" />
+        : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />}
+      <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
     </div>
   );
 }
@@ -273,6 +270,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     // 整天可以拖曳排序（2026-12-01 Camilla 選乙），抓的是天數標題左邊的把手
     const sortable = useSortable({ id: `daysort-${day.dayIndex}`, data: { type: "day", dayIndex: day.dayIndex } });
     const isTarget = actions?.targetDay === day.dayIndex;
+    // 每天可以收合（2026-12-02 Camilla）；拖整天時全部暫時收起
+    const fold = useContext(FoldContext);
+    const draggingDay = useContext(DraggingDayContext);
+    const collapsed = fold.folded(day.dayIndex) || draggingDay;
+    const itemNames = day.items.flatMap(i => i.type === "ticket" ? [(ticketNames?.[i.refId] ?? "門票").split("　")[0]] : i.type === "transport" ? [] : [i.name]);
     const removeDay = () => {
         if (!actions) return;
         if (day.items.length && !window.confirm(`刪除第 ${day.dayIndex} 天？這天的 ${day.items.length} 個地點也會一起刪掉`)) return;
@@ -306,8 +308,19 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
+                {/* 收合放最右邊（2026-12-02 Camilla：左邊已經有把手與天數，太雜） */}
+                <button onClick={() => fold.toggle(day.dayIndex)} className="text-slate-400 hover:text-slate-700" aria-expanded={!collapsed} aria-label={collapsed ? `展開第 ${day.dayIndex} 天` : `收起第 ${day.dayIndex} 天`}>
+                  {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+                </button>
             </div>
 
+            {collapsed ? (
+              // 收起來時只留一行摘要；還是可以把地點拖進來
+              <div ref={setNodeRef} className={`ml-3 rounded-lg border-l-2 pl-3 py-1.5 text-sm text-slate-500 truncate ${isOver ? "border-orange-200 bg-orange-50/40" : "border-slate-100"}`}>
+                {lodgingName && <span className="text-slate-600">住 {lodgingName}・</span>}
+                {itemNames.length ? `${itemNames.length} 個地點：${itemNames.join("、")}` : "還沒有地點"}
+              </div>
+            ) : (<>
             {/* 住宿與出發時間。住宿用搜尋框（UJM D 站，2026-11-30 Camilla 選甲）；附地圖連結讓使用者確認位置 */}
             {onSetLodging && (
               <div className="flex flex-wrap items-start gap-2 pl-3 text-sm text-slate-600">
@@ -392,7 +405,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     ) : (
                         day.items.map((item, i) => (
                             <div key={item.instanceId}>
-                            {placed.before[i].map((leg, k) => <LegRow key={k} leg={leg} prev={k === 0 ? placed.prevName[i] : placed.before[i][k - 1].toName} />)}
+                            {placed.before[i].map((leg, k) => <LegRow key={k} leg={leg} />)}
                             <SortableItineraryItem 
                                 key={item.instanceId} 
                                 item={item} 
@@ -410,25 +423,52 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
 
             {/* 對不到項目的路段（多半是最後回住宿那段）：寫出起訖，才知道是哪一段 */}
             {placed.after.length > 0 && (
-              <div className="ml-5 space-y-1">
-                {placed.after.map((leg, i) => (
-                  <div key={i} className="flex items-start gap-1.5 text-xs text-slate-500">
-                    {leg.status === "pending"
-                      ? <Loader2 className="w-3 h-3 mt-0.5 animate-spin shrink-0" />
-                      : <Train className="w-3 h-3 mt-0.5 text-blue-400 shrink-0" />}
-                    <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
-                  </div>
-                ))}
+              <div className="space-y-0.5">
+                {placed.after.map((leg, i) => <LegRow key={i} leg={leg} />)}
               </div>
             )}
+            </>)}
         </div>
     );
 }
 
 export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
+  const [draggingDay, setDraggingDay] = useState(false);
+  const [foldedDays, setFoldedDays] = useState<Set<number>>(new Set());
+  useDndMonitor({
+    onDragStart: e => setDraggingDay(e.active.data.current?.type === "day"),
+    onDragEnd: e => {
+      setDraggingDay(false);
+      // 整天換位置（跟 moveDay 同一套）：收合狀態跟著那一天走
+      const from = e.active.data.current?.type === "day" ? e.active.data.current?.dayIndex : undefined;
+      const to = e.over?.data.current?.dayIndex;
+      if (!from || !to || from === to) return;
+      setFoldedDays(prev => {
+        const flags = days.map(d => prev.has(d.dayIndex));
+        const [moved] = flags.splice(from - 1, 1);
+        flags.splice(to - 1, 0, moved);
+        return new Set(flags.flatMap((f, i) => (f ? [i + 1] : [])));
+      });
+    },
+    onDragCancel: () => setDraggingDay(false),
+  });
+  const fold = {
+    folded: (d: number) => foldedDays.has(d),
+    toggle: (d: number) => setFoldedDays(prev => { const n = new Set(prev); if (n.has(d)) n.delete(d); else n.add(d); return n; }),
+  };
+  // 刪掉一天：後面的天往前補，收合狀態也往前補
+  const actionsWithFold = dayActions && {
+    ...dayActions,
+    onRemoveDay: (d: number) => {
+      setFoldedDays(prev => new Set([...prev].flatMap(x => (x === d ? [] : [x > d ? x - 1 : x]))));
+      dayActions.onRemoveDay(d);
+    },
+  };
   return (
-    <DayActionsContext.Provider value={dayActions ? { ...dayActions, dayCount: days.length } : undefined}>
+    <DraggingDayContext.Provider value={draggingDay}>
+    <FoldContext.Provider value={fold}>
+    <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
     <Card className="h-full flex flex-col bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
       <CardHeader className="pb-3 border-b flex flex-row items-center justify-between sticky top-0 bg-white/90 z-20 backdrop-blur">
         <CardTitle className="text-lg flex items-center gap-2">
@@ -477,5 +517,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
       </CardContent>
     </Card>
     </DayActionsContext.Provider>
+    </FoldContext.Provider>
+    </DraggingDayContext.Provider>
   );
 }
