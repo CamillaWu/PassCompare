@@ -148,8 +148,10 @@ async function checkUrl(url: string, name: string): Promise<Check> {
  */
 const normQ = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
 const quoted = (q: string, text: string) => !!q && normQ(q).length >= 4 && normQ(text).includes(normQ(q));
+// 2026-12-02 改成「同一系列就算」（Camilla 選甲）：第 ① 步召回率以系列算（12-01 Camilla 選甲），② 原本要求對到某個方案，
+// FunPASS「超值2合1方案」對官網首頁（介紹整個系列）被判不同。兩步定義對齊；看過結果才改，所以要用新的一輪搜尋驗證
 const readPrompt = (name: string, issuer: string, text: string) => `下面是一個網頁的文字。請判斷這頁有沒有在介紹或販售「${name}」（發行單位：${issuer || "不明"}）這張票。
-名稱寫法可能不同（省略公司名、中日英不同寫法、同一張票的其他天數版本都算同一張）；不同的票（只是名字相似、或同一家公司的別張票）不算。
+名稱寫法可能不同（省略公司名、中日英不同寫法）。**同一個系列的其他版本都算**（其他天數、其他方案或組合，例如 1 日券與 3 日券、2 合 1 與 3 合 1）；不同系列的票（只是名字相似、或同一家公司的別的系列）不算。
 只根據這頁的文字回答，不要用其他知識。
 
 只輸出 JSON：
