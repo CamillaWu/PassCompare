@@ -127,19 +127,27 @@ async function score(c, ai, field) {
   // 每個 AI 項目拿 text 或 searchName 去搜
   for (const it of flat) if (PLACE_TYPES.has(it.type)) it.hit = await top1(it[field] ?? it.text);
   const used = new Set();
-  const rows = [];
-  for (const gi of g.items) {
-    let m;
-    if (gi.kind === "tour") {
-      const cands = flat.filter(it => it.type === "tour" && !used.has(it));
-      m = cands.find(it => it.day === gi.day) ?? cands[0];
-    } else {
-      const cands = flat.filter(it => it.hit && !used.has(it) && gi.places.some(p => sameSpot(it.hit, p)));
-      m = cands.find(it => it.day === gi.day) ?? cands[0];
+  // 兩輪配對：先配「地點 ID 完全一樣」的，再配「附近而且名稱像」的。
+  // 只配一輪時，「定山渓神社」跟「定山渓温泉」在 300 公尺內、名稱一半相同，神社被溫泉街先搶走（2026-12-02 第二輪）
+  const match = new Map();
+  for (const exact of [true, false]) {
+    for (const gi of g.items) {
+      if (match.has(gi)) continue;
+      let cands;
+      if (gi.kind === "tour") {
+        if (!exact) continue;
+        cands = flat.filter(it => it.type === "tour" && !used.has(it));
+      } else {
+        cands = flat.filter(it => it.hit && !used.has(it) && gi.places.some(p => exact ? it.hit.id === p.id : sameSpot(it.hit, p)));
+      }
+      const m = cands.find(it => it.day === gi.day) ?? cands[0];
+      if (m) { used.add(m); match.set(gi, m); }
     }
-    if (m) used.add(m);
-    rows.push({ day: gi.day, label: gi.label, scored: gi.scored !== false, why: gi.why, found: !!m, rightDay: !!m && m.day === gi.day, aiText: m?.text, aiDay: m?.day, optional: m?.optional });
   }
+  const rows = g.items.map(gi => {
+    const m = match.get(gi);
+    return { day: gi.day, label: gi.label, scored: gi.scored !== false, why: gi.why, found: !!m, rightDay: !!m && m.day === gi.day, aiText: m?.text, aiDay: m?.day, optional: m?.optional };
+  });
   // 多讀：AI 當成景點、但對不上任何標準答案（含不計分的）的項目
   const extra = flat.filter(it => it.type === "attraction" && !used.has(it)).map(it => ({ day: it.day, text: it.text, query: it[field] ?? it.text, hitId: it.hit?.id ?? null, hitName: it.hit?.displayName?.text ?? "找不到" }));
   const s = rows.filter(r => r.scored);
