@@ -15,6 +15,7 @@
  *   node scripts/paste-itinerary-eval.mjs --resolve        只把標準答案查成地點（Google，不用 Gemini）
  *   node scripts/paste-itinerary-eval.mjs                  全部題目
  *   node scripts/paste-itinerary-eval.mjs --only=5,6       只跑某幾題
+ *   node scripts/paste-itinerary-eval.mjs --free-then-paid 公開題目免費 key 失敗改用付費
  *   node scripts/paste-itinerary-eval.mjs --dev            用 Flash-Lite 確認流程（分數不能拿來比）
  *   node scripts/paste-itinerary-eval.mjs --read-only      只叫 Gemini、存 AI 輸出，不搜 Google（Google 每日配額不夠時，先讀、改天再算分）
  *   node scripts/paste-itinerary-eval.mjs --rescore=<檔>   不叫 Gemini，用存好的 AI 輸出重新算分
@@ -48,13 +49,37 @@ const HOKKAIDO = { rectangle: { low: { latitude: 41.3, longitude: 139.3 }, high:
 const FIELDS = "places.id,places.displayName,places.location,places.primaryType,places.types";
 const cache = new Map();
 let googleCalls = 0;
-async function top1(q) {
+async function top1(q, near) {
   if (!q) return null;
-  if (cache.has(q)) return cache.get(q);
+  const ck = near ? `${q}@${near.latitude.toFixed(2)},${near.longitude.toFixed(2)}` : q;
+  if (cache.has(ck)) return cache.get(ck);
   googleCalls++;
-  const p = (await searchText({ textQuery: q, languageCode: "ja", pageSize: 1, locationRestriction: HOKKAIDO }, FIELDS)).places?.[0] ?? null;
-  cache.set(q, p);
+  // 有「當天範圍」時改用偏好（bias）而不是限制：偏好附近、但真的在別處的地點還找得到
+  const where = near ? { locationBias: { circle: { center: near, radius: NEAR_DAY_M } } } : { locationRestriction: HOKKAIDO };
+  const p = (await searchText({ textQuery: q, languageCode: "ja", pageSize: 1, ...where }, FIELDS)).places?.[0] ?? null;
+  cache.set(ck, p);
   return p;
+}
+
+/**
+ * 搜尋帶當天的範圍（2026-12-02 Camilla 選甲，第二輪錯誤分類的第一名）：
+ * 北海道有好幾個「元町公園」，只用名稱搜，第一筆在札幌，行程那天在函館。
+ * 做法全部在程式裡、不問 AI：先照名稱搜一次，取當天所有結果座標的中位數當「當天在哪裡」；
+ * 離那裡超過 50 公里的項目，用「偏好當天附近 30 公里」再搜一次。
+ * 當天搜到的地點少於 2 個就不做（沒有足夠的點判斷當天在哪）
+ */
+const FAR_M = 50000, NEAR_DAY_M = 30000;
+const median = xs => { const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+async function searchDay(items, field) {
+  for (const it of items) it.hit = await top1(it[field] ?? it.text);
+  const pts = items.map(it => it.hit?.location).filter(Boolean);
+  if (pts.length < 2) return;
+  const center = { latitude: median(pts.map(p => p.latitude)), longitude: median(pts.map(p => p.longitude)) };
+  for (const it of items) {
+    if (it.hit?.location && distM(it.hit.location, center) <= FAR_M) continue;
+    const again = await top1(it[field] ?? it.text, center);
+    if (again) { it.hit = again; it.rebiased = true; }
+  }
 }
 
 /** 標準答案每個「可接受的地點」查成地點（第一筆）；印出來核對有沒有查到對的地方 */
@@ -80,12 +105,13 @@ const PROMPT = `你會收到一段旅客自己寫的旅遊行程原文（可能�
 2. 聊天紀錄裡後來補充或修改的內容，要併回原本那一天，以最後的說法為準；不要因為補充訊息就多出一天
 3. 每個項目記：
    - text：原文怎麼寫就怎麼寫
-   - searchName：給地圖搜尋用的名稱。是地點的話寫正式名稱，日本的地點用日文；不是地點（交通、票、雜事）填 null
-   - type：attraction（景點、公園、市場、商店街、溫泉街、活動舉辦地）、tour（一日團、參加的行程團）、food（餐廳）、shop（超市、商店）、transport（交通工具、車站、機場、租還車、車票與套票）、lodging（住宿）、other（寄放行李、報到、吃早餐這類不是地點的事）
+   - searchName：給地圖搜尋用的名稱。是地點的話寫正式名稱，日本的地點用日文；溫泉街寫「〇〇温泉」；不是地點（交通、票、雜事）填 null。不確定正式名稱就照原文寫，不要換成別的設施的名稱
+   - type：attraction（景點、公園、市場、商店街、溫泉街、活動舉辦地；纜車、觀光船、遊覽船這類本身就是去玩的，也算 attraction）、tour（一日團、參加的行程團）、food（指名的餐廳）、shop（超市、商店）、transport（移動用的交通工具、車站、機場、租還車、車票與套票）、lodging（住宿）、other（寄放行李、報到、吃早餐這類不是地點的事）
    - optional：原文寫成備案、替代、有時間再去、彈性、二選一的，填 true；其他 false
-4. 同一天同一個地點出現兩次（例如下午去、晚上又去看點燈），只列一次
-5. 一日團記成一個 tour 項目（text 寫團名或地區）；原文有寫團會去的地點，才另外把那些地點各列一個 attraction；原文沒寫就不要補
-6. 每天的住宿另外填在 stay（原文寫法），沒寫填 null
+4. 「在某地做某事」（例如「在市場吃早餐」「沿著運河散步」）：有具體地點的，把地點讀成 attraction；一行寫了好幾個地點或活動，要拆成好幾個項目
+5. 同一天同一個地點出現兩次（例如下午去、晚上又去看點燈），只列一次
+6. 一日團記成一個 tour 項目（text 寫團名或地區）；原文有寫團會去的地點，才另外把那些地點各列一個 attraction；原文沒寫就不要補
+7. 每天的住宿另外填在 stay（原文寫法），沒寫填 null
 
 只輸出 JSON，格式：
 {"days":[{"day":1,"date":"10/24","stay":"札幌","items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
@@ -93,9 +119,10 @@ const PROMPT = `你會收到一段旅客自己寫的旅遊行程原文（可能�
 行程原文：
 `;
 
+const FREE_THEN_PAID = process.argv.includes("--free-then-paid");
 async function callGemini(text, priv) {
-  const key = priv ? get("GEMINI_API_KEY") : (get("GEMINI_API_KEY_FREE") ?? get("GEMINI_API_KEY"));
-  const tier = priv || !get("GEMINI_API_KEY_FREE") ? "paid" : "free";
+  let key = priv ? get("GEMINI_API_KEY") : (get("GEMINI_API_KEY_FREE") ?? get("GEMINI_API_KEY"));
+  let tier = priv || !get("GEMINI_API_KEY_FREE") ? "paid" : "free";
   for (let i = 0; ; i++) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST",
@@ -105,6 +132,8 @@ async function callGemini(text, priv) {
     const body = await res.json();
     // 只重試伺服器忙（503/500），最多 2 次；免費 key 失敗也算次數，不多試
     if (!res.ok && [500, 503].includes(res.status) && i < 2) { console.log(`  HTTP ${res.status}，30 秒後重試`); await new Promise(r => setTimeout(r, 30000)); continue; }
+    // --free-then-paid（2026-12-02 Camilla 選乙）：公開的題目免費 key 失敗就改付費，不用等明天
+    if (!res.ok && tier === "free" && FREE_THEN_PAID) { console.log(`  免費 key 不行（HTTP ${res.status}），改用付費 key`); key = get("GEMINI_API_KEY"); tier = "paid"; i = -1; continue; }
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.error?.message}`);
     const out = body.candidates?.[0]?.content?.parts?.map(p => p.text ?? "").join("") ?? "";
     return { json: JSON.parse(out), usage: body.usageMetadata, tier, modelVersion: body.modelVersion };
@@ -125,7 +154,7 @@ async function score(c, ai, field) {
   const g = GOLDEN[c.golden];
   const flat = ai.days.flatMap(d => d.items.map(it => ({ ...it, day: d.day })));
   // 每個 AI 項目拿 text 或 searchName 去搜
-  for (const it of flat) if (PLACE_TYPES.has(it.type)) it.hit = await top1(it[field] ?? it.text);
+  for (const d of new Set(flat.map(it => it.day))) await searchDay(flat.filter(it => it.day === d && PLACE_TYPES.has(it.type)), field);
   const used = new Set();
   // 兩輪配對：先配「地點 ID 完全一樣」的，再配「附近而且名稱像」的。
   // 只配一輪時，「定山渓神社」跟「定山渓温泉」在 300 公尺內、名稱一半相同，神社被溫泉街先搶走（2026-12-02 第二輪）
@@ -204,13 +233,14 @@ for (const c of CASES.filter(c => !only || only.includes(c.id))) {
     if (r.tier === "paid") { tokens.paidCalls++; tokens.paidIn += u.promptTokenCount ?? 0; tokens.paidOut += (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0); } else tokens.freeCalls++;
   }
   if (READ_ONLY) { results.push({ id: c.id, ai, meta }); save(); console.log(`  讀到 ${ai.days.length} 天、${ai.days.reduce((a, d) => a + d.items.length, 0)} 個項目`); continue; }
-  const byText = await score(c, ai, "text");
+  // 原文寫法 vs AI 名稱：第一、二輪已有結論（AI 名稱高約 9 個百分點），預設只算 AI 名稱，省一半 Google 搜尋（每日配額）；要比再加 --both
+  const byText = process.argv.includes("--both") ? await score(c, ai, "text") : null;
   const byName = await score(c, ai, "searchName");
-  report(c, byText, "text");
+  if (byText) report(c, byText, "text");
   report(c, byName, "searchName");
   // 存檔：AI 輸出（行程內容，所以放 private）＋分數；Google 只存地點 ID
   const strip = r => ({ ...r, extra: r.extra.map(({ hitName, ...x }) => x) });
-  results.push({ id: c.id, ai, meta, byText: strip(byText), byName: strip(byName) });
+  results.push({ id: c.id, ai, meta, ...(byText ? { byText: strip(byText) } : {}), byName: strip(byName) });
   save();
 }
 
@@ -222,7 +252,7 @@ const sum = (ids, f) => {
   return `① ${h}/${t}（${pct(t ? h / t : 1)}）　② 天數對 ${rs.filter(r => r.days.ok).length}/${rs.length} 份，放對天 ${dh}/${dt}（${pct(dt ? dh / dt : 1)}）　③ 多讀 ${rs.reduce((a, r) => a + r.extra.length, 0)}`;
 };
 if (!READ_ONLY) console.log("\n══ 合計");
-if (!READ_ONLY) for (const [name, f] of [["原文寫法", "byText"], ["AI 搜尋名稱", "byName"]]) {
+if (!READ_ONLY) for (const [name, f] of [["原文寫法", "byText"], ["AI 搜尋名稱", "byName"]].filter(([, f]) => results.every(r => r[f]))) {
   console.log(`  ${name}：全部 ${sum(results.map(r => r.id), f)}`);
 }
 // 價格：Gemini 3.8 Flash 輸入 $0.75、輸出（含思考）$3.75／百萬 tokens（成本模型 2026-11）；--dev 的 Flash-Lite 便宜很多，這裡照 Flash 算是上限
