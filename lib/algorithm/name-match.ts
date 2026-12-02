@@ -14,13 +14,27 @@ import type { Attraction, CoverageMatch, NamedTerm, Pass, StationTerm } from "..
  * 人工指定（manual）由資料端直接寫在 match 裡，這裡不覆蓋。
  */
 
+/**
+ * 正規化的結果記起來。引擎試每一種通票組合時，會對同一批業者名、站名反覆正規化，
+ * 北海道 8 天的行程一次比價要正規化幾百萬次、花掉 1 秒多，畫面在刪地點時整個卡住（2026-12-02 Camilla 回報）。
+ * 正規化是純函式，同樣的字永遠得到同樣的結果，記起來不影響比價結果。
+ * 名稱種類有限（票券、業者、站名），設上限只是保險，滿了就清掉重來
+ */
+const normalized = new Map<string, string>();
+const NORMALIZED_MAX = 20000;
+
 /** 去掉括號內容、空白與全形差異，只留比對用的骨幹 */
 export function normalizeName(name: string): string {
-  return name
+  const hit = normalized.get(name);
+  if (hit !== undefined) return hit;
+  const out = name
     .normalize("NFKC")
     .replace(/[（(][^）)]*[）)]/g, "")
     .replace(/[\s　・·]/g, "")
     .toLowerCase();
+  if (normalized.size >= NORMALIZED_MAX) normalized.clear();
+  normalized.set(name, out);
+  return out;
 }
 
 export function matchName(nameInTerms: string, attractions: Attraction[]): CoverageMatch {

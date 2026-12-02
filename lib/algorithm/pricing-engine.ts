@@ -524,7 +524,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         let state: StepState = "no";
         let by: PreparedPass | undefined;
         for (const p of usable) {
-          const s = coversStep(p.pass, step, unmatchedOperators, notes);
+          const s = coversStepCached(p.pass, step, unmatchedOperators, notes);
           if (s === "covered") return { state: s, by: p };
           if (s === "uncertain" && state === "no") { state = s; by = p; }
         }
@@ -603,6 +603,34 @@ function busAreaPossible(pass: Pass, leg: LegInput, cities?: EvalContext["cities
     const centers = (cities ?? []).filter(c => !area || area.includes(c.cityName));
     return centers.length > 0 && pts.every(pt => centers.some(c => distanceKm(pt, c.center) <= BUS_AREA_FALLBACK_KM));
   });
+}
+
+/**
+ * coversStep 的結果只跟「哪張票、哪一段車」有關，跟通票從第幾天開始用無關。
+ * 引擎會試每一種使用區間的組合，同一段車對同一張票重算上百次，北海道 8 天行程因此一次比價要好幾百毫秒，
+ * 刪地點時畫面卡住（2026-12-02 Camilla 回報）。所以記起來重用，連帶寫進的「不確定原因」與「業者對不上」也一起重放，
+ * 結果跟每次重算一模一樣。用 WeakMap 掛在路段物件上，那次比價結束、路段物件不用了就自動丟掉
+ */
+// 用票的物件本身當鍵、不用 id：測試或資料修正時可能有同 id、內容不同的票，用物件才保證不會拿錯
+const stepCache = new WeakMap<object, WeakMap<Pass, { state: StepState; notes: string[]; unmatched: string[] }>>();
+function coversStepCached(
+  pass: Pass,
+  step: LegOption["steps"][number],
+  unmatched: Set<string>,
+  uncertainNotes: Set<string>
+): StepState {
+  let perPass = stepCache.get(step);
+  if (!perPass) { perPass = new WeakMap(); stepCache.set(step, perPass); }
+  let hit = perPass.get(pass);
+  if (!hit) {
+    const u = new Set<string>();
+    const n = new Set<string>();
+    hit = { state: coversStep(pass, step, u, n), notes: [...n], unmatched: [...u] };
+    perPass.set(pass, hit);
+  }
+  for (const x of hit.unmatched) unmatched.add(x);
+  for (const x of hit.notes) uncertainNotes.add(x);
+  return hit.state;
 }
 
 /**

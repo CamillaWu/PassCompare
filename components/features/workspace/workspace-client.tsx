@@ -217,7 +217,19 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 引擎在前端即時重算（PRD v0.4）：純規則計算、不呼叫 AI、不打 API，
   // 所以行程一變就重算，不需要按鈕。
   const hasItems = itineraryDays.some(d => d.items.length > 0);
+  // 比價等畫面畫完才算（2026-12-02 Camilla 回報刪地點、刪住宿很卡）：刪掉的東西先從畫面消失，比價下一拍再算，
+  // 算的這段時間結果區先顯示上一次的。連續改好幾下只算最後一次。
+  // 行程、路段、日期包成同一份一起延後，算的時候三者一定對得上，不會拿新行程配舊路段
+  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems }), [segments, legsByGroup, startDate, hasItems]);
+  const [paintedInput, setPaintedInput] = useState(engineInput);
+  useEffect(() => {
+    // requestAnimationFrame 在下一次畫面更新前執行，裡面再排 setTimeout，就一定在畫面更新之後
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const r = requestAnimationFrame(() => { t = setTimeout(() => setPaintedInput(engineInput), 0); });
+    return () => { cancelAnimationFrame(r); clearTimeout(t); };
+  }, [engineInput]);
   const comparisons: { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }[] = useMemo(() => {
+    const { segments, legsByGroup, startDate, hasItems } = paintedInput;
     if (!hasItems) return [];
     return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
       const i = segments.indexOf(sg);
@@ -246,7 +258,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         },
       };
     });
-  }, [segments, startDate, hasItems, legsByGroup]);
+  }, [paintedInput]);
 
   // ---------- 自動存在瀏覽器（UJM H 站，2026-11-26） ----------
   const router = useRouter();
