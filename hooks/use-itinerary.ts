@@ -4,12 +4,15 @@ import { DayEndpoint, ItineraryDay, ItineraryItem, Lodging } from "@/lib/types/s
 /** 新增項目時要帶的資料。instanceId 由 hook 產生，所以不在這裡 */
 export type NewItineraryItem =
   | { type: "ticket"; refId: string }
-  | { type: "custom"; name: string; price: number }
+  /** 價格選填（v3.11，決定 45）：沒填就不算進總額 */
+  | { type: "custom"; name: string; price?: number }
   | { type: "place"; name: string; reason: "area" | "unpriced" | "other_region"; regionName?: string; lat?: number; lng?: number; placeId?: string };
 import { arrayMove } from "@dnd-kit/sortable";
 import { toast } from "sonner";
 
-export function useItinerary(initialDays: ItineraryDay[] = []) {
+export function useItinerary(initialDays: ItineraryDay[] = [], initialUnscheduled: ItineraryItem[] = []) {
+  // 還沒排（v3.11，決定 45）：不屬於任何一天，不算進比價。用「排到第 N 天」移進某天（Camilla 2026-12-02 選甲：不靠拖曳，手機也能用）
+  const [unscheduled, setUnscheduled] = useState<ItineraryItem[]>(initialUnscheduled);
   const [itineraryDays, setItineraryDays] = useState<ItineraryDay[]>(
     initialDays.length > 0 ? initialDays : [
       { dayIndex: 1, items: [] },
@@ -177,7 +180,47 @@ export function useItinerary(initialDays: ItineraryDay[] = []) {
     }));
   }, []);
 
+  /** 還沒排的項目排到某一天的最後。排進去就是要去了，拿掉備選標記 */
+  const scheduleItem = useCallback((instanceId: string, dayIndex: number) => {
+    const item = unscheduled.find(i => i.instanceId === instanceId);
+    if (!item) return;
+    const { alternative: _alt, ...rest } = item;
+    void _alt;
+    setUnscheduled(prev => prev.filter(i => i.instanceId !== instanceId));
+    setItineraryDays(prev => prev.map(d => (d.dayIndex === dayIndex ? { ...d, items: [...d.items, rest as ItineraryItem] } : d)));
+    toast.success("已排進行程", { description: `加到第 ${dayIndex} 天最後，算進比價了` });
+  }, [unscheduled]);
+
+  const removeUnscheduled = useCallback((instanceId: string) => {
+    setUnscheduled(prev => prev.filter(i => i.instanceId !== instanceId));
+  }, []);
+
+  /**
+   * 改一個項目（不管在哪一天或還沒排）：確認待確認的地點、換成候選地點、改自訂項目的名稱與價格。
+   * 傳回 null 代表不改
+   */
+  const updateItem = useCallback((instanceId: string, change: (item: ItineraryItem) => ItineraryItem | null) => {
+    const apply = (items: ItineraryItem[]) => {
+      let hit = false;
+      const out = items.map(i => {
+        if (i.instanceId !== instanceId) return i;
+        const next = change(i);
+        if (!next) return i;
+        hit = true;
+        return next;
+      });
+      return hit ? out : items;
+    };
+    setItineraryDays(prev => prev.map(d => { const items = apply(d.items); return items === d.items ? d : { ...d, items }; }));
+    setUnscheduled(prev => apply(prev));
+  }, []);
+
   return {
+    unscheduled,
+    setUnscheduled,
+    scheduleItem,
+    removeUnscheduled,
+    updateItem,
     addDay,
     removeDay,
     moveDay,

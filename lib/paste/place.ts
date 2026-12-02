@@ -1,0 +1,223 @@
+import type { DayEndpoint, ItineraryDay, ItineraryItem, Lodging, SearchResults } from "../types/schema";
+import { placeToItem } from "../regions";
+import { distM, samePlace, similar, type GooglePlace } from "../places/same-place";
+import { lodgingKind } from "../places/place-kind";
+import { isQuotaError } from "../quota";
+import type { AiItem, AiOutput } from "./read";
+
+/**
+ * 貼上行程：程式對地點（AI 說了不算，CLAUDE.md 規則 4）。做法照評測過關的版本（scripts/paste-itinerary-eval.mjs）：
+ *  - 用 AI 給的搜尋名稱搜 Google，北海道範圍（MVP 只做北海道；本州有同名的住吉神社、元町公園）
+ *  - 帶當天範圍：當天結果座標的中位數當「當天在哪裡」，離那裡超過 50 公里的，偏好當天附近 30 公里再搜一次
+ *  - 要確認（UJM 入口二，評測加的）：AI 名稱與原文寫法搜到不同地方 → name_mismatch；重搜後還是離當天很遠 → far_from_day
+ * Google 的名稱與座標只放進回應、存在使用者瀏覽器的行程裡，伺服器不保存（Google 條款）
+ */
+
+export const HOKKAIDO = { rectangle: { low: { latitude: 41.3, longitude: 139.3 }, high: { latitude: 45.6, longitude: 146.0 } } };
+const FIELDS = "places.id,places.displayName,places.location,places.primaryType,places.types";
+const FAR_M = 50000, NEAR_DAY_M = 30000;
+/** 同名的區域（溫泉街）在 Google 上有好幾筆、彼此相距超過 300 公尺；同一品牌的分店相距幾十公尺。跟評測的 sameSpot 同一套 */
+const AREA_M = 2000, BRAND_M = 100, BRAND_LEN = 4;
+
+interface Hit extends GooglePlace { types: string[] }
+
+/** Google 配額用完：還沒搜的項目改成自訂項目，不讓整份行程失敗（PRD 4.2 降級） */
+export class QuotaError extends Error {}
+
+const norm = (s: string) => s.normalize("NFKC").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
+const sameBrand = (a: Hit, b: Hit) => { const x = norm(a.name), y = norm(b.name); return x.length >= BRAND_LEN && x.slice(0, BRAND_LEN) === y.slice(0, BRAND_LEN); };
+export const sameSpot = (a: Hit, b: Hit) => samePlace(a, b)
+  || (norm(a.name) === norm(b.name) && distM(a, b) <= AREA_M)
+  || (sameBrand(a, b) && distM(a, b) <= BRAND_M)
+  // 名稱包含（「函館朝市」與「函館朝市 どんぶり横丁市場」）、同一個區域內
+  || (similar(a.name, b.name) === 1 && distM(a, b) <= AREA_M);
+
+/** 交通設施：放進行程當地點（Camilla 2026-12-02：到車站也是一段交通）。由 Google 地點類型判斷，不由 AI 判斷 */
+const TRANSIT = ["airport", "international_airport", "ferry_terminal"];
+const isTransit = (h: Hit) => lodgingKind(h.types) === "station" || h.types.some(t => TRANSIT.includes(t));
+const isAirport = (h: Hit) => h.types.some(t => t === "airport" || t === "international_airport");
+
+export interface Searcher { search(q: string, near?: { lat: number; lng: number }): Promise<Hit | null>; calls: number }
+
+/** Google 地點文字搜尋，取第一筆。同一個查詢在同一份行程裡只搜一次 */
+export function googleSearcher(key: string): Searcher {
+  const cache = new Map<string, Promise<Hit | null>>();
+  const s: Searcher = {
+    calls: 0,
+    search(q, near) {
+      const ck = near ? `${q}@${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : q;
+      if (!cache.has(ck)) {
+        s.calls++;
+        cache.set(ck, (async () => {
+          // 有當天範圍時用偏好（bias）而不是限制：偏好附近、但真的在別處的地點還找得到
+          const where = near
+            ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: NEAR_DAY_M } } }
+            : { locationRestriction: HOKKAIDO };
+          const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELDS },
+            body: JSON.stringify({ textQuery: q, languageCode: "ja", pageSize: 1, ...where }),
+            signal: AbortSignal.timeout(10000),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (isQuotaError(res.status, json)) throw new QuotaError();
+          if (!res.ok) return null;
+          const p = json.places?.[0];
+          if (!p?.location) return null;
+          return { id: p.id, name: p.displayName?.text ?? q, lat: p.location.latitude, lng: p.location.longitude, primaryType: p.primaryType, types: p.types ?? [] };
+        })());
+      }
+      return cache.get(ck)!;
+    },
+  };
+  return s;
+}
+
+const median = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+
+interface Found { ai: AiItem; hit: Hit | null; textHit?: Hit | null; far?: number }
+
+/** 一天的項目搜成地點，帶當天範圍（照評測腳本的 searchDay） */
+async function searchDay(items: AiItem[], s: Searcher): Promise<{ found: Found[]; center?: { lat: number; lng: number } }> {
+  const found: Found[] = [];
+  for (const ai of items) found.push({ ai, hit: ai.searchName ? await s.search(ai.searchName) : null });
+  // 車站、機場、港口不拿來算「當天在哪裡」，也不判斷遠不遠：移動日從札幌站出發、到函館站，本來就離當天景點很遠
+  // （評測版本不搜交通設施，2026-12-02 加了車站機場之後發現：只有小樽站與新千歲機場的那天，中心被算歪）
+  const isSpot = (f: Found) => !(f.hit && isTransit(f.hit));
+  const pts = found.filter(isSpot).map(f => f.hit).filter((h): h is Hit => !!h);
+  // 當天搜到的地點少於 2 個就不判斷（沒有足夠的點判斷當天在哪）
+  if (pts.length < 2) return { found };
+  const center = { lat: median(pts.map(p => p.lat)), lng: median(pts.map(p => p.lng)) };
+  for (const f of found) {
+    if (!f.ai.searchName || !isSpot(f) || (f.hit && distM(f.hit, center) <= FAR_M)) continue;
+    const again = await s.search(f.ai.searchName, center);
+    if (again) f.hit = again;
+    if (f.hit && distM(f.hit, center) > FAR_M) f.far = distM(f.hit, center);
+  }
+  return { found, center };
+}
+
+/**
+ * AI 名稱與原文寫法搜到不同地方（AI 會編名稱、拼錯）→ 請使用者確認。
+ * 原文寫法跟 AI 名稱一樣就不用多搜。原文搜不到不算不一樣（原文常是中文俗名，搜不到很正常）
+ */
+async function checkText(f: Found, s: Searcher, center?: { lat: number; lng: number }) {
+  if (!f.hit || !f.ai.searchName || norm(f.ai.text) === norm(f.ai.searchName)) return;
+  f.textHit = await s.search(f.ai.text, center);
+}
+
+export interface PasteSummary {
+  days: number;
+  places: number;
+  /** 落成自訂項目的（讀不懂、雜事、一日團、搜不到的） */
+  custom: number;
+  pending: number;
+  unscheduled: number;
+  /** 搜到沒有地點的交通行（搭什麼車、車票），沒放進行程：交通費照路段算 */
+  transportLines: string[];
+  /** Google 配額用完、還沒搜的項目數 */
+  unsearched: number;
+}
+
+export interface PasteResult {
+  days: ItineraryDay[];
+  unscheduled: ItineraryItem[];
+  summary: PasteSummary;
+  googleCalls: number;
+}
+
+const PLACE_TYPES = new Set(["attraction", "food", "shop", "transport"]);
+const id = () => crypto.randomUUID();
+const clip = (s: string) => s.slice(0, 200);
+
+/** AI 讀到的行程 → 規劃頁的行程。data：這次比價的地區資料（MVP 只有北海道） */
+export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher): Promise<PasteResult> {
+  const summary: PasteSummary = { days: 0, places: 0, custom: 0, pending: 0, unscheduled: 0, transportLines: [], unsearched: 0 };
+  const days: ItineraryDay[] = [];
+  const unscheduled: ItineraryItem[] = [];
+  let quotaOut = false;
+  const customOf = (ai: AiItem): ItineraryItem => {
+    summary.custom++;
+    return { instanceId: id(), type: "custom", name: clip(ai.text), pastedText: clip(ai.text) };
+  };
+
+  for (const [i, d] of ai.days.entries()) {
+    const dayIndex = i + 1;
+    const toSearch = d.items.filter(it => PLACE_TYPES.has(it.type) && it.searchName);
+    let found: Found[] = [];
+    let center: { lat: number; lng: number } | undefined;
+    if (!quotaOut) {
+      try {
+        ({ found, center } = await searchDay(toSearch, s));
+        for (const f of found) await checkText(f, s, center);
+      } catch (e) {
+        if (!(e instanceof QuotaError)) throw e;
+        quotaOut = true;
+        found = [];
+      }
+    }
+    const byItem = new Map(found.map(f => [f.ai, f]));
+
+    const items: ItineraryItem[] = [];
+    let startFrom: DayEndpoint | undefined, endAt: DayEndpoint | undefined;
+    for (const [j, it] of d.items.entries()) {
+      if (it.type === "lodging") continue; // 住宿另外處理（stay）
+      const f = byItem.get(it);
+      let item: ItineraryItem | null = null;
+      if (f?.hit && (it.type !== "transport" || isTransit(f.hit))) {
+        const hit = f.hit;
+        // 第一天開頭、最後一天結尾的機場：填進出發地／結束地（Camilla 2026-12-02），不放成景點
+        if (isAirport(hit) && !ai.undated) {
+          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "place", countryCode: "JP" };
+          if (i === 0 && j === 0) { startFrom = ep; continue; }
+          if (i === ai.days.length - 1 && j === d.items.length - 1) { endAt = ep; continue; }
+        }
+        item = { ...placeToItem(data, { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id }), pastedText: clip(it.text) };
+        summary.places++;
+        if (f.textHit && !sameSpot(f.textHit, hit)) {
+          item.pending = {
+            reason: "name_mismatch",
+            note: `原文「${clip(it.text)}」搜到的是「${f.textHit.name}」，跟「${hit.name}」不是同一個地方`,
+            candidates: [{ name: f.textHit.name, placeId: f.textHit.id, lat: f.textHit.lat, lng: f.textHit.lng }],
+          };
+        } else if (f.far !== undefined) {
+          item.pending = { reason: "far_from_day", note: `離當天其他地點約 ${Math.round(f.far / 1000)} 公里，可能搜到別的地方` };
+        }
+        if (item.pending) summary.pending++;
+      } else if (it.type === "transport" && !it.searchName) {
+        // 搭什麼車、車票（AI 沒給搜尋名稱）：交通費照路段算，不放進行程，總結列列出來（貼的東西不消失）
+        summary.transportLines.push(clip(it.text));
+        continue;
+      } else {
+        // 租車地點判斷不出來（Camilla 2026-12-02）：搜到的不是車站機場港口的交通行，跟雜事一樣放成自訂項目
+        if (quotaOut && PLACE_TYPES.has(it.type) && it.searchName) summary.unsearched++;
+        item = customOf(it); // 讀不懂的、雜事、一日團、搜不到的：沒有價格的自訂項目，使用者可以補價格或刪掉
+      }
+      // 備選、沒分天：放進「還沒排」，不算進比價（UJM 入口二情況 ③、備選）
+      if (it.optional || ai.undated) {
+        if (it.optional) item.alternative = true;
+        if (item.pending) { summary.pending--; delete item.pending; } // 還沒排本來就不算，排進某天之前不用先確認
+        unscheduled.push(item);
+        summary.unscheduled++;
+      } else items.push(item);
+    }
+
+    // 住宿：照當天範圍搜一次。只放確定是住宿、車站或區域的結果，其他（搜到別的東西）不填
+    let lodging: Lodging | undefined;
+    if (d.stay && !quotaOut) {
+      try {
+        const hit = await s.search(d.stay, center);
+        const kind = hit ? lodgingKind(hit.types) : undefined;
+        if (hit && kind && kind !== "place") lodging = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind };
+      } catch (e) {
+        if (!(e instanceof QuotaError)) throw e;
+        quotaOut = true;
+      }
+    }
+    if (!ai.undated) days.push({ dayIndex, items, ...(lodging ? { lodging } : {}), ...(startFrom ? { startFrom } : {}), ...(endAt ? { endAt } : {}) });
+  }
+  // 沒分天：給 3 個空的天讓使用者排（跟首頁加第一個地點時一樣）
+  if (ai.undated || days.length === 0) days.splice(0, days.length, ...[1, 2, 3].map(n => ({ dayIndex: n, items: [] })));
+  summary.days = ai.undated ? 0 : days.length;
+  return { days, unscheduled, summary, googleCalls: s.calls };
+}

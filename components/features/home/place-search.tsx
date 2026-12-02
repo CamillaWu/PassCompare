@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, MapPin, Search } from "lucide-react";
 import { noteDegraded } from "@/lib/degraded";
 import { searchNotice } from "@/lib/places/search-notice";
+import { PasteItinerary, looksLikeItinerary } from "./paste-itinerary";
 
 interface Suggestion { placeId: string; mainText: string; secondaryText: string }
 
@@ -44,12 +45,22 @@ export function PlaceSearch({ onPicked, compact = false }: {
   // 清單還沒出來就按了 Enter：等清單回來直接選第一筆，不讓使用者覺得「沒反應」
   const enterPending = useRef(false);
   const session = useRef<string>("");
+  // 貼上行程（UJM 入口二，2026-12-02 Camilla）：只在首頁。貼進來的有換行或超過 40 字，就切成大輸入框
+  const [pasteText, setPasteText] = useState<string | null>(null);
+  // 復原（規劃頁的總結列）：原文放回輸入框
+  useEffect(() => {
+    if (onPicked) return;
+    try {
+      const back = window.sessionStorage.getItem("paste-restore");
+      if (back) { window.sessionStorage.removeItem("paste-restore"); setPasteText(back); }
+    } catch { /* 讀不到就算了 */ }
+  }, [onPicked]);
   const newSession = () => { session.current = crypto.randomUUID(); };
 
   useEffect(() => {
     if (!session.current) newSession();
     const text = input.trim();
-    if (!text) return; // 清空輸入框時，建議由 onChange 清掉
+    if (!text || pasteText !== null) return; // 清空輸入框時，建議由 onChange 清掉；貼上行程時不查建議
     // 打字停 300 毫秒才查：每次建議都算一次請求（前 12 次計費）
     const t = setTimeout(async () => {
       const res = await fetch("/api/places/autocomplete", {
@@ -69,7 +80,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
       }
     }, 300);
     return () => clearTimeout(t);
-  }, [input]);
+  }, [input, pasteText]);
 
   const choose = async (s: Suggestion) => {
     setLoading(true);
@@ -113,18 +124,38 @@ export function PlaceSearch({ onPicked, compact = false }: {
     }
   };
 
+  if (pasteText !== null) {
+    return (
+      <div className="w-full max-w-xl mx-auto text-left">
+        <PasteItinerary text={pasteText} setText={setPasteText} onExit={line => { setPasteText(null); setInput(line ?? ""); }} />
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-xl mx-auto text-left">
       <div className="relative">
         <Search className={`absolute top-1/2 -translate-y-1/2 text-slate-400 ${compact ? "left-3 w-4 h-4" : "left-4 w-5 h-5"}`} />
         <input
           value={input}
-          onChange={e => { setInput(e.target.value); setMessage(null); if (!e.target.value.trim()) setSuggestions([]); }}
+          onChange={e => {
+            // 單行輸入框會吃掉換行，所以貼上在 onPaste 處理；這裡處理一路打字打超過 40 字的
+            if (!onPicked && looksLikeItinerary(e.target.value)) { setPasteText(e.target.value); setSuggestions([]); return; }
+            setInput(e.target.value); setMessage(null); if (!e.target.value.trim()) setSuggestions([]);
+          }}
+          onPaste={e => {
+            if (onPicked) return;
+            const pasted = e.clipboardData.getData("text");
+            if (!looksLikeItinerary(input + pasted)) return;
+            e.preventDefault();
+            setPasteText(input + pasted);
+            setSuggestions([]);
+          }}
           onKeyDown={onKeyDown}
           role="combobox"
           aria-expanded={suggestions.length > 0}
           aria-autocomplete="list"
-          placeholder="搜尋要去的地方，例如：函館山、景福宮"
+          placeholder={onPicked ? "搜尋要去的地方，例如：函館山、景福宮" : "搜尋要去的地方，或貼上整份行程"}
           aria-label="搜尋要去的地方"
           className={compact
             ? "w-full h-10 pl-10 pr-10 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:border-primary"
@@ -159,6 +190,12 @@ export function PlaceSearch({ onPicked, compact = false }: {
       </div>
 
       {message && <p className="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{message}</p>}
+
+      {!onPicked && (
+        <button onClick={() => { setPasteText(input); setSuggestions([]); }} className="mt-3 text-sm text-primary font-medium hover:underline">
+          已經有行程？貼上文字 →
+        </button>
+      )}
 
       {!onPicked && <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <span className="text-slate-500">試試看：</span>
