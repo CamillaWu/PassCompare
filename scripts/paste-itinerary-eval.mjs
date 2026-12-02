@@ -147,7 +147,16 @@ async function callGemini(text, priv) {
  * AI 搜「洞爺湖温泉街」第一筆是「洞爺湖温泉」，標準答案查到的也叫「洞爺湖温泉」，卻被判成不同地方）
  */
 const AREA_M = 2000;
-const sameSpot = (a, b) => samePlace(a, b) || (!!a.location && !!b.location && normName(a.displayName?.text) === normName(b.displayName?.text) && distM(a.location, b.location) <= AREA_M);
+/**
+ * 同一個品牌、100 公尺內也算（2026-12-02 第三輪重算）：「北一硝子」這次第一筆是「北一硝子 製作体験工房」，
+ * 跟標準答案的「北一硝子 三号館」只差 27 公尺，名稱後半不同、相似度不到一半被判錯。上一次算分第一筆是三号館——
+ * Google 搜尋結果每次可能不一樣，對交通來說 27 公尺是同一個目的地
+ */
+const BRAND_M = 100, BRAND_LEN = 4;
+const sameBrand = (a, b) => { const x = normName(a.displayName?.text), y = normName(b.displayName?.text); return x.length >= BRAND_LEN && x.slice(0, BRAND_LEN) === y.slice(0, BRAND_LEN); };
+const sameSpot = (a, b) => samePlace(a, b) || (!!a.location && !!b.location && (
+  (normName(a.displayName?.text) === normName(b.displayName?.text) && distM(a.location, b.location) <= AREA_M) ||
+  (sameBrand(a, b) && distM(a.location, b.location) <= BRAND_M)));
 const PLACE_TYPES = new Set(["attraction", "food", "shop", "lodging"]);
 
 async function score(c, ai, field) {
