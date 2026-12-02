@@ -47,7 +47,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const near = Number.isFinite(nLat) && Number.isFinite(nLng) && one(p.near) ? { lat: nLat, lng: nLng } : undefined;
 
   return (
-    <main className="container mx-auto p-4 md:p-6 md:pt-3 max-w-[1600px]">
+    // 左右邊界隨螢幕加寬（2026-12-02 Camilla：內容太貼螢幕邊緣）；手機維持 16px 才不擠
+    <main className="container mx-auto px-4 py-4 md:px-8 md:py-6 md:pt-3 lg:px-12 xl:px-16 max-w-[1600px]">
         {/* 回首頁（2026-12-01 Camilla：整頁沒有辦法回去重新搜地區）。行程自動存在瀏覽器，離開不會不見 */}
         <Link href="/" className="mb-3 inline-flex items-center gap-2 text-base font-semibold text-slate-800 hover:text-primary">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-white"><Map className="h-4 w-4" /></span>

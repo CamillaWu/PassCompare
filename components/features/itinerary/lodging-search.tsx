@@ -39,7 +39,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
   const showBox = editing || !own;
 
   return (
-    <div className="flex-1 min-w-[200px] space-y-1.5">
+    <div className="flex-auto min-w-[200px] space-y-1.5">
       <div className="flex items-center gap-2">
         <BedDouble className="w-3.5 h-3.5 text-slate-400 shrink-0" />
         {showBox ? (

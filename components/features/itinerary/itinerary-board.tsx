@@ -400,7 +400,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     };
 
     return (
-        <div ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-3">
+        <div ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2">
              {/* Day Header */}
             <div className={`group/day flex items-center gap-2 p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
                 {actions && (
@@ -439,9 +439,12 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 {itemNames.length ? `${itemNames.length} 個地點：${itemNames.join("、")}` : "還沒有地點"}
               </div>
             ) : (<>
+            {/* 住宿、出發時間、起訖點併成同一列（2026-12-02 Camilla 選丙：行程區太矮）；寬度不夠才自動換行。
+                裡面兩組用 display: contents，子項目直接排在這一列 */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3">
             {/* 住宿與出發時間。住宿用搜尋框（UJM D 站，2026-11-30 Camilla 選甲）；附地圖連結讓使用者確認位置 */}
             {onSetLodging && (
-              <div className="flex flex-wrap items-start gap-2 pl-3 text-sm text-slate-600">
+              <div className="contents text-sm text-slate-600">
                 <LodgingSearch
                   dayIndex={day.dayIndex}
                   lodging={day.lodging}
@@ -481,7 +484,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
 
             {/* 出發地／結束地：預設前一晚與今晚住宿，可以改成清單裡的機場、車站，或搜尋其他地點（決定 16、43） */}
             {onSetEndpoint && (
-              <div className="flex flex-wrap items-center gap-2 pl-3 text-xs text-slate-500">
+              <div className="contents text-xs text-slate-500">
                 <span className="inline-flex items-center gap-1">
                   從
                   <EndpointSelect
@@ -505,6 +508,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 </span>
               </div>
             )}
+            </div>
 
              {/* Day Items List (Sortable Context) */}
             <div 
@@ -590,21 +594,12 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <FoldContext.Provider value={fold}>
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
     <ItemActionsContext.Provider value={itemActions ? { ...itemActions, currencySymbol } : undefined}>
-    <Card className="h-full flex flex-col bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
-      <CardHeader className="pb-3 border-b flex flex-row items-center justify-between sticky top-0 bg-white/90 z-20 backdrop-blur">
-        <CardTitle className="text-lg flex items-center gap-2">
-          <CalendarDays className="w-5 h-5 text-primary" />
-          Itinerary Plan
-        </CardTitle>
-        <Badge variant="secondary" className="bg-slate-100 text-slate-600 font-normal">
-          {days.length} 天
-        </Badge>
-      </CardHeader>
-      
+    {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
+    <Card className="h-full flex flex-col gap-0 py-0 bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
       <CardContent className="flex-1 p-0 overflow-hidden relative">
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
         <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
-            <div className="p-4 space-y-8 pb-20"> {/* pb-20 for bottom space */}
+            <div className="p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
                 <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
                 <SortableContext id="sortable-days" items={days.map(d => `daysort-${d.dayIndex}`)} strategy={verticalListSortingStrategy}>
                 {days.map((day) => (

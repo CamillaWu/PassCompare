@@ -640,13 +640,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* 右：行程 */}
-      <div className={`min-w-0 ${findCollapsed ? "lg:col-span-12" : "lg:col-span-7"} lg:flex flex-col lg:h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
-         <div className="flex flex-col gap-4 mb-4">
+      {/* 行程區至少 600 高（2026-12-02 Camilla 選丙：筆電螢幕矮時一次只看得到一個地點）。
+          欄的高度是「一個螢幕」與「上方＋600」取大的，螢幕矮時整頁多捲一點，行程區不會被壓扁 */}
+      <div className={`min-w-0 ${findCollapsed ? "lg:col-span-12" : "lg:col-span-7"} lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
+         <div className="flex flex-col gap-2 mb-3">
              {/* 結果放到下方之後，拖景點的人看不到結論變了：上面放一條摘要，點了捲到結果（決定同上） */}
              {desktopBest && (
                <button
                  onClick={() => document.getElementById("compare-results")?.scrollIntoView({ behavior: "smooth" })}
-                 className="hidden lg:flex items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-2.5 text-base text-white shadow"
+                 className="hidden lg:flex items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-2 text-base text-white shadow"
                  title={desktopBest}
                >
                  {/* 方案名稱可能很長（兩張通票），截成一行，不擠壓「看比較」 */}
@@ -658,43 +660,42 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                <PasteSummaryBar note={paste} pendingIds={pendingIds} unscheduledCount={unscheduled.length}
                  showTransport={showTransport} onToggleTransport={() => setShowTransport(s => !s)} onUndo={undoPaste} onClose={closePaste} />
              )}
-             <div className="flex justify-between items-center">
-                <div>
-                  <h2 className="text-lg font-semibold flex items-center gap-2">
-                    {findCollapsed && (
-                      <button onClick={() => setFindCollapsed(false)} className="hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="打開找地點">
-                        <PanelLeftOpen className="w-4 h-4" />找地點
-                      </button>
-                    )}
-                    My Plan
-                  </h2>
-                  {/* 自動存在瀏覽器（UJM H 站） */}
-                  {hasAnything && untouchedSample && (
-                    <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
+             {/* 標題、存檔狀態、天數、出發日期併成一列（2026-12-02 Camilla 選丙），寬度不夠才換行 */}
+             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <h2 className="text-lg font-semibold flex items-center gap-2">
+                  {findCollapsed && (
+                    <button onClick={() => setFindCollapsed(false)} className="hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="打開找地點">
+                      <PanelLeftOpen className="w-4 h-4" />找地點
+                    </button>
                   )}
-                  {hasAnything && !untouchedSample && (
-                    <p className="text-xs text-slate-500">
-                      ✓ 已自動存在這個瀏覽器・
-                      <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>
-                    </p>
-                  )}
-                </div>
+                  My Plan
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{itineraryDays.length} 天</span>
+                </h2>
+                {/* 自動存在瀏覽器（UJM H 站） */}
+                {hasAnything && untouchedSample && (
+                  <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
+                )}
+                {hasAnything && !untouchedSample && (
+                  <p className="text-xs text-slate-500">
+                    ✓ 已自動存在這個瀏覽器・
+                    <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>
+                  </p>
+                )}
+                {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
+                <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">
+                  <span className="shrink-0">出發日期</span>
+                  <input
+                      type="date"
+                      value={startDate}
+                      onChange={e => setStartDate(e.target.value)}
+                      className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm"
+                      aria-label="出發日期（選填）"
+                  />
+                  <span className="text-xs text-slate-400 shrink-0">選填</span>
+                </label>
              </div>
-
-             {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
-             <label className="flex items-center gap-2 text-base text-slate-600">
-                <span className="shrink-0">出發日期</span>
-                <input
-                    type="date"
-                    value={startDate}
-                    onChange={e => setStartDate(e.target.value)}
-                    className="flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-base"
-                    aria-label="出發日期（選填）"
-                />
-                <span className="text-xs text-slate-400 shrink-0">選填</span>
-             </label>
          </div>
-         <div className="flex-1 overflow-hidden border rounded-xl shadow-inner bg-slate-50/50">
+         <div className="flex-1 lg:basis-0 lg:min-h-[600px] overflow-hidden border rounded-xl shadow-inner bg-slate-50/50">
             <ItineraryBoard
                 days={itineraryDays}
                 onRemoveItem={removeItem}

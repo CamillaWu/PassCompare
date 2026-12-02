@@ -206,17 +206,24 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
         </div>
 
         <div className="hidden md:block rounded-xl border border-slate-200 bg-white overflow-x-auto">
-          <table className="w-full border-collapse text-base" style={{ minWidth: 224 + dayIdx.length * 108 + 128 }}>
+          {/* 固定欄寬（2026-12-02 Camilla 選甲）：原本自動分欄，每天那格的通票長條不換行、先搶寬度，
+              天數一多買法欄就被擠成一字一行。買法 240、每天 144、總金額 168 像素，放不下就左右捲 */}
+          <table className="w-full table-fixed border-collapse text-base" style={{ minWidth: 240 + dayIdx.length * 144 + 168 }}>
+            <colgroup>
+              <col style={{ width: 240 }} />
+              {dayIdx.map(d => <col key={d} style={{ width: 144 }} />)}
+              <col style={{ width: 168 }} />
+            </colgroup>
             <thead>
               <tr className="text-left text-sm text-slate-500">
-                <th className="sticky left-0 z-10 w-56 bg-white px-4 py-2 font-medium">買法</th>
+                <th className="sticky left-0 z-10 bg-white px-4 py-2 font-medium">買法</th>
                 {dayIdx.map(d => (
-                  <th key={d} className="min-w-[108px] px-2 py-2 font-medium align-bottom">
+                  <th key={d} className="px-3 py-2 font-medium align-bottom">
                     <span className="block text-slate-700">第 {d} 天</span>
-                    <span className="block font-normal truncate max-w-[10rem]">{dayLabel(d)}</span>
+                    <span className="block font-normal truncate" title={dayLabel(d)}>{dayLabel(d)}</span>
                   </th>
                 ))}
-                <th className="sticky right-0 z-10 w-32 bg-white px-4 py-2 text-right font-medium">總金額</th>
+                <th className="sticky right-0 z-10 bg-white px-4 py-2 text-right font-medium">總金額</th>
               </tr>
             </thead>
             <tbody>
@@ -257,7 +264,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
                               </div>
                             );
                           })}
-                          <div className={cn("px-2 text-xs", paid ? "text-slate-700" : "text-slate-400")} suppressHydrationWarning>
+                          <div className={cn("px-3 text-xs", paid ? "text-slate-700" : "text-slate-400")} suppressHydrationWarning>
                             {paid ? `另付 ${fmt(paid)}` : "—"}
                           </div>
                         </td>
@@ -302,9 +309,12 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
               </div>
             )}
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
+          {/* 桌機跟左邊等高、超過就在框內捲（2026-12-02 Camilla 選甲：天數一多右欄拉得超長）。
+              框用絕對定位，列高只由左邊決定；左邊很短時至少 420 高 */}
+          <div className="lg:relative lg:min-h-[420px]">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 lg:absolute lg:inset-0 lg:flex lg:flex-col">
             <p className="text-base font-semibold text-slate-900">每天用了什麼</p>
-            <div className="mt-2 divide-y divide-slate-100">
+            <div className="mt-2 divide-y divide-slate-100 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2">
               {plan.daily.map(d => {
                 const paid = d.lines.reduce((n, l) => n + l.paid, 0);
                 const single = d.lines.reduce((n, l) => n + l.single, 0);
@@ -328,6 +338,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
                 );
               })}
             </div>
+          </div>
           </div>
         </div>
   );
