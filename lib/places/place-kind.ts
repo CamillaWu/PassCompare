@@ -24,6 +24,23 @@ export function lodgingKind(types: string[] | undefined): LodgingKind {
 }
 
 /**
+ * 是不是餐飲、商店（2026-12-02 Camilla 選「要擋」）：是的話不對門票，加成價格未查的地點。
+ * 起因：搜「札幌電視塔」時第二筆是「札幌電視塔禮品店」，名稱包含景點名，以前會被加成電視塔門票。
+ * 只看「有餐飲／商店類型」會誤擋：Google 實測五稜郭塔帶 store、白色戀人公園帶 food_store，
+ * 所以要「沒有任何觀光類型」才算。少對到一張門票是少算，比多算保守（CLAUDE.md 規則 3）
+ */
+const FOOD_SHOP = /restaurant|cafe|food|bakery|bar$|meal_|store|shop/;
+const SIGHT = new Set([
+  "tourist_attraction", "museum", "observation_deck", "amusement_park", "aquarium", "zoo", "art_gallery",
+  "historical_landmark", "historical_place", "national_park", "park", "botanical_garden", "garden", "water_park",
+  "cultural_landmark", "monument", "castle", "planetarium", "spa", "public_bath", "ferris_wheel", "cable_car",
+]);
+export function isFoodOrShop(types: string[] | undefined): boolean {
+  const t = types ?? [];
+  return t.some(x => FOOD_SHOP.test(x)) && !t.some(x => SIGHT.has(x));
+}
+
+/**
  * 附近車站去重：Google 常把同一站列兩筆（「首爾站」與「Seoul Station」、JR 與地鐵的上野），
  * 相距 250 公尺內當同一站，留排前面（較熱門）的。名稱不比，因為兩筆常是不同語言。
  */

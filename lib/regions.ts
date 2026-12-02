@@ -1,7 +1,7 @@
 import { getMockData } from "./mock/data";
 import { distanceKm } from "./transport/legs";
 import { attractionAliases, matchName, normalizeName } from "./algorithm/name-match";
-import { matchAttractionByName } from "./places/same-place";
+import { matchAttraction, matchAttractionByName } from "./places/same-place";
 import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
 
 /**
@@ -44,9 +44,13 @@ function cheapestTicket(data: SearchResults, attractionId: string): string | und
 
 /**
  * 搜到的地點加成行程項目（UJM A 站第一步，2026-11-26）：
- * 對得到景點清單（名稱、別名，或 300 公尺內）就加門票（區域加成地點）；對不到加成「價格未查」的地點（v3.5，決定 39）
+ * 對得到景點清單（名稱、別名，或 300 公尺內而且名稱像）就加門票（區域加成地點）；對不到加成「價格未查」的地點（v3.5，決定 39）
  */
-export function placeToItem(data: SearchResults, place: { name: string; lat?: number; lng?: number; placeId?: string }): ItineraryItem {
+export function placeToItem(data: SearchResults, place: { name: string; lat?: number; lng?: number; placeId?: string; foodShop?: boolean }): ItineraryItem {
+  const coords = place.lat !== undefined && place.lng !== undefined ? { lat: place.lat, lng: place.lng } : {};
+  const pid = place.placeId ? { placeId: place.placeId } : {};
+  // 餐飲、商店不對門票（2026-12-02 Camilla 選「要擋」）：「札幌電視塔禮品店」名稱包含景點名，不能變成電視塔門票
+  if (place.foodShop) return { instanceId: crypto.randomUUID(), type: "place", name: place.name, reason: "unpriced", ...coords, ...pid };
   const byName = matchName(place.name, data.attractions);
   let attractionId = byName.ticketId ? data.attractions.find(a => a.ticketOptions.some(t => t.id === byName.ticketId))?.id : undefined;
   // 區域沒有票種，名稱比對對不到票：另外比區域的名稱與別名
@@ -56,16 +60,13 @@ export function placeToItem(data: SearchResults, place: { name: string; lat?: nu
   }
   // 名稱互相包含（「東京晴空塔」對「東京晴空塔 (Tokyo Skytree)」），只對到一個才算
   if (!attractionId) attractionId = matchAttractionByName(place.name, data.attractions)?.id;
+  // 距離：300 公尺內「而且名稱像」才算（matchAttraction，熱門景點同一套，F10）。
+  // 以前只看距離，2026-12-02 貼上行程實測：札幌「市時計台」「大通公園」都在電視塔 300 公尺內，全變成電視塔門票，
+  // 全部單買多算 ¥2,000、通票看起來比實際划算。Camilla 選甲：名稱不像就當價格未查，少算比多算保守（CLAUDE.md 規則 3）；
+  // 同一個景點名稱寫法差很多（例如日文名）對不到時，補別名
   if (!attractionId && place.lat !== undefined && place.lng !== undefined) {
-    const near = data.attractions
-      .filter(a => a.location)
-      .map(a => ({ a, d: distanceKm({ lat: place.lat!, lng: place.lng! }, a.location!) * 1000 }))
-      .filter(x => x.d <= 300)
-      .sort((x, y) => x.d - y.d)[0];
-    attractionId = near?.a.id;
+    attractionId = matchAttraction({ id: place.placeId ?? "", name: place.name, lat: place.lat, lng: place.lng }, data.attractions)?.id;
   }
-  const coords = place.lat !== undefined && place.lng !== undefined ? { lat: place.lat, lng: place.lng } : {};
-  const pid = place.placeId ? { placeId: place.placeId } : {};
   const attraction = attractionId ? data.attractions.find(a => a.id === attractionId) : undefined;
   if (attraction?.kind === "area") {
     return { instanceId: crypto.randomUUID(), type: "place", name: attraction.name, reason: "area", ...(attraction.location ?? coords), ...pid };

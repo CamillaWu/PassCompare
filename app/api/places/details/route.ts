@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findRegion } from "@/lib/regions";
-import { lodgingKind } from "@/lib/places/place-kind";
+import { isFoodOrShop, lodgingKind } from "@/lib/places/place-kind";
 import { DEGRADED, DEMO_PREFIX, demoDetails, isQuotaError } from "@/lib/quota";
 
 /**
@@ -34,11 +34,12 @@ export async function GET(request: Request) {
     const at = { lat: json.location.latitude as number, lng: json.location.longitude as number };
     const region = findRegion(at);
     // kind 給住宿搜尋框用（v3.8 決定 42）：types 本來就在基本欄位裡，不多花錢
+    // foodShop 給對景點用（2026-12-02 Camilla：商店不對門票）：一樣只看 types，不多花錢
     // 國家給起訖點用（v3.9 決定 43）：addressComponents 跟 location、types 同屬 Essentials，不多花錢
     const country = (json.addressComponents as { shortText?: string; types?: string[] }[] | undefined)
       ?.find(c => c.types?.includes("country"))?.shortText;
     return NextResponse.json({
-      found: true, ...at, region: region ? { key: region.key, name: region.name } : null, kind: lodgingKind(json.types),
+      found: true, ...at, region: region ? { key: region.key, name: region.name } : null, kind: lodgingKind(json.types), foodShop: isFoodOrShop(json.types),
       ...(country ? { countryCode: country } : {}),
     });
   } catch {
