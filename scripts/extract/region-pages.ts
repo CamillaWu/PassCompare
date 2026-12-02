@@ -30,7 +30,7 @@ const NOT_FOUND = /ページが見つかりません|お探しのページ|404 N
 const ENDED = /販売(を)?終了|販売(を)?停止|販売中止|受付(を)?終了|取り扱い(を)?終了|取扱終了|サービス(を)?終了|停止販售|停售|已停止販售|已下架|no longer (available|sold)|discontinued/i;
 const PRICE = /[¥￥]\s?\d|\d[\d,]*\s?円|NT\$\s?\d|HK\$\s?\d|US\$\s?\d|\d[\d,]*\s?(日圓|日元)/;
 
-type Check = { url: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean };
+type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean };
 
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const kindOf = (h: string): Check["kind"] => PLATFORM_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "售票平台" : BLOG_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "不採用" : "其他網站";
@@ -69,6 +69,9 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "ja,zh-TW;q=0.8,en;q=0.6" }, redirect: "follow", signal: ctrl.signal });
     const buf = await r.arrayBuffer();
     clearTimeout(timer);
+    // 搜尋來源是 Google 的轉址網址（vertexaisearch…），要看最後落在哪個網站才能分售票平台、部落格
+    const finalHost = hostOf(r.url);
+    if (finalHost && finalHost !== base.host) { base.finalUrl = r.url; base.host = finalHost; base.kind = kindOf(finalHost); }
     if (r.status === 403 || r.status === 429 || r.status === 503) return { ...base, status: `擋自動抓取（${r.status}）` };
     if (buf.byteLength > 5_000_000) return { ...base, status: "檔案太大，不檢查" };
     const text = htmlToText(new TextDecoder("utf-8").decode(buf));
