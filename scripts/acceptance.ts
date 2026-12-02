@@ -11,6 +11,7 @@ import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
 import { placeToItem, sampleItinerary } from "../lib/regions";
+import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
@@ -989,6 +990,33 @@ console.log("\n搜尋框：300 公尺內要名稱也像才加門票（2026-12-02
   check("「札幌電視塔」照樣對到電視塔門票", tower.type === "ticket" && tower.refId === "tkt_TVTOWER", JSON.stringify(tower));
   const out = run(data, [{ dayIndex: 1, items: [placeToItem(data, clock), placeToItem(data, park), tower] }]);
   check("時計台＋大通公園＋電視塔：全部單買 ¥1,000（只有電視塔收錢）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 1000);
+}
+
+console.log("\n搜尋框：餐飲、商店不對門票（2026-12-02 Camilla：要擋）");
+{
+  const data = getMockData("hokkaido");
+  // Google 類型是 2026-12-02 實測的（Place Details 基本欄位 types）
+  const T = {
+    giftShop: ["gift_shop", "point_of_interest", "store", "establishment"],
+    tvTower: ["tourist_attraction", "observation_deck", "point_of_interest", "establishment"],
+    goryokaku: ["observation_deck", "tourist_attraction", "museum", "point_of_interest", "store", "establishment"],
+    shiroiKoibito: ["amusement_park", "tourist_attraction", "chocolate_shop", "candy_store", "food_store", "food", "point_of_interest", "store", "establishment"],
+    musicBox: ["store", "point_of_interest", "establishment"],
+  };
+  check("禮品店、音樂盒堂（只有商店類型）算商店", isFoodOrShop(T.giftShop) && isFoodOrShop(T.musicBox));
+  check("電視塔、五稜郭塔（也帶 store）、白色戀人公園（也帶 food）有觀光類型，不算商店", !isFoodOrShop(T.tvTower) && !isFoodOrShop(T.goryokaku) && !isFoodOrShop(T.shiroiKoibito));
+  check("沒有類型不算商店（示範地點、舊網址）", !isFoodOrShop(undefined) && !isFoodOrShop([]));
+  // 禮品店名稱跟「札幌電視塔 (Sapporo TV Tower)」不夠像，300 公尺內要名稱像（上一題）就已經對不到；
+  // 這題的商店名稱完整包含景點別名（五稜郭タワー），只比名稱會對到門票，要靠商店類型擋
+  const shop = { name: "五稜郭タワー ショップ", lat: 41.7942, lng: 140.7538 };
+  const before = placeToItem(data, shop);
+  check("測資前提：不標商店的話，名稱包含別名「五稜郭タワー」會對到門票", before.type === "ticket");
+  const it = placeToItem(data, { ...shop, foodShop: isFoodOrShop(T.giftShop) });
+  check("「五稜郭タワー ショップ」（商店）加成價格未查的地點，不是五稜郭塔門票", it.type === "place" && it.reason === "unpriced" && it.name === shop.name && it.lat === shop.lat, JSON.stringify(it));
+  const tvShop = placeToItem(data, { name: "札幌電視塔禮品店", lat: 43.0611, lng: 141.3564, foodShop: isFoodOrShop(T.giftShop) });
+  check("「札幌電視塔禮品店」不是電視塔門票", tvShop.type === "place" && tvShop.reason === "unpriced");
+  const gory = placeToItem(data, { name: "五稜郭塔", lat: 41.7942, lng: 140.7538, foodShop: isFoodOrShop(T.goryokaku) });
+  check("「五稜郭塔」照樣對到門票", gory.type === "ticket" && gory.refId === data.attractions.find(a => a.id === "attr_HKD_002")!.ticketOptions[0].id, JSON.stringify(gory));
 }
 
 console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

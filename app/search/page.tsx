@@ -38,7 +38,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     // 網址帶進來的地點 ID 只收 Google 的格式（英數、底線、連字號），其他丟掉
     const pid = one(p.pid);
     const placeId = pid && /^[A-Za-z0-9_-]{10,300}$/.test(pid) ? pid : undefined;
-    const item = placeToItem(searchData, { name: name.slice(0, 100), placeId, ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) });
+    const item = placeToItem(searchData, { name: name.slice(0, 100), placeId, foodShop: one(p.fs) === "1", ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) });
     initialDays = [{ dayIndex: 1, items: [item] }, { dayIndex: 2, items: [] }, { dayIndex: 3, items: [] }];
   }
 
