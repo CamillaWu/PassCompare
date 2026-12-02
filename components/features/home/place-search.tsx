@@ -17,6 +17,8 @@ export interface PickedPlace {
    * 改打開那個城市的熱門景點清單讓使用者挑。判斷跟住宿搜尋框同一套（Google 類型，基本欄位，不多花錢）
    */
   isArea: boolean;
+  /** 餐飲、商店（Google 類型判斷，不多花錢）：不對門票（2026-12-02 Camilla） */
+  foodShop?: boolean;
 }
 
 /** 「試試看」（UJM A 站決定乙）：點了就加進行程。都是熱門地區、對得到景點清單的 */
@@ -96,7 +98,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
       setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京、大阪、首爾、北海道；其他地區之後會自動在背景查。`);
       return;
     }
-    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region, isArea: res.kind === "area" };
+    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region, isArea: res.kind === "area", foodShop: !!res.foodShop };
     if (onPicked) {
       // 畫面回傳一句話就顯示（例如換地區的說明），沒回傳就清空輸入框
       const note = onPicked(picked);
@@ -106,7 +108,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
     // 首頁選到城市：不加進行程，打開地區、熱門景點先列這個城市的（near 只拿來挑城市，不存）
     const go = picked.isArea
       ? new URLSearchParams({ q: res.region.key, near: `${res.lat},${res.lng}` })
-      : new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng) });
+      : new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng), ...(res.foodShop ? { fs: "1" } : {}) });
     router.push(`/search?${go}`);
   };
 
