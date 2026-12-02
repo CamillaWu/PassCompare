@@ -1,5 +1,6 @@
 import type { DayEndpoint, ItineraryDay, ItineraryItem, Lodging, SearchResults } from "../types/schema";
 import { placeToItem } from "../regions";
+import { nearestCity } from "../transport/legs";
 import { distM, samePlace, similar, type GooglePlace } from "../places/same-place";
 import { lodgingKind } from "../places/place-kind";
 import { isQuotaError } from "../quota";
@@ -208,7 +209,9 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
       try {
         const hit = await s.search(d.stay, center);
         const kind = hit ? lodgingKind(hit.types) : undefined;
-        if (hit && kind && kind !== "place") lodging = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind };
+        // 城市照座標判斷最近的城市（跟住宿搜尋框同一套，workspace 的 handleSetLodging）
+        const cityName = hit ? nearestCity(data, hit) : undefined;
+        if (hit && kind && kind !== "place") lodging = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind, ...(cityName ? { cityName } : {}) };
       } catch (e) {
         if (!(e instanceof QuotaError)) throw e;
         quotaOut = true;

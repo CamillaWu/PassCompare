@@ -1074,7 +1074,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("雜事、一日團：沒有價格的自訂項目", d1.items.some(i => i.type === "custom" && i.name === "下午自由逛") && d2.items.some(i => i.type === "custom" && i.name === "一日團"));
   check("備選放進還沒排、標備選", r.unscheduled.length === 1 && r.unscheduled[0].alternative === true && r.unscheduled[0].pastedText === "有時間去大沼", JSON.stringify(r.unscheduled));
   check("行程中間的車站放進行程當地點", d2.items.some(i => i.type === "place" && i.name === "小樽駅"));
-  check("住宿搜到區域：填進當晚住宿（kind area）", d1.lodging?.name === "湯の川温泉" && d1.lodging.kind === "area", JSON.stringify(d1.lodging));
+  check("住宿搜到區域：填進當晚住宿（kind area），帶最近的城市（函館）", d1.lodging?.name === "湯の川温泉" && d1.lodging.kind === "area" && d1.lodging.cityName === "函館", JSON.stringify(d1.lodging));
   check("總結：2 天、2 筆要確認、3 個自訂項目、1 個還沒排", r.summary.days === 2 && r.summary.pending === 2 && r.summary.custom === 3 && r.summary.unscheduled === 1, JSON.stringify(r.summary));
   check("每天的行程都通過契約格式檢查", r.days.every(d => ItineraryDaySchema.safeParse(d).success));
 
