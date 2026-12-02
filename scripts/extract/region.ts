@@ -34,15 +34,16 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
     query: "沖繩本島（日本沖繩縣）",
     families: [
       { id: 4, name: "バスモノパス", main: true, match: [/バスモノ|bus ?mono/i] },
+      // 2026-12-01 第一次實跑：AI 列的舊商品。リウボウ旅行的「エンジョイフリーパス」頁現在賣的是とくとくパス，
+      // AI 寫的「美麗海＋11 處設施、¥4,300」是改版前的內容 → 過時的票，算錯（Camilla 確認）
+      { id: 0, name: "美ら海エンジョイパス（舊商品，算錯）", main: false, score: "wrong", match: [/エンジョイ|enjoy ?pass/i] },
+      // 2026-12-02 第三輪：「OKINAWA ENJOY PASS」被分進樂享，所以舊商品這條移到樂享前面
       { id: 13, name: "樂享周遊券", main: true, match: [/樂享|乐享|have fun in okinawa|楽しい沖縄/i] },
       { id: 12, name: "Okinawa FunPASS", main: true, match: [/fun ?pass|好好玩沖繩/i] },
       { id: 11, name: "JTB とくとくパス", main: true, match: [/とくとく|tokutoku/i] },
       { id: 0, name: "Go!Go! 四合一（不計分）", main: false, score: "none", match: [/go ?! ?go|gogo/i] },
       // 2026-12-01 第一次實跑：「沖縄路線バス オフ・ピーク1日パス」沒對到，補「路線バス…パス」
       { id: 2, name: "沖縄路線バス周遊パス", main: true, match: [/周遊パス|路線バス.*パス|路線バス周遊|路線巴士周遊|OTOPa|okinawa bus pass|bus.*pass/i] },
-      // 2026-12-01 第一次實跑：AI 列的舊商品。リウボウ旅行的「エンジョイフリーパス」頁現在賣的是とくとくパス，
-      // AI 寫的「美麗海＋11 處設施、¥4,300」是改版前的內容 → 過時的票，算錯（待 Camilla 確認）
-      { id: 0, name: "美ら海エンジョイパス（舊商品，算錯）", main: false, score: "wrong", match: [/エンジョイ|enjoy ?pass/i] },
       // 2026-12-01 第一次實跑：AI 找到、標準答案漏的真票（官方頁 yanbaru-expressbus.com/freepass），Camilla 勾「算」→ 第 20 個系列
       { id: 20, name: "古宇利フリーきっぷ（やんばる急行三島線）", main: false, match: [/古宇利.*(フリー|自由)|三島線.*(フリー|乗り放題)/] },
       { id: 14, name: "東京バス（沖縄）フリーパス", main: false, match: [/東京バス|東京巴士|tokyo ?bus/i] },
@@ -62,6 +63,15 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 0, name: "やんばるグルっと（標準答案：不算）", main: false, score: "wrong", match: [/グルっと|環遊/] },
       { id: 1, name: "單軌電車搭到飽（ゆいレール）", main: true, match: [/ゆいレール|モノレール|yui ?rail|monorail|單軌|单轨/i] },
       { id: 19, name: "Klook 沖繩景點通票", main: false, match: [/klook/i] },
+      // 2026-12-02 第三輪：AI 找到、標準答案沒有的，Claude 用瀏覽器查證、Camilla 勾選
+      { id: 21, name: "LeaLea 接駁巴士 美浜アメリカンビレッジ 1日券", main: false, match: [/lealea|アメリカンビレッジ|american ?village/i] },
+      { id: 0, name: "那覇市文化施設共通入場券 WAKUWAKU（2025-08 停售，算錯）", main: false, score: "wrong", match: [/wakuwaku|文化施設共通/i] },
+      { id: 0, name: "ジンベエ・マリン＋美ら海套票（找不到現行販售頁，算錯）", main: false, score: "wrong", match: [/ジンベエ|じんべえ|jinbei|美ら海高速船|第一マリン/i, /水族館|aquarium|セット/i] },
+      // 只有船票（ジンベエ・マリン往復乗船券）：查證表說「船票本身不是通票」；看不出是不是來回優惠，先不計分
+      { id: 0, name: "ジンベエ・マリン 船票（不是通票，不計分）", main: false, score: "none", match: [/ジンベエ|じんべえ|jinbei|美ら海高速船|第一マリン/i] },
+      { id: 0, name: "沖縄 8 大観光施設パス（舊名稱或停售，算錯）", main: false, score: "wrong", match: [/8大|８大|eight okinawa/i] },
+      { id: 0, name: "那覇ナイトパス（範圍外：酒吧，不計分）", main: false, score: "none", match: [/ナイトパス|night ?pass/i] },
+      { id: 0, name: "152 番お帰りバス無料チケット（不是買的票，不計分）", main: false, score: "none", match: [/お帰りバス|152/] },
     ],
   },
 };
