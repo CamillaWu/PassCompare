@@ -9,15 +9,16 @@ import { z } from "zod";
  *  - 5A（本次）：效期加可用日限制、涵蓋改成一個設施一筆並記下條款原名與比對結果、
  *    涵蓋條件、固定金額折扣、交通涵蓋結構化、購買須知、出發日期、新旗標
  *  - 5B（本次）：住宿、出發時間、選填停留時間、景點位置、業者別名、路段（前端查 Routes API，引擎只讀）
- *    沒填住宿的那天仍用「搭 N 趟」，算術驗收題走這條
+ *    v3.10（決定 44）起沒填住宿也查景點之間的路段；「搭 N 趟」只留給算術驗收題
  *  - 5C（本次）：一個地區多個城市、通票適用範圍、出發地／結束地、住宿經 Geocoding 轉座標、手動巴士路線、日本改用 NAVITIME
  *  - v3.3（F8 之後，決定 25～31）：交通「不確定」狀態、折扣與優惠移出涵蓋、每條規則記來源與引文
  *  - v3.5（決定 39）：沒有門票的地點。景點加 kind（區域可以沒有票種）、行程項目加 place
  *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
+ *  - v3.10（決定 44）：拿掉畫面上的「搭一趟車」，沒住宿的天查景點到景點的路段
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.9.0";
+export const CONTRACT_VERSION = "3.10.0";
 
 // ==========================================
 // 出處與旗標
@@ -304,7 +305,7 @@ export const TransportRuleSchema = z.object({
  * 交通涵蓋。取代 v2 的 coversAllTransport（只有是或否）。
  * 一段搭車只要符合任何一條規則（交通方式、業者、範圍），而且沒被排除，就算涵蓋。
  *
- * 沒填住宿、以「搭 N 趟」估算的日子沒有路段資料，引擎只看「這張票有沒有交通涵蓋」並揭露。
+ * 以「搭 N 趟」估算的日子（只有算術驗收題）沒有路段資料，引擎只看「這張票有沒有交通涵蓋」並揭露。
  */
 export const TransportCoverageSchema = z.object({
   rules: z.array(TransportRuleSchema).min(1),
@@ -484,15 +485,15 @@ export type SearchResults = z.infer<typeof SearchResultsSchema>;
 // ==========================================
 
 /**
- * 行程項目。5A 暫時保留 transport（搭一趟車），因為還沒有 Routes API。
- * 5B 會拿掉它，改由景點順序與住宿自動產生路段。
+ * 行程項目。transport（搭一趟車）v3.10 起畫面不再產生（決定 44），型別保留只因為
+ * 算術驗收題的答案就是「地鐵 3 趟」，用它當輸入才對得上通用 AI 的對照結果。
  */
 /** 停留時間選填（決定 14）：決策時刻的使用者常常還沒排到每個點待多久 */
 const stayMinutes = z.number().int().positive().optional();
 
 export const ItineraryItemSchema = z.discriminatedUnion("type", [
   z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string(), stayMinutes }),
-  /** 搭一趟車。只在沒填住宿的那天計算；填了住宿就由路段取代 */
+  /** 搭一趟車。只給算術驗收題用；舊行程讀進來會被移除。那天有路段就不計 */
   z.object({ instanceId: z.string(), type: z.literal("transport") }),
   z.object({
     instanceId: z.string(),

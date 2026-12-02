@@ -28,7 +28,7 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
     const type = active.data.current?.type;
     
     // 景點卡片自契約 v3（2026-11-22）起送出的 type 是 "ticket"，漏了它就拖不進行程
-    if (type === "ticket" || type === "attraction" || type === "pass" || type === "transport") {
+    if (type === "ticket" || type === "attraction" || type === "pass") {
         setActiveDragType("resource");
         // 熱門景點沒有資源卡片的資料，只帶名稱（label）給拖曳中的預覽
         setActiveDragItem(active.data.current?.itemData ?? { label: active.data.current?.label });

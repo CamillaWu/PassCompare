@@ -4,7 +4,6 @@ import { DayEndpoint, ItineraryDay, ItineraryItem, Lodging } from "@/lib/types/s
 /** 新增項目時要帶的資料。instanceId 由 hook 產生，所以不在這裡 */
 export type NewItineraryItem =
   | { type: "ticket"; refId: string }
-  | { type: "transport" }
   | { type: "custom"; name: string; price: number }
   | { type: "place"; name: string; reason: "area" | "unpriced" | "other_region"; regionName?: string; lat?: number; lng?: number; placeId?: string };
 import { arrayMove } from "@dnd-kit/sortable";

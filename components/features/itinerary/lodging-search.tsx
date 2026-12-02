@@ -76,7 +76,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
 
       {/* 空著時不擋排行程，只提示可以先選車站（UJM D 站） */}
       {!own && !inheritedName && !area && !input && (
-        <p className="pl-5 text-xs text-slate-400">還沒訂飯店也可以先選一個車站當出發點，交通時間才算得出來</p>
+        <p className="pl-5 text-xs text-slate-400">還沒訂飯店也可以先選一個車站當出發點，往返飯店的交通才算得進去</p>
       )}
 
       {area && (

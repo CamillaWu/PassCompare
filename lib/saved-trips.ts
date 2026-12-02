@@ -40,10 +40,18 @@ export function listTrips(): SavedTrip[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     const list = raw ? (JSON.parse(raw) as SavedTrip[]) : [];
-    return Array.isArray(list) ? [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : [];
+    return Array.isArray(list) ? [...list].map(dropRides).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : [];
   } catch {
     return [];
   }
+}
+
+/**
+ * v3.10 之前存的「搭一趟車」讀進來直接移除（決定 44，Camilla 選甲）：
+ * 那天改用景點之間的路段算，留著就是一張看得到、不算錢的卡片
+ */
+export function dropRides(trip: SavedTrip): SavedTrip {
+  return { ...trip, days: trip.days.map(d => ({ ...d, items: d.items.filter(i => i.type !== "transport") })) };
 }
 
 export function getTrip(id: string): SavedTrip | undefined {

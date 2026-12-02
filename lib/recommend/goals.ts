@@ -20,7 +20,7 @@ export function purchaseCount(r: ComparisonResult): number {
 
 export interface Goals {
   cheap: ComparisonResult;
-  /** 沒有路段資料時是 undefined（畫面寫「填住宿或出發車站才算得出搭車時間」） */
+  /** 沒有路段資料時是 undefined（畫面寫「地點不到兩個，或查不到路線，算不出搭車時間」） */
   fast?: ComparisonResult;
   simple: ComparisonResult;
 }
