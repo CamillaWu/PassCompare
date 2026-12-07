@@ -96,8 +96,8 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 31, name: "Skyliner & 帝都タクシー", main: false, match: [/スカイライナー|skyliner/i, /タクシー|taxi|計程車/i] },
       { id: 17, name: "Skyliner & Tokyo Subway Ticket", main: true, match: [/スカイライナー|skyliner/i, /subway|地下鉄|地下鐵|地鐵|メトロ/i] },
       { id: 19, name: "リムジン＆サブウェイパス", main: true, match: [/リムジン|limousine|利木津/i, /subway|サブウェイ|地下鉄|地下鐵|地鐵/i] },
-      // 第 36 張：只在 Trip.com 看到、價錢等於兩張單程。Claude 建議改不計分，等 Camilla 勾（2026-12-08）
-      { id: 32, name: "利木津巴士 來回票", main: false, match: [/リムジン|limousine|利木津/i, /往復|來回|round/i] },
+      // 第 36 張：只在 Trip.com 看到、價錢等於兩張單程，沒有折扣就不是優惠票 → 不計分（2026-12-08 Camilla 同意）
+      { id: 0, name: "利木津巴士 來回票（沒有折扣，不計分）", main: false, score: "none", match: [/リムジン|limousine|利木津/i, /往復|來回|round/i] },
       { id: 18, name: "京急 羽田＋地下鐵", main: true, match: [/京急|keikyu|羽得/i, /羽田|haneda|羽得|subway|地下鉄|地下鐵|ちか鉄/i] },
       { id: 20, name: "N'EX 往復", main: true, match: [/n'?ex|成田エクスプレス|成田特快|narita express/i] },
       { id: 21, name: "モノレール＆山手線内割引きっぷ", main: false, match: [/山手線内割引|山手線內|yamanote line (area )?discount/i] },
