@@ -23,7 +23,7 @@ import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algori
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, type Searcher } from "../lib/paste/place";
-import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, pasteSiteLimit } from "../lib/limits";
+import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, refundPaste } from "../lib/limits";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 
@@ -1160,6 +1160,17 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   for (let n = 0; n < GSEARCH_MONTHLY.paste; n++) await gsearchTake("paste");
   const monthly = await checkPaste("tester", true);
   check("貼上行程：本月到 4,800 次就停用（管理者也停），回 monthly", !monthly.ok && monthly.which === "monthly", JSON.stringify(monthly));
+  check("每月用完：分得出是用完（used_up），不是連不上", (await gsearchTry("popular")) === "used_up");
+
+  console.log("\n記帳的 Upstash 連不上：一樣不打 Google，但原因要說對（2026-12-07 失敗對照表缺口四）");
+  // 指到一個連不上的位址，模擬 Upstash 掛掉
+  process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "x";
+  check("連不上：熱門景點回 unavailable，不是 used_up", (await gsearchTry("popular")) === "unavailable");
+  check("連不上：貼上行程丟錯誤（畫面回「暫時不能讀行程」），不回「這個月用完」", await checkPaste("tester", false).then(() => false, () => true));
+  check("連不上：退次數丟錯誤（route 用 catch 接住，請求照樣回訊息）",await refundPaste("tester", "2026-12-07").then(() => false, () => true));
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
   process.exit(failed === 0 ? 0 : 1);

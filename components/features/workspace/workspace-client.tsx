@@ -149,8 +149,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 約略台幣（Camilla 選乙）：中央銀行匯率，抓不到就不顯示
   const [fx, setFx] = useState<FxRates | null>(null);
+  // 抓不到要說出來（2026-12-07 失敗對照表缺口三）：不然台幣切換默默消失，使用者不知道為什麼變成日圓
+  const [fxFailed, setFxFailed] = useState(false);
   useEffect(() => {
-    fetch("/api/fx").then(r => r.json()).then(j => setFx(j.rates ?? null)).catch(() => setFx(null));
+    fetch("/api/fx").then(r => r.json()).then(j => { setFx(j.rates ?? null); setFxFailed(!j.rates); }).catch(() => { setFx(null); setFxFailed(true); });
   }, []);
 
   // 地點的提示（v3.6，決定 40）：去這裡常用某張票，只提示、不自動加；同一天已經有那張票就不再提示
@@ -450,6 +452,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 切到當地貨幣時只隱藏、不拿掉，切換按鈕的位置才不會跳（2026-12-01 Camilla） */}
       <span className={`text-xs text-slate-400 ${money === "twd" ? "" : "invisible"}`} aria-hidden={money !== "twd"}>約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>
     </span>
+  ) : fxFailed ? (
+    <span className="text-sm text-slate-500">暫時抓不到匯率，金額用當地貨幣（{localSymbols}）顯示</span>
   ) : null;
   // 桌機可以收起左欄「找地點」，行程變全寬（2026-12-01 Camilla）。手機本來就一次一個分頁，不受影響
   const [findCollapsed, setFindCollapsed] = useState(false);
