@@ -25,7 +25,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "gift",
         "text": "コーヒーまたはソフトクリームのサービス"
       },
-      "note": "食事の際、お支払いの前に提示。乗車券の利用日のみ有効",
+      "note": "用餐時、結帳前出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -39,7 +39,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "percent",
         "value": 10
       },
-      "note": "セットメニューを除く、お支払いの前に提示。乗車券の利用日のみ有効",
+      "note": "套餐除外，結帳前出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -53,7 +53,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "gift",
         "text": "オリジナルポストカードプレゼント"
       },
-      "note": "ロープウェイ普通運賃乗車券購入時に提示、お支払いの前に提示。乗車券の利用日のみ有効",
+      "note": "買纜車一般票時出示，結帳前出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -67,7 +67,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "gift",
         "text": "ソフトドリンクのサービス"
       },
-      "note": "食事の際、注文の際に提示。乗車券の利用日のみ有効",
+      "note": "用餐時、點餐時出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -85,7 +85,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "percent",
         "value": 10
       },
-      "note": "セットメニューを除く、お支払いの前に提示。乗車券の利用日のみ有効",
+      "note": "套餐除外，結帳前出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -99,7 +99,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "percent",
         "value": 10
       },
-      "note": "アルコール類を除く、お支払いの前に提示。乗車券の利用日のみ有効",
+      "note": "酒類除外，結帳前出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -113,7 +113,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "amount",
         "value": 50
       },
-      "note": "お支払いの前に提示。乗車券の利用日のみ有効",
+      "note": "結帳前出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -127,7 +127,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "gift",
         "text": "オリジナルポストカードプレゼント"
       },
-      "note": "展望チケット購入時に提示。他の優待、割引等の併用は不可。お支払いの前に提示。乗車券の利用日のみ有効",
+      "note": "買展望台門票時出示，不能和其他優惠、折扣併用。結帳前出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -141,7 +141,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "gift",
         "text": "ドリンクバーのサービス"
       },
-      "note": "食事の際、注文の際に提示。乗車券の利用日のみ有効",
+      "note": "用餐時、點餐時出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -159,7 +159,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         "kind": "other",
         "text": "特別展観覧料一般100円引き、小・中・高・大学生50円引き"
       },
-      "note": "お支払いの前に提示。乗車券の利用日のみ有効",
+      "note": "結帳前出示。只限車票使用當天",
       "evidence": [
         {
           "sourceId": "shop_list",
@@ -208,7 +208,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
         ],
         "scope": {
           "kind": "map_area",
-          "note": "函館バス指定区間（函館バスHP）"
+          "note": "函館巴士指定區間（見函館巴士官網）"
         },
         "certainty": "unclear",
         "certaintyNote": "條款僅載明「函館バス指定区間」，未具體列出適用的路線或站點清單，須至函館バス官方網站查詢。",
@@ -226,7 +226,7 @@ export const HAKODATE_1DAY: Pass = PassSchema.parse({
     "paymentMethods": [
       "credit_card"
     ],
-    "note": "スマートフォン利用・クレジット決済でのみ購入可能（「ぐるっと北海道」やWebアプリ「DohNa!!」から購入）。1つの端末で最大8名分のご利用が可能（乗車券の分配は不可）。スクリーンショットでの利用不可。",
+    "note": "只能用手機、刷信用卡購買（在「ぐるっと北海道」或網頁 App「DohNa!!」買）。一支手機最多 8 人用（不能把票分到別人手機）。不能用截圖。",
     "evidence": [
       {
         "sourceId": "page_4_6",

@@ -26,7 +26,7 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
         "kind": "percent",
         "value": 20
       },
-      "note": "呈示で運賃・料金が2割引",
+      "note": "出示可享車資 8 折",
       "evidence": [
         {
           "sourceId": "hakobus_page",
@@ -105,7 +105,7 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
         ],
         "scope": {
           "kind": "map_area",
-          "note": "函館市・北斗市・七飯町・鹿部町・森町・木古内町の全線"
+          "note": "函館市、北斗市、七飯町、鹿部町、森町、木古內町的全部路線"
         },
         "certainty": "stated",
         "evidence": [
@@ -144,7 +144,7 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       {
         "nameInTerms": "北海道新幹線",
         "kind": "not_covered",
-        "note": "北海道新幹線は利用できません。",
+        "note": "不能搭北海道新幹線。",
         "evidence": [
           {
             "sourceId": "jr_passport",
@@ -155,7 +155,7 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       {
         "nameInTerms": "特急列車",
         "kind": "surcharge",
-        "note": "特急列車をご利用の場合は、別途特急券が必要です。",
+        "note": "搭特急列車要另買特急券。",
         "evidence": [
           {
             "sourceId": "jr_passport",
@@ -166,7 +166,7 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       {
         "nameInTerms": "フリーエリア外",
         "kind": "surcharge",
-        "note": "フリーエリア外にまたがって利用する場合は、フリーエリア最外方の駅からの運賃が別途必要です。",
+        "note": "搭到自由區以外時，要另付從自由區最外側車站起算的車資。",
         "evidence": [
           {
             "sourceId": "jr_passport",
@@ -177,7 +177,7 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       {
         "nameInTerms": "26系統サイクリングバス",
         "kind": "surcharge",
-        "note": "乗車運賃のみ適用。",
+        "note": "只包含車資。",
         "evidence": [
           {
             "sourceId": "jr_passport",
@@ -188,7 +188,7 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       {
         "nameInTerms": "定期観光バス",
         "kind": "not_covered",
-        "note": "定期観光バスはご利用できません。",
+        "note": "不能搭定期觀光巴士。",
         "evidence": [
           {
             "sourceId": "jr_passport",
@@ -206,7 +206,7 @@ export const HAKODATE_TABI_PASSPORT: Pass = PassSchema.parse({
       "monthsAfterPurchase": 1,
       "latestStartDate": "2027-03-31"
     },
-    "note": "【きっぷ版】発売箇所はＪＲ北海道の限定駅（函館・五稜郭・七飯・大沼公園・森・八雲・長万部・新函館北斗・木古内・奥津軽いまべつ）。車内及び到着駅では購入不可。有効期間開始日の変更は使用開始前1回に限り取扱。払い戻しは有効期間開始日前または有効期間内で未使用の場合に限り取扱（手数料220円）。\n【スマホ版（電子チケット）】専用ウェブサイト「DohNa!」でのみ発売。支払いはクレジットカード決済のみ。購入後1ヶ月以内に「利用開始」の操作が必要。利用開始の変更は不可。払い戻しはウェブサイトにて自身で行う（無手数料）。1つの端末から最大8名分の利用が可能。利用時はウェブ画面を提示する必要があり、スクリーンショットや画像等は不可。",
+    "note": "【紙本票】只在 JR 北海道指定車站販售（函館、五稜郭、七飯、大沼公園、森、八雲、長萬部、新函館北斗、木古內、奧津輕今別），車上和抵達站買不到。開始使用日期在開始前可以改一次。退票限開始日前，或有效期間內還沒用過（手續費 220 日圓）。\n【手機版（電子票）】只在網站「DohNa!」販售，只能刷信用卡。買了 1 個月內要按「開始使用」，按了就不能改。退票在網站上自己辦（免手續費）。一支手機最多 8 人用。使用時要出示網頁畫面，不能用截圖或圖片。",
     "evidence": [
       {
         "sourceId": "jr_passport",

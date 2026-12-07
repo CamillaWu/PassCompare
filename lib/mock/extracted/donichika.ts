@@ -63,7 +63,7 @@ export const DONICHIKA: Pass = PassSchema.parse({
       {
         "nameInTerms": "市電・バス",
         "kind": "not_covered",
-        "note": "乗継割引は適用されません",
+        "note": "不適用轉乘折扣",
         "evidence": [
           {
             "sourceId": "spk_page",
@@ -79,7 +79,7 @@ export const DONICHIKA: Pass = PassSchema.parse({
     ],
     "refund": {
       "kind": "not_after_activation",
-      "note": "払い戻しは未使用のものに限ります。他の乗車券とは交換できません。",
+      "note": "只有沒用過的才能退票；不能換成其他車票。",
       "evidence": [
         {
           "sourceId": "spk_page",
@@ -91,7 +91,7 @@ export const DONICHIKA: Pass = PassSchema.parse({
         }
       ]
     },
-    "note": "SAPICAなどのICカードやクレジットカードでは購入できません。",
+    "note": "不能用 SAPICA 等 IC 卡或信用卡購買。",
     "evidence": [
       {
         "sourceId": "spk_page",

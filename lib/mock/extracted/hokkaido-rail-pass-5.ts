@@ -26,7 +26,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
         "kind": "gift",
         "text": "“Travel with Shimaenaga” pass case"
       },
-      "note": "When you exchange or purchase a rail pass, you'll receive a “Travel with Shimaenaga” pass case as a special gift!",
+      "note": "兌換或購買周遊券時，會送一個「Travel with Shimaenaga（銀喉長尾山雀）」票卡套。",
       "evidence": [
         {
           "sourceId": "hrp_page",
@@ -80,7 +80,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
         ],
         "scope": {
           "kind": "map_area",
-          "note": "JR Hokkaido Bus running in Sapporo and express bus between Sapporo and Otaru (excluding specific non-included routes)"
+          "note": "札幌市內的 JR 北海道巴士，以及札幌－小樽的高速巴士（部分路線除外）"
         },
         "certainty": "stated",
         "evidence": [
@@ -99,7 +99,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
       {
         "nameInTerms": "Hokkaido Shinkansen",
         "kind": "not_covered",
-        "note": "The rail pass cannot be used for the Hokkaido Shinkansen.",
+        "note": "不能搭北海道新幹線。",
         "evidence": [
           {
             "sourceId": "hrp_page",
@@ -110,7 +110,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
       {
         "nameInTerms": "South Hokkaido Railway",
         "kind": "not_covered",
-        "note": "The rail pass cannot be used for the South Hokkaido Railway.",
+        "note": "不能搭道南漁火鐵道。",
         "evidence": [
           {
             "sourceId": "hrp_page",
@@ -121,7 +121,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
       {
         "nameInTerms": "streetcar",
         "kind": "not_covered",
-        "note": "The rail pass cannot be used for the streetcar.",
+        "note": "不能搭路面電車。",
         "evidence": [
           {
             "sourceId": "hrp_page",
@@ -132,7 +132,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
       {
         "nameInTerms": "subway",
         "kind": "not_covered",
-        "note": "The rail pass cannot be used for the subway.",
+        "note": "不能搭地下鐵。",
         "evidence": [
           {
             "sourceId": "hrp_page",
@@ -143,7 +143,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
       {
         "nameInTerms": "SL Fuyu-no-Shitsugen Train",
         "kind": "surcharge",
-        "note": "An additional reserved seat charge is required.",
+        "note": "要另付指定席費用。",
         "evidence": [
           {
             "sourceId": "hrp_page",
@@ -154,7 +154,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
       {
         "nameInTerms": "Green car",
         "kind": "surcharge",
-        "note": "Pay the limited express charge in addition to Green car charge.",
+        "note": "除了綠色車廂費用，還要另付特急費用。",
         "evidence": [
           {
             "sourceId": "hrp_page",
@@ -165,7 +165,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
       {
         "nameInTerms": "Chuo Bus",
         "kind": "not_covered",
-        "note": "Chuo Bus is not available.",
+        "note": "不能搭中央巴士。",
         "evidence": [
           {
             "sourceId": "hrp_bus",
@@ -176,7 +176,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
       {
         "nameInTerms": "Sapporo to Asahikawa/ Monbetsu/ Hiroo/ Obihiro/ Erimo, Tomakomai to Erimo, JR Shin-Sapporo Station to Atsubetsu Stadium, JR Shiroishi Station to Sapporo Dome, JR Teine Station to Teine Highland and temporary buses",
         "kind": "not_covered",
-        "note": "The specified bus routes and temporary buses are not included.",
+        "note": "指定的巴士路線和臨時巴士不包含在內。",
         "evidence": [
           {
             "sourceId": "hrp_bus",
@@ -195,7 +195,7 @@ export const HOKKAIDO_RAIL_PASS_5: Pass = PassSchema.parse({
     "activationDeadline": {
       "monthsAfterPurchase": 3
     },
-    "note": "Purchase at station is ￥23,000 for adult 5-day pass. Apple Pay etc. cannot be used for payment. An Exchange Order is valid for 3 months from the date of issue (E-ticket exchange order is valid for 90 days). Residence card and passport copies are not acceptable.",
+    "note": "在車站買成人 5 日券是 ¥23,000。不能用 Apple Pay 等付款。兌換券自開立日起 3 個月內有效（電子兌換券 90 天）。居留卡和護照影本不行（要帶護照正本）。",
     "evidence": [
       {
         "sourceId": "hrp_page",
