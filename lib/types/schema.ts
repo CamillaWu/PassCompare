@@ -16,10 +16,11 @@ import { z } from "zod";
  *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
  *  - v3.10（決定 44）：拿掉畫面上的「搭一趟車」，沒住宿的天查景點到景點的路段
  *  - v3.11（決定 45）：貼上行程的「先不算」：還沒排區、待確認、備選；自訂項目價格選填
+ *  - v3.13（決定 47）：交通規則加次數上限 maxRides（單程＝1、來回＝2）。v3.12（依日期的價格表）在奧地利分支
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.11.0";
+export const CONTRACT_VERSION = "3.13.0";
 
 // ==========================================
 // 出處與旗標
@@ -299,6 +300,12 @@ export const TransportRuleSchema = z.object({
   certainty: z.enum(["stated", "unclear", "conflicting"]).optional(),
   /** 不清楚在哪、哪兩個來源衝突。會顯示在收據上 */
   certaintyNote: z.string().optional(),
+  /**
+   * 這條規則效期內最多搭幾次（v3.13，決定 47）。單程＝1、來回＝2，沒填＝不限。
+   * 為什麼要有：Skyliner & Tokyo Subway Ticket 的 Skyliner 只能搭單程一次，
+   * 沒有這欄引擎會當成效期內無限搭，算得太樂觀（F4 東京 ④）。一段搭車（step）算一次
+   */
+  maxRides: z.number().int().positive().optional(),
   evidence,
 }).refine(r => r.operators || r.scope.kind === "listed_stations", { message: "不限業者的規則只能用 listed_stations" });
 

@@ -116,7 +116,9 @@ function sameElement(field: string, x: any, y: any, canon: (v: any) => string): 
     // 全線 vs 只列出唯一一條路線（Aoimori Railway Line）視為同一件事
     const scopeOk = x.scope?.kind === y.scope?.kind ? list(x) === list(y) || similar(list(x), list(y))
       : [x, y].every(r => r.scope?.kind === "all_lines" || (r.scope?.kind === "listed_lines" && (r.scope.lines ?? []).length === 1));
-    return similar(ops(x), ops(y)) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated");
+    return similar(ops(x), ops(y)) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
+      // 次數上限（決定 47）影響金額：兩次讀到的次數不同就不算同一條
+      && (x.maxRides ?? null) === (y.maxRides ?? null);
   }
   return false;
 }

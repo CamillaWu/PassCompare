@@ -495,8 +495,11 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   // 交通：5A 還沒有路段資料，只要這天有一張含交通的票在用，就當作每一趟都涵蓋（寫進計算前提）。
   for (const day of ctx.days) {
     if (day.rides === 0) continue;
+    // 規則全都有次數上限的票（v3.13，決定 47，例：只含 Skyliner 單程的票）不拿來涵蓋「搭 N 趟」：
+    // 這種日子沒有路段，數不了用掉幾次，保守地不算
     const p = subset.find(q =>
-      q.pass.transportCoverage && inWindow(q, day.dayIndex) &&
+      q.pass.transportCoverage && !q.pass.transportCoverage.rules.every(r => r.maxRides !== undefined) &&
+      inWindow(q, day.dayIndex) &&
       (!q.pass.applicableArea || !day.cityName || q.pass.applicableArea.cities.includes(day.cityName))
     );
     if (p) {
@@ -510,6 +513,11 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   // 路段：每段在最多 3 條走法裡挑自付最少的；同價挑快的。
   const legChoices: LegChoice[] = [];
   const unmatchedOperators = new Set<string>();
+  // 有次數上限的規則還剩幾次（v3.13，決定 47）。鍵是「票 id#第幾條規則」。
+  // 照行程順序扣：先遇到的路段先用。這是簡化，可能沒把次數留給後面更貴的那段；
+  // 但機場套票的車站清單通常只對得到機場那段，影響小（資料契約決定 47）
+  const ridesUsed = new Map<string, number>();
+  const ruleKey = (p: PreparedPass, i: number) => `${p.pass.id}#${i}`;
   for (const leg of ctx.legs) {
     if (leg.status !== "ok" || leg.options.length === 0) {
       const choice: LegChoice = { leg, cost: ctx.fare };
@@ -534,15 +542,36 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     let optimisticNotes: string[] = [];
     let optimisticBy: PreparedPass[] = [];
     const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex));
+    // 被選中的走法會用掉哪些有上限規則的次數；全部涵蓋（不用付錢）才真的扣
+    let bestPending = new Map<string, number>();
     for (const option of leg.options) {
       const notes = new Set<string>();
+      // 這個走法自己用掉的次數：同一走法兩段都靠同一條單程規則，第二段就不算涵蓋
+      const pending = new Map<string, number>();
       const steps = option.steps.map(step => {
         let state: StepState = "no";
         let by: PreparedPass | undefined;
+        let capped: { p: PreparedPass; key: string } | undefined;
         for (const p of usable) {
-          const s = coversStepCached(p.pass, step, unmatchedOperators, notes);
-          if (s === "covered") return { state: s, by: p };
-          if (s === "uncertain" && state === "no") { state = s; by = p; }
+          const rules = p.pass.transportCoverage!.rules;
+          const exhausted = new Set<number>();
+          rules.forEach((r, i) => {
+            if (r.maxRides === undefined) return;
+            const k = ruleKey(p, i);
+            if ((ridesUsed.get(k) ?? 0) + (pending.get(k) ?? 0) >= r.maxRides) exhausted.add(i);
+          });
+          const s = coversStepCached(p.pass, step, unmatchedOperators, notes, exhausted);
+          if (s.state === "covered") {
+            // 同一段兩張票都能涵蓋時，先用沒有次數上限的，把有限的次數留著
+            if (rules[s.rule!].maxRides === undefined) return { state: s.state, by: p };
+            if (!capped) capped = { p, key: ruleKey(p, s.rule!) };
+            continue;
+          }
+          if (s.state === "uncertain" && state === "no") { state = s.state; by = p; }
+        }
+        if (capped) {
+          pending.set(capped.key, (pending.get(capped.key) ?? 0) + 1);
+          return { state: "covered" as StepState, by: capped.p };
         }
         return { state, by };
       });
@@ -558,7 +587,11 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         cost: optionCost,
         coveredBy: allCovered ? [...new Set(steps.map(s => s.by!.pass.id))] : undefined,
       };
-      if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) best = choice;
+      if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) {
+        best = choice;
+        // 沒全部涵蓋就整趟自付，有上限的規則也沒真的用到，不扣次數
+        bestPending = allCovered ? pending : new Map();
+      }
       if (!allCovered && noneMissing && optimisticCost < optimistic) {
         optimistic = optimisticCost;
         optimisticNotes = [...notes];
@@ -573,6 +606,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       for (const p of new Set(optimisticBy)) credit(p, leg.dayIndex, 1);
     }
     best!.fastestMinutes = Math.min(...leg.options.map(o => o.minutes));
+    for (const [k, n] of bestPending) ridesUsed.set(k, (ridesUsed.get(k) ?? 0) + n);
     for (const id of best!.coveredBy ?? []) {
       const p = subset.find(q => q.pass.id === id)!;
       credit(p, leg.dayIndex, 1);
@@ -590,6 +624,8 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
 
 /** 一段搭車對一張票的判斷：涵蓋、不確定（v3.3，決定 26）、不涵蓋 */
 type StepState = "covered" | "uncertain" | "no";
+/** rule：涵蓋時是哪一條規則（第幾條），扣次數上限用 */
+interface StepResult { state: StepState; rule?: number }
 
 
 /** 公車站附近的範圍：兩端離清單上的站多近才算在範圍內 */
@@ -628,25 +664,29 @@ function busAreaPossible(pass: Pass, leg: LegInput, cities?: EvalContext["cities
  * 結果跟每次重算一模一樣。用 WeakMap 掛在路段物件上，那次比價結束、路段物件不用了就自動丟掉
  */
 // 用票的物件本身當鍵、不用 id：測試或資料修正時可能有同 id、內容不同的票，用物件才保證不會拿錯
-const stepCache = new WeakMap<object, WeakMap<Pass, { state: StepState; notes: string[]; unmatched: string[] }>>();
+const stepCache = new WeakMap<object, WeakMap<Pass, StepResult & { notes: string[]; unmatched: string[] }>>();
+const NONE_EXHAUSTED = new Set<number>();
 function coversStepCached(
   pass: Pass,
   step: LegOption["steps"][number],
   unmatched: Set<string>,
-  uncertainNotes: Set<string>
-): StepState {
+  uncertainNotes: Set<string>,
+  exhausted: Set<number> = NONE_EXHAUSTED
+): StepResult {
+  // 有規則次數用完時，結果跟「用了幾次」有關，不能記起來重用。這種票很少（只有限單程、來回的），直接重算
+  if (exhausted.size > 0) return coversStep(pass, step, unmatched, uncertainNotes, exhausted);
   let perPass = stepCache.get(step);
   if (!perPass) { perPass = new WeakMap(); stepCache.set(step, perPass); }
   let hit = perPass.get(pass);
   if (!hit) {
     const u = new Set<string>();
     const n = new Set<string>();
-    hit = { state: coversStep(pass, step, u, n), notes: [...n], unmatched: [...u] };
+    hit = { ...coversStep(pass, step, u, n), notes: [...n], unmatched: [...u] };
     perPass.set(pass, hit);
   }
   for (const x of hit.unmatched) unmatched.add(x);
   for (const x of hit.notes) uncertainNotes.add(x);
-  return hit.state;
+  return { state: hit.state, rule: hit.rule };
 }
 
 /**
@@ -663,18 +703,21 @@ function coversStep(
   pass: Pass,
   step: LegOption["steps"][number],
   unmatched: Set<string>,
-  uncertainNotes: Set<string>
-): StepState {
+  uncertainNotes: Set<string>,
+  /** 次數已經用完的規則（第幾條），當作不存在（v3.13，決定 47） */
+  exhausted: Set<number> = NONE_EXHAUSTED
+): StepResult {
   const tc = pass.transportCoverage!;
   const text = normalizeName(`${step.operatorName}${step.lineName}`);
-  if (tc.exclusions.some(e => text.includes(normalizeName(e.nameInTerms)))) return "no";
+  if (tc.exclusions.some(e => text.includes(normalizeName(e.nameInTerms)))) return { state: "no" };
 
   let operatorMatched = false;
   let operatorMissed = false;
   let uncertain = false;
   const segment = step.lineName || step.operatorName;
   const name = displayName(pass);
-  for (const rule of tc.rules) {
+  for (const [ruleIndex, rule] of tc.rules.entries()) {
+    if (exhausted.has(ruleIndex)) continue;
     if (!rule.modes.includes(step.mode)) continue;
     if (rule.operators) {
       if (matchOperator(step.operatorName, rule.operators) === "unmatched") {
@@ -710,15 +753,15 @@ function coversStep(
       continue;
     }
     if (!inScope) continue;
-    if (!rule.certainty || rule.certainty === "stated") return "covered";
+    if (!rule.certainty || rule.certainty === "stated") return { state: "covered", rule: ruleIndex };
     uncertain = true;
     const why = rule.certainty === "conflicting" ? "不同官方來源說法不一致" : "條款沒寫清楚";
     uncertainNotes.add(`「${name}」對「${segment}」${why}${rule.certaintyNote ? `：${rule.certaintyNote}` : ""}`);
   }
-  if (uncertain) return "uncertain";
+  if (uncertain) return { state: "uncertain" };
   // 只有「同交通方式的規則都對不上業者」才算業者對不上；業者對上但範圍外，不是名稱問題
   if (operatorMissed && !operatorMatched) unmatched.add(step.operatorName);
-  return "no";
+  return { state: "no" };
 }
 
 // ==========================================

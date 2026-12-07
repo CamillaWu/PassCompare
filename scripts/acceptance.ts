@@ -459,6 +459,40 @@ console.log("\nv3.1 範圍：指定區間（定鐵溫泉套票）與上下車站
   check("指定區間內（札幌駅前 → 定山渓）：涵蓋", sectionPlan([kappa("札幌駅前", "定山渓")]) === 0);
   check("指定區間外（札幌駅前 → 真駒内）：不涵蓋", sectionPlan([kappa("札幌駅前", "真駒内")]) === 1460);
 
+  // 次數上限（v3.13，決定 47）：像 Skyliner 單程票，效期內只能搭 N 次。照行程順序扣，用完就不再涵蓋
+  const cappedPlan = (maxRides: number | undefined, legs: LegInput[]) => {
+    const rule = { ...sectionPass.transportCoverage!.rules[0], maxRides };
+    const capped: Pass = { ...sectionPass, id: "pass_TEST_CAPPED", name: "限搭次數（測試）", transportCoverage: { exclusions: [], rules: [rule] } };
+    return run({ ...data, passes: [capped] }, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }], undefined, legs)
+      .results.find(r => r.planName.includes("限搭次數"))!
+      .components.find(c => c.name.startsWith("交通路段"))!.subtotal;
+  };
+  const roundTrip = [kappa("札幌駅前", "定山渓"), kappa("定山渓", "札幌駅前")];
+  check("次數上限：單程 1 次，來回只涵蓋去程，回程自付 1460", cappedPlan(1, roundTrip) === 1460);
+  check("次數上限：2 次（來回票），來回都涵蓋", cappedPlan(2, roundTrip) === 0);
+  check("次數上限：沒填＝不限，來回都涵蓋（舊資料行為不變）", cappedPlan(undefined, roundTrip) === 0);
+  const twoSteps: LegInput = { dayIndex: 1, fromName: "札幌駅前", toName: "札幌駅前", status: "ok", options: [
+    { minutes: 120, fare: 2920, steps: [
+      { mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } },
+      { mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "定山渓" }, toStop: { name: "札幌駅前" } },
+    ] },
+  ] };
+  check("次數上限：同一趟兩段都靠單程規則，第二段不涵蓋，整趟自付", cappedPlan(1, [twoSteps]) === 2920);
+  // 兩張票都能涵蓋時先用沒有上限的，有限的次數留給後面：
+  // 限搭 1 次的票涵蓋 札幌駅前、定山渓、真駒内；不限次數的票只涵蓋 札幌駅前、真駒内
+  const withStations = (p: Pass, id: string, name: string, names: string[], maxRides?: number): Pass => ({ ...p, id, name, transportCoverage: { exclusions: [], rules: [{
+    ...sectionPass.transportCoverage!.rules[0], maxRides, scope: { kind: "listed_stations", label: "section", stations: names.map(n => ({ nameInTerms: n })) },
+  }] } });
+  // 價格調低，讓兩張一起買最便宜（兩張都要讓組合變便宜，引擎才列出組合）
+  const cappedWide: Pass = { ...withStations(sectionPass, "pass_TEST_CAPPED_WIDE", "限搭一次（測試）", ["札幌駅前", "定山渓", "真駒内"], 1), price: 500 };
+  // 不同系列、也不含景點，兩張一起買才有意義，引擎才會列出兩張的組合
+  const unlimitedNarrow: Pass = { ...withStations(sectionPass, "pass_TEST_UNLIMITED", "不限次數（測試）", ["札幌駅前", "真駒内"]), groupName: undefined, coverage: [], price: 100 };
+  const both = run({ ...data, passes: [cappedWide, unlimitedNarrow] }, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }], undefined,
+    [kappa("札幌駅前", "真駒内"), kappa("札幌駅前", "定山渓")])
+    .results.find(r => r.components.filter(c => c.type === "pass").length === 2);
+  check("次數上限：兩張票都能涵蓋時先用不限次數的，單程次數留給只有它能涵蓋的那段",
+    both?.components.find(c => c.name.startsWith("交通路段"))?.subtotal === 0, JSON.stringify(both?.components.map(c => [c.name, c.subtotal]) ?? "沒有兩張票的方案"));
+
   const opts = toLegOptionsNavitime([{ summary: { move: { fare: { unit_0: 1230 } } }, sections: [
     { type: "point", name: "start" },
     { type: "move", move: "walk", time: 3 },

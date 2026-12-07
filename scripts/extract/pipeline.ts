@@ -113,9 +113,10 @@ export const ITEMS: Item[] = [
       scope: x.scope?.kind, label: x.scope?.label ?? null, incomplete: !!x.scope?.incomplete,
       list: sorted([...(x.scope?.lines ?? []), ...(x.scope?.stations ?? [])].map((l: any) => norm(l.nameInTerms))),
       certainty: x.certainty ?? "stated",
+      maxRides: x.maxRides ?? null,
     })))),
     show: v => (v ?? []).length ? v.map((x: any) =>
-      `業者：${(x.operators ?? []).map((o: any) => o.nameInTerms).join("、") || "（不限）"}｜${(x.modes ?? []).map((m: string) => MODE[m] ?? m).join("、")}｜${scopeText(x.scope)}｜${CERTAINTY[x.certainty ?? "stated"]}${x.certaintyNote ? `：${x.certaintyNote}` : ""}`) : ["不含交通"] },
+      `業者：${(x.operators ?? []).map((o: any) => o.nameInTerms).join("、") || "（不限）"}｜${(x.modes ?? []).map((m: string) => MODE[m] ?? m).join("、")}｜${scopeText(x.scope)}｜${CERTAINTY[x.certainty ?? "stated"]}${x.certaintyNote ? `：${x.certaintyNote}` : ""}${x.maxRides ? `｜限搭 ${x.maxRides} 次` : ""}`) : ["不含交通"] },
   { key: "exclusions", label: "交通排除", hint: "條款寫明「不能搭」或「要補錢」的路線（例如氣候同行卡排除新盆唐線）。要確認：條款裡有沒有這種路線、AI 有沒有漏。漏掉的話，網站會把要付錢的路段算成免費。", money: true, alwaysReview: true,
     get: r => r.transportCoverage?.exclusions ?? [], set: (r, v) => { r.transportCoverage = { ...(r.transportCoverage ?? {}), exclusions: v }; },
     canon: v => JSON.stringify(sorted((v ?? []).map((e: any) => `${e.kind}|${norm(e.nameInTerms)}`))),
