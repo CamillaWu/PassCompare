@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Info, Maximize2 } from "lucide-react";
 import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
 import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseText, type GoalKey } from "@/lib/recommend/goals";
@@ -183,13 +183,15 @@ function laneLayout(rows: ComparisonResult[]): { lanes: (r: ComparisonResult) =>
 /** 整個畫面寬度的完整比較 */
 export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inline, showName }: {
   segment: SegmentResult; fmt: (n: number) => string; onClose?: () => void;
-  /** 手機全螢幕：幣別小按鈕放最上面那條的右邊（2026-12-07 Camilla：放金額旁會隨字數換行跑版）、說明一行 */
+  /** 手機全螢幕：幣別小按鈕跟「購買前請以官網為準」同一行、靠右（2026-12-07 Camilla：放金額旁會隨字數換行跑版）。
+   * moneyNote 是匯率出處這類補充，收進 ⓘ，點了才展開，不佔一行 */
   moneySwitch?: React.ReactNode; moneyNote?: string;
   /** 桌機直接放在比價結果下方（2026-12-01 Camilla 選甲）：不蓋住整個畫面，明細可收合、預設展開 */
   inline?: boolean;
   showName?: boolean;
 }) {
   const [detailOpen, setDetailOpen] = useState(true);
+  const [noteOpen, setNoteOpen] = useState(false);
   const results = segment.response.comparisonResults;
   const { goals, goal, setGoal, picked, setPicked, plan } = useGoalState(results);
   if (!goals || !plan) return null;
@@ -419,11 +421,21 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
         <button onClick={onClose} className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1.5 text-base font-medium text-teal-700 hover:bg-slate-100">
           <ChevronLeft className="w-5 h-5" />比價結果
         </button>
-        <p className="min-w-0 flex-1 truncate text-right text-sm text-slate-500 pr-1">完整比較・{segment.name}・{segment.days}</p>
-        {moneySwitch && <span className="shrink-0 pr-1">{moneySwitch}</span>}
+        <p className="min-w-0 flex-1 truncate text-right text-sm text-slate-500 pr-2">完整比較・{segment.name}・{segment.days}</p>
       </div>
       <div className="mx-auto max-w-6xl px-4 md:px-6 py-4 md:py-6 space-y-5">
-        {moneyNote && <p className="text-xs text-slate-500" suppressHydrationWarning>{moneyNote}</p>}
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-1 text-xs text-slate-500">
+            購買前請以官網為準
+            {moneyNote && (
+              <button onClick={() => setNoteOpen(o => !o)} className="p-1 -m-1 text-slate-400" aria-label="金額怎麼算的" aria-expanded={noteOpen}>
+                <Info className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </p>
+          {moneySwitch}
+        </div>
+        {moneyNote && noteOpen && <p className="-mt-3 text-xs text-slate-500" suppressHydrationWarning>{moneyNote}</p>}
         {tabs}
         {table}
         {detail}
