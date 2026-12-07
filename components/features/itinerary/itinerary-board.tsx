@@ -910,7 +910,7 @@ function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startD
     vp.addEventListener("scrollend", () => { if (Math.abs(target() - vp.scrollTop) > 4) vp.scrollTo({ top: target() }); }, { once: true });
   };
   return (
-    <div ref={rowRef} className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 bg-white/80 px-3 py-2" role="tablist" aria-label="跳到第幾天">
+    <div ref={rowRef} className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 px-2 lg:px-3 lg:bg-white/80 py-2" role="tablist" aria-label="跳到第幾天">
       {/* 寫出「跳到」、按鈕寫 DAY N 跟下面每天的標題一樣（2026-12-07 Camilla：只有數字看不懂是做什麼的） */}
       <span className="shrink-0 text-sm text-slate-500">跳到</span>
       {days.map(d => {
