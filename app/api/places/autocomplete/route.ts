@@ -1,3 +1,4 @@
+import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, demoSuggestions, isQuotaError } from "@/lib/quota";
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
   if (!key) { fail("no_key"); return NextResponse.json({ suggestions: [], error: "伺服器沒有設定金鑰" }); }
 
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("search"));
     const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },

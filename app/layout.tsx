@@ -20,6 +20,7 @@ export const metadata: Metadata = {
 
 import { Toaster } from "@/components/ui/sonner";
 import { DegradedNotice } from "@/components/features/degraded-notice";
+import { TrackLinks } from "@/components/features/track-links";
 
 export default function RootLayout({
   children,
@@ -43,6 +44,8 @@ export default function RootLayout({
         {/* Google 配額用完時的提示，同一頁只顯示一次 */}
         <DegradedNotice />
         {children}
+        {/* 埋點：點了哪一種外部連結（只記種類） */}
+        <TrackLinks />
         <Toaster />
       </body>
     </html>

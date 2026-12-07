@@ -42,6 +42,8 @@ interface WorkspaceClientProps {
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners, closestCenter, pointerWithin, MeasuringStrategy, type CollisionDetection } from "@dnd-kit/core";
 import { createPortal } from "react-dom";
 import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
+import { trackStep } from "@/lib/track-client";
+import { dayBucket, placeBucket } from "@/lib/track-labels";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
@@ -299,6 +301,34 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const sampleJson = useRef<string | undefined>(isSample ? JSON.stringify(itineraryDays) : undefined);
   const [sampleStart] = useState(() => (isSample ? JSON.stringify(itineraryDays) : undefined));
   const untouchedSample = sampleStart !== undefined && JSON.stringify(itineraryDays) === sampleStart;
+
+  // ---------- 埋點（2026-12-08 Camilla 選甲：自己記在 Upstash）----------
+  // 漏斗第 2、3 步：行程裡有 1 個、3 個以上的項目。沒改過的範例行程不算，因為那不是使用者自己排的；
+  // 改過之後就算（改範例也是在排行程）。首頁帶一個地點進來就算第 2 步
+  const placeCount = itineraryDays.reduce((n, d) => n + d.items.length, 0);
+  useEffect(() => {
+    if (untouchedSample) return;
+    if (placeCount >= 1) trackStep("first_place");
+    if (placeCount >= 3) trackStep("three_places");
+  }, [placeCount, untouchedSample]);
+  // 第 4 步：比價結果真的出現在畫面上（桌機捲到下方、手機切到「比價結果」分頁都會觸發）。
+  // 有結果才算；沒改過的範例另外記，不混進漏斗。看到時順便記行程大小的級距（V2）
+  const resultSeen = useRef({ untouchedSample, placeCount, dayCount: itineraryDays.length });
+  resultSeen.current = { untouchedSample, placeCount, dayCount: itineraryDays.length };
+  const hasResult = comparisons.length > 0;
+  useEffect(() => {
+    const el = document.getElementById("compare-results");
+    if (!el || !hasResult || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      const r = resultSeen.current;
+      if (r.untouchedSample) trackStep("result_sample");
+      else trackStep("result", [`places:${placeBucket(r.placeCount)}`, `days:${dayBucket(r.dayCount)}`]);
+    }, { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+    // 範例一改過就重新觀察：結果本來就在畫面上時，重新觀察會馬上回報一次，才記得到「改過範例後看到結果」
+  }, [hasResult, untouchedSample]);
 
   /** 座標過期後重查：地點用地點 ID（Place Details 基本欄位），住宿用名稱重新 Geocoding */
   const relocate = async (days: ItineraryDay[]) => {
