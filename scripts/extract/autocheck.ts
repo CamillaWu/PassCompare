@@ -116,7 +116,13 @@ function sameElement(field: string, x: any, y: any, canon: (v: any) => string): 
     // 全線 vs 只列出唯一一條路線（Aoimori Railway Line）視為同一件事
     const scopeOk = x.scope?.kind === y.scope?.kind ? list(x) === list(y) || similar(list(x), list(y))
       : [x, y].every(r => r.scope?.kind === "all_lines" || (r.scope?.kind === "listed_lines" && (r.scope.lines ?? []).length === 1));
-    return similar(ops(x), ops(y)) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
+    // 業者名稱兩次寫法不同（「東京都交通局」對「都営地下鉄」）時，引了同一頁的同一句原文也算同一個業者。
+    // 為什麼：F4 東京 ④ 有 4 條規則只因業者名稱寫法不同被判不一致，整條路線變成不涵蓋（太保守）。
+    // 只認「整句一樣」，不認「一句包含另一句」：一段長句常把好幾家業者寫在一起，包含就算會把不同業者混成同一條
+    const quotes = (r: any) => new Set((r.evidence ?? []).map((e: any) => `${e.sourceId}|${norm(e.quote)}`).filter((q: string) => q.split("|")[1].length >= 4));
+    const qy = quotes(y);
+    const sameQuote = [...quotes(x)].some(q => qy.has(q));
+    return (similar(ops(x), ops(y)) || sameQuote) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
       // 次數上限（決定 47）影響金額：兩次讀到的次數不同就不算同一條
       && (x.maxRides ?? null) === (y.maxRides ?? null);
   }
