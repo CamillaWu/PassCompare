@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, demoSuggestions, isQuotaError } from "@/lib/quota";
+import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 搜尋框的自動建議（PRD 4.2，2026-11-26 Camilla 選甲）。
@@ -12,11 +13,15 @@ const BodySchema = z.object({
   sessionToken: z.string().uuid(),
 });
 
+/** 失敗記帳（lib/failure-log.ts，2026-12-07 Camilla 選乙）：回應送出後才記，不拖慢使用者 */
+const failLater = (service: FailureService) => (reason: FailureReason) => after(() => recordFailure(service, reason));
+
 export async function POST(request: Request) {
+  const fail = failLater("search");
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ suggestions: [] }, { status: 400 });
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key) return NextResponse.json({ suggestions: [], error: "伺服器沒有設定金鑰" });
+  if (!key) { fail("no_key"); return NextResponse.json({ suggestions: [], error: "伺服器沒有設定金鑰" }); }
 
   try {
     const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
@@ -26,8 +31,8 @@ export async function POST(request: Request) {
     });
     const json = await res.json();
     // 配額用完：改找示範地點（PRD 4.2 降級）
-    if (isQuotaError(res.status, json)) return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: DEGRADED });
-    if (!res.ok) return NextResponse.json({ suggestions: [], error: json.error?.status ?? `HTTP ${res.status}` });
+    if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: DEGRADED }); }
+    if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ suggestions: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
     const suggestions = (json.suggestions ?? [])
       .map((s: any) => s.placePrediction)
       .filter(Boolean)
@@ -38,6 +43,7 @@ export async function POST(request: Request) {
       }));
     return NextResponse.json({ suggestions });
   } catch {
+    fail("network");
     return NextResponse.json({ suggestions: [], error: "連線失敗" });
   }
 }

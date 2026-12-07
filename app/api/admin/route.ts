@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ADMIN_COOKIE, adminToken, checkPassword } from "@/lib/limits";
+import { cookies } from "next/headers";
+import { ADMIN_COOKIE, adminToken, checkPassword, isAdmin } from "@/lib/limits";
+import { failureSummary } from "@/lib/failure-log";
 
 /**
  * 管理者登入（資安清單「管理者不受上限」，2026-11-25 Camilla 決定乙）：
@@ -16,6 +18,16 @@ export async function POST(request: Request) {
   const res = NextResponse.json({ ok: true });
   res.cookies.set(ADMIN_COOKIE, adminToken()!, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 60 * 60 * 24 * 180, path: "/" });
   return res;
+}
+
+/**
+ * 管理者看最近 7 天外部服務失敗幾次（2026-12-07 Camilla 選乙）。只有登入的管理者看得到，
+ * 內容只有「服務、原因、每天次數」，沒有行程或使用者資料
+ */
+export async function GET() {
+  if (!isAdmin((await cookies()).get(ADMIN_COOKIE)?.value)) return NextResponse.json({ admin: false });
+  const failures = await failureSummary(7).catch(() => null);
+  return NextResponse.json({ admin: true, failures });
 }
 
 export async function DELETE() {

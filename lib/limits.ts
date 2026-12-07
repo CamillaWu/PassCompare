@@ -28,6 +28,9 @@ interface Store {
   get(key: string): Promise<number>;
   incr(key: string, ttlSeconds?: number): Promise<number>;
   decr(key: string): Promise<number>;
+  /** 雜湊表某欄加一（失敗記帳用，lib/failure-log.ts） */
+  hincr(key: string, field: string, ttlSeconds: number): Promise<void>;
+  hgetall(key: string): Promise<Record<string, number>>;
 }
 
 function upstash(url: string, token: string): Store {
@@ -46,11 +49,22 @@ function upstash(url: string, token: string): Store {
     // 兩天後自動刪掉：只需要今天的數字
     async incr(key, ttl = 172800) { return Number((await call([["INCR", key], ["EXPIRE", key, ttl]]))[0]?.result ?? 0); },
     async decr(key) { return Number((await call([["DECR", key]]))[0]?.result ?? 0); },
+    async hincr(key, field, ttl) { await call([["HINCRBY", key, field, 1], ["EXPIRE", key, ttl]]); },
+    async hgetall(key) {
+      // Upstash 回的是攤平的陣列：[欄位, 值, 欄位, 值, …]
+      const flat = ((await call([["HGETALL", key]]))[0]?.result ?? []) as string[];
+      const out: Record<string, number> = {};
+      for (let i = 0; i + 1 < flat.length; i += 2) out[flat[i]] = Number(flat[i + 1]);
+      return out;
+    },
   };
 }
 
 const memory = new Map<string, number>();
+const memoryHash = new Map<string, Record<string, number>>();
 const memoryStore: Store = {
+  async hincr(key, field) { const h = memoryHash.get(key) ?? {}; h[field] = (h[field] ?? 0) + 1; memoryHash.set(key, h); },
+  async hgetall(key) { return { ...(memoryHash.get(key) ?? {}) }; },
   async get(key) { return memory.get(key) ?? 0; },
   async incr(key) { const n = (memory.get(key) ?? 0) + 1; memory.set(key, n); return n; },
   async decr(key) { const n = (memory.get(key) ?? 0) - 1; memory.set(key, n); return n; },
