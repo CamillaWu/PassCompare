@@ -7,7 +7,7 @@ import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-
 import { ItineraryBoard, type ItemActions } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
@@ -21,6 +21,7 @@ import { FullCompare, GoalResults } from "@/components/features/comparison/goal-
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
 import { formatTwd, toTwd } from "@/lib/fx";
+import { demoNotice } from "@/lib/demo-notice";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 
@@ -108,6 +109,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 地區由打開這一頁的地點決定（PRD 4.2）；不再有切換城市
   const currentCity = city;
   const currentData = initialData;
+  const currentDemo = demoNotice(currentData);
   const isLoadingCity = false;
 
   // 搜尋框選定地點（C 站 C1）：同一個地區就對景點加進行程；別的地區照樣加，標「不在這次比價的地區」（決定 39a）
@@ -561,13 +563,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             <p className="text-xs text-slate-500">比價的地區：{segments.map(sg => sg.name).join("、")}（由行程的地點決定）</p>
         </div>
         
-        {/* 示範資料警告。整個資源庫的票價與時間戳都是編造的，要在最上面講清楚。 */}
-        {currentData.meta?.flags?.includes("MOCK_DATA") && (
+        {/* 示範資料警告：說對哪些是真的、哪些還是手寫（lib/demo-notice.ts，2026-12-07 Camilla 選甲） */}
+        {currentDemo && (
             <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p className="text-sm text-amber-900">
-                    <span className="font-semibold">示範資料。</span>
-                    票價、來源連結與更新時間皆未經查證，請勿依此購票。
+                    <span className="font-semibold">{currentDemo.title}</span>
+                    {currentDemo.body}
                 </p>
             </div>
         )}
@@ -731,6 +733,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
            {comparisons.length > 0 && currencyToggle}
+           {/* 以官網為準（2026-12-07 Camilla 選甲：放在結果標題下一行灰字）。整頁只說一次：
+               每張方案都放會重複到沒人看；放頁尾等於沒放。佔滿一整列，才會換行到標題下方 */}
+           {comparisons.length > 0 && (
+             <p className="basis-full text-xs text-slate-500 inline-flex items-center gap-1">
+               <Info className="w-3.5 h-3.5 shrink-0" />票價與規則整理自官方公告，購買前請以官網為準
+             </p>
+           )}
          </div>
          {comparisons.length ? (
              <div className="space-y-6">
