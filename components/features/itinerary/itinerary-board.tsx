@@ -1058,7 +1058,8 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
       <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} ticketNames={ticketNames} />
       <CardContent ref={scrollRoot} className="flex-1 min-h-0 p-0 overflow-hidden relative">
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
-        <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
+        {/* 手機不顯示捲軸（2026-12-07 Camilla：捲軸蓋在最右邊，擋住刪除鍵）。手機本來就靠手指捲、不需要捲軸；桌機保留 */}
+        <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block max-lg:[&>[data-slot=scroll-area-scrollbar]]:hidden">
             {/* 手機留白縮小：外框裡又有每天的框，兩層 16px 留白把名稱擠窄了 */}
             <div className="px-0 py-2 lg:p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
                 <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
