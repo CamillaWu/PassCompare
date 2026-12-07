@@ -831,7 +831,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 )}
                 {onSetLodging && (
                   // 「今晚住」跟住宿框綁在一起換行（2026-12-07 Camilla：手機上「今晚住」留在上一行、框掉到下一行，對不起來）
-                  <span className="flex min-w-0 basis-full lg:basis-auto flex-wrap items-center gap-x-3 gap-y-1.5">
+                  // 手機間距跟「結束於」一樣（gap-1），兩行的框才會對齊
+                  <span className="flex min-w-0 basis-full lg:basis-auto flex-wrap items-center gap-x-1 lg:gap-x-3 gap-y-1.5">
                     <span className="shrink-0">今晚住</span>
                     <LodgingSearch
                       dayIndex={day.dayIndex}
