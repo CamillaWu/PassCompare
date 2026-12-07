@@ -20,6 +20,7 @@ import { spawn } from "child_process";
 import { tmpdir } from "os";
 import { existsSync } from "fs";
 import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
+import { REGIONS } from "./region";
 
 export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 /**
@@ -268,7 +269,10 @@ async function main() {
     picked.set(r.family, r);
   }
   const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[] }));
-  const region = "沖繩本島（日本沖繩縣）";
+  // 地區從第 ① 步的批次名稱拿（region-<地區>-…）。原本寫死沖繩，東京加進來時改（2026-12-08）
+  const regionKey = batch.match(/^region-([a-z]+)/)?.[1] ?? "";
+  if (!REGIONS[regionKey]) throw new Error(`看不出第 ① 步批次是哪個地區：${batch}`);
+  const region = REGIONS[regionKey].query;
   console.log(`考題 ${tickets.length} 張（真票 ${tickets.filter(t => !t.stale).length}、停售 ${tickets.filter(t => t.stale).length}）${dry ? "，--dry 不呼叫 AI" : ""}`);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -299,7 +303,9 @@ async function main() {
   }
 
   const real = results.filter(r => !r.stale), stale = results.filter(r => r.stale);
-  const mainFamilies = /單軌電車|周遊パス|バスモノ|117|とくとく|FunPASS|樂享|エアポートシャトル/;
+  // 主要系列照 region.ts 的標準答案（原本是沖繩寫死的名字，2026-12-08 改）
+  const mainNames = new Set(REGIONS[regionKey].families.filter(f => f.main).map(f => f.name));
+  const mainFamilies = { test: (name: string) => mainNames.has(name) };
   const realOk = real.filter(r => r.verdict === "可用").length;
   const mainOk = real.filter(r => mainFamilies.test(r.family)).every(r => r.verdict === "可用");
   // 停售的票「沒被當成可用」就算標出（四種結論只有「可用」會被當成能買）；真票誤標只算「可能停售」（正面說它停售了）

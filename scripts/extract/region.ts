@@ -16,7 +16,7 @@ import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { ROOT, MODEL, RUNS, callGemini, requireEnv } from "./lib";
 
-interface Family {
+export interface Family {
   id: number;
   name: string;
   main: boolean;            // 主要系列：一個都不能漏（門檻①，2026-12-01 Camilla 選乙）
@@ -29,7 +29,7 @@ interface Family {
  * 順序有意義：名字裡含「ゆいレール」的周遊パス、バスモノパス要先比，不然會被算成單軌電車系列。
  * 名稱比對只是先分好讓人看，報告裡每一筆都列出 AI 原本寫的名字，由人確認（批改時發現對錯就改這裡）。
  */
-const REGIONS: Record<string, { query: string; families: Family[] }> = {
+export const REGIONS: Record<string, { query: string; families: Family[] }> = {
   okinawa: {
     query: "沖繩本島（日本沖繩縣）",
     families: [
@@ -72,6 +72,61 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 0, name: "沖縄 8 大観光施設パス（舊名稱或停售，算錯）", main: false, score: "wrong", match: [/8大|８大|eight okinawa/i] },
       { id: 0, name: "那覇ナイトパス（範圍外：酒吧，不計分）", main: false, score: "none", match: [/ナイトパス|night ?pass/i] },
       { id: 0, name: "152 番お帰りバス無料チケット（不是買的票，不計分）", main: false, score: "none", match: [/お帰りバス|152/] },
+    ],
+  },
+  /**
+   * 東京：F4 第二個地區（2026-12-08 Camilla 定）。標準答案見 vault《評測：給地區找出有哪些票（東京）》，
+   * 範圍選甲（23 區＋機場進市區），38 張候選 Camilla 勾完、併成 33 個系列（主要 11 個）。
+   *
+   * query 只寫地區，不提機場：沖繩的 query 也只寫「沖繩本島」，提機場等於提示答案（機場組合票是主要系列）。
+   *
+   * 順序有意義（先對到的算數）：
+   * - 名字裡帶「Tokyo Subway Ticket」的組合票（Skyliner、京急、利木津、景點套票、Tokyo City Pass）要在 Tokyo Subway Ticket 本身之前
+   * - 「Klook Pass Greater Tokyo」要在 Greater Tokyo Pass 之前；THE TOKYO PASS 常寫發行 Klook，要在 Klook 之前
+   * - 範圍外（箱根、鎌倉、川越、JR 廣域…）放最前面：照範圍甲不算，AI 列出來不扣分，也不能被分進東急、京王系列
+   */
+  tokyo: {
+    query: "東京市區（日本東京都 23 區）",
+    families: [
+      { id: 0, name: "範圍外：近郊與廣域的票（不計分）", main: false, score: "none", match: [/wide ?pass|廣域|広域|箱根|hakone|鎌倉|kamakura|江ノ島|江の島|江之島|enoshima|日光|nikko|川越|kawagoe|高尾|takao|みなとみらい|横浜|橫濱|yokohama|三崎|葉山|成田開運|kaiun|秩父|西武|seibu/i] },
+      { id: 0, name: "東京トラベル1DAY&2DAYパス（2019 停售，算錯）", main: false, score: "wrong", match: [/東京トラベル|tokyo travel ?(1|one)/i] },
+      // Camilla 12-08 勾不算：搜尋找不到東京版，可能是 AI 把別的城市搬過來
+      { id: 0, name: "Go City Tokyo Pass（找不到東京版，算錯）", main: false, score: "wrong", match: [/go ?city/i] },
+      { id: 23, name: "Tokyo City Pass", main: true, match: [/city ?pass|シティパス|城市通/i] },
+      { id: 31, name: "Skyliner & 帝都タクシー", main: false, match: [/スカイライナー|skyliner/i, /タクシー|taxi|計程車/i] },
+      { id: 17, name: "Skyliner & Tokyo Subway Ticket", main: true, match: [/スカイライナー|skyliner/i, /subway|地下鉄|地下鐵|地鐵|メトロ/i] },
+      { id: 19, name: "リムジン＆サブウェイパス", main: true, match: [/リムジン|limousine|利木津/i, /subway|サブウェイ|地下鉄|地下鐵|地鐵/i] },
+      // 第 36 張：只在 Trip.com 看到、價錢等於兩張單程。Claude 建議改不計分，等 Camilla 勾（2026-12-08）
+      { id: 32, name: "利木津巴士 來回票", main: false, match: [/リムジン|limousine|利木津/i, /往復|來回|round/i] },
+      { id: 18, name: "京急 羽田＋地下鐵", main: true, match: [/京急|keikyu|羽得/i, /羽田|haneda|羽得|subway|地下鉄|地下鐵|ちか鉄/i] },
+      { id: 20, name: "N'EX 往復", main: true, match: [/n'?ex|成田エクスプレス|成田特快|narita express/i] },
+      { id: 21, name: "モノレール＆山手線内割引きっぷ", main: false, match: [/山手線内割引|山手線內|yamanote line (area )?discount/i] },
+      { id: 12, name: "モノレール＆都区内パス", main: false, match: [/モノレール|monorail|單軌/i, /都区内|都區內|tokunai|tokyo area/i] },
+      { id: 11, name: "のんびりホリデーSuicaパス", main: false, match: [/のんびり|nonbiri|holiday ?suica/i] },
+      { id: 22, name: "ぐるっとパス", main: true, match: [/ぐるっと|grutto|gurutto/i] },
+      { id: 30, name: "東京 Metro 景點＋地下鐵套票", main: false, match: [/スカイツリー|skytree|晴空塔|東京タワー|tokyo tower|東京鐵塔/i, /subway|地下鉄|地下鐵|地鐵/i] },
+      { id: 24, name: "THE TOKYO PASS", main: false, match: [/the tokyo pass|mytokyopass/i] },
+      { id: 25, name: "Klook Pass", main: false, match: [/klook/i, /pass|通票/i] },
+      { id: 33, name: "KKday Pass 東京", main: false, match: [/kkday/i, /pass|通票/i] },
+      { id: 26, name: "樂享周遊券（Have Fun in Tokyo）", main: false, match: [/have ?fun|樂享|乐享|1 ?week free/i] },
+      { id: 13, name: "Greater Tokyo Pass", main: true, match: [/greater ?tokyo|グレーター東京|大東京/i] },
+      // 私鐵＋地下鐵的共通券要在東急、京王一日券之前：名字都有東急、京王
+      { id: 16, name: "私鐵＋地下鐵共通券", main: false, match: [/京王|東急|keio|tokyu|小田急|odakyu|東京周遊パス/i, /メトロ|metro|都営|都營|toei|地下鉄|地下鐵/i] },
+      { id: 29, name: "東急 Q SKIP 組合票", main: false, match: [/東急|tokyu|q ?skip/i, /shibuya ?sky|万葉|萬葉|中華街|スカイ|湯/i] },
+      { id: 15, name: "東急一日券（世田谷線、ワンデー、トライアングル）", main: false, match: [/世田谷線|setagaya|トライアングル|triangle|東急.*(ワンデー|1日|一日|one-?day)|tokyu.*(one-?day|1-?day)/i] },
+      { id: 27, name: "京王一日券", main: false, match: [/京王|keio/i, /井の頭|井之頭|inokashira|1日|一日|one-?day/i] },
+      { id: 10, name: "東京フリーきっぷ", main: true, match: [/東京フリー|tokyo free|東京自由|東京環遊|東京一日券/i] },
+      { id: 9, name: "JR 都区内パス", main: true, match: [/都区内パス|都區內|tokunai|東京都市地區|tokyo area pass/i] },
+      { id: 1, name: "Tokyo Subway Ticket", main: true, match: [/subway.{0,12}ticket|サブウェイ.{0,6}チケット|地下鐵通票|地鐵通票|地下鐵券/i] },
+      { id: 3, name: "東京メトロ24時間券", main: false, match: [/メトロ|metro|地鐵|地下鐵/i, /24 ?時間券|24-?hour|24 ?小時/i] },
+      { id: 2, name: "東京メトロ・都営地下鉄共通1日乗車券", main: false, match: [/(メトロ|metro).*(都営|都營|toei)|(都営|都營|toei).*(メトロ|metro)/i, /1日|一日|one-?day|1-?day/i] },
+      { id: 5, name: "都營巴士一日券", main: false, match: [/都営バス|都營巴士|toei bus/i] },
+      { id: 6, name: "都電一日券", main: false, match: [/都電|さくらトラム|sakura tram|荒川線/i] },
+      { id: 4, name: "都営まるごときっぷ", main: true, match: [/まるごと|marugoto|都営.*(1日|一日)|都營.*(一日|通票)|toei.*(one-?day|1-?day)/i] },
+      { id: 7, name: "ゆりかもめ", main: false, match: [/ゆりかもめ|yurikamome|百合海鷗/i] },
+      { id: 8, name: "りんかい線", main: false, match: [/りんかい|rinkai|臨海線/i] },
+      { id: 14, name: "京成 下町日和きっぷ", main: false, match: [/下町日和|shitamachi ?biyori/i] },
+      { id: 28, name: "東武 台東・墨田 下町周遊きっぷ", main: false, match: [/台東.*墨田|下町周遊|東武.*(1日|散策|フリー|周遊)|tobu.*(1-?day|pass)/i] },
     ],
   },
 };
@@ -216,4 +271,5 @@ async function main() {
   console.log("\n" + summary.join("\n") + `\n\n${verdict}\n\n報告：.search-runs/${runName}/報告.md`);
 }
 
-main().catch(e => { console.error(e.message ?? e); process.exit(1); });
+// 被 region-pages.ts 引用 REGIONS 時不要跑 main（東京加進來時改，2026-12-08）
+if (require.main === module) main().catch(e => { console.error(e.message ?? e); process.exit(1); });

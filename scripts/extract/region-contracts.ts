@@ -13,7 +13,7 @@
  *   npm run extract:region-contracts -- --pages=<② 的批次> --dry              抓頁面、組 prompt，不呼叫 AI
  *   npm run extract:region-contracts -- --pages=<② 的批次> --free-then-paid   正式跑：5 張 × 2 次
  *   npm run extract:region-contracts -- --reuse=<這支的批次>                   用存下來的讀取重跑檢查與報告（不花錢）
- *   加 --only=A,C 只跑某幾張
+ *   加 --only=A,C 只跑某幾張；加 --region=tokyo 跑東京（預設沖繩）
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
 import { join } from "path";
@@ -23,7 +23,8 @@ import { ITEMS } from "./pipeline";
 import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks } from "./region-pages";
 
 /** 5 張標準合約的票（評測文件「標準合約：5 張」，Camilla 2026-12-01 確認）。family 對到 ② 結果的系列名 */
-const TARGETS: { id: string; key: string; family: string; name: string; focus: string }[] = [
+type Target = { id: string; key: string; family: string; name: string; focus: string };
+const OKINAWA: Target[] = [
   { id: "A", key: "okinawa_bus_pass_1d", family: "沖縄路線バス周遊パス", name: "沖縄路線バス周遊パス 1日",
     focus: "頁面上有好幾種周遊パス（1日、3日、單軌電車付き、オフピーク等），只填「1日パス」大人、不含單軌電車的那一種。" },
   { id: "B", key: "yui_rail_1d", family: "單軌電車搭到飽（ゆいレール）", name: "ゆいレール 1日フリー乗車券",
@@ -36,7 +37,31 @@ const TARGETS: { id: string; key: string; family: string; name: string; focus: s
     focus: "頁面上有好幾種 FunPASS 方案（2合1、3合1、Junglia 版等），只填「美麗海版 3合1」成人這一張。" },
 ];
 
+/**
+ * 東京 5 張（vault《評測：給地區找出有哪些票（東京）》標準合約 A～E，2026-12-08 Camilla 確認）。
+ * focus 只寫「填哪一個版本」，跟沖繩一樣不提陷阱（起算、折扣不是免費、加購不是涵蓋），不然等於告訴 AI 答案。
+ */
+const TOKYO: Target[] = [
+  { id: "A", key: "tokyo_subway_ticket_24h", family: "Tokyo Subway Ticket", name: "Tokyo Subway Ticket 24時間",
+    focus: "頁面上有 24、48、72 小時好幾種，只填「24 小時」大人這一種。" },
+  { id: "B", key: "tokyo_free_kippu", family: "東京フリーきっぷ", name: "東京フリーきっぷ",
+    focus: "只填「東京フリーきっぷ」大人這一張。" },
+  { id: "C", key: "skyliner_tst_oneway_24h", family: "Skyliner & Tokyo Subway Ticket", name: "Keisei Skyliner & Tokyo Subway Ticket（片道・24時間）",
+    focus: "頁面上有 Skyliner 單程、來回 × 24／48／72 小時好幾種，只填「Skyliner 單程＋24 小時」大人這一種。" },
+  { id: "D", key: "grutto_pass_2026", family: "ぐるっとパス", name: "東京・ミュージアム ぐるっとパス2026",
+    focus: "只填「ぐるっとパス2026」本身，不是跟都營車票的套票。" },
+  { id: "E", key: "tokyo_city_pass_1d", family: "Tokyo City Pass", name: "Tokyo City Pass 1日",
+    focus: "頁面上有 1、2、3 日與好幾種加購方案，只填基本方案「1 日」大人這一種。" },
+];
+
+/** 地區用 --region= 選，預設沖繩（之前的指令照常能跑） */
+const TARGETS_BY_REGION: Record<string, Target[]> = { okinawa: OKINAWA, tokyo: TOKYO };
+
 const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
+
+const REGION = arg("region") ?? "okinawa";
+if (!TARGETS_BY_REGION[REGION]) throw new Error(`--region 只能是：${Object.keys(TARGETS_BY_REGION).join("、")}`);
+const TARGETS = TARGETS_BY_REGION[REGION];
 
 /** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結 */
 async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string }> {
@@ -60,7 +85,7 @@ type Saved = { id: string; key: string; name: string; pages: { id: string; url: 
   reads: { parsed: any; error: string | null; usage: any[]; fixes: number }[] };
 
 /** 把 ② 找到的頁面註冊成一張「臨時的票」，lib 的 readTicket／toPass 就能照常用 */
-function register(t: typeof TARGETS[number], pages: Saved["pages"], fetchedAt: string) {
+function register(t: Target, pages: Saved["pages"], fetchedAt: string) {
   TICKETS[t.key] = {
     name: t.name, focus: t.focus, fetched_at: fetchedAt,
     files: pages.map(p => ({ id: p.id, tier: "terms" as const, name: p.url, url: p.url, file: "(region-contracts：搜尋找到的頁面，不是存檔)" })),
@@ -121,7 +146,7 @@ async function main() {
   if (!dry) requireEnv();
   const rows: any[] = JSON.parse(readFileSync(join(ROOT, ".search-runs", pagesBatch, "結果.json"), "utf8"));
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const dir = join(ROOT, ".search-runs", `region-contracts${dry ? "-dry" : ""}-${stamp}`);
+  const dir = join(ROOT, ".search-runs", `region-contracts-${REGION}${dry ? "-dry" : ""}-${stamp}`);
   mkdirSync(dir, { recursive: true });
   const fetchedAt = new Date().toISOString();
   const all: Saved[] = [];
