@@ -92,9 +92,20 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 0, name: "東京トラベル1DAY&2DAYパス（2019 停售，算錯）", main: false, score: "wrong", match: [/東京トラベル|tokyo travel ?(1|one)/i] },
       // Camilla 12-08 勾不算：搜尋找不到東京版，可能是 AI 把別的城市搬過來
       { id: 0, name: "Go City Tokyo Pass（找不到東京版，算錯）", main: false, score: "wrong", match: [/go ?city/i] },
+      // 2026-12-08 ① 批改（Camilla 選「照建議」）：AI 列了、標準答案沒有的，分成不計分與算錯
+      { id: 0, name: "小田急線1日全線フリー（範圍外，不計分）", main: false, score: "none", match: [/小田急|odakyu/i, /全線|1日|一日|one-?day/i] },
+      { id: 0, name: "SKY HOP BUS（觀光巴士，不計分）", main: false, score: "none", match: [/sky ?hop|スカイホップ|雙層觀光巴士/i] },
+      { id: 0, name: "回數券（不計分）", main: false, score: "none", match: [/回数券|回數券|coupon ticket/i] },
+      { id: 0, name: "淺草・晴空塔觀光紀念往復きっぷ（查不到現況，不計分）", main: false, score: "none", match: [/観光記念|觀光紀念/] },
+      { id: 0, name: "羽田空港往復きっぷ（只找到 2020 年新聞稿，不計分）", main: false, score: "none", match: [/羽田空港往復|羽田機場往返/] },
+      { id: 0, name: "東京ドームシティ 得10チケット（單一設施，算錯）", main: false, score: "wrong", match: [/得10|toku ?10/i] },
+      { id: 0, name: "いつでも浅草！年間パスポート（年票，算錯）", main: false, score: "wrong", match: [/いつでも浅草|年間パスポート|年間通行證/] },
+      { id: 0, name: "UENO WELCOME PASSPORT（找不到現行頁，算錯）", main: false, score: "wrong", match: [/ueno ?welcome|上野.*共通入場/i] },
       { id: 23, name: "Tokyo City Pass", main: true, match: [/city ?pass|シティパス|城市通/i] },
       { id: 31, name: "Skyliner & 帝都タクシー", main: false, match: [/スカイライナー|skyliner/i, /タクシー|taxi|計程車/i] },
       { id: 17, name: "Skyliner & Tokyo Subway Ticket", main: true, match: [/スカイライナー|skyliner/i, /subway|地下鉄|地下鐵|地鐵|メトロ/i] },
+      // ① 批改補的（2026-12-08）：京成官網的 Skyliner 優惠票（單程、來回）。平台轉賣的一般 Skyliner 車票價錢跟優惠票一樣，也算找到這個系列
+      { id: 35, name: "Skyliner 優惠票（單程、來回）", main: false, match: [/スカイライナー|skyliner/i] },
       { id: 19, name: "リムジン＆サブウェイパス", main: true, match: [/リムジン|limousine|利木津/i, /subway|サブウェイ|地下鉄|地下鐵|地鐵/i] },
       // 第 36 張：只在 Trip.com 看到、價錢等於兩張單程，沒有折扣就不是優惠票 → 不計分（2026-12-08 Camilla 同意）
       { id: 0, name: "利木津巴士 來回票（沒有折扣，不計分）", main: false, score: "none", match: [/リムジン|limousine|利木津/i, /往復|來回|round/i] },
@@ -102,9 +113,14 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 20, name: "N'EX 往復", main: true, match: [/n'?ex|成田エクスプレス|成田特快|narita express/i] },
       { id: 21, name: "モノレール＆山手線内割引きっぷ", main: false, match: [/山手線内割引|山手線內|yamanote line (area )?discount/i] },
       { id: 12, name: "モノレール＆都区内パス", main: false, match: [/モノレール|monorail|單軌/i, /都区内|都區內|tokunai|tokyo area/i] },
+      { id: 34, name: "東京モノレール沿線お散歩1dayパス", main: false, match: [/モノレール|monorail|單軌/i, /お散歩|osanpo|散步|1 ?day|1日|一日/i] },
       { id: 11, name: "のんびりホリデーSuicaパス", main: false, match: [/のんびり|nonbiri|holiday ?suica/i] },
       { id: 22, name: "ぐるっとパス", main: true, match: [/ぐるっと|grutto|gurutto/i] },
-      { id: 30, name: "東京 Metro 景點＋地下鐵套票", main: false, match: [/スカイツリー|skytree|晴空塔|東京タワー|tokyo tower|東京鐵塔/i, /subway|地下鉄|地下鐵|地鐵/i] },
+      { id: 30, name: "東京 Metro 景點＋地下鐵套票", main: false, match: [/スカイツリー|skytree|晴空塔|東京タワー|tokyo tower|東京鐵塔|shibuya ?sky/i, /subway|地下鉄|地下鐵|地鐵/i] },
+      // ① 批改補的：晴空塔官方的 Enjoy Pack（展望台＋水族館、美術館、巴士等），照 12-08 決定甲併成一個系列
+      { id: 40, name: "晴空塔 Enjoy Pack 組合票", main: false, match: [/エンジョイパック|enjoy ?pack|享樂包/i] },
+      // ① 批改補的：台場周遊券（JTB るるぶ、KKday 賣）。要在 KKday、Klook 前面，不然被分成平台自己的通票
+      { id: 39, name: "お台場周遊券", main: false, match: [/^(?!.*(ゆりかもめ|yurikamome|百合海鷗|りんかい|rinkai|臨海)).*(お台場|台場|odaiba)/i, /周遊|週遊|pass|パス|通行證/i] },  // 排除ゆりかもめ、臨海線的一日券（名字也常有台場）
       { id: 24, name: "THE TOKYO PASS", main: false, match: [/the tokyo pass|mytokyopass/i] },
       { id: 25, name: "Klook Pass", main: false, match: [/klook/i, /pass|通票/i] },
       { id: 33, name: "KKday Pass 東京", main: false, match: [/kkday/i, /pass|通票/i] },
@@ -126,7 +142,11 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 7, name: "ゆりかもめ", main: false, match: [/ゆりかもめ|yurikamome|百合海鷗/i] },
       { id: 8, name: "りんかい線", main: false, match: [/りんかい|rinkai|臨海線/i] },
       { id: 14, name: "京成 下町日和きっぷ", main: false, match: [/下町日和|shitamachi ?biyori/i] },
-      { id: 28, name: "東武 台東・墨田 下町周遊きっぷ", main: false, match: [/台東.*墨田|下町周遊|東武.*(1日|散策|フリー|周遊)|tobu.*(1-?day|pass)/i] },
+      { id: 28, name: "東武 台東・墨田 下町周遊きっぷ", main: false, match: [/台東.*墨田|下町周遊/i] },
+      // ① 批改補的：東武巴士的一日券（晴空塔接駁上野・淺草線、足立、土日 HAPPY）
+      { id: 38, name: "東武巴士一日券", main: false, match: [/東武バス|東武巴士|tobu bus|スカイツリーシャトル|晴空塔接駁|足立一日|土日 ?happy/i] },
+      { id: 36, name: "IKEBUS 1日乗車券", main: false, match: [/ikebus/i] },
+      { id: 37, name: "東京BRT 一日乗車券", main: false, match: [/brt/i] },
     ],
   },
 };
