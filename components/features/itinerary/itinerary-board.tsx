@@ -708,14 +708,16 @@ function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startD
     vp.addEventListener("scrollend", () => { if (Math.abs(target() - vp.scrollTop) > 4) vp.scrollTo({ top: target() }); }, { once: true });
   };
   return (
-    <div ref={rowRef} className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-slate-200/70 bg-white/80 px-3 py-2" role="tablist" aria-label="跳到第幾天">
+    <div ref={rowRef} className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 bg-white/80 px-3 py-2" role="tablist" aria-label="跳到第幾天">
+      {/* 寫出「跳到」、按鈕寫 DAY N 跟下面每天的標題一樣（2026-12-07 Camilla：只有數字看不懂是做什麼的） */}
+      <span className="shrink-0 text-sm text-slate-500">跳到</span>
       {days.map(d => {
         const date = dayLabel(startDate, d.dayIndex)?.replace(/（.）$/, "");
         const on = d.dayIndex === current;
         return (
           <button key={d.dayIndex} data-tab={d.dayIndex} role="tab" aria-selected={on} onClick={() => go(d.dayIndex)}
             className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-sm ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"}`}>
-            {d.dayIndex}{date && <span className={`ml-1 text-xs ${on ? "text-slate-300" : "text-slate-400"}`}>{date}</span>}
+            DAY {d.dayIndex}{date && <span className={`ml-1 text-xs ${on ? "text-slate-300" : "text-slate-400"}`}>{date}</span>}
           </button>
         );
       })}
