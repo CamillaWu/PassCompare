@@ -31,6 +31,8 @@ interface ResourceCardProps {
   note?: string;
   /** 加入按鈕的字（決定 1 乙：桌機寫加到第幾天） */
   addLabel?: string;
+  /** 金額格式：跟比價結果的「台幣／當地」切換同一套（2026-12-07 Camilla：選台幣時左欄還是日圓）。沒給就用當地貨幣 */
+  formatPrice?: (n: number) => string;
 }
 
 /** 「由 AI 讀官方條款產生（模型），經程式檢查與 AI 核對，每條規則附原文。」這一句 */
@@ -45,7 +47,7 @@ function cheapestTicket(attraction: Attraction) {
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入" }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入", formatPrice }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
@@ -74,10 +76,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
   // 信任層：來源連結與抓取時間。用詞只能說「抓取」不能說「查證」。
   const provenance = isAttraction ? ticket?.provenance : data.pass.provenance;
 
-  const formattedPrice = new Intl.NumberFormat("ja-JP", {
-    style: "decimal",
-    maximumFractionDigits: 0,
-  }).format(price);
+  const priceText = formatPrice ? formatPrice(price) : `${currencySymbol}${new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0 }).format(price)}`;
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: draggableId || `resource-${isAttraction ? data.attraction.id : data.pass.id}`,
@@ -144,14 +143,13 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
               <span className="shrink-0 text-sm text-slate-500">區域，沒有門票</span>
             ) : (
               <span className="shrink-0 font-outfit font-bold text-primary text-base" suppressHydrationWarning>
-                {currencySymbol}
-                {formattedPrice}
+                {priceText}
               </span>
             )}
           </div>
 
           {note
-            ? <p className="text-sm text-teal-700 line-clamp-2 leading-relaxed">單買 {currencySymbol}{formattedPrice}・{note}</p>
+            ? <p className="text-sm text-teal-700 line-clamp-2 leading-relaxed">單買 {priceText}・{note}</p>
             : <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
         </div>
 

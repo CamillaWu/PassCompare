@@ -21,6 +21,8 @@ interface Props {
   focus?: { lat: number; lng: number };
   /** 加入按鈕的字：桌機寫加到第幾天（決定 1 乙） */
   addLabel?: string;
+  /** 金額格式：跟「台幣／當地」切換同一套 */
+  formatPrice?: (n: number) => string;
 }
 
 /** 同一個瀏覽器分頁裡查過的就不再查（每次打開地區算一次 Google 費用）。只放記憶體、不存 */
@@ -30,8 +32,9 @@ const memo = new Map<string, GooglePlace[]>();
  * C 站 C2（2026-11-26）：熱門 10 個從 Google 即時查，對到我們的景點就顯示門票價格與「○○券涵蓋」。
  * 只查行程裡出現的城市（北海道有三個城市），行程空的就查第一個，一次最多 2 個城市。
  */
-export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus, addLabel = "加入" }: Props) {
+export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus, addLabel = "加入", formatPrice }: Props) {
   const sym = data.locationInfo.currencySymbol;
+  const money = formatPrice ?? ((n: number) => `${sym}${n.toLocaleString()}`);
 
   // 要查的城市：有中心點的城市清單；東京、大阪示範資料沒有城市清單，用地區中心
   const cities = useMemo(() => {
@@ -131,7 +134,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                     <p className="text-xs text-slate-500">區域，沒有門票</p>
                   ) : ticket ? (
                     <p className="text-xs text-slate-700">
-                      門票 {sym}{ticket.price.toLocaleString()}
+                      門票 {money(ticket.price)}
                       {covered && <span className="ml-1 text-teal-700">・{covered}</span>}
                       {a && attractionLink(a) && (
                         <a href={attractionLink(a)!.url} target="_blank" rel="noopener noreferrer" className="ml-1.5 inline-flex items-center gap-0.5 text-sky-700 hover:underline">
@@ -141,7 +144,8 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                     </p>
                   ) : (
                     <>
-                      <p className="text-xs text-slate-500">價格未查，不影響比價結果</p>
+                      {/* 跟行程裡一樣用短標籤（2026-12-07 Camilla：每個地點都一整行很煩） */}
+                      <p><span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500" title="沒有這裡的門票資料，不算進比價">未查價</span></p>
                       {serving && <p className="text-xs text-teal-700">{servingHint(data, serving).text}</p>}
                     </>
                   )}

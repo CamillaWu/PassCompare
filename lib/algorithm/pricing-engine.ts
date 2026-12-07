@@ -149,6 +149,15 @@ interface EvalContext {
 // 對外入口
 // ==========================================
 
+/**
+ * 能不能被推薦：沒有「規則沒算進去」（RULE_NOT_MODELLED）也沒有資料守門旗標（CLAUDE.md 規則 3）。
+ * 最划算用它；「最省時間」「最簡單」也用它（2026-12-07 Camilla 選甲：以前這兩個從全部方案挑，
+ * 挑到有疑點、看起來比最省錢還便宜的方案，畫面又沒寫警告）
+ */
+export function isCrownable(r: ComparisonResult): boolean {
+  return !r.flags.includes("RULE_NOT_MODELLED") && !r.flags.some(f => GUARD_FLAGS.includes(f));
+}
+
 export function comparePlans(request: CompareRequest): PricingOutput {
   const { searchResults: data } = request;
   // 待確認的項目確認前不算（v3.11，決定 45）；還沒排的本來就不在 days 裡。原本的行程只拿來寫計算前提
@@ -235,7 +244,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   // 同價時優先全部單買（不用多買東西），其次通票張數少的（candidates 已經這樣排）。
   results.sort((a, b) => a.price_total - b.price_total);
   const suspicious = (r: ComparisonResult) => r.flags.some(f => GUARD_FLAGS.includes(f));
-  const crownable = results.filter(r => !r.flags.includes("RULE_NOT_MODELLED") && !suspicious(r));
+  const crownable = results.filter(isCrownable);
   const cheapest = crownable[0]?.price_total;
   const winner = crownable.find(r => r.price_total === cheapest && r.planId === baseline.planId) ?? crownable[0];
   if (winner) winner.isBestValue = true;

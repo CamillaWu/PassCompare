@@ -4,14 +4,15 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp } from "lucide-react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
-import { effectiveLodging } from "@/lib/transport/legs";
+import { effectiveLodging, lastNightOf } from "@/lib/transport/legs";
 import { LodgingSearch, type PickedLodging } from "./lodging-search";
-import { useDndMonitor, useDroppable } from "@dnd-kit/core";
+import { useDndMonitor, useDroppable, type Active, type Over } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { dropPosition, showsInsertLine } from "@/hooks/use-workspace-dnd";
 
 interface ItineraryBoardProps {
   days: ItineraryDay[];
@@ -35,8 +36,56 @@ interface ItineraryBoardProps {
   /** 還沒排（v3.11，決定 45）：不算進比價，放在行程最上方（2026-12-02 Camilla 選甲） */
   unscheduled?: ItineraryItem[];
   itemActions?: ItemActions;
-  /** 自訂項目價格前面的幣別符號 */
+  /** 自訂項目價格前面的幣別符號（當地貨幣） */
   currencySymbol?: string;
+  /** 自訂項目價格跟著「台幣／當地」切換；沒給就用當地貨幣 */
+  customMoney?: CustomMoney;
+  /** 門票價格與連結（2026-12-07） */
+  ticketInfo?: Record<string, TicketInfo>;
+  /** 金額格式：跟「台幣／當地」切換同一套 */
+  formatPrice?: (n: number) => string;
+}
+
+export interface TicketInfo { price: number; mapsUrl: string; officialUrl?: string; sourceUrl?: string }
+/** 門票價格、連結、金額格式往下傳到每個項目 */
+const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; fmt: (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
+
+/** 項目的 Google Maps 連結：門票用景點，地點用名稱＋地點 ID */
+function useMapsUrl(item: ItineraryItem): string | undefined {
+  const { info } = useContext(TicketInfoContext);
+  if (item.type === "ticket") return info[item.refId]?.mapsUrl;
+  if (item.type === "place") return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name)}${item.placeId ? `&query_place_id=${item.placeId}` : ""}`;
+  return undefined;
+}
+
+/**
+ * 項目名稱：跟左欄一樣，標題本身連 Google Maps、後面一個地標圖示（2026-12-07 Camilla：行程裡另外寫「地圖」跟左欄不一致）。
+ * 2026-11-27 Camilla 選甲「同一個位置永遠代表同一件事」：標題＝地圖
+ */
+function ItemTitle({ item, name }: { item: ItineraryItem; name: string }) {
+  const maps = useMapsUrl(item);
+  if (!maps) return <p className="text-base font-medium text-slate-900 truncate">{name}</p>;
+  return (
+    <a href={maps} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟" onPointerDown={e => e.stopPropagation()}
+      className="group/t flex min-w-0 items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
+      <span className="truncate group-hover/t:underline">{name}</span>
+      <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover/t:text-teal-700" />
+    </a>
+  );
+}
+
+/** 官網、來源連結，跟左欄卡片一樣（2026-12-07 Camilla）；地圖改由標題連 */
+function ItemLinks({ item }: { item: ItineraryItem }) {
+  const { info } = useContext(TicketInfoContext);
+  const t = item.type === "ticket" ? info[item.refId] : undefined;
+  if (!t?.officialUrl && !t?.sourceUrl) return null;
+  const cls = "inline-flex items-center gap-0.5 hover:underline";
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 text-xs" onPointerDown={e => e.stopPropagation()}>
+      {t?.officialUrl && <a href={t.officialUrl} target="_blank" rel="noopener noreferrer" className={`${cls} text-sky-700`}>官網<ExternalLink className="w-2.5 h-2.5" /></a>}
+      {t?.sourceUrl && <a href={t.sourceUrl} target="_blank" rel="noopener noreferrer" className={`${cls} text-slate-500`}>來源<ExternalLink className="w-2.5 h-2.5" /></a>}
+    </span>
+  );
 }
 
 /** 貼上行程之後要用的操作（v3.11）：確認、換地點、排到某天、自訂項目 */
@@ -48,7 +97,13 @@ export interface ItemActions {
   onSetCustom: (instanceId: string, name: string, price: number | undefined) => void;
   onAddCustom: (dayIndex: number, name: string, price: number | undefined) => void;
 }
-const ItemActionsContext = createContext<(ItemActions & { currencySymbol: string }) | undefined>(undefined);
+/**
+ * 自訂項目價格用哪個幣別輸入：跟「台幣／當地」切換連動（2026-12-07 Camilla）。
+ * 一律存當地貨幣（比價引擎只算當地貨幣）；選台幣時照匯率換算顯示、輸入的台幣換回當地貨幣存
+ */
+export interface CustomMoney { symbol: string; toShown: (local: number) => number; fromShown: (shown: number) => number }
+const SAME: Omit<CustomMoney, "symbol"> = { toShown: n => n, fromShown: n => n };
+const ItemActionsContext = createContext<(ItemActions & { money: CustomMoney }) | undefined>(undefined);
 
 /** 價格輸入：空白＝沒填（v3.11：不用 0，0 是免費） */
 const parsePrice = (s: string) => { const n = Number(s.replace(/[,\s]/g, "")); return s.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined; };
@@ -56,12 +111,19 @@ const parsePrice = (s: string) => { const n = Number(s.replace(/[,\s]/g, "")); r
 /** 自訂項目的價格，就地改（看板第 3 張，2026-12-02 Camilla 選甲） */
 function CustomPrice({ item }: { item: Extract<ItineraryItem, { type: "custom" }> }) {
   const ia = useContext(ItemActionsContext);
-  const [v, setV] = useState(item.price?.toString() ?? "");
+  const shown = (p: number | undefined) => (p === undefined || !ia ? "" : ia.money.toShown(p).toString());
+  const [v, setV] = useState(shown(item.price));
   if (!ia) return null;
-  const commit = () => { const p = parsePrice(v); if (p !== item.price) ia.onSetCustom(item.instanceId, item.name, p); };
+  const commit = () => {
+    const typed = parsePrice(v);
+    // 沒改數字就不存：台幣換回當地貨幣再換回台幣可能差 1 元，不要因為點一下就改掉原本的價格
+    if (v === shown(item.price)) return;
+    const p = typed === undefined ? undefined : ia.money.fromShown(typed);
+    if (p !== item.price) ia.onSetCustom(item.instanceId, item.name, p);
+  };
   return (
     <span className="inline-flex items-center gap-1" onPointerDown={e => e.stopPropagation()}>
-      {ia.currencySymbol}
+      {ia.money.symbol}
       <input value={v} onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
         inputMode="numeric" placeholder="價格（選填）" aria-label={`${item.name} 的價格（選填）`}
         className="w-24 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-sm text-slate-700" />
@@ -70,32 +132,30 @@ function CustomPrice({ item }: { item: Extract<ItineraryItem, { type: "custom" }
   );
 }
 
-/** 每天最下面「＋ 自訂項目」：就地填名稱與價格（選填）（看板第 3 張，2026-12-02 Camilla 選甲） */
-function AddCustom({ dayIndex }: { dayIndex: number }) {
+/**
+ * 自訂項目的表單：就地填名稱與價格（選填）（看板第 3 張，2026-12-02 Camilla 選甲）。
+ * 打開的按鈕在天數標題列（2026-12-07 Camilla 選甲：原本放在每天最下面、交通那行上面，位置奇怪又不像按鈕）
+ */
+function AddCustomForm({ dayIndex, onClose }: { dayIndex: number; onClose: () => void }) {
   const ia = useContext(ItemActionsContext);
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   if (!ia) return null;
-  if (!open) return (
-    <button onClick={() => setOpen(true)} className="ml-5 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-primary">
-      <Plus className="w-3.5 h-3.5" />自訂項目
-    </button>
-  );
   const add = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    ia.onAddCustom(dayIndex, name.trim().slice(0, 100), parsePrice(price));
-    setName(""); setPrice(""); setOpen(false);
+    const typed = parsePrice(price);
+    ia.onAddCustom(dayIndex, name.trim().slice(0, 100), typed === undefined ? undefined : ia.money.fromShown(typed));
+    onClose();
   };
   return (
-    <form onSubmit={add} className="ml-5 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 text-sm">
-      <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="名稱，例如：一日團、租車" aria-label="自訂項目名稱" className="min-w-0 flex-1 rounded border border-slate-200 px-2 py-1" />
-      <span className="inline-flex items-center gap-1">{ia.currencySymbol}
+    <form onSubmit={add} onKeyDown={e => { if (e.key === "Escape") onClose(); }} className="ml-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 text-sm">
+      <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="自訂項目名稱，例如：一日團、租車" aria-label="自訂項目名稱" className="min-w-0 basis-full sm:basis-0 flex-1 rounded border border-slate-200 px-2 py-1" />
+      <span className="inline-flex items-center gap-1">{ia.money.symbol}
         <input value={price} onChange={e => setPrice(e.target.value)} inputMode="numeric" placeholder="價格（選填）" aria-label="自訂項目價格（選填）" className="w-28 rounded border border-slate-200 px-2 py-1" />
       </span>
       <button className="rounded bg-slate-900 px-3 py-1 text-white disabled:opacity-40" disabled={!name.trim()}>加入</button>
-      <button type="button" onClick={() => setOpen(false)} className="text-slate-500 hover:underline">取消</button>
+      <button type="button" onClick={onClose} className="text-slate-500 hover:underline">取消</button>
     </form>
   );
 }
@@ -141,6 +201,23 @@ export interface DayActions {
 const DayActionsContext = createContext<DayActions & { dayCount: number } | undefined>(undefined);
 /** 正在拖整天：每天都先收起來，只剩標題，才拖得動（2026-12-02 Camilla：天數展開時太長、很難拖） */
 const DraggingDayContext = createContext(false);
+/** 從左欄或別天拖進來時，要插在哪一天的第幾個位置（畫橘色插入線） */
+const InsertAtContext = createContext<{ dayIndex: number; index: number } | undefined>(undefined);
+
+/** 插入線：放開就插在這裡（2026-12-07 Camilla：拖進來看不出會插在哪兩個地點之間） */
+function InsertLine() {
+  return (
+    // 高度 0、線疊在上面：出現時不推動下面的地點，不然地點一移動、插入位置又跟著變，會一直跳
+    <div className="relative h-0" aria-hidden>
+      <div className="pointer-events-none absolute inset-x-0 -top-1.5 z-10 ml-2 flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-full bg-orange-500" />
+        <span className="h-0.5 flex-1 rounded bg-orange-500" />
+        <span className="rounded bg-orange-500 px-1.5 text-xs text-white">放這裡</span>
+      </div>
+    </div>
+  );
+}
+
 /** 哪幾天收起來：由整個行程記（照位置），排序、刪天時跟著那一天走，不留在原本的位置 */
 const FoldContext = createContext<{ folded: (d: number) => boolean; toggle: (d: number) => void }>({ folded: () => false, toggle: () => {} });
 
@@ -209,6 +286,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   const hint = item.type === "place" && !item.pending ? placeHint?.(dayIndex, item) : undefined;
   const actions = useContext(DayActionsContext);
   const ia = useContext(ItemActionsContext);
+  const tinfo = useContext(TicketInfoContext);
   const {
     attributes,
     listeners,
@@ -280,9 +358,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       </div>
       
       <div className="flex-1 min-w-0">
-        <p className="text-base font-medium text-slate-900 truncate">
-          {item.type === 'transport' ? '搭一趟車' : item.type === 'custom' || item.type === 'place' ? item.name : (ticketNames?.[item.refId] ?? item.refId)}
-        </p>
+        <ItemTitle item={item} name={itemName(item, ticketNames)} />
         {item.pending ? (
           // 待確認（v3.11）：就地標黃，確認前不算進比價（2026-12-02 Camilla 選甲）
           <div className="text-sm text-amber-900" onPointerDown={e => e.stopPropagation()}>
@@ -302,8 +378,16 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
             )}
           </div>
         ) : (
-        <p className="text-sm text-muted-foreground">
-           {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? (ia ? <span className="inline-flex flex-wrap items-center gap-1">自己輸入・<CustomPrice item={item} /></span> : '自己輸入') : item.type === 'place' ? (item.reason === 'area' ? '區域，沒有門票' : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價` : '價格未查，不影響比價結果') : '門票'}
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          {/* 自訂項目只留價格框，不再寫「自己輸入」；門票寫出價格（2026-12-07 Camilla 同意建議） */}
+          {item.type === 'transport' ? '交通（以趟數估算）'
+            : item.type === 'custom' ? (ia ? <CustomPrice key={ia.money.symbol} item={item} /> : null)
+            : item.type === 'ticket' ? <span>門票 {tinfo.info[item.refId] ? tinfo.fmt(tinfo.info[item.refId].price) : ""}</span>
+            : item.reason === 'area' ? '區域，沒有門票'
+            : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`
+            // 沒有門票資料的地點：以前每個都寫一整行「價格未查，不影響比價結果」，又煩又佔空間（2026-12-07 Camilla），改成小標籤，滑過看原因
+            : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500" title="沒有這裡的門票資料，不算進比價">未查價</span>}
+          <ItemLinks item={item} />
         </p>
         )}
         {/* 貼上的原文跟顯示的名稱不一樣時，寫出原文，才對得起來（v3.11 pastedText） */}
@@ -356,7 +440,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
 }
 
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lodgingPlaceId, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
+function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lastNightName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
     day: ItineraryDay,
     onRemoveItem?: (d: number, id: string) => void,
     startDate?: string,
@@ -364,8 +448,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     legs: LegInput[],
     /** 實際住宿（含沿用前一晚） */
     lodgingName?: string,
-    /** 住宿的 Google 地點 ID：地圖連結直接指到那個地點 */
-    lodgingPlaceId?: string,
+    /** 前一晚實際住宿：沒選出發地時從這裡出發（跟 legs.ts 同一套） */
+    lastNightName?: string,
     /** 住宿經 Geocoding 判斷出來的城市 */
     lodgingCity?: string,
     /** 住宿有沒有轉成座標 */
@@ -380,11 +464,19 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined,
 }) {
     const placed = legsBeforeItems(day.items, legs, ticketNames);
+    // 沒選起訖點時實際用的是哪裡，直接寫出名稱（以前只寫「前一晚住宿」，看不出是哪裡）。
+    // 跟 legs.ts 同一套：出發＝前一晚住宿，第一天沒有前一晚就用今晚住宿；都沒有就從第一個地點開始（決定 44）
+    const startLabel = lastNightName ? `昨晚：${lastNightName}` : lodgingName ? `今晚住宿：${lodgingName}` : "第一個地點";
+    // 結尾的住宿名稱就寫在選單旁邊（今晚住），選單不重複寫名稱
+    const endLabel = lodgingName ? "今晚住宿" : "最後一個地點";
     const { setNodeRef, isOver } = useDroppable({
         id: `day-${day.dayIndex}`, // Droppable ID for receiving new items
         data: { dayIndex: day.dayIndex, type: 'day-lane' }
     });
     const actions = useContext(DayActionsContext);
+    const ia = useContext(ItemActionsContext);
+    const insertAt = useContext(InsertAtContext);
+    const [adding, setAdding] = useState(false);
     // 整天可以拖曳排序（2026-12-01 Camilla 選乙），抓的是天數標題左邊的把手
     const sortable = useSortable({ id: `daysort-${day.dayIndex}`, data: { type: "day", dayIndex: day.dayIndex } });
     const isTarget = actions?.targetDay === day.dayIndex;
@@ -400,7 +492,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     };
 
     return (
-        <div ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2">
+        <div ref={sortable.setNodeRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
              {/* Day Header */}
             <div className={`group/day flex items-center gap-2 p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
                 {actions && (
@@ -416,13 +508,21 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 >
                 DAY {day.dayIndex}
                 </button>
-                {isTarget && actions?.onSelectTarget && <span className="hidden lg:inline text-xs text-orange-700">加入的地點會放這天</span>}
                 {dayLabel(startDate, day.dayIndex) && (
                     <span className="text-sm text-slate-500">{dayLabel(startDate, day.dayIndex)}</span>
                 )}
+                {/* 提示放在日期後面：會出現、消失的字不推動日期（2026-12-07 Camilla） */}
+                {isTarget && actions?.onSelectTarget && <span className="hidden lg:inline text-xs text-orange-700">加入的地點會放這天</span>}
                 <Separator className="flex-1" />
+                {ia && (
+                  <button onClick={() => { setAdding(true); if (collapsed) fold.toggle(day.dayIndex); }}
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 hover:border-slate-400 hover:text-slate-900">
+                    <Plus className="w-3 h-3" />自訂項目
+                  </button>
+                )}
                 {actions && actions.dayCount > 1 && (
-                  <button onClick={removeDay} className="text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover/day:opacity-100 transition-opacity" aria-label={`刪除第 ${day.dayIndex} 天`} title="刪除這天">
+                  // 一直顯示，不用滑過才出現（2026-12-07 Camilla：太隱藏，手機也沒有滑過）
+                  <button onClick={removeDay} className="text-slate-300 hover:text-red-500" aria-label={`刪除第 ${day.dayIndex} 天`} title="刪除這天">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
@@ -439,76 +539,34 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 {itemNames.length ? `${itemNames.length} 個地點：${itemNames.join("、")}` : "還沒有地點"}
               </div>
             ) : (<>
-            {/* 住宿、出發時間、起訖點併成同一列（2026-12-02 Camilla 選丙：行程區太矮）；寬度不夠才自動換行。
-                裡面兩組用 display: contents，子項目直接排在這一列 */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3">
-            {/* 住宿與出發時間。住宿用搜尋框（UJM D 站，2026-11-30 Camilla 選甲）；附地圖連結讓使用者確認位置 */}
-            {onSetLodging && (
-              <div className="contents text-sm text-slate-600">
-                <LodgingSearch
-                  dayIndex={day.dayIndex}
-                  lodging={day.lodging}
-                  inheritedName={inheritedLodging ? lodgingName : undefined}
-                  onPick={l => onSetLodging(day.dayIndex, l)}
-                  onClear={() => onSetLodging(day.dayIndex, undefined)}
-                />
-                {lodgingName && (
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lodgingName)}${lodgingPlaceId ? `&query_place_id=${lodgingPlaceId}` : ""}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 text-teal-700 hover:underline"
-                  >
-                    確認位置 <ExternalLink className="w-2.5 h-2.5" />
-                  </a>
-                )}
-                {lodgingName && !inheritedLodging && (
-                  <span className={lodgingLocated ? "text-slate-500" : "text-amber-700"}>
-                    {lodgingLocated ? `📍${lodgingCity ?? "不在這個地區的城市"}` : "定位中…"}
+            {/* 每天開頭：從哪裡、幾點出發（2026-12-07 Camilla 選甲：照一天的時間順序，開頭寫昨晚、結尾寫今晚）。
+                以前今晚住宿擺在開頭、旁邊寫「出發」，貼上行程時「住函館車站附近」看起來就像從函館站出發 */}
+            {(onSetEndpoint || onSetStartTime) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600">
+                {onSetEndpoint && (
+                  <span className="inline-flex items-center gap-1">
+                    從
+                    <EndpointSelect
+                      value={day.startFrom}
+                      hubs={hubs}
+                      emptyLabel={startLabel}
+                      ariaLabel={`第 ${day.dayIndex} 天出發地`}
+                      onChange={v => onSetEndpoint(day.dayIndex, "startFrom", v)}
+                    />
+                    出發
                   </span>
                 )}
-                {lodgingName && onSetStartTime && (
-                  <label className="inline-flex items-center gap-1">
-                    出發
-                    <input
-                      type="time"
-                      value={day.startTime ?? "09:00"}
-                      onChange={e => onSetStartTime(day.dayIndex, e.target.value)}
-                      className="rounded border border-slate-200 bg-white px-1 py-0.5"
-                      aria-label={`第 ${day.dayIndex} 天出發時間`}
-                    />
-                  </label>
+                {onSetStartTime && (
+                  <input
+                    type="time"
+                    value={day.startTime ?? "09:00"}
+                    onChange={e => onSetStartTime(day.dayIndex, e.target.value)}
+                    className="rounded border border-slate-200 bg-white px-1 py-0.5"
+                    aria-label={`第 ${day.dayIndex} 天出發時間`}
+                  />
                 )}
               </div>
             )}
-
-            {/* 出發地／結束地：預設前一晚與今晚住宿，可以改成清單裡的機場、車站，或搜尋其他地點（決定 16、43） */}
-            {onSetEndpoint && (
-              <div className="contents text-xs text-slate-500">
-                <span className="inline-flex items-center gap-1">
-                  從
-                  <EndpointSelect
-                    value={day.startFrom}
-                    hubs={hubs}
-                    emptyLabel="前一晚住宿"
-                    ariaLabel={`第 ${day.dayIndex} 天出發地`}
-                    onChange={v => onSetEndpoint(day.dayIndex, "startFrom", v)}
-                  />
-                  出發
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  結束於
-                  <EndpointSelect
-                    value={day.endAt}
-                    hubs={hubs}
-                    emptyLabel="今晚住宿"
-                    ariaLabel={`第 ${day.dayIndex} 天結束地`}
-                    onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)}
-                  />
-                </span>
-              </div>
-            )}
-            </div>
 
              {/* Day Items List (Sortable Context) */}
             <div 
@@ -520,13 +578,14 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     items={day.items.map(i => i.instanceId!)} 
                     strategy={verticalListSortingStrategy}
                 >
-                    {day.items.length === 0 && !isOver ? (
+                    {insertAt?.dayIndex === day.dayIndex && day.items.length === 0 ? <InsertLine /> : day.items.length === 0 && !isOver ? (
                         <div className="text-sm text-muted-foreground pl-4 italic py-4 border border-dashed border-slate-200 rounded mx-2">
                             把地點拖到這裡，或點上面的 DAY 再按左邊的「加入」
                         </div>
                     ) : (
                         day.items.map((item, i) => (
                             <div key={item.instanceId}>
+                            {insertAt?.dayIndex === day.dayIndex && insertAt.index === i && <InsertLine />}
                             {placed.before[i].map((leg, k) => <LegRow key={k} leg={leg} />)}
                             <SortableItineraryItem 
                                 key={item.instanceId} 
@@ -537,13 +596,14 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                                 onSetStayMinutes={onSetStayMinutes}
                                 placeHint={placeHint}
                             />
+                            {insertAt?.dayIndex === day.dayIndex && insertAt.index === day.items.length && i === day.items.length - 1 && <InsertLine />}
                             </div>
                         ))
                     )}
                 </SortableContext>
             </div>
 
-            <AddCustom dayIndex={day.dayIndex} />
+            {adding && <AddCustomForm dayIndex={day.dayIndex} onClose={() => setAdding(false)} />}
 
             {/* 對不到項目的路段（多半是最後回住宿那段）：寫出起訖，才知道是哪一段 */}
             {placed.after.length > 0 && (
@@ -551,18 +611,145 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 {placed.after.map((leg, i) => <LegRow key={i} leg={leg} />)}
               </div>
             )}
+
+            {/* 每天結尾：結束於哪裡、今晚住哪裡（甲）。住宿搜尋框只放飯店；還沒訂飯店時用「結束於」選車站（Camilla 2026-12-07） */}
+            {(onSetEndpoint || onSetLodging) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600">
+                {onSetEndpoint && (
+                  <span className="inline-flex items-center gap-1">
+                    結束於
+                    <EndpointSelect
+                      value={day.endAt}
+                      hubs={hubs}
+                      emptyLabel={endLabel}
+                      ariaLabel={`第 ${day.dayIndex} 天結束地`}
+                      onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)}
+                    />
+                  </span>
+                )}
+                {onSetLodging && (
+                  <>
+                    <span className="shrink-0">今晚住</span>
+                    <LodgingSearch
+                      dayIndex={day.dayIndex}
+                      lodging={day.lodging}
+                      // 結束地另外選了（例如車站）時，今晚不是沿用前一晚的住宿，不寫「沿用」
+                      inheritedName={inheritedLodging && !day.endAt ? lodgingName : undefined}
+                      onPick={l => onSetLodging(day.dayIndex, l)}
+                      onClear={() => onSetLodging(day.dayIndex, undefined)}
+                    />
+                    {/* 「確認位置」併進住宿名稱（名稱本身連地圖） */}
+                    {lodgingName && !inheritedLodging && (
+                      <>
+                        <span className={lodgingLocated ? "text-slate-500" : "text-amber-700"}>
+                          {lodgingLocated ? `📍${lodgingCity ?? "不在這個地區的城市"}` : "定位中…"}
+                        </span>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             </>)}
         </div>
     );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "" }: ItineraryBoardProps) {
+/**
+ * 行程區上方固定一排天數（2026-12-07 Camilla 選甲，看過甲乙丙草圖）：點了捲到那天，捲動時亮起現在看到的那天。
+ * 每天照樣全部列出（不是一次只看一天的分頁，乙），地點才能直接從一天拖到另一天。
+ * 放在捲動區外面，所以一直看得到
+ */
+function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startDate?: string; scrollRoot: React.RefObject<HTMLDivElement | null> }) {
+  const [current, setCurrent] = useState<number | undefined>(days[0]?.dayIndex);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const clickedRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const vp = scrollRoot.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
+    if (!vp) return;
+    // 現在看到的那天：捲動區頂端往下一點的位置落在哪一天
+    const update = () => {
+      const top = vp.getBoundingClientRect().top + 48;
+      let cur: number | undefined = days[0]?.dayIndex;
+      for (const el of vp.querySelectorAll<HTMLElement>("[data-day]")) {
+        if (el.getBoundingClientRect().top <= top) cur = Number(el.dataset.day);
+      }
+      // 捲到底了：最後幾天捲不到頂端。剛剛點的那天在畫面裡就亮它，不然亮最後一天
+      if (vp.scrollTop + vp.clientHeight >= vp.scrollHeight - 4) {
+        const vpr = vp.getBoundingClientRect();
+        const clicked = clickedRef.current !== undefined ? vp.querySelector<HTMLElement>(`#day-${clickedRef.current}`)?.getBoundingClientRect() : undefined;
+        cur = clicked && clicked.top < vpr.bottom && clicked.bottom > vpr.top ? clickedRef.current : days[days.length - 1]?.dayIndex;
+      }
+      setCurrent(cur);
+    };
+    update();
+    vp.addEventListener("scroll", update, { passive: true });
+    return () => vp.removeEventListener("scroll", update);
+  }, [days, scrollRoot]);
+  // 亮起的那天要看得到：天數多時這排會左右捲，跟著捲過去
+  // 只捲這一排（不用 scrollIntoView：它會連外層一起捲，打斷正在捲到那天的動畫）
+  useEffect(() => {
+    const row = rowRef.current;
+    const tab = row?.querySelector<HTMLElement>(`[data-tab="${current}"]`);
+    if (!row || !tab) return;
+    if (tab.offsetLeft < row.scrollLeft) row.scrollLeft = tab.offsetLeft - 12;
+    else if (tab.offsetLeft + tab.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = tab.offsetLeft + tab.offsetWidth - row.clientWidth + 12;
+  }, [current]);
+  if (days.length < 2) return null;
+  const go = (d: number) => {
+    clickedRef.current = d;
+    setCurrent(d);
+    const vp = scrollRoot.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
+    const el = vp?.querySelector<HTMLElement>(`#day-${d}`);
+    if (!vp || !el) return;
+    const target = () => vp.scrollTop + el.getBoundingClientRect().top - vp.getBoundingClientRect().top - 8;
+    vp.scrollTo({ top: target(), behavior: "smooth" });
+    // 捲動途中上面的內容高度可能變（交通時間載入），捲完再對齊一次
+    vp.addEventListener("scrollend", () => { if (Math.abs(target() - vp.scrollTop) > 4) vp.scrollTo({ top: target() }); }, { once: true });
+  };
+  return (
+    <div ref={rowRef} className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 bg-white/80 px-3 py-2" role="tablist" aria-label="跳到第幾天">
+      {/* 寫出「跳到」、按鈕寫 DAY N 跟下面每天的標題一樣（2026-12-07 Camilla：只有數字看不懂是做什麼的） */}
+      <span className="shrink-0 text-sm text-slate-500">跳到</span>
+      {days.map(d => {
+        const date = dayLabel(startDate, d.dayIndex)?.replace(/（.）$/, "");
+        const on = d.dayIndex === current;
+        return (
+          <button key={d.dayIndex} data-tab={d.dayIndex} role="tab" aria-selected={on} onClick={() => go(d.dayIndex)}
+            className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-sm ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"}`}>
+            DAY {d.dayIndex}{date && <span className={`ml-1 text-xs ${on ? "text-slate-300" : "text-slate-400"}`}>{date}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
+  const scrollRoot = useRef<HTMLDivElement>(null);
+  // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
+  const lastNightName = (prev: ItineraryDay | undefined) => {
+    const n = lastNightOf(prev, lodging);
+    if (!n) return undefined;
+    if (n.lodging) return n.lodging.name;
+    const e = n.endpoint;
+    return typeof e === "string" ? (hubs?.find(h => h.id === e)?.name ?? e) : e.name;
+  };
   const [draggingDay, setDraggingDay] = useState(false);
   const [foldedDays, setFoldedDays] = useState<Set<number>>(new Set());
+  const [insertAt, setInsertAt] = useState<{ dayIndex: number; index: number } | undefined>();
+  // 拖曳中一直更新插入線位置；位置沒變就不更新，避免一直重畫
+  const trackInsert = (e: { active: Active; over: Over | null }) => {
+    const pos = showsInsertLine(e.active, e.over) ? dropPosition(e.active, e.over, days) : undefined;
+    setInsertAt(prev => (prev?.dayIndex === pos?.dayIndex && prev?.index === pos?.index ? prev : pos));
+  };
   useDndMonitor({
     onDragStart: e => setDraggingDay(e.active.data.current?.type === "day"),
+    onDragMove: trackInsert,
+    onDragOver: trackInsert,
     onDragEnd: e => {
+      setInsertAt(undefined);
       setDraggingDay(false);
       // 整天換位置（跟 moveDay 同一套）：收合狀態跟著那一天走
       const from = e.active.data.current?.type === "day" ? e.active.data.current?.dayIndex : undefined;
@@ -575,7 +762,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
         return new Set(flags.flatMap((f, i) => (f ? [i + 1] : [])));
       });
     },
-    onDragCancel: () => setDraggingDay(false),
+    onDragCancel: () => { setDraggingDay(false); setInsertAt(undefined); },
   });
   const fold = {
     folded: (d: number) => foldedDays.has(d),
@@ -591,18 +778,21 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
   };
   return (
     <DraggingDayContext.Provider value={draggingDay}>
+    <InsertAtContext.Provider value={insertAt}>
     <FoldContext.Provider value={fold}>
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
-    <ItemActionsContext.Provider value={itemActions ? { ...itemActions, currencySymbol } : undefined}>
+    <ItemActionsContext.Provider value={itemActions ? { ...itemActions, money: customMoney ?? { symbol: currencySymbol, ...SAME } } : undefined}>
+    <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${n.toLocaleString()}`) }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     <Card className="h-full flex flex-col gap-0 py-0 bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
-      <CardContent className="flex-1 p-0 overflow-hidden relative">
+      <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} />
+      <CardContent ref={scrollRoot} className="flex-1 min-h-0 p-0 overflow-hidden relative">
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
         <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
             <div className="p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
                 <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
                 <SortableContext id="sortable-days" items={days.map(d => `daysort-${d.dayIndex}`)} strategy={verticalListSortingStrategy}>
-                {days.map((day) => (
+                {days.map((day, i) => (
                     <DayLane
                         key={day.dayIndex}
                         day={day}
@@ -611,7 +801,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
                         ticketNames={ticketNames}
                         legs={legs.filter(l => l.dayIndex === day.dayIndex)}
                         lodgingName={lodging.get(day.dayIndex)?.name}
-                        lodgingPlaceId={lodging.get(day.dayIndex)?.placeId}
+                        lastNightName={lastNightName(days[i - 1])}
                         lodgingCity={lodging.get(day.dayIndex)?.cityName}
                         lodgingLocated={lodging.get(day.dayIndex)?.lat !== undefined}
                         hubs={hubs}
@@ -633,9 +823,11 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
         </ScrollArea>
       </CardContent>
     </Card>
+    </TicketInfoContext.Provider>
     </ItemActionsContext.Provider>
     </DayActionsContext.Provider>
     </FoldContext.Provider>
+    </InsertAtContext.Provider>
     </DraggingDayContext.Provider>
   );
 }
