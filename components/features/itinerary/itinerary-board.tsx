@@ -304,11 +304,11 @@ function LegRow({ leg }: { leg: LegInput }) {
   const unavailable = leg.status === "unavailable" || (leg.status === "ok" && leg.options.length === 0);
   return (
     <>
-      <div className="hidden md:flex ml-6 items-start gap-1.5 py-1 text-sm text-slate-500">
+      <div className="hidden md:flex ml-2 lg:ml-6 items-start gap-1.5 py-1 text-sm text-slate-500">
         {icon}
         <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
       </div>
-      <div className="md:hidden ml-6 py-0.5 text-sm text-slate-500">
+      <div className="md:hidden pl-2 py-0.5 text-sm text-slate-500">
         <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
           className="flex w-full items-start gap-1.5 py-0.5 text-left" disabled={leg.status === "pending"}>
           {icon}
@@ -316,7 +316,7 @@ function LegRow({ leg }: { leg: LegInput }) {
           {leg.status !== "pending" && (open ? <ChevronUp className="w-3.5 h-3.5 mt-1 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 mt-1 shrink-0" />)}
         </button>
         {open && (
-          <div className="mt-0.5 mb-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[13px] leading-relaxed">
+          <div className="mt-0.5 mb-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-[13px] leading-relaxed">
             <p className="text-slate-700">{leg.fromName} → {leg.toName}</p>
             {unavailable
               ? <p>查不到大眾運輸，車資以一趟估算</p>
@@ -440,7 +440,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       ref={setNodeRef}
       id={`item-${item.instanceId}`}
       style={style}
-      className="relative ml-2 overflow-hidden rounded-lg"
+      className="relative lg:ml-2 overflow-hidden rounded-lg"
     >
       {/* 滑開後露出的按鈕（只有手機）。沒滑開就不畫，免得從半透明的卡片底下透出來 */}
       {shown < 0 && actions && (
@@ -477,7 +477,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       // 手機底色要不透明，滑開時才蓋得住後面的按鈕；touch-action: pan-y 讓左右滑交給我們、上下照樣捲動
       style={{ transform: shown ? `translateX(${shown}px)` : undefined, transition: dx === null ? "transform 150ms ease-out" : undefined, touchAction: "pan-y" }}
       className={`group relative flex items-center gap-2 lg:gap-3 p-2 rounded-lg border transition-colors
-        ${isDragging ? "bg-blue-50 border-blue-200" : item.pending ? "bg-amber-50 border-amber-300" : "bg-slate-50 lg:bg-slate-50/50 hover:bg-white border-transparent hover:border-slate-100/50 hover:shadow-sm"}`}
+        ${isDragging ? "bg-blue-50 border-blue-200" : item.pending ? "bg-amber-50 border-amber-300" : "bg-white border-slate-200/70 lg:bg-slate-50/50 lg:border-transparent hover:bg-white hover:border-slate-100/50 hover:shadow-sm"}`}
     >
       {/* 拖曳把手：桌機按住就拖；手機要長按（TouchSensor 的 delay），不然一碰就搶走捲動 */}
       <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing p-2 -m-1 lg:p-1 lg:m-0 lg:-ml-1 text-slate-300 hover:text-slate-500 transition-colors" style={{ touchAction: "manipulation" }} aria-label="按住拖曳排序">
@@ -689,7 +689,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     return (
         <div ref={sortable.setNodeRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
              {/* Day Header */}
-            <div className={`group/day flex items-center gap-2 p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
+            <div className={`group/day flex items-center gap-2 py-2 pl-2 pr-0 lg:p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
                 {actions && (
                   <span {...sortable.attributes} {...sortable.listeners} className="hidden lg:inline-flex cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500" aria-label={`拖曳第 ${day.dayIndex} 天調整順序`}>
                     <GripVertical className="w-4 h-4" />
@@ -742,7 +742,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
             {/* 每天開頭：從哪裡、幾點出發（2026-12-07 Camilla 選甲：照一天的時間順序，開頭寫昨晚、結尾寫今晚）。
                 以前今晚住宿擺在開頭、旁邊寫「出發」，貼上行程時「住函館車站附近」看起來就像從函館站出發 */}
             {(onSetEndpoint || onSetStartTime) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 lg:pl-3 text-sm text-slate-600">
                 {onSetEndpoint && (
                   <span className="inline-flex items-center gap-1">
                     從
@@ -771,7 +771,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
              {/* Day Items List (Sortable Context) */}
             <div 
                 ref={setNodeRef} 
-                className={`space-y-2 pl-2 border-l-2 ml-3 min-h-[50px] transition-colors rounded-r-lg ${isOver ? "border-orange-200 bg-orange-50/10" : "border-slate-100"}`}
+                // 手機拿掉左邊時間軸的縮排（2026-12-07 Camilla：整體偏右、交通列對不齊）：天數標題、出發、交通、地點、結束都從同一條左邊開始
+                className={`space-y-2 lg:pl-2 lg:border-l-2 lg:ml-3 min-h-[50px] transition-colors rounded-r-lg ${isOver ? "border-orange-200 bg-orange-50/10" : "border-slate-100"}`}
             >
                 <SortableContext 
                     id={`sortable-day-${day.dayIndex}`} // Context ID
@@ -814,7 +815,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
 
             {/* 每天結尾：結束於哪裡、今晚住哪裡（甲）。住宿搜尋框只放飯店；還沒訂飯店時用「結束於」選車站（Camilla 2026-12-07） */}
             {(onSetEndpoint || onSetLodging) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 lg:pl-3 text-sm text-slate-600">
                 {onSetEndpoint && (
                   <span className="inline-flex items-center gap-1">
                     結束於
@@ -828,7 +829,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                   </span>
                 )}
                 {onSetLodging && (
-                  <>
+                  // 「今晚住」跟住宿框綁在一起換行（2026-12-07 Camilla：手機上「今晚住」留在上一行、框掉到下一行，對不起來）
+                  <span className="flex min-w-0 basis-full lg:basis-auto flex-wrap items-center gap-x-3 gap-y-1.5">
                     <span className="shrink-0">今晚住</span>
                     <LodgingSearch
                       dayIndex={day.dayIndex}
@@ -846,7 +848,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                         </span>
                       </>
                     )}
-                  </>
+                  </span>
                 )}
               </div>
             )}
