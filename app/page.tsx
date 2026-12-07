@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Map } from "lucide-react";
 import { PlaceSearch } from "@/components/features/home/place-search";
 import { RecentTrips } from "@/components/features/home/recent-trips";
+import { TrackHome } from "@/components/features/track-links";
 
 /**
  * 首頁（UJM A 站，2026-11-26）：不問城市。搜尋框加地點＋試試看的例子＋範例行程。
@@ -19,6 +20,8 @@ export default function Home() {
           <p className="text-lg text-slate-600">行程差不多了，卡在要不要買通票？加入要去的地方或貼上整份行程，幫你算哪種買法最省。</p>
         </div>
 
+        {/* 埋點：漏斗第 1 步「開了首頁」 */}
+        <TrackHome />
         <PlaceSearch />
 
         {/* 最近的行程（UJM H 站）：只從這個瀏覽器讀 */}

@@ -39,11 +39,13 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
   const showBox = editing || !own;
 
   return (
-    <div className="flex-auto min-w-[200px] space-y-1.5">
+    <div className="min-w-[180px] flex-1 basis-0 lg:flex-auto lg:basis-auto lg:min-w-[200px] space-y-1.5">
       <div className="flex items-center gap-2">
-        <BedDouble className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+        {/* 手機不放床圖示（2026-12-07 Camilla）：拿掉後住宿框跟上一行「結束於」的選單左邊對齊 */}
+        <BedDouble className="hidden lg:block w-3.5 h-3.5 text-slate-400 shrink-0" />
         {showBox ? (
-          <div className="relative flex-1">
+          // min-w-0：手機輸入框字級 16px 後，框本身的最小寬度變大，會把「今晚住」擠到上一行
+          <div className="relative min-w-0 flex-1">
             <input
               autoFocus={editing}
               value={input}

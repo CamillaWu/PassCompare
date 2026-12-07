@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DragEndEvent, DragOverEvent, useSensor, useSensors, PointerSensor, type Active, type Over } from "@dnd-kit/core";
+import { DragEndEvent, DragOverEvent, useSensor, useSensors, MouseSensor, TouchSensor, type Active, type Over } from "@dnd-kit/core";
 import { ItineraryDay } from "@/lib/types/schema";
 import type { NewItineraryItem } from "./use-itinerary";
 
@@ -47,12 +47,12 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
   const [activeDragItem, setActiveDragItem] = useState<any>(null);
   const [activeDragType, setActiveDragType] = useState<"resource" | "itinerary-item" | "day" | null>(null);
 
+  // 滑鼠：拖 8px 才算拖曳（點一下不會誤拖）。
+  // 手指：要長按 250ms 才開始拖（2026-12-07 Camilla 選乙）。以前只有 PointerSensor，手指一碰把手就被瀏覽器當成捲動，手機完全拖不動；
+  // 長按才拖，一般滑動照樣捲行程，手指移動超過 8px 就當作要捲、不拖
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    })
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
   );
 
   const handleDragStart = (event: any) => {

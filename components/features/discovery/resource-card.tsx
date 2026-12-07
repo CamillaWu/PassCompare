@@ -1,10 +1,7 @@
 import { attractionLink, googleMapsSearchUrl } from "@/lib/places/same-place";
+import { dropLatinParen, originalGroupName, zhGroupName } from "@/lib/recommend/display-names";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Plus, ExternalLink, MapPin } from "lucide-react";
-import Image from "next/image";
+import { Plus, ExternalLink, MapPin, GripVertical } from "lucide-react";
 import { Attraction, Pass } from "@/lib/types/schema";
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
@@ -57,11 +54,13 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
     : area ? { type: "place", name: data.attraction.name, reason: "area", ...(data.attraction.location ?? {}) }
     : ticket ? { type: "ticket", refId: ticket.id } : undefined;
 
+  // 顯示名稱換中文（2026-12-07 Camilla 選甲）：景點名去掉括號英文、通票有官方中文名就用中文，原名放下面小字
   const title = isAttraction
-    ? data.attraction.name
+    ? dropLatinParen(data.attraction.name)
     : data.pass.groupName
-      ? `${data.pass.groupName}　${data.pass.name}`
+      ? `${zhGroupName(data.pass.groupName)}　${data.pass.name}`
       : data.pass.name;
+  const originalName = isAttraction ? undefined : originalGroupName(data.pass.groupName);
 
   const price = isAttraction ? ticket?.price ?? 0 : data.pass.price;
 
@@ -70,8 +69,6 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
   const description = isAttraction
     ? data.attraction.description
     : stripAiNote(data.pass.rawTerms);
-
-  const imageUrl = isAttraction ? data.attraction.imageUrl : undefined;
 
   // 信任層：來源連結與抓取時間。用詞只能說「抓取」不能說「查證」。
   const provenance = isAttraction ? ticket?.provenance : data.pass.provenance;
@@ -97,115 +94,83 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
       }
     : undefined;
 
+  // 版面跟「熱門景點」同一種列（2026-12-08 Camilla 看過：熱門景點是白底細框一列、沒有左邊格子）。
+  // 以前這裡是另一種卡片：左邊固定 96px 一格只寫「門票／通票」，約 1024px 寬時左欄剩 330px，
+  // 官網／來源／抓取日期被擠成一字一行、「加到第 N 天」被切掉；同一欄兩種長相也像兩個不同的東西
+  const provenanceLinks = provenance && <>
+    <a href={provenance.source_url} target="_blank" rel="noopener noreferrer"
+      onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
+      className="inline-flex items-center gap-0.5 text-slate-500 hover:text-teal-700 hover:underline">
+      來源<ExternalLink className="w-2.5 h-2.5" />
+    </a>
+    {/* 信任層：用詞只能說「抓取」不能說「查證」 */}
+    <span className="text-slate-400" suppressHydrationWarning>
+      {new Date(provenance.fetched_at).toLocaleDateString("zh-TW", { month: "2-digit", day: "2-digit" })} 抓取
+    </span>
+  </>;
+
   return (
-    <Card
+    <div
       ref={draggableId ? setNodeRef : undefined}
       style={style}
       {...listeners}
       {...attributes}
-      className={`flex flex-row overflow-hidden hover:shadow-md transition-shadow min-h-28 group relative ${
-        draggableId ? "cursor-grab active:cursor-grabbing" : ""
-      } ${isDragging ? "shadow-xl ring-2 ring-primary" : ""}`}
+      className={`group flex items-start justify-between gap-2 rounded-lg border bg-white px-3 py-2 ${
+        draggableId ? "lg:cursor-grab lg:active:cursor-grabbing" : ""
+      } ${isDragging ? "border-orange-300 shadow-xl" : "border-slate-200 hover:border-slate-300"}`}
       aria-label={title}
     >
-      {/* 左側視覺區 */}
-      <div className="w-24 relative bg-muted shrink-0">
-        {imageUrl ? (
-          <Image src={imageUrl} alt={title} fill className="object-cover" sizes="96px" />
+      {draggableId && <GripVertical className="hidden lg:block w-4 h-4 mt-1 -ml-1 shrink-0 text-slate-300 group-hover:text-slate-500" aria-hidden />}
+      <div className="min-w-0 flex-1">
+        {isAttraction ? (
+          // 標題一律連 Google Maps（用名稱查），官網另外放小字（2026-11-27 Camilla 選甲）
+          <a href={googleMapsSearchUrl(data.attraction.name.replace(/\s*\(.*\)$/, ""))} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
+            onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
+            className="group/t inline-flex max-w-full items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
+            <span className="truncate group-hover/t:underline">{title}</span>
+            <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover/t:text-teal-700" />
+          </a>
         ) : (
-          <div
-            className={`w-full h-full flex items-center justify-center text-sm p-2 text-center font-medium ${
-              isAttraction ? "bg-orange-50 text-orange-700" : "bg-teal-50 text-teal-700"
-            }`}
-          >
-            {isAttraction ? "TICKET" : "PASS"}
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="min-w-0 truncate text-base font-medium text-slate-900">{title}</h3>
+            <span className="shrink-0 font-semibold text-primary text-sm" suppressHydrationWarning>{priceText}</span>
           </div>
+        )}
+        {!isAttraction && originalName && <p className="text-xs text-slate-400 truncate">原名 {originalName}</p>}
+
+        {isAttraction ? (
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-700">
+            {area ? <span className="text-slate-500">區域，沒有門票</span> : <span suppressHydrationWarning>門票 {priceText}</span>}
+            {note && <span className="text-teal-700">{note}</span>}
+            {data.attraction.isPopular && <span className="rounded bg-amber-100 px-1 text-orange-800">熱門</span>}
+            {attractionLink(data.attraction) && (
+              <a href={attractionLink(data.attraction)!.url} target="_blank" rel="noopener noreferrer"
+                onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
+                className="inline-flex items-center gap-0.5 text-sky-700 hover:underline">
+                官網<ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+            {provenanceLinks}
+          </p>
+        ) : (
+          <>
+            {description && <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
+            <p className="flex flex-wrap items-center gap-x-1.5 text-xs">
+              <span className="text-slate-400">由系統判斷是否划算</span>
+              {provenanceLinks}
+            </p>
+          </>
         )}
       </div>
 
-      {/* 右側內容區 */}
-      <div className="flex-1 flex flex-col justify-between p-2 min-w-0">
-        <div className="space-y-1">
-          <div className="flex justify-between items-start gap-2">
-            {/* 標題一律連 Google Maps（用名稱查），官網另外放小字（2026-11-27 Camilla 選甲） */}
-            {isAttraction ? (
-              <a href={googleMapsSearchUrl(data.attraction.name.replace(/\s*\(.*\)$/, ""))} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
-                onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
-                className="font-semibold text-base leading-tight text-foreground line-clamp-1 hover:text-teal-700 hover:underline">
-                {title}<MapPin className="inline w-3 h-3 ml-1 -mt-0.5 text-slate-400" />
-              </a>
-            ) : (
-              <h3 className="font-semibold text-base leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
-                {title}
-              </h3>
-            )}
-            {area ? (
-              <span className="shrink-0 text-sm text-slate-500">區域，沒有門票</span>
-            ) : (
-              <span className="shrink-0 font-outfit font-bold text-primary text-base" suppressHydrationWarning>
-                {priceText}
-              </span>
-            )}
-          </div>
-
-          {note
-            ? <p className="text-sm text-teal-700 line-clamp-2 leading-relaxed">單買 {priceText}・{note}</p>
-            : <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
-        </div>
-
-        <div className="flex justify-between items-end pt-1">
-          <div className="flex items-center gap-1">
-            {isAttraction && data.attraction.isPopular && (
-              <Badge variant="secondary" className="text-xs h-5 px-1 bg-amber-100 text-orange-800 border-0">
-                熱門
-              </Badge>
-            )}
-            {isAttraction && attractionLink(data.attraction) && (
-              <a href={attractionLink(data.attraction)!.url} target="_blank" rel="noopener noreferrer"
-                onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
-                className="inline-flex items-center gap-0.5 text-xs h-5 px-1 text-sky-700 hover:underline">
-                官網<ExternalLink className="w-3 h-3" />
-              </a>
-            )}
-            {provenance && <>
-            <a
-              href={provenance.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-0.5 text-xs h-5 px-1 text-slate-500 hover:text-teal-700 hover:underline"
-            >
-              來源
-              <ExternalLink className="w-3 h-3" />
-            </a>
-            <span className="text-xs h-5 px-1 leading-5 text-slate-400" suppressHydrationWarning>
-              {new Date(provenance.fetched_at).toLocaleDateString("zh-TW", {
-                month: "2-digit",
-                day: "2-digit",
-              })}{" "}
-              抓取
-            </span>
-            </>}
-          </div>
-
-          {isAttraction ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-6 text-xs hover:bg-orange-50 hover:text-orange-600 gap-1 px-2"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (newItem) onAdd?.(newItem);
-              }}
-            >
-              <Plus className="w-3 h-3" />
-              {addLabel}
-            </Button>
-          ) : (
-            <span className="text-xs text-slate-400 px-2">由系統判斷是否划算</span>
-          )}
-        </div>
-      </div>
-    </Card>
+      {isAttraction && (
+        <button
+          onClick={e => { e.stopPropagation(); if (newItem) onAdd?.(newItem); }}
+          onPointerDown={e => e.stopPropagation()}
+          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+          <Plus className="w-3 h-3" />{addLabel}
+        </button>
+      )}
+    </div>
   );
 }

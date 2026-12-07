@@ -1,6 +1,8 @@
-import { NextResponse } from "next/server";
+import { recordCall } from "@/lib/track";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, isQuotaError } from "@/lib/quota";
+import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 住宿地址轉座標（決定 15）。Google Geocoding API，Essentials，每月 10,000 次免費。
@@ -19,12 +21,16 @@ const BodySchema = z.object({
 const CACHE_MS = 30 * 60 * 1000;
 const cache = new Map<string, { at: number; body: unknown }>();
 
+/** 失敗記帳（lib/failure-log.ts，2026-12-07 Camilla 選乙）：回應送出後才記，不拖慢使用者 */
+const failLater = (service: FailureService) => (reason: FailureReason) => after(() => recordFailure(service, reason));
+
 export async function POST(request: Request) {
+  const fail = failLater("geocode");
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key) return NextResponse.json({ found: false, reason: "伺服器沒有設定金鑰" });
+  if (!key) { fail("no_key"); return NextResponse.json({ found: false, reason: "伺服器沒有設定金鑰" }); }
 
   const cacheKey = JSON.stringify(parsed.data);
   const hit = cache.get(cacheKey);
@@ -34,9 +40,11 @@ export async function POST(request: Request) {
   if (parsed.data.region) params.set("region", parsed.data.region);
 
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("geocode"));
     const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);
     const json = await res.json();
-    if (isQuotaError(res.status, json)) return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED });
+    if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED }); }
     const first = json.results?.[0];
     const body = first
       ? { found: true, lat: first.geometry.location.lat, lng: first.geometry.location.lng, formattedAddress: first.formatted_address }
@@ -44,6 +52,7 @@ export async function POST(request: Request) {
     if (first) cache.set(cacheKey, { at: Date.now(), body });
     return NextResponse.json(body);
   } catch {
+    fail("network");
     return NextResponse.json({ found: false, reason: "Geocoding 連線失敗" });
   }
 }

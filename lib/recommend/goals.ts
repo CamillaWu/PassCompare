@@ -1,5 +1,6 @@
 import type { ComparisonResult, SearchResults } from "../types/schema";
 import { isCrownable } from "../algorithm/pricing-engine";
+import { zhGroupName } from "./display-names";
 
 /**
  * E、F 站（2026-11-26 Camilla）：比價結果分三個固定目標，每個目標附「為什麼這樣買」。
@@ -54,7 +55,7 @@ export function pickGoals(results: ComparisonResult[]): Goals | null {
 export function passName(data: SearchResults, id: string): string {
   const p = data.passes.find(x => x.id === id);
   if (!p) return id;
-  const base = (p.groupName ?? p.name).replace(/\s*\([^)]*\)/g, "").replace(/\s+短期券/, "");
+  const base = (p.groupName ? zhGroupName(p.groupName) : p.name).replace(/\s*\([^)]*\)/g, "").replace(/\s+短期券/, "");
   return p.groupName ? `${base} ${p.name}` : base;
 }
 

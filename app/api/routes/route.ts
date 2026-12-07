@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { recordCall } from "@/lib/track";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, DEGRADED_NAVITIME, isQuotaError } from "@/lib/quota";
 import { toLegOptions, toLegOptionsNavitime, utcToLocalString, type NavitimeItem } from "@/lib/transport/legs";
+import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 查一段路的大眾運輸走法（模組 5B、5C）。
@@ -46,7 +48,11 @@ function toWaypoint(e: z.infer<typeof EndpointSchema>) {
   return "address" in e ? { address: e.address } : { location: { latLng: { latitude: e.lat, longitude: e.lng } } };
 }
 
+/** 失敗記帳（lib/failure-log.ts，2026-12-07 Camilla 選乙）：回應送出後才記，不拖慢使用者 */
+const failLater = (service: FailureService) => (reason: FailureReason) => after(() => recordFailure(service, reason));
+
 export async function POST(request: Request) {
+  const fail = failLater("routes");
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
 
@@ -56,10 +62,13 @@ export async function POST(request: Request) {
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) {
+    fail("no_key");
     return NextResponse.json({ status: "unavailable", options: [], reason: "伺服器沒有設定 Routes API 金鑰" });
   }
 
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("routes"));
     const res = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELD_MASK },
@@ -74,8 +83,9 @@ export async function POST(request: Request) {
     });
     const json = await res.json();
     // 配額用完：引擎改用每趟估算（PRD 4.2 降級），多回 degraded 讓畫面說明原因
-    if (isQuotaError(res.status, json)) return NextResponse.json({ status: "unavailable", options: [], reason: "quota", degraded: DEGRADED });
+    if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ status: "unavailable", options: [], reason: "quota", degraded: DEGRADED }); }
     if (!res.ok) {
+      fail(`http_${res.status}`);
       // 配額用完、金鑰限制等都落在這裡。不重試，交給引擎以一趟估算並標示。
       return NextResponse.json({ status: "unavailable", options: [], reason: `Routes API ${res.status}` });
     }
@@ -83,6 +93,7 @@ export async function POST(request: Request) {
     const body = { status: options.length ? "ok" : "unavailable", options };
     return NextResponse.json(body);
   } catch {
+    fail("network");
     return NextResponse.json({ status: "unavailable", options: [], reason: "Routes API 連線失敗" });
   }
 }
@@ -90,8 +101,9 @@ export async function POST(request: Request) {
 const NAVITIME_HOST = "navitime-route-totalnavi.p.rapidapi.com";
 
 async function queryNavitime(req: z.infer<typeof BodySchema>) {
+  const fail = failLater("navitime");
   const key = process.env.RAPIDAPI;
-  if (!key) return { status: "unavailable", options: [], reason: "伺服器沒有設定 NAVITIME（RapidAPI）金鑰" };
+  if (!key) { fail("no_key"); return { status: "unavailable", options: [], reason: "伺服器沒有設定 NAVITIME（RapidAPI）金鑰" }; }
   if (!("lat" in req.origin) || !("lat" in req.destination)) {
     return { status: "unavailable", options: [], reason: "NAVITIME 只能用經緯度查" };
   }
@@ -109,18 +121,21 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
     return { status: options.length ? "ok" : "unavailable", options };
   }
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("navitime"));
     const res = await fetch(`https://${NAVITIME_HOST}/route_transit?${params}`, {
       headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": NAVITIME_HOST },
     });
     // 每月 500 次用完會回錯誤，硬上限不會多收錢。交給引擎以一趟估算並標示
     // RapidAPI 免費方案每月 500 次硬上限，用完回 429：一樣降級成每趟估算
-    if (res.status === 429) return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME };
-    if (!res.ok) return { status: "unavailable", options: [], reason: `NAVITIME ${res.status}` };
+    if (res.status === 429) { fail("quota"); return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME }; }
+    if (!res.ok) { fail(`http_${res.status}`); return { status: "unavailable", options: [], reason: `NAVITIME ${res.status}` }; }
     const json = await res.json();
     await writeDevCache(params, json.items ?? []);
     const options = toLegOptionsNavitime(json.items ?? []);
     return { status: options.length ? "ok" : "unavailable", options };
   } catch {
+    fail("network");
     return { status: "unavailable", options: [], reason: "NAVITIME 連線失敗" };
   }
 }

@@ -1,35 +1,151 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-labels";
+import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
+
+interface Failures { days: string[]; rows: FailureRow[] }
 
 /** 管理者登入頁（資安清單，2026-11-25 決定乙）。不放在任何選單裡，Camilla 自己打網址進來 */
 export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
+  const [admin, setAdmin] = useState(false);
+  // undefined＝還沒讀；null＝讀不到（Upstash 連不上）
+  const [failures, setFailures] = useState<Failures | null | undefined>(undefined);
+  const [track, setTrack] = useState<TrackSummary | null | undefined>(undefined);
+
+  const load = useCallback(async () => {
+    const j = await fetch("/api/admin").then(r => r.json()).catch(() => ({ admin: false }));
+    setAdmin(!!j.admin);
+    setFailures(j.admin ? j.failures : undefined);
+    setTrack(j.admin ? j.track : undefined);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
     setPassword("");
     setMsg(res.ok ? "已登入：這個瀏覽器不受每人每天的次數上限（全站上限一樣有效）" : "密碼不對");
+    if (res.ok) load();
   };
   const logout = async () => {
     await fetch("/api/admin", { method: "DELETE" });
     setMsg("已登出");
+    setAdmin(false);
+    setFailures(undefined);
+    setTrack(undefined);
   };
   return (
-    <main className="mx-auto max-w-sm px-4 py-16 space-y-4">
+    <main className={`mx-auto px-4 py-16 space-y-4 ${admin ? "max-w-3xl" : "max-w-sm"}`}>
       <h1 className="text-xl font-semibold text-slate-900">管理者</h1>
-      <form onSubmit={submit} className="space-y-3">
-        <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="管理者密碼" autoComplete="current-password"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2" />
-        <button className="w-full rounded-lg bg-slate-900 px-3 py-2 text-white">登入</button>
-      </form>
+      {!admin && (
+        <form onSubmit={submit} className="space-y-3">
+          <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="管理者密碼" autoComplete="current-password"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+          <button className="w-full rounded-lg bg-slate-900 px-3 py-2 text-white">登入</button>
+        </form>
+      )}
       {msg && <p className="text-sm text-slate-600">{msg}</p>}
+      {admin && <TrackTables track={track} />}
+      {admin && <FailureTable failures={failures} />}
       <div className="flex justify-between text-sm">
         <button onClick={logout} className="text-slate-500 hover:underline">登出</button>
         <Link href="/" className="text-primary hover:underline">回首頁</Link>
       </div>
     </main>
+  );
+}
+
+/**
+ * 最近 7 天外部服務失敗幾次（2026-12-07 Camilla 選乙）。Vercel 免費方案的紀錄只留 1 小時，
+ * 朋友隔天才說壞了，要看這張表。怎麼查原因見 vault《上線檢查清單》第六節
+ */
+function FailureTable({ failures }: { failures: Failures | null | undefined }) {
+  if (failures === undefined) return <p className="text-sm text-slate-500">讀取中…</p>;
+  if (failures === null) return <p className="text-sm text-amber-800">讀不到失敗紀錄：記帳的 Upstash 可能連不上</p>;
+  const day = (d: string) => d.slice(5).replace("-", "/");
+  return (
+    <section className="space-y-2">
+      <h2 className="text-base font-semibold text-slate-900">最近 7 天外部服務失敗次數</h2>
+      {failures.rows.length === 0 ? (
+        <p className="text-sm text-slate-600">最近 7 天沒有失敗紀錄</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-left text-slate-500">
+                <th className="py-1.5 pr-3 font-normal">服務</th>
+                <th className="py-1.5 pr-3 font-normal">原因</th>
+                {failures.days.map((d, i) => <th key={d} className="py-1.5 px-1 text-right font-normal">{i === 0 ? "今天" : day(d)}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {failures.rows.map(r => (
+                <tr key={`${r.service}:${r.reason}`} className="border-b border-slate-100">
+                  <td className="py-1.5 pr-3 whitespace-nowrap">{FAILURE_SERVICES[r.service as keyof typeof FAILURE_SERVICES] ?? r.service}</td>
+                  <td className="py-1.5 pr-3">{reasonLabel(r.reason)}</td>
+                  {r.counts.map((n, i) => <td key={i} className={`py-1.5 px-1 text-right tabular-nums ${n ? "text-slate-900 font-medium" : "text-slate-300"}`}>{n || "·"}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">只記次數，不記行程或使用者資料。紀錄留 8 天。記帳（Upstash）本身連不上時記不進來，只會出現在 Vercel 的執行紀錄（只留 1 小時）</p>
+    </section>
+  );
+}
+
+/**
+ * 埋點（2026-12-08 Camilla 選甲：自己記在 Upstash）。對應《真人測試與埋點》的 4 件事，
+ * 只有次數，看不到是誰。漏斗每步「同一個分頁只算一次」，所以次數約等於「幾個人（分頁）走到這步」
+ */
+function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
+  if (track === undefined) return <p className="text-sm text-slate-500">讀取中…</p>;
+  if (track === null) return <p className="text-sm text-amber-800">讀不到埋點：記帳的 Upstash 可能連不上</p>;
+  const sum = (key: string, n: number) => (track.counts[key] ?? []).slice(0, n).reduce((a, b) => a + b, 0);
+  const cols = [{ label: "今天", n: 1 }, { label: "7 天", n: 7 }, { label: "30 天", n: 30 }];
+  const rows = (title: string, items: { key: string; label: string }[], note?: string) => (
+    <section className="space-y-1">
+      <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+      {note && <p className="text-xs text-slate-500">{note}</p>}
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-left text-slate-500">
+            <th className="py-1.5 pr-3 font-normal">項目</th>
+            {cols.map(c => <th key={c.label} className="py-1.5 px-1 text-right font-normal">{c.label}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map(({ key, label }) => (
+            <tr key={key} className="border-b border-slate-100">
+              <td className="py-1.5 pr-3 text-slate-800">{label}</td>
+              {cols.map(c => <td key={c.label} className="py-1.5 px-1 text-right tabular-nums text-slate-700">{sum(key, c.n) || "·"}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+  // 每排一次行程平均打幾次外部服務：用「加了第一個地點」當作排了一次行程（成本模型要的數字）
+  const calls30 = Object.keys(CALLS).reduce((n, k) => n + sum(`call:${k}`, 30), 0);
+  const trips30 = sum("step:first_place", 30);
+  return (
+    <div className="space-y-6">
+      {rows("漏斗：走到第幾步（V2）", [
+        ...Object.entries(STEPS).map(([k, label], i) => ({ key: `step:${k}`, label: `${i + 1}. ${label}` })),
+        { key: "step:result_sample", label: "（另計）看了沒改過的範例結果" },
+      ], "同一個分頁每步只算一次。第 3 步比第 4 步多的，就是排了 3 個以上卻沒看到結果就離開的")}
+      {rows("看到結果時排了幾個、幾天", [
+        ...PLACE_BUCKETS.map(b => ({ key: `places:${b}`, label: `${b} 個項目` })),
+        ...DAY_BUCKETS.map(b => ({ key: `days:${b}`, label: `${b} 天` })),
+      ])}
+      {rows("點了哪一種連結（T1、T3）", Object.entries(LINKS).map(([k, label]) => ({ key: `link:${k}`, label })))}
+      {rows("外部服務呼叫次數（成本）", Object.entries(CALLS).map(([k, label]) => ({ key: `call:${k}`, label })),
+        trips30 ? `最近 30 天平均每排一次行程打 ${(calls30 / trips30).toFixed(1)} 次（總呼叫 ${calls30} ÷ 加了第一個地點 ${trips30}）` : undefined)}
+    </div>
   );
 }

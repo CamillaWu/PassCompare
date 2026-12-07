@@ -180,3 +180,15 @@
   }
 }
 
+
+/* 手機點輸入框會被迫放大、取消後縮不回來（2026-12-07 Camilla 真手機試出）：
+   iPhone 的 Safari 遇到字小於 16px 的輸入框，一點就自動放大畫面。觸控螢幕上的輸入框一律 16px。
+   不用「禁止縮放」（viewport maximum-scale）：那會讓需要放大看字的人也不能縮放。
+   寫在 @layer 外面，才蓋得過元件上 text-sm 這類 Tailwind 字級 */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

@@ -1,3 +1,4 @@
+import { recordCall } from "../track";
 import type { DayEndpoint, ItineraryDay, ItineraryItem, Lodging, SearchResults } from "../types/schema";
 import { placeToItem } from "../regions";
 import { nearestCity } from "../transport/legs";
@@ -59,6 +60,8 @@ export function googleSearcher(key: string, take: () => Promise<boolean> = async
           const where = near
             ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: NEAR_DAY_M } } }
             : { locationRestriction: HOKKAIDO };
+          // 埋點：真的打出去一次就記一次。不等它記完，記帳失敗不影響讀行程
+          void recordCall("text_search");
           const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELDS },
