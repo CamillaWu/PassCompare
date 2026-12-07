@@ -85,7 +85,7 @@ const REFUND: Record<string, string> = { refundable: "可以退", not_after_acti
 const CHANNEL: Record<string, string> = { official_site: "官網", official_app: "官方 App", counter: "窗口", ticket_machine: "售票機", authorized_agent: "代理商", official_info: "官方說明頁" };
 const OBTAIN: Record<string, string> = { digital: "手機 QR 碼直接用", exchange_required: "要到窗口換票", physical: "當場拿到實體票", card_then_charge: "要先買實體卡再儲值" };
 
-const ITEMS: Item[] = [
+export const ITEMS: Item[] = [
   { key: "price", label: "售價", hint: "大人一張的票價。", money: true, alwaysReview: false,
     get: r => r.price, set: (r, v) => { r.price = v; }, canon: v => JSON.stringify(v), show: v => [String(v ?? "（沒填）")] },
   { key: "validity", label: "效期", hint: "票可以用多久。注意「當天到末班車」和「24 小時」不一樣。", money: true, alwaysReview: false,
@@ -634,4 +634,5 @@ async function main() {
   } else approve(key);
 }
 
-main().catch(e => { console.error(e.message ?? e); process.exit(1); });
+// 被別的腳本引用 ITEMS 時不要跑 main（region-contracts.ts，2026-12-07）
+if (require.main === module) main().catch(e => { console.error(e.message ?? e); process.exit(1); });

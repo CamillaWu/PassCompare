@@ -21,7 +21,7 @@ import { tmpdir } from "os";
 import { existsSync } from "fs";
 import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
 
-const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
+export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 
 /** 全球售票平台（不分地區，跟 region.ts 的 PLATFORMS 同一個想法：規則層維護，不算插手） */
 const PLATFORM_DOMAINS = ["klook.com", "kkday.com", "jorudan.co.jp", "activityjapan.com", "veltra.com", "asoview.com", "his-j.com", "jtb.co.jp", "rakuten.co.jp", "l-tike.com", "otopa.jp", "myroute.fun", "okinawa-smashif.com"];
@@ -41,7 +41,7 @@ const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\.
 const kindOf = (h: string): Check["kind"] => PLATFORM_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "售票平台" : BLOG_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "不採用" : "其他網站";
 
 /** 擋內部位址（《資安清單》第 4 條 SSRF：抓搜尋到的網址前要擋） */
-async function isPublic(u: string): Promise<boolean> {
+export async function isPublic(u: string): Promise<boolean> {
   let url: URL;
   try { url = new URL(u); } catch { return false; }
   if (!/^https?:$/.test(url.protocol)) return false;
@@ -77,7 +77,7 @@ function nameScore(name: string, text: string): number {
  * 只用在「打得開但內容幾乎是空的」頁面；**被擋（403 等）的不用 Chrome 再試**，那等於繞過對方的阻擋
  */
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-function renderWithChrome(url: string): Promise<string> {
+export function renderWithChrome(url: string): Promise<string> {
   if (!existsSync(CHROME)) return Promise.resolve("");
   return new Promise(res => {
     const out: Buffer[] = [];
@@ -287,4 +287,5 @@ async function main() {
   console.log("\n" + lines.slice(4, 11).join("\n") + `\n\n報告：.search-runs/${dir.split("/.search-runs/")[1]}/報告.md`);
 }
 
-main().catch(e => { console.error(e.message ?? e); process.exit(1); });
+// 被 region-contracts.ts 引用時不要跑 main
+if (require.main === module) main().catch(e => { console.error(e.message ?? e); process.exit(1); });
