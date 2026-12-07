@@ -9,6 +9,7 @@
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { demoNotice } from "../lib/demo-notice";
+import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
 import { placeToItem, sampleItinerary } from "../lib/regions";
@@ -1013,14 +1014,16 @@ console.log("\n搜尋框：300 公尺內要名稱也像才加門票（2026-12-02
   const clock = { name: "札幌市時計台", lat: 43.0625, lng: 141.3536 };
   const park = { name: "大通公園", lat: 43.0605, lng: 141.3545 };
   check("測資前提：時計台、大通公園都在電視塔 300 公尺內", [clock, park].every(p => distM(p, tv) <= 300));
-  for (const p of [clock, park]) {
-    const it = placeToItem(data, p);
-    check(`「${p.name}」不變成電視塔門票：加成價格未查的地點，保留座標`, it.type === "place" && it.reason === "unpriced" && it.name === p.name && it.lat === p.lat, JSON.stringify(it));
-  }
+  // 2026-12-07 時計台有了自己的門票（看板 MVP 第 4 張），改成對到時計台；大通公園照舊不收錢
+  const clockItem = placeToItem(data, clock);
+  check("「札幌市時計台」不變成電視塔門票：對到時計台自己的門票", clockItem.type === "ticket" && clockItem.refId === "tkt_TOKEIDAI", JSON.stringify(clockItem));
+  const parkItem = placeToItem(data, park);
+  check("「大通公園」不變成電視塔門票：加成價格未查的地點，保留座標", parkItem.type === "place" && parkItem.reason === "unpriced" && parkItem.name === park.name && parkItem.lat === park.lat, JSON.stringify(parkItem));
   const tower = placeToItem(data, { name: "札幌電視塔", lat: 43.0612, lng: 141.3563 });
   check("「札幌電視塔」照樣對到電視塔門票", tower.type === "ticket" && tower.refId === "tkt_TVTOWER", JSON.stringify(tower));
   const out = run(data, [{ dayIndex: 1, items: [placeToItem(data, clock), placeToItem(data, park), tower] }]);
-  check("時計台＋大通公園＋電視塔：全部單買 ¥1,000（只有電視塔收錢）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 1000);
+  // 官網價（2026-12-07）：時計台 ¥350＋電視塔 ¥1,200，大通公園不收錢
+  check("時計台＋大通公園＋電視塔：全部單買 ¥1,550（大通公園不收錢）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 1550);
 }
 
 console.log("\n搜尋框：餐飲、商店不對門票（2026-12-02 Camilla：要擋）");
@@ -1172,7 +1175,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const s: Searcher = { calls: 0, async search(q) { const p = near[q]; return p ? { id: `id-${p.name}`, ...p } : null; } };
     const r2 = await toItinerary(AiOutputSchema.parse({ days: [{ items: [{ text: "時計台", searchName: "札幌市時計台", type: "attraction" }, { text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, s);
     const first = r2.days[0].items[0];
-    check("電視塔 300 公尺內、名稱不像的時計台：不變成電視塔門票", first.type === "place" && first.name === "札幌市時計台", JSON.stringify(first));
+    // 2026-12-07 起時計台有自己的門票：對到時計台，不是電視塔
+    check("電視塔 300 公尺內、名稱不像的時計台：不變成電視塔門票", first.type === "ticket" && first.refId === "tkt_TOKEIDAI", JSON.stringify(first));
   } else check("示範資料有札幌電視塔（測時計台用）", false);
 
   const undated = await toItinerary(AiOutputSchema.parse({ undated: true, days: [{ day: 1, items: [
@@ -1213,11 +1217,50 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   delete process.env.UPSTASH_REDIS_REST_TOKEN;
 
   console.log("\n示範資料警告要說對（2026-12-07 Camilla 選甲）");
-  const hk = demoNotice(getMockData("hokkaido"));
-  check("北海道：通票讀自條款，只警告景點門票還沒對過官網", !!hk && hk.title.includes("景點門票") && !hk.title.includes("請勿依此購票"), JSON.stringify(hk));
+  // 2026-12-07 北海道景點門票換成官網價後全部是真資料，不再警告（看板 MVP 第 4 張）
+  const hkData = getMockData("hokkaido");
+  check("北海道：全部換成真資料，不帶 MOCK_DATA、不顯示警告", !hkData.meta.flags.includes("MOCK_DATA") && demoNotice(hkData) === null, JSON.stringify(hkData.meta.flags));
+  const hk = demoNotice({ ...hkData, meta: { ...hkData.meta, flags: ["MOCK_DATA"] } });
+  check("通票讀自條款、門票還是手寫的地區：只警告景點門票還沒對過官網", !!hk && hk.title.includes("景點門票") && !hk.title.includes("請勿依此購票"), JSON.stringify(hk));
   const tk = demoNotice(getMockData("tokyo"));
   check("東京：整批手寫，照舊警告請勿依此購票", !!tk && tk.title.includes("請勿依此購票"), JSON.stringify(tk));
   check("沒有 MOCK_DATA 的資料不顯示警告", demoNotice({ ...getMockData("hokkaido"), meta: { ...getMockData("hokkaido").meta, flags: [] } }) === null);
+
+  console.log("\n北海道景點門票換成官網價（2026-12-07 看板 MVP 第 4 張）");
+  {
+    const d = getMockData("hokkaido");
+    const tickets = d.attractions.flatMap(a => a.ticketOptions.map(t => ({ a, t })));
+    check("北海道 23 個景點都有門票", d.attractions.filter(a => a.ticketOptions.length > 0).length === 23, String(d.attractions.length));
+    check("每張門票都有官方出處與 2026-12-07 的查詢時間", tickets.every(({ t }) => t.provenance.is_official && t.provenance.fetched_at.startsWith("2026-12-07")), JSON.stringify(tickets.filter(({ t }) => !t.provenance.fetched_at.startsWith("2026-12-07")).map(({ t }) => t.id)));
+    check("每個景點都有官網連結與座標", d.attractions.every(a => a.officialWebsite && a.location));
+    // 名稱比對：條款原名要對得到（別名），對不到引擎會以原價計
+    const onsen = d.passes.find(p => p.id === "pass_ATT_JOZANKEI")!;
+    check("定鐵溫泉套票 6 家溫泉全部對到門票", onsen.coverage.every(c => c.match?.ticketId), JSON.stringify(onsen.coverage.map(c => [c.nameInTerms, c.match])));
+    const tram = d.passes.find(p => p.id === "pass_TRN_HKD_1DAY")!;
+    const perk = (n: string) => tram.perks?.find(k => k.nameInTerms === n)?.match?.ticketId;
+    check("函館市電一日券優惠：摩周丸、函館美術館、五稜郭塔對到門票", perk("函館市青函連絡船記念館 摩周丸") === "tkt_MASHUMARU" && perk("北海道立函館美術館") === "tkt_HAKODATE_MUSEUM" && perk("五稜郭タワー") === "tkt_GORYOKAKU");
+    check("東京、大阪、首爾照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
+  }
+
+  console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");
+  {
+    // 本機沒有 Upstash：用記憶體記，跟本機開發同一條路
+    const before = await failureSummary(7);
+    const n0 = before.rows.find(r => r.service === "search" && r.reason === "no_key")?.counts[0] ?? 0;
+    await recordFailure("search", "no_key");
+    await recordFailure("search", "no_key");
+    await recordFailure("routes", "http_403");
+    const sum = await failureSummary(7);
+    const row = sum.rows.find(r => r.service === "search" && r.reason === "no_key");
+    check("同一天同一種失敗累加次數，今天在第一欄", sum.days.length === 7 && row?.counts[0] === n0 + 2, JSON.stringify(row));
+    check("不同服務、原因分開列", sum.rows.some(r => r.service === "routes" && r.reason === "http_403"));
+    check("原因說明：固定原因用中文、HTTP 狀態碼寫成 HTTP 403", reasonLabel("no_key") === "沒設金鑰" && reasonLabel("http_403") === "HTTP 403");
+    process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "x";
+    check("Upstash 連不上：記帳不丟錯誤（不能拖垮正常回應）", await recordFailure("fx", "network").then(() => true, () => false));
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
   process.exit(failed === 0 ? 0 : 1);

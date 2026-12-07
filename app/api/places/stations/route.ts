@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, isQuotaError } from "@/lib/quota";
 import { dedupeStations } from "@/lib/places/place-kind";
+import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 住宿搜到區域時，找附近的主要車站給使用者選（UJM D 站，資料契約 v3.8 決定 42）。
@@ -20,12 +21,16 @@ const QuerySchema = z.object({
  */
 const RADIUS_M = 800;
 
+/** 失敗記帳（lib/failure-log.ts，2026-12-07 Camilla 選乙）：回應送出後才記，不拖慢使用者 */
+const failLater = (service: FailureService) => (reason: FailureReason) => after(() => recordFailure(service, reason));
+
 export async function GET(request: Request) {
+  const fail = failLater("stations");
   const url = new URL(request.url);
   const parsed = QuerySchema.safeParse({ lat: url.searchParams.get("lat"), lng: url.searchParams.get("lng") });
   if (!parsed.success) return NextResponse.json({ stations: [] }, { status: 400 });
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key) return NextResponse.json({ stations: [], error: "伺服器沒有設定金鑰" });
+  if (!key) { fail("no_key"); return NextResponse.json({ stations: [], error: "伺服器沒有設定金鑰" }); }
 
   try {
     const res = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
@@ -47,8 +52,8 @@ export async function GET(request: Request) {
       }),
     });
     const json = await res.json();
-    if (isQuotaError(res.status, json)) return NextResponse.json({ stations: [], degraded: DEGRADED });
-    if (!res.ok) return NextResponse.json({ stations: [], error: json.error?.status ?? `HTTP ${res.status}` });
+    if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ stations: [], degraded: DEGRADED }); }
+    if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ stations: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
     const stations = dedupeStations((json.places ?? [])
       .filter((p: any) => p.location && p.displayName?.text)
       .map((p: any) => ({
@@ -59,6 +64,7 @@ export async function GET(request: Request) {
       })));
     return NextResponse.json({ stations });
   } catch {
+    fail("network");
     return NextResponse.json({ stations: [], error: "連線失敗" });
   }
 }
