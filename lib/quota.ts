@@ -19,6 +19,16 @@ export const DEGRADED = {
   message: "今天的地圖查詢量用完了，先用示範地點與每趟車資估算；明天會恢復",
 };
 
+/**
+ * NAVITIME（日本的路線）用完時的說明（Camilla 同意，2026-12-07）。
+ * RapidAPI 免費方案是每月 500 次的額度，不是每天：沿用 DEGRADED 的「明天會恢復」會誤導使用者。
+ * 只影響路線，搜尋框照常，所以也不提示範地點。
+ */
+export const DEGRADED_NAVITIME = {
+  reason: "quota" as const,
+  message: "本月的路線查詢量用完了，先用每趟車資估算",
+};
+
 /** Google 各 API 表示「配額用完」的方式不同：Places、Routes 用 HTTP 429／RESOURCE_EXHAUSTED，Geocoding 用 status 字串 */
 export function isQuotaError(httpStatus: number, json: any): boolean {
   return httpStatus === 429

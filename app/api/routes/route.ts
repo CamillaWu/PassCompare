@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { DEGRADED, isQuotaError } from "@/lib/quota";
+import { DEGRADED, DEGRADED_NAVITIME, isQuotaError } from "@/lib/quota";
 import { toLegOptions, toLegOptionsNavitime, utcToLocalString, type NavitimeItem } from "@/lib/transport/legs";
 
 /**
@@ -114,7 +114,7 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
     });
     // 每月 500 次用完會回錯誤，硬上限不會多收錢。交給引擎以一趟估算並標示
     // RapidAPI 免費方案每月 500 次硬上限，用完回 429：一樣降級成每趟估算
-    if (res.status === 429) return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED };
+    if (res.status === 429) return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME };
     if (!res.ok) return { status: "unavailable", options: [], reason: `NAVITIME ${res.status}` };
     const json = await res.json();
     await writeDevCache(params, json.items ?? []);
