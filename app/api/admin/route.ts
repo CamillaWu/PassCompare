@@ -3,6 +3,7 @@ import { z } from "zod";
 import { cookies } from "next/headers";
 import { ADMIN_COOKIE, adminToken, checkPassword, isAdmin } from "@/lib/limits";
 import { failureSummary } from "@/lib/failure-log";
+import { trackSummary } from "@/lib/track";
 
 /**
  * 管理者登入（資安清單「管理者不受上限」，2026-11-25 Camilla 決定乙）：
@@ -22,12 +23,13 @@ export async function POST(request: Request) {
 
 /**
  * 管理者看最近 7 天外部服務失敗幾次（2026-12-07 Camilla 選乙）。只有登入的管理者看得到，
- * 內容只有「服務、原因、每天次數」，沒有行程或使用者資料
+ * 內容只有「服務、原因、每天次數」，沒有行程或使用者資料。
+ * 埋點（2026-12-08 Camilla 選甲）也一起回：最近 30 天每件事每天幾次
  */
 export async function GET() {
   if (!isAdmin((await cookies()).get(ADMIN_COOKIE)?.value)) return NextResponse.json({ admin: false });
-  const failures = await failureSummary(7).catch(() => null);
-  return NextResponse.json({ admin: true, failures });
+  const [failures, track] = await Promise.all([failureSummary(7).catch(() => null), trackSummary(30).catch(() => null)]);
+  return NextResponse.json({ admin: true, failures, track });
 }
 
 export async function DELETE() {

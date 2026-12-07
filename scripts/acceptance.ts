@@ -27,6 +27,7 @@ import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, type Searcher } from "../lib/paste/place";
 import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, refundPaste } from "../lib/limits";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
+import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 
 let failed = 0;
@@ -1260,6 +1261,19 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Upstash 連不上：記帳不丟錯誤（不能拖垮正常回應）", await recordFailure("fx", "network").then(() => true, () => false));
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+
+  console.log("\n埋點（2026-12-08 Camilla 選甲：自己記在 Upstash）");
+  {
+    const c0 = (await trackSummary(30)).counts["step:result"]?.[0] ?? 0;
+    check("清單裡的事件會記", await recordClientEvent("step:result"));
+    check("清單外的名稱不記（不可能塞進地點名稱或行程內容）", !(await recordClientEvent("step:函館山")) && !(await recordClientEvent("place:五稜郭塔")));
+    check("外部呼叫只能由伺服器記，瀏覽器送 call: 不收", !CLIENT_EVENTS.some(e => e.startsWith("call:")) && !(await recordClientEvent("call:routes")));
+    await recordCall("routes");
+    const t = await trackSummary(30);
+    check("同一天累加、今天在第一欄、留 30 天欄位", t.days.length === 30 && t.counts["step:result"]?.[0] === c0 + 1 && (t.counts["call:routes"]?.[0] ?? 0) >= 1, JSON.stringify(t.counts));
+    check("行程大小分級：2→1-2、3→3-5、11→11+；天數 1→1、8→8+", placeBucket(2) === "1-2" && placeBucket(3) === "3-5" && placeBucket(11) === "11+" && dayBucket(1) === "1" && dayBucket(8) === "8+");
+    check("每個分級都在清單裡（不會記了卻被丟掉）", [1, 3, 7, 20].every(n => CLIENT_EVENTS.includes(`places:${placeBucket(n)}`) && CLIENT_EVENTS.includes(`days:${dayBucket(n)}`)));
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

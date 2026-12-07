@@ -1,3 +1,4 @@
+import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, isQuotaError } from "@/lib/quota";
@@ -33,6 +34,8 @@ export async function GET(request: Request) {
   if (!key) { fail("no_key"); return NextResponse.json({ stations: [], error: "伺服器沒有設定金鑰" }); }
 
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("stations"));
     const res = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
       method: "POST",
       headers: {

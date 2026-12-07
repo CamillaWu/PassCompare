@@ -1,3 +1,4 @@
+import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { samePlace, type GooglePlace } from "@/lib/places/same-place";
@@ -36,6 +37,8 @@ export async function GET(request: Request) {
   if (can === "unavailable") { fail("store_unavailable"); return NextResponse.json({ places: demoPopular({ lat, lng }), degraded: { reason: "store", message: "熱門景點暫時查不到，先列示範景點；可以直接用搜尋框加地點" } }); }
 
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("popular"));
     const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
       headers: {

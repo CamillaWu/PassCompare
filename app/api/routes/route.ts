@@ -1,3 +1,4 @@
+import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, DEGRADED_NAVITIME, isQuotaError } from "@/lib/quota";
@@ -66,6 +67,8 @@ export async function POST(request: Request) {
   }
 
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("routes"));
     const res = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELD_MASK },
@@ -118,6 +121,8 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
     return { status: options.length ? "ok" : "unavailable", options };
   }
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("navitime"));
     const res = await fetch(`https://${NAVITIME_HOST}/route_transit?${params}`, {
       headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": NAVITIME_HOST },
     });
