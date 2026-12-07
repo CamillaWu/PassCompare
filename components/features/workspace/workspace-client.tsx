@@ -7,7 +7,8 @@ import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-
 import { type CustomMoney, ItineraryBoard, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical } from "lucide-react";
+import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, X } from "lucide-react";
+import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
@@ -477,6 +478,19 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   ) : fxFailed ? (
     <span className="text-sm text-slate-500">暫時抓不到匯率，金額用當地貨幣（{localSymbols}）顯示</span>
   ) : null;
+  // 手機（2026-12-07 Camilla 選乙）：標題區只留一行說明，幣別改成一顆小按鈕，點了整頁一起換。
+  // 原本標題在左、匯率說明與切換在右、「以官網為準」又回左邊，忽左忽右用掉四五行。
+  // 按鈕後來從金額句尾搬到標題右邊（2026-12-07 Camilla）：句尾會隨字數換行跑版；放標題旁位置固定，手指也好按
+  const moneySwitch = fx ? (
+    <button onClick={() => setMoney(m => (m === "twd" ? "local" : "twd"))}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-500"
+      aria-label={money === "twd" ? `改用當地貨幣（${localSymbols}）顯示` : "改用台幣顯示"}>
+      <span className={money === "twd" ? "font-semibold text-slate-900" : ""}>NT$</span>⇄<span className={money === "local" ? "font-semibold text-slate-900" : ""}>{localSymbols}</span>
+    </button>
+  ) : null;
+  const moneyNote = fx
+    ? (money === "twd" ? `・台幣為中央銀行 ${fx.date.slice(5).replace("-", "/")} 匯率約略換算` : "")
+    : fxFailed ? `・暫時抓不到匯率，金額用當地貨幣（${localSymbols}）顯示` : "";
   // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
   const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({ picks: true, attraction: false, transport: false });
   const sectionHeader = (key: string, title: string, border: string, count?: number) => (
@@ -489,6 +503,26 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   );
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
   const [expanded, setExpanded] = useState<string | null>(null);
+  // 手機存檔說明關掉後記在瀏覽器，下次不再出現（2026-12-07 Camilla 選甲）。掛載後才讀，避免伺服器與瀏覽器畫的不一樣
+  const NOTE_KEY = "passcompare:save-note-closed";
+  const [noteClosed, setNoteClosed] = useState(false);
+  useEffect(() => { setNoteClosed(localStorage.getItem(NOTE_KEY) === "1"); }, []);
+  const closeNote = () => { localStorage.setItem(NOTE_KEY, "1"); setNoteClosed(true); };
+  // 手機的返回鍵／返回手勢要回到比價結果，不是離開網站（2026-12-07 Camilla 選甲：完整比較回不去）。
+  // 打開時在瀏覽紀錄多放一筆，按返回或「‹ 比價結果」都走 history.back()，由 popstate 統一關掉
+  const openFull = (name: string) => {
+    window.history.pushState({ fullCompare: name }, "");
+    setExpanded(name);
+  };
+  const closeFull = () => {
+    if (window.history.state?.fullCompare) window.history.back();
+    else setExpanded(null);
+  };
+  useEffect(() => {
+    const onPop = () => setExpanded(null);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   // 回來時價格有變：跟上次存的價格比（只比上次看過的票與通票）
   const changes = useMemo(
@@ -503,6 +537,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   };
   
   // 2. Drag & Drop Logic (Custom Hook)
+  // 移動整天：拖曳（桌機把手）與「⇅ 排序」共用
+  const handleMoveDay = (from: number, to: number) => {
+    moveDay(from, to);
+    // 目標天跟著那一天走，不然移完會指到別天
+    setTargetDay(t => (t === from ? to : from < to && t > from && t <= to ? t - 1 : from > to && t >= to && t < from ? t + 1 : t));
+  };
   const { 
       sensors, 
       activeDragItem, 
@@ -515,11 +555,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       onAddItem: addItem,
       onReorderItem: reorderItem,
       onMoveItem: moveItemBetweenDays,
-      onMoveDay: (from, to) => {
-        moveDay(from, to);
-        // 目標天跟著那一天走，不然拖完會指到別天
-        setTargetDay(t => (t === from ? to : from < to && t > from && t <= to ? t - 1 : from > to && t >= to && t < from ? t + 1 : t));
-      },
+      onMoveDay: handleMoveDay,
   });
 
   // 拖整天時只跟「天」比位置；拖地點時不跟整天的區塊比，才會插到地點之間。
@@ -578,10 +614,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     {/* 桌機兩欄、比價結果放下方（2026-11-30 Camilla 選甲）：三欄並排每欄太窄、字只能很小。
         上面兩欄固定一個螢幕高、各自捲動；結果整列在下面，寬度夠放三個目標卡片 */}
     {/* 左欄再窄一點（2026-12-07 Camilla）：約 38%，原本 5/12；拿掉「收起」按鈕，左欄一直在 */}
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] gap-6 h-auto">
+    {/* 手機是「整頁不捲、只捲內容區」的 app 殼（2026-12-07 Camilla 選甲）：
+        iPhone 網址列在整頁捲動時會縮起來，固定在底部的分頁沒跟著下移，切回行程就多一塊空白。
+        整頁不捲，網址列就不會縮，底部分頁放在版面裡（不用 fixed），空白不會出現。代價是網址列一直在，少約一行 */}
+    <div className="max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:h-[100dvh] max-lg:z-30 max-lg:flex max-lg:flex-col max-lg:bg-background lg:grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:gap-6 h-auto">
       
       {/* 左：找地點 */}
-      <div className={`min-w-0 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-4 pb-24 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 lg:h-[calc(100vh-8rem)] space-y-4 overflow-y-auto lg:pr-4 pb-6 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
@@ -614,7 +653,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
                          {sectionHeader("picks", "用通票可以省錢", "border-teal-500", passPickResult.picks.length)}
-                         <Badge variant="secondary" className="text-xs">拖進行程</Badge>
+                         {/* 手機不能拖，按「加入」選天數，不放這個標籤（2026-12-07 Camilla） */}
+                         <Badge variant="secondary" className="hidden lg:inline-flex text-xs">拖進行程</Badge>
                     </div>
                     {sectionOpen.picks && <>
                     <p className="text-xs text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
@@ -680,7 +720,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 右：行程 */}
       {/* 行程區至少 600 高（2026-12-02 Camilla 選丙：筆電螢幕矮時一次只看得到一個地點）。
           欄的高度是「一個螢幕」與「上方＋600」取大的，螢幕矮時整頁多捲一點，行程區不會被壓扁 */}
-      <div className={`min-w-0 lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 ${mobileTab === "plan" ? "flex" : "hidden"}`}>
          <div className="flex flex-col gap-2 mb-3">
              {/* 結果放到下方之後，拖景點的人看不到結論變了：上面放一條摘要，點了捲到結果（決定同上） */}
              {desktopBest && (
@@ -698,37 +738,52 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                <PasteSummaryBar note={paste} pendingIds={pendingIds} unscheduledCount={unscheduled.length}
                  showTransport={showTransport} onToggleTransport={() => setShowTransport(s => !s)} onUndo={undoPaste} onClose={closePaste} />
              )}
-             {/* 標題、存檔狀態、天數、出發日期併成一列（2026-12-02 Camilla 選丙），寬度不夠才換行 */}
-             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+             {/* 標題、存檔狀態、天數、出發日期併成一列（2026-12-02 Camilla 選丙），寬度不夠才換行。
+                 手機（2026-12-07 Camilla 選甲）：標題與出發日期擠在同一行；存檔說明放到下一行、可以關掉，關了就不再出現 */}
+             <div className="flex flex-wrap items-center gap-x-2 lg:gap-x-4 gap-y-1">
                 <h2 className="text-lg font-semibold flex items-center gap-2">
+                  {/* 手機內頁拿掉 logo 列，回首頁改放這裡 */}
+                  <Link href="/" className="lg:hidden -ml-1 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="回首頁"><Home className="w-4 h-4" /></Link>
                   我的行程
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{itineraryDays.length} 天</span>
                 </h2>
                 {/* 自動存在瀏覽器（UJM H 站） */}
-                {hasAnything && untouchedSample && (
-                  <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
-                )}
-                {hasAnything && !untouchedSample && (
-                  <p className="text-xs text-slate-500">
-                    ✓ 已自動存在這個瀏覽器・
-                    <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>
-                  </p>
+                {hasAnything && (
+                  <div className={`order-last lg:order-none basis-full lg:basis-auto items-start gap-2 ${noteClosed ? "hidden lg:flex" : "flex"}`}>
+                    {untouchedSample ? (
+                      <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        ✓ 已自動存在這個瀏覽器・
+                        <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>
+                      </p>
+                    )}
+                    <button onClick={closeNote} className="lg:hidden ml-auto shrink-0 text-slate-400" aria-label="關掉這個說明"><X className="w-3.5 h-3.5" /></button>
+                  </div>
                 )}
                 {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
-                <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">
-                  <span className="shrink-0">出發日期</span>
-                  <input
-                      type="date"
-                      value={startDate}
-                      onChange={e => setStartDate(e.target.value)}
-                      className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm"
-                      aria-label="出發日期（選填）"
-                  />
-                  <span className="text-xs text-slate-400 shrink-0">選填</span>
+                <label className="ml-auto flex items-center gap-1.5 lg:gap-2 text-sm text-slate-600">
+                  {/* 手機寫「出發」：輸入框字級 16px 後變寬，四個字放不下（防 iPhone 點了放大） */}
+                  <span className="shrink-0"><span className="lg:hidden">出發</span><span className="hidden lg:inline">出發日期</span></span>
+                  {/* 沒選日期時手機蓋一行灰字「選日期（選填）」（2026-12-07 Camilla：iPhone 上是一片空白）。
+                      日期框不吃 placeholder：iPhone 空白、Android 顯示 年/月/日，所以自己疊一層字，原生字變透明 */}
+                  <span className="relative">
+                    <input
+                        type="date"
+                        value={startDate}
+                        onChange={e => setStartDate(e.target.value)}
+                        className={`w-[9.5rem] lg:w-auto rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm ${startDate ? "" : "max-lg:text-transparent"}`}
+                        aria-label="出發日期（選填）"
+                    />
+                    {!startDate && (
+                      <span className="lg:hidden pointer-events-none absolute inset-y-0 left-2 flex items-center text-base text-slate-400">選日期（選填）</span>
+                    )}
+                  </span>
+                  <span className="hidden lg:inline text-xs text-slate-400 shrink-0">選填</span>
                 </label>
              </div>
          </div>
-         <div className="flex-1 lg:basis-0 lg:min-h-[600px] overflow-hidden border rounded-xl shadow-inner bg-slate-50/50">
+         <div className="flex-1 lg:basis-0 lg:min-h-[600px] overflow-hidden lg:border lg:rounded-xl lg:shadow-inner lg:bg-slate-50/50">
             <ItineraryBoard
                 days={itineraryDays}
                 onRemoveItem={removeItem}
@@ -751,6 +806,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   onAddDay: () => { addDay(); setTargetDay(itineraryDays.length + 1); },
                   onRemoveDay: removeDay,
                   onCopyItem: copyItem,
+                  onMoveDay: handleMoveDay,
                   // 手機加入時本來就會問第幾天，不需要目標天
                   ...(isMobile ? {} : { targetDay, onSelectTarget: setTargetDay }),
                 }}
@@ -759,8 +815,19 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* 下方：比價結果（整列） */}
-      <div id="compare-results" className={`min-w-0 lg:col-span-full scroll-mt-4 h-auto overflow-visible pb-24 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
-         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div id="compare-results" className={`min-w-0 lg:col-span-full scroll-mt-4 max-lg:flex-1 max-lg:min-h-0 max-lg:overflow-y-auto max-lg:px-4 max-lg:pt-2 lg:h-auto lg:overflow-visible pb-6 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
+         {/* 手機標題區：一行標題＋一行說明（乙）。幣別按鈕放標題右邊（2026-12-07 Camilla）：
+             以前放在「總共…，比全部單買省…」句尾，切幣別字數一變，按鈕一下在第二行、一下在第三行 */}
+         <div className="lg:hidden mb-3">
+           <div className="flex items-center justify-between gap-2">
+             <h2 className="text-lg font-semibold">比價結果</h2>
+             {comparisons.length > 0 && moneySwitch}
+           </div>
+           {comparisons.length > 0 && (
+             <p className="mt-0.5 text-xs text-slate-500" suppressHydrationWarning>購買前請以官網為準{moneyNote}</p>
+           )}
+         </div>
+         <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
            {comparisons.length > 0 && currencyToggle}
            {/* 以官網為準（2026-12-07 Camilla 選甲：放在結果標題下一行灰字）。整頁只說一次：
@@ -790,7 +857,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                        segment={c}
                        fmt={fmtFor(c.currency)}
                        showName={comparisons.length > 1}
-                       onExpand={() => setExpanded(c.name)}
+                       onExpand={() => openFull(c.name)}
                      />
                    </div>
                  </div>
@@ -798,13 +865,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              </div>
          ) : (
              <div className="h-64 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-muted-foreground p-8 text-center bg-slate-50">
-                 <p className="mb-2">把景點拖進行程，這裡會即時算出最划算的買法</p>
+                 <p className="mb-2"><span className="hidden lg:inline">把景點拖進行程</span><span className="lg:hidden">把景點加進行程</span>，這裡會即時算出最划算的買法</p>
                  <p className="text-sm">行程每改一次就重算一次，不用按按鈕</p>
              </div>
          )}
       </div>
       
-      {/* 手機版底部：在「行程」時顯示最省錢、三個分頁（2026-11-27 Camilla 同意） */}
+      {/* 手機版底部：三個分頁（2026-11-27 Camilla 同意），比價結果分頁上寫最省錢金額 */}
       {(() => {
         const first = comparisons[0];
         const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
@@ -815,18 +882,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
           { k: "results" as const, label: "比價結果", Icon: Receipt },
         ];
         return (
-          <div className="lg:hidden fixed inset-x-0 bottom-0 z-40">
-            {mobileTab === "plan" && best && (
-              <button onClick={() => setMobileTab("results")} className="mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center justify-between rounded-xl bg-slate-900 px-4 py-2.5 text-base text-white shadow-lg">
-                <span>{comparisons.length > 1 ? `${first!.name} ` : ""}最省錢 {fmtBest}</span>
-                <span className="inline-flex items-center">看結果<ChevronRight className="w-4 h-4" /></span>
-              </button>
-            )}
+          <div className="lg:hidden shrink-0 z-40">
             <nav className="grid grid-cols-3 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
               {tabs.map(({ k, label, Icon }) => (
-                <button key={k} onClick={() => { setMobileTab(k); window.scrollTo(0, 0); }}
+                <button key={k} onClick={() => setMobileTab(k)}
                   className={`flex flex-col items-center gap-0.5 py-2 text-xs ${mobileTab === k ? "text-teal-700 font-semibold" : "text-slate-500"}`}>
-                  <Icon className="w-5 h-5" />{label}
+                  <Icon className="w-5 h-5" />
+                  {/* 最省錢金額直接寫在分頁上（2026-12-07 Camilla 選甲：原本的黑條擋住行程） */}
+                  {k === "results" && best ? <span className="leading-tight" suppressHydrationWarning>{label}<span className="block font-semibold text-teal-700">{fmtBest}</span></span> : label}
                 </button>
               ))}
             </nav>
@@ -857,7 +920,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} currencyToggle={currencyToggle} onClose={() => setExpanded(null)} /> : null;
+        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}

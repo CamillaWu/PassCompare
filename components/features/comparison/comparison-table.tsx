@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingDown, ExternalLink, AlertTriangle, Info, Lightbulb, ChevronDown } from "lucide-react";
 import { ComparisonComponent, ComparisonResult, CompareResponse, DataFlag, FLAG_MESSAGES, PurchaseQuote } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
+import { dropLatinParen } from "@/lib/recommend/display-names";
 import { formatTwd, toTwd, type FxRates } from "@/lib/fx";
 
 // 超過這個天數就在畫面上標「資料可能過期」。
@@ -23,6 +24,11 @@ interface ComparisonTableProps {
   fx?: FxRates | null;
   /** 示範資料警告（lib/demo-notice.ts）。null＝不顯示 */
   demo?: { title: string; body: string } | null;
+  /** 外面已經切好幣別的格式（台幣／當地）。有給就照它，不另外加約略台幣：
+   *  完整比較切到台幣時，收據原本還是顯示日圓（2026-12-07 Camilla 真手機試出） */
+  fmt?: (n: number) => string;
+  /** 平鋪：拿掉卡片外框與每層左右留白，只用細線分段。手機完整比較用（2026-12-07 Camilla 選甲：框套框，字越擠越窄） */
+  flat?: boolean;
 }
 
 /** 收據上要顯示的旗標。MOCK_DATA 已經在最上方整體警告，不在每一列重複 */
@@ -40,7 +46,7 @@ function formatDate(iso: string) {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function ComparisonTable({ results, meta, assumptions, hints, fx, demo }: ComparisonTableProps) {
+export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, fmt: fmtOverride, flat }: ComparisonTableProps) {
   // 抓取日期的範圍：取這些方案裡每一筆金額的來源時間。
   // 原本顯示 meta.generated_at，那是「這次算出結果」的時間（永遠是現在），看起來像資料剛查過，會誤導
   const fetched = results.flatMap(r => r.components.map(c => c.provenance?.fetched_at)).filter((t): t is string => !!t).sort();
@@ -50,23 +56,24 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo }:
   // Helper to format currency
   // 幣別跟著方案走（首爾是韓元），不能寫死日圓
   const currency = results[0]?.currency ?? "JPY";
-  const fmt = (price: number) =>
-    new Intl.NumberFormat('zh-TW', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(price);
+  const fmt = fmtOverride ?? ((price: number) =>
+    new Intl.NumberFormat('zh-TW', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(price));
   // 約略台幣（Camilla 選乙）：本來就是台幣、或沒有匯率就不寫
   const twd = (price: number) => {
-    if (currency === "TWD" || price === 0) return undefined;
+    if (fmtOverride || currency === "TWD" || price === 0) return undefined;
     const n = toTwd(price, currency, fx);
     return n === undefined ? undefined : `約 ${formatTwd(n)}`;
   };
 
   return (
-    <Card className="w-full overflow-hidden border-slate-200 shadow-none">
+    <Card className={cn("w-full overflow-hidden shadow-none", flat ? "border-0 rounded-none bg-transparent" : "border-slate-200")}>
         {/* 標題列用白底：原本橘色漸層放在收合區塊裡，看起來像跑版（2026-12-02 Camilla） */}
-        <CardHeader className="bg-white border-b pb-4">
-            <CardTitle className="text-lg flex items-center gap-2">
+        <CardHeader className={cn("bg-white border-b pb-4", flat && "px-0 pt-1 bg-transparent")}>
+            {/* 平鋪時外面的收合標題已經寫了「看收據、來源」，不再重複 */}
+            {!flat && <CardTitle className="text-lg flex items-center gap-2">
                 <TrendingDown className="text-primary w-5 h-5" />
                 收據與資料來源
-            </CardTitle>
+            </CardTitle>}
             {/* 信任機制 2：資料抓取時間與來源數量，必顯。 */}
             {(fetchedRange || typeof meta?.source_count === "number") && (
               <p className="text-sm text-slate-500 mt-1" suppressHydrationWarning>
@@ -105,13 +112,13 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo }:
           {[...results]
             .sort((a, b) => Number(b.isBestValue) - Number(a.isBestValue) || a.price_total - b.price_total)
             .map(plan => (
-              <PlanCard key={plan.planId} plan={plan} fmt={fmt} twd={twd} defaultOpen={plan.isBestValue} />
+              <PlanCard key={plan.planId} plan={plan} fmt={fmt} twd={twd} defaultOpen={plan.isBestValue} flat={flat} />
             ))}
         </div>
 
         {/* 信任機制 4：計算前提公開。假設變了，結果就必須重算。 */}
         {assumptions && assumptions.length > 0 && (
-          <div className="border-t bg-slate-50/60 px-6 py-4">
+          <div className={cn("border-t py-4", flat ? "px-0" : "bg-slate-50/60 px-6")}>
             <h4 className="flex items-center gap-1.5 text-base font-semibold text-slate-700 mb-2">
               <Info className="w-4 h-4 text-slate-400" />
               這個結果建立在以下前提上
@@ -132,20 +139,22 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo }:
 }
 
 /** 一個方案：標題列（名稱、總價、省多少、警告）＋可展開的收據 */
-function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt: (n: number) => string; twd: (n: number) => string | undefined; defaultOpen: boolean }) {
+function PlanCard({ plan, fmt, twd, defaultOpen, flat }: { plan: ComparisonResult; fmt: (n: number) => string; twd: (n: number) => string | undefined; defaultOpen: boolean; flat?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  // 平鋪時左右不留白：外面已經有一層框的邊距
+  const px = flat ? "px-0" : "px-4";
   return (
-    <div className={cn(plan.isBestValue && "bg-orange-50/40")}>
+    <div className={cn(plan.isBestValue && !flat && "bg-orange-50/40")}>
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
-        className="w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-slate-50/60 transition-colors"
+        className={cn("w-full text-left py-3 flex items-start gap-3 hover:bg-slate-50/60 transition-colors", px)}
       >
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             {plan.isBestValue && (
-              <Badge className="bg-teal-600 hover:bg-teal-700 text-white">Best Value</Badge>
+              <Badge className="bg-teal-600 hover:bg-teal-700 text-white">最省錢</Badge>
             )}
             <span className={cn("font-bold leading-snug", plan.isBestValue ? "text-primary" : "text-slate-700")}>
               {plan.planName}
@@ -195,7 +204,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
         const passes = plan.components.filter(c => c.type === "pass");
         if (!passes.length) return null;
         return (
-          <div className="px-4 pb-2 space-y-2">
+          <div className={cn(px, "pb-2 space-y-2")}>
             {passes.map(c => <PassPurchase key={c.id ?? c.name} comp={c} showName={passes.length > 1} />)}
           </div>
         );
@@ -203,7 +212,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
 
       {/* 方案層級的警告：例如沒填日期無法確認限定日的票，所以不列為最划算。收合時也要看得到 */}
       {plan.warnings.length > 0 && (
-        <div className="px-4 pb-2 space-y-1">
+        <div className={cn(px, "pb-2 space-y-1")}>
           {plan.warnings.map((w, i) => (
             <div key={i} className="flex items-start gap-1 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
               <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
@@ -214,7 +223,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
       )}
 
       {open && (
-        <div className="px-4 pb-4 space-y-3">
+        <div className={cn(px, "pb-4 space-y-3")}>
           {plan.components.map((comp, idx) => {
             const prov = comp.provenance;
             const stale = prov && daysSince(prov.fetched_at) > STALE_AFTER_DAYS;
@@ -222,7 +231,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
               <div key={idx} className="flex items-start gap-2 text-base border-b border-dashed border-slate-100 last:border-0 pb-2 last:pb-0">
                 <div className="mt-0.5 text-slate-400">{comp.qty && comp.qty > 1 ? `${comp.qty}x` : "•"}</div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-medium text-slate-800">{comp.name}</div>
+                  <div className="font-medium text-slate-800">{dropLatinParen(comp.name)}</div>
                   {comp.notes && <div className="text-sm text-slate-500 mt-0.5">{comp.notes}</div>}
                   {/* 涵蓋條件、預約提醒、購買須知 */}
                   {comp.details.map((d, i) => (

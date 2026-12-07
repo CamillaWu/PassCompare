@@ -1,4 +1,5 @@
 import { attractionLink, googleMapsSearchUrl } from "@/lib/places/same-place";
+import { dropLatinParen, originalGroupName, zhGroupName } from "@/lib/recommend/display-names";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -57,11 +58,13 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
     : area ? { type: "place", name: data.attraction.name, reason: "area", ...(data.attraction.location ?? {}) }
     : ticket ? { type: "ticket", refId: ticket.id } : undefined;
 
+  // 顯示名稱換中文（2026-12-07 Camilla 選甲）：景點名去掉括號英文、通票有官方中文名就用中文，原名放下面小字
   const title = isAttraction
-    ? data.attraction.name
+    ? dropLatinParen(data.attraction.name)
     : data.pass.groupName
-      ? `${data.pass.groupName}　${data.pass.name}`
+      ? `${zhGroupName(data.pass.groupName)}　${data.pass.name}`
       : data.pass.name;
+  const originalName = isAttraction ? undefined : originalGroupName(data.pass.groupName);
 
   const price = isAttraction ? ticket?.price ?? 0 : data.pass.price;
 
@@ -118,7 +121,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
               isAttraction ? "bg-orange-50 text-orange-700" : "bg-teal-50 text-teal-700"
             }`}
           >
-            {isAttraction ? "TICKET" : "PASS"}
+            {isAttraction ? "門票" : "通票"}
           </div>
         )}
       </div>
@@ -135,9 +138,12 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
                 {title}<MapPin className="inline w-3 h-3 ml-1 -mt-0.5 text-slate-400" />
               </a>
             ) : (
-              <h3 className="font-semibold text-base leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
-                {title}
-              </h3>
+              <div className="min-w-0">
+                <h3 className="font-semibold text-base leading-tight text-foreground line-clamp-1 group-hover:text-primary transition-colors">
+                  {title}
+                </h3>
+                {originalName && <p className="text-xs text-slate-400 line-clamp-1">原名 {originalName}</p>}
+              </div>
             )}
             {area ? (
               <span className="shrink-0 text-sm text-slate-500">區域，沒有門票</span>

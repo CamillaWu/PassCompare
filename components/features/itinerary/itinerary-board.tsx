@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
 import { effectiveLodging, lastNightOf } from "@/lib/transport/legs";
@@ -195,6 +196,8 @@ export interface DayActions {
   /** 桌機按「加入」會加到這天；點天數標題切換 */
   targetDay?: number;
   onSelectTarget?: (dayIndex: number) => void;
+  /** 把第 from 天移到第 to 天的位置（天數列的「⇅ 排序」用） */
+  onMoveDay?: (from: number, to: number) => void;
 }
 
 /** 天數操作往下傳到每一天、每個項目，不用一層層加 props */
@@ -218,7 +221,22 @@ function InsertLine() {
   );
 }
 
+/** 手機左滑：現在滑開的是哪一個（同時只開一個） */
+const SwipeContext = createContext<{ openId: string | null; setOpenId: (id: string | null) => void; demoId?: string | null; onDemoDone?: () => void }>({ openId: null, setOpenId: () => {} });
+/** 手勢示範看過了就記在這個瀏覽器，不再出現 */
+const GESTURE_DEMO_KEY = "pc-gesture-demo-seen";
+/** 滑開後露出的寬度：複製、刪除兩顆，各 64px（手指好按的大小） */
+const SWIPE_W = 128;
+
 /** 哪幾天收起來：由整個行程記（照位置），排序、刪天時跟著那一天走，不留在原本的位置 */
+/** 跟 workspace 的手機判斷同一個寬度（lg 以下） */
+const NARROW_QUERY = "(max-width: 1023px)";
+function subscribeNarrow(cb: () => void) {
+  const m = window.matchMedia(NARROW_QUERY);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+}
+
 const FoldContext = createContext<{ folded: (d: number) => boolean; toggle: (d: number) => void }>({ folded: () => false, toggle: () => {} });
 
 /**
@@ -259,15 +277,58 @@ function legsBeforeItems(items: ItineraryItem[], legs: LegInput[], ticketNames?:
   return { before, after: legs.slice(next) };
 }
 
-/** 兩個地點之間的一行交通：寫出起訖與走法，跟原本列在最下面的寫法一樣（2026-12-01 Camilla：只寫走法看不出是哪一段） */
+/** 手機收合時的一行：只寫時間與第一段車（2026-12-07 Camilla 選甲：原本起訖＋走法在手機折成三行，比景點還搶眼） */
+function legShort(leg: LegInput): string {
+  if (leg.status === "pending") return "交通時間更新中…";
+  if (leg.status === "unavailable" || leg.options.length === 0) return "以一趟估算";
+  const fastest = [...leg.options].sort((a, b) => a.minutes - b.minutes)[0];
+  const names = fastest.steps.map(s => s.lineName || s.operatorName);
+  const how = names.length === 0 ? "步行" : names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 段`;
+  return `${fastest.minutes} 分・${how}`;
+}
+
+/** 每種走法一行，展開後用 */
+function legOptions(leg: LegInput): string[] {
+  if (leg.status !== "ok" || leg.options.length === 0) return [];
+  return [...leg.options].sort((a, b) => a.minutes - b.minutes)
+    .map(o => `${o.steps.length ? o.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行"}・${o.minutes} 分`);
+}
+
+/**
+ * 兩個地點之間的交通。
+ * - 桌機：一行寫出起訖與走法，跟原本列在最下面的寫法一樣（2026-12-01 Camilla：只寫走法看不出是哪一段）
+ * - 手機：收成一行「72 分・JR 快速 等 3 段 ›」，點了才展開起訖站與每種走法（2026-12-07 Camilla 選甲）。
+ *   起訖站就是上下兩個項目，收合時省掉不會看不懂
+ */
 function LegRow({ leg }: { leg: LegInput }) {
+  const [open, setOpen] = useState(false);
+  const icon = leg.status === "pending"
+    ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0" />
+    : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />;
+  const unavailable = leg.status === "unavailable" || (leg.status === "ok" && leg.options.length === 0);
   return (
-    <div className="ml-6 flex items-start gap-1.5 py-1 text-sm text-slate-500">
-      {leg.status === "pending"
-        ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0" />
-        : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />}
-      <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
-    </div>
+    <>
+      <div className="hidden md:flex ml-2 lg:ml-6 items-start gap-1.5 py-1 text-sm text-slate-500">
+        {icon}
+        <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
+      </div>
+      <div className="md:hidden pl-2 py-0.5 text-sm text-slate-500">
+        <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
+          className="flex w-full items-start gap-1.5 py-0.5 text-left" disabled={leg.status === "pending"}>
+          {icon}
+          <span className="min-w-0 truncate">{legShort(leg)}</span>
+          {leg.status !== "pending" && (open ? <ChevronUp className="w-3.5 h-3.5 mt-1 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 mt-1 shrink-0" />)}
+        </button>
+        {open && (
+          <div className="mt-0.5 mb-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-[13px] leading-relaxed">
+            <p className="text-slate-700">{leg.fromName} → {leg.toName}</p>
+            {unavailable
+              ? <p>查不到大眾運輸，車資以一趟估算</p>
+              : legOptions(leg).map((t, i) => <p key={i}>{i === 0 ? "最快：" : ""}{t}</p>)}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -320,6 +381,71 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
     }
   };
 
+  // 手機左滑（2026-12-07 Camilla 選乙）：平常只露名稱，往左滑才出現「複製／刪除」。
+  // 一次只開一個：打開別的就把這個收回去，免得畫面上好幾列都滑開
+  const swipe = useContext(SwipeContext);
+  const isOpen = swipe.openId === item.instanceId;
+  const [dx, setDx] = useState<number | null>(null);
+  const touch = useRef<{ x: number; y: number; base: number; dir?: "h" | "v" } | null>(null);
+  const shown = dx ?? (isOpen ? -SWIPE_W : 0);
+  const [staySheet, setStaySheet] = useState(false);
+  // 手勢示範（2026-12-07 Camilla 選乙）：左滑和長按 ⋮⋮ 都是看不出來的手勢。
+  // 第一次看到行程時，第一張卡自己滑開一半露出「複製／刪除」再收回，接著 ⋮⋮ 旁冒泡泡「按住拖曳換順序」。
+  // 不用常駐文字：示範一次比讀一行字好記，示範完畫面就乾淨（手機要省空間）。
+  // 等這張卡真的出現在畫面上才演：行程分頁沒打開時演了也沒人看到
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [demo, setDemo] = useState<"open" | "bubble" | null>(null);
+  const isDemo = swipe.demoId === item.instanceId;
+  const onDemoDone = swipe.onDemoDone;
+  useEffect(() => {
+    if (!isDemo || !rowRef.current) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const io = new IntersectionObserver(([en]) => {
+      if (!en.isIntersecting) return;
+      io.disconnect();
+      onDemoDone?.();
+      timers.push(setTimeout(() => setDemo("open"), 500));
+      timers.push(setTimeout(() => setDemo(null), 1500));
+      timers.push(setTimeout(() => setDemo("bubble"), 1900));
+      timers.push(setTimeout(() => setDemo(null), 5400));
+    }, { threshold: 1 });
+    io.observe(rowRef.current);
+    return () => { io.disconnect(); timers.forEach(clearTimeout); };
+  }, [isDemo, onDemoDone]);
+  const shownWithDemo = demo === "open" ? -SWIPE_W : shown;
+  const swipeHandlers = {
+    onTouchStart: (e: React.TouchEvent) => {
+      // 使用者自己動手了，泡泡就收掉，不擋字
+      setDemo(null);
+      // 桌機寬度不用滑：複製、刪除本來就在右邊
+      if (window.innerWidth >= 1024) return;
+      const t = e.touches[0];
+      touch.current = { x: t.clientX, y: t.clientY, base: isOpen ? -SWIPE_W : 0 };
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      const s = touch.current;
+      if (!s) return;
+      const t = e.touches[0];
+      const ddx = t.clientX - s.x, ddy = t.clientY - s.y;
+      // 先判斷手指往哪個方向走：上下就交給捲動，左右才算滑開，不然捲行程時會一直誤開
+      if (!s.dir) {
+        if (Math.abs(ddx) > 8 && Math.abs(ddx) > Math.abs(ddy)) s.dir = "h";
+        else if (Math.abs(ddy) > 8) s.dir = "v";
+      }
+      if (s.dir === "h") setDx(Math.max(-SWIPE_W, Math.min(0, s.base + ddx)));
+    },
+    onTouchEnd: () => {
+      const s = touch.current;
+      touch.current = null;
+      if (s?.dir === "h" && dx !== null) swipe.setOpenId(dx < -SWIPE_W / 2 ? item.instanceId : null);
+      setDx(null);
+    },
+    // 滑開時點這列：先收回，不要順便點到名稱上的地圖連結
+    onClickCapture: (e: React.MouseEvent) => {
+      if (isOpen) { e.preventDefault(); e.stopPropagation(); swipe.setOpenId(null); }
+    },
+  };
+
   const total = item.type !== "transport" ? item.stayMinutes ?? 0 : 0;
   const h = Math.floor(total / 60);
   // 舊資料可能不是 15 的倍數，四捨五入到最近的一格顯示
@@ -340,20 +466,62 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   ) : null;
 
   return (
-    <div 
-      ref={setNodeRef} 
+    <div
+      ref={el => { setNodeRef(el); rowRef.current = el; }}
       id={`item-${item.instanceId}`}
       style={style}
-      // 只對顏色做轉場：transition-all 會連 transform 一起轉場，跟拖曳函式庫自己的位移動畫打架，拖起來一頓一頓的
-      className={`group flex items-center gap-3 p-2 rounded-lg border transition-colors ml-2 
-        ${isDragging ? "bg-blue-50 border-blue-200" : item.pending ? "bg-amber-50 border-amber-300" : "bg-slate-50/50 hover:bg-white border-transparent hover:border-slate-100/50 hover:shadow-sm"}`}
+      className="relative lg:ml-2 overflow-hidden rounded-lg"
     >
-      {/* Drag Handle */}
-      <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing p-1 -ml-1 text-slate-300 hover:text-slate-500 transition-colors" aria-label="Drag to reorder">
+      {/* 滑開後露出的按鈕（只有手機）。沒滑開就不畫，免得從半透明的卡片底下透出來 */}
+      {shownWithDemo < 0 && actions && (
+        <div className="absolute inset-y-0 right-0 flex lg:hidden" style={{ width: SWIPE_W }}>
+          <label className="relative flex flex-1 flex-col items-center justify-center gap-0.5 bg-slate-200 text-xs text-slate-700">
+            <Copy className="w-4 h-4" />
+            複製
+            {/* 用原生選單選第幾天：手機上會跳系統的滾輪，天數再多也好選 */}
+            <select
+              value=""
+              onChange={e => { const v = e.target.value; if (v) { actions.onCopyItem(dayIndex, item.instanceId, v === "new" ? "new" : Number(v)); swipe.setOpenId(null); } }}
+              className="absolute inset-0 opacity-0"
+              aria-label="複製到第幾天"
+            >
+              <option value="" disabled>複製到…</option>
+              {Array.from({ length: actions.dayCount }, (_, i) => i + 1).map(d => (
+                <option key={d} value={d}>第 {d} 天{d === dayIndex ? "（同一天）" : ""}</option>
+              ))}
+              <option value="new">新的一天</option>
+            </select>
+          </label>
+          <button
+            onClick={() => { swipe.setOpenId(null); onRemove?.(dayIndex, item.instanceId); }}
+            className="flex flex-1 flex-col items-center justify-center gap-0.5 bg-red-500 text-xs text-white"
+          >
+            <Trash2 className="w-4 h-4" />
+            刪除
+          </button>
+        </div>
+      )}
+    <div
+      {...swipeHandlers}
+      // 只對顏色做轉場：transition-all 會連 transform 一起轉場，跟拖曳函式庫自己的位移動畫打架，拖起來一頓一頓的。
+      // 手機底色要不透明，滑開時才蓋得住後面的按鈕；touch-action: pan-y 讓左右滑交給我們、上下照樣捲動
+      style={{ transform: shownWithDemo ? `translateX(${shownWithDemo}px)` : undefined, transition: dx === null ? `transform ${isDemo ? 300 : 150}ms ease-out` : undefined, touchAction: "pan-y" }}
+      className={`group relative flex items-center gap-2 lg:gap-3 p-2 rounded-lg border transition-colors
+        ${isDragging ? "bg-blue-50 border-blue-200" : item.pending ? "bg-amber-50 border-amber-300" : "bg-white border-slate-200/70 lg:bg-slate-50/50 lg:border-transparent hover:bg-white hover:border-slate-100/50 hover:shadow-sm"}`}
+    >
+      {/* 拖曳把手：桌機按住就拖；手機要長按（TouchSensor 的 delay），不然一碰就搶走捲動 */}
+      <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing p-2 -m-1 lg:p-1 lg:m-0 lg:-ml-1 text-slate-300 hover:text-slate-500 transition-colors" style={{ touchAction: "manipulation" }} aria-label="按住拖曳排序">
          <GripVertical className="w-4 h-4" />
       </div>
-      
-      <div className="w-8 h-8 rounded-full bg-white border border-slate-100 flex items-center justify-center shrink-0 shadow-sm">
+      {demo === "bubble" && (
+        <span className="pointer-events-none absolute left-9 top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow lg:hidden">
+          <span className="absolute -left-1 top-1/2 -translate-y-1/2 border-y-4 border-r-4 border-y-transparent border-r-slate-900" />
+          按住 <GripVertical className="inline w-3 h-3 -mt-0.5" /> 拖曳換順序
+        </span>
+      )}
+
+      {/* 手機省下圖示的寬度給名稱（以前名稱常被切成「五稜郭塔 …」）；門票、地點看下一行的「門票 ¥…」「未查價」就分得出來 */}
+      <div className="hidden lg:flex w-8 h-8 rounded-full bg-white border border-slate-100 items-center justify-center shrink-0 shadow-sm">
         {renderItemIcon(item.type)}
       </div>
       
@@ -392,7 +560,25 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
         )}
         {/* 貼上的原文跟顯示的名稱不一樣時，寫出原文，才對得起來（v3.11 pastedText） */}
         {item.pastedText && item.type !== "custom" && <p className="text-xs text-slate-400 truncate">原文：{item.pastedText}</p>}
-        {stay && <div className="mt-1 lg:hidden">{stay}</div>}
+        {/* 手機：停留時間只寫一行字，點了從下面跳出選單（2026-12-07 Camilla 選乙）。以前兩個下拉選單一直攤著，一個地點佔四分之一個螢幕 */}
+        {stay && (
+          <button
+            onClick={() => setStaySheet(true)}
+            onPointerDown={e => e.stopPropagation()}
+            className={`lg:hidden mt-0.5 text-xs underline decoration-dotted underline-offset-2 ${total ? "text-slate-600" : "text-slate-400"}`}
+          >
+            {total ? `停留 ${stayText(total)}` : "＋ 停留多久"}
+          </button>
+        )}
+        {staySheet && onSetStayMinutes && createPortal(
+          <StaySheet
+            name={itemName(item, ticketNames)}
+            minutes={total}
+            onPick={min => onSetStayMinutes(dayIndex, item.instanceId, min)}
+            onClose={() => setStaySheet(false)}
+          />,
+          document.body,
+        )}
         {hint && (
           <p className="text-xs text-teal-700">
             {hint.text}
@@ -406,7 +592,8 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
 
       {/* 複製到某一天（2026-12-01 Camilla 選甲）。用下拉選單：天數再多也只是選單變長，不會擠 */}
       {actions && (
-        <label className="relative shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity" title="複製到…" onPointerDown={e => e.stopPropagation()}>
+        // 手機不顯示：改成往左滑才出現
+        <label className="relative shrink-0 hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity" title="複製到…" onPointerDown={e => e.stopPropagation()}>
           <Copy className="w-4 h-4" />
           <select
             value=""
@@ -426,15 +613,59 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8 shrink-0 text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+        className="hidden lg:inline-flex h-8 w-8 shrink-0 text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
         onClick={(e) => {
              e.stopPropagation(); // prevent drag
              onRemove?.(dayIndex, item.instanceId!)
         }}
-        aria-label="Remove item from itinerary"
+        aria-label="從行程刪除"
       >
         <Trash2 className="w-4 h-4" />
       </Button>
+    </div>
+    </div>
+  );
+}
+
+/** 「1 小時 30 分」「45 分」 */
+function stayText(min: number): string {
+  const h = Math.floor(min / 60), m = min % 60;
+  return [h ? `${h} 小時` : "", m ? `${m} 分` : ""].filter(Boolean).join(" ");
+}
+
+/** 常用的停留時間：一點就好，不用轉兩個選單；其他長度再用下面的小時、分鐘 */
+const STAY_QUICK = [30, 60, 90, 120, 180, 240];
+
+/** 手機的停留時間選單：從畫面下面跳出來（跟「加到第幾天」同一種樣子） */
+function StaySheet({ name, minutes, onPick, onClose }: { name: string; minutes: number; onPick: (m: number) => void; onClose: () => void }) {
+  const h = Math.floor(minutes / 60);
+  const m = Math.min(45, Math.round((minutes % 60) / 15) * 15);
+  const chip = (on: boolean) => `rounded-lg border px-3 py-2 text-sm ${on ? "border-teal-600 bg-teal-50 text-teal-800 font-medium" : "border-slate-200 text-slate-700"}`;
+  return (
+    <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/30" onClick={onClose}>
+      <div className="w-full rounded-t-2xl bg-white p-4 pb-6 space-y-3" onClick={e => e.stopPropagation()}>
+        <p className="font-medium text-slate-900">「{name}」停留多久？<span className="ml-1 text-xs font-normal text-slate-400">選填，填了才推算幾點出發</span></p>
+        <div className="grid grid-cols-3 gap-2">
+          {STAY_QUICK.map(q => (
+            <button key={q} onClick={() => { onPick(q); onClose(); }} className={chip(minutes === q)}>{stayText(q)}</button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5 text-sm text-slate-600">
+          其他
+          <select value={h} onChange={e => onPick(Number(e.target.value) * 60 + m)} className="rounded border border-slate-200 px-2 py-1" aria-label="停留幾小時">
+            {STAY_HOURS.map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+          小時
+          <select value={m} onChange={e => onPick(h * 60 + Number(e.target.value))} className="rounded border border-slate-200 px-2 py-1" aria-label="停留幾分鐘">
+            {STAY_MINUTES.map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+          分
+        </div>
+        <div className="flex gap-2 pt-1">
+          {minutes > 0 && <button onClick={() => { onPick(0); onClose(); }} className="flex-1 rounded-lg py-2 text-sm text-slate-500">清除</button>}
+          <button onClick={onClose} className="flex-1 rounded-lg bg-slate-900 py-2 text-sm text-white">完成</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -494,13 +725,14 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     return (
         <div ref={sortable.setNodeRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
              {/* Day Header */}
-            <div className={`group/day flex items-center gap-2 p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
+            <div className={`group/day flex items-center gap-2 py-2 pl-2 pr-0 lg:p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
                 {actions && (
                   <span {...sortable.attributes} {...sortable.listeners} className="hidden lg:inline-flex cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500" aria-label={`拖曳第 ${day.dayIndex} 天調整順序`}>
                     <GripVertical className="w-4 h-4" />
                   </span>
                 )}
-                {/* 點天數標題：桌機按「加入」就加到這天（2026-12-01 Camilla 選乙） */}
+                {/* 點天數標題：桌機按「加入」就加到這天（2026-12-01 Camilla 選乙）。
+                    手機原本試過長按這裡拖整天，看不出能拖（2026-12-07 Camilla），改成天數列的「⇅ 排序」 */}
                 <button
                   onClick={() => actions?.onSelectTarget?.(day.dayIndex)}
                   className={`text-sm font-bold px-2 py-1 rounded shadow-sm ${isTarget ? "bg-orange-500 text-white ring-2 ring-orange-200" : "bg-slate-900 text-white hover:bg-slate-700"}`}
@@ -526,8 +758,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
-                {/* 收合放最右邊（2026-12-02 Camilla：左邊已經有把手與天數，太雜） */}
-                <button onClick={() => fold.toggle(day.dayIndex)} className="text-slate-400 hover:text-slate-700" aria-expanded={!collapsed} aria-label={collapsed ? `展開第 ${day.dayIndex} 天` : `收起第 ${day.dayIndex} 天`}>
+                {/* 收合放最右邊（2026-12-02 Camilla：左邊已經有把手與天數，太雜）。
+                    手機不給收合（2026-12-07 Camilla：緊貼刪除鍵，很容易按到刪除；手機有天數跳轉列，不需要收） */}
+                <button onClick={() => fold.toggle(day.dayIndex)} className="hidden lg:inline-flex text-slate-400 hover:text-slate-700" aria-expanded={!collapsed} aria-label={collapsed ? `展開第 ${day.dayIndex} 天` : `收起第 ${day.dayIndex} 天`}>
                   {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
                 </button>
             </div>
@@ -542,7 +775,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
             {/* 每天開頭：從哪裡、幾點出發（2026-12-07 Camilla 選甲：照一天的時間順序，開頭寫昨晚、結尾寫今晚）。
                 以前今晚住宿擺在開頭、旁邊寫「出發」，貼上行程時「住函館車站附近」看起來就像從函館站出發 */}
             {(onSetEndpoint || onSetStartTime) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 lg:pl-3 text-sm text-slate-600">
                 {onSetEndpoint && (
                   <span className="inline-flex items-center gap-1">
                     從
@@ -571,7 +804,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
              {/* Day Items List (Sortable Context) */}
             <div 
                 ref={setNodeRef} 
-                className={`space-y-2 pl-2 border-l-2 ml-3 min-h-[50px] transition-colors rounded-r-lg ${isOver ? "border-orange-200 bg-orange-50/10" : "border-slate-100"}`}
+                // 手機拿掉左邊時間軸的縮排（2026-12-07 Camilla：整體偏右、交通列對不齊）：天數標題、出發、交通、地點、結束都從同一條左邊開始
+                className={`space-y-2 lg:pl-2 lg:border-l-2 lg:ml-3 min-h-[50px] transition-colors rounded-r-lg ${isOver ? "border-orange-200 bg-orange-50/10" : "border-slate-100"}`}
             >
                 <SortableContext 
                     id={`sortable-day-${day.dayIndex}`} // Context ID
@@ -580,7 +814,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 >
                     {insertAt?.dayIndex === day.dayIndex && day.items.length === 0 ? <InsertLine /> : day.items.length === 0 && !isOver ? (
                         <div className="text-sm text-muted-foreground pl-4 italic py-4 border border-dashed border-slate-200 rounded mx-2">
-                            把地點拖到這裡，或點上面的 DAY 再按左邊的「加入」
+                            <span className="hidden lg:inline">把地點拖到這裡，或點上面的 DAY 再按左邊的「加入」</span>
+                            {/* 手機不能拖，也沒有左邊：到「找地點」按加入會問加到第幾天 */}
+                            <span className="lg:hidden">到「找地點」按「加入」，選這一天</span>
                         </div>
                     ) : (
                         day.items.map((item, i) => (
@@ -614,7 +850,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
 
             {/* 每天結尾：結束於哪裡、今晚住哪裡（甲）。住宿搜尋框只放飯店；還沒訂飯店時用「結束於」選車站（Camilla 2026-12-07） */}
             {(onSetEndpoint || onSetLodging) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 lg:pl-3 text-sm text-slate-600">
                 {onSetEndpoint && (
                   <span className="inline-flex items-center gap-1">
                     結束於
@@ -628,7 +864,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                   </span>
                 )}
                 {onSetLodging && (
-                  <>
+                  // 「今晚住」跟住宿框綁在一起換行（2026-12-07 Camilla：手機上「今晚住」留在上一行、框掉到下一行，對不起來）
+                  // 手機間距跟「結束於」一樣（gap-1），兩行的框才會對齊
+                  <span className="flex min-w-0 basis-full lg:basis-auto flex-wrap items-center gap-x-1 lg:gap-x-3 gap-y-1.5">
                     <span className="shrink-0">今晚住</span>
                     <LodgingSearch
                       dayIndex={day.dayIndex}
@@ -646,7 +884,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                         </span>
                       </>
                     )}
-                  </>
+                  </span>
                 )}
               </div>
             )}
@@ -660,7 +898,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
  * 每天照樣全部列出（不是一次只看一天的分頁，乙），地點才能直接從一天拖到另一天。
  * 放在捲動區外面，所以一直看得到
  */
-function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startDate?: string; scrollRoot: React.RefObject<HTMLDivElement | null> }) {
+function DayTabs({ days, startDate, scrollRoot, ticketNames }: { days: ItineraryDay[]; startDate?: string; scrollRoot: React.RefObject<HTMLDivElement | null>; ticketNames?: Record<string, string> }) {
+  const actions = useContext(DayActionsContext);
+  const [sorting, setSorting] = useState(false);
   const [current, setCurrent] = useState<number | undefined>(days[0]?.dayIndex);
   const rowRef = useRef<HTMLDivElement>(null);
   const clickedRef = useRef<number | undefined>(undefined);
@@ -708,7 +948,8 @@ function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startD
     vp.addEventListener("scrollend", () => { if (Math.abs(target() - vp.scrollTop) > 4) vp.scrollTo({ top: target() }); }, { once: true });
   };
   return (
-    <div ref={rowRef} className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 bg-white/80 px-3 py-2" role="tablist" aria-label="跳到第幾天">
+    <div className="flex shrink-0 items-center border-b border-slate-200/70 lg:bg-white/80">
+    <div ref={rowRef} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 lg:px-3 py-2" role="tablist" aria-label="跳到第幾天">
       {/* 寫出「跳到」、按鈕寫 DAY N 跟下面每天的標題一樣（2026-12-07 Camilla：只有數字看不懂是做什麼的） */}
       <span className="shrink-0 text-sm text-slate-500">跳到</span>
       {days.map(d => {
@@ -721,6 +962,54 @@ function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startD
           </button>
         );
       })}
+    </div>
+    {/* 調整天數順序（2026-12-07 Camilla 選乙，看過甲乙丙草圖）：放在天數列外面，天數多、列在左右捲時也一直看得到 */}
+    {actions?.onMoveDay && (
+      <button onClick={() => setSorting(true)} className="shrink-0 whitespace-nowrap px-2 lg:px-3 py-1 text-sm font-medium text-teal-700 hover:underline">
+        ⇅ 排序
+      </button>
+    )}
+    {sorting && actions?.onMoveDay && typeof document !== "undefined" && createPortal(
+      <DaySorter days={days} ticketNames={ticketNames} onMove={actions.onMoveDay} onClose={() => setSorting(false)} />,
+      document.body,
+    )}
+    </div>
+  );
+}
+
+/**
+ * 調整天數順序的清單（乙）：每天一行、寫出那天去哪，按 ↑↓ 移一格。
+ * 不用拖：排順序時最需要知道「那天去哪」，上方 tab 只寫 DAY 幾看不出來；也不靠長按這種看不出來的手勢。
+ * 手機從下面跳出、桌機在中間，同一套
+ */
+function DaySorter({ days, ticketNames, onMove, onClose }: { days: ItineraryDay[]; ticketNames?: Record<string, string>; onMove: (from: number, to: number) => void; onClose: () => void }) {
+  // 剛移過的那天框起來，連按 ↑↓ 時眼睛跟得上
+  const [moved, setMoved] = useState<number | null>(null);
+  const move = (from: number, to: number) => { onMove(from, to); setMoved(to); };
+  const summary = (d: ItineraryDay) => {
+    const names = d.items.flatMap(i => i.type === "transport" ? [] : [itemName(i, ticketNames).split("　")[0]]);
+    return names.length ? names.join("、") : "還沒有地點";
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-black/30" onClick={onClose}>
+      <div className="w-full lg:max-w-md max-h-[80vh] overflow-y-auto rounded-t-2xl lg:rounded-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl" onClick={e => e.stopPropagation()} role="dialog" aria-label="調整天數順序">
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-base font-semibold text-slate-900">調整天數順序</p>
+          <button onClick={onClose} className="text-base font-semibold text-teal-700">完成</button>
+        </div>
+        <ul className="space-y-2">
+          {days.map((d, i) => (
+            <li key={d.dayIndex} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${moved === d.dayIndex ? "border-teal-600 ring-1 ring-teal-600" : "border-slate-200"}`}>
+              <span className="shrink-0 text-sm font-bold text-slate-900">DAY {d.dayIndex}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-slate-500">{summary(d)}</span>
+              <button onClick={() => move(d.dayIndex, d.dayIndex - 1)} disabled={i === 0} aria-label={`第 ${d.dayIndex} 天往前移`}
+                className="rounded-md border border-slate-200 p-1.5 text-slate-600 disabled:opacity-30"><ChevronUp className="w-4 h-4" /></button>
+              <button onClick={() => move(d.dayIndex, d.dayIndex + 1)} disabled={i === days.length - 1} aria-label={`第 ${d.dayIndex} 天往後移`}
+                className="rounded-md border border-slate-200 p-1.5 text-slate-600 disabled:opacity-30"><ChevronDown className="w-4 h-4" /></button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -764,19 +1053,43 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     },
     onDragCancel: () => { setDraggingDay(false); setInsertAt(undefined); },
   });
+  // 手機沒有收合鈕，桌機收起來的天切到窄螢幕也要展開，不然打不開
+  const narrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches, () => false);
   const fold = {
-    folded: (d: number) => foldedDays.has(d),
+    folded: (d: number) => !narrow && foldedDays.has(d),
     toggle: (d: number) => setFoldedDays(prev => { const n = new Set(prev); if (n.has(d)) n.delete(d); else n.add(d); return n; }),
   };
+  // 手機左滑：同時只開一列
+  const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
+  // 手勢示範只給第一張能滑的卡（不是交通）；看過記在瀏覽器。桌機有按鈕不用示範
+  // 選定後就不換：不然那張卡被刪掉，示範會換到下一張再演一次
+  const [demoId, setDemoId] = useState<string | null>(null);
+  const firstSwipeable = days.flatMap(d => d.items).find(i => i.type !== "transport" && !i.pending)?.instanceId;
+  useEffect(() => {
+    if (demoId || !narrow || !dayActions || !firstSwipeable || localStorage.getItem(GESTURE_DEMO_KEY) === "1") return;
+    setDemoId(firstSwipeable);
+  }, [demoId, narrow, dayActions, firstSwipeable]);
+  const onDemoDone = useCallback(() => { localStorage.setItem(GESTURE_DEMO_KEY, "1"); }, []);
   // 刪掉一天：後面的天往前補，收合狀態也往前補
   const actionsWithFold = dayActions && {
     ...dayActions,
+    // 用「⇅ 排序」移動時，收合狀態跟著那一天走（跟拖曳同一套）
+    onMoveDay: dayActions.onMoveDay && ((from: number, to: number) => {
+      setFoldedDays(prev => {
+        const flags = days.map(d => prev.has(d.dayIndex));
+        const [m] = flags.splice(from - 1, 1);
+        flags.splice(to - 1, 0, m);
+        return new Set(flags.flatMap((f, i) => (f ? [i + 1] : [])));
+      });
+      dayActions.onMoveDay!(from, to);
+    }),
     onRemoveDay: (d: number) => {
       setFoldedDays(prev => new Set([...prev].flatMap(x => (x === d ? [] : [x > d ? x - 1 : x]))));
       dayActions.onRemoveDay(d);
     },
   };
   return (
+    <SwipeContext.Provider value={{ openId: swipeOpenId, setOpenId: setSwipeOpenId, demoId, onDemoDone }}>
     <DraggingDayContext.Provider value={draggingDay}>
     <InsertAtContext.Provider value={insertAt}>
     <FoldContext.Provider value={fold}>
@@ -784,12 +1097,15 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <ItemActionsContext.Provider value={itemActions ? { ...itemActions, money: customMoney ?? { symbol: currencySymbol, ...SAME } } : undefined}>
     <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${n.toLocaleString()}`) }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
-    <Card className="h-full flex flex-col gap-0 py-0 bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
-      <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} />
+    {/* 手機不用卡片框（2026-12-07 Camilla：桌機用框分左右兩欄；手機一次只看一個分頁，框只是佔空間、把字擠窄） */}
+    <Card className="h-full flex flex-col gap-0 py-0 shadow-none rounded-none border-0 bg-transparent lg:rounded-xl lg:border lg:bg-white/50 lg:backdrop-blur-sm lg:border-slate-200/60">
+      <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} ticketNames={ticketNames} />
       <CardContent ref={scrollRoot} className="flex-1 min-h-0 p-0 overflow-hidden relative">
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
-        <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
-            <div className="p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
+        {/* 手機不顯示捲軸（2026-12-07 Camilla：捲軸蓋在最右邊，擋住刪除鍵）。手機本來就靠手指捲、不需要捲軸；桌機保留 */}
+        <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block max-lg:[&>[data-slot=scroll-area-scrollbar]]:hidden">
+            {/* 手機留白縮小：外框裡又有每天的框，兩層 16px 留白把名稱擠窄了 */}
+            <div className="px-0 py-2 lg:p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
                 <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
                 <SortableContext id="sortable-days" items={days.map(d => `daysort-${d.dayIndex}`)} strategy={verticalListSortingStrategy}>
                 {days.map((day, i) => (
@@ -829,5 +1145,6 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     </FoldContext.Provider>
     </InsertAtContext.Provider>
     </DraggingDayContext.Provider>
+    </SwipeContext.Provider>
   );
 }
