@@ -6,6 +6,7 @@ import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/typ
 import { cn } from "@/lib/utils";
 import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseCount, type GoalKey } from "@/lib/recommend/goals";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
+import { demoNotice } from "@/lib/demo-notice";
 
 /**
  * E、F 站比價結果（2026-11-26 Camilla 看草圖決定）：
@@ -348,7 +349,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
         <details className="rounded-xl border border-slate-200 bg-white">
           <summary className="cursor-pointer px-5 py-3 text-base text-slate-700">看收據、來源與計算前提</summary>
           <div className="px-5 pb-5">
-            <ComparisonTable results={[plan]} meta={segment.response.meta} assumptions={segment.response.assumptions} hints={segment.response.hints} />
+            <ComparisonTable results={[plan]} meta={segment.response.meta} assumptions={segment.response.assumptions} hints={segment.response.hints} demo={demoNotice(segment.data)} />
           </div>
         </details>
   );

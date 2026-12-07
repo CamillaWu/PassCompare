@@ -8,6 +8,7 @@
  */
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
+import { demoNotice } from "../lib/demo-notice";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
 import { placeToItem, sampleItinerary } from "../lib/regions";
@@ -1171,6 +1172,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("連不上：退次數丟錯誤（route 用 catch 接住，請求照樣回訊息）",await refundPaste("tester", "2026-12-07").then(() => false, () => true));
   delete process.env.UPSTASH_REDIS_REST_URL;
   delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  console.log("\n示範資料警告要說對（2026-12-07 Camilla 選甲）");
+  const hk = demoNotice(getMockData("hokkaido"));
+  check("北海道：通票讀自條款，只警告景點門票還沒對過官網", !!hk && hk.title.includes("景點門票") && !hk.title.includes("請勿依此購票"), JSON.stringify(hk));
+  const tk = demoNotice(getMockData("tokyo"));
+  check("東京：整批手寫，照舊警告請勿依此購票", !!tk && tk.title.includes("請勿依此購票"), JSON.stringify(tk));
+  check("沒有 MOCK_DATA 的資料不顯示警告", demoNotice({ ...getMockData("hokkaido"), meta: { ...getMockData("hokkaido").meta, flags: [] } }) === null);
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
   process.exit(failed === 0 ? 0 : 1);
