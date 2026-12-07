@@ -4,7 +4,7 @@ import { z } from "zod";
 import { MAX_CHARS, GeminiError, readItinerary, usd } from "@/lib/paste/read";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
-import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste } from "@/lib/limits";
+import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste, refundPaste } from "@/lib/limits";
 
 /**
  * 貼上行程（UJM 入口二，看板 MVP 第 2 張）。網站上唯一呼叫 AI 的地方（PRD 2.3）。
@@ -31,6 +31,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const started = Date.now();
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ status: "error", message: "格式不對" }, { status: 400 });
   const text = parsed.data.text.trim();
@@ -58,8 +59,15 @@ export async function POST(request: Request) {
     logUsage({ status: "gemini_error", chars: length, error: e instanceof GeminiError ? e.message : "unknown" });
     return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試" });
   }
-  await recordPaste(person).catch(() => undefined);
+  // 記次數失敗（Upstash 出錯）就當作沒記，後面也不退
+  const recordedDay = await recordPaste(person).catch(() => undefined);
   const remaining = Math.max(0, limit.remaining - 1);
+  /** Gemini 讀完、後面失敗時退回這次（2026-12-07 Camilla 選甲）。回傳退回後的剩餘次數給畫面 */
+  const refund = async () => {
+    if (!recordedDay) return remaining;
+    await refundPaste(person, recordedDay).catch(() => undefined);
+    return limit.remaining;
+  };
   const cost = { promptTokens: read.usage.promptTokens, outputTokens: read.usage.outputTokens, model: read.usage.model, usd: Number(usd(read.usage).toFixed(5)) };
 
   const out = read.output;
@@ -71,14 +79,38 @@ export async function POST(request: Request) {
   }
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key) return NextResponse.json({ status: "error", message: "伺服器沒有設定地圖金鑰" });
+  if (!key) {
+    logUsage({ status: "no_maps_key", chars: length, ...cost, refunded: true });
+    return NextResponse.json({ status: "error", message: "伺服器沒有設定地圖金鑰，這次不算次數", remaining: await refund() });
+  }
+  // 對地點要在 Vercel 中斷之前結束，才來得及退次數、回訊息。被 Vercel 直接中斷的話，使用者只看到「連線失敗」、次數也退不回來
+  const msLeft = PLACE_DEADLINE_MS - (Date.now() - started);
+  let stopped = false;
+  // 時間到之後還在跑的搜尋不要再打 Google（take 回 false），不白花額度
+  const searcher = googleSearcher(key, async () => !stopped && gsearchTake("paste"));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new PlaceTimeout()), Math.max(0, msLeft)); });
   try {
     // MVP 只做北海道（MVP 完成定義）；搜尋也限北海道範圍
-    const result = await toItinerary(out, regionData("hokkaido"), googleSearcher(key, () => gsearchTake("paste")));
+    const result = await Promise.race([toItinerary(out, regionData("hokkaido"), searcher), timeout]);
     logUsage({ status: "ok", chars: length, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
     return NextResponse.json({ status: "ok", region: "hokkaido", undated: !!out.undated, ...result, remaining });
   } catch (e) {
-    logUsage({ status: "place_error", chars: length, ...cost, error: String(e).slice(0, 100) });
-    return NextResponse.json({ status: "error", message: "對地點時出錯了，請稍後再試" });
+    stopped = true;
+    const slow = e instanceof PlaceTimeout;
+    logUsage({ status: slow ? "place_timeout" : "place_error", chars: length, ...cost, googleCalls: searcher.calls, ms: Date.now() - started, refunded: true, ...(slow ? {} : { error: String(e).slice(0, 100) }) });
+    const message = slow
+      ? "這份行程對地點花太久，這次不算次數。可以稍後再試，或分成兩段貼"
+      : "對地點時出錯了，這次不算次數，請稍後再試";
+    return NextResponse.json({ status: "error", message, remaining: await refund() });
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+/**
+ * 從收到請求算起，對地點最晚到第幾毫秒要結束。Vercel 上限 60 秒（maxDuration），
+ * 留 5 秒給退次數（Upstash 最多等 5 秒）與回傳
+ */
+const PLACE_DEADLINE_MS = 55_000;
+class PlaceTimeout extends Error {}
