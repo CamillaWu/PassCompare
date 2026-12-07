@@ -45,10 +45,11 @@ export const AUSTRIA_DATA: CityData = {
     { cityName: "維也納", center: { lat: 48.2082, lng: 16.3738 }, hub: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762 }, singleRideFare: 3 },
     // 哈修塔特鎮上沒有市內交通，單程填湖對岸火車站的渡輪單程（€4，現金）；只是預設值，實際路段照 Google 與手寫渡輪
     { cityName: "哈修塔特", center: { lat: 47.5622, lng: 13.6493 }, hub: { name: "哈修塔特火車站", lat: 47.5617, lng: 13.6614 }, singleRideFare: 4 },
-    // 薩爾斯堡核心區單程 €2.40（官網寫 2025-01-01 起，2026 年的價格頁還沒更新到，見對照表 ⚠️）
-    { cityName: "薩爾斯堡", center: { lat: 47.8, lng: 13.044 }, hub: { name: "薩爾斯堡中央車站", lat: 47.8128, lng: 13.0456 }, singleRideFare: 2.4 },
-    // 德國。只當一日遊的目的地，沒有查到單程價，先用薩爾斯堡的（⚠️）
-    { cityName: "貝希特斯加登", center: { lat: 47.63, lng: 13.002 }, hub: { name: "貝希特斯加登中央車站", lat: 47.6271, lng: 13.0018 }, singleRideFare: 2.4 },
+    // 薩爾斯堡核心區單程（2026-01-01 起）：5 張一組每張 €2.50，跟司機買 €3.00。填 €2.50（線上／預購價，Camilla 2026-12-08 同意）。
+    // 出了核心區照區數算（1 區 €2.60、2 區 €3.60…），去溫特山、動物園可能跨區，單程只是查不到票價時的估算值
+    { cityName: "薩爾斯堡", center: { lat: 47.8, lng: 13.044 }, hub: { name: "薩爾斯堡中央車站", lat: 47.8128, lng: 13.0456 }, singleRideFare: 2.5 },
+    // 德國。RVO 在貝希特斯加登鎮上一趟 €1、國王湖（Schönau）到鎮上 €2（Camilla 給的官網）。填較低的 €1：單程填低，通票省的錢不會算得太樂觀
+    { cityName: "貝希特斯加登", center: { lat: 47.63, lng: 13.002 }, hub: { name: "貝希特斯加登中央車站", lat: 47.6271, lng: 13.0018 }, singleRideFare: 1 },
   ],
   hubs: [
     { id: "VIE", name: "維也納機場", lat: 48.1103, lng: 16.5697 },
@@ -152,8 +153,9 @@ export const AUSTRIA_DATA: CityData = {
       officialWebsite: "https://dachstein-salzkammergut.com/",
       location: { lat: 47.5432, lng: 13.7 },
       ticketOptions: [
-        // 官網標 summer 2026（其他票寫 2027，可能是筆誤，⚠️）
-        { id: "tkt_KRIPPENSTEIN_PANORAMA", name: "Panorama 纜車第 1～3 段來回 (成人)", price: 48.8, description: "可到五指觀景台。夏季價格。", buyUrl: "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs", provenance: off("Dachstein Salzkammergut 官方", "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs"), flags: [] },
+        // 官網表頭寫 2027、註腳寫 summer 2026；Camilla 查到的整理是 2026 夏 €46.70、2027 夏 €48.80、2026-27 冬 €47.60（線上）。
+        // 填 2027 夏季：現在能買到的最近一個夏季，也是旅遊旺季（季節價怎麼記等 Camilla 決定）
+        { id: "tkt_KRIPPENSTEIN_PANORAMA", name: "Panorama 纜車第 1～3 段來回 (成人)", price: 48.8, description: "可到五指觀景台。2027 夏季價（2026-27 冬季線上 €47.60）。", buyUrl: "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs", provenance: off("Dachstein Salzkammergut 官方", "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs"), flags: [] },
         { id: "tkt_DACHSTEIN_CAVE", name: "Cave 纜車第 1 段＋冰洞、猛獁洞導覽 (成人)", price: 52, description: "2027 夏季價格。", buyUrl: "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs", provenance: off("Dachstein Salzkammergut 官方", "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs"), flags: [] },
       ],
     },

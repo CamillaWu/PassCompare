@@ -1265,7 +1265,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // 歐元有小數：加總不能出現 77.39999 這種浮點誤差
     const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_FESTUNG_ALL"), ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO"), ...rides(3)] }]);
     const base = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
-    check("歐元小數：要塞 19.2＋纜車 34＋動物園 17＋3 趟薩爾斯堡單程 €2.4 ＝ €77.4，沒有浮點誤差", base.price_total === 77.4, String(base.price_total));
+    check("歐元小數：要塞 19.2＋纜車 34＋動物園 17＋3 趟薩爾斯堡單程 €2.5 ＝ €77.7，沒有浮點誤差", base.price_total === 77.7, String(base.price_total));
   }
 
   console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");
