@@ -613,10 +613,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     {/* 桌機兩欄、比價結果放下方（2026-11-30 Camilla 選甲）：三欄並排每欄太窄、字只能很小。
         上面兩欄固定一個螢幕高、各自捲動；結果整列在下面，寬度夠放三個目標卡片 */}
     {/* 左欄再窄一點（2026-12-07 Camilla）：約 38%，原本 5/12；拿掉「收起」按鈕，左欄一直在 */}
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] gap-6 h-auto">
+    {/* 手機是「整頁不捲、只捲內容區」的 app 殼（2026-12-07 Camilla 選甲）：
+        iPhone 網址列在整頁捲動時會縮起來，固定在底部的分頁沒跟著下移，切回行程就多一塊空白。
+        整頁不捲，網址列就不會縮，底部分頁放在版面裡（不用 fixed），空白不會出現。代價是網址列一直在，少約一行 */}
+    <div className="max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:h-[100dvh] max-lg:z-30 max-lg:flex max-lg:flex-col max-lg:bg-background lg:grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:gap-6 h-auto">
       
       {/* 左：找地點 */}
-      <div className={`min-w-0 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-4 pb-24 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 lg:h-[calc(100vh-8rem)] space-y-4 overflow-y-auto lg:pr-4 pb-6 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
@@ -716,7 +719,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 右：行程 */}
       {/* 行程區至少 600 高（2026-12-02 Camilla 選丙：筆電螢幕矮時一次只看得到一個地點）。
           欄的高度是「一個螢幕」與「上方＋600」取大的，螢幕矮時整頁多捲一點，行程區不會被壓扁 */}
-      <div className={`min-w-0 lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] h-[calc(100dvh-4.75rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 ${mobileTab === "plan" ? "flex" : "hidden"}`}>
          <div className="flex flex-col gap-2 mb-3">
              {/* 結果放到下方之後，拖景點的人看不到結論變了：上面放一條摘要，點了捲到結果（決定同上） */}
              {desktopBest && (
@@ -761,13 +764,20 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 <label className="ml-auto flex items-center gap-1.5 lg:gap-2 text-sm text-slate-600">
                   {/* 手機寫「出發」：輸入框字級 16px 後變寬，四個字放不下（防 iPhone 點了放大） */}
                   <span className="shrink-0"><span className="lg:hidden">出發</span><span className="hidden lg:inline">出發日期</span></span>
-                  <input
-                      type="date"
-                      value={startDate}
-                      onChange={e => setStartDate(e.target.value)}
-                      className="w-[9.5rem] lg:w-auto rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm"
-                      aria-label="出發日期（選填）"
-                  />
+                  {/* 沒選日期時手機蓋一行灰字「選日期（選填）」（2026-12-07 Camilla：iPhone 上是一片空白）。
+                      日期框不吃 placeholder：iPhone 空白、Android 顯示 年/月/日，所以自己疊一層字，原生字變透明 */}
+                  <span className="relative">
+                    <input
+                        type="date"
+                        value={startDate}
+                        onChange={e => setStartDate(e.target.value)}
+                        className={`w-[9.5rem] lg:w-auto rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm ${startDate ? "" : "max-lg:text-transparent"}`}
+                        aria-label="出發日期（選填）"
+                    />
+                    {!startDate && (
+                      <span className="lg:hidden pointer-events-none absolute inset-y-0 left-2 flex items-center text-base text-slate-400">選日期（選填）</span>
+                    )}
+                  </span>
                   <span className="hidden lg:inline text-xs text-slate-400 shrink-0">選填</span>
                 </label>
              </div>
@@ -804,7 +814,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* 下方：比價結果（整列） */}
-      <div id="compare-results" className={`min-w-0 lg:col-span-full scroll-mt-4 h-auto overflow-visible pb-24 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
+      <div id="compare-results" className={`min-w-0 lg:col-span-full scroll-mt-4 max-lg:flex-1 max-lg:min-h-0 max-lg:overflow-y-auto max-lg:px-4 max-lg:pt-2 lg:h-auto lg:overflow-visible pb-6 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
          {/* 手機標題區：一行標題＋一行說明（乙） */}
          <div className="lg:hidden mb-3">
            <h2 className="text-lg font-semibold">比價結果</h2>
@@ -868,10 +878,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
           { k: "results" as const, label: "比價結果", Icon: Receipt },
         ];
         return (
-          <div className="lg:hidden fixed inset-x-0 bottom-0 z-40">
+          <div className="lg:hidden shrink-0 z-40">
             <nav className="grid grid-cols-3 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
               {tabs.map(({ k, label, Icon }) => (
-                <button key={k} onClick={() => { setMobileTab(k); window.scrollTo(0, 0); }}
+                <button key={k} onClick={() => setMobileTab(k)}
                   className={`flex flex-col items-center gap-0.5 py-2 text-xs ${mobileTab === k ? "text-teal-700 font-semibold" : "text-slate-500"}`}>
                   <Icon className="w-5 h-5" />
                   {/* 最省錢金額直接寫在分頁上（2026-12-07 Camilla 選甲：原本的黑條擋住行程） */}
