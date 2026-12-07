@@ -24,16 +24,31 @@ export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[],
   );
   const [results, setResults] = useState<Record<string, LegResult>>({});
   const inFlight = useRef(new Set<string>());
+  // 查回來的路段先放這裡，每 200 毫秒併成一次更新（2026-12-02 Camilla 回報刪住宿很卡）：
+  // 換住宿、刪地點時整天的路段會一起重查，原本每回來一段就整份重算比價一次，20 段就重算 20 次
+  const arrived = useRef<Record<string, LegResult>>({});
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(flushTimer.current), []);
 
   useEffect(() => {
+    const flush = () => {
+      flushTimer.current = undefined;
+      const batch = arrived.current;
+      arrived.current = {};
+      setResults(prev => ({ ...prev, ...batch }));
+    };
     for (const g of perGroup) {
       for (const req of g.requests) {
         // 手動整理的觀光巴士不用查（5C）
         if (req.manual || results[req.key] || inFlight.current.has(req.key)) continue;
         inFlight.current.add(req.key);
         fetchLeg(req, g.offset)
-          .then(r => setResults(prev => ({ ...prev, [req.key]: r })))
-          .finally(() => inFlight.current.delete(req.key));
+          .then(r => {
+            arrived.current[req.key] = r;
+            flushTimer.current ??= setTimeout(flush, 200);
+          })
+          // 等併進結果才從「查詢中」拿掉，不然這 200 毫秒內會被當成沒查過、再查一次
+          .finally(() => setTimeout(() => inFlight.current.delete(req.key), 250));
       }
     }
   }, [perGroup, results]);
