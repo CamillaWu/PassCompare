@@ -478,11 +478,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   ) : fxFailed ? (
     <span className="text-sm text-slate-500">暫時抓不到匯率，金額用當地貨幣（{localSymbols}）顯示</span>
   ) : null;
-  // 手機（2026-12-07 Camilla 選乙）：標題區只留一行說明，幣別改成金額旁的小按鈕，點了整頁一起換。
-  // 原本標題在左、匯率說明與切換在右、「以官網為準」又回左邊，忽左忽右用掉四五行
+  // 手機（2026-12-07 Camilla 選乙）：標題區只留一行說明，幣別改成一顆小按鈕，點了整頁一起換。
+  // 原本標題在左、匯率說明與切換在右、「以官網為準」又回左邊，忽左忽右用掉四五行。
+  // 按鈕後來從金額句尾搬到標題右邊（2026-12-07 Camilla）：句尾會隨字數換行跑版；放標題旁位置固定，手指也好按
   const moneySwitch = fx ? (
     <button onClick={() => setMoney(m => (m === "twd" ? "local" : "twd"))}
-      className="ml-1.5 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 align-middle text-xs text-slate-500"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-500"
       aria-label={money === "twd" ? `改用當地貨幣（${localSymbols}）顯示` : "改用台幣顯示"}>
       <span className={money === "twd" ? "font-semibold text-slate-900" : ""}>NT$</span>⇄<span className={money === "local" ? "font-semibold text-slate-900" : ""}>{localSymbols}</span>
     </button>
@@ -815,9 +816,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
       {/* 下方：比價結果（整列） */}
       <div id="compare-results" className={`min-w-0 lg:col-span-full scroll-mt-4 max-lg:flex-1 max-lg:min-h-0 max-lg:overflow-y-auto max-lg:px-4 max-lg:pt-2 lg:h-auto lg:overflow-visible pb-6 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
-         {/* 手機標題區：一行標題＋一行說明（乙） */}
+         {/* 手機標題區：一行標題＋一行說明（乙）。幣別按鈕放標題右邊（2026-12-07 Camilla）：
+             以前放在「總共…，比全部單買省…」句尾，切幣別字數一變，按鈕一下在第二行、一下在第三行 */}
          <div className="lg:hidden mb-3">
-           <h2 className="text-lg font-semibold">比價結果</h2>
+           <div className="flex items-center justify-between gap-2">
+             <h2 className="text-lg font-semibold">比價結果</h2>
+             {comparisons.length > 0 && moneySwitch}
+           </div>
            {comparisons.length > 0 && (
              <p className="mt-0.5 text-xs text-slate-500" suppressHydrationWarning>購買前請以官網為準{moneyNote}</p>
            )}
@@ -852,7 +857,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                        segment={c}
                        fmt={fmtFor(c.currency)}
                        showName={comparisons.length > 1}
-                       moneySwitch={moneySwitch}
                        onExpand={() => openFull(c.name)}
                      />
                    </div>

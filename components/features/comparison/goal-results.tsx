@@ -30,8 +30,6 @@ interface Props {
   /** 只有一段時不顯示段落名稱 */
   showName: boolean;
   onExpand: () => void;
-  /** 手機：放在金額旁邊的幣別切換（2026-12-07 Camilla 選乙） */
-  moneySwitch?: React.ReactNode;
 }
 
 const GOALS: GoalKey[] = ["cheap", "fast", "simple"];
@@ -116,9 +114,8 @@ function GoalTabs({ goals, goal, picked, baseline, fmt, onPick, size }: {
 }
 
 /** 一個買法的結論與原因 */
-function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all, moneySwitch }: {
+function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all }: {
   plan: ComparisonResult; data: SearchResults; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number; all: ComparisonResult[];
-  moneySwitch?: React.ReactNode;
 }) {
   const reasons = explain(plan, data, fmt, cheapest, all);
   const diff = baseline ? baseline.price_total - plan.price_total : 0;
@@ -129,7 +126,6 @@ function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all, moneySwitc
       <p className={cn("text-base mt-0.5", diff > 0 ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>
         總共 {fmt(plan.price_total)}
         {plan.planId !== BASELINE_ID && (diff > 0 ? `，比全部單買省 ${fmt(diff)}` : diff < 0 ? `，比全部單買貴 ${fmt(-diff)}` : "")}
-        {moneySwitch}
       </p>
       {plan.uncertainSavings ? <p className="text-sm text-amber-700 mt-0.5">有些路段不確定有沒有涵蓋，可能再省 {fmt(plan.uncertainSavings)}</p> : null}
       {reasons.length > 0 && (
@@ -145,7 +141,7 @@ function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all, moneySwitc
 }
 
 /** 右欄的精簡版 */
-export function GoalResults({ segment, fmt, showName, onExpand, moneySwitch }: Props) {
+export function GoalResults({ segment, fmt, showName, onExpand }: Props) {
   const results = segment.response.comparisonResults;
   const { goals, goal, setGoal, picked, plan } = useGoalState(results);
   if (!goals || !plan) return null;
@@ -155,7 +151,7 @@ export function GoalResults({ segment, fmt, showName, onExpand, moneySwitch }: P
       {showName && <h3 className="text-base font-semibold text-slate-800">{segment.days}・{segment.name}</h3>}
       <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="sm" />
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <PlanSummary plan={plan} data={segment.data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} moneySwitch={moneySwitch} />
+        <PlanSummary plan={plan} data={segment.data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} />
         <button onClick={onExpand} className="mt-3 inline-flex items-center gap-1 text-base font-medium text-teal-700 hover:underline">
           <Maximize2 className="w-3.5 h-3.5" />看完整比較（每天的明細、其他買法）
         </button>
@@ -187,7 +183,7 @@ function laneLayout(rows: ComparisonResult[]): { lanes: (r: ComparisonResult) =>
 /** 整個畫面寬度的完整比較 */
 export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inline, showName }: {
   segment: SegmentResult; fmt: (n: number) => string; onClose?: () => void;
-  /** 手機全螢幕：幣別小按鈕放金額旁、說明一行（2026-12-07 Camilla 選乙） */
+  /** 手機全螢幕：幣別小按鈕放最上面那條的右邊（2026-12-07 Camilla：放金額旁會隨字數換行跑版）、說明一行 */
   moneySwitch?: React.ReactNode; moneyNote?: string;
   /** 桌機直接放在比價結果下方（2026-12-01 Camilla 選甲）：不蓋住整個畫面，明細可收合、預設展開 */
   inline?: boolean;
@@ -329,7 +325,7 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
           <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-5">
               {picked && <p className="mb-2 text-sm text-teal-700">正在看其他買法・<button className="underline" onClick={() => setPicked(null)}>回到{GOAL_LABEL[goal]}</button></p>}
-              <PlanSummary plan={plan} data={data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} moneySwitch={moneySwitch} />
+              <PlanSummary plan={plan} data={data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} />
             </div>
             {passes.length > 0 && (
               <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
@@ -423,7 +419,8 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
         <button onClick={onClose} className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1.5 text-base font-medium text-teal-700 hover:bg-slate-100">
           <ChevronLeft className="w-5 h-5" />比價結果
         </button>
-        <p className="min-w-0 flex-1 truncate text-right text-sm text-slate-500 pr-2">完整比較・{segment.name}・{segment.days}</p>
+        <p className="min-w-0 flex-1 truncate text-right text-sm text-slate-500 pr-1">完整比較・{segment.name}・{segment.days}</p>
+        {moneySwitch && <span className="shrink-0 pr-1">{moneySwitch}</span>}
       </div>
       <div className="mx-auto max-w-6xl px-4 md:px-6 py-4 md:py-6 space-y-5">
         {moneyNote && <p className="text-xs text-slate-500" suppressHydrationWarning>{moneyNote}</p>}
