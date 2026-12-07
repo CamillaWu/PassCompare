@@ -37,7 +37,7 @@ export const JR_TOHOKU_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
         ],
         "scope": {
           "kind": "map_area",
-          "note": "within the area indicated on the map"
+          "note": "限地圖標示的範圍內"
         },
         "certainty": "stated",
         "evidence": [
