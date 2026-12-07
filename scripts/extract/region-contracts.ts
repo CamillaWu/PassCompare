@@ -20,7 +20,7 @@ import { join } from "path";
 import { ROOT, MODEL, TICKETS, buildPrompt, htmlToText, readTicket, requireEnv, type Part } from "./lib";
 import { checkUnits, norm, type Unit } from "./autocheck";
 import { ITEMS } from "./pipeline";
-import { UA, isPublic, renderWithChrome } from "./region-pages";
+import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks } from "./region-pages";
 
 /** 5 張標準合約的票（評測文件「標準合約：5 張」，Camilla 2026-12-01 確認）。family 對到 ② 結果的系列名 */
 const TARGETS: { id: string; key: string; family: string; name: string; focus: string }[] = [
@@ -38,22 +38,25 @@ const TARGETS: { id: string; key: string; family: string; name: string; focus: s
 
 const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
 
-/** 抓頁面文字：跟 ② 同一套（擋內部位址、帶瀏覽器 UA、字太少就用 Chrome 執行 JS 後再讀） */
-async function pageText(url: string): Promise<{ text: string; rendered: boolean; error?: string }> {
-  if (!(await isPublic(url))) return { text: "", rendered: false, error: "內部位址，不抓" };
-  let text = "";
+/** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結 */
+async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string }> {
+  if (!(await isPublic(url))) return { text: "", html: "", rendered: false, error: "內部位址，不抓" };
+  let html = "";
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) });
-    if (r.ok) text = htmlToText(await r.text());
-    else if ([403, 429, 503].includes(r.status)) return { text: "", rendered: false, error: `擋自動抓取（${r.status}）` };
-  } catch (e: any) { /* 連不上就試 Chrome */ }
-  if (text.length >= 1500) return { text, rendered: false };
-  const html = await renderWithChrome(url);
-  const t2 = html ? htmlToText(html) : "";
-  return t2.length > text.length ? { text: t2, rendered: true } : { text, rendered: false, error: text ? undefined : "抓不到內容" };
+    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, signal: AbortSignal.timeout(15000) });
+    // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
+    if (r.ok && !/html|text\/plain/i.test(r.headers.get("content-type") ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers.get("content-type")}）` };
+    if (r.ok) html = await r.text();
+    else if ([403, 429, 503].includes(r.status)) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
+  } catch { /* 連不上就試 Chrome */ }
+  const text = html ? htmlToText(html) : "";
+  if (text.length >= 1500) return { text, html, rendered: false };
+  const h2 = await renderWithChrome(url);
+  const t2 = h2 ? htmlToText(h2) : "";
+  return t2.length > text.length ? { text: t2, html: h2, rendered: true } : { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
 }
 
-type Saved = { id: string; key: string; name: string; pages: { id: string; url: string; chars: number; rendered: boolean; error?: string; text: string }[];
+type Saved = { id: string; key: string; name: string; pages: { id: string; url: string; chars: number; rendered: boolean; error?: string; text: string; from?: string }[];
   reads: { parsed: any; error: string | null; usage: any[]; fixes: number }[] };
 
 /** 把 ② 找到的頁面註冊成一張「臨時的票」，lib 的 readTicket／toPass 就能照常用 */
@@ -79,7 +82,7 @@ function report(dir: string, all: Saved[], pagesBatch: string) {
     sum.push(`| ${s.id} ${s.name} | ${s.pages.length} | ${good.length}／${s.reads.length} | ${units.length} | ${passed.length} |`);
     out.push({ id: s.id, name: s.name, units: units.map(u => ({ field: u.field, label: u.label, text: u.text, passed: u.passed, reasons: u.reasons, evidence: u.evidence })) });
 
-    body.push(`## ${s.id}. ${s.name}`, ``, `頁面：`, ...s.pages.map(p => `- ${p.id}：${p.url}（${p.chars} 字${p.rendered ? "，Chrome 執行 JS 後" : ""}${p.error ? `，${p.error}` : ""}）`), ``);
+    body.push(`## ${s.id}. ${s.name}`, ``, `頁面：`, ...s.pages.map(p => `- ${p.id}：${p.url}（${p.from ?? "②"}，${p.chars} 字${p.rendered ? "，Chrome 執行 JS 後" : ""}${p.error ? `，${p.error}` : ""}）`), ``);
     s.reads.forEach((r, i) => { if (r.error) body.push(`- 第 ${i + 1} 次讀取不合格：${r.error}`); });
     // 兩次讀到的並排（含只顯示的欄位，③ 逐欄批改用）
     body.push(``, `### ③ 兩次讀到的`, ``, `| 欄位 | 第 1 次 | 第 2 次 |`, `|---|---|---|`);
@@ -127,14 +130,18 @@ async function main() {
     const row = rows.find(r => r.family === t.family);
     const urls: string[] = [...new Set<string>((row?.checks ?? []).filter((c: any) => c.usable).map((c: any) => c.finalUrl ?? c.url))];
     const pages: Saved["pages"] = [];
-    for (const [i, url] of urls.entries()) {
-      const p = await pageText(url);
-      pages.push({ id: `page_${i + 1}`, url, chars: p.text.length, rendered: p.rendered, error: p.error, text: p.text });
+    // ② 找到的頁面＋頁面上連到的條款頁（往下多看一層，2026-12-07 Camilla 選甲）
+    const queue = [...urls];
+    for (let i = 0; i < queue.length; i++) {
+      const url = queue[i];
+      const p = await fetchPage(url);
+      pages.push({ id: `page_${i + 1}`, url, chars: p.text.length, rendered: p.rendered, error: p.error, text: p.text, from: i < urls.length ? "②" : "條款連結" });
+      if (i < urls.length && p.html) for (const link of termsLinks(p.html, url)) if (!queue.includes(link)) queue.push(link);
     }
     const readable = pages.filter(p => p.text);
     register(t, readable, fetchedAt);
     const s: Saved = { id: t.id, key: t.key, name: t.name, pages: readable, reads: [] };
-    console.log(`${t.id} ${t.name}：② 可用頁面 ${urls.length}，抓到 ${readable.length}（${readable.map(p => `${p.chars} 字`).join("、") || "—"}）`);
+    console.log(`${t.id} ${t.name}：② 可用頁面 ${urls.length}＋條款連結 ${pages.length - urls.length}，抓到 ${readable.length}（${readable.map(p => `${p.from}${p.chars} 字`).join("、") || "—"}）`);
     if (!readable.length) { all.push(s); continue; }
     const parts: Part[] = readable.map(p => ({ text: `【檔案代號：${p.id}】\n${p.text}` }));
     const fileList = readable.map(p => `- ${p.id}：${p.url}`).join("\n");
