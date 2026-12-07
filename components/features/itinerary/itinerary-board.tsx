@@ -265,15 +265,58 @@ function legsBeforeItems(items: ItineraryItem[], legs: LegInput[], ticketNames?:
   return { before, after: legs.slice(next) };
 }
 
-/** 兩個地點之間的一行交通：寫出起訖與走法，跟原本列在最下面的寫法一樣（2026-12-01 Camilla：只寫走法看不出是哪一段） */
+/** 手機收合時的一行：只寫時間與第一段車（2026-12-07 Camilla 選甲：原本起訖＋走法在手機折成三行，比景點還搶眼） */
+function legShort(leg: LegInput): string {
+  if (leg.status === "pending") return "交通時間更新中…";
+  if (leg.status === "unavailable" || leg.options.length === 0) return "以一趟估算";
+  const fastest = [...leg.options].sort((a, b) => a.minutes - b.minutes)[0];
+  const names = fastest.steps.map(s => s.lineName || s.operatorName);
+  const how = names.length === 0 ? "步行" : names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 段`;
+  return `${fastest.minutes} 分・${how}`;
+}
+
+/** 每種走法一行，展開後用 */
+function legOptions(leg: LegInput): string[] {
+  if (leg.status !== "ok" || leg.options.length === 0) return [];
+  return [...leg.options].sort((a, b) => a.minutes - b.minutes)
+    .map(o => `${o.steps.length ? o.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行"}・${o.minutes} 分`);
+}
+
+/**
+ * 兩個地點之間的交通。
+ * - 桌機：一行寫出起訖與走法，跟原本列在最下面的寫法一樣（2026-12-01 Camilla：只寫走法看不出是哪一段）
+ * - 手機：收成一行「72 分・JR 快速 等 3 段 ›」，點了才展開起訖站與每種走法（2026-12-07 Camilla 選甲）。
+ *   起訖站就是上下兩個項目，收合時省掉不會看不懂
+ */
 function LegRow({ leg }: { leg: LegInput }) {
+  const [open, setOpen] = useState(false);
+  const icon = leg.status === "pending"
+    ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0" />
+    : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />;
+  const unavailable = leg.status === "unavailable" || (leg.status === "ok" && leg.options.length === 0);
   return (
-    <div className="ml-6 flex items-start gap-1.5 py-1 text-sm text-slate-500">
-      {leg.status === "pending"
-        ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0" />
-        : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />}
-      <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
-    </div>
+    <>
+      <div className="hidden md:flex ml-6 items-start gap-1.5 py-1 text-sm text-slate-500">
+        {icon}
+        <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
+      </div>
+      <div className="md:hidden ml-6 py-0.5 text-sm text-slate-500">
+        <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
+          className="flex w-full items-start gap-1.5 py-0.5 text-left" disabled={leg.status === "pending"}>
+          {icon}
+          <span className="min-w-0 truncate">{legShort(leg)}</span>
+          {leg.status !== "pending" && (open ? <ChevronUp className="w-3.5 h-3.5 mt-1 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 mt-1 shrink-0" />)}
+        </button>
+        {open && (
+          <div className="mt-0.5 mb-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[13px] leading-relaxed">
+            <p className="text-slate-700">{leg.fromName} → {leg.toName}</p>
+            {unavailable
+              ? <p>查不到大眾運輸，車資以一趟估算</p>
+              : legOptions(leg).map((t, i) => <p key={i}>{i === 0 ? "最快：" : ""}{t}</p>)}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 

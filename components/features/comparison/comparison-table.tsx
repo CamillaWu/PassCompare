@@ -23,6 +23,9 @@ interface ComparisonTableProps {
   fx?: FxRates | null;
   /** 示範資料警告（lib/demo-notice.ts）。null＝不顯示 */
   demo?: { title: string; body: string } | null;
+  /** 外面已經切好幣別的格式（台幣／當地）。有給就照它，不另外加約略台幣：
+   *  完整比較切到台幣時，收據原本還是顯示日圓（2026-12-07 Camilla 真手機試出） */
+  fmt?: (n: number) => string;
 }
 
 /** 收據上要顯示的旗標。MOCK_DATA 已經在最上方整體警告，不在每一列重複 */
@@ -40,7 +43,7 @@ function formatDate(iso: string) {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function ComparisonTable({ results, meta, assumptions, hints, fx, demo }: ComparisonTableProps) {
+export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, fmt: fmtOverride }: ComparisonTableProps) {
   // 抓取日期的範圍：取這些方案裡每一筆金額的來源時間。
   // 原本顯示 meta.generated_at，那是「這次算出結果」的時間（永遠是現在），看起來像資料剛查過，會誤導
   const fetched = results.flatMap(r => r.components.map(c => c.provenance?.fetched_at)).filter((t): t is string => !!t).sort();
@@ -50,11 +53,11 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo }:
   // Helper to format currency
   // 幣別跟著方案走（首爾是韓元），不能寫死日圓
   const currency = results[0]?.currency ?? "JPY";
-  const fmt = (price: number) =>
-    new Intl.NumberFormat('zh-TW', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(price);
+  const fmt = fmtOverride ?? ((price: number) =>
+    new Intl.NumberFormat('zh-TW', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(price));
   // 約略台幣（Camilla 選乙）：本來就是台幣、或沒有匯率就不寫
   const twd = (price: number) => {
-    if (currency === "TWD" || price === 0) return undefined;
+    if (fmtOverride || currency === "TWD" || price === 0) return undefined;
     const n = toTwd(price, currency, fx);
     return n === undefined ? undefined : `約 ${formatTwd(n)}`;
   };
@@ -145,7 +148,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen }: { plan: ComparisonResult; fmt
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             {plan.isBestValue && (
-              <Badge className="bg-teal-600 hover:bg-teal-700 text-white">Best Value</Badge>
+              <Badge className="bg-teal-600 hover:bg-teal-700 text-white">最省錢</Badge>
             )}
             <span className={cn("font-bold leading-snug", plan.isBestValue ? "text-primary" : "text-slate-700")}>
               {plan.planName}

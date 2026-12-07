@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Maximize2, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
 import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseText, type GoalKey } from "@/lib/recommend/goals";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
 import { demoNotice } from "@/lib/demo-notice";
+import { originalGroupName } from "@/lib/recommend/display-names";
 
 /**
  * E、F 站比價結果（2026-11-26 Camilla 看草圖決定）：
@@ -47,15 +48,46 @@ function GoalTabs({ goals, goal, picked, baseline, fmt, onPick, size }: {
   goals: NonNullable<ReturnType<typeof pickGoals>>; goal: GoalKey; picked: string | null; baseline?: ComparisonResult;
   fmt: (n: number) => string; onPick: (g: GoalKey) => void; size: "sm" | "lg";
 }) {
+  const subOf = (g: GoalKey) => {
+    const r = goals[g];
+    return !r ? "地點不到兩個，或查不到路線，算不出搭車時間"
+      : g === "fast" ? (r.planId === goals.cheap.planId ? "跟最省錢一樣" : `搭車 ${r.transportMinutes} 分`)
+      : g === "simple" ? purchaseText(r)
+      : baseline && baseline.price_total > r.price_total ? `比全部單買省 ${fmt(baseline.price_total - r.price_total)}` : "全部單買最划算";
+  };
+  // 手機：三欄卡片在 360px 寬放不下金額，文字也對不齊（2026-12-07 Camilla 選乙）。
+  // 改成只放字的小分頁，金額與原因交給下面那一張；同一個買法也是別的目標時寫在分頁下面，不用每個都點
+  const cur = goals[goal];
+  const same = cur ? GOALS.filter(g => g !== goal && goals[g]?.planId === cur.planId).map(g => GOAL_LABEL[g]) : [];
+  const mobile = (
+    <div className="md:hidden">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1" role="tablist">
+        {GOALS.map(g => {
+          const on = !picked && g === goal;
+          return (
+            <button key={g} role="tab" aria-selected={on} onClick={() => goals[g] && onPick(g)} disabled={!goals[g]}
+              className={cn("rounded-lg py-1.5 text-sm font-medium transition-colors",
+                on ? "bg-teal-700 text-white shadow-sm" : "text-slate-600", !goals[g] && "text-slate-400")}>
+              {GOAL_LABEL[g]}
+            </button>
+          );
+        })}
+      </div>
+      {!picked && (
+        <p className="mt-1.5 px-1 text-xs text-slate-500" suppressHydrationWarning>
+          {subOf(goal)}{same.length > 0 && goal !== "fast" ? `・${same.join("、")}也是這個買法` : ""}
+        </p>
+      )}
+    </div>
+  );
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <>
+    {mobile}
+    <div className="hidden md:grid grid-cols-3 gap-2">
       {GOALS.map(g => {
         const r = goals[g];
         const on = !picked && g === goal;
-        const sub = !r ? "地點不到兩個，或查不到路線，算不出搭車時間"
-          : g === "fast" ? (r.planId === goals.cheap.planId ? "跟最省錢一樣" : `搭車 ${r.transportMinutes} 分`)
-          : g === "simple" ? purchaseText(r)
-          : baseline && baseline.price_total > r.price_total ? `比全部單買省 ${fmt(baseline.price_total - r.price_total)}` : "全部單買最划算";
+        const sub = subOf(g);
         return (
           <button
             key={g}
@@ -77,6 +109,7 @@ function GoalTabs({ goals, goal, picked, baseline, fmt, onPick, size }: {
         );
       })}
     </div>
+    </>
   );
 }
 
@@ -298,7 +331,13 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
                 {passes.map(c => (
                   <div key={c.id} className="border-t border-slate-100 pt-3 first:border-0 first:pt-0">
                     <div className="flex items-baseline justify-between gap-3">
-                      <p className="text-base text-slate-800">{passName(data, c.id!)}<span className="ml-2 text-sm text-slate-500">{c.notes}</span></p>
+                      <div>
+                        <p className="text-base text-slate-800">{passName(data, c.id!)}<span className="ml-2 text-sm text-slate-500">{c.notes}</span></p>
+                        {/* 換成中文名的，原名放小字：買票頁寫的是原名（2026-12-07 Camilla 選甲） */}
+                        {originalGroupName(data.passes.find(p => p.id === c.id)?.groupName) && (
+                          <p className="text-xs text-slate-400">原名 {originalGroupName(data.passes.find(p => p.id === c.id)?.groupName)}</p>
+                        )}
+                      </div>
                       <p className="text-base font-medium text-slate-900" suppressHydrationWarning>{fmt(c.subtotal)}</p>
                     </div>
                     <div className="mt-1.5"><PassPurchase comp={c} showName={false} /></div>
@@ -346,7 +385,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
         <details className="rounded-xl border border-slate-200 bg-white">
           <summary className="cursor-pointer px-5 py-3 text-base text-slate-700">看收據、來源與計算前提</summary>
           <div className="px-5 pb-5">
-            <ComparisonTable results={[plan]} meta={segment.response.meta} assumptions={segment.response.assumptions} hints={segment.response.hints} demo={demoNotice(segment.data)} />
+            <ComparisonTable fmt={fmt} results={[plan]} meta={segment.response.meta} assumptions={segment.response.assumptions} hints={segment.response.hints} demo={demoNotice(segment.data)} />
           </div>
         </details>
   );
@@ -368,21 +407,18 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
     );
   }
 
+  // 手機全螢幕（2026-12-07 Camilla 選甲）：最上面一條一直黏著「‹ 比價結果」，捲到哪都回得去；
+  // 手機返回鍵也是回到比價結果（外面用瀏覽紀錄處理）。原本回去的按鈕只在最上面，跟幣別切換擠在一起忽左忽右
   return (
     <div className="fixed inset-0 z-50 bg-slate-50 overflow-y-auto">
-      <div className="mx-auto max-w-6xl px-4 md:px-6 py-5 md:py-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm text-slate-500">完整比較</p>
-            <h2 className="text-xl font-semibold text-slate-900">{segment.name}・{segment.days}</h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {currencyToggle}
-            <button onClick={onClose} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-700 hover:bg-slate-100">
-              <X className="w-4 h-4" />回到行程
-            </button>
-          </div>
-        </div>
+      <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-2 py-2 backdrop-blur">
+        <button onClick={onClose} className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1.5 text-base font-medium text-teal-700 hover:bg-slate-100">
+          <ChevronLeft className="w-5 h-5" />比價結果
+        </button>
+        <p className="min-w-0 flex-1 truncate text-right text-sm text-slate-500 pr-2">完整比較・{segment.name}・{segment.days}</p>
+      </div>
+      <div className="mx-auto max-w-6xl px-4 md:px-6 py-4 md:py-6 space-y-5">
+        {currencyToggle && <div className="flex justify-end">{currencyToggle}</div>}
         {tabs}
         {table}
         {detail}

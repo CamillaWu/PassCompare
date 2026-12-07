@@ -489,6 +489,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   );
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
   const [expanded, setExpanded] = useState<string | null>(null);
+  // 手機的返回鍵／返回手勢要回到比價結果，不是離開網站（2026-12-07 Camilla 選甲：完整比較回不去）。
+  // 打開時在瀏覽紀錄多放一筆，按返回或「‹ 比價結果」都走 history.back()，由 popstate 統一關掉
+  const openFull = (name: string) => {
+    window.history.pushState({ fullCompare: name }, "");
+    setExpanded(name);
+  };
+  const closeFull = () => {
+    if (window.history.state?.fullCompare) window.history.back();
+    else setExpanded(null);
+  };
+  useEffect(() => {
+    const onPop = () => setExpanded(null);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   // 回來時價格有變：跟上次存的價格比（只比上次看過的票與通票）
   const changes = useMemo(
@@ -790,7 +805,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                        segment={c}
                        fmt={fmtFor(c.currency)}
                        showName={comparisons.length > 1}
-                       onExpand={() => setExpanded(c.name)}
+                       onExpand={() => openFull(c.name)}
                      />
                    </div>
                  </div>
@@ -857,7 +872,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} currencyToggle={currencyToggle} onClose={() => setExpanded(null)} /> : null;
+        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} currencyToggle={currencyToggle} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}
