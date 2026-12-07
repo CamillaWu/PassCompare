@@ -536,6 +536,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   };
   
   // 2. Drag & Drop Logic (Custom Hook)
+  // 移動整天：拖曳（桌機把手）與「⇅ 排序」共用
+  const handleMoveDay = (from: number, to: number) => {
+    moveDay(from, to);
+    // 目標天跟著那一天走，不然移完會指到別天
+    setTargetDay(t => (t === from ? to : from < to && t > from && t <= to ? t - 1 : from > to && t >= to && t < from ? t + 1 : t));
+  };
   const { 
       sensors, 
       activeDragItem, 
@@ -548,11 +554,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       onAddItem: addItem,
       onReorderItem: reorderItem,
       onMoveItem: moveItemBetweenDays,
-      onMoveDay: (from, to) => {
-        moveDay(from, to);
-        // 目標天跟著那一天走，不然拖完會指到別天
-        setTargetDay(t => (t === from ? to : from < to && t > from && t <= to ? t - 1 : from > to && t >= to && t < from ? t + 1 : t));
-      },
+      onMoveDay: handleMoveDay,
   });
 
   // 拖整天時只跟「天」比位置；拖地點時不跟整天的區塊比，才會插到地點之間。
@@ -791,6 +793,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   onAddDay: () => { addDay(); setTargetDay(itineraryDays.length + 1); },
                   onRemoveDay: removeDay,
                   onCopyItem: copyItem,
+                  onMoveDay: handleMoveDay,
                   // 手機加入時本來就會問第幾天，不需要目標天
                   ...(isMobile ? {} : { targetDay, onSelectTarget: setTargetDay }),
                 }}

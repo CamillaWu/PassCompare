@@ -196,6 +196,8 @@ export interface DayActions {
   /** 桌機按「加入」會加到這天；點天數標題切換 */
   targetDay?: number;
   onSelectTarget?: (dayIndex: number) => void;
+  /** 把第 from 天移到第 to 天的位置（天數列的「⇅ 排序」用） */
+  onMoveDay?: (from: number, to: number) => void;
 }
 
 /** 天數操作往下傳到每一天、每個項目，不用一層層加 props */
@@ -696,13 +698,10 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                   </span>
                 )}
                 {/* 點天數標題：桌機按「加入」就加到這天（2026-12-01 Camilla 選乙）。
-                    手機長按 DAY 標籤拖整天（2026-12-07 Camilla）：手機沒有左邊的把手。跟地點一樣要長按 250ms 才開始拖，
-                    一般滑動照樣捲；拖的時候每天都收成一行，好找位置。滑鼠要拖 8px 才算，點一下照樣是選這天 */}
+                    手機原本試過長按這裡拖整天，看不出能拖（2026-12-07 Camilla），改成天數列的「⇅ 排序」 */}
                 <button
-                  {...(actions ? sortable.listeners : {})}
                   onClick={() => actions?.onSelectTarget?.(day.dayIndex)}
-                  aria-label={actions ? `第 ${day.dayIndex} 天，長按可以拖曳調整順序` : undefined}
-                  className={`select-none [-webkit-touch-callout:none] text-sm font-bold px-2 py-1 rounded shadow-sm ${isTarget ? "bg-orange-500 text-white ring-2 ring-orange-200" : "bg-slate-900 text-white hover:bg-slate-700"}`}
+                  className={`text-sm font-bold px-2 py-1 rounded shadow-sm ${isTarget ? "bg-orange-500 text-white ring-2 ring-orange-200" : "bg-slate-900 text-white hover:bg-slate-700"}`}
                   title={isTarget ? "按「加入」的地點會加到這天" : "點一下，之後按「加入」就加到這天"}
                 >
                 DAY {day.dayIndex}
@@ -862,7 +861,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
  * 每天照樣全部列出（不是一次只看一天的分頁，乙），地點才能直接從一天拖到另一天。
  * 放在捲動區外面，所以一直看得到
  */
-function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startDate?: string; scrollRoot: React.RefObject<HTMLDivElement | null> }) {
+function DayTabs({ days, startDate, scrollRoot, ticketNames }: { days: ItineraryDay[]; startDate?: string; scrollRoot: React.RefObject<HTMLDivElement | null>; ticketNames?: Record<string, string> }) {
+  const actions = useContext(DayActionsContext);
+  const [sorting, setSorting] = useState(false);
   const [current, setCurrent] = useState<number | undefined>(days[0]?.dayIndex);
   const rowRef = useRef<HTMLDivElement>(null);
   const clickedRef = useRef<number | undefined>(undefined);
@@ -910,7 +911,8 @@ function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startD
     vp.addEventListener("scrollend", () => { if (Math.abs(target() - vp.scrollTop) > 4) vp.scrollTo({ top: target() }); }, { once: true });
   };
   return (
-    <div ref={rowRef} className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 px-2 lg:px-3 lg:bg-white/80 py-2" role="tablist" aria-label="跳到第幾天">
+    <div className="flex shrink-0 items-center border-b border-slate-200/70 lg:bg-white/80">
+    <div ref={rowRef} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 lg:px-3 py-2" role="tablist" aria-label="跳到第幾天">
       {/* 寫出「跳到」、按鈕寫 DAY N 跟下面每天的標題一樣（2026-12-07 Camilla：只有數字看不懂是做什麼的） */}
       <span className="shrink-0 text-sm text-slate-500">跳到</span>
       {days.map(d => {
@@ -923,6 +925,54 @@ function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startD
           </button>
         );
       })}
+    </div>
+    {/* 調整天數順序（2026-12-07 Camilla 選乙，看過甲乙丙草圖）：放在天數列外面，天數多、列在左右捲時也一直看得到 */}
+    {actions?.onMoveDay && (
+      <button onClick={() => setSorting(true)} className="shrink-0 whitespace-nowrap px-2 lg:px-3 py-1 text-sm font-medium text-teal-700 hover:underline">
+        ⇅ 排序
+      </button>
+    )}
+    {sorting && actions?.onMoveDay && typeof document !== "undefined" && createPortal(
+      <DaySorter days={days} ticketNames={ticketNames} onMove={actions.onMoveDay} onClose={() => setSorting(false)} />,
+      document.body,
+    )}
+    </div>
+  );
+}
+
+/**
+ * 調整天數順序的清單（乙）：每天一行、寫出那天去哪，按 ↑↓ 移一格。
+ * 不用拖：排順序時最需要知道「那天去哪」，上方 tab 只寫 DAY 幾看不出來；也不靠長按這種看不出來的手勢。
+ * 手機從下面跳出、桌機在中間，同一套
+ */
+function DaySorter({ days, ticketNames, onMove, onClose }: { days: ItineraryDay[]; ticketNames?: Record<string, string>; onMove: (from: number, to: number) => void; onClose: () => void }) {
+  // 剛移過的那天框起來，連按 ↑↓ 時眼睛跟得上
+  const [moved, setMoved] = useState<number | null>(null);
+  const move = (from: number, to: number) => { onMove(from, to); setMoved(to); };
+  const summary = (d: ItineraryDay) => {
+    const names = d.items.flatMap(i => i.type === "transport" ? [] : [itemName(i, ticketNames).split("　")[0]]);
+    return names.length ? names.join("、") : "還沒有地點";
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-black/30" onClick={onClose}>
+      <div className="w-full lg:max-w-md max-h-[80vh] overflow-y-auto rounded-t-2xl lg:rounded-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl" onClick={e => e.stopPropagation()} role="dialog" aria-label="調整天數順序">
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-base font-semibold text-slate-900">調整天數順序</p>
+          <button onClick={onClose} className="text-base font-semibold text-teal-700">完成</button>
+        </div>
+        <ul className="space-y-2">
+          {days.map((d, i) => (
+            <li key={d.dayIndex} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${moved === d.dayIndex ? "border-teal-600 ring-1 ring-teal-600" : "border-slate-200"}`}>
+              <span className="shrink-0 text-sm font-bold text-slate-900">DAY {d.dayIndex}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-slate-500">{summary(d)}</span>
+              <button onClick={() => move(d.dayIndex, d.dayIndex - 1)} disabled={i === 0} aria-label={`第 ${d.dayIndex} 天往前移`}
+                className="rounded-md border border-slate-200 p-1.5 text-slate-600 disabled:opacity-30"><ChevronUp className="w-4 h-4" /></button>
+              <button onClick={() => move(d.dayIndex, d.dayIndex + 1)} disabled={i === days.length - 1} aria-label={`第 ${d.dayIndex} 天往後移`}
+                className="rounded-md border border-slate-200 p-1.5 text-slate-600 disabled:opacity-30"><ChevronDown className="w-4 h-4" /></button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -977,6 +1027,16 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
   // 刪掉一天：後面的天往前補，收合狀態也往前補
   const actionsWithFold = dayActions && {
     ...dayActions,
+    // 用「⇅ 排序」移動時，收合狀態跟著那一天走（跟拖曳同一套）
+    onMoveDay: dayActions.onMoveDay && ((from: number, to: number) => {
+      setFoldedDays(prev => {
+        const flags = days.map(d => prev.has(d.dayIndex));
+        const [m] = flags.splice(from - 1, 1);
+        flags.splice(to - 1, 0, m);
+        return new Set(flags.flatMap((f, i) => (f ? [i + 1] : [])));
+      });
+      dayActions.onMoveDay!(from, to);
+    }),
     onRemoveDay: (d: number) => {
       setFoldedDays(prev => new Set([...prev].flatMap(x => (x === d ? [] : [x > d ? x - 1 : x]))));
       dayActions.onRemoveDay(d);
@@ -993,7 +1053,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     {/* 手機不用卡片框（2026-12-07 Camilla：桌機用框分左右兩欄；手機一次只看一個分頁，框只是佔空間、把字擠窄） */}
     <Card className="h-full flex flex-col gap-0 py-0 shadow-none rounded-none border-0 bg-transparent lg:rounded-xl lg:border lg:bg-white/50 lg:backdrop-blur-sm lg:border-slate-200/60">
-      <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} />
+      <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} ticketNames={ticketNames} />
       <CardContent ref={scrollRoot} className="flex-1 min-h-0 p-0 overflow-hidden relative">
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
         <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
