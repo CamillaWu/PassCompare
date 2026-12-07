@@ -100,7 +100,8 @@ export async function POST(request: Request) {
     const slow = e instanceof PlaceTimeout;
     logUsage({ status: slow ? "place_timeout" : "place_error", chars: length, ...cost, googleCalls: searcher.calls, ms: Date.now() - started, refunded: true, ...(slow ? {} : { error: String(e).slice(0, 100) }) });
     const message = slow
-      ? "這份行程對地點花太久，這次不算次數。可以稍後再試，或分成兩段貼"
+      // 不建議「分成兩段貼」：每貼一次都開一份新的行程，不會接在一起（2026-12-07 Camilla 指出）
+      ? "這份行程的地點比較多，對地點花太久了，這次不算次數。請稍後再試，或用搜尋框一個一個加地點"
       : "對地點時出錯了，這次不算次數，請稍後再試";
     return NextResponse.json({ status: "error", message, remaining: await refund() });
   } finally {

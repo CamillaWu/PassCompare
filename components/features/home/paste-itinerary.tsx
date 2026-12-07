@@ -67,7 +67,7 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
 
   const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
   const message = !result ? null
-    : result.status === "too_long" ? `目前 ${result.length.toLocaleString()} 字，一次最多 ${result.max.toLocaleString()} 字。請刪掉不是行程的部分，或分兩次貼`
+    : result.status === "too_long" ? `目前 ${result.length.toLocaleString()} 字，一次最多 ${result.max.toLocaleString()} 字。請刪掉不是行程的部分（例如心得、交通說明）再貼`
     : result.status === "limit" ? (result.which === "person" ? "今天讀行程的 10 次用完了，明天再試；也可以用搜尋框一個一個加地點"
       : result.which === "site" ? "今天全站讀行程的次數用完了（測試期間每天有上限），明天再試；也可以用搜尋框一個一個加地點"
       : result.which === "monthly" ? "這個月讀行程的地點搜尋額度用完了，下個月恢復，請用搜尋框一個一個加"
