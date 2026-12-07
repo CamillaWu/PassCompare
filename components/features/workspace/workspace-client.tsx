@@ -37,7 +37,7 @@ interface WorkspaceClientProps {
   near?: { lat: number; lng: number };
 }
 
-import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners, MeasuringStrategy, type CollisionDetection } from "@dnd-kit/core";
+import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners, closestCenter, pointerWithin, MeasuringStrategy, type CollisionDetection } from "@dnd-kit/core";
 import { createPortal } from "react-dom";
 import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
@@ -508,10 +508,23 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       },
   });
 
-  // 拖整天時只跟「天」比位置；拖地點時不跟整天的區塊比，才會插到地點之間
+  // 拖整天時只跟「天」比位置；拖地點時不跟整天的區塊比，才會插到地點之間。
+  // 拖地點看游標在哪個地點上（2026-12-07 Camilla：插入位置看不出來）：以前比「拖曳卡片的角落離誰最近」，
+  // 左欄卡片很寬、每天的區塊很高，游標在第 1 天，卻判成第 2 天。游標在地點上優先算地點，其次算那天；都不在才找最近的
   const collisionDetection: CollisionDetection = (args) => {
     const isDay = args.active.data.current?.type === "day";
-    return closestCorners({ ...args, droppableContainers: args.droppableContainers.filter(c => (c.data.current?.type === "day") === isDay) });
+    const containers = args.droppableContainers.filter(c => (c.data.current?.type === "day") === isDay);
+    if (isDay) return closestCorners({ ...args, droppableContainers: containers });
+    const hits = pointerWithin({ ...args, droppableContainers: containers });
+    const onItem = hits.filter(h => args.droppableContainers.find(c => c.id === h.id)?.data.current?.type === "itinerary-item");
+    if (onItem.length) return onItem;
+    // 同一天裡排序、游標在兩個地點中間的交通那行：找最近的地點，排序函式庫才會把地點讓開（不然會跳到最後）
+    const laneDay = hits.map(h => args.droppableContainers.find(c => c.id === h.id)?.data.current?.dayIndex).find(d => d !== undefined);
+    if (args.active.data.current?.type === "itinerary-item" && laneDay === args.active.data.current?.dayIndex) {
+      return closestCenter({ ...args, droppableContainers: containers.filter(c => c.data.current?.type === "itinerary-item" && c.data.current?.dayIndex === laneDay) });
+    }
+    if (hits.length) return hits;
+    return closestCenter({ ...args, droppableContainers: containers });
   };
 
   // Hydration fix
@@ -731,7 +744,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </div>
 
       {/* 下方：比價結果（整列） */}
-      <div id="compare-results" className={`min-w-0 lg:col-span-12 scroll-mt-4 h-auto overflow-visible pb-24 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
+      <div id="compare-results" className={`min-w-0 lg:col-span-full scroll-mt-4 h-auto overflow-visible pb-24 lg:pb-20 lg:block ${mobileTab === "results" ? "block" : "hidden"}`}>
          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
            {comparisons.length > 0 && currencyToggle}

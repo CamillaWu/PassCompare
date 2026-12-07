@@ -18,7 +18,7 @@ import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/mul
 import { parseCbcRates, toTwd } from "../lib/fx";
 import { currentPrices, dropExpiredCoords, dropRides, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { buildLegRequests, toLegOptionsNavitime } from "../lib/transport/legs";
+import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime } from "../lib/transport/legs";
 import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
@@ -969,12 +969,39 @@ console.log("\n拿掉「搭一趟車」：沒住宿的天查景點之間的路�
     days: [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(2)] }] };
   check("舊行程的「搭一趟車」讀進來直接移除", dropRides(old).days[0].items.map(i => i.type).join() === "ticket");
 
-  const sample = sampleItinerary("hakodate")!;
-  check("範例行程沒有「搭一趟車」", !sample.days.some(d => d.items.some(i => i.type === "transport")));
+  // 範例改成 Camilla 的北海道 8 天（2026-12-07）：沒訂飯店，每天「結束於」車站，隔天從昨晚的車站出發
+  const sample = sampleItinerary("hokkaido8")!;
+  check("範例行程：8 天、沒有「搭一趟車」", sample.days.length === 8 && !sample.days.some(d => d.items.some(i => i.type === "transport")));
+  check("舊的範例連結（hakodate）也開得到", sampleItinerary("hakodate")?.days.length === 8);
   const sampleLegs = buildLegRequests(sample.days, getMockData(sample.region), undefined, now);
-  check("範例行程：飯店 → 朝市 → 五稜郭塔 → 香雪園 → 金森 → 函館山纜車 → 飯店，6 段",
-    sampleLegs.map(r => r.toName).join() === "函館朝市,五稜郭塔,香雪園（見晴公園）,金森紅磚倉庫,函館山纜車,湯の川溫泉" && sampleLegs[0].fromName === "湯の川溫泉",
-    JSON.stringify(sampleLegs.map(r => `${r.fromName}→${r.toName}`)));
+  const firstLeg = (d: number) => sampleLegs.find(r => r.dayIndex === d);
+  const lastLeg = (d: number) => sampleLegs.filter(r => r.dayIndex === d).at(-1);
+  check("範例第 1 天從新千歲機場出發、回札幌站", firstLeg(1)?.fromName === "新千歲機場" && lastLeg(1)?.toName === "札幌站",
+    JSON.stringify(sampleLegs.filter(r => r.dayIndex === 1).map(r => `${r.fromName}→${r.toName}`)));
+  check("範例第 4 天從札幌站出發、結束於函館站", firstLeg(4)?.fromName === "札幌站" && lastLeg(4)?.toName === "函館站");
+  check("範例第 7 天從昨晚的洞爺湖溫泉出發", firstLeg(7)?.fromName === "洞爺湖溫泉巴士總站", firstLeg(7)?.fromName);
+  check("範例第 8 天最後到新千歲機場", lastLeg(8)?.toName === "新千歲機場");
+}
+
+console.log("\n昨晚在哪：前一天沒填飯店、只選了結束地，隔天從那裡出發（2026-12-07）");
+{
+  const data = getMockData("hokkaido");
+  const now = new Date("2026-11-22T00:00:00Z");
+  const place = (name: string, lat: number, lng: number) => ({ instanceId: crypto.randomUUID(), type: "place" as const, name, reason: "unpriced" as const, lat, lng });
+  const days: ItineraryDay[] = [
+    { dayIndex: 1, lodging: { name: "札幌某飯店", lat: 43.0687, lng: 141.3508 }, items: [place("大通公園", 43.0605, 141.3545)] },
+    { dayIndex: 2, endAt: "HAKODATE_STN", items: [place("金森紅磚倉庫", 41.7667, 140.7170)] },
+    { dayIndex: 3, items: [place("函館朝市", 41.7737, 140.7265)] },
+  ];
+  const lodging = effectiveLodging(days);
+  check("前一天自己填了飯店：昨晚＝飯店", lastNightOf(days[0], lodging)?.lodging?.name === "札幌某飯店");
+  check("前一天沒填飯店、選了結束地：昨晚＝結束地（不是沿用更早的札幌飯店）", lastNightOf(days[1], lodging)?.endpoint === "HAKODATE_STN");
+  const legs = buildLegRequests(days, data, undefined, now);
+  const d3 = legs.find(r => r.dayIndex === 3);
+  check("第 3 天從函館站出發", d3?.fromName === "函館站", d3?.fromName);
+  check("沒有「兩天之間沒算的交通」", !endpointNotes(days, data).some(n => n.key === "endpoint_gap"));
+  const withHotel: ItineraryDay[] = [days[0], { ...days[1], lodging: { name: "函館某飯店", lat: 41.7745, lng: 140.7268 } }, days[2]];
+  check("前一天有飯店又選了結束地：隔天從飯店出發", buildLegRequests(withHotel, data, undefined, now).find(r => r.dayIndex === 3)?.fromName === "函館某飯店");
 }
 
 console.log("\n搜尋框：300 公尺內要名稱也像才加門票（2026-12-02 Camilla 選甲）");

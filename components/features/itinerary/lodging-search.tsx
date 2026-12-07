@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BedDouble, Loader2, X } from "lucide-react";
+import { BedDouble, Loader2, MapPin, Pencil, X } from "lucide-react";
 import type { Lodging } from "@/lib/types/schema";
 import { usePlacePick } from "@/hooks/use-place-pick";
 import { AreaStations, SuggestionList } from "./place-pick-parts";
@@ -58,13 +58,22 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
           </div>
         ) : (
           <div className="flex flex-1 flex-wrap items-center gap-1.5">
-            <button onClick={() => setEditing(true)} className="text-slate-800 hover:underline text-left" title="換住宿">{own}</button>
+            {/* 名稱連 Google Maps（跟行程項目、左欄一樣）；以前點名稱會回到搜尋框，很奇怪（2026-12-07 Camilla）。換住宿另外一顆鉛筆 */}
+            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(own!)}${lodging?.placeId ? `&query_place_id=${lodging.placeId}` : ""}`}
+              target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
+              className="group/l inline-flex items-center gap-1 text-slate-800 hover:text-teal-700">
+              <span className="group-hover/l:underline">{own}</span>
+              <MapPin className="w-3 h-3 text-slate-400 group-hover/l:text-teal-700" />
+            </a>
             {lodging?.kind && (
               <span className={`rounded px-1.5 py-0.5 text-xs ${lodging.kind === "area" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
                 {KIND_LABEL[lodging.kind]}
               </span>
             )}
-            <button onClick={onClear} className="text-slate-400 hover:text-slate-700" aria-label={`清除第 ${dayIndex} 天住宿`}>
+            <button onClick={() => setEditing(true)} className="text-slate-400 hover:text-slate-700" aria-label={`換第 ${dayIndex} 天住宿`} title="換住宿">
+              <Pencil className="w-3 h-3" />
+            </button>
+            <button onClick={onClear} className="text-slate-400 hover:text-slate-700" aria-label={`清除第 ${dayIndex} 天住宿`} title="清除">
               <X className="w-3 h-3" />
             </button>
           </div>

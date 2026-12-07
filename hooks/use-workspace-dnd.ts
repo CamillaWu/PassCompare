@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DragEndEvent, DragOverEvent, useSensor, useSensors, PointerSensor, closestCorners } from "@dnd-kit/core";
+import { DragEndEvent, DragOverEvent, useSensor, useSensors, PointerSensor, type Active, type Over } from "@dnd-kit/core";
 import { ItineraryDay } from "@/lib/types/schema";
 import type { NewItineraryItem } from "./use-itinerary";
 
@@ -9,6 +9,38 @@ interface UseWorkspaceDndProps {
     onReorderItem: (dayIndex: number, oldIndex: number, newIndex: number) => void;
     onMoveItem: (sourceDay: number, destDay: number, itemId: string, newIndex: number) => void;
     onMoveDay?: (from: number, to: number) => void;
+}
+
+/**
+ * 拖進某一天時要插在哪裡（2026-12-07 Camilla：從左欄或別天拖進來，看不出會插在哪兩個地點之間）。
+ * 拖的東西中線在某個地點中線的上面就插在它前面，下面就插在後面（放在那天最下面的空白處＝加到最後）。
+ * 畫面上的橘色插入線（itinerary-board）跟放開後實際插入的位置用同一個函式，才不會看到的跟結果不一樣。
+ * 同一天裡排序不用這個：排序函式庫自己會把其他地點讓開。
+ */
+export function dropPosition(active: Active, over: Over | null, days: ItineraryDay[]): { dayIndex: number; index: number } | undefined {
+  if (!over) return undefined;
+  const t = over.data.current?.type;
+  if (t !== "itinerary-item" && t !== "day-lane") return undefined;
+  const dayIndex = over.data.current?.dayIndex as number | undefined;
+  const day = days.find(d => d.dayIndex === dayIndex);
+  if (!day || dayIndex === undefined) return undefined;
+  // 數這天有幾個地點的中線在拖曳卡片中線的上面，就插在它們後面。
+  // 游標在兩個地點中間的交通那行上（算到「那天」而不是某個地點）時也對得上，不會跳到最後
+  const r = active.rect.current.translated;
+  if (!r || typeof document === "undefined") return { dayIndex, index: day.items.length };
+  const y = r.top + r.height / 2;
+  const els = day.items.map(i => document.getElementById(`item-${i.instanceId}`));
+  // 那天收起來了（地點沒畫出來）：加到最後
+  if (els.some(el => !el)) return { dayIndex, index: day.items.length };
+  const index = els.filter(el => { const b = el!.getBoundingClientRect(); return b.top + b.height / 2 < y; }).length;
+  return { dayIndex, index };
+}
+
+/** 這次拖曳要不要畫插入線：從左欄拖進來，或從別天移過來 */
+export function showsInsertLine(active: Active, over: Over | null): boolean {
+  const type = active.data.current?.type;
+  if (type === "ticket" || type === "attraction" || type === "pass") return true;
+  return type === "itinerary-item" && over?.data.current?.dayIndex !== undefined && over.data.current.dayIndex !== active.data.current?.dayIndex;
 }
 
 export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMoveItem, onMoveDay }: UseWorkspaceDndProps) {
@@ -68,10 +100,11 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
         if (dayIndex) {
             // 資源庫只有景點卡片可以拖進行程：一張票，或區域（沒有門票的地點，v3.5）
             const newItem = active.data.current?.newItem as NewItineraryItem | undefined;
-            // 放在某個項目上就插在它前面，放在空白處才加到最後
+            // 插在插入線的位置（dropPosition）；放在空白處加到最後
+            const pos = dropPosition(active, over, itineraryDays);
             const day = itineraryDays.find(d => d.dayIndex === dayIndex);
-            const at = over.data.current?.type === "itinerary-item" ? day?.items.findIndex(i => i.instanceId === over.id) : undefined;
-            if (newItem) onAddItem(newItem, dayIndex, at !== undefined && at >= 0 ? at : undefined);
+            const at = pos && pos.index < (day?.items.length ?? 0) ? pos.index : undefined;
+            if (newItem) onAddItem(newItem, dayIndex, at);
         }
         return;
     }
@@ -98,8 +131,11 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
              
              // Calculate New Index
              let newIndex = 0;
-             if (over.data.current?.type === "day-lane") {
-                 newIndex = destDay.items.length; 
+             if (sourceDayIndex !== destDayIndex) {
+                 // 從別天移過來：跟插入線同一個位置（游標在兩個地點中間的交通那行上，也是插在中間）
+                 newIndex = dropPosition(active, over, itineraryDays)?.index ?? destDay.items.length;
+             } else if (over.data.current?.type === "day-lane") {
+                 newIndex = destDay.items.length;
              } else {
                  const overItemIndex = destDay.items.findIndex(i => i.instanceId === overId);
                  newIndex = overItemIndex >= 0 ? overItemIndex : destDay.items.length;

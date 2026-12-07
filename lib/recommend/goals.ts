@@ -1,10 +1,12 @@
 import type { ComparisonResult, SearchResults } from "../types/schema";
+import { isCrownable } from "../algorithm/pricing-engine";
 
 /**
  * E、F 站（2026-11-26 Camilla）：比價結果分三個固定目標，每個目標附「為什麼這樣買」。
  * - 最省錢：引擎標的最划算；沒有（資料有疑點）就用總價最低的
  * - 最省時間：有查到路段（填了住宿或出發／結束車站）才算，搭車分鐘最少，同分挑便宜的；沒有就不給
  * - 最簡單：要買的東西最少（通票張數＋另外買的門票張數；IC 卡刷的車不算），同樣多挑便宜的
+ * - 最省時間、最簡單只從能被推薦的方案挑（isCrownable，2026-12-07 Camilla 選甲）；全部單買一定能被推薦，所以一定挑得到
  * 句子裡的每個數字都來自引擎的 daily、passWindows、windowChoices，不另外算
  */
 export type GoalKey = "cheap" | "fast" | "simple";
@@ -37,11 +39,14 @@ export function pickGoals(results: ComparisonResult[]): Goals | null {
   if (!results.length) return null;
   const byPrice = [...results].sort((a, b) => a.price_total - b.price_total);
   const cheap = results.find(r => r.isBestValue) ?? byPrice[0];
-  const timed = results.filter(r => r.transportMinutes !== undefined);
+  // 有疑點的方案不推薦；萬一全部都有疑點（理論上全部單買不會），退回全部方案
+  const ok = results.filter(isCrownable);
+  const pool = ok.length ? ok : results;
+  const timed = pool.filter(r => r.transportMinutes !== undefined);
   const fast = timed.length
     ? [...timed].sort((a, b) => a.transportMinutes! - b.transportMinutes! || a.price_total - b.price_total)[0]
     : undefined;
-  const simple = [...results].sort((a, b) => purchaseCount(a) - purchaseCount(b) || a.price_total - b.price_total)[0];
+  const simple = [...pool].sort((a, b) => purchaseCount(a) - purchaseCount(b) || a.price_total - b.price_total)[0];
   return { cheap, fast, simple };
 }
 

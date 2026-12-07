@@ -26,8 +26,8 @@ export default function Home() {
 
         <div className="text-sm text-slate-500">
           還不知道要去哪？
-          <Link href="/search?sample=hakodate" className="ml-1 text-primary font-medium hover:underline">
-            看一個函館一日的範例 →
+          <Link href="/search?sample=hokkaido8" className="ml-1 text-primary font-medium hover:underline">
+            看一個北海道 8 天的範例 →
           </Link>
         </div>
       </div>

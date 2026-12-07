@@ -5,7 +5,7 @@ import type { DayEndpoint, ItineraryDay, LegOption, Lodging, ManualRoute, Search
  * 從行程產生要查的路段（模組 5B、5C）。純函式，前端與驗收腳本都能用。
  *
  * 規則（Schema v3「5B／5C 的實際落地」）：
- *  - 路段：出發地（預設前一晚住宿）→ 各景點（照順序）→ 結束地（預設今晚住宿）。
+ *  - 路段：出發地（預設前一晚：住宿，那晚沒填住宿但選了結束地就是結束地，見 lastNightOf）→ 各景點（照順序）→ 結束地（預設今晚住宿）。
  *    沒有住宿也沒選起訖點的天，路段就是「第一個景點 → … → 最後一個景點」（決定 44，v3.10）：
  *    只少算往返飯店兩段，引擎寫進計算前提。只有一個景點就沒有路段
  *    換城市但沒排景點的那天，也會有一段長途（決定 16）
@@ -47,6 +47,21 @@ export function effectiveLodging(days: ItineraryDay[]): Map<number, Lodging | un
     out.set(d.dayIndex, last);
   }
   return out;
+}
+
+/**
+ * 前一晚在哪裡（隔天沒選出發地時從這裡出發）。2026-12-07 Camilla：新增一天時沒有「昨晚」，因為前一天只選了結束地（車站）、沒填飯店。
+ *  - 那晚自己填了住宿 → 住宿
+ *  - 沒填住宿但選了結束地 → 結束地（還沒訂飯店、先選車站，是每天結尾「結束於」的用法）
+ *  - 都沒有 → 沿用更早的住宿（effectiveLodging）
+ */
+export function lastNightOf(prev: ItineraryDay | undefined, lodging: Map<number, Lodging | undefined>):
+  { lodging: Lodging; endpoint?: undefined } | { endpoint: DayEndpoint; lodging?: undefined } | undefined {
+  if (!prev) return undefined;
+  if (prev.lodging?.name) return { lodging: prev.lodging };
+  if (prev.endAt) return { endpoint: prev.endAt };
+  const l = lodging.get(prev.dayIndex);
+  return l ? { lodging: l } : undefined;
 }
 
 /** 兩點直線距離（公里） */
@@ -132,8 +147,11 @@ export function endpointNotes(days: ItineraryDay[], data: SearchResults): { key:
     if (!end.point) continue;
     const nextStart = next.startFrom ? resolveEndpoint(next.startFrom, data) : {};
     if (nextStart.abroad) continue;
-    const tonight = lodging.get(day.dayIndex);
-    const startPoint = nextStart.point ?? (tonight ? lodgingPoint(tonight, data, data.locationInfo.routeProvider ?? "google") : undefined);
+    // 隔天沒選出發地：從前一晚出發（lastNightOf）。那晚沒填住宿時就是這個結束地本身，沒有缺口
+    const night = lastNightOf(day, lodging);
+    const startPoint = nextStart.point
+      ?? (night?.lodging ? lodgingPoint(night.lodging, data, data.locationInfo.routeProvider ?? "google") : undefined)
+      ?? (night?.endpoint ? resolveEndpoint(night.endpoint, data).point : undefined);
     if (!startPoint || endpointKey(startPoint.at) === endpointKey(end.point.at)) continue;
     gaps.push(`第 ${day.dayIndex} 天結束於 ${end.point.name}、第 ${next.dayIndex} 天從 ${startPoint.name} 出發`);
   }
@@ -184,13 +202,16 @@ export function buildLegRequests(
   for (let di = 0; di < sorted.length; di++) {
     const day = sorted[di];
     const tonight = lodging.get(day.dayIndex);
-    const lastNight = di > 0 ? lodging.get(sorted[di - 1].dayIndex) : undefined;
+    const lastNight = lastNightOf(sorted[di - 1], lodging);
+    // 前一天結束地在國外（飛走了）就不從那裡出發
+    const lastNightPoint = lastNight?.lodging ? lodgingPoint(lastNight.lodging, data, provider)
+      : lastNight?.endpoint ? resolveEndpoint(lastNight.endpoint, data).point : undefined;
     // 沒有住宿也沒選起訖點的天不跳過：路段就是景點到景點（決定 44）
     const from = resolveEndpoint(day.startFrom, data);
     const to = resolveEndpoint(day.endAt, data);
     // 出發地在別的國家（從首爾飛來）：不用住宿頂替，路段從第一個景點開始（決定 43）
     const start = from.abroad ? undefined
-      : from.point ?? (lastNight ? lodgingPoint(lastNight, data, provider) : undefined)
+      : from.point ?? lastNightPoint
         ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
     // 結束地：選了就用，沒選就回今晚住宿（含沿用前一晚）。最後一天要去機場，選「結束於 新千歲機場」
     const end = to.abroad ? undefined : to.point ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
