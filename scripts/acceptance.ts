@@ -12,7 +12,7 @@ import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
-import { placeToItem, sampleItinerary } from "../lib/regions";
+import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
@@ -1240,6 +1240,32 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const perk = (n: string) => tram.perks?.find(k => k.nameInTerms === n)?.match?.ticketId;
     check("函館市電一日券優惠：摩周丸、函館美術館、五稜郭塔對到門票", perk("函館市青函連絡船記念館 摩周丸") === "tkt_MASHUMARU" && perk("北海道立函館美術館") === "tkt_HAKODATE_MUSEUM" && perk("五稜郭タワー") === "tkt_GORYOKAKU");
     check("東京、大阪、首爾照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
+  }
+
+  console.log("\n奧地利景點門票（2026-12-08 新地區，Camilla 定）");
+  {
+    const d = getMockData("austria");
+    const tickets = d.attractions.flatMap(a => a.ticketOptions.map(t => ({ a, t })));
+    check("奧地利是歐元、Google 路線、國家 AT", d.locationInfo.currencyCode === "EUR" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "AT");
+    check("每張門票都有官方出處與 2026-12-07（台灣 12-08）的查詢時間", tickets.length > 0 && tickets.every(({ t }) => t.provenance.is_official && t.provenance.fetched_at.startsWith("2026-12-07")), JSON.stringify(tickets.filter(({ t }) => !t.provenance.fetched_at.startsWith("2026-12-07")).map(({ t }) => t.id)));
+    check("每個景點都有官網連結、座標、城市", d.attractions.every(a => a.officialWebsite && a.location && a.cityName));
+    check("每個景點都通過契約格式檢查", d.attractions.every(a => AttractionSchema.safeParse(a).success));
+    // 通票還沒讀條款（Camilla 選甲＝AI 讀條款），所以照舊警告
+    check("通票還沒讀條款：奧地利照舊帶 MOCK_DATA", d.meta.flags.includes("MOCK_DATA"));
+    // 鷹巢 2026-10 失火封閉，不收
+    check("鷹巢（封閉中）不在景點清單", !d.attractions.some(a => /Kehlstein|鷹巢|Eagle/.test(a.name + (a.aliases ?? []).join())));
+    // Salzburg Card 英文手冊（2026-07 版）的設施原名要對得到門票
+    const terms: [string, string][] = [["CABLE CAR UNTERSBERG", "tkt_UNTERSBERG"], ["ZOO SALZBURG HELLBRUNN", "tkt_SALZBURG_ZOO"], ["MOZART'S BIRTHPLACE", "tkt_MOZART_BIRTHPLACE"], ["DOMQUARTIER SALZBURG", "tkt_DOMQUARTIER"]];
+    const misses = terms.filter(([n, id]) => matchName(n, d.attractions).ticketId !== id);
+    check("Salzburg Card 條款原名對得到門票（溫特山纜車、動物園、莫札特出生地、DomQuartier）", misses.length === 0, JSON.stringify(misses.map(([n]) => [n, matchName(n, d.attractions)])));
+    // 要塞有兩種票：只寫景點名不猜（name-match 規則 2），要等讀條款時看條款寫哪一種
+    check("要塞有兩種票：只寫「HOHENSALZBURG FORTRESS」不猜是哪一種", matchName("HOHENSALZBURG FORTRESS", d.attractions).ticketId === null);
+    // 地區：國王湖（德國）在 30 公里內，算奧地利這一包
+    check("國王湖、哈修塔特、維也納都歸到奧地利地區", ["austria"].every(k => [{ lat: 47.5928, lng: 12.9867 }, { lat: 47.5622, lng: 13.6493 }, { lat: 48.2085, lng: 16.3731 }].every(p => findRegion(p)?.key === k)));
+    // 歐元有小數：加總不能出現 77.39999 這種浮點誤差
+    const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_FESTUNG_ALL"), ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO"), ...rides(3)] }]);
+    const base = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("歐元小數：要塞 19.2＋纜車 34＋動物園 17＋3 趟薩爾斯堡單程 €2.4 ＝ €77.4，沒有浮點誤差", base.price_total === 77.4, String(base.price_total));
   }
 
   console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");

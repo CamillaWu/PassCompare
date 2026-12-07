@@ -1,0 +1,222 @@
+import type { Provenance } from "../types/schema";
+import type { CityData } from "./data";
+
+// ==========================================
+// 奧地利（維也納、哈修塔特、薩爾斯堡＋德國貝希特斯加登一日遊）
+//
+// 2026-12-08 Camilla 定（PRD 4.2）：下一個給使用者的新地區做奧地利，路線用 Google（跟首爾同一套）。
+// 驗收題用她 2025-05 真的去過的行程（私人資料夾），所以挑景點時先挑她去過的，再補熱門的。
+//
+// 景點門票由 Claude 人工查官網成人價（跟北海道同一套做法），每筆出處寫官網價格頁與查詢時間。
+// 通票還沒有：照 Camilla 選的甲，要由 AI 讀官方條款產生（維也納交通券、Vienna City Card、Salzburg Card），
+// 所以奧地利照舊帶 MOCK_DATA，等通票也讀完條款才拿掉警告（跟北海道拿掉的條件一樣）。
+//
+// 已知的限制（都寫進價格對照表給 Camilla 看）：
+//  - 歐元有小數（€22.80），畫面金額目前四捨五入到整數，要另外決定怎麼顯示
+//  - 時區只能填一個固定值：填夏令時間 +2（旅遊旺季 4～10 月），冬天實際是 +1，查班表會差一小時
+//  - 很多景點分線上價與現場價：一律填官網線上／一般成人價，現場價寫在說明
+//  - 季節價（Salzburg Card 旺季、淡季）是通票的事，等讀條款時處理
+// ==========================================
+
+/** 景點門票查官網的時間（2026-12-08，台灣凌晨）。每筆都是當天看官網價格頁查的 */
+const CHECKED = "2026-12-07T16:40:00Z";
+
+function off(name: string, url: string, fetched_at = CHECKED): Provenance {
+  return { source_name: name, source_url: url, fetched_at, is_official: true };
+}
+
+export const AUSTRIA_DATA: CityData = {
+  locationInfo: {
+    cityName: "奧地利",
+    countryName: "奧地利",
+    countryCode: "AT",
+    currencyCode: "EUR",
+    currencySymbol: "€",
+    // 夏令時間（UTC+2）。契約只能填一個固定值，旺季的班表比較重要；冬天（UTC+1）查班表會差一小時，
+    // 要等契約支援夏令時間才準（猜的，價格對照表標出來）
+    utcOffsetMinutes: 120,
+    // 奧地利的大眾運輸 Google 查得到（跟首爾一樣），不用 NAVITIME
+    routeProvider: "google",
+  },
+  // 維也納單程（WienMobil 數位票 €3.00，2026-01-01 起；紙本 €3.20）。用數位價：通票也是數位版比較便宜，
+  // 而且單程填低一點，通票省下的錢就少算一點（保守，CLAUDE.md 規則 3）
+  singleRideFare: 3,
+  cities: [
+    { cityName: "維也納", center: { lat: 48.2082, lng: 16.3738 }, hub: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762 }, singleRideFare: 3 },
+    // 哈修塔特鎮上沒有市內交通，單程填湖對岸火車站的渡輪單程（€4，現金）；只是預設值，實際路段照 Google 與手寫渡輪
+    { cityName: "哈修塔特", center: { lat: 47.5622, lng: 13.6493 }, hub: { name: "哈修塔特火車站", lat: 47.5617, lng: 13.6614 }, singleRideFare: 4 },
+    // 薩爾斯堡核心區單程 €2.40（官網寫 2025-01-01 起，2026 年的價格頁還沒更新到，見對照表 ⚠️）
+    { cityName: "薩爾斯堡", center: { lat: 47.8, lng: 13.044 }, hub: { name: "薩爾斯堡中央車站", lat: 47.8128, lng: 13.0456 }, singleRideFare: 2.4 },
+    // 德國。只當一日遊的目的地，沒有查到單程價，先用薩爾斯堡的（⚠️）
+    { cityName: "貝希特斯加登", center: { lat: 47.63, lng: 13.002 }, hub: { name: "貝希特斯加登中央車站", lat: 47.6271, lng: 13.0018 }, singleRideFare: 2.4 },
+  ],
+  hubs: [
+    { id: "VIE", name: "維也納機場", lat: 48.1103, lng: 16.5697 },
+    { id: "SZG", name: "薩爾斯堡機場", lat: 47.7933, lng: 13.0043 },
+    { id: "WIEN_HBF", name: "維也納中央車站", lat: 48.1852, lng: 16.3762 },
+    { id: "WIEN_WESTBF", name: "維也納西站", lat: 48.1966, lng: 16.3378 },
+    { id: "SALZBURG_HBF", name: "薩爾斯堡中央車站", lat: 47.8128, lng: 13.0456 },
+    { id: "HALLSTATT_BF", name: "哈修塔特火車站", lat: 47.5617, lng: 13.6614 },
+  ],
+  manualRoutes: [
+    // 哈修塔特火車站在湖的另一邊，要搭渡輪到鎮上（Camilla 2025 年實際搭過：兩人 €16＝每人來回 €8）。
+    // Google 不一定排得出渡輪，而且沒有票價，所以手寫（跟北海道巴士同一套做法）
+    {
+      from: { name: "哈修塔特火車站", lat: 47.5617, lng: 13.6614, radiusKm: 0.6 },
+      to: { name: "哈修塔特鎮上", lat: 47.5622, lng: 13.6493, radiusKm: 0.8 },
+      options: [{ minutes: 15, fare: 4, steps: [{ mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } }] }],
+      provenance: off("Hallstättersee Schifffahrt（上奧地利官方觀光局頁面）", "https://dachstein.salzkammergut.at/oesterreich-poi/detail/400387/hallstaettersee-schifffahrt-gmbh.html?type=2026"),
+    },
+  ],
+  // 別名：條款常寫德文或英文原名（Salzburg Card 的英文手冊寫「CABLE CAR UNTERSBERG」「ZOO SALZBURG HELLBRUNN」），
+  // 名稱比對要正規化後完全相同才算，所以把官網、條款看得到的寫法都放進來（name-match 規則 3）
+  attractions: [
+    // ---- 維也納 ----
+    {
+      id: "attr_VIE_001", name: "美泉宮 (Schönbrunn Palace)", aliases: ["Schloss Schönbrunn", "Schönbrunn", "美泉宮"], cityName: "維也納", isPopular: true,
+      description: "哈布斯堡王朝的夏宮，世界遺產。",
+      officialWebsite: "https://www.schoenbrunn.at/",
+      location: { lat: 48.1845, lng: 16.3122 },
+      ticketOptions: [
+        // 官網價格會隨季節調整（subject to seasonal price changes），寫在說明
+        { id: "tkt_SCHOENBRUNN_PALACE", name: "Palace Ticket 宮殿 (成人)", price: 42, description: "語音導覽，約 75 分鐘（原 Grand Tour）。官網註明價格依季節調整。", buyUrl: "https://schoenbrunn.at/en/tickets-and-prices", provenance: off("Schloss Schönbrunn 官方", "https://schoenbrunn.at/en/tickets-and-prices"), flags: [] },
+        { id: "tkt_SCHOENBRUNN_STATE", name: "State Apartments 國事廳 (成人)", price: 30, description: "語音導覽，約 40 分鐘（原 Imperial Tour）。", buyUrl: "https://schoenbrunn.at/en/tickets-and-prices", provenance: off("Schloss Schönbrunn 官方", "https://schoenbrunn.at/en/tickets-and-prices"), flags: [] },
+      ],
+    },
+    {
+      id: "attr_VIE_002", name: "霍夫堡 茜茜博物館 (Sisi Museum Hofburg)", aliases: ["Sisi Museum", "Kaiserappartements", "Imperial Apartments", "茜茜公主博物館"], cityName: "維也納", isPopular: true,
+      description: "霍夫堡皇宮的茜茜博物館、皇帝居所與銀器館，一張票。",
+      officialWebsite: "https://www.sisimuseum-hofburg.at/",
+      location: { lat: 48.2079, lng: 16.3655 },
+      ticketOptions: [{ id: "tkt_SISI", name: "日票 (成人)", price: 27, description: "茜茜博物館、皇帝居所、銀器館。官網註明價格依季節調整。", buyUrl: "https://www.sisimuseum-hofburg.at/en/tickets/tickets-prices", provenance: off("Sisi Museum Hofburg 官方", "https://www.sisimuseum-hofburg.at/en/tickets/tickets-prices"), flags: [] }],
+    },
+    {
+      id: "attr_VIE_003", name: "上美景宮 (Upper Belvedere)", aliases: ["Oberes Belvedere", "Belvedere", "美景宮"], cityName: "維也納", isPopular: true,
+      description: "收藏克林姆《吻》的巴洛克宮殿。",
+      officialWebsite: "https://www.belvedere.at/",
+      location: { lat: 48.1915, lng: 16.3809 },
+      // 官網寫「下面列的是你參觀那天的價格」：可能依日期浮動，填 2026-12-07 看到的
+      ticketOptions: [{ id: "tkt_BELVEDERE_UPPER", name: "上美景宮 (成人)", price: 23, description: "官網價格依參觀日期可能不同；上下美景宮聯票 €32。", buyUrl: "https://www.belvedere.at/en/tickets", provenance: off("Belvedere 官方", "https://www.belvedere.at/en/tickets"), flags: [] }],
+    },
+    {
+      id: "attr_VIE_004", name: "藝術史博物館 (Kunsthistorisches Museum)", aliases: ["Kunsthistorisches Museum Wien", "KHM", "Kunsthistorisches Museum Vienna"], cityName: "維也納", isPopular: true,
+      description: "哈布斯堡家族收藏，布勒哲爾、維梅爾。",
+      officialWebsite: "https://www.khm.at/",
+      location: { lat: 48.2038, lng: 16.3617 },
+      ticketOptions: [{ id: "tkt_KHM", name: "入館 (成人)", price: 22, description: "線上價；現場買 €24。19 歲以下免費。", buyUrl: "https://shop.khm.at/en/tickets", provenance: off("Kunsthistorisches Museum 官方", "https://khm.at/en/visit/besucherinformation/hours-admission/"), flags: [] }],
+    },
+    {
+      id: "attr_VIE_005", name: "阿爾貝蒂娜博物館 (Albertina)", aliases: ["ALBERTINA", "Albertina Museum"], cityName: "維也納",
+      description: "宮殿裡的版畫與現代藝術館。",
+      officialWebsite: "https://www.albertina.at/",
+      location: { lat: 48.2046, lng: 16.3683 },
+      ticketOptions: [{ id: "tkt_ALBERTINA", name: "入館 (成人)", price: 19.9, buyUrl: "https://shop.albertina.at/en/tickets/admission/", provenance: off("ALBERTINA 官方", "https://shop.albertina.at/en/tickets/admission/"), flags: [] }],
+    },
+    {
+      id: "attr_VIE_006", name: "聖史蒂芬大教堂 (St. Stephen's Cathedral)", aliases: ["Stephansdom", "St. Stephen's Cathedral", "史蒂芬大教堂"], cityName: "維也納", isPopular: true,
+      description: "維也納地標。進教堂免費；登塔、地下墓穴要買票。",
+      officialWebsite: "https://www.stephansdom-wien.at/",
+      location: { lat: 48.2085, lng: 16.3731 },
+      // 單項（南塔、北塔、地下墓穴）只在現場賣、官網沒寫價格，只收全包票
+      ticketOptions: [{ id: "tkt_STEPHANSDOM_ALL", name: "All-Inclusive 全包票 (成人)", price: 29, description: "教堂語音導覽、南北兩塔、地下墓穴導覽、兩個博物館，一年內有效。單項票只在現場賣。", buyUrl: "https://tickets.stephansdom-wien.at/tickets/de/", provenance: off("Stephansdom 官方售票", "https://tickets.stephansdom-wien.at/tickets/de/"), flags: [] }],
+    },
+    {
+      id: "attr_VIE_007", name: "普拉特摩天輪 (Wiener Riesenrad)", aliases: ["Wiener Riesenrad", "Riesenrad", "Giant Ferris Wheel", "Vienna Giant Ferris Wheel"], cityName: "維也納",
+      description: "1897 年的普拉特公園摩天輪。",
+      officialWebsite: "https://wienerriesenrad.com/",
+      location: { lat: 48.2166, lng: 16.3958 },
+      // 摩天輪官網的價格頁抓不到內容，價格出自維也納官方觀光局（同樣是官方）
+      ticketOptions: [{ id: "tkt_RIESENRAD", name: "搭乘 (成人)", price: 14.5, buyUrl: "https://wienerriesenrad.com/en/tickets/", provenance: off("維也納觀光局 官方（wien.info）", "https://wien.info/int/en/giant-ferris-wheel-129398"), flags: [] }],
+    },
+    {
+      id: "attr_VIE_008", name: "維也納國家歌劇院導覽 (Vienna State Opera Tour)", aliases: ["Wiener Staatsoper", "Vienna State Opera"], cityName: "維也納",
+      description: "歌劇院建築導覽。看演出的票每場不同，請用自訂項目填實際金額。",
+      officialWebsite: "https://www.wiener-staatsoper.at/",
+      location: { lat: 48.2031, lng: 16.3691 },
+      ticketOptions: [{ id: "tkt_STAATSOPER_TOUR", name: "導覽 (27 歲以上)", price: 18, provenance: off("Wiener Staatsoper 官方", "https://wiener-staatsoper.at/en/about-us/guided-tours/"), flags: [] }],
+    },
+    // ---- 哈修塔特、上特勞恩 ----
+    {
+      id: "attr_HAL_001", name: "哈修塔特鹽礦 (Salzwelten Hallstatt)", aliases: ["Salzwelten Hallstatt", "Salzbergwerk Hallstatt", "Hallstatt Salt Mine", "Salzbergbahn Hallstatt", "Skywalk Hallstatt"], cityName: "哈修塔特", isPopular: true,
+      description: "世界最古老的鹽礦，搭纜索鐵道上山，山上有 Skywalk 觀景台。",
+      officialWebsite: "https://www.salzwelten.at/en/hallstatt/",
+      location: { lat: 47.5605, lng: 13.646 },
+      ticketOptions: [
+        { id: "tkt_SALZWELTEN_COMBO", name: "鹽礦導覽＋纜索鐵道來回 (成人)", price: 49, description: "2026、2027 年價格。", buyUrl: "https://www.salzwelten.at/en/hallstatt/prices-opening-times/", provenance: off("Salzwelten 官方", "https://www.salzwelten.at/en/hallstatt/prices-opening-times/"), flags: [] },
+        { id: "tkt_SALZBERGBAHN", name: "纜索鐵道來回・Skywalk (成人)", price: 29, description: "只上山看 Skywalk，不進鹽礦。2026、2027 年價格。", buyUrl: "https://www.salzwelten.at/en/hallstatt/prices-opening-times/", provenance: off("Salzwelten 官方", "https://www.salzwelten.at/en/hallstatt/prices-opening-times/"), flags: [] },
+      ],
+    },
+    {
+      id: "attr_OBT_001", name: "達赫施泰因 克里彭施泰因纜車 (Dachstein Krippenstein)", aliases: ["Dachstein Krippenstein", "Krippenstein", "Dachstein Krippenstein Seilbahn"], cityName: "上特勞恩",
+      description: "上特勞恩搭纜車上山，有五指觀景台、冰洞。",
+      officialWebsite: "https://dachstein-salzkammergut.com/",
+      location: { lat: 47.5432, lng: 13.7 },
+      ticketOptions: [
+        // 官網標 summer 2026（其他票寫 2027，可能是筆誤，⚠️）
+        { id: "tkt_KRIPPENSTEIN_PANORAMA", name: "Panorama 纜車第 1～3 段來回 (成人)", price: 48.8, description: "可到五指觀景台。夏季價格。", buyUrl: "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs", provenance: off("Dachstein Salzkammergut 官方", "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs"), flags: [] },
+        { id: "tkt_DACHSTEIN_CAVE", name: "Cave 纜車第 1 段＋冰洞、猛獁洞導覽 (成人)", price: 52, description: "2027 夏季價格。", buyUrl: "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs", provenance: off("Dachstein Salzkammergut 官方", "https://dachstein-salzkammergut.com/en/tickets-offers/tickets-summer/single-tariffs"), flags: [] },
+      ],
+    },
+    // ---- 薩爾斯堡 ----
+    {
+      id: "attr_SZG_001", name: "薩爾斯堡要塞 (Hohensalzburg Fortress)", aliases: ["Festung Hohensalzburg", "Hohensalzburg Fortress", "HOHENSALZBURG FORTRESS", "薩爾斯堡城堡"], cityName: "薩爾斯堡", isPopular: true,
+      description: "山頂的中世紀要塞，搭纜索鐵道上去。",
+      officialWebsite: "https://www.festung-hohensalzburg.at/",
+      location: { lat: 47.795, lng: 13.0477 },
+      ticketOptions: [
+        { id: "tkt_FESTUNG_ALL", name: "全包票含纜索鐵道 (成人)", price: 19.2, description: "線上價。走路上山的全包票 €14.50。", buyUrl: "https://www.festung-hohensalzburg.at/en/your-visit/tickets", provenance: off("Festung Hohensalzburg 官方", "https://www.festung-hohensalzburg.at/en/your-visit/tickets"), flags: [] },
+        { id: "tkt_FESTUNG_BASIC", name: "基本票含纜索鐵道 (成人)", price: 15.5, description: "線上價。走路上山的基本票 €12。", buyUrl: "https://www.festung-hohensalzburg.at/en/your-visit/tickets", provenance: off("Festung Hohensalzburg 官方", "https://www.festung-hohensalzburg.at/en/your-visit/tickets"), flags: [] },
+      ],
+    },
+    {
+      id: "attr_SZG_002", name: "莫札特出生地 (Mozart's Birthplace)", aliases: ["Mozarts Geburtshaus", "Mozart's Birthplace", "MOZART'S BIRTHPLACE", "莫札特故居"], cityName: "薩爾斯堡", isPopular: true,
+      description: "糧食胡同 9 號，莫札特出生的房子。",
+      officialWebsite: "https://mozarteum.at/",
+      location: { lat: 47.8, lng: 13.0437 },
+      ticketOptions: [{ id: "tkt_MOZART_BIRTHPLACE", name: "入館 (成人)", price: 18, description: "加莫札特居所的聯票 €25（48 小時內有效）。", provenance: off("Stiftung Mozarteum 官方", "https://mozarteum.at/en/mozart-museums/mozarts-birthplace"), flags: [] }],
+    },
+    {
+      id: "attr_SZG_003", name: "主教宮博物館群 (DomQuartier Salzburg)", aliases: ["DomQuartier Salzburg", "DOMQUARTIER SALZBURG", "DomQuartier"], cityName: "薩爾斯堡",
+      description: "主教宮、大教堂廊道、聖彼得修道院博物館連成一條參觀路線。",
+      officialWebsite: "https://www.domquartier.at/",
+      location: { lat: 47.7983, lng: 13.0466 },
+      ticketOptions: [{ id: "tkt_DOMQUARTIER", name: "入館 (成人)", price: 15, description: "部分區域關閉時 €12。", provenance: off("DomQuartier Salzburg 官方", "https://www.domquartier.at/en/visit/ticket-prices-hours"), flags: [] }],
+    },
+    {
+      id: "attr_SZG_004", name: "海爾布倫宮 (Hellbrunn Palace)", aliases: ["Schloss Hellbrunn", "Hellbrunn Palace", "Wasserspiele Hellbrunn", "Trick Fountains"], cityName: "薩爾斯堡",
+      description: "以惡作劇噴泉聞名的夏宮，約 3 月底到 11 月初開放。",
+      officialWebsite: "https://www.hellbrunn.at/",
+      location: { lat: 47.7633, lng: 13.0606 },
+      ticketOptions: [{ id: "tkt_HELLBRUNN", name: "宮殿＋惡作劇噴泉 (成人)", price: 16.5, description: "2026 年價格（2027 年還沒公布）。冬季休館，2027-03-25 重新開放。", provenance: off("Hellbrunn 官方", "https://www.hellbrunn.at/en/info/opening-hours-prices-arrival"), flags: [] }],
+    },
+    {
+      id: "attr_SZG_005", name: "溫特山纜車 (Untersberg Cable Car)", aliases: ["Untersbergbahn", "CABLE CAR UNTERSBERG", "Untersberg Cable Car", "溫特斯山纜車"], cityName: "薩爾斯堡",
+      description: "薩爾斯堡南邊的溫特山，《真善美》開場的山區。",
+      officialWebsite: "https://www.untersbergbahn.at/",
+      location: { lat: 47.7218, lng: 13.0436 },
+      // 官方觀光局頁面同時列了 2026 €34 與 2027 €36；照北海道做法先填現行價、說明寫漲價
+      ticketOptions: [{ id: "tkt_UNTERSBERG", name: "纜車來回 (成人)", price: 34, description: "2026 年價格；2027 年 €36（官方觀光局公告）。11 月初起秋季維修停駛。", provenance: off("薩爾斯堡官方觀光局（salzburg.info）", "https://salzburg.info/de/sehenswertes/ausflugsziele/untersbergbahn"), flags: [] }],
+    },
+    {
+      id: "attr_SZG_006", name: "薩爾斯堡動物園 (Salzburg Zoo)", aliases: ["Zoo Salzburg", "Zoo Salzburg Hellbrunn", "ZOO SALZBURG HELLBRUNN", "Salzburg Zoo"], cityName: "薩爾斯堡",
+      description: "海爾布倫宮旁的動物園（Anif）。",
+      officialWebsite: "https://www.salzburg-zoo.at/",
+      location: { lat: 47.7597, lng: 13.0643 },
+      ticketOptions: [{ id: "tkt_SALZBURG_ZOO", name: "日票 (成人)", price: 17, provenance: off("Zoo Salzburg 官方", "https://www.salzburg-zoo.at/en/visit/entrance-fees"), flags: [] }],
+    },
+    // ---- 德國 貝希特斯加登（一日遊）----
+    // 鷹巢（Kehlsteinhaus）2026-10 失火燒毀、整區封閉，官方說會重建但沒有日期（Camilla 2026-12-08 知悉）：
+    // 不收門票，免得算出一張現在買不到的票
+    {
+      id: "attr_BGD_001", name: "國王湖遊船 (Königssee Boat)", aliases: ["Königssee", "Schifffahrt Königssee", "Bayerische Seenschifffahrt Königssee", "國王湖"], cityName: "貝希特斯加登", isPopular: true,
+      description: "德國國王湖電動船，到聖巴爾多祿茂教堂，或續到上湖 Salet。",
+      officialWebsite: "https://www.seenschifffahrt.de/en/koenigssee/",
+      location: { lat: 47.5928, lng: 12.9867 },
+      ticketOptions: [
+        { id: "tkt_KOENIGSSEE_BARTH", name: "到聖巴爾多祿茂 來回 (成人)", price: 22.8, description: "價目表 2025-01-01 起適用。", buyUrl: "https://seenschifffahrt.de/en/koenigssee/prices-offers", provenance: off("Bayerische Seenschifffahrt 官方", "https://www.seenschifffahrt.de/fileadmin/user_upload/Preislisten/KS_prices.pdf"), flags: [] },
+        { id: "tkt_KOENIGSSEE_SALET", name: "到 Salet（上湖）來回 (成人)", price: 29, description: "價目表 2025-01-01 起適用。", buyUrl: "https://seenschifffahrt.de/en/koenigssee/prices-offers", provenance: off("Bayerische Seenschifffahrt 官方", "https://www.seenschifffahrt.de/fileadmin/user_upload/Preislisten/KS_prices.pdf"), flags: [] },
+      ],
+    },
+  ],
+  passes: [],
+};
