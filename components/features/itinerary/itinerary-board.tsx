@@ -1014,6 +1014,31 @@ function DaySorter({ days, ticketNames, onMove, onClose }: { days: ItineraryDay[
   );
 }
 
+/**
+ * 行程頂端一行「N 個地點未查價」的說明（2026-12-08 Camilla 選乙，「說明適當即可」）。
+ * 為什麼：「未查價」標籤的原因以前只寫在滑鼠滑過的提示裡，手機點不出來，使用者會以為壞了或以為是免費。
+ * 為什麼放頂端講一次、不放每個標籤：同樣的話講一次就夠；手機只留一句，點「為什麼？」才展開，省空間。
+ * 為什麼只講一段共用的原因：沒收錄、餐飲商店、名稱對不上三種原因對使用者結果都一樣（不算進比價），
+ * 要分開講得改資料契約，不值得。
+ */
+function UnpricedNote({ days }: { days: ItineraryDay[] }) {
+  const [open, setOpen] = useState(false);
+  // 跟地點那行同一套判斷：區域、別的地區有自己的說明；待確認的地點另外標黃，不算在這裡
+  const n = days.reduce((sum, d) => sum + d.items.filter(it => it.type === "place" && !it.pending && it.reason !== "area" && it.reason !== "other_region").length, 0);
+  if (!n) return null;
+  return (
+    <div className="mx-1 lg:mx-0 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs leading-relaxed text-slate-500">
+      <p>
+        {n} 個地點「未查價」，不影響比價
+        <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="ml-1.5 text-teal-700 underline underline-offset-2">
+          {open ? "收起" : "為什麼？"}
+        </button>
+      </p>
+      {open && <p className="mt-0.5">門票資料裡沒有這些地點：多半不用門票，也可能還沒收錄。每個方案都一樣要自付，所以不算進比價。</p>}
+    </div>
+  );
+}
+
 export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const scrollRoot = useRef<HTMLDivElement>(null);
@@ -1106,6 +1131,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
         <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block max-lg:[&>[data-slot=scroll-area-scrollbar]]:hidden">
             {/* 手機留白縮小：外框裡又有每天的框，兩層 16px 留白把名稱擠窄了 */}
             <div className="px-0 py-2 lg:p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
+                <UnpricedNote days={days} />
                 <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
                 <SortableContext id="sortable-days" items={days.map(d => `daysort-${d.dayIndex}`)} strategy={verticalListSortingStrategy}>
                 {days.map((day, i) => (
