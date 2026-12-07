@@ -157,6 +157,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
   const days: ItineraryDay[] = [];
   const unscheduled: ItineraryItem[] = [];
   let quotaOut = false;
+  let prevStation: DayEndpoint | undefined;
   const customOf = (ai: AiItem): ItineraryItem => {
     summary.custom++;
     return { instanceId: id(), type: "custom", name: clip(ai.text), pastedText: clip(ai.text) };
@@ -180,7 +181,8 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
     const byItem = new Map(found.map(f => [f.ai, f]));
 
     const items: ItineraryItem[] = [];
-    let startFrom: DayEndpoint | undefined, endAt: DayEndpoint | undefined;
+    let startFrom: DayEndpoint | undefined = prevStation, endAt: DayEndpoint | undefined;
+    let stationNight: DayEndpoint | undefined;
     for (const [j, it] of d.items.entries()) {
       if (it.type === "lodging") continue; // 住宿另外處理（stay）
       const f = byItem.get(it);
@@ -231,12 +233,20 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
         const kind = hit ? lodgingKind(hit.types) : undefined;
         // 城市照座標判斷最近的城市（跟住宿搜尋框同一套，workspace 的 handleSetLodging）
         const cityName = hit ? nearestCity(data, hit) : undefined;
-        if (hit && kind && kind !== "place") lodging = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind, ...(cityName ? { cityName } : {}) };
+        if (hit && kind === "station") {
+          // 住宿寫成車站（「住函館車站附近」）：不填進住宿框，改填當天的結束地與隔天的出發地（Camilla 2026-12-07）。
+          // 住宿框只放飯店；以前車站填在住宿框、又擺在每天開頭，看起來像「從函館站出發」，飯店也沒地方填
+          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "station", countryCode: "JP" };
+          endAt ??= ep;
+          stationNight = ep;
+        } else if (hit && kind && kind !== "place") lodging = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind, ...(cityName ? { cityName } : {}) };
       } catch (e) {
         if (!(e instanceof QuotaError)) throw e;
         quotaOut = true;
       }
     }
+    // 前一晚住在車站：隔天從那個車站出發（不然會沿用更早的住宿，例如函館第二天從札幌出發）
+    prevStation = stationNight;
     if (!ai.undated) days.push({ dayIndex, items, ...(lodging ? { lodging } : {}), ...(startFrom ? { startFrom } : {}), ...(endAt ? { endAt } : {}) });
   }
   // 沒分天：給 3 個空的天讓使用者排（跟首頁加第一個地點時一樣）

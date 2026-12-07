@@ -1125,6 +1125,18 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("總結：2 天、2 筆要確認、3 個自訂項目、1 個還沒排", r.summary.days === 2 && r.summary.pending === 2 && r.summary.custom === 3 && r.summary.unscheduled === 1, JSON.stringify(r.summary));
   check("每天的行程都通過契約格式檢查", r.days.every(d => ItineraryDaySchema.safeParse(d).success));
 
+  // 2026-12-07 Camilla：「住函館車站附近」搜到車站，不填住宿框，改成當天結束地＋隔天出發地
+  {
+    const st = await toItinerary(AiOutputSchema.parse({ days: [
+      { day: 1, stay: "小樽駅", items: [{ text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }] },
+      { day: 2, stay: null, items: [{ text: "金森倉庫", searchName: "金森赤レンガ倉庫", type: "attraction" }] },
+    ] }), data, fake());
+    const [a, b] = st.days;
+    check("住宿搜到車站：不填住宿框，填當天結束地", !a.lodging && typeof a.endAt === "object" && a.endAt.name === "小樽駅" && a.endAt.kind === "station", JSON.stringify(a));
+    check("住宿搜到車站：隔天從那個車站出發", typeof b.startFrom === "object" && b.startFrom.name === "小樽駅", JSON.stringify(b.startFrom));
+    check("車站當結束地的行程也通過契約格式檢查", st.days.every(d => ItineraryDaySchema.safeParse(d).success));
+  }
+
   // 2026-12-02 實測：時計台、大通公園都在電視塔 300 公尺內，被換成電視塔門票
   const tv = data.attractions.find(a => a.id.includes("TVTOWER") || a.name.includes("電視塔"));
   if (tv?.location) {

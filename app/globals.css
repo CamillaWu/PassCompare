@@ -172,5 +172,11 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Tailwind v4 把按鈕的滑鼠游標改回箭頭，按鈕看起來不能點（2026-12-07 Camilla：DAY、自訂項目不知道是按鈕）。全站改回手指 */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
 }
 

@@ -37,6 +37,31 @@ interface ItineraryBoardProps {
   itemActions?: ItemActions;
   /** 自訂項目價格前面的幣別符號 */
   currencySymbol?: string;
+  /** 門票價格與連結（2026-12-07） */
+  ticketInfo?: Record<string, TicketInfo>;
+  /** 金額格式：跟「台幣／當地」切換同一套 */
+  formatPrice?: (n: number) => string;
+}
+
+export interface TicketInfo { price: number; mapsUrl: string; officialUrl?: string; sourceUrl?: string }
+/** 門票價格、連結、金額格式往下傳到每個項目 */
+const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; fmt: (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
+
+/** 地圖、官網、來源連結，跟左欄卡片一樣（2026-12-07 Camilla） */
+function ItemLinks({ item }: { item: ItineraryItem }) {
+  const { info } = useContext(TicketInfoContext);
+  const t = item.type === "ticket" ? info[item.refId] : undefined;
+  const maps = t?.mapsUrl
+    ?? (item.type === "place" ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name)}${item.placeId ? `&query_place_id=${item.placeId}` : ""}` : undefined);
+  if (!maps) return null;
+  const cls = "inline-flex items-center gap-0.5 hover:underline";
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 text-xs" onPointerDown={e => e.stopPropagation()}>
+      <a href={maps} target="_blank" rel="noopener noreferrer" className={`${cls} text-teal-700`}>地圖<ExternalLink className="w-2.5 h-2.5" /></a>
+      {t?.officialUrl && <a href={t.officialUrl} target="_blank" rel="noopener noreferrer" className={`${cls} text-sky-700`}>官網<ExternalLink className="w-2.5 h-2.5" /></a>}
+      {t?.sourceUrl && <a href={t.sourceUrl} target="_blank" rel="noopener noreferrer" className={`${cls} text-slate-500`}>來源<ExternalLink className="w-2.5 h-2.5" /></a>}
+    </span>
+  );
 }
 
 /** 貼上行程之後要用的操作（v3.11）：確認、換地點、排到某天、自訂項目 */
@@ -209,6 +234,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   const hint = item.type === "place" && !item.pending ? placeHint?.(dayIndex, item) : undefined;
   const actions = useContext(DayActionsContext);
   const ia = useContext(ItemActionsContext);
+  const tinfo = useContext(TicketInfoContext);
   const {
     attributes,
     listeners,
@@ -302,8 +328,16 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
             )}
           </div>
         ) : (
-        <p className="text-sm text-muted-foreground">
-           {item.type === 'transport' ? '交通（以趟數估算）' : item.type === 'custom' ? (ia ? <span className="inline-flex flex-wrap items-center gap-1">自己輸入・<CustomPrice item={item} /></span> : '自己輸入') : item.type === 'place' ? (item.reason === 'area' ? '區域，沒有門票' : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價` : '價格未查，不影響比價結果') : '門票'}
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          {/* 自訂項目只留價格框，不再寫「自己輸入」；門票寫出價格（2026-12-07 Camilla 同意建議） */}
+          {item.type === 'transport' ? '交通（以趟數估算）'
+            : item.type === 'custom' ? (ia ? <CustomPrice item={item} /> : null)
+            : item.type === 'ticket' ? <span>門票 {tinfo.info[item.refId] ? tinfo.fmt(tinfo.info[item.refId].price) : ""}</span>
+            : item.reason === 'area' ? '區域，沒有門票'
+            : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`
+            // 沒有門票資料的地點：以前每個都寫一整行「價格未查，不影響比價結果」，又煩又佔空間（2026-12-07 Camilla），改成小標籤，滑過看原因
+            : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500" title="沒有這裡的門票資料，不算進比價">未查價</span>}
+          <ItemLinks item={item} />
         </p>
         )}
         {/* 貼上的原文跟顯示的名稱不一樣時，寫出原文，才對得起來（v3.11 pastedText） */}
@@ -356,7 +390,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
 }
 
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lodgingPlaceId, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
+function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lastNightName, lodgingPlaceId, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
     day: ItineraryDay,
     onRemoveItem?: (d: number, id: string) => void,
     startDate?: string,
@@ -364,6 +398,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     legs: LegInput[],
     /** 實際住宿（含沿用前一晚） */
     lodgingName?: string,
+    /** 前一晚實際住宿：沒選出發地時從這裡出發（跟 legs.ts 同一套） */
+    lastNightName?: string,
     /** 住宿的 Google 地點 ID：地圖連結直接指到那個地點 */
     lodgingPlaceId?: string,
     /** 住宿經 Geocoding 判斷出來的城市 */
@@ -380,6 +416,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined,
 }) {
     const placed = legsBeforeItems(day.items, legs, ticketNames);
+    // 沒選起訖點時實際用的是哪裡，直接寫出名稱（以前只寫「前一晚住宿」，看不出是哪裡）。
+    // 跟 legs.ts 同一套：出發＝前一晚住宿，第一天沒有前一晚就用今晚住宿；都沒有就從第一個地點開始（決定 44）
+    const startLabel = lastNightName ? `前一晚住宿：${lastNightName}` : lodgingName ? `今晚住宿：${lodgingName}` : "第一個地點";
+    // 結尾的住宿名稱就寫在選單旁邊（今晚住），選單不重複寫名稱
+    const endLabel = lodgingName ? "今晚住宿" : "最後一個地點";
     const { setNodeRef, isOver } = useDroppable({
         id: `day-${day.dayIndex}`, // Droppable ID for receiving new items
         data: { dayIndex: day.dayIndex, type: 'day-lane' }
@@ -416,13 +457,15 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 >
                 DAY {day.dayIndex}
                 </button>
-                {isTarget && actions?.onSelectTarget && <span className="hidden lg:inline text-xs text-orange-700">加入的地點會放這天</span>}
                 {dayLabel(startDate, day.dayIndex) && (
                     <span className="text-sm text-slate-500">{dayLabel(startDate, day.dayIndex)}</span>
                 )}
+                {/* 提示放在日期後面：會出現、消失的字不推動日期（2026-12-07 Camilla） */}
+                {isTarget && actions?.onSelectTarget && <span className="hidden lg:inline text-xs text-orange-700">加入的地點會放這天</span>}
                 <Separator className="flex-1" />
                 {actions && actions.dayCount > 1 && (
-                  <button onClick={removeDay} className="text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover/day:opacity-100 transition-opacity" aria-label={`刪除第 ${day.dayIndex} 天`} title="刪除這天">
+                  // 一直顯示，不用滑過才出現（2026-12-07 Camilla：太隱藏，手機也沒有滑過）
+                  <button onClick={removeDay} className="text-slate-300 hover:text-red-500" aria-label={`刪除第 ${day.dayIndex} 天`} title="刪除這天">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
@@ -439,76 +482,34 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 {itemNames.length ? `${itemNames.length} 個地點：${itemNames.join("、")}` : "還沒有地點"}
               </div>
             ) : (<>
-            {/* 住宿、出發時間、起訖點併成同一列（2026-12-02 Camilla 選丙：行程區太矮）；寬度不夠才自動換行。
-                裡面兩組用 display: contents，子項目直接排在這一列 */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3">
-            {/* 住宿與出發時間。住宿用搜尋框（UJM D 站，2026-11-30 Camilla 選甲）；附地圖連結讓使用者確認位置 */}
-            {onSetLodging && (
-              <div className="contents text-sm text-slate-600">
-                <LodgingSearch
-                  dayIndex={day.dayIndex}
-                  lodging={day.lodging}
-                  inheritedName={inheritedLodging ? lodgingName : undefined}
-                  onPick={l => onSetLodging(day.dayIndex, l)}
-                  onClear={() => onSetLodging(day.dayIndex, undefined)}
-                />
-                {lodgingName && (
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lodgingName)}${lodgingPlaceId ? `&query_place_id=${lodgingPlaceId}` : ""}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 text-teal-700 hover:underline"
-                  >
-                    確認位置 <ExternalLink className="w-2.5 h-2.5" />
-                  </a>
-                )}
-                {lodgingName && !inheritedLodging && (
-                  <span className={lodgingLocated ? "text-slate-500" : "text-amber-700"}>
-                    {lodgingLocated ? `📍${lodgingCity ?? "不在這個地區的城市"}` : "定位中…"}
+            {/* 每天開頭：從哪裡、幾點出發（2026-12-07 Camilla 選甲：照一天的時間順序，開頭寫昨晚、結尾寫今晚）。
+                以前今晚住宿擺在開頭、旁邊寫「出發」，貼上行程時「住函館車站附近」看起來就像從函館站出發 */}
+            {(onSetEndpoint || onSetStartTime) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600">
+                {onSetEndpoint && (
+                  <span className="inline-flex items-center gap-1">
+                    從
+                    <EndpointSelect
+                      value={day.startFrom}
+                      hubs={hubs}
+                      emptyLabel={startLabel}
+                      ariaLabel={`第 ${day.dayIndex} 天出發地`}
+                      onChange={v => onSetEndpoint(day.dayIndex, "startFrom", v)}
+                    />
+                    出發
                   </span>
                 )}
-                {lodgingName && onSetStartTime && (
-                  <label className="inline-flex items-center gap-1">
-                    出發
-                    <input
-                      type="time"
-                      value={day.startTime ?? "09:00"}
-                      onChange={e => onSetStartTime(day.dayIndex, e.target.value)}
-                      className="rounded border border-slate-200 bg-white px-1 py-0.5"
-                      aria-label={`第 ${day.dayIndex} 天出發時間`}
-                    />
-                  </label>
+                {onSetStartTime && (
+                  <input
+                    type="time"
+                    value={day.startTime ?? "09:00"}
+                    onChange={e => onSetStartTime(day.dayIndex, e.target.value)}
+                    className="rounded border border-slate-200 bg-white px-1 py-0.5"
+                    aria-label={`第 ${day.dayIndex} 天出發時間`}
+                  />
                 )}
               </div>
             )}
-
-            {/* 出發地／結束地：預設前一晚與今晚住宿，可以改成清單裡的機場、車站，或搜尋其他地點（決定 16、43） */}
-            {onSetEndpoint && (
-              <div className="contents text-xs text-slate-500">
-                <span className="inline-flex items-center gap-1">
-                  從
-                  <EndpointSelect
-                    value={day.startFrom}
-                    hubs={hubs}
-                    emptyLabel="前一晚住宿"
-                    ariaLabel={`第 ${day.dayIndex} 天出發地`}
-                    onChange={v => onSetEndpoint(day.dayIndex, "startFrom", v)}
-                  />
-                  出發
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  結束於
-                  <EndpointSelect
-                    value={day.endAt}
-                    hubs={hubs}
-                    emptyLabel="今晚住宿"
-                    ariaLabel={`第 ${day.dayIndex} 天結束地`}
-                    onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)}
-                  />
-                </span>
-              </div>
-            )}
-            </div>
 
              {/* Day Items List (Sortable Context) */}
             <div 
@@ -551,12 +552,58 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 {placed.after.map((leg, i) => <LegRow key={i} leg={leg} />)}
               </div>
             )}
+
+            {/* 每天結尾：結束於哪裡、今晚住哪裡（甲）。住宿搜尋框只放飯店；還沒訂飯店時用「結束於」選車站（Camilla 2026-12-07） */}
+            {(onSetEndpoint || onSetLodging) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600">
+                {onSetEndpoint && (
+                  <span className="inline-flex items-center gap-1">
+                    結束於
+                    <EndpointSelect
+                      value={day.endAt}
+                      hubs={hubs}
+                      emptyLabel={endLabel}
+                      ariaLabel={`第 ${day.dayIndex} 天結束地`}
+                      onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)}
+                    />
+                  </span>
+                )}
+                {onSetLodging && (
+                  <>
+                    <span className="shrink-0">今晚住</span>
+                    <LodgingSearch
+                      dayIndex={day.dayIndex}
+                      lodging={day.lodging}
+                      // 結束地另外選了（例如車站）時，今晚不是沿用前一晚的住宿，不寫「沿用」
+                      inheritedName={inheritedLodging && !day.endAt ? lodgingName : undefined}
+                      onPick={l => onSetLodging(day.dayIndex, l)}
+                      onClear={() => onSetLodging(day.dayIndex, undefined)}
+                    />
+                    {lodgingName && !inheritedLodging && (
+                      <>
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lodgingName)}${lodgingPlaceId ? `&query_place_id=${lodgingPlaceId}` : ""}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 text-teal-700 hover:underline"
+                        >
+                          確認位置 <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                        <span className={lodgingLocated ? "text-slate-500" : "text-amber-700"}>
+                          {lodgingLocated ? `📍${lodgingCity ?? "不在這個地區的城市"}` : "定位中…"}
+                        </span>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             </>)}
         </div>
     );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "" }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const [draggingDay, setDraggingDay] = useState(false);
   const [foldedDays, setFoldedDays] = useState<Set<number>>(new Set());
@@ -594,6 +641,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <FoldContext.Provider value={fold}>
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
     <ItemActionsContext.Provider value={itemActions ? { ...itemActions, currencySymbol } : undefined}>
+    <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${n.toLocaleString()}`) }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     <Card className="h-full flex flex-col gap-0 py-0 bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
       <CardContent className="flex-1 p-0 overflow-hidden relative">
@@ -602,7 +650,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
             <div className="p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
                 <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
                 <SortableContext id="sortable-days" items={days.map(d => `daysort-${d.dayIndex}`)} strategy={verticalListSortingStrategy}>
-                {days.map((day) => (
+                {days.map((day, i) => (
                     <DayLane
                         key={day.dayIndex}
                         day={day}
@@ -611,6 +659,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
                         ticketNames={ticketNames}
                         legs={legs.filter(l => l.dayIndex === day.dayIndex)}
                         lodgingName={lodging.get(day.dayIndex)?.name}
+                        lastNightName={i > 0 ? lodging.get(days[i - 1].dayIndex)?.name : undefined}
                         lodgingPlaceId={lodging.get(day.dayIndex)?.placeId}
                         lodgingCity={lodging.get(day.dayIndex)?.cityName}
                         lodgingLocated={lodging.get(day.dayIndex)?.lat !== undefined}
@@ -633,6 +682,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
         </ScrollArea>
       </CardContent>
     </Card>
+    </TicketInfoContext.Provider>
     </ItemActionsContext.Provider>
     </DayActionsContext.Provider>
     </FoldContext.Provider>

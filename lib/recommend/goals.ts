@@ -18,6 +18,14 @@ export function purchaseCount(r: ComparisonResult): number {
   return r.passWindows.length + tickets;
 }
 
+/** 「最簡單」卡片的說明：分開寫通票與門票（2026-12-07 Camilla：寫「買 3 樣」，下面「要買的通票」卻只有一張，對不起來） */
+export function purchaseText(r: ComparisonResult): string {
+  const passes = r.passWindows.length;
+  const tickets = purchaseCount(r) - passes;
+  if (!passes && !tickets) return "不用先買票";
+  return [passes ? `${passes} 張通票` : "", tickets ? `${tickets} 張門票` : ""].filter(Boolean).join("＋");
+}
+
 export interface Goals {
   cheap: ComparisonResult;
   /** 沒有路段資料時是 undefined（畫面寫「地點不到兩個，或查不到路線，算不出搭車時間」） */

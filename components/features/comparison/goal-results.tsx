@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Maximize2, X } from "lucide-react";
 import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
-import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseCount, type GoalKey } from "@/lib/recommend/goals";
+import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseText, type GoalKey } from "@/lib/recommend/goals";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
 
 /**
@@ -53,7 +53,7 @@ function GoalTabs({ goals, goal, picked, baseline, fmt, onPick, size }: {
         const on = !picked && g === goal;
         const sub = !r ? "地點不到兩個，或查不到路線，算不出搭車時間"
           : g === "fast" ? (r.planId === goals.cheap.planId ? "跟最省錢一樣" : `搭車 ${r.transportMinutes} 分`)
-          : g === "simple" ? `買 ${purchaseCount(r)} 樣`
+          : g === "simple" ? purchaseText(r)
           : baseline && baseline.price_total > r.price_total ? `比全部單買省 ${fmt(baseline.price_total - r.price_total)}` : "全部單買最划算";
         return (
           <button
@@ -128,30 +128,22 @@ export function GoalResults({ segment, fmt, showName, onExpand }: Props) {
 
 /**
  * 通票排成固定的軌道，各天才對得齊、不會上上下下（2026-11-27 Camilla：天數的呈現像波浪）：
- * 交通票一條、景點票一條，順序固定；同一種票天數不重疊就放同一條（3 日券接 7 日券像一條時間軸），重疊才多開一條。
- * 軌道數由整張表一起決定，每一列的軌道位置都一樣
+ * 天數不重疊的通票放同一條（3 日券接 7 日券像一條時間軸），重疊才多開一條；顏色分交通票、景點票。
+ * 2026-12-07 Camilla：以前交通票、景點票各佔一條，同一列裡第 3 天的景點票在第二條、第 7 天的交通票在第一條，看起來高低不一，
+ * 改成不分種類一起排。軌道數由整張表一起決定，每一列的軌道位置都一樣
  */
-type Lane = { category: string; windows: ComparisonResult["passWindows"] };
-function laneLayout(rows: ComparisonResult[], data: SearchResults): { lanes: (r: ComparisonResult) => Lane[]; laneCount: Record<string, number> } {
-  const cat = (id: string) => data.passes.find(p => p.id === id)?.category ?? "attraction";
-  const pack = (r: ComparisonResult, category: string) => {
+type Lane = { windows: ComparisonResult["passWindows"] };
+function laneLayout(rows: ComparisonResult[]): { lanes: (r: ComparisonResult) => Lane[] } {
+  const pack = (r: ComparisonResult) => {
     const lanes: ComparisonResult["passWindows"][] = [];
-    for (const w of [...r.passWindows].filter(w => cat(w.passId) === category).sort((a, b) => a.fromDay - b.fromDay)) {
+    for (const w of [...r.passWindows].sort((a, b) => a.fromDay - b.fromDay)) {
       const lane = lanes.find(l => l.every(x => x.toDay < w.fromDay || x.fromDay > w.toDay));
       if (lane) lane.push(w); else lanes.push([w]);
     }
     return lanes;
   };
-  const order = ["transport", "attraction"];
-  const laneCount: Record<string, number> = {};
-  for (const c of order) laneCount[c] = Math.max(0, ...rows.map(r => pack(r, c).length));
-  return {
-    laneCount,
-    lanes: r => order.flatMap(c => {
-      const packed = pack(r, c);
-      return Array.from({ length: laneCount[c] }, (_, i) => ({ category: c, windows: packed[i] ?? [] }));
-    }),
-  };
+  const laneCount = Math.max(0, ...rows.map(r => pack(r).length));
+  return { lanes: r => { const packed = pack(r); return Array.from({ length: laneCount }, (_, i) => ({ windows: packed[i] ?? [] })); } };
 }
 
 /** 整個畫面寬度的完整比較 */
@@ -172,7 +164,8 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
 
   // 表格的列：照總價排；全部單買固定放最後
   const rows = [...results].filter(r => r.planId !== BASELINE_ID).sort((a, b) => a.price_total - b.price_total).concat(baseline ? [baseline] : []);
-  const layout = laneLayout(rows, data);
+  const layout = laneLayout(rows);
+  const catOf = (id: string) => data.passes.find(p => p.id === id)?.category ?? "attraction";
   const goalOf = (r: ComparisonResult) => GOALS.filter(g => goals[g]?.planId === r.planId).map(g => GOAL_LABEL[g]);
   const dayLabel = (d: number) => {
     const lines = baseline?.daily.find(x => x.dayIndex === d)?.lines ?? [];
@@ -205,6 +198,12 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
           })}
         </div>
 
+        {/* 圖例放在表格上面、用色塊（2026-12-07 Camilla：原本一行小字放在最下面太不顯眼） */}
+        <div className="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-6 rounded bg-sky-100 ring-1 ring-sky-300" />交通票</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-6 rounded bg-violet-100 ring-1 ring-violet-300" />景點票</span>
+          <span>長條＝用在哪幾天・「另付」＝那天沒被通票涵蓋的錢・點一列看原因與明細</span>
+        </div>
         <div className="hidden md:block rounded-xl border border-slate-200 bg-white overflow-x-auto">
           {/* 固定欄寬（2026-12-02 Camilla 選甲）：原本自動分欄，每天那格的通票長條不換行、先搶寬度，
               天數一多買法欄就被擠成一字一行。買法 240、每天 144、總金額 168 像素，放不下就左右捲 */}
@@ -253,7 +252,7 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
                         <td key={d} className="px-0 py-2">
                           {layout.lanes(r).map((lane, li) => {
                             const w = lane.windows.find(x => d >= x.fromDay && d <= x.toDay);
-                            const color = lane.category === "transport" ? "bg-sky-100 text-sky-900" : "bg-violet-100 text-violet-900";
+                            const color = w && catOf(w.passId) === "transport" ? "bg-sky-100 text-sky-900" : "bg-violet-100 text-violet-900";
                             return (
                               <div key={li} className={cn("mb-1 h-5 truncate text-xs leading-5",
                                 w ? color : "",
@@ -275,14 +274,12 @@ export function FullCompare({ segment, fmt, currencyToggle, onClose, inline, sho
                       {r.planId !== BASELINE_ID && diff !== 0 && (
                         <p className={cn("text-xs", diff > 0 ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>{diff > 0 ? `省 ${fmt(diff)}` : `貴 ${fmt(-diff)}`}</p>
                       )}
-                      <ChevronRight className={cn("ml-auto mt-1 w-4 h-4", on ? "text-teal-600" : "text-slate-300")} />
                     </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          <p className="sticky left-0 px-4 py-2 text-xs text-slate-500 border-t border-slate-100">藍色是交通票、紫色是景點票，長條是它用的天數；天數多時可以左右捲動；「另付」是那天沒被通票涵蓋、要另外付的錢。點一列看那種買法的原因與明細</p>
         </div>
   </>);
 

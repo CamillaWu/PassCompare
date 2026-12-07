@@ -298,7 +298,8 @@ export function PassPurchase({ comp, showName }: { comp: ComparisonComponent; sh
         </button>
       </div>
       {open && (
-        <div className="mt-2 border-t border-slate-200 pt-2 space-y-1">
+        // 展開的說明可能很長：框內捲動，不把整欄撐長（2026-12-07 Camilla，跟每天明細同一個做法）
+        <div className="mt-2 border-t border-slate-200 pt-2 space-y-1 max-h-72 overflow-y-auto pr-1">
           {info && (info.notes.length > 0 || info.quotes.length > 0) && <>
             <p className="text-sm font-medium text-slate-800">買之前要知道</p>
             {info.notes.map((n, i) => (

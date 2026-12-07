@@ -4,15 +4,15 @@ import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-card";
-import { ItineraryBoard, type ItemActions } from "@/components/features/itinerary/itinerary-board";
+import { ItineraryBoard, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
-import { servingAttraction, servingHint } from "@/lib/places/same-place";
+import { attractionLink, googleMapsSearchUrl, servingAttraction, servingHint } from "@/lib/places/same-place";
 import { passPicks, tripAnchors } from "@/lib/recommend/pass-picks";
 import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
@@ -171,6 +171,18 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const ticketNames = useMemo(() => {
     const m: Record<string, string> = {};
     for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) for (const t of a.ticketOptions) m[t.id] = `${a.name.replace(/\s*\(.*\)$/, "")}　${t.name}`;
+    return m;
+  }, [currentData, segments]);
+
+  // 行程裡的門票：價格與連結（2026-12-07 Camilla：只寫「門票」摸不著頭緒；排進行程的也要有地圖、官網、來源，跟左欄一樣）
+  const ticketInfo = useMemo(() => {
+    const m: Record<string, TicketInfo> = {};
+    for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) {
+      const official = attractionLink(a)?.url;
+      for (const t of a.ticketOptions) {
+        m[t.id] = { price: t.price, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
+      }
+    }
     return m;
   }, [currentData, segments]);
 
@@ -451,8 +463,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       <span className={`text-xs text-slate-400 ${money === "twd" ? "" : "invisible"}`} aria-hidden={money !== "twd"}>約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>
     </span>
   ) : null;
-  // 桌機可以收起左欄「找地點」，行程變全寬（2026-12-01 Camilla）。手機本來就一次一個分頁，不受影響
-  const [findCollapsed, setFindCollapsed] = useState(false);
   // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
   const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({ picks: true, attraction: false, transport: false });
   const sectionHeader = (key: string, title: string, border: string, count?: number) => (
@@ -540,21 +550,20 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     >
     {/* 桌機兩欄、比價結果放下方（2026-11-30 Camilla 選甲）：三欄並排每欄太窄、字只能很小。
         上面兩欄固定一個螢幕高、各自捲動；結果整列在下面，寬度夠放三個目標卡片 */}
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-auto">
+    {/* 左欄再窄一點（2026-12-07 Camilla）：約 38%，原本 5/12；拿掉「收起」按鈕，左欄一直在 */}
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] gap-6 h-auto">
       
       {/* 左：找地點 */}
-      <div className={`min-w-0 lg:col-span-5 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-2 pb-24 lg:pb-20 scrollbar-hide ${findCollapsed ? "lg:hidden" : "lg:flex"} flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 lg:h-[calc(100vh-8rem)] space-y-4 lg:overflow-y-auto overflow-visible pr-4 pb-24 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
                 {isLoadingCity && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
-                <button onClick={() => setFindCollapsed(true)} className="ml-auto hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="收起找地點，行程變寬">
-                  <PanelLeftClose className="w-4 h-4" />收起
-                </button>
             </h2>
             {/* C 站 C1（2026-11-26）：不讓使用者選城市，跟首頁同一個搜尋框。地區由地點決定（PRD 4.2） */}
             <PlaceSearch compact onPicked={handlePicked} />
-            <p className="text-xs text-slate-500">比價的地區：{segments.map(sg => sg.name).join("、")}（由行程的地點決定）</p>
+            {/* 只有一個地區時不寫（2026-12-07 Camilla：意義不明）；行程跨兩個地區才說明會分開比價 */}
+            {segments.length > 1 && <p className="text-xs text-slate-500">這份行程分 {segments.length} 個地區比價：{segments.map(sg => sg.name).join("、")}</p>}
         </div>
         
         {/* 示範資料警告。整個資源庫的票價與時間戳都是編造的，要在最上面講清楚。 */}
@@ -572,7 +581,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
-                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} addLabel={addLabel} />
+                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} addLabel={addLabel} formatPrice={fmtFor(currentData.locationInfo.currencyCode)} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 <div className="space-y-3">
@@ -594,6 +603,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                             key={attr.id}
                             data={{ kind: "attraction", attraction: attr }}
                             currencySymbol={currentData.locationInfo.currencySymbol}
+                            formatPrice={fmtFor(currentData.locationInfo.currencyCode)}
                             onAdd={(item) => requestAdd(item)}
                             draggableId={`source-${attr.id}`}
                             note={label}
@@ -627,6 +637,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                     key={pass.id}
                                     data={{ kind: "pass", pass }}
                                     currencySymbol={currentData.locationInfo.currencySymbol}
+                            formatPrice={fmtFor(currentData.locationInfo.currencyCode)}
                                 />
                             ))}
                         </div>
@@ -642,7 +653,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 右：行程 */}
       {/* 行程區至少 600 高（2026-12-02 Camilla 選丙：筆電螢幕矮時一次只看得到一個地點）。
           欄的高度是「一個螢幕」與「上方＋600」取大的，螢幕矮時整頁多捲一點，行程區不會被壓扁 */}
-      <div className={`min-w-0 ${findCollapsed ? "lg:col-span-12" : "lg:col-span-7"} lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
+      <div className={`min-w-0 lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] h-[calc(100dvh-9rem)] min-h-[420px] ${mobileTab === "plan" ? "flex" : "hidden"}`}>
          <div className="flex flex-col gap-2 mb-3">
              {/* 結果放到下方之後，拖景點的人看不到結論變了：上面放一條摘要，點了捲到結果（決定同上） */}
              {desktopBest && (
@@ -663,12 +674,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              {/* 標題、存檔狀態、天數、出發日期併成一列（2026-12-02 Camilla 選丙），寬度不夠才換行 */}
              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <h2 className="text-lg font-semibold flex items-center gap-2">
-                  {findCollapsed && (
-                    <button onClick={() => setFindCollapsed(false)} className="hidden lg:inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-normal text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="打開找地點">
-                      <PanelLeftOpen className="w-4 h-4" />找地點
-                    </button>
-                  )}
-                  My Plan
+                  我的行程
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{itineraryDays.length} 天</span>
                 </h2>
                 {/* 自動存在瀏覽器（UJM H 站） */}
@@ -701,6 +707,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 onRemoveItem={removeItem}
                 startDate={startDate}
                 ticketNames={ticketNames}
+                ticketInfo={ticketInfo}
                 legs={legsByGroup.flat()}
                 onSetLodging={handleSetLodging}
                 hubs={[...new Map([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.hubs).map(h => [h.id, h])).values()]}
@@ -711,6 +718,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 unscheduled={unscheduled}
                 itemActions={itemActions}
                 currencySymbol={currentData.locationInfo.currencySymbol}
+                            formatPrice={fmtFor(currentData.locationInfo.currencyCode)}
                 dayActions={{
                   onAddDay: () => { addDay(); setTargetDay(itineraryDays.length + 1); },
                   onRemoveDay: removeDay,
@@ -826,7 +834,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                          {activeDragType === "resource" && activeDragItem.kind ? (
                              <ResourceCard 
                              data={{...activeDragItem, type: "attraction"}} 
-                             currencySymbol={currentData.locationInfo.currencySymbol} 
+                             currencySymbol={currentData.locationInfo.currencySymbol}
+                            formatPrice={fmtFor(currentData.locationInfo.currencyCode)} 
                           />
                          ) : (
                              // 拖曳中的預覽：顯示名稱（原本顯示「?」與內部 id，看不出拖的是什麼）

@@ -11,7 +11,7 @@ export type PickedLodging = Required<Pick<Lodging, "name" | "lat" | "lng" | "pla
 
 const KIND_LABEL: Record<NonNullable<Lodging["kind"]>, string> = {
   hotel: "飯店",
-  station: "車站・出發點",
+  station: "車站",
   area: "區域・交通時間是估算",
   place: "地點",
 };
@@ -49,7 +49,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
               value={input}
               onChange={e => pick.setInput(e.target.value)}
               onKeyDown={e => { if (e.key === "Escape") { setEditing(false); pick.reset(); } }}
-              placeholder={inheritedName ? `沿用前一晚：${inheritedName}` : "搜尋當晚住的飯店或車站"}
+              placeholder={inheritedName ? `沿用前一晚：${inheritedName}` : "搜尋飯店（選填）"}
               className="w-full rounded border border-slate-200 bg-white px-2 py-1 pr-6"
               aria-label={`第 ${dayIndex} 天住宿`}
             />
@@ -74,11 +74,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
         )}
       </div>
 
-      {/* 空著時不擋排行程，只提示可以先選車站（UJM D 站） */}
-      {!own && !inheritedName && !area && !input && (
-        <p className="pl-5 text-xs text-slate-400">還沒訂飯店也可以先選一個車站當出發點，往返飯店的交通才算得進去</p>
-      )}
-
+      {/* 以前空著時提示「可以先選車站當出發點」；起訖點改成每天開頭與結尾的下拉選單後，車站從那裡選（2026-12-07 甲） */}
       {area && (
         <AreaStations
           className="ml-5"
