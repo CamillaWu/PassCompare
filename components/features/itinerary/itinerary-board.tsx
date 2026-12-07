@@ -695,10 +695,14 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     <GripVertical className="w-4 h-4" />
                   </span>
                 )}
-                {/* 點天數標題：桌機按「加入」就加到這天（2026-12-01 Camilla 選乙） */}
+                {/* 點天數標題：桌機按「加入」就加到這天（2026-12-01 Camilla 選乙）。
+                    手機長按 DAY 標籤拖整天（2026-12-07 Camilla）：手機沒有左邊的把手。跟地點一樣要長按 250ms 才開始拖，
+                    一般滑動照樣捲；拖的時候每天都收成一行，好找位置。滑鼠要拖 8px 才算，點一下照樣是選這天 */}
                 <button
+                  {...(actions ? sortable.listeners : {})}
                   onClick={() => actions?.onSelectTarget?.(day.dayIndex)}
-                  className={`text-sm font-bold px-2 py-1 rounded shadow-sm ${isTarget ? "bg-orange-500 text-white ring-2 ring-orange-200" : "bg-slate-900 text-white hover:bg-slate-700"}`}
+                  aria-label={actions ? `第 ${day.dayIndex} 天，長按可以拖曳調整順序` : undefined}
+                  className={`select-none [-webkit-touch-callout:none] text-sm font-bold px-2 py-1 rounded shadow-sm ${isTarget ? "bg-orange-500 text-white ring-2 ring-orange-200" : "bg-slate-900 text-white hover:bg-slate-700"}`}
                   title={isTarget ? "按「加入」的地點會加到這天" : "點一下，之後按「加入」就加到這天"}
                 >
                 DAY {day.dayIndex}
