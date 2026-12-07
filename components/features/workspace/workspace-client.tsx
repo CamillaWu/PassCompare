@@ -649,7 +649,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
                          {sectionHeader("picks", "用通票可以省錢", "border-teal-500", passPickResult.picks.length)}
-                         <Badge variant="secondary" className="text-xs">拖進行程</Badge>
+                         {/* 手機不能拖，按「加入」選天數，不放這個標籤（2026-12-07 Camilla） */}
+                         <Badge variant="secondary" className="hidden lg:inline-flex text-xs">拖進行程</Badge>
                     </div>
                     {sectionOpen.picks && <>
                     <p className="text-xs text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
@@ -758,12 +759,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 )}
                 {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
                 <label className="ml-auto flex items-center gap-1.5 lg:gap-2 text-sm text-slate-600">
-                  <span className="shrink-0">出發日期</span>
+                  {/* 手機寫「出發」：輸入框字級 16px 後變寬，四個字放不下（防 iPhone 點了放大） */}
+                  <span className="shrink-0"><span className="lg:hidden">出發</span><span className="hidden lg:inline">出發日期</span></span>
                   <input
                       type="date"
                       value={startDate}
                       onChange={e => setStartDate(e.target.value)}
-                      className="w-[7.75rem] lg:w-auto rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm"
+                      className="w-[9.5rem] lg:w-auto rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm"
                       aria-label="出發日期（選填）"
                   />
                   <span className="hidden lg:inline text-xs text-slate-400 shrink-0">選填</span>
@@ -849,7 +851,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              </div>
          ) : (
              <div className="h-64 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-muted-foreground p-8 text-center bg-slate-50">
-                 <p className="mb-2">把景點拖進行程，這裡會即時算出最划算的買法</p>
+                 <p className="mb-2"><span className="hidden lg:inline">把景點拖進行程</span><span className="lg:hidden">把景點加進行程</span>，這裡會即時算出最划算的買法</p>
                  <p className="text-sm">行程每改一次就重算一次，不用按按鈕</p>
              </div>
          )}

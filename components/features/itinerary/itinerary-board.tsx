@@ -780,7 +780,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 >
                     {insertAt?.dayIndex === day.dayIndex && day.items.length === 0 ? <InsertLine /> : day.items.length === 0 && !isOver ? (
                         <div className="text-sm text-muted-foreground pl-4 italic py-4 border border-dashed border-slate-200 rounded mx-2">
-                            把地點拖到這裡，或點上面的 DAY 再按左邊的「加入」
+                            <span className="hidden lg:inline">把地點拖到這裡，或點上面的 DAY 再按左邊的「加入」</span>
+                            {/* 手機不能拖，也沒有左邊：到「找地點」按加入會問加到第幾天 */}
+                            <span className="lg:hidden">到「找地點」按「加入」，選這一天</span>
                         </div>
                     ) : (
                         day.items.map((item, i) => (
