@@ -48,9 +48,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   return (
     // 左右邊界隨螢幕加寬（2026-12-02 Camilla：內容太貼螢幕邊緣）；手機維持 16px 才不擠
-    <main className="container mx-auto px-4 py-4 md:px-8 md:py-6 md:pt-3 lg:px-12 xl:px-16 max-w-[1600px]">
-        {/* 回首頁（2026-12-01 Camilla：整頁沒有辦法回去重新搜地區）。行程自動存在瀏覽器，離開不會不見 */}
-        <Link href="/" className="mb-3 inline-flex items-center gap-2 text-base font-semibold text-slate-800 hover:text-primary">
+    <main className="container mx-auto px-4 py-2 lg:py-4 md:px-8 md:py-6 md:pt-3 lg:px-12 xl:px-16 max-w-[1600px]">
+        {/* 回首頁（2026-12-01 Camilla：整頁沒有辦法回去重新搜地區）。行程自動存在瀏覽器，離開不會不見。
+            手機內頁不放（2026-12-07 Camilla：logo 只要在首頁出現，內頁省空間）；手機回首頁改在行程標題列 */}
+        <Link href="/" className="mb-3 hidden lg:inline-flex items-center gap-2 text-base font-semibold text-slate-800 hover:text-primary">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-white"><Map className="h-4 w-4" /></span>
           票券通卡比價王
         </Link>

@@ -25,5 +25,6 @@ export function originalGroupName(groupName: string | undefined): string | undef
 
 /** 名稱後面括號裡只有英文的拿掉（「定山溪 ふる川 (Jozankei Furukawa)」→「定山溪 ふる川」）；括號裡有中文的保留（「纜車來回 (成人)」） */
 export function dropLatinParen(name: string): string {
-  return name.replace(/\s*\([A-Za-z0-9 .,'&\-]+\)\s*$/, "").trim() || name;
+  // 括號可能在中間（「藻岩山纜車 (Mt. Moiwa Ropeway)　纜車來回 (成人)」），不只結尾
+  return name.replace(/\s*\([A-Za-z0-9 .,'&\-]+\)/g, "").trim() || name;
 }

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
@@ -225,6 +225,14 @@ const SwipeContext = createContext<{ openId: string | null; setOpenId: (id: stri
 const SWIPE_W = 128;
 
 /** 哪幾天收起來：由整個行程記（照位置），排序、刪天時跟著那一天走，不留在原本的位置 */
+/** 跟 workspace 的手機判斷同一個寬度（lg 以下） */
+const NARROW_QUERY = "(max-width: 1023px)";
+function subscribeNarrow(cb: () => void) {
+  const m = window.matchMedia(NARROW_QUERY);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+}
+
 const FoldContext = createContext<{ folded: (d: number) => boolean; toggle: (d: number) => void }>({ folded: () => false, toggle: () => {} });
 
 /**
@@ -713,8 +721,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
-                {/* 收合放最右邊（2026-12-02 Camilla：左邊已經有把手與天數，太雜） */}
-                <button onClick={() => fold.toggle(day.dayIndex)} className="text-slate-400 hover:text-slate-700" aria-expanded={!collapsed} aria-label={collapsed ? `展開第 ${day.dayIndex} 天` : `收起第 ${day.dayIndex} 天`}>
+                {/* 收合放最右邊（2026-12-02 Camilla：左邊已經有把手與天數，太雜）。
+                    手機不給收合（2026-12-07 Camilla：緊貼刪除鍵，很容易按到刪除；手機有天數跳轉列，不需要收） */}
+                <button onClick={() => fold.toggle(day.dayIndex)} className="hidden lg:inline-flex text-slate-400 hover:text-slate-700" aria-expanded={!collapsed} aria-label={collapsed ? `展開第 ${day.dayIndex} 天` : `收起第 ${day.dayIndex} 天`}>
                   {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
                 </button>
             </div>
@@ -951,8 +960,10 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     },
     onDragCancel: () => { setDraggingDay(false); setInsertAt(undefined); },
   });
+  // 手機沒有收合鈕，桌機收起來的天切到窄螢幕也要展開，不然打不開
+  const narrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches, () => false);
   const fold = {
-    folded: (d: number) => foldedDays.has(d),
+    folded: (d: number) => !narrow && foldedDays.has(d),
     toggle: (d: number) => setFoldedDays(prev => { const n = new Set(prev); if (n.has(d)) n.delete(d); else n.add(d); return n; }),
   };
   // 手機左滑：同時只開一列
@@ -974,13 +985,14 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <ItemActionsContext.Provider value={itemActions ? { ...itemActions, money: customMoney ?? { symbol: currencySymbol, ...SAME } } : undefined}>
     <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${n.toLocaleString()}`) }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
-    <Card className="h-full flex flex-col gap-0 py-0 bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
+    {/* 手機不用卡片框（2026-12-07 Camilla：桌機用框分左右兩欄；手機一次只看一個分頁，框只是佔空間、把字擠窄） */}
+    <Card className="h-full flex flex-col gap-0 py-0 shadow-none rounded-none border-0 bg-transparent lg:rounded-xl lg:border lg:bg-white/50 lg:backdrop-blur-sm lg:border-slate-200/60">
       <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} />
       <CardContent ref={scrollRoot} className="flex-1 min-h-0 p-0 overflow-hidden relative">
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
         <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
             {/* 手機留白縮小：外框裡又有每天的框，兩層 16px 留白把名稱擠窄了 */}
-            <div className="p-2 lg:p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
+            <div className="px-0 py-2 lg:p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
                 <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
                 <SortableContext id="sortable-days" items={days.map(d => `daysort-${d.dayIndex}`)} strategy={verticalListSortingStrategy}>
                 {days.map((day, i) => (
