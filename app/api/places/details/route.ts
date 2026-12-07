@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { findRegion } from "@/lib/regions";
 import { isFoodOrShop, lodgingKind } from "@/lib/places/place-kind";
 import { DEGRADED, DEMO_PREFIX, demoDetails, isQuotaError } from "@/lib/quota";
+import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 選定建議後查座標，結束 session（PRD 4.2）。**只查基本欄位**（location、types、addressComponents），
@@ -14,14 +15,18 @@ const QuerySchema = z.object({
   sessionToken: z.string().uuid(),
 });
 
+/** 失敗記帳（lib/failure-log.ts，2026-12-07 Camilla 選乙）：回應送出後才記，不拖慢使用者 */
+const failLater = (service: FailureService) => (reason: FailureReason) => after(() => recordFailure(service, reason));
+
 export async function GET(request: Request) {
+  const fail = failLater("place_details");
   const url = new URL(request.url);
   const parsed = QuerySchema.safeParse({ placeId: url.searchParams.get("placeId"), sessionToken: url.searchParams.get("sessionToken") });
   if (!parsed.success) return NextResponse.json({ found: false }, { status: 400 });
   // 示範地點（配額用完時搜尋框給的）不查 Google
   if (parsed.data.placeId.startsWith(DEMO_PREFIX)) return NextResponse.json(demoDetails(parsed.data.placeId) ?? { found: false });
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key) return NextResponse.json({ found: false, error: "伺服器沒有設定金鑰" });
+  if (!key) { fail("no_key"); return NextResponse.json({ found: false, error: "伺服器沒有設定金鑰" }); }
 
   try {
     const res = await fetch(
@@ -29,8 +34,12 @@ export async function GET(request: Request) {
       { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,types,addressComponents" } },
     );
     const json = await res.json();
-    if (isQuotaError(res.status, json)) return NextResponse.json({ found: false, error: "quota", degraded: DEGRADED });
-    if (!res.ok || !json.location) return NextResponse.json({ found: false, error: json.error?.status ?? `HTTP ${res.status}` });
+    if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ found: false, error: "quota", degraded: DEGRADED }); }
+    if (!res.ok || !json.location) {
+      // 查得到但沒有座標不算服務壞掉，只記 HTTP 錯誤
+      if (!res.ok) fail(`http_${res.status}`);
+      return NextResponse.json({ found: false, error: json.error?.status ?? `HTTP ${res.status}` });
+    }
     const at = { lat: json.location.latitude as number, lng: json.location.longitude as number };
     const region = findRegion(at);
     // kind 給住宿搜尋框用（v3.8 決定 42）：types 本來就在基本欄位裡，不多花錢
@@ -43,6 +52,7 @@ export async function GET(request: Request) {
       ...(country ? { countryCode: country } : {}),
     });
   } catch {
+    fail("network");
     return NextResponse.json({ found: false, error: "連線失敗" });
   }
 }

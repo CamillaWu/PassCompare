@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { recordFailure, type FailureReason } from "@/lib/failure-log";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { MAX_CHARS, GeminiError, readItinerary, usd } from "@/lib/paste/read";
@@ -31,6 +32,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  // 失敗記帳（lib/failure-log.ts，2026-12-07 Camilla 選乙）：回應送出後才記。讀不懂、到上限是使用者那邊的事，不算服務失敗
+  const fail = (reason: FailureReason) => after(() => recordFailure("paste", reason));
   const started = Date.now();
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ status: "error", message: "格式不對" }, { status: 400 });
@@ -45,7 +48,7 @@ export async function POST(request: Request) {
   const person = personKey(request.headers);
   let limit;
   try { limit = await checkPaste(person, admin); }
-  catch { return NextResponse.json({ status: "error", message: "暫時不能讀行程，請稍後再試" }); }
+  catch { fail("store_unavailable"); return NextResponse.json({ status: "error", message: "暫時不能讀行程，請稍後再試" }); }
   if (!limit.ok) {
     logUsage({ status: `limit_${limit.which}`, chars: length });
     return NextResponse.json({ status: "limit", which: limit.which });
@@ -56,6 +59,7 @@ export async function POST(request: Request) {
     read = await readItinerary(text);
   } catch (e) {
     // Gemini 出錯不算次數
+    fail("gemini_error");
     logUsage({ status: "gemini_error", chars: length, error: e instanceof GeminiError ? e.message : "unknown" });
     return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試" });
   }
@@ -80,6 +84,7 @@ export async function POST(request: Request) {
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) {
+    fail("no_maps_key");
     logUsage({ status: "no_maps_key", chars: length, ...cost, refunded: true });
     return NextResponse.json({ status: "error", message: "伺服器沒有設定地圖金鑰，這次不算次數", remaining: await refund() });
   }
@@ -98,6 +103,7 @@ export async function POST(request: Request) {
   } catch (e) {
     stopped = true;
     const slow = e instanceof PlaceTimeout;
+    fail(slow ? "place_timeout" : "place_error");
     logUsage({ status: slow ? "place_timeout" : "place_error", chars: length, ...cost, googleCalls: searcher.calls, ms: Date.now() - started, refunded: true, ...(slow ? {} : { error: String(e).slice(0, 100) }) });
     const message = slow
       // 不建議「分成兩段貼」：每貼一次都開一份新的行程，不會接在一起（2026-12-07 Camilla 指出）

@@ -9,6 +9,7 @@
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { demoNotice } from "../lib/demo-notice";
+import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
 import { placeToItem, sampleItinerary } from "../lib/regions";
@@ -1239,6 +1240,26 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const perk = (n: string) => tram.perks?.find(k => k.nameInTerms === n)?.match?.ticketId;
     check("函館市電一日券優惠：摩周丸、函館美術館、五稜郭塔對到門票", perk("函館市青函連絡船記念館 摩周丸") === "tkt_MASHUMARU" && perk("北海道立函館美術館") === "tkt_HAKODATE_MUSEUM" && perk("五稜郭タワー") === "tkt_GORYOKAKU");
     check("東京、大阪、首爾照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
+  }
+
+  console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");
+  {
+    // 本機沒有 Upstash：用記憶體記，跟本機開發同一條路
+    const before = await failureSummary(7);
+    const n0 = before.rows.find(r => r.service === "search" && r.reason === "no_key")?.counts[0] ?? 0;
+    await recordFailure("search", "no_key");
+    await recordFailure("search", "no_key");
+    await recordFailure("routes", "http_403");
+    const sum = await failureSummary(7);
+    const row = sum.rows.find(r => r.service === "search" && r.reason === "no_key");
+    check("同一天同一種失敗累加次數，今天在第一欄", sum.days.length === 7 && row?.counts[0] === n0 + 2, JSON.stringify(row));
+    check("不同服務、原因分開列", sum.rows.some(r => r.service === "routes" && r.reason === "http_403"));
+    check("原因說明：固定原因用中文、HTTP 狀態碼寫成 HTTP 403", reasonLabel("no_key") === "沒設金鑰" && reasonLabel("http_403") === "HTTP 403");
+    process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "x";
+    check("Upstash 連不上：記帳不丟錯誤（不能拖垮正常回應）", await recordFailure("fx", "network").then(() => true, () => false));
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
