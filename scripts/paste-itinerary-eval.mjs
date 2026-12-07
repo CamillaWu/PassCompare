@@ -16,6 +16,7 @@
  *   node scripts/paste-itinerary-eval.mjs                  全部題目
  *   node scripts/paste-itinerary-eval.mjs --only=5,6       只跑某幾題
  *   node scripts/paste-itinerary-eval.mjs --free-then-paid 公開題目免費 key 失敗改用付費
+ *   node scripts/paste-itinerary-eval.mjs --paid           公開題目也直接用付費 key（Camilla 明說才用）
  *   node scripts/paste-itinerary-eval.mjs --dev            用 Flash-Lite 確認流程（分數不能拿來比）
  *   node scripts/paste-itinerary-eval.mjs --read-only      只叫 Gemini、存 AI 輸出，不搜 Google（Google 每日配額不夠時，先讀、改天再算分）
  *   node scripts/paste-itinerary-eval.mjs --rescore=<檔>   不叫 Gemini，用存好的 AI 輸出重新算分
@@ -122,9 +123,12 @@ const PROMPT_HEAD = `你會收到一段旅客自己寫的旅遊行程原文（�
 const buildPrompt = text => `${PROMPT_HEAD}\n<行程原文>\n${text.split("</行程原文>").join("")}\n</行程原文>`;
 
 const FREE_THEN_PAID = process.argv.includes("--free-then-paid");
+// --paid：公開題目也直接用付費 key（Camilla 明說才用；2026-12-07 題目 7 免費 key 兩次連線失敗，她說用付費跑）
+const PAID = process.argv.includes("--paid");
 async function callGemini(text, priv) {
-  let key = priv ? get("GEMINI_API_KEY") : (get("GEMINI_API_KEY_FREE") ?? get("GEMINI_API_KEY"));
-  let tier = priv || !get("GEMINI_API_KEY_FREE") ? "paid" : "free";
+  const paid = priv || PAID || !get("GEMINI_API_KEY_FREE");
+  let key = paid ? get("GEMINI_API_KEY") : get("GEMINI_API_KEY_FREE");
+  let tier = paid ? "paid" : "free";
   for (let i = 0; ; i++) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST",
@@ -233,7 +237,7 @@ for (const c of CASES.filter(c => !only || only.includes(c.id))) {
     if (!ai) continue;
   } else {
     const text = readFileSync(DIR + c.file, "utf8");
-    console.log(`題目 ${c.id}：呼叫 ${MODEL}（${c.private ? "付費" : "免費"} key）…`);
+    console.log(`題目 ${c.id}：呼叫 ${MODEL}（${c.private || PAID ? "付費" : "免費"} key）…`);
     let r;
     try { r = await callGemini(text, c.private); }
     catch (e) { console.log(`  題目 ${c.id} 失敗，跳過：${e.message.slice(0, 80)}`); continue; }

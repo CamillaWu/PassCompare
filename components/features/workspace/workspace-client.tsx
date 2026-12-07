@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-card";
-import { ItineraryBoard, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
+import { type CustomMoney, ItineraryBoard, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical } from "lucide-react";
@@ -448,9 +448,19 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     }
     return new Intl.NumberFormat("zh-TW", { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
   }, [money, fx]);
+  // 自訂項目價格跟著切換（2026-12-07 Camilla）：存當地貨幣，選台幣時照同一份匯率換算顯示與輸入
+  const customMoney = useMemo<CustomMoney>(() => {
+    const { currencyCode: cur, currencySymbol: sym } = currentData.locationInfo;
+    const rate = fx?.twdPer[cur];
+    if (money === "twd" && cur !== "TWD" && rate) return { symbol: "NT$", toShown: n => Math.round(n * rate), fromShown: n => Math.round(n / rate) };
+    return { symbol: sym, toShown: n => n, fromShown: n => n };
+  }, [money, fx, currentData.locationInfo]);
   const localSymbols = [...new Set(comparisons.map(c => c.data.locationInfo.currencySymbol))].join("／") || currentData.locationInfo.currencySymbol;
   const currencyToggle = fx ? (
-    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-slate-500">
+    <span className="inline-flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-sm text-slate-500">
+      {/* 匯率說明放在左邊：切到當地貨幣時只隱藏、不拿掉，切換按鈕才不會跳（2026-12-01 Camilla）。
+          以前放在按鈕右邊，隱藏後右邊空一塊，按鈕對不齊右邊（2026-12-07 Camilla） */}
+      <span className={`text-xs text-slate-400 ${money === "twd" ? "" : "invisible"}`} aria-hidden={money !== "twd"}>約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>
       <span className="whitespace-nowrap">金額顯示</span>
       <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
         {(["twd", "local"] as const).map(m => (
@@ -459,8 +469,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
           </button>
         ))}
       </span>
-      {/* 切到當地貨幣時只隱藏、不拿掉，切換按鈕的位置才不會跳（2026-12-01 Camilla） */}
-      <span className={`text-xs text-slate-400 ${money === "twd" ? "" : "invisible"}`} aria-hidden={money !== "twd"}>約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>
     </span>
   ) : null;
   // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
@@ -731,6 +739,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 unscheduled={unscheduled}
                 itemActions={itemActions}
                 currencySymbol={currentData.locationInfo.currencySymbol}
+                customMoney={customMoney}
                             formatPrice={fmtFor(currentData.locationInfo.currencyCode)}
                 dayActions={{
                   onAddDay: () => { addDay(); setTargetDay(itineraryDays.length + 1); },

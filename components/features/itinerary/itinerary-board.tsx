@@ -36,8 +36,10 @@ interface ItineraryBoardProps {
   /** 還沒排（v3.11，決定 45）：不算進比價，放在行程最上方（2026-12-02 Camilla 選甲） */
   unscheduled?: ItineraryItem[];
   itemActions?: ItemActions;
-  /** 自訂項目價格前面的幣別符號 */
+  /** 自訂項目價格前面的幣別符號（當地貨幣） */
   currencySymbol?: string;
+  /** 自訂項目價格跟著「台幣／當地」切換；沒給就用當地貨幣 */
+  customMoney?: CustomMoney;
   /** 門票價格與連結（2026-12-07） */
   ticketInfo?: Record<string, TicketInfo>;
   /** 金額格式：跟「台幣／當地」切換同一套 */
@@ -95,7 +97,13 @@ export interface ItemActions {
   onSetCustom: (instanceId: string, name: string, price: number | undefined) => void;
   onAddCustom: (dayIndex: number, name: string, price: number | undefined) => void;
 }
-const ItemActionsContext = createContext<(ItemActions & { currencySymbol: string }) | undefined>(undefined);
+/**
+ * 自訂項目價格用哪個幣別輸入：跟「台幣／當地」切換連動（2026-12-07 Camilla）。
+ * 一律存當地貨幣（比價引擎只算當地貨幣）；選台幣時照匯率換算顯示、輸入的台幣換回當地貨幣存
+ */
+export interface CustomMoney { symbol: string; toShown: (local: number) => number; fromShown: (shown: number) => number }
+const SAME: Omit<CustomMoney, "symbol"> = { toShown: n => n, fromShown: n => n };
+const ItemActionsContext = createContext<(ItemActions & { money: CustomMoney }) | undefined>(undefined);
 
 /** 價格輸入：空白＝沒填（v3.11：不用 0，0 是免費） */
 const parsePrice = (s: string) => { const n = Number(s.replace(/[,\s]/g, "")); return s.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined; };
@@ -103,12 +111,19 @@ const parsePrice = (s: string) => { const n = Number(s.replace(/[,\s]/g, "")); r
 /** 自訂項目的價格，就地改（看板第 3 張，2026-12-02 Camilla 選甲） */
 function CustomPrice({ item }: { item: Extract<ItineraryItem, { type: "custom" }> }) {
   const ia = useContext(ItemActionsContext);
-  const [v, setV] = useState(item.price?.toString() ?? "");
+  const shown = (p: number | undefined) => (p === undefined || !ia ? "" : ia.money.toShown(p).toString());
+  const [v, setV] = useState(shown(item.price));
   if (!ia) return null;
-  const commit = () => { const p = parsePrice(v); if (p !== item.price) ia.onSetCustom(item.instanceId, item.name, p); };
+  const commit = () => {
+    const typed = parsePrice(v);
+    // 沒改數字就不存：台幣換回當地貨幣再換回台幣可能差 1 元，不要因為點一下就改掉原本的價格
+    if (v === shown(item.price)) return;
+    const p = typed === undefined ? undefined : ia.money.fromShown(typed);
+    if (p !== item.price) ia.onSetCustom(item.instanceId, item.name, p);
+  };
   return (
     <span className="inline-flex items-center gap-1" onPointerDown={e => e.stopPropagation()}>
-      {ia.currencySymbol}
+      {ia.money.symbol}
       <input value={v} onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
         inputMode="numeric" placeholder="價格（選填）" aria-label={`${item.name} 的價格（選填）`}
         className="w-24 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-sm text-slate-700" />
@@ -129,13 +144,14 @@ function AddCustomForm({ dayIndex, onClose }: { dayIndex: number; onClose: () =>
   const add = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    ia.onAddCustom(dayIndex, name.trim().slice(0, 100), parsePrice(price));
+    const typed = parsePrice(price);
+    ia.onAddCustom(dayIndex, name.trim().slice(0, 100), typed === undefined ? undefined : ia.money.fromShown(typed));
     onClose();
   };
   return (
     <form onSubmit={add} onKeyDown={e => { if (e.key === "Escape") onClose(); }} className="ml-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 text-sm">
       <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="自訂項目名稱，例如：一日團、租車" aria-label="自訂項目名稱" className="min-w-0 basis-full sm:basis-0 flex-1 rounded border border-slate-200 px-2 py-1" />
-      <span className="inline-flex items-center gap-1">{ia.currencySymbol}
+      <span className="inline-flex items-center gap-1">{ia.money.symbol}
         <input value={price} onChange={e => setPrice(e.target.value)} inputMode="numeric" placeholder="價格（選填）" aria-label="自訂項目價格（選填）" className="w-28 rounded border border-slate-200 px-2 py-1" />
       </span>
       <button className="rounded bg-slate-900 px-3 py-1 text-white disabled:opacity-40" disabled={!name.trim()}>加入</button>
@@ -365,7 +381,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
           {/* 自訂項目只留價格框，不再寫「自己輸入」；門票寫出價格（2026-12-07 Camilla 同意建議） */}
           {item.type === 'transport' ? '交通（以趟數估算）'
-            : item.type === 'custom' ? (ia ? <CustomPrice item={item} /> : null)
+            : item.type === 'custom' ? (ia ? <CustomPrice key={ia.money.symbol} item={item} /> : null)
             : item.type === 'ticket' ? <span>門票 {tinfo.info[item.refId] ? tinfo.fmt(tinfo.info[item.refId].price) : ""}</span>
             : item.reason === 'area' ? '區域，沒有門票'
             : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`
@@ -639,7 +655,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
   const lastNightName = (prev: ItineraryDay | undefined) => {
@@ -694,7 +710,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <InsertAtContext.Provider value={insertAt}>
     <FoldContext.Provider value={fold}>
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
-    <ItemActionsContext.Provider value={itemActions ? { ...itemActions, currencySymbol } : undefined}>
+    <ItemActionsContext.Provider value={itemActions ? { ...itemActions, money: customMoney ?? { symbol: currencySymbol, ...SAME } } : undefined}>
     <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${n.toLocaleString()}`) }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     <Card className="h-full flex flex-col gap-0 py-0 bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
