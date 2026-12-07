@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
@@ -222,7 +222,9 @@ function InsertLine() {
 }
 
 /** 手機左滑：現在滑開的是哪一個（同時只開一個） */
-const SwipeContext = createContext<{ openId: string | null; setOpenId: (id: string | null) => void }>({ openId: null, setOpenId: () => {} });
+const SwipeContext = createContext<{ openId: string | null; setOpenId: (id: string | null) => void; demoId?: string | null; onDemoDone?: () => void }>({ openId: null, setOpenId: () => {} });
+/** 手勢示範看過了就記在這個瀏覽器，不再出現 */
+const GESTURE_DEMO_KEY = "pc-gesture-demo-seen";
 /** 滑開後露出的寬度：複製、刪除兩顆，各 64px（手指好按的大小） */
 const SWIPE_W = 128;
 
@@ -387,8 +389,34 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   const touch = useRef<{ x: number; y: number; base: number; dir?: "h" | "v" } | null>(null);
   const shown = dx ?? (isOpen ? -SWIPE_W : 0);
   const [staySheet, setStaySheet] = useState(false);
+  // 手勢示範（2026-12-07 Camilla 選乙）：左滑和長按 ⋮⋮ 都是看不出來的手勢。
+  // 第一次看到行程時，第一張卡自己滑開一半露出「複製／刪除」再收回，接著 ⋮⋮ 旁冒泡泡「按住拖曳換順序」。
+  // 不用常駐文字：示範一次比讀一行字好記，示範完畫面就乾淨（手機要省空間）。
+  // 等這張卡真的出現在畫面上才演：行程分頁沒打開時演了也沒人看到
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [demo, setDemo] = useState<"open" | "bubble" | null>(null);
+  const isDemo = swipe.demoId === item.instanceId;
+  const onDemoDone = swipe.onDemoDone;
+  useEffect(() => {
+    if (!isDemo || !rowRef.current) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const io = new IntersectionObserver(([en]) => {
+      if (!en.isIntersecting) return;
+      io.disconnect();
+      onDemoDone?.();
+      timers.push(setTimeout(() => setDemo("open"), 500));
+      timers.push(setTimeout(() => setDemo(null), 1500));
+      timers.push(setTimeout(() => setDemo("bubble"), 1900));
+      timers.push(setTimeout(() => setDemo(null), 5400));
+    }, { threshold: 1 });
+    io.observe(rowRef.current);
+    return () => { io.disconnect(); timers.forEach(clearTimeout); };
+  }, [isDemo, onDemoDone]);
+  const shownWithDemo = demo === "open" ? -SWIPE_W : shown;
   const swipeHandlers = {
     onTouchStart: (e: React.TouchEvent) => {
+      // 使用者自己動手了，泡泡就收掉，不擋字
+      setDemo(null);
       // 桌機寬度不用滑：複製、刪除本來就在右邊
       if (window.innerWidth >= 1024) return;
       const t = e.touches[0];
@@ -439,13 +467,13 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
 
   return (
     <div
-      ref={setNodeRef}
+      ref={el => { setNodeRef(el); rowRef.current = el; }}
       id={`item-${item.instanceId}`}
       style={style}
       className="relative lg:ml-2 overflow-hidden rounded-lg"
     >
       {/* 滑開後露出的按鈕（只有手機）。沒滑開就不畫，免得從半透明的卡片底下透出來 */}
-      {shown < 0 && actions && (
+      {shownWithDemo < 0 && actions && (
         <div className="absolute inset-y-0 right-0 flex lg:hidden" style={{ width: SWIPE_W }}>
           <label className="relative flex flex-1 flex-col items-center justify-center gap-0.5 bg-slate-200 text-xs text-slate-700">
             <Copy className="w-4 h-4" />
@@ -477,7 +505,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       {...swipeHandlers}
       // 只對顏色做轉場：transition-all 會連 transform 一起轉場，跟拖曳函式庫自己的位移動畫打架，拖起來一頓一頓的。
       // 手機底色要不透明，滑開時才蓋得住後面的按鈕；touch-action: pan-y 讓左右滑交給我們、上下照樣捲動
-      style={{ transform: shown ? `translateX(${shown}px)` : undefined, transition: dx === null ? "transform 150ms ease-out" : undefined, touchAction: "pan-y" }}
+      style={{ transform: shownWithDemo ? `translateX(${shownWithDemo}px)` : undefined, transition: dx === null ? `transform ${isDemo ? 300 : 150}ms ease-out` : undefined, touchAction: "pan-y" }}
       className={`group relative flex items-center gap-2 lg:gap-3 p-2 rounded-lg border transition-colors
         ${isDragging ? "bg-blue-50 border-blue-200" : item.pending ? "bg-amber-50 border-amber-300" : "bg-white border-slate-200/70 lg:bg-slate-50/50 lg:border-transparent hover:bg-white hover:border-slate-100/50 hover:shadow-sm"}`}
     >
@@ -485,6 +513,12 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing p-2 -m-1 lg:p-1 lg:m-0 lg:-ml-1 text-slate-300 hover:text-slate-500 transition-colors" style={{ touchAction: "manipulation" }} aria-label="按住拖曳排序">
          <GripVertical className="w-4 h-4" />
       </div>
+      {demo === "bubble" && (
+        <span className="pointer-events-none absolute left-9 top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow lg:hidden">
+          <span className="absolute -left-1 top-1/2 -translate-y-1/2 border-y-4 border-r-4 border-y-transparent border-r-slate-900" />
+          按住 <GripVertical className="inline w-3 h-3 -mt-0.5" /> 拖曳換順序
+        </span>
+      )}
 
       {/* 手機省下圖示的寬度給名稱（以前名稱常被切成「五稜郭塔 …」）；門票、地點看下一行的「門票 ¥…」「未查價」就分得出來 */}
       <div className="hidden lg:flex w-8 h-8 rounded-full bg-white border border-slate-100 items-center justify-center shrink-0 shadow-sm">
@@ -1027,6 +1061,15 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
   };
   // 手機左滑：同時只開一列
   const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
+  // 手勢示範只給第一張能滑的卡（不是交通）；看過記在瀏覽器。桌機有按鈕不用示範
+  // 選定後就不換：不然那張卡被刪掉，示範會換到下一張再演一次
+  const [demoId, setDemoId] = useState<string | null>(null);
+  const firstSwipeable = days.flatMap(d => d.items).find(i => i.type !== "transport" && !i.pending)?.instanceId;
+  useEffect(() => {
+    if (demoId || !narrow || !dayActions || !firstSwipeable || localStorage.getItem(GESTURE_DEMO_KEY) === "1") return;
+    setDemoId(firstSwipeable);
+  }, [demoId, narrow, dayActions, firstSwipeable]);
+  const onDemoDone = useCallback(() => { localStorage.setItem(GESTURE_DEMO_KEY, "1"); }, []);
   // 刪掉一天：後面的天往前補，收合狀態也往前補
   const actionsWithFold = dayActions && {
     ...dayActions,
@@ -1046,7 +1089,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     },
   };
   return (
-    <SwipeContext.Provider value={{ openId: swipeOpenId, setOpenId: setSwipeOpenId }}>
+    <SwipeContext.Provider value={{ openId: swipeOpenId, setOpenId: setSwipeOpenId, demoId, onDemoDone }}>
     <DraggingDayContext.Provider value={draggingDay}>
     <InsertAtContext.Provider value={insertAt}>
     <FoldContext.Provider value={fold}>
