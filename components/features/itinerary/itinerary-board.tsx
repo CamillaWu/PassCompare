@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp } from "lucide-react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
 import { effectiveLodging, lastNightOf } from "@/lib/transport/legs";
@@ -492,7 +492,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     };
 
     return (
-        <div ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2">
+        <div ref={sortable.setNodeRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
              {/* Day Header */}
             <div className={`group/day flex items-center gap-2 p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
                 {actions && (
@@ -655,8 +655,77 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     );
 }
 
+/**
+ * 行程區上方固定一排天數（2026-12-07 Camilla 選甲，看過甲乙丙草圖）：點了捲到那天，捲動時亮起現在看到的那天。
+ * 每天照樣全部列出（不是一次只看一天的分頁，乙），地點才能直接從一天拖到另一天。
+ * 放在捲動區外面，所以一直看得到
+ */
+function DayTabs({ days, startDate, scrollRoot }: { days: ItineraryDay[]; startDate?: string; scrollRoot: React.RefObject<HTMLDivElement | null> }) {
+  const [current, setCurrent] = useState<number | undefined>(days[0]?.dayIndex);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const clickedRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const vp = scrollRoot.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
+    if (!vp) return;
+    // 現在看到的那天：捲動區頂端往下一點的位置落在哪一天
+    const update = () => {
+      const top = vp.getBoundingClientRect().top + 48;
+      let cur: number | undefined = days[0]?.dayIndex;
+      for (const el of vp.querySelectorAll<HTMLElement>("[data-day]")) {
+        if (el.getBoundingClientRect().top <= top) cur = Number(el.dataset.day);
+      }
+      // 捲到底了：最後幾天捲不到頂端。剛剛點的那天在畫面裡就亮它，不然亮最後一天
+      if (vp.scrollTop + vp.clientHeight >= vp.scrollHeight - 4) {
+        const vpr = vp.getBoundingClientRect();
+        const clicked = clickedRef.current !== undefined ? vp.querySelector<HTMLElement>(`#day-${clickedRef.current}`)?.getBoundingClientRect() : undefined;
+        cur = clicked && clicked.top < vpr.bottom && clicked.bottom > vpr.top ? clickedRef.current : days[days.length - 1]?.dayIndex;
+      }
+      setCurrent(cur);
+    };
+    update();
+    vp.addEventListener("scroll", update, { passive: true });
+    return () => vp.removeEventListener("scroll", update);
+  }, [days, scrollRoot]);
+  // 亮起的那天要看得到：天數多時這排會左右捲，跟著捲過去
+  // 只捲這一排（不用 scrollIntoView：它會連外層一起捲，打斷正在捲到那天的動畫）
+  useEffect(() => {
+    const row = rowRef.current;
+    const tab = row?.querySelector<HTMLElement>(`[data-tab="${current}"]`);
+    if (!row || !tab) return;
+    if (tab.offsetLeft < row.scrollLeft) row.scrollLeft = tab.offsetLeft - 12;
+    else if (tab.offsetLeft + tab.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = tab.offsetLeft + tab.offsetWidth - row.clientWidth + 12;
+  }, [current]);
+  if (days.length < 2) return null;
+  const go = (d: number) => {
+    clickedRef.current = d;
+    setCurrent(d);
+    const vp = scrollRoot.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
+    const el = vp?.querySelector<HTMLElement>(`#day-${d}`);
+    if (!vp || !el) return;
+    const target = () => vp.scrollTop + el.getBoundingClientRect().top - vp.getBoundingClientRect().top - 8;
+    vp.scrollTo({ top: target(), behavior: "smooth" });
+    // 捲動途中上面的內容高度可能變（交通時間載入），捲完再對齊一次
+    vp.addEventListener("scrollend", () => { if (Math.abs(target() - vp.scrollTop) > 4) vp.scrollTo({ top: target() }); }, { once: true });
+  };
+  return (
+    <div ref={rowRef} className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-slate-200/70 bg-white/80 px-3 py-2" role="tablist" aria-label="跳到第幾天">
+      {days.map(d => {
+        const date = dayLabel(startDate, d.dayIndex)?.replace(/（.）$/, "");
+        const on = d.dayIndex === current;
+        return (
+          <button key={d.dayIndex} data-tab={d.dayIndex} role="tab" aria-selected={on} onClick={() => go(d.dayIndex)}
+            className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-sm ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"}`}>
+            {d.dayIndex}{date && <span className={`ml-1 text-xs ${on ? "text-slate-300" : "text-slate-400"}`}>{date}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
+  const scrollRoot = useRef<HTMLDivElement>(null);
   // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
   const lastNightName = (prev: ItineraryDay | undefined) => {
     const n = lastNightOf(prev, lodging);
@@ -714,7 +783,8 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${n.toLocaleString()}`) }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     <Card className="h-full flex flex-col gap-0 py-0 bg-white/50 backdrop-blur-sm border-slate-200/60 shadow-none">
-      <CardContent className="flex-1 p-0 overflow-hidden relative">
+      <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} />
+      <CardContent ref={scrollRoot} className="flex-1 min-h-0 p-0 overflow-hidden relative">
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
         <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block">
             <div className="p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
