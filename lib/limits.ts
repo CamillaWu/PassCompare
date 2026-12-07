@@ -27,6 +27,7 @@ export const thisMonth = (now = new Date()) => today(now).slice(0, 7);
 interface Store {
   get(key: string): Promise<number>;
   incr(key: string, ttlSeconds?: number): Promise<number>;
+  decr(key: string): Promise<number>;
 }
 
 function upstash(url: string, token: string): Store {
@@ -44,6 +45,7 @@ function upstash(url: string, token: string): Store {
     async get(key) { return Number((await call([["GET", key]]))[0]?.result ?? 0); },
     // 兩天後自動刪掉：只需要今天的數字
     async incr(key, ttl = 172800) { return Number((await call([["INCR", key], ["EXPIRE", key, ttl]]))[0]?.result ?? 0); },
+    async decr(key) { return Number((await call([["DECR", key]]))[0]?.result ?? 0); },
   };
 }
 
@@ -51,6 +53,7 @@ const memory = new Map<string, number>();
 const memoryStore: Store = {
   async get(key) { return memory.get(key) ?? 0; },
   async incr(key) { const n = (memory.get(key) ?? 0) + 1; memory.set(key, n); return n; },
+  async decr(key) { const n = (memory.get(key) ?? 0) - 1; memory.set(key, n); return n; },
 };
 
 /** Vercel Marketplace 裝的 Upstash 會放 KV_REST_API_*；自己建的是 UPSTASH_REDIS_REST_*，兩種都收 */
@@ -111,11 +114,25 @@ export async function checkPaste(person: string, admin: boolean): Promise<LimitC
  * Gemini 讀完才記一次（讀不懂也算：Gemini 已經讀過、會收錢；Gemini 出錯不算，2026-12-02 資安第 6 條）。
  * 先查再記，同一秒兩個請求可能都通過；一天多一兩次不影響費用，換來的是 Gemini 出錯不扣次數
  */
-export async function recordPaste(person: string): Promise<void> {
+export async function recordPaste(person: string): Promise<string> {
+  const day = today();
+  const store = getStore();
+  if (!store) return day;
+  const k = keys(person, day);
+  await Promise.all([store.incr(k.person), store.incr(k.site)]);
+  return day;
+}
+
+/**
+ * 退回一次（2026-12-07 Camilla 選甲）：Gemini 讀完了，但後面對地點出錯或花太久，使用者什麼都沒拿到。
+ * 不退的話，再試一次又扣一次，等於一次都沒成功就被扣。Gemini 的錢已經花了（通常約 US$0.01），這是刻意吃下的成本。
+ * day 用記次數當時的日期：跨午夜才退的話，不能退到隔天的帳上（會變成負數、多送一次）
+ */
+export async function refundPaste(person: string, day: string): Promise<void> {
   const store = getStore();
   if (!store) return;
-  const k = keys(person);
-  await Promise.all([store.incr(k.person), store.incr(k.site)]);
+  const k = keys(person, day);
+  await Promise.all([store.decr(k.person), store.decr(k.site)]);
 }
 
 /** 頁面打開時顯示「今天還能讀 N 次」用，不記次數 */
@@ -138,7 +155,9 @@ const gKey = (kind: GSearchKind, now = new Date()) => `gsearch:${thisMonth(now)}
 export async function gsearchAllowed(kind: GSearchKind): Promise<boolean> {
   const store = getStore();
   if (!store) return false;
-  try { return (await store.get(gKey(kind))) < GSEARCH_MONTHLY[kind]; } catch { return false; }
+  // Upstash 連不上時丟出錯誤、不回 false：回 false 會被當成「這個月用完」，畫面說錯原因（2026-12-07 失敗對照表缺口四）。
+  // 呼叫的 checkPaste 會往上丟，讀行程那邊回「暫時不能讀行程，請稍後再試」，一樣不打 Google
+  return (await store.get(gKey(kind))) < GSEARCH_MONTHLY[kind];
 }
 /** 真的打了 Google 才記一次；40 天後自動刪掉 */
 export async function gsearchRecord(kind: GSearchKind): Promise<number> {
@@ -150,5 +169,13 @@ export async function gsearchRecord(kind: GSearchKind): Promise<number> {
  * 先記再打：記完超過上限就不打（同時很多請求時也不會超過太多）。回 false＝這個月用完了
  */
 export async function gsearchTake(kind: GSearchKind): Promise<boolean> {
-  try { return (await gsearchRecord(kind)) <= GSEARCH_MONTHLY[kind]; } catch { return false; }
+  return (await gsearchTry(kind)) === "ok";
+}
+/**
+ * 同 gsearchTake，但分得出為什麼不能打：used_up＝這個月用完；unavailable＝記帳的 Upstash 連不上或沒設。
+ * 兩種都不打 Google（保護帳單），差別只在畫面怎麼說
+ */
+export async function gsearchTry(kind: GSearchKind): Promise<"ok" | "used_up" | "unavailable"> {
+  if (!getStore()) return "unavailable";
+  try { return (await gsearchRecord(kind)) <= GSEARCH_MONTHLY[kind] ? "ok" : "used_up"; } catch { return "unavailable"; }
 }

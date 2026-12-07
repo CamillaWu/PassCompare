@@ -5,6 +5,7 @@
  * 設計、標準答案、門檻見 vault：03 驗證/評測/【評測】比價王：給地區找出有哪些票
  *
  * 執行：npm run extract:region -- okinawa --runs=3          （要搜尋，只能付費；跑之前先報費用給 Camilla）
+ *       npm run extract:region -- okinawa --runs=3 --split3 --platforms   第三輪：分三類問＋售票平台（每次 6 個請求）
  *       npm run extract:region -- okinawa --recheck=<批次>   用存下來的 AI 回答重新比對，不呼叫 AI
  *
  * 為什麼 prompt 不提示標準答案裡的票：這個測試要量的是「新地區沒人設定時找得全不全」（F4），
@@ -33,15 +34,16 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
     query: "沖繩本島（日本沖繩縣）",
     families: [
       { id: 4, name: "バスモノパス", main: true, match: [/バスモノ|bus ?mono/i] },
+      // 2026-12-01 第一次實跑：AI 列的舊商品。リウボウ旅行的「エンジョイフリーパス」頁現在賣的是とくとくパス，
+      // AI 寫的「美麗海＋11 處設施、¥4,300」是改版前的內容 → 過時的票，算錯（Camilla 確認）
+      { id: 0, name: "美ら海エンジョイパス（舊商品，算錯）", main: false, score: "wrong", match: [/エンジョイ|enjoy ?pass/i] },
+      // 2026-12-02 第三輪：「OKINAWA ENJOY PASS」被分進樂享，所以舊商品這條移到樂享前面
       { id: 13, name: "樂享周遊券", main: true, match: [/樂享|乐享|have fun in okinawa|楽しい沖縄/i] },
       { id: 12, name: "Okinawa FunPASS", main: true, match: [/fun ?pass|好好玩沖繩/i] },
       { id: 11, name: "JTB とくとくパス", main: true, match: [/とくとく|tokutoku/i] },
       { id: 0, name: "Go!Go! 四合一（不計分）", main: false, score: "none", match: [/go ?! ?go|gogo/i] },
       // 2026-12-01 第一次實跑：「沖縄路線バス オフ・ピーク1日パス」沒對到，補「路線バス…パス」
       { id: 2, name: "沖縄路線バス周遊パス", main: true, match: [/周遊パス|路線バス.*パス|路線バス周遊|路線巴士周遊|OTOPa|okinawa bus pass|bus.*pass/i] },
-      // 2026-12-01 第一次實跑：AI 列的舊商品。リウボウ旅行的「エンジョイフリーパス」頁現在賣的是とくとくパス，
-      // AI 寫的「美麗海＋11 處設施、¥4,300」是改版前的內容 → 過時的票，算錯（待 Camilla 確認）
-      { id: 0, name: "美ら海エンジョイパス（舊商品，算錯）", main: false, score: "wrong", match: [/エンジョイ|enjoy ?pass/i] },
       // 2026-12-01 第一次實跑：AI 找到、標準答案漏的真票（官方頁 yanbaru-expressbus.com/freepass），Camilla 勾「算」→ 第 20 個系列
       { id: 20, name: "古宇利フリーきっぷ（やんばる急行三島線）", main: false, match: [/古宇利.*(フリー|自由)|三島線.*(フリー|乗り放題)/] },
       { id: 14, name: "東京バス（沖縄）フリーパス", main: false, match: [/東京バス|東京巴士|tokyo ?bus/i] },
@@ -61,6 +63,15 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 0, name: "やんばるグルっと（標準答案：不算）", main: false, score: "wrong", match: [/グルっと|環遊/] },
       { id: 1, name: "單軌電車搭到飽（ゆいレール）", main: true, match: [/ゆいレール|モノレール|yui ?rail|monorail|單軌|单轨/i] },
       { id: 19, name: "Klook 沖繩景點通票", main: false, match: [/klook/i] },
+      // 2026-12-02 第三輪：AI 找到、標準答案沒有的，Claude 用瀏覽器查證、Camilla 勾選
+      { id: 21, name: "LeaLea 接駁巴士 美浜アメリカンビレッジ 1日券", main: false, match: [/lealea|アメリカンビレッジ|american ?village/i] },
+      { id: 0, name: "那覇市文化施設共通入場券 WAKUWAKU（2025-08 停售，算錯）", main: false, score: "wrong", match: [/wakuwaku|文化施設共通/i] },
+      { id: 0, name: "ジンベエ・マリン＋美ら海套票（找不到現行販售頁，算錯）", main: false, score: "wrong", match: [/ジンベエ|じんべえ|jinbei|美ら海高速船|第一マリン/i, /水族館|aquarium|セット/i] },
+      // 只有船票（ジンベエ・マリン往復乗船券）：查證表說「船票本身不是通票」；看不出是不是來回優惠，先不計分
+      { id: 0, name: "ジンベエ・マリン 船票（不是通票，不計分）", main: false, score: "none", match: [/ジンベエ|じんべえ|jinbei|美ら海高速船|第一マリン/i] },
+      { id: 0, name: "沖縄 8 大観光施設パス（舊名稱或停售，算錯）", main: false, score: "wrong", match: [/8大|８大|eight okinawa/i] },
+      { id: 0, name: "那覇ナイトパス（範圍外：酒吧，不計分）", main: false, score: "none", match: [/ナイトパス|night ?pass/i] },
+      { id: 0, name: "152 番お帰りバス無料チケット（不是買的票，不計分）", main: false, score: "none", match: [/お帰りバス|152/] },
     ],
   },
 };
@@ -73,16 +84,38 @@ const REGIONS: Record<string, { query: string; families: Family[] }> = {
  *
  * focus（--split）：交通、景點分兩次問。第一次實跑每次只列 22～25 筆，熱門票的版本佔掉名額，冷門的擠不進來；
  * 分兩次問看能不能突破。分類是所有地區都通用的，不算針對沖繩的設定。
+ *
+ * 2026-12-02 第三輪（Camilla 同意）：
+ * - --split3：分三類問，多一類「組合票與來回票」。第二輪兩組都一次也沒找到的 5 個系列，全是交通＋門票的組合票或來回票，
+ *   分兩類時它們跟周遊券、景點套票搶名額。三類彼此不重疊，跟 transport／attraction 是不同的切法
+ * - --platforms：在全球售票平台上再問一次（見 PLATFORMS）。找不到的票大多只在售票 App／平台上賣，Google 一般搜尋排不到前面
  */
-type Focus = "all" | "transport" | "attraction";
+type Focus = "all" | "transport" | "attraction" | "t3_pass" | "t3_attraction" | "t3_combo";
 const SCOPE: Record<Focus, string> = {
   all: `要列的：交通的周遊券、一日券、多日券、搭到飽的票、來回優惠票與回數券，以及涵蓋好幾個景點或設施的套票（含交通＋景點的組合票）。`,
   transport: `這次只列交通票：周遊券、一日券、多日券、搭到飽的票、來回優惠票與回數券（鐵路、單軌、路線巴士、機場巴士、社區巴士都算）。景點套票另外問，這次不要列。`,
   attraction: `這次只列套票：涵蓋好幾個景點或設施的套票、交通＋景點的組合票。單純的交通票另外問，這次不要列。`,
+  t3_pass: `這次只列交通的搭到飽類：周遊券、一日券、多日券、搭到飽的票（鐵路、單軌、路線巴士、機場巴士、社區巴士都算）。來回票、回數券、含景點的組合票另外問，這次不要列。`,
+  t3_attraction: `這次只列景點套票：涵蓋好幾個景點或設施、不含交通的套票。含交通的組合票另外問，這次不要列。`,
+  t3_combo: `這次只列兩種：① 交通＋景點門票的組合票（例如來回車票加某個設施的門票）② 來回優惠票、回數券。常見於巴士或鐵路公司的「企劃票」、期間限定票、只在售票 App 或售票網站賣的票。搭到飽的周遊券、單純的景點套票另外問，這次不要列。`,
 };
-const prompt = (q: string, focus: Focus = "all") => `請用 Google 搜尋，列出旅客在「${q}」可以買來省錢的通票，越完整越好。
 
-${SCOPE[focus]}
+/**
+ * 全球售票平台（--platforms，2026-12-02 第三輪）。
+ * 名單不分地區、不隨地區增加（評測文件「怎麼判斷官方網站」Camilla 選乙：售票平台名單屬於規則層維護，不算插手）。
+ * 原本想讓程式直接抓平台的地區頁，2026-12-02 試抓 Klook、KKday 都回 403（擋自動抓取）；不繞過，
+ * 改成請 Gemini 在搜尋時限定平台網域，讀的是 Google 已收錄的內容。
+ */
+const PLATFORMS = [
+  { name: "Klook", domain: "klook.com" },
+  { name: "KKday", domain: "kkday.com" },
+  { name: "ジョルダン（乗換案内のチケット）", domain: "jorudan.co.jp" },
+];
+const platformScope = (pl: { name: string; domain: string }) =>
+  `這次只看售票平台「${pl.name}」：請搜尋 site:${pl.domain} 上這個地區的票，列出交通的周遊券、一日券、多日券、搭到飽的票、來回優惠票與回數券，以及涵蓋好幾個景點或設施的套票（含交通＋景點的組合票）。urls 填平台上那張票的頁面。`;
+const prompt = (q: string, focus: Focus = "all", scopeText?: string) => `請用 Google 搜尋，列出旅客在「${q}」可以買來省錢的通票，越完整越好。
+
+${scopeText ?? SCOPE[focus]}
 不要列的：IC 卡（儲值卡）、單一景點的門票、一日遊行程。
 同一個系列有好幾個版本（1 日、3 日、加購其他交通）時，每個版本各列一筆。
 只列你在搜尋結果裡實際看到的票；不確定現在還有沒有在賣的，照樣列出並在 note 說明。
@@ -112,9 +145,12 @@ async function main() {
   const region = REGIONS[key];
   if (!region) throw new Error(`用法：npm run extract:region -- <地區>，可選：${Object.keys(REGIONS).join("、")}`);
   const recheck = process.argv.find(a => a.startsWith("--recheck="))?.split("=")[1];
-  const split = process.argv.includes("--split");
+  const split3 = process.argv.includes("--split3");
+  const split = process.argv.includes("--split") && !split3;
+  const withPlatforms = process.argv.includes("--platforms");
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const dir = join(ROOT, ".search-runs", `region-${key}${split ? "-split" : ""}-${stamp}`);
+  const runName = `region-${key}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
+  const dir = join(ROOT, ".search-runs", runName);
   mkdirSync(dir, { recursive: true });
 
   const scored = region.families.filter(f => !f.score);
@@ -132,10 +168,11 @@ async function main() {
   for (let n = 1; n <= RUNS; n++) {
     console.log(`${key}-${n}…`);
     const old = recheck ? JSON.parse(readFileSync(join(ROOT, ".search-runs", recheck, `${key}-${n}.json`), "utf8")) : null;
-    // --split：交通、套票各問一次，兩份清單合起來算這一次的結果（費用是兩倍）
-    const focuses: Focus[] = split ? ["transport", "attraction"] : ["all"];
+    // --split：交通、套票各問一次；--split3：分三類；--platforms：每個售票平台再問一次。全部清單合起來算這一次的結果
+    const focuses: Focus[] = split3 ? ["t3_pass", "t3_attraction", "t3_combo"] : split ? ["transport", "attraction"] : ["all"];
+    const prompts = [...focuses.map(f => prompt(region.query, f)), ...(withPlatforms ? PLATFORMS.map(pl => prompt(region.query, "all", platformScope(pl))) : [])];
     const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
-      : await Promise.all(focuses.map(f => callGemini([{ role: "user", parts: [{ text: prompt(region.query, f) }] }], { search: true })));
+      : await Promise.all(prompts.map(t => callGemini([{ role: "user", parts: [{ text: t }] }], { search: true })));
     let passes: any[] = [];
     let parseError = "";
     for (const c of calls) {
@@ -155,7 +192,7 @@ async function main() {
     const wrong = rows.filter(x => x.fam?.score === "wrong");
     const unknown = rows.filter(x => !x.fam);
     found.push(hit.size);
-    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, model: MODEL, split, usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
+    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, model: MODEL, split, split3, withPlatforms, usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
 
     summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length} | ${unknown.length} |`);
     detail.push(`## 第 ${n} 次`, ``, `搜尋了：${(r.grounding?.webSearchQueries ?? []).join("、") || "（沒有紀錄）"}`, ``);
@@ -174,9 +211,9 @@ async function main() {
   const allMain = summary.slice(2).every(l => l.split("|")[5].trim() === "—");
   const verdict = `**門檻①**：主要系列每次都找齊 ${allMain ? "✅" : "❌"}；平均找到 ${avg.toFixed(1)} 個系列（要 ${need} 個以上）${avg >= need ? "✅" : "❌"}。` +
     `\n\n⚠️ 系列是程式用名字先分的，「待人工判斷」那幾筆要人看：可能是我們標準答案漏的真票（要補進標準答案），也可能是範圍外或不存在的票。人看完才算最後分數。`;
-  const out = [`# 給地區找票：${key}`, ``, `批次：\`.search-runs/region-${key}-${stamp}\`　模型：${MODEL}　次數：${RUNS}`, ``, `## 總覽`, ``, ...summary, ``, verdict, ``, ...detail].join("\n");
+  const out = [`# 給地區找票：${key}`, ``, `批次：\`.search-runs/${runName}\`　模型：${MODEL}　次數：${RUNS}`, ``, `## 總覽`, ``, ...summary, ``, verdict, ``, ...detail].join("\n");
   writeFileSync(join(dir, "報告.md"), out);
-  console.log("\n" + summary.join("\n") + `\n\n${verdict}\n\n報告：.search-runs/region-${key}-${stamp}/報告.md`);
+  console.log("\n" + summary.join("\n") + `\n\n${verdict}\n\n報告：.search-runs/${runName}/報告.md`);
 }
 
 main().catch(e => { console.error(e.message ?? e); process.exit(1); });

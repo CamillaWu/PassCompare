@@ -7,7 +7,7 @@ import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-
 import { type CustomMoney, ItineraryBoard, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical } from "lucide-react";
+import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical } from "lucide-react";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
@@ -21,6 +21,7 @@ import { FullCompare, GoalResults } from "@/components/features/comparison/goal-
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
 import { formatTwd, toTwd } from "@/lib/fx";
+import { demoNotice } from "@/lib/demo-notice";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 
@@ -108,6 +109,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 地區由打開這一頁的地點決定（PRD 4.2）；不再有切換城市
   const currentCity = city;
   const currentData = initialData;
+  const currentDemo = demoNotice(currentData);
   const isLoadingCity = false;
 
   // 搜尋框選定地點（C 站 C1）：同一個地區就對景點加進行程；別的地區照樣加，標「不在這次比價的地區」（決定 39a）
@@ -149,8 +151,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 約略台幣（Camilla 選乙）：中央銀行匯率，抓不到就不顯示
   const [fx, setFx] = useState<FxRates | null>(null);
+  // 抓不到要說出來（2026-12-07 失敗對照表缺口三）：不然台幣切換默默消失，使用者不知道為什麼變成日圓
+  const [fxFailed, setFxFailed] = useState(false);
   useEffect(() => {
-    fetch("/api/fx").then(r => r.json()).then(j => setFx(j.rates ?? null)).catch(() => setFx(null));
+    fetch("/api/fx").then(r => r.json()).then(j => { setFx(j.rates ?? null); setFxFailed(!j.rates); }).catch(() => { setFx(null); setFxFailed(true); });
   }, []);
 
   // 地點的提示（v3.6，決定 40）：去這裡常用某張票，只提示、不自動加；同一天已經有那張票就不再提示
@@ -470,6 +474,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         ))}
       </span>
     </span>
+  ) : fxFailed ? (
+    <span className="text-sm text-slate-500">暫時抓不到匯率，金額用當地貨幣（{localSymbols}）顯示</span>
   ) : null;
   // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
   const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({ picks: true, attraction: false, transport: false });
@@ -587,13 +593,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             {segments.length > 1 && <p className="text-xs text-slate-500">這份行程分 {segments.length} 個地區比價：{segments.map(sg => sg.name).join("、")}</p>}
         </div>
         
-        {/* 示範資料警告。整個資源庫的票價與時間戳都是編造的，要在最上面講清楚。 */}
-        {currentData.meta?.flags?.includes("MOCK_DATA") && (
+        {/* 示範資料警告：說對哪些是真的、哪些還是手寫（lib/demo-notice.ts，2026-12-07 Camilla 選甲） */}
+        {currentDemo && (
             <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p className="text-sm text-amber-900">
-                    <span className="font-semibold">示範資料。</span>
-                    票價、來源連結與更新時間皆未經查證，請勿依此購票。
+                    <span className="font-semibold">{currentDemo.title}</span>
+                    {currentDemo.body}
                 </p>
             </div>
         )}
@@ -757,6 +763,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
            {comparisons.length > 0 && currencyToggle}
+           {/* 以官網為準（2026-12-07 Camilla 選甲：放在結果標題下一行灰字）。整頁只說一次：
+               每張方案都放會重複到沒人看；放頁尾等於沒放。佔滿一整列，才會換行到標題下方 */}
+           {comparisons.length > 0 && (
+             <p className="basis-full text-xs text-slate-500 inline-flex items-center gap-1">
+               <Info className="w-3.5 h-3.5 shrink-0" />票價與規則整理自官方公告，購買前請以官網為準
+             </p>
+           )}
          </div>
          {comparisons.length ? (
              <div className="space-y-6">

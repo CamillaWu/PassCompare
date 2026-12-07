@@ -10,7 +10,9 @@ import { formatTwd, toTwd, type FxRates } from "@/lib/fx";
 
 // 超過這個天數就在畫面上標「資料可能過期」。
 // 門檻寫在這裡是刻意的：它是產品決策，不是實作細節。
-const STALE_AFTER_DAYS = 7;
+// 2026-12-07 Camilla 選甲：7 天改 90 天。票價通常一年調一次（常在 4 月），資料讀完後沒有自動更新，
+// 7 天一過每一筆都變黃，使用者會全部略過（警示疲勞），真的該提醒的那筆反而看不到
+const STALE_AFTER_DAYS = 90;
 
 interface ComparisonTableProps {
   results: ComparisonResult[];
@@ -19,6 +21,8 @@ interface ComparisonTableProps {
   hints?: CompareResponse["hints"];
   /** 約略台幣（UJM B 站）。沒有就不顯示 */
   fx?: FxRates | null;
+  /** 示範資料警告（lib/demo-notice.ts）。null＝不顯示 */
+  demo?: { title: string; body: string } | null;
 }
 
 /** 收據上要顯示的旗標。MOCK_DATA 已經在最上方整體警告，不在每一列重複 */
@@ -36,7 +40,13 @@ function formatDate(iso: string) {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function ComparisonTable({ results, meta, assumptions, hints, fx }: ComparisonTableProps) {
+export function ComparisonTable({ results, meta, assumptions, hints, fx, demo }: ComparisonTableProps) {
+  // 抓取日期的範圍：取這些方案裡每一筆金額的來源時間。
+  // 原本顯示 meta.generated_at，那是「這次算出結果」的時間（永遠是現在），看起來像資料剛查過，會誤導
+  const fetched = results.flatMap(r => r.components.map(c => c.provenance?.fetched_at)).filter((t): t is string => !!t).sort();
+  const fetchedRange = fetched.length
+    ? formatDate(fetched[0]) === formatDate(fetched[fetched.length - 1]) ? formatDate(fetched[0]) : `${formatDate(fetched[0])}～${formatDate(fetched[fetched.length - 1])}`
+    : null;
   // Helper to format currency
   // 幣別跟著方案走（首爾是韓元），不能寫死日圓
   const currency = results[0]?.currency ?? "JPY";
@@ -58,10 +68,11 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx }: Compa
                 收據與資料來源
             </CardTitle>
             {/* 信任機制 2：資料抓取時間與來源數量，必顯。 */}
-            {meta && (
+            {(fetchedRange || typeof meta?.source_count === "number") && (
               <p className="text-sm text-slate-500 mt-1" suppressHydrationWarning>
-                資料抓取時間 {formatDate(meta.generated_at)}
-                {typeof meta.source_count === "number" && ` ・ 引用 ${meta.source_count} 個資料來源`}
+                {fetchedRange && `資料抓取於 ${fetchedRange}`}
+                {fetchedRange && typeof meta?.source_count === "number" && " ・ "}
+                {typeof meta?.source_count === "number" && `引用 ${meta.source_count} 個資料來源`}
               </p>
             )}
             {/* 票券用不上的提示：只說差幾天、挪了能省多少，不幫使用者改行程（PRD） */}
@@ -77,13 +88,12 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx }: Compa
             )}
             {/* 示範資料警告。假的來源與時間戳如果長得跟真的一樣，
                 信任機制會變成誤導工具，比沒有機制更危險。 */}
-            {meta?.flags?.includes("MOCK_DATA") && (
+            {demo && (
               <div className="flex items-start gap-1.5 mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p className="text-sm text-amber-900">
-                  <span className="font-semibold">示範資料，請勿依此購票。</span>
-                  以下所有票價、來源連結與更新時間都是人工編造的，沒有經過查證。
-                  接上真實資料來源之後這段警告才會消失。
+                  <span className="font-semibold">{demo.title}</span>
+                  {demo.body}
                 </p>
               </div>
             )}

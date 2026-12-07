@@ -438,7 +438,7 @@ interface NavitimeSection {
   transport?: { company?: { name?: string } };
 }
 
-interface NavitimeItem {
+export interface NavitimeItem {
   summary?: { move?: { fare?: { unit_0?: number }; reference_fare?: { lowest_total_ticket?: number } } };
   sections?: NavitimeSection[];
 }
