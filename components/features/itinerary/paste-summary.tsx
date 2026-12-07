@@ -26,7 +26,8 @@ export function PasteSummaryBar({ note, pendingIds, unscheduledCount, showTransp
   const parts = [
     s.days ? `讀到 ${s.days} 天、${s.places} 個地點` : `讀到 ${s.places} 個地點（看不出是哪一天，先放進「還沒排」）`,
     s.custom ? `${s.custom} 行沒讀懂或不是地點（已放進自訂項目，可以補價格或刪掉）` : "",
-    s.unsearched ? `${s.unsearched} 個地點今天的地圖查詢量用完、沒搜到（已放進自訂項目）` : "",
+    // 原因可能是今天的配額、這個月的額度或記帳連不上，總結列不細分（2026-12-07 失敗對照表缺口四：原本一律寫「今天」）
+    s.unsearched ? `${s.unsearched} 個地點的地圖查詢量用完或暫時查不到，沒搜到（已放進自訂項目）` : "",
     unscheduledCount && s.days ? `${unscheduledCount} 個還沒排（含備選）` : "",
   ].filter(Boolean);
   return (

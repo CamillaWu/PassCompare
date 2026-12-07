@@ -155,7 +155,9 @@ const gKey = (kind: GSearchKind, now = new Date()) => `gsearch:${thisMonth(now)}
 export async function gsearchAllowed(kind: GSearchKind): Promise<boolean> {
   const store = getStore();
   if (!store) return false;
-  try { return (await store.get(gKey(kind))) < GSEARCH_MONTHLY[kind]; } catch { return false; }
+  // Upstash 連不上時丟出錯誤、不回 false：回 false 會被當成「這個月用完」，畫面說錯原因（2026-12-07 失敗對照表缺口四）。
+  // 呼叫的 checkPaste 會往上丟，讀行程那邊回「暫時不能讀行程，請稍後再試」，一樣不打 Google
+  return (await store.get(gKey(kind))) < GSEARCH_MONTHLY[kind];
 }
 /** 真的打了 Google 才記一次；40 天後自動刪掉 */
 export async function gsearchRecord(kind: GSearchKind): Promise<number> {
@@ -167,5 +169,13 @@ export async function gsearchRecord(kind: GSearchKind): Promise<number> {
  * 先記再打：記完超過上限就不打（同時很多請求時也不會超過太多）。回 false＝這個月用完了
  */
 export async function gsearchTake(kind: GSearchKind): Promise<boolean> {
-  try { return (await gsearchRecord(kind)) <= GSEARCH_MONTHLY[kind]; } catch { return false; }
+  return (await gsearchTry(kind)) === "ok";
+}
+/**
+ * 同 gsearchTake，但分得出為什麼不能打：used_up＝這個月用完；unavailable＝記帳的 Upstash 連不上或沒設。
+ * 兩種都不打 Google（保護帳單），差別只在畫面怎麼說
+ */
+export async function gsearchTry(kind: GSearchKind): Promise<"ok" | "used_up" | "unavailable"> {
+  if (!getStore()) return "unavailable";
+  try { return (await gsearchRecord(kind)) <= GSEARCH_MONTHLY[kind] ? "ok" : "used_up"; } catch { return "unavailable"; }
 }
