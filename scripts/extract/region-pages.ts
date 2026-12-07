@@ -21,7 +21,13 @@ import { tmpdir } from "os";
 import { existsSync } from "fs";
 import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
 
-const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
+export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
+/**
+ * 跟網站要的語言（2026-12-07，F4 ③ 後 Camilla 選甲）：先繁中、再日文。
+ * 有些官網照瀏覽器語言換內容：FunPASS 沒指定語言給英文版、美金，要繁中才給「3合1、NT$」。
+ * 使用者是台灣人，本來就該看台幣價格；沒有繁中版的日本官網會給日文，條款原文還是讀得到。
+ */
+export const ACCEPT_LANG = "zh-TW,zh;q=0.9,ja;q=0.8,en;q=0.5";
 
 /** 全球售票平台（不分地區，跟 region.ts 的 PLATFORMS 同一個想法：規則層維護，不算插手） */
 const PLATFORM_DOMAINS = ["klook.com", "kkday.com", "jorudan.co.jp", "activityjapan.com", "veltra.com", "asoview.com", "his-j.com", "jtb.co.jp", "rakuten.co.jp", "l-tike.com", "otopa.jp", "myroute.fun", "okinawa-smashif.com"];
@@ -41,7 +47,7 @@ const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\.
 const kindOf = (h: string): Check["kind"] => PLATFORM_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "售票平台" : BLOG_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "不採用" : "其他網站";
 
 /** 擋內部位址（《資安清單》第 4 條 SSRF：抓搜尋到的網址前要擋） */
-async function isPublic(u: string): Promise<boolean> {
+export async function isPublic(u: string): Promise<boolean> {
   let url: URL;
   try { url = new URL(u); } catch { return false; }
   if (!/^https?:$/.test(url.protocol)) return false;
@@ -77,15 +83,44 @@ function nameScore(name: string, text: string): number {
  * 只用在「打得開但內容幾乎是空的」頁面；**被擋（403 等）的不用 Chrome 再試**，那等於繞過對方的阻擋
  */
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-function renderWithChrome(url: string): Promise<string> {
+export function renderWithChrome(url: string): Promise<string> {
   if (!existsSync(CHROME)) return Promise.resolve("");
   return new Promise(res => {
     const out: Buffer[] = [];
-    const p = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${join(tmpdir(), "region-pages-chrome")}`, "--virtual-time-budget=8000", "--dump-dom", url], { stdio: ["ignore", "pipe", "ignore"] });
+    const p = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", "--lang=zh-TW", `--user-data-dir=${join(tmpdir(), "region-pages-chrome")}`, "--virtual-time-budget=8000", "--dump-dom", url], { stdio: ["ignore", "pipe", "ignore"] });
     const timer = setTimeout(() => p.kill(), 30000);
     p.stdout.on("data", d => out.push(d));
     p.on("close", () => { clearTimeout(timer); res(Buffer.concat(out).toString("utf8")); });
   });
+}
+
+/**
+ * 往下多看一層：找到的頁面上，連到「條款類」頁面的連結（2026-12-07，F4 ③ 後 Camilla 選甲）。
+ * 為什麼：② 常找到首頁或商品頁，排除條款（例：周遊パス「不含 117 高速巴士」）寫在另一頁「ご利用の注意」。
+ * 漏讀排除＝太樂觀的錯，所以讀條款前把同一個網站的條款頁也抓來。
+ * 通用規則（不分地區）：連結文字或網址像「利用條件、注意事項、常見問題、規約」，只收同一個網站，最多 max 個。
+ */
+const TERMS_LINK = /利用条件|ご利用の注意|ご利用案内|注意事項|よくある(ご)?質問|規約|利用規則|使用說明|使用須知|常見問題|購買須知|faq|terms|conditions|notice/i;
+/** 網站本身的規約、隱私權、公司資訊（頁尾常見，跟票無關；2026-12-07 乾跑時 JTB 抓到「サイトご利用にあたって」） */
+const SITE_POLICY = /サイト|ウェブ|web ?site|個人情報|プライバシー|privacy|cookie|クッキー|会社概要|運営|webmaster|operate|免責|著作権|sitemap/i;
+export function termsLinks(html: string, base: string, max = 2): string[] {
+  const safe = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
+  const baseHost = hostOf(base);
+  const out: string[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let href: string;
+    try { href = new URL(m[1], base).href; } catch { continue; }
+    if (!/^https?:/.test(href) || hostOf(href) !== baseHost || href.replace(/\/$/, "") === base.replace(/\/$/, "")) continue;
+    const label = m[2].replace(/<[^>]+>/g, " ").trim();
+    const path = safe(new URL(href).pathname);
+    if (!TERMS_LINK.test(label) && !TERMS_LINK.test(path)) continue;
+    if (SITE_POLICY.test(label) || SITE_POLICY.test(path)) continue;
+    // PDF 先不收：htmlToText 讀不了 PDF（乾跑時那霸巴士頁連到的運送約款 PDF 讀出 15 萬字亂碼），之後要收再接 PDF 轉文字
+    if (/\.(pdf|jpe?g|png|zip|docx?|xlsx?)$/i.test(path)) continue;
+    if (!out.includes(href)) out.push(href);
+    if (out.length >= max) break;
+  }
+  return out;
 }
 
 /**
@@ -111,7 +146,7 @@ async function checkUrl(url: string, name: string): Promise<Check> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
-    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "ja,zh-TW;q=0.8,en;q=0.6" }, redirect: "follow", signal: ctrl.signal });
+    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, redirect: "follow", signal: ctrl.signal });
     const buf = await r.arrayBuffer();
     clearTimeout(timer);
     // 搜尋來源是 Google 的轉址網址（vertexaisearch…），要看最後落在哪個網站才能分售票平台、部落格
@@ -287,4 +322,5 @@ async function main() {
   console.log("\n" + lines.slice(4, 11).join("\n") + `\n\n報告：.search-runs/${dir.split("/.search-runs/")[1]}/報告.md`);
 }
 
-main().catch(e => { console.error(e.message ?? e); process.exit(1); });
+// 被 region-contracts.ts 引用時不要跑 main
+if (require.main === module) main().catch(e => { console.error(e.message ?? e); process.exit(1); });
