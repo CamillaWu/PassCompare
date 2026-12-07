@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
 import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-card";
-import { type CustomMoney, ItineraryBoard, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
+import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, X } from "lucide-react";
@@ -642,6 +642,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 </p>
             </div>
         )}
+
+        {/* 「未查價」的說明：桌機放左欄，不佔右邊行程的高度（2026-12-08 Camilla）；手機在行程分頁頂端 */}
+        <UnpricedNote days={itineraryDays} className="hidden lg:block" />
 
         <div className="space-y-6 flex-1">
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
