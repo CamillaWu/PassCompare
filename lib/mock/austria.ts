@@ -189,7 +189,8 @@ export const AUSTRIA_DATA: CityData = {
       description: "以惡作劇噴泉聞名的夏宮，約 3 月底到 11 月初開放。",
       officialWebsite: "https://www.hellbrunn.at/",
       location: { lat: 47.7633, lng: 13.0606 },
-      ticketOptions: [{ id: "tkt_HELLBRUNN", name: "宮殿＋惡作劇噴泉 (成人)", price: 16.5, description: "2026 年價格（2027 年還沒公布）。冬季休館，2027-03-25 重新開放。", provenance: off("Hellbrunn 官方", "https://www.hellbrunn.at/en/info/opening-hours-prices-arrival"), flags: [] }],
+      // 冬季休館（v3.12 closed）：2026 年開到 11-01，2027-03-25 重新開放（官網）
+      ticketOptions: [{ id: "tkt_HELLBRUNN", name: "宮殿＋惡作劇噴泉 (成人)", price: 16.5, priceByDate: [{ from: "2026-11-02", to: "2027-03-24", closed: true, note: "冬季休館" }], description: "2026 年價格（2027 年還沒公布）。冬季休館，2027-03-25 重新開放。", provenance: off("Hellbrunn 官方", "https://www.hellbrunn.at/en/info/opening-hours-prices-arrival"), flags: [] }],
     },
     {
       id: "attr_SZG_005", name: "溫特山纜車 (Untersberg Cable Car)", aliases: ["Untersbergbahn", "CABLE CAR UNTERSBERG", "Untersberg Cable Car", "溫特斯山纜車"], cityName: "薩爾斯堡",
@@ -197,7 +198,8 @@ export const AUSTRIA_DATA: CityData = {
       officialWebsite: "https://www.untersbergbahn.at/",
       location: { lat: 47.7218, lng: 13.0436 },
       // 官方觀光局頁面同時列了 2026 €34 與 2027 €36；照北海道做法先填現行價、說明寫漲價
-      ticketOptions: [{ id: "tkt_UNTERSBERG", name: "纜車來回 (成人)", price: 34, description: "2026 年價格；2027 年 €36（官方觀光局公告）。11 月初起秋季維修停駛。", provenance: off("薩爾斯堡官方觀光局（salzburg.info）", "https://salzburg.info/de/sehenswertes/ausflugsziele/untersbergbahn"), flags: [] }],
+      // 依日期的價格（v3.12，決定 46）：2027 年起 €36。只寫到 2027-12-31，之後的價格還沒公布
+      ticketOptions: [{ id: "tkt_UNTERSBERG", name: "纜車來回 (成人)", price: 34, priceByDate: [{ from: "2027-01-01", to: "2027-12-31", price: 36, note: "2027 年價格" }], description: "2026 年價格；2027 年 €36（官方觀光局公告）。11 月初起秋季維修停駛。", provenance: off("薩爾斯堡官方觀光局（salzburg.info）", "https://salzburg.info/de/sehenswertes/ausflugsziele/untersbergbahn"), flags: [] }],
     },
     {
       id: "attr_SZG_006", name: "薩爾斯堡動物園 (Salzburg Zoo)", aliases: ["Zoo Salzburg", "Zoo Salzburg Hellbrunn", "ZOO SALZBURG HELLBRUNN", "Salzburg Zoo"], cityName: "薩爾斯堡",

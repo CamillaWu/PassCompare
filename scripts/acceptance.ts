@@ -21,7 +21,7 @@ import { parseCbcRates, toTwd } from "../lib/fx";
 import { currentPrices, dropExpiredCoords, dropRides, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime } from "../lib/transport/legs";
-import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
+import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, type Searcher } from "../lib/paste/place";
@@ -1266,6 +1266,39 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_FESTUNG_ALL"), ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO"), ...rides(3)] }]);
     const base = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
     check("歐元小數：要塞 19.2＋纜車 34＋動物園 17＋3 趟薩爾斯堡單程 €2.5 ＝ €77.7，沒有浮點誤差", base.price_total === 77.7, String(base.price_total));
+  }
+
+  console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
+  {
+    const d = getMockData("austria");
+    const untersberg = (startDate?: string) => {
+      const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG")] }], startDate);
+      return { out, total: out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total };
+    };
+    check("溫特山纜車 2026-05-29 去：€34", untersberg("2026-05-29").total === 34, String(untersberg("2026-05-29").total));
+    check("溫特山纜車 2027-05-29 去：€36（2027 起漲價）", untersberg("2027-05-29").total === 36, String(untersberg("2027-05-29").total));
+    const noDate = untersberg();
+    check("沒填日期：門票取最低 €34，計算前提說明", noDate.total === 34 && noDate.out.assumptions.some(a => a.key === "seasonal_price_no_date"), JSON.stringify(noDate.out.assumptions.map(a => a.key)));
+    check("有填日期就不寫「沒填日期」那條", !untersberg("2027-05-29").out.assumptions.some(a => a.key === "seasonal_price_no_date"));
+    const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_HELLBRUNN")] }], "2027-01-10");
+    const hb = winter.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("海爾布倫宮冬天休館：金額照算 €16.5，計算前提提醒第 1 天不開放", hb.price_total === 16.5 && winter.assumptions.some(a => a.key === "closed_on_day" && a.value.includes("冬季休館")), JSON.stringify(winter.assumptions.filter(a => a.key === "closed_on_day")));
+    // 通票：旺季 €49、淡季（基本價）€44，仿 Salzburg Card。看開始用的那天；沒日期取最高
+    const card: Pass = PassSchema.parse({
+      id: "pass_TEST_SEASON", name: "季節價測試卡", category: "attraction", price: 44,
+      priceByDate: [{ from: "04-01", to: "10-31", price: 49, note: "旺季" }, { from: "12-24", to: "12-26", closed: true, note: "停售" }],
+      validity: { type: "continuous_hours", hours: 24 }, startTrigger: "first_use",
+      coverage: [{ mode: "full", nameInTerms: "CABLE CAR UNTERSBERG", conditions: [] }, { mode: "full", nameInTerms: "ZOO SALZBURG HELLBRUNN", conditions: [] }],
+      provenance: { source_name: "測試", source_url: "https://example.com/", fetched_at: "2026-12-08T00:00:00Z", is_official: true }, flags: [],
+    });
+    const withCard = { ...d, passes: resolveCoverageMatches([card], d.attractions) };
+    const cardPlan = (startDate?: string) => run(withCard, [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO")] }], startDate).results.find(r => r.planName.includes("季節價"))!;
+    check("通票 5 月開始用：旺季 €49", cardPlan("2027-05-29").price_total === 49, String(cardPlan("2027-05-29").price_total));
+    check("通票 1 月開始用：淡季（基本價）€44", cardPlan("2027-01-15").price_total === 44, String(cardPlan("2027-01-15").price_total));
+    check("通票沒填日期：取最高 €49（停售那段不算）", cardPlan().price_total === 49, String(cardPlan().price_total));
+    const xmas = cardPlan("2027-12-25");
+    check("通票開始那天停售：方案標 RULE_NOT_MODELLED、不列最划算、有提醒", xmas.flags.includes("RULE_NOT_MODELLED") && !xmas.isBestValue && xmas.warnings.some(w => w.includes("停售")), JSON.stringify({ flags: xmas.flags, warnings: xmas.warnings }));
+    check("from、to 寫法不一致的價格表過不了契約檢查", !PassSchema.safeParse({ ...card, priceByDate: [{ from: "04-01", to: "2027-10-31", price: 49 }] }).success);
   }
 
   console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");

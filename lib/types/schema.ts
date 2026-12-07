@@ -19,7 +19,7 @@ import { z } from "zod";
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.11.0";
+export const CONTRACT_VERSION = "3.12.0";
 
 // ==========================================
 // 出處與旗標
@@ -382,10 +382,29 @@ export const PurchaseChannelSchema = z.object({
 // 搜尋結果
 // ==========================================
 
+/**
+ * 依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）：季節價、某天起漲價、休館／停售。
+ * from、to 含當天，兩邊同一種寫法：MM-DD＝每年都一樣（可以跨年，11-01～03-31）；YYYY-MM-DD＝只有那一次。
+ * 照清單順序，第一筆包含那天的生效；都沒有就用票本身的 price。
+ * 沒填出發日期時，門票取最低、通票取最高（通票省下的錢少算，CLAUDE.md 規則 3），寫進計算前提。
+ * closed 這一版只記錄、提醒，不改金額（停售期間的通票方案不能列最划算）
+ */
+const DateKeySchema = z.string().regex(/^(\d{4}-)?\d{2}-\d{2}$/);
+export const PriceByDateSchema = z.array(z.object({
+  from: DateKeySchema,
+  to: DateKeySchema,
+  price: z.number().nonnegative().optional(),
+  closed: z.literal(true).optional(),
+  note: z.string().optional(),
+}).refine(e => e.from.length === e.to.length, { message: "from、to 要同一種寫法（都 MM-DD 或都 YYYY-MM-DD）" })
+  .refine(e => e.price !== undefined || e.closed, { message: "要有價格或標休館／停售" }));
+
 export const TicketSchema = z.object({
   id: z.string(),
   name: z.string(),
   price: z.number().nonnegative(),
+  /** 依日期的價格（v3.12，決定 46）。沒填＝一年到頭都是 price */
+  priceByDate: PriceByDateSchema.optional(),
   description: z.string().optional(),
   rawTerms: z.string().optional(),
   buyUrl: httpsUrl.optional(),
@@ -428,6 +447,8 @@ export const PassSchema = z.object({
   groupName: z.string().optional(),
   category: z.enum(["attraction", "transport"]),
   price: z.number().nonnegative(),
+  /** 依日期的價格（v3.12，決定 46）：看開始用的那天。沒填＝一年到頭都是 price */
+  priceByDate: PriceByDateSchema.optional(),
   validity: ValiditySchema,
   usableOn: UsableOnSchema.optional(),
   /**
