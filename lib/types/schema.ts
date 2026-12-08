@@ -16,10 +16,11 @@ import { z } from "zod";
  *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
  *  - v3.10（決定 44）：拿掉畫面上的「搭一趟車」，沒住宿的天查景點到景點的路段
  *  - v3.11（決定 45）：貼上行程的「先不算」：還沒排區、待確認、備選；自訂項目價格選填
+ *  - v3.16（決定 51）：每天可以標「這天自駕」，可選在哪取車、還車；開車的路段不查路線、不算車資
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.12.0";
+export const CONTRACT_VERSION = "3.16.0";
 
 // ==========================================
 // 出處與旗標
@@ -629,6 +630,17 @@ export const ItineraryDaySchema = z.object({
   endAt: EndpointSchema.optional(),
   /** 當天出發時間 HH:MM，預設 09:00 */
   startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  /**
+   * 這天自駕（v3.16，決定 51，2026-12-08 Camilla 選甲）。有這個欄位＝這天有開車。
+   * 開車的路段不查大眾運輸、不算車資，也不拿來算通票涵蓋；租車費、油錢、過路費每個方案都一樣，不算（寫進計算前提）。
+   * pickUp：在哪個項目取車（項目的 instanceId），之前照算大眾運輸（例如先搭 JR 到旭川駅再取車）。
+   * dropOff：在哪個項目還車，之後照算大眾運輸（例如早上開車、中午還車再搭 JR）。Camilla 2026-12-08 補：早上搭車、下午才租車的情況會有。
+   * 沒填、或那個項目被刪了：pickUp 就是一出發就開車，dropOff 就是開到這天結束。
+   * 取車、還車的項目不是地圖上的一站（例如自訂項目「租車」）時：取車從它前一站開始算開車，還車開到它下一站，
+   * 寧可多算一段開車（少算車資，通票看起來比較不划算，是保守的方向）。
+   * 用 instanceId 不用第幾段：改景點順序時跟著項目走，不會對錯段
+   */
+  drive: z.object({ pickUp: z.string().optional(), dropOff: z.string().optional() }).optional(),
 });
 
 const StopSchema = z.object({ name: z.string(), lat: z.number().optional(), lng: z.number().optional() });
@@ -660,6 +672,8 @@ export const LegInputSchema = z.object({
   /** 起點、終點的位置（2026-11-26）。查不到路線時，用來判斷兩端在不在通票的公車範圍附近（PRD 4.2「日本的公車沒有路線資料時」） */
   from: StopSchema.optional(),
   to: StopSchema.optional(),
+  /** 開車的路段（v3.16，決定 51）：不查路線、不算車資、不算通票涵蓋，只用來畫出「🚗 自駕」那一行 */
+  drive: z.boolean().optional(),
 });
 
 export const ItinerarySchema = z.object({

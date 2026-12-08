@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp } from "lucide-react";
+import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp, Car } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
@@ -30,6 +30,8 @@ interface ItineraryBoardProps {
   hubs?: Hub[];
   onSetEndpoint?: (dayIndex: number, which: "startFrom" | "endAt", value: DayEndpoint | undefined) => void;
   onSetStartTime?: (dayIndex: number, time: string) => void;
+  /** 這天自駕（決定 51）：開關與在哪取車、還車 */
+  onSetDrive?: (dayIndex: number, drive: ItineraryDay["drive"]) => void;
   onSetStayMinutes?: (dayIndex: number, instanceId: string, minutes: number) => void;
   /** 地點的提示（v3.6，決定 40）：去這裡常用某張票，給一個「加入」按鈕。沒有就不顯示 */
   placeHint?: (dayIndex: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined;
@@ -304,6 +306,15 @@ function legOptions(leg: LegInput): string[] {
  */
 function LegRow({ leg }: { leg: LegInput }) {
   const [open, setOpen] = useState(false);
+  // 開車的路段（決定 51）：沒查路線，只寫自駕、不算車資
+  if (leg.drive) {
+    return (
+      <div className="ml-0 pl-2 md:ml-2 lg:ml-6 md:pl-0 flex items-start gap-1.5 py-1 text-sm text-orange-700">
+        <Car className="w-3.5 h-3.5 mt-1 shrink-0" />
+        <span><span className="hidden md:inline">{leg.fromName} → {leg.toName}　</span>自駕・不算車資</span>
+      </div>
+    );
+  }
   const icon = leg.status === "pending"
     ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0" />
     : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />;
@@ -331,6 +342,39 @@ function LegRow({ leg }: { leg: LegInput }) {
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * 自駕的那天：在哪取車、在哪還車（決定 51，2026-12-08 Camilla 選甲，並補「早上搭車、下午才租車」與還車）。
+ * 取車前、還車後照算大眾運輸，中間算開車。都不選＝整天開車
+ */
+function DriveRow({ day, names, onChange }: { day: ItineraryDay; names: { id: string; name: string }[]; onChange: (d: ItineraryDay["drive"]) => void }) {
+  const drive = day.drive ?? {};
+  // 選的項目被刪了：當作沒選（跟 legs.ts 一樣），選單顯示預設
+  const pick = names.some(n => n.id === drive.pickUp) ? drive.pickUp : "";
+  const drop = names.some(n => n.id === drive.dropOff) ? drive.dropOff : "";
+  const set = (k: "pickUp" | "dropOff", v: string) => onChange({ ...drive, [k]: v || undefined });
+  const cls = "max-w-[11rem] truncate rounded border border-orange-300 bg-white px-1 py-0.5 text-orange-800";
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 lg:pl-3 text-sm text-orange-800">
+      <span className="inline-flex items-center gap-1">
+        <Car className="w-3.5 h-3.5" />在
+        <select value={pick} onChange={e => set("pickUp", e.target.value)} className={cls} aria-label={`第 ${day.dayIndex} 天在哪裡取車`}>
+          <option value="">出發地（一出發就開車）</option>
+          {names.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
+        </select>
+        取車
+      </span>
+      <span className="inline-flex items-center gap-1">
+        在
+        <select value={drop} onChange={e => set("dropOff", e.target.value)} className={cls} aria-label={`第 ${day.dayIndex} 天在哪裡還車`}>
+          <option value="">結束地（開到最後）</option>
+          {names.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
+        </select>
+        還車
+      </span>
+    </div>
   );
 }
 
@@ -679,7 +723,7 @@ function StaySheet({ name, minutes, onPick, onClose }: { name: string; minutes: 
 }
 
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lastNightName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
+function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lastNightName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
     day: ItineraryDay,
     onRemoveItem?: (d: number, id: string) => void,
     startDate?: string,
@@ -699,6 +743,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     onSetEndpoint?: (d: number, which: "startFrom" | "endAt", value: DayEndpoint | undefined) => void,
     onSetLodging?: (d: number, l: PickedLodging | undefined) => void,
     onSetStartTime?: (d: number, time: string) => void,
+    onSetDrive?: (d: number, drive: ItineraryDay["drive"]) => void,
     onSetStayMinutes?: (d: number, id: string, m: number) => void,
     placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined,
 }) {
@@ -724,6 +769,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     const draggingDay = useContext(DraggingDayContext);
     const collapsed = fold.folded(day.dayIndex) || draggingDay;
     const itemNames = day.items.flatMap(i => i.type === "ticket" ? [(ticketNames?.[i.refId] ?? "門票").split("　")[0]] : i.type === "transport" ? [] : [i.name]);
+    // 取車、還車可以選的項目（決定 51）：這天的每個項目，用名稱顯示
+    const driveChoices = day.items.flatMap(i => i.type === "transport" ? [] : [{
+      id: i.instanceId!,
+      name: i.type === "ticket" ? (ticketNames?.[i.refId] ?? "門票").split("　")[0] : i.name,
+    }]);
     const removeDay = () => {
         if (!actions) return;
         if (day.items.length && !window.confirm(`刪除第 ${day.dayIndex} 天？這天的 ${day.items.length} 個地點也會一起刪掉`)) return;
@@ -754,6 +804,14 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 {/* 提示放在日期後面：會出現、消失的字不推動日期（2026-12-07 Camilla） */}
                 {isTarget && actions?.onSelectTarget && <span className="hidden lg:inline text-xs text-orange-700">加入的地點會放這天</span>}
                 <Separator className="flex-1" />
+                {/* 這天自駕（決定 51，2026-12-08 Camilla 選甲）：開了，開車的路段不查大眾運輸、不算車資 */}
+                {onSetDrive && (
+                  <button onClick={() => onSetDrive(day.dayIndex, day.drive ? undefined : {})} aria-pressed={!!day.drive}
+                    title={day.drive ? "這天有開車：開車的路段不算車資。點一下關掉" : "這天租車自駕？點一下打開，開車的路段就不算電車公車的車資"}
+                    className={`inline-flex shrink-0 items-center gap-0.5 rounded-md border px-2 py-0.5 text-xs ${day.drive ? "border-orange-300 bg-orange-50 text-orange-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900"}`}>
+                    <Car className="w-3 h-3" />{day.drive ? "自駕中" : "自駕"}
+                  </button>
+                )}
                 {ia && (
                   <button onClick={() => { setAdding(true); if (collapsed) fold.toggle(day.dayIndex); }}
                     className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 hover:border-slate-400 hover:text-slate-900">
@@ -807,6 +865,10 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                   />
                 )}
               </div>
+            )}
+
+            {onSetDrive && day.drive && (
+              <DriveRow day={day} names={driveChoices} onChange={d => onSetDrive(day.dayIndex, d)} />
             )}
 
              {/* Day Items List (Sortable Context) */}
@@ -1048,7 +1110,7 @@ export function UnpricedNote({ days, className = "" }: { days: ItineraryDay[]; c
   );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const scrollRoot = useRef<HTMLDivElement>(null);
   // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
@@ -1161,6 +1223,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
                         inheritedLodging={!day.lodging}
                         onSetLodging={onSetLodging}
                         onSetStartTime={onSetStartTime}
+                        onSetDrive={onSetDrive}
                         onSetStayMinutes={onSetStayMinutes}
                         placeHint={placeHint}
                     />

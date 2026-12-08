@@ -25,7 +25,7 @@ import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
 import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
-import { toItinerary, QuotaError, googleSearcher, type Searcher } from "../lib/paste/place";
+import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, refundPaste } from "../lib/limits";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
@@ -273,6 +273,68 @@ console.log("\nNAVITIME 省額度：不看時間、近的走路（2026-12-08 Cam
   check("Google 的路段鍵照舊帶出發時間（真的班表，時間不同答案不同）", seoul.every(r => r.provider === "google" && /@\d{4}-\d{2}-\d{2}T\d{2}$/.test(r.key)), JSON.stringify(seoul.map(r => r.key)));
   const seoulNear = buildLegRequests([{ dayIndex: 1, lodging: { name: "明洞", lat: 37.5636, lng: 126.9826 } as any, items: [spot("明洞附近", 37.5650, 126.9850)] }], getMockData("seoul"), "2027-05-01", now);
   check("Google 的近距離路段照常查（只對 NAVITIME 省）", seoulNear.length > 0 && seoulNear.every(r => !r.manual), JSON.stringify(seoulNear.map(r => `${r.fromName}→${r.toName}${r.manual ? "（不查）" : ""}`)));
+}
+
+console.log("\n自駕的日子：取車、還車（決定 51，2026-12-08 Camilla 選甲）");
+{
+  // 照她貼上的北海道行程排的合成題：第 4 天札幌搭 JR 到旭川、在旭川駅取車；第 5 天整天開車；第 6 天搭 JR 回札幌
+  const data = getMockData("hokkaido");
+  const now = new Date("2026-12-08T00:00:00Z");
+  const sapporo = { name: "LESTEL MARU", lat: 43.0545, lng: 141.3195, cityName: "札幌" };
+  const asahikawa = { name: "Hotel Amanek Asahikawa", lat: 43.7650, lng: 142.3570, cityName: "旭川" };
+  const spot = (name: string, lat: number, lng: number) => ({ instanceId: name, type: "place" as const, name, reason: "unpriced" as const, lat, lng });
+  const days: ItineraryDay[] = [
+    { dayIndex: 3, lodging: sapporo, items: [spot("狸小路", 43.0573, 141.3530)] },
+    { dayIndex: 4, lodging: asahikawa, drive: { pickUp: "旭川駅" }, items: [
+      spot("札幌駅", 43.0687, 141.3508), spot("旭川駅", 43.7628, 142.3582), spot("大雪山", 43.6630, 142.8560), spot("Toriton 旭神店", 43.7400, 142.3900)] },
+    { dayIndex: 5, drive: {}, items: [spot("白鬚瀑布", 43.4790, 142.6380), spot("四季之塔", 43.5880, 142.4660)] },
+    { dayIndex: 6, items: [spot("旭川駅 ", 43.7628, 142.3582)], endAt: "CTS" },
+  ];
+  const reqs = buildLegRequests(days, data, "2027-10-27", now);
+  const show = (d: number) => reqs.filter(r => r.dayIndex === d).map(r => `${r.fromName}→${r.toName}${r.drive ? "🚗" : ""}`);
+  const d4 = reqs.filter(r => r.dayIndex === 4);
+  check("第 4 天取車前照查大眾運輸：飯店→札幌駅、札幌駅→旭川駅", d4.slice(0, 2).every(r => !r.drive) && d4[1]?.toName === "旭川駅", JSON.stringify(show(4)));
+  check("第 4 天取車後都是開車：旭川駅→大雪山→Toriton→旭川飯店", d4.slice(2).length === 3 && d4.slice(2).every(r => r.drive), JSON.stringify(show(4)));
+  check("第 5 天沒選取車地點：一出發就開車，連回飯店那段", reqs.filter(r => r.dayIndex === 5).every(r => r.drive) && reqs.some(r => r.dayIndex === 5), JSON.stringify(show(5)));
+  check("第 6 天沒開自駕：照查大眾運輸", reqs.filter(r => r.dayIndex === 6).every(r => !r.drive), JSON.stringify(show(6)));
+  check("開車的路段不拆觀光巴士、不當走路（manual 是空的）", reqs.filter(r => r.drive).every(r => !r.manual));
+
+  // 還車：早上開車、在 B 還車，之後搭車
+  const A = spot("A", 43.70, 142.40), B = spot("B", 43.75, 142.36), C = spot("C", 43.06, 141.35);
+  const drop = buildLegRequests([{ dayIndex: 1, lodging: asahikawa, drive: { dropOff: "B" }, items: [A, B, C] }], data, undefined, now);
+  check("還車：飯店→A、A→B 開車，B→C、C→飯店搭車", drop.map(r => !!r.drive).join() === "true,true,false,false", JSON.stringify(drop.map(r => `${r.fromName}→${r.toName}${r.drive ? "🚗" : ""}`)));
+  // 取車的是自訂項目（不是地圖上的一站）：從它前一站開始開車
+  const rent = { instanceId: "rent", type: "custom" as const, name: "租車" };
+  const custom = buildLegRequests([{ dayIndex: 1, lodging: asahikawa, drive: { pickUp: "rent" }, items: [A, rent, B] }], data, undefined, now);
+  check("取車是自訂項目「租車」：飯店→A 搭車，A→B 起開車", custom.map(r => !!r.drive).join() === "false,true,true", JSON.stringify(custom.map(r => `${r.fromName}→${r.toName}${r.drive ? "🚗" : ""}`)));
+  const gone = buildLegRequests([{ dayIndex: 1, lodging: asahikawa, drive: { pickUp: "已刪掉" }, items: [A, B] }], data, undefined, now);
+  check("取車的項目被刪了：當作一出發就開車", gone.every(r => r.drive));
+
+  // 引擎：開車的路段不算車資、不算涵蓋，計算前提寫出來；那天不會退回「搭 N 趟」
+  const seoul = getMockData("seoul");
+  const sdays: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "明洞" }, drive: {}, items: [ticket("tkt_GYEONGBOK")] }];
+  const driveLegs: LegInput[] = [
+    { dayIndex: 1, fromName: "明洞", toName: "景福宮", status: "ok", options: [], drive: true },
+    { dayIndex: 1, fromName: "景福宮", toName: "明洞", status: "ok", options: [], drive: true },
+  ];
+  const out = run(seoul, sdays, undefined, driveLegs);
+  const baseline = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  check("整天開車：全部單買只有門票 ₩3,000，沒有車資", baseline.price_total === 3000, `實際 ${baseline.price_total}`);
+  check("計算前提寫「自駕的日子」與租車費沒算", out.assumptions.some(a => a.key === "drive_days" && a.value.includes("第 1 天") && a.value.includes("租車費")),
+    JSON.stringify(out.assumptions.map(a => a.key)));
+  const noDrive = run(seoul, [{ dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK")] }], undefined, driveLegs.map(l => ({ ...l, drive: undefined, status: "unavailable" as const })));
+  check("沒開自駕的同一天：兩段各以一趟估算（對照組）", noDrive.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 3000 + 2 * seoul.singleRideFare);
+}
+
+console.log("\n貼上行程：AI 說的取車、還車位置對到行程項目（決定 51）");
+{
+  // 原文 0 搭JR（交通行，沒放進行程）、1 旭川駅、2 大雪山、3 搭車（沒放）、4 唐吉訶德
+  const madeAt = [undefined, "st", "dai", undefined, "mega"];
+  check("取車在旭川駅（第 1 項）", driveOf({ pickUpItem: 1 }, madeAt).pickUp === "st");
+  check("取車指到沒放進行程的交通行：往前找最近的", driveOf({ pickUpItem: 3 }, madeAt).pickUp === "dai");
+  check("取車指到第 0 項（沒放）：前面沒有，就是一出發就開車", driveOf({ pickUpItem: 0 }, madeAt).pickUp === undefined);
+  check("還車指到沒放進行程的交通行：往後找最近的", driveOf({ dropOffItem: 3 }, madeAt).dropOff === "mega");
+  check("都沒寫：整天開車", JSON.stringify(driveOf({ pickUpItem: null, dropOffItem: null }, madeAt)) === "{}");
 }
 
 console.log("\n5C 跨城市：NAVITIME 回傳轉換");

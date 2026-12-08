@@ -126,6 +126,15 @@ export function useItinerary(initialDays: ItineraryDay[] = [], initialUnschedule
     setItineraryDays(prev => prev.map(d => (d.dayIndex === dayIndex ? { ...d, startTime: time || undefined } : d)));
   }, []);
 
+  /** 這天自駕（決定 51）：undefined＝關掉；{ pickUp, dropOff }＝在哪個項目取車、還車，沒填就是一出發就開、開到結束 */
+  const setDrive = useCallback((dayIndex: number, drive: ItineraryDay["drive"]) => {
+    setItineraryDays(prev => prev.map(d => {
+      if (d.dayIndex !== dayIndex) return d;
+      const { drive: _old, ...rest } = d;
+      return drive ? { ...rest, drive } : rest;
+    }));
+  }, []);
+
   // ---------- 天數（2026-12-01 Camilla 選乙：拖曳天數標題排序、每天可刪、最下面新增一天） ----------
   // dayIndex 同時是「第幾天」：新增、刪除、排序之後一律重新編號成 1..N，住宿、出發時間跟著那一天走
   const renumber = (days: ItineraryDay[]) => days.map((d, i) => ({ ...d, dayIndex: i + 1 }));
@@ -230,6 +239,7 @@ export function useItinerary(initialDays: ItineraryDay[] = [], initialUnschedule
     setLodging,
     setEndpoint,
     setStartTime,
+    setDrive,
     setStayMinutes,
     addItem,
     removeItem,
