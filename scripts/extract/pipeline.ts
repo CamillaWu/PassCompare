@@ -85,6 +85,20 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
+  // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
+  // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
+  // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上
+  takayama_hokuriku: { file: "takayama-hokuriku.ts", exportName: "TAKAYAMA_HOKURIKU", id: "pass_RAIL_TAKAYAMA_HOKURIKU", cities: ["大阪", "京都", "名古屋", "高山", "金澤", "富山"], region: "中部＋北陸＋關西",
+    groupName: "Takayama-Hokuriku Area Tourist Pass", passName: "5日", summary: "名古屋－高山－富山、敦賀－京都－大阪的 JR，北陸新幹線富山－敦賀自由席，白川鄉一帶巴士，連續 5 天。" },
+  ise_kumano: { file: "ise-kumano.ts", exportName: "ISE_KUMANO", id: "pass_RAIL_ISE_KUMANO", cities: ["大阪", "名古屋", "伊勢", "和歌山"], region: "關西＋三重＋和歌山",
+    groupName: "Ise-Kumano-Wakayama Area Tourist Pass", passName: "5日", summary: "名古屋、大阪到伊勢、熊野、和歌山的 JR 與伊勢鐵道，加上指定巴士，連續 5 天。" },
+  // 只有春到秋能用（2026 年 4/15～11/10）：可用期間要讀進合約，不然冬天的行程會被誤推薦
+  alpine_takayama: { file: "alpine-takayama.ts", exportName: "ALPINE_TAKAYAMA", id: "pass_RAIL_ALPINE_TAKAYAMA", cities: ["名古屋", "高山", "富山", "松本"], region: "中部＋立山黑部",
+    groupName: "Alpine-Takayama-Matsumoto Area Tourist Pass", passName: "5日", summary: "名古屋、富山、信濃大町之間的 JR，加上立山黑部阿爾卑斯路線，連續 5 天（只在春到秋能用）。" },
+  fuji_shizuoka_mini: { file: "fuji-shizuoka-mini.ts", exportName: "FUJI_SHIZUOKA_MINI", id: "pass_RAIL_FUJI_SHIZUOKA", cities: ["靜岡", "濱松"], region: "靜岡",
+    groupName: "Mt. Fuji-Shizuoka Area Tourist Pass Mini", passName: "3日", summary: "東海道本線熱海－豐橋等 JR 自由席、伊豆箱根鐵道、指定巴士與渡輪，連續 3 天（不含東海道新幹線）。" },
+  ssnk: { file: "ssnk.ts", exportName: "SSNK", id: "pass_RAIL_SSNK", cities: ["大阪", "廣島", "福岡"], region: "關西＋山陽山陰＋北九州",
+    groupName: "Sanyo-San'in Northern Kyushu Pass", passName: "7日", summary: "關西到北九州的 JR 西日本、JR 九州，山陽新幹線新大阪－博多、九州新幹線博多－熊本，連續 7 天。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
