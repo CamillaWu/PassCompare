@@ -50,3 +50,13 @@ export function toTwd(amount: number, currency: string, fx: FxRates | null | und
 }
 
 export const formatTwd = (n: number) => `NT$${n.toLocaleString("en-US")}`;
+
+/**
+ * 1 單位 from ＝ 幾單位 to（決定 52）。經台幣交叉換算，兩種貨幣用同一天的數字；有一邊沒匯率就是 undefined
+ */
+export function crossRate(from: string, to: string, fx: FxRates | null | undefined): number | undefined {
+  if (from === to) return 1;
+  const a = fx?.twdPer[from];
+  const b = fx?.twdPer[to];
+  return a && b ? a / b : undefined;
+}
