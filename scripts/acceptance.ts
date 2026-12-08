@@ -175,6 +175,10 @@ console.log("\n5B 交通：業者比對");
   check("「서울교통공사」對條款原名：exact", matchOperator("서울교통공사", ops) === "exact");
   check("Routes API 回傳的舊名「首尔Metro」：靠別名對上", matchOperator("首尔Metro", ops) === "alias");
   check("「코레일」（韓國鐵道）對不上", matchOperator("코레일", ops) === "unmatched");
+  // 業者對照表（2026-12-08）：條款寫英文或中文、路線資料給日文，同一家也對上
+  check("業者對照表：條款「Tokyo Metro」對路線資料「東京メトロ」", matchOperator("東京メトロ", [{ nameInTerms: "Tokyo Metro" }]) === "alias");
+  check("業者對照表：條款「都營地鐵線」對路線資料「都営地下鉄」", matchOperator("都営地下鉄", [{ nameInTerms: "都營地鐵線" }]) === "alias");
+  check("業者對照表：東京メトロ 不會對到都營", matchOperator("都営地下鉄", [{ nameInTerms: "Tokyo Metro" }]) === "unmatched");
 }
 
 console.log("\n5B 交通：每個方案挑自己的走法");

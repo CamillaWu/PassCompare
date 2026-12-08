@@ -11,6 +11,7 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync } from "fs";
 import { execFileSync } from "child_process";
 import { join, extname, basename } from "path";
 import { ROOT, DOCS, TICKETS, htmlToText } from "./lib";
+import { canonicalOperator } from "../../lib/algorithm/name-match";
 
 export const norm = (s: unknown) => String(s ?? "").normalize("NFKC").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
 
@@ -122,7 +123,12 @@ function sameElement(field: string, x: any, y: any, canon: (v: any) => string): 
     const quotes = (r: any) => new Set((r.evidence ?? []).map((e: any) => `${e.sourceId}|${norm(e.quote)}`).filter((q: string) => q.split("|")[1].length >= 4));
     const qy = quotes(y);
     const sameQuote = [...quotes(x)].some(q => qy.has(q));
-    return (similar(ops(x), ops(y)) || sameQuote) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
+    // 業者對照表（2026-12-08 Camilla 選甲）：兩次的業者都對得到表上、而且是同一組業者，就算同一家（「東京Metro」＝「Tokyo Metro」）
+    const canon = (r: any) => (r.operators ?? []).map((o: any) => canonicalOperator(o.nameInTerms));
+    const cx = canon(x), cy = canon(y);
+    const sameCanon = cx.length > 0 && cx.every((c: string | undefined) => c) && cy.every((c: string | undefined) => c)
+      && [...new Set(cx)].sort().join() === [...new Set(cy)].sort().join();
+    return (similar(ops(x), ops(y)) || sameQuote || sameCanon) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
       // 次數上限（決定 47）影響金額：兩次讀到的次數不同就不算同一條
       && (x.maxRides ?? null) === (y.maxRides ?? null);
   }
