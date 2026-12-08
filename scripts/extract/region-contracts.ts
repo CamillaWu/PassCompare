@@ -69,7 +69,7 @@ const hostKey = (u: string) => { try { return new URL(u).hostname; } catch { ret
 
 /** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結。
  * 2026-12-08（Camilla 選甲）：認得防機器人擋頁，同網站放慢，被擋就等 30 秒、60 秒用 Chrome 重試；還是擋就回 blocked，
- * 呼叫端那張票不送 AI。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
+ * 呼叫端在報告標明被擋頁。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
 async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string }> {
   if (!(await isPublic(url))) return { text: "", html: "", rendered: false, error: "內部位址，不抓" };
   let html = "";
@@ -110,7 +110,7 @@ async function fetchPage(url: string): Promise<{ text: string; html: string; ren
 
 type Saved = { id: string; key: string; name: string; pages: { id: string; url: string; chars: number; rendered: boolean; error?: string; text: string; from?: string }[];
   reads: { parsed: any; error: string | null; usage: any[]; fixes: number }[];
-  /** 被擋、沒讀到的頁面網址（有的話這張票不送 AI） */
+  /** 被擋、沒讀到的頁面網址（報告標明；其他頁照讀） */
   blocked?: string[] };
 
 /** 把 ② 找到的頁面註冊成一張「臨時的票」，lib 的 readTicket／toPass 就能照常用 */
@@ -137,7 +137,7 @@ function report(dir: string, all: Saved[], pagesBatch: string) {
     out.push({ id: s.id, name: s.name, units: units.map(u => ({ field: u.field, label: u.label, text: u.text, passed: u.passed, reasons: u.reasons, evidence: u.evidence })) });
 
     body.push(`## ${s.id}. ${s.name}`, ``, `頁面：`, ...s.pages.map(p => `- ${p.id}：${p.url}（${p.from ?? "②"}，${p.chars} 字${p.rendered ? "，Chrome 執行 JS 後" : ""}${p.error ? `，${p.error}` : ""}）`), ``);
-    if (s.blocked) body.push(`**有 ${s.blocked.length} 頁被網站防機器人系統擋，沒讀到，這張沒送 AI。** 過一陣子用 \`--only=${s.id}\` 單獨重跑。`, ``);
+    if (s.blocked) body.push(`**有 ${s.blocked.length} 頁被網站防機器人系統擋，沒讀到（其他頁照讀）。** 被擋頁上的排除規則 AI 看不到，批改時特別注意太樂觀。`, ``);
     s.reads.forEach((r, i) => { if (r.error) body.push(`- 第 ${i + 1} 次讀取不合格：${r.error}`); });
     // 兩次讀到的並排（含只顯示的欄位，③ 逐欄批改用）
     body.push(``, `### ③ 兩次讀到的`, ``, `| 欄位 | 第 1 次 | 第 2 次 |`, `|---|---|---|`);
@@ -208,8 +208,10 @@ async function main() {
     const s: Saved = { id: t.id, key: t.key, name: t.name, pages: [...readable, ...blockedPages], reads: [], blocked: blockedPages.length ? blockedPages.map(p => p.url) : undefined };
     console.log(`${t.id} ${t.name}：② 可用頁面 ${urls.length}＋條款連結 ${pages.filter(p => p.from === "條款連結").length}＋設施清單 ${pages.filter(p => p.from === "設施清單").length}，抓到 ${readable.length}（${readable.map(p => `${p.from}${p.chars} 字`).join("、") || "—"}）`);
     if (!readable.length) { all.push(s); continue; }
-    // 有條款頁被擋就整張不送 AI（2026-12-08 Camilla 選甲）：少一頁可能少一條排除，讀出來的結果會太樂觀，花錢也白花
-    if (s.blocked) { console.log(`  有 ${s.blocked.length} 頁被網站擋，這張不送 AI。過一陣子再單獨重跑：--only=${t.id}`); all.push(s); continue; }
+    // 有頁面被擋：還有可讀的頁面就照讀，報告標明（2026-12-08 Camilla 選甲）。
+    // 原本整張不送 AI，但 JR 東日本 multi 頁每次都被 Akamai 擋，上線時程式也一樣讀不到；照實評才知道產品真正的能力。
+    // 被擋頁沒讀到的排除，批改時照算太樂觀，不會默默算錯
+    if (s.blocked) console.log(`  有 ${s.blocked.length} 頁被網站擋、沒讀到，其他頁照送 AI（報告會標明）`);
     const parts: Part[] = readable.map(p => ({ text: `【檔案代號：${p.id}】\n${p.text}` }));
     const fileList = readable.map(p => `- ${p.id}：${p.url}`).join("\n");
     if (dry) {
