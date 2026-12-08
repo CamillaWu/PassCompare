@@ -32,6 +32,7 @@ import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
+import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 
 let failed = 0;
 let id = 0;
@@ -1623,6 +1624,25 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Upstash 連不上：當作沒停，照常查（不能因為記帳壞掉讓路線全變估算）", !(await navitimePaused()) && await pauseNavitime().then(() => true, () => false));
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+
+  console.log("\n抓外部網頁擋內部位址（看板資安第 4 條 SSRF，2026-12-09）");
+  {
+    const priv = ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254"];
+    check("內部位址都擋（含雲端金鑰服務 169.254.169.254、IPv6、IPv4 映射寫法）", priv.every(isPrivateIp), priv.filter(ip => !isPrivateIp(ip)).join(","));
+    check("公開位址不擋", !isPrivateIp("8.8.8.8") && !isPrivateIp("203.104.209.1") && !isPrivateIp("2404:6800:4004::1"));
+    const bad = ["file:///etc/passwd", "ftp://example.com/", "http://user:pw@example.com/", "http://example.com:6379/", "http://127.0.0.1/", "http://[::1]/", "http://localhost/", "http://metadata.internal/", "不是網址"];
+    check("網址本身就擋：非 http(s)、帶帳密、怪連接埠、直接寫內部 IP、localhost", bad.every(u => !checkUrlShape(u).ok), bad.filter(u => checkUrlShape(u).ok).join(","));
+    check("一般官網網址照收", checkUrlShape("https://www.jreast.co.jp/tickets/").ok && checkUrlShape("http://example.com:80/a").ok);
+    const kind = (u: string, o = {}) => safeFetch(u, { countToSiteLimit: false, timeoutMs: 3000, ...o }).then(() => "抓到了", (e: unknown) => e instanceof SafeFetchError ? e.kind : String(e));
+    // 網域名稱看起來正常、DNS 卻指到內部（或先給公開 IP、連線時才換成 127.0.0.1）：要靠連線當下查 IP 擋。
+    // 用 localhost 測連線時用的查詢：每台電腦都查得到 127.0.0.1，不用連網路
+    const lk = await new Promise<unknown>(res => (guardedLookup as any)("localhost", {}, (e: unknown) => res(e)));
+    check("連線當下查到內部 IP 就不連（擋 DNS 換位址的手法）", lk instanceof PrivateAddressError, String(lk));
+    process.env.FETCH_DAILY_SITE_LIMIT = "0";
+    const k2 = await kind("https://example.com/", { countToSiteLimit: true });
+    check("全站每天次數用完：不抓", k2 === "site_limit", k2);
+    delete process.env.FETCH_DAILY_SITE_LIMIT;
   }
 
   console.log("\n分享連結（2026-12-09 Camilla 選甲：行程放在網址 # 後面）");
