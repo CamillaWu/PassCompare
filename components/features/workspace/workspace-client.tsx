@@ -7,7 +7,7 @@ import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, X } from "lucide-react";
+import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
@@ -732,8 +732,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                         <span className="min-w-0 break-words">{dropLatinParen(sb.attraction.name)}　<span suppressHydrationWarning>{fmtFor(currentData.locationInfo.currencyCode)(sb.ticket.price)}</span></span>
                                         <button type="button" onClick={e => { e.stopPropagation(); requestAdd({ type: "ticket", refId: sb.ticket.id }); }}
                                           onPointerDown={e => e.stopPropagation()}
-                                          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-0.5 text-slate-600 hover:bg-orange-50 hover:text-orange-600">
-                                          ＋ {addLabel}
+                                          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+                                          <Plus className="w-3 h-3" />{addLabel}
                                         </button>
                                       </li>
                                     ))}
