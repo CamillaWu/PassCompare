@@ -13,17 +13,18 @@
  *   npm run extract:region-contracts -- --pages=<② 的批次> --dry              抓頁面、組 prompt，不呼叫 AI
  *   npm run extract:region-contracts -- --pages=<② 的批次> --free-then-paid   正式跑：5 張 × 2 次
  *   npm run extract:region-contracts -- --reuse=<這支的批次>                   用存下來的讀取重跑檢查與報告（不花錢）
- *   加 --only=A,C 只跑某幾張
+ *   加 --only=A,C 只跑某幾張；加 --region=tokyo 跑東京（預設沖繩）
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
 import { join } from "path";
 import { ROOT, MODEL, TICKETS, buildPrompt, htmlToText, readTicket, requireEnv, type Part } from "./lib";
 import { checkUnits, norm, type Unit } from "./autocheck";
 import { ITEMS } from "./pipeline";
-import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks } from "./region-pages";
+import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks, childLinks, FACILITY_PAGE, blockedBy, paceHost, BLOCK_WAIT_MS } from "./region-pages";
 
 /** 5 張標準合約的票（評測文件「標準合約：5 張」，Camilla 2026-12-01 確認）。family 對到 ② 結果的系列名 */
-const TARGETS: { id: string; key: string; family: string; name: string; focus: string }[] = [
+type Target = { id: string; key: string; family: string; name: string; focus: string };
+const OKINAWA: Target[] = [
   { id: "A", key: "okinawa_bus_pass_1d", family: "沖縄路線バス周遊パス", name: "沖縄路線バス周遊パス 1日",
     focus: "頁面上有好幾種周遊パス（1日、3日、單軌電車付き、オフピーク等），只填「1日パス」大人、不含單軌電車的那一種。" },
   { id: "B", key: "yui_rail_1d", family: "單軌電車搭到飽（ゆいレール）", name: "ゆいレール 1日フリー乗車券",
@@ -36,31 +37,84 @@ const TARGETS: { id: string; key: string; family: string; name: string; focus: s
     focus: "頁面上有好幾種 FunPASS 方案（2合1、3合1、Junglia 版等），只填「美麗海版 3合1」成人這一張。" },
 ];
 
+/**
+ * 東京 5 張（vault《評測：給地區找出有哪些票（東京）》標準合約 A～E，2026-12-08 Camilla 確認）。
+ * focus 只寫「填哪一個版本」，跟沖繩一樣不提陷阱（起算、折扣不是免費、加購不是涵蓋），不然等於告訴 AI 答案。
+ */
+const TOKYO: Target[] = [
+  { id: "A", key: "tokyo_subway_ticket_24h", family: "Tokyo Subway Ticket", name: "Tokyo Subway Ticket 24時間",
+    focus: "頁面上有 24、48、72 小時好幾種，只填「24 小時」大人這一種。" },
+  { id: "B", key: "tokyo_free_kippu", family: "東京フリーきっぷ", name: "東京フリーきっぷ",
+    focus: "只填「東京フリーきっぷ」大人這一張。" },
+  { id: "C", key: "skyliner_tst_oneway_24h", family: "Skyliner & Tokyo Subway Ticket", name: "Keisei Skyliner & Tokyo Subway Ticket（片道・24時間）",
+    focus: "頁面上有 Skyliner 單程、來回 × 24／48／72 小時好幾種，只填「Skyliner 單程＋24 小時」大人這一種。" },
+  { id: "D", key: "grutto_pass_2026", family: "ぐるっとパス", name: "東京・ミュージアム ぐるっとパス2026",
+    focus: "只填「ぐるっとパス2026」本身，不是跟都營車票的套票。" },
+  { id: "E", key: "tokyo_city_pass_1d", family: "Tokyo City Pass", name: "Tokyo City Pass 1日",
+    focus: "頁面上有 1、2、3 日與好幾種加購方案，只填基本方案「1 日」大人這一種。" },
+];
+
+/** 地區用 --region= 選，預設沖繩（之前的指令照常能跑） */
+const TARGETS_BY_REGION: Record<string, Target[]> = { okinawa: OKINAWA, tokyo: TOKYO };
+
 const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
 
-/** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結 */
-async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string }> {
+const REGION = arg("region") ?? "okinawa";
+if (!TARGETS_BY_REGION[REGION]) throw new Error(`--region 只能是：${Object.keys(TARGETS_BY_REGION).join("、")}`);
+const TARGETS = TARGETS_BY_REGION[REGION];
+
+/** 被防機器人系統擋過的網站：之後只用 Chrome（直接抓最像機器人，會讓網站更快擋人） */
+const blockedHosts = new Set<string>();
+const hostKey = (u: string) => { try { return new URL(u).hostname; } catch { return ""; } };
+
+/** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結。
+ * 2026-12-08（Camilla 選甲）：認得防機器人擋頁，同網站放慢，被擋就等 30 秒、60 秒用 Chrome 重試；還是擋就回 blocked，
+ * 呼叫端在報告標明被擋頁。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
+async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string }> {
   if (!(await isPublic(url))) return { text: "", html: "", rendered: false, error: "內部位址，不抓" };
   let html = "";
-  try {
-    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, signal: AbortSignal.timeout(15000) });
-    // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
-    if (r.ok && !/html|text\/plain/i.test(r.headers.get("content-type") ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers.get("content-type")}）` };
-    if (r.ok) html = await r.text();
-    else if ([403, 429, 503].includes(r.status)) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
-  } catch { /* 連不上就試 Chrome */ }
+  let blocked = "";
+  if (!blockedHosts.has(hostKey(url))) {
+    try {
+      await paceHost(url);
+      const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, signal: AbortSignal.timeout(15000) });
+      // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
+      if (r.ok && !/html|text\/plain/i.test(r.headers.get("content-type") ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers.get("content-type")}）` };
+      if (r.ok || [403, 429, 503].includes(r.status)) html = await r.text();
+      blocked = blockedBy(htmlToText(html));
+      if (!r.ok && !blocked) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
+      if (blocked) { html = ""; blockedHosts.add(hostKey(url)); }
+    } catch { /* 連不上就試 Chrome */ }
+  }
   const text = html ? htmlToText(html) : "";
   if (text.length >= 1500) return { text, html, rendered: false };
-  const h2 = await renderWithChrome(url);
-  const t2 = h2 ? htmlToText(h2) : "";
-  return t2.length > text.length ? { text: t2, html: h2, rendered: true } : { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
+  // Chrome 最多 3 次：被擋就等 30 秒、再等 60 秒重試；沒被擋只是字少（真的很短的頁面），照舊只重試 1 次
+  let best = { text: "", html: "" };
+  let lastBlocked = "";
+  for (let n = 0; n < 3; n++) {
+    if (n > 0 && lastBlocked) await new Promise(res => setTimeout(res, BLOCK_WAIT_MS * n));
+    if (n > 1 && !lastBlocked) break;
+    await paceHost(url);
+    const h2 = await renderWithChrome(url);
+    const t2 = h2 ? htmlToText(h2) : "";
+    lastBlocked = blockedBy(t2);
+    if (lastBlocked) { blockedHosts.add(hostKey(url)); console.log(`  ${url} 被 ${lastBlocked} 擋（Chrome 第 ${n + 1} 次）`); continue; }
+    if (t2.length > best.text.length) best = { text: t2, html: h2 };
+    if (best.text.length >= 1500) break;
+  }
+  if (best.text.length > text.length) return { text: best.text, html: best.html, rendered: true };
+  blocked = lastBlocked || blocked;
+  if (blocked) return { text: "", html: "", rendered: false, error: `被網站防機器人系統擋（${blocked}），Chrome 重試 3 次還是擋`, blocked };
+  return { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
 }
 
 type Saved = { id: string; key: string; name: string; pages: { id: string; url: string; chars: number; rendered: boolean; error?: string; text: string; from?: string }[];
-  reads: { parsed: any; error: string | null; usage: any[]; fixes: number }[] };
+  reads: { parsed: any; error: string | null; usage: any[]; fixes: number }[];
+  /** 被擋、沒讀到的頁面網址（報告標明；其他頁照讀） */
+  blocked?: string[] };
 
 /** 把 ② 找到的頁面註冊成一張「臨時的票」，lib 的 readTicket／toPass 就能照常用 */
-function register(t: typeof TARGETS[number], pages: Saved["pages"], fetchedAt: string) {
+function register(t: Target, pages: Saved["pages"], fetchedAt: string) {
   TICKETS[t.key] = {
     name: t.name, focus: t.focus, fetched_at: fetchedAt,
     files: pages.map(p => ({ id: p.id, tier: "terms" as const, name: p.url, url: p.url, file: "(region-contracts：搜尋找到的頁面，不是存檔)" })),
@@ -83,6 +137,7 @@ function report(dir: string, all: Saved[], pagesBatch: string) {
     out.push({ id: s.id, name: s.name, units: units.map(u => ({ field: u.field, label: u.label, text: u.text, passed: u.passed, reasons: u.reasons, evidence: u.evidence })) });
 
     body.push(`## ${s.id}. ${s.name}`, ``, `頁面：`, ...s.pages.map(p => `- ${p.id}：${p.url}（${p.from ?? "②"}，${p.chars} 字${p.rendered ? "，Chrome 執行 JS 後" : ""}${p.error ? `，${p.error}` : ""}）`), ``);
+    if (s.blocked) body.push(`**有 ${s.blocked.length} 頁被網站防機器人系統擋，沒讀到（其他頁照讀）。** 被擋頁上的排除規則 AI 看不到，批改時特別注意太樂觀。`, ``);
     s.reads.forEach((r, i) => { if (r.error) body.push(`- 第 ${i + 1} 次讀取不合格：${r.error}`); });
     // 兩次讀到的並排（含只顯示的欄位，③ 逐欄批改用）
     body.push(``, `### ③ 兩次讀到的`, ``, `| 欄位 | 第 1 次 | 第 2 次 |`, `|---|---|---|`);
@@ -121,7 +176,7 @@ async function main() {
   if (!dry) requireEnv();
   const rows: any[] = JSON.parse(readFileSync(join(ROOT, ".search-runs", pagesBatch, "結果.json"), "utf8"));
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const dir = join(ROOT, ".search-runs", `region-contracts${dry ? "-dry" : ""}-${stamp}`);
+  const dir = join(ROOT, ".search-runs", `region-contracts-${REGION}${dry ? "-dry" : ""}-${stamp}`);
   mkdirSync(dir, { recursive: true });
   const fetchedAt = new Date().toISOString();
   const all: Saved[] = [];
@@ -132,17 +187,31 @@ async function main() {
     const pages: Saved["pages"] = [];
     // ② 找到的頁面＋頁面上連到的條款頁（往下多看一層，2026-12-07 Camilla 選甲）
     const queue = [...urls];
+    const fromOf = new Map<string, string>(urls.map(u => [u, "②"]));
     for (let i = 0; i < queue.length; i++) {
       const url = queue[i];
+      const from = fromOf.get(url) ?? "條款連結";
       const p = await fetchPage(url);
-      pages.push({ id: `page_${i + 1}`, url, chars: p.text.length, rendered: p.rendered, error: p.error, text: p.text, from: i < urls.length ? "②" : "條款連結" });
-      if (i < urls.length && p.html) for (const link of termsLinks(p.html, url)) if (!queue.includes(link)) queue.push(link);
+      // 同一頁換個網址又抓一次（GO TOKYO 首頁帶不同 anchor_id）：內容一樣就不再給 AI 讀，省 token
+      const dup = p.text ? pages.find(q => q.text === p.text) : undefined;
+      pages.push({ id: `page_${i + 1}`, url, chars: p.text.length, rendered: p.rendered, error: dup ? `跟 ${dup.id} 內容一樣` : p.error, text: dup ? "" : p.text, from });
+      if (!p.html || dup) continue;
+      const add = (links: string[], tag: string) => { for (const link of links) if (!queue.includes(link)) { queue.push(link); fromOf.set(link, tag); } };
+      if (from === "②") add(termsLinks(p.html, url), "條款連結");
+      // 設施清單頁再往下一層（2026-12-08）：ぐるっとパス 的設施與「入場／割引」在各地區的子頁
+      else if (from === "條款連結" && FACILITY_PAGE.test(new URL(url).pathname)) add(childLinks(p.html, url), "設施清單");
     }
     const readable = pages.filter(p => p.text);
     register(t, readable, fetchedAt);
-    const s: Saved = { id: t.id, key: t.key, name: t.name, pages: readable, reads: [] };
-    console.log(`${t.id} ${t.name}：② 可用頁面 ${urls.length}＋條款連結 ${pages.length - urls.length}，抓到 ${readable.length}（${readable.map(p => `${p.from}${p.chars} 字`).join("、") || "—"}）`);
+    const blockedPages = pages.filter(p => p.error?.startsWith("被網站防機器人系統擋"));
+    // 被擋的頁面一起列在報告，不然看不出少讀了哪頁
+    const s: Saved = { id: t.id, key: t.key, name: t.name, pages: [...readable, ...blockedPages], reads: [], blocked: blockedPages.length ? blockedPages.map(p => p.url) : undefined };
+    console.log(`${t.id} ${t.name}：② 可用頁面 ${urls.length}＋條款連結 ${pages.filter(p => p.from === "條款連結").length}＋設施清單 ${pages.filter(p => p.from === "設施清單").length}，抓到 ${readable.length}（${readable.map(p => `${p.from}${p.chars} 字`).join("、") || "—"}）`);
     if (!readable.length) { all.push(s); continue; }
+    // 有頁面被擋：還有可讀的頁面就照讀，報告標明（2026-12-08 Camilla 選甲）。
+    // 原本整張不送 AI，但 JR 東日本 multi 頁每次都被 Akamai 擋，上線時程式也一樣讀不到；照實評才知道產品真正的能力。
+    // 被擋頁沒讀到的排除，批改時照算太樂觀，不會默默算錯
+    if (s.blocked) console.log(`  有 ${s.blocked.length} 頁被網站擋、沒讀到，其他頁照送 AI（報告會標明）`);
     const parts: Part[] = readable.map(p => ({ text: `【檔案代號：${p.id}】\n${p.text}` }));
     const fileList = readable.map(p => `- ${p.id}：${p.url}`).join("\n");
     if (dry) {

@@ -51,7 +51,9 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     {"type":"continuous_hours","hours":N}   啟用後 N 小時
     {"type":"calendar_days","days":N}       N 個日曆日（例：當天到末班車＝1）
     {"type":"consecutive_days","days":N}    啟用後連續 N 天
-    {"type":"date_range","start":"YYYY-MM-DD","end":"YYYY-MM-DD"},
+    {"type":"date_range","start":"YYYY-MM-DD","end":"YYYY-MM-DD"}（整段期間都能用的季節票；「啟用後 N 天」不要用這個）
+    前三種可加 "lastDate":"YYYY-MM-DD"：條款寫「最晚到某天、有效期限某天」時填（例：最初使用日起 2 個月，最晚 2027-03-31）。
+    條款寫「N 個月」時，days 填連續 N 個月最短的天數：1→28、2→59、3→89、4→120、5→150、6→181、12→365,
   "startTrigger": "first_use"（開始使用那天）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）,
   "usableOn": 只有特定日子才能用時才填（例：只限週六、週日、國定假日），每天都能用就省略。
     {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
@@ -69,6 +71,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
              | {"kind":"map_area","note":"說明"}（條款只說「指定區間」「依路線圖」，沒列出路線或車站）,
       "certainty": "stated"（條款寫清楚）| "unclear"（有提到但沒寫清楚）| "conflicting"（不同檔案說法不同）,
       "certaintyNote": "unclear 或 conflicting 時，說明哪裡不清楚",
+      "maxRides": 效期內這條規則最多搭幾次（條款寫「單程」填 1、「去回／來回」填 2、「限搭 N 次」填 N；沒寫次數限制就省略）,
       "evidence":[引文]}],
     "exclusions":[{"nameInTerms":"不能搭或要補費的", "kind":"not_covered"|"surcharge", "note":"…", "evidence":[引文]}]
   },

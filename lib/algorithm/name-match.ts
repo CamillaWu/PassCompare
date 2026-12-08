@@ -92,6 +92,35 @@ export function resolveCoverageMatches(passes: Pass[], attractions: Attraction[]
 }
 
 /**
+ * 業者對照表（2026-12-08 Camilla 選甲）：同一家業者在中文、英文、日文官網的寫法。
+ * 為什麼放在程式、不叫 AI 寫成當地名稱：名稱比對跟讀條款分開（F5：AI 會判錯），
+ * 這張表看得見、改得到。F4 東京 ④ 的 Tokyo Subway Ticket 兩次分別讀中文頁、英文頁，
+ * 「東京Metro地鐵線」對「Tokyo Metro」被判不一致，整張票變成不涵蓋任何路線；
+ * 路線資料（NAVITIME）給的是日文名，條款是英文寫法時比價也對不上。
+ * 每個新地區要補自己的主要業者。比對用正規化後完全相同，不用「包含」（「東京」不能對到每一家）
+ */
+const OPERATOR_GROUPS: Record<string, string[]> = {
+  // 東京
+  "東京メトロ": ["東京メトロ", "東京地下鉄", "Tokyo Metro", "東京Metro", "東京Metro地鐵", "東京地鐵", "東京メトロ地下鉄"],
+  "東京都交通局": ["東京都交通局", "都営", "都営地下鉄", "都營", "都營地鐵", "都營地下鐵", "東京都營地鐵", "Toei", "Toei Subway",
+    "Bureau of Transportation Tokyo Metropolitan Government", "都営バス", "都營巴士", "Toei Bus", "都電", "東京さくらトラム", "都電荒川線", "日暮里舎人ライナー"],
+  "JR東日本": ["JR東日本", "東日本旅客鉄道", "JR East", "東日本旅客鐵道"],
+  "京成電鉄": ["京成電鉄", "京成電鐵", "京成", "Keisei", "Keisei Electric Railway"],
+  "京浜急行電鉄": ["京浜急行電鉄", "京急", "京急電鉄", "京濱急行", "Keikyu"],
+  "東京モノレール": ["東京モノレール", "Tokyo Monorail", "東京單軌電車"],
+  "ゆりかもめ": ["ゆりかもめ", "Yurikamome", "百合海鷗號"],
+  "東京臨海高速鉄道": ["東京臨海高速鉄道", "りんかい線", "Rinkai Line", "臨海線"],
+};
+const operatorIndex = new Map<string, string>();
+for (const [id, names] of Object.entries(OPERATOR_GROUPS)) for (const n of names) operatorIndex.set(normalizeName(n), id);
+
+/** 業者名對到對照表的哪一家；對不上回傳 undefined。結尾的「線」「全線」先去掉（「都營地鐵線」＝「都營地鐵」） */
+export function canonicalOperator(name: string): string | undefined {
+  const n = normalizeName(name);
+  return operatorIndex.get(n) ?? operatorIndex.get(n.replace(/(全線|線)$/, ""));
+}
+
+/**
  * 業者比對（決定 13）：Routes API 回傳的業者名，對不對得上通票條款寫的業者。
  * 先比條款原名（exact），再比別名（alias）。method 會留下來，F7 要量「不靠別名對上幾成」。
  * 一段路可能有好幾家業者（「A / B」），任何一家對上就算。
@@ -107,6 +136,11 @@ export function matchOperator(
   }
   for (const n of names) {
     if (operators.some(o => (o.aliases ?? []).some(al => same(n, normalizeName(al))))) return "alias";
+  }
+  // 業者對照表：條款寫「Tokyo Metro」、路線資料給「東京メトロ」，同一家也算對上（記成 alias）
+  for (const name of operatorName.split(" / ")) {
+    const id = canonicalOperator(name);
+    if (id && operators.some(o => [o.nameInTerms, ...(o.aliases ?? [])].some(t => canonicalOperator(t) === id))) return "alias";
   }
   return "unmatched";
 }

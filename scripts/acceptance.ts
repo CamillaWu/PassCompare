@@ -136,6 +136,28 @@ console.log("\n5A 規則：只限週末的票（仿ドニチカキップ）");
   check("年末年始的平日也能用", p3?.price_total === 300, `實際 ${p3?.price_total}`);
 }
 
+// 效期的最晚日期（v3.14，決定 49）：「首次使用起 N 天，最晚到某天」，超過那天不能用
+console.log("\n效期的最晚日期（v3.14 決定 49）");
+{
+  const base = getMockData("osaka");
+  const lastPass: Pass = {
+    ...base.passes.find(p => p.id === "pass_TRN_OSA_1DAY")!,
+    id: "pass_TEST_LASTDATE", name: "最晚到 3/31（測試用）", groupName: undefined, price: 300, usableOn: undefined,
+    validity: { type: "consecutive_days", days: 59, lastDate: "2027-03-31" },
+  };
+  const data = { ...base, passes: [lastPass] };
+  const days = [{ dayIndex: 1, items: [...rides(5)] }, { dayIndex: 2, items: [...rides(5)] }];
+  const plan = (start?: string) => run(data, days, start).results.find(r => r.planName.includes("最晚到"));
+  check("最晚日期前出發（3/30、3/31）：兩天都能用，只付 ¥300", plan("2027-03-30")?.price_total === 300, `實際 ${plan("2027-03-30")?.price_total}`);
+  const after = plan("2027-03-31");
+  check("跨過最晚日期（3/31、4/1）：第 2 天不能用，要自付第 2 天的車資", after?.price_total === 1350, `實際 ${after?.price_total}（300 ＋ 第 2 天 5 趟 1,050）`);
+  const noDate = run(data, days);
+  const p = noDate.results.find(r => r.planName.includes("最晚到"))!;
+  check("沒填日期：不列為最划算，計算前提有說明", p.flags.includes("RULE_NOT_MODELLED") && !p.isBestValue && noDate.assumptions.some(a => a.key === "no_start_date"));
+  const oldStyle = run({ ...base, passes: [{ ...lastPass, validity: { type: "consecutive_days", days: 59 } }] }, days);
+  check("沒有最晚日期的舊資料：沒填日期也照常（不標旗標）", !oldStyle.results.find(r => r.planName.includes("最晚到"))!.flags.includes("RULE_NOT_MODELLED"));
+}
+
 // ------------------------------------------------------------
 console.log("\n5A 規則：票券用不上的提示");
 {
@@ -177,6 +199,10 @@ console.log("\n5B 交通：業者比對");
   check("「서울교통공사」對條款原名：exact", matchOperator("서울교통공사", ops) === "exact");
   check("Routes API 回傳的舊名「首尔Metro」：靠別名對上", matchOperator("首尔Metro", ops) === "alias");
   check("「코레일」（韓國鐵道）對不上", matchOperator("코레일", ops) === "unmatched");
+  // 業者對照表（2026-12-08）：條款寫英文或中文、路線資料給日文，同一家也對上
+  check("業者對照表：條款「Tokyo Metro」對路線資料「東京メトロ」", matchOperator("東京メトロ", [{ nameInTerms: "Tokyo Metro" }]) === "alias");
+  check("業者對照表：條款「都營地鐵線」對路線資料「都営地下鉄」", matchOperator("都営地下鉄", [{ nameInTerms: "都營地鐵線" }]) === "alias");
+  check("業者對照表：東京メトロ 不會對到都營", matchOperator("都営地下鉄", [{ nameInTerms: "Tokyo Metro" }]) === "unmatched");
 }
 
 console.log("\n5B 交通：每個方案挑自己的走法");
@@ -553,6 +579,40 @@ console.log("\nv3.1 範圍：指定區間（定鐵溫泉套票）與上下車站
     .results.find(r => r.planName.includes("指定區間"))!.components.find(c => c.name.startsWith("交通路段"))!.subtotal;
   check("指定區間內（札幌駅前 → 定山渓）：涵蓋", sectionPlan([kappa("札幌駅前", "定山渓")]) === 0);
   check("指定區間外（札幌駅前 → 真駒内）：不涵蓋", sectionPlan([kappa("札幌駅前", "真駒内")]) === 1460);
+
+  // 次數上限（v3.13，決定 47）：像 Skyliner 單程票，效期內只能搭 N 次。照行程順序扣，用完就不再涵蓋
+  const cappedPlan = (maxRides: number | undefined, legs: LegInput[]) => {
+    const rule = { ...sectionPass.transportCoverage!.rules[0], maxRides };
+    const capped: Pass = { ...sectionPass, id: "pass_TEST_CAPPED", name: "限搭次數（測試）", transportCoverage: { exclusions: [], rules: [rule] } };
+    return run({ ...data, passes: [capped] }, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }], undefined, legs)
+      .results.find(r => r.planName.includes("限搭次數"))!
+      .components.find(c => c.name.startsWith("交通路段"))!.subtotal;
+  };
+  const roundTrip = [kappa("札幌駅前", "定山渓"), kappa("定山渓", "札幌駅前")];
+  check("次數上限：單程 1 次，來回只涵蓋去程，回程自付 1460", cappedPlan(1, roundTrip) === 1460);
+  check("次數上限：2 次（來回票），來回都涵蓋", cappedPlan(2, roundTrip) === 0);
+  check("次數上限：沒填＝不限，來回都涵蓋（舊資料行為不變）", cappedPlan(undefined, roundTrip) === 0);
+  const twoSteps: LegInput = { dayIndex: 1, fromName: "札幌駅前", toName: "札幌駅前", status: "ok", options: [
+    { minutes: 120, fare: 2920, steps: [
+      { mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } },
+      { mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "定山渓" }, toStop: { name: "札幌駅前" } },
+    ] },
+  ] };
+  check("次數上限：同一趟兩段都靠單程規則，第二段不涵蓋，整趟自付", cappedPlan(1, [twoSteps]) === 2920);
+  // 兩張票都能涵蓋時先用沒有上限的，有限的次數留給後面：
+  // 限搭 1 次的票涵蓋 札幌駅前、定山渓、真駒内；不限次數的票只涵蓋 札幌駅前、真駒内
+  const withStations = (p: Pass, id: string, name: string, names: string[], maxRides?: number): Pass => ({ ...p, id, name, transportCoverage: { exclusions: [], rules: [{
+    ...sectionPass.transportCoverage!.rules[0], maxRides, scope: { kind: "listed_stations", label: "section", stations: names.map(n => ({ nameInTerms: n })) },
+  }] } });
+  // 價格調低，讓兩張一起買最便宜（兩張都要讓組合變便宜，引擎才列出組合）
+  const cappedWide: Pass = { ...withStations(sectionPass, "pass_TEST_CAPPED_WIDE", "限搭一次（測試）", ["札幌駅前", "定山渓", "真駒内"], 1), price: 500 };
+  // 不同系列、也不含景點，兩張一起買才有意義，引擎才會列出兩張的組合
+  const unlimitedNarrow: Pass = { ...withStations(sectionPass, "pass_TEST_UNLIMITED", "不限次數（測試）", ["札幌駅前", "真駒内"]), groupName: undefined, coverage: [], price: 100 };
+  const both = run({ ...data, passes: [cappedWide, unlimitedNarrow] }, [{ dayIndex: 1, items: [ticket("tkt_FURUKAWA")] }], undefined,
+    [kappa("札幌駅前", "真駒内"), kappa("札幌駅前", "定山渓")])
+    .results.find(r => r.components.filter(c => c.type === "pass").length === 2);
+  check("次數上限：兩張票都能涵蓋時先用不限次數的，單程次數留給只有它能涵蓋的那段",
+    both?.components.find(c => c.name.startsWith("交通路段"))?.subtotal === 0, JSON.stringify(both?.components.map(c => [c.name, c.subtotal]) ?? "沒有兩張票的方案"));
 
   const opts = toLegOptionsNavitime([{ summary: { move: { fare: { unit_0: 1230 } } }, sections: [
     { type: "point", name: "start" },

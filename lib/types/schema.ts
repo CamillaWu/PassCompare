@@ -16,9 +16,12 @@ import { z } from "zod";
  *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
  *  - v3.10（決定 44）：拿掉畫面上的「搭一趟車」，沒住宿的天查景點到景點的路段
  *  - v3.11（決定 45）：貼上行程的「先不算」：還沒排區、待確認、備選；自訂項目價格選填
+ *  - v3.13（決定 47）：交通規則加次數上限 maxRides（單程＝1、來回＝2）
+ *  - v3.14（決定 49）：效期加最晚日期 lastDate（「首次使用起 2 個月，最晚 2027-03-31」）
  *  - v3.16（決定 51）：每天可以標「這天自駕」，可選在哪取車、還車；開車的路段不查路線、不算車資
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
+ * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  */
 export const CONTRACT_VERSION = "3.16.0";
 
@@ -145,13 +148,18 @@ export const ManualRouteSchema = z.object({
 // ==========================================
 
 /** 效期四種型態，v2 起不變。引擎照型態分支。 */
+/**
+ * 最晚可用到哪天（含當天，YYYY-MM-DD，v3.14，決定 49）。為什麼要有：ぐるっとパス「最初使用日起 2 個月、最晚 2027-03-31」，
+ * 只記 N 天會讓那天之後的行程也算涵蓋（F4 東京 ④）。「N 個月」換成連續 N 個月最短的天數（2 個月＝59 天），保守
+ */
+const lastDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
 export const ValiditySchema = z.discriminatedUnion("type", [
   /** 啟用後 N 小時內。例：東京地鐵 72 小時券、Salzburg Card 24 小時。引擎照推算時刻算，開卡可以在一天中間（v3.15，決定 50） */
-  z.object({ type: z.literal("continuous_hours"), hours: z.number().int().positive() }),
+  z.object({ type: z.literal("continuous_hours"), hours: z.number().int().positive(), lastDate }),
   /** 啟用後連續 N 天。例：北海道鐵路周遊券 */
-  z.object({ type: z.literal("consecutive_days"), days: z.number().int().positive() }),
+  z.object({ type: z.literal("consecutive_days"), days: z.number().int().positive(), lastDate }),
   /** N 個日曆日（以日曆日換日，不是滿 24 小時）。例：大阪周遊卡 1 日券 */
-  z.object({ type: z.literal("calendar_days"), days: z.number().int().positive() }),
+  z.object({ type: z.literal("calendar_days"), days: z.number().int().positive(), lastDate }),
   /** 固定日期區間。例：季節性票券 */
   z.object({ type: z.literal("date_range"), start: z.string(), end: z.string() }),
 ]);
@@ -305,6 +313,12 @@ export const TransportRuleSchema = z.object({
   certainty: z.enum(["stated", "unclear", "conflicting"]).optional(),
   /** 不清楚在哪、哪兩個來源衝突。會顯示在收據上 */
   certaintyNote: z.string().optional(),
+  /**
+   * 這條規則效期內最多搭幾次（v3.13，決定 47）。單程＝1、來回＝2，沒填＝不限。
+   * 為什麼要有：Skyliner & Tokyo Subway Ticket 的 Skyliner 只能搭單程一次，
+   * 沒有這欄引擎會當成效期內無限搭，算得太樂觀（F4 東京 ④）。一段搭車（step）算一次
+   */
+  maxRides: z.number().int().positive().optional(),
   evidence,
 }).refine(r => r.operators || r.scope.kind === "listed_stations", { message: "不限業者的規則只能用 listed_stations" });
 

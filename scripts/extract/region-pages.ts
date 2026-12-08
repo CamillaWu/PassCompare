@@ -18,8 +18,9 @@ import { join } from "path";
 import { lookup } from "dns/promises";
 import { spawn } from "child_process";
 import { tmpdir } from "os";
-import { existsSync } from "fs";
+import { existsSync, mkdtempSync, rmSync } from "fs";
 import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
+import { REGIONS } from "./region";
 
 export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 /**
@@ -83,14 +84,52 @@ function nameScore(name: string, text: string): number {
  * 只用在「打得開但內容幾乎是空的」頁面；**被擋（403 等）的不用 Chrome 再試**，那等於繞過對方的阻擋
  */
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+/**
+ * 網站防機器人系統的擋頁（2026-12-08，F4 東京 Camilla 選甲）。
+ * 為什麼：都營（kotsu.metro.tokyo.jp）用 Incapsula，同一個網站連續抓幾次就回一頁 82 字的「Request unsuccessful. Incapsula incident ID」，
+ * 程式以前把這頁當成條款內容交給 AI，AI 讀不到「江東01、座席定員制バス除外」就把都營巴士當全線可搭＝太樂觀。
+ * 擋頁一定很短，只在字數少時判斷，避免正文剛好提到 Cloudflare 被誤判。回傳擋的系統名稱，不是擋頁回空字串
+ */
+export function blockedBy(text: string): string {
+  if (!text || text.length > 1500) return "";
+  if (/Incapsula incident|_Incapsula_Resource/i.test(text)) return "Incapsula";
+  if (/Pardon Our Interruption/i.test(text)) return "Imperva";
+  if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
+  if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
+  if (/Request unsuccessful/i.test(text)) return "防機器人系統";
+  return "";
+}
+
+/**
+ * 同一個網站的請求至少隔 HOST_GAP_MS（2026-12-08，同上）。
+ * 為什麼：成功的幾輪都營頁只抓 1 頁；被擋那輪連抓 2 頁（直接抓＋Chrome，共 4 次請求）。放慢是最便宜的避免方法
+ */
+const HOST_GAP_MS = 5000;
+/** 被擋之後等多久再用 Chrome 重試：這類系統多半是短時間的頻率限制 */
+export const BLOCK_WAIT_MS = 30000;
+const lastHit = new Map<string, number>();
+export async function paceHost(url: string): Promise<void> {
+  const h = hostOf(url);
+  const wait = (lastHit.get(h) ?? 0) + HOST_GAP_MS - Date.now();
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastHit.set(h, Date.now());
+}
+
 export function renderWithChrome(url: string): Promise<string> {
   if (!existsSync(CHROME)) return Promise.resolve("");
+  // 每次用自己的暫存設定檔（2026-12-08）：原本所有呼叫共用同一個 user-data-dir，上一個 Chrome 沒收乾淨就鎖住設定檔，
+  // 後面的 Chrome 一啟動就結束、什麼都沒輸出。都營東京フリーきっぷ頁因此連兩輪只拿到 82 字（12-07 拿到 6,094 字）
+  const profile = mkdtempSync(join(tmpdir(), "region-pages-chrome-"));
   return new Promise(res => {
     const out: Buffer[] = [];
-    const p = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", "--lang=zh-TW", `--user-data-dir=${join(tmpdir(), "region-pages-chrome")}`, "--virtual-time-budget=8000", "--dump-dom", url], { stdio: ["ignore", "pipe", "ignore"] });
+    const p = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", "--lang=zh-TW", `--user-data-dir=${profile}`, "--virtual-time-budget=8000", "--dump-dom", url], { stdio: ["ignore", "pipe", "ignore"] });
     const timer = setTimeout(() => p.kill(), 30000);
     p.stdout.on("data", d => out.push(d));
-    p.on("close", () => { clearTimeout(timer); res(Buffer.concat(out).toString("utf8")); });
+    p.on("close", () => {
+      clearTimeout(timer);
+      try { rmSync(profile, { recursive: true, force: true }); } catch { /* 刪不掉就留在暫存資料夾，系統會清 */ }
+      res(Buffer.concat(out).toString("utf8"));
+    });
   });
 }
 
@@ -100,10 +139,17 @@ export function renderWithChrome(url: string): Promise<string> {
  * 漏讀排除＝太樂觀的錯，所以讀條款前把同一個網站的條款頁也抓來。
  * 通用規則（不分地區）：連結文字或網址像「利用條件、注意事項、常見問題、規約」，只收同一個網站，最多 max 個。
  */
-const TERMS_LINK = /利用条件|ご利用の注意|ご利用案内|注意事項|よくある(ご)?質問|規約|利用規則|使用說明|使用須知|常見問題|購買須知|faq|terms|conditions|notice/i;
+/**
+ * 2026-12-08 加「使える施設、ご利用ガイド、適用路線」這類：F4 東京 ④ 的ぐるっとパス，107 個設施清單在「使える施設」頁，
+ * 舊規則只認「規約、注意事項」，往下一層抓到 0 頁，整張票被當成不涵蓋任何設施；東京フリーきっぷ 的
+ * 「座席定員制バス不能搭」在都營的「各種乗車券と適用路線」頁。景點通票的設施清單、交通票的適用範圍跟條款一樣影響金額
+ */
+const TERMS_LINK = /利用条件|ご利用の注意|ご利用案内|利用ガイド|注意事項|よくある(ご)?質問|規約|利用規則|使用說明|使用須知|常見問題|購買須知|使える施設|対象施設|施設一覧|参加施設|利用できる施設|適用路線|ご利用いただける|對象設施|可使用設施|設施一覽|faq|terms|conditions|notice|guide|facilities|attractions|spots/i;
 /** 網站本身的規約、隱私權、公司資訊（頁尾常見，跟票無關；2026-12-07 乾跑時 JTB 抓到「サイトご利用にあたって」） */
-const SITE_POLICY = /サイト|ウェブ|web ?site|個人情報|プライバシー|privacy|cookie|クッキー|会社概要|運営|webmaster|operate|免責|著作権|sitemap/i;
-export function termsLinks(html: string, base: string, max = 2): string[] {
+// 2026-12-08 加 safety、安全：「guide」會抓到東京 Metro 的安全指南（safetyguide、safety_pocketguide），跟票無關
+const SITE_POLICY = /サイト|ウェブ|web ?site|個人情報|プライバシー|privacy|cookie|クッキー|会社概要|運営|webmaster|operate|免責|著作権|sitemap|safety|安全/i;
+// 上限從 2 改 4（2026-12-08）：加了設施清單、適用路線之後，2 個常被 FAQ、規約先佔掉
+export function termsLinks(html: string, base: string, max = 4): string[] {
   const safe = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
   const baseHost = hostOf(base);
   const out: string[] = [];
@@ -115,8 +161,33 @@ export function termsLinks(html: string, base: string, max = 2): string[] {
     const path = safe(new URL(href).pathname);
     if (!TERMS_LINK.test(label) && !TERMS_LINK.test(path)) continue;
     if (SITE_POLICY.test(label) || SITE_POLICY.test(path)) continue;
+    // 網站首頁（路徑只有 0～1 層，例：/jp?anchor_id=facilities）不收：乾跑時 GO TOKYO 首頁被抓兩次，1.5 萬字都跟票無關
+    if (path.split("/").filter(Boolean).length <= 1) continue;
     // PDF 先不收：htmlToText 讀不了 PDF（乾跑時那霸巴士頁連到的運送約款 PDF 讀出 15 萬字亂碼），之後要收再接 PDF 轉文字
     if (/\.(pdf|jpe?g|png|zip|docx?|xlsx?)$/i.test(path)) continue;
+    if (!out.includes(href)) out.push(href);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** 設施清單頁：網址看起來是「使える施設、attractions、spots」的 */
+export const FACILITY_PAGE = /facilit|施設|attraction|spot/i;
+
+/**
+ * 設施清單頁底下的子頁（2026-12-08）：ぐるっとパス 的「使える施設」只列 7 個地區，
+ * 107 個設施、每個是「入場」還是「割引」在 /grutto/facilities/01/～07/。只收網址在這一頁底下的連結，
+ * 不收別的路徑，免得把整個網站抓進來
+ */
+export function childLinks(html: string, base: string, max = 10): string[] {
+  const dir = new URL(base).pathname.replace(/\/?$/, "/");
+  const out: string[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["']/gi)) {
+    let u: URL;
+    try { u = new URL(m[1], base); } catch { continue; }
+    if (hostOf(u.href) !== hostOf(base) || !u.pathname.startsWith(dir) || u.pathname.replace(/\/$/, "") === dir.replace(/\/$/, "")) continue;
+    if (/\.(pdf|jpe?g|png|zip|docx?|xlsx?)$/i.test(u.pathname)) continue;
+    const href = u.origin + u.pathname;
     if (!out.includes(href)) out.push(href);
     if (out.length >= max) break;
   }
@@ -146,6 +217,7 @@ async function checkUrl(url: string, name: string): Promise<Check> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
+    await paceHost(url);
     const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, redirect: "follow", signal: ctrl.signal });
     const buf = await r.arrayBuffer();
     clearTimeout(timer);
@@ -156,10 +228,15 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     if (buf.byteLength > 5_000_000) return { ...base, status: "檔案太大，不檢查" };
     let text = htmlToText(new TextDecoder("utf-8").decode(buf));
     let rendered = false;
-    if (r.ok && (text.length < 1500 || nameScore(name, text) < 0.3)) {
+    // 被防機器人系統擋的頁面不是內容（2026-12-08）：等 30 秒換 Chrome 再試一次，還是擋就標「擋自動抓取」，不當成頁面不存在
+    let blocked = blockedBy(text);
+    if (blocked) { text = ""; await new Promise(res => setTimeout(res, BLOCK_WAIT_MS)); }
+    if ((r.ok || blocked) && (text.length < 1500 || nameScore(name, text) < 0.3)) {
+      await paceHost(r.url || url);
       const html = await renderWithChrome(r.url || url);
-      if (html) { const t2 = htmlToText(html); if (t2.length > text.length) { text = t2; rendered = true; } }
+      if (html) { const t2 = htmlToText(html); if (blockedBy(t2)) { /* 還是被擋 */ } else if (t2.length > text.length) { text = t2; rendered = true; blocked = ""; } }
     }
+    if (blocked) return { ...base, status: `擋自動抓取（${blocked}）` };
     const head = text.slice(0, 4000);
     const notFound = r.status === 404 || r.status === 410 || NOT_FOUND.test(head);
     const ended = head.match(ENDED)?.[0] ?? "";
@@ -239,8 +316,10 @@ function verdict(cs: Check[]): Verdict {
   return "找不到頁面";
 }
 
+// 官方繁中頁也要列（2026-12-08 Camilla 選甲）：東京フリーきっぷ「深夜巴士、座位限定巴士除外」只寫在 JR 東日本的繁中頁，
+// 日文頁沒寫、也沒連過去；② 只找到日文頁，③ 就讀不到這個排除（太樂觀）。使用者是台灣人，繁中頁本來就該優先
 const prompt = (name: string, issuer: string, region: string) => `請用 Google 搜尋「${name}」（發行單位：${issuer || "不明"}，地區：${region}）這張票的頁面。
-優先找發行單位的官方頁；官方頁找不到時，找售票網站上這張票的頁面。最多列 3 個網址，只列你在搜尋結果裡實際看到的。
+優先找發行單位的官方頁；官方頁找不到時，找售票網站上這張票的頁面。官方有繁體中文版的頁面也要列（例：JR 東日本的 /zh-CHT/ 頁）。最多列 4 個網址，只列你在搜尋結果裡實際看到的。
 不用判斷這張票現在還有沒有在賣。
 
 只輸出 JSON，不要其他文字：{"urls":["網址"]}`;
@@ -267,8 +346,14 @@ async function main() {
     if (/不計分|標準答案：不算/.test(r.family)) continue;
     picked.set(r.family, r);
   }
+  // --only=系列名（逗號分隔）：只重跑這幾個系列，省得 35 張全跑（2026-12-08）
+  const only = process.argv.find(a => a.startsWith("--only="))?.split("=")[1]?.split(",");
+  if (only) for (const f of [...picked.keys()]) if (!only.includes(f)) picked.delete(f);
   const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[] }));
-  const region = "沖繩本島（日本沖繩縣）";
+  // 地區從第 ① 步的批次名稱拿（region-<地區>-…）。原本寫死沖繩，東京加進來時改（2026-12-08）
+  const regionKey = batch.match(/^region-([a-z]+)/)?.[1] ?? "";
+  if (!REGIONS[regionKey]) throw new Error(`看不出第 ① 步批次是哪個地區：${batch}`);
+  const region = REGIONS[regionKey].query;
   console.log(`考題 ${tickets.length} 張（真票 ${tickets.filter(t => !t.stale).length}、停售 ${tickets.filter(t => t.stale).length}）${dry ? "，--dry 不呼叫 AI" : ""}`);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -288,7 +373,9 @@ async function main() {
       // AI 寫的網址常是轉址或編的，搜尋引擎實際回傳的來源也一起檢查
       const chunks = (r.grounding?.groundingChunks ?? []).map((g: any) => g.web?.uri).filter(Boolean).slice(0, 5);
       const grounded = await Promise.all(chunks.map(resolveRedirect));
-      urls = [...new Set([...listed, ...grounded])].slice(0, 6);
+      // ① 找票時 AI 給過的網址也一起檢查（2026-12-08）：② 的搜尋每次結果不同，東京フリーきっぷ 這次把都營頁寫成 404 的路徑，
+      // ① 給的是對的；少了都營頁，③ 就讀不到「江東01 不能搭」。兩步本來就是同一條流程，網址合起來用
+      urls = [...new Set([...listed, ...grounded, ...t.aiUrls])].slice(0, 8);
     }
     const checks = await Promise.all(urls.map(u => checkUrl(u, t.name)));
     if (aiReadMode) for (const c of checks) await aiRead(c, t.name, t.issuer);
@@ -299,7 +386,9 @@ async function main() {
   }
 
   const real = results.filter(r => !r.stale), stale = results.filter(r => r.stale);
-  const mainFamilies = /單軌電車|周遊パス|バスモノ|117|とくとく|FunPASS|樂享|エアポートシャトル/;
+  // 主要系列照 region.ts 的標準答案（原本是沖繩寫死的名字，2026-12-08 改）
+  const mainNames = new Set(REGIONS[regionKey].families.filter(f => f.main).map(f => f.name));
+  const mainFamilies = { test: (name: string) => mainNames.has(name) };
   const realOk = real.filter(r => r.verdict === "可用").length;
   const mainOk = real.filter(r => mainFamilies.test(r.family)).every(r => r.verdict === "可用");
   // 停售的票「沒被當成可用」就算標出（四種結論只有「可用」會被當成能買）；真票誤標只算「可能停售」（正面說它停售了）

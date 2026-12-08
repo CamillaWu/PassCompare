@@ -11,6 +11,7 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync } from "fs";
 import { execFileSync } from "child_process";
 import { join, extname, basename } from "path";
 import { ROOT, DOCS, TICKETS, htmlToText } from "./lib";
+import { canonicalOperator } from "../../lib/algorithm/name-match";
 
 export const norm = (s: unknown) => String(s ?? "").normalize("NFKC").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
 
@@ -101,6 +102,9 @@ const hasNumber = (quotes: string[], n: number) => quotes.some(q => {
   return t.includes(String(n)) || (WORDS[n] && new RegExp(WORDS[n]).test(t)) || (WORDS_DE[n] && t.includes(WORDS_DE[n])) || (KANJI[n] && t.includes(KANJI[n] + "日"));
 });
 
+/** 連續 N 個月最短的天數（含二月）。索引＝月數 */
+const MONTH_MIN_DAYS = [0, 28, 59, 89, 120, 150, 181, 212, 242, 273, 303, 334, 365];
+
 /** 兩段文字像不像：其中一個包含另一個，或兩字片段重疊 ≥ 0.5（同一條規則兩次措辭不同） */
 function similar(x: string, y: string): boolean {
   const a = norm(x), b = norm(y);
@@ -124,7 +128,20 @@ function sameElement(field: string, x: any, y: any, canon: (v: any) => string): 
     // 全線 vs 只列出唯一一條路線（Aoimori Railway Line）視為同一件事
     const scopeOk = x.scope?.kind === y.scope?.kind ? list(x) === list(y) || similar(list(x), list(y))
       : [x, y].every(r => r.scope?.kind === "all_lines" || (r.scope?.kind === "listed_lines" && (r.scope.lines ?? []).length === 1));
-    return similar(ops(x), ops(y)) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated");
+    // 業者名稱兩次寫法不同（「東京都交通局」對「都営地下鉄」）時，引了同一頁的同一句原文也算同一個業者。
+    // 為什麼：F4 東京 ④ 有 4 條規則只因業者名稱寫法不同被判不一致，整條路線變成不涵蓋（太保守）。
+    // 只認「整句一樣」，不認「一句包含另一句」：一段長句常把好幾家業者寫在一起，包含就算會把不同業者混成同一條
+    const quotes = (r: any) => new Set((r.evidence ?? []).map((e: any) => `${e.sourceId}|${norm(e.quote)}`).filter((q: string) => q.split("|")[1].length >= 4));
+    const qy = quotes(y);
+    const sameQuote = [...quotes(x)].some(q => qy.has(q));
+    // 業者對照表（2026-12-08 Camilla 選甲）：兩次的業者都對得到表上、而且是同一組業者，就算同一家（「東京Metro」＝「Tokyo Metro」）
+    const canon = (r: any) => (r.operators ?? []).map((o: any) => canonicalOperator(o.nameInTerms));
+    const cx = canon(x), cy = canon(y);
+    const sameCanon = cx.length > 0 && cx.every((c: string | undefined) => c) && cy.every((c: string | undefined) => c)
+      && [...new Set(cx)].sort().join() === [...new Set(cy)].sort().join();
+    return (similar(ops(x), ops(y)) || sameQuote || sameCanon) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
+      // 次數上限（決定 47）影響金額：兩次讀到的次數不同就不算同一條
+      && (x.maxRides ?? null) === (y.maxRides ?? null);
   }
   return false;
 }
@@ -166,8 +183,14 @@ export function checkUnits(
       const qs = ev.map(e => e.quote);
       // ③ 數字
       if (field === "price" && typeof el === "number" && !hasNumber(qs, el)) reasons.push(`原文裡找不到金額 ${el}`);
-      if (field === "validity" && el && (el.days ?? el.hours) && !hasNumber(qs, el.days ?? el.hours))
-        reasons.push(`原文裡找不到天數或時數 ${el.days ?? el.hours}`);
+      // 「N 個月」換成最短天數（決定 49）：引文寫 2 ヶ月、天數 59 也算找得到
+      const n = el?.days ?? el?.hours;
+      const months = MONTH_MIN_DAYS.indexOf(el?.days);
+      const monthsOk = !!el?.days && months > 0 && qs.some(q => new RegExp(`${months}\\s*(ヶ月|か月|カ月|ヵ月|個月|个月|month)`, "i").test(String(q).normalize("NFKC")));
+      if (field === "validity" && el && n && !hasNumber(qs, n) && !monthsOk)
+        reasons.push(`原文裡找不到天數或時數 ${n}`);
+      if (field === "validity" && el?.lastDate && !qs.some(q => norm(q).includes(String(el.lastDate).slice(0, 4))))
+        reasons.push(`原文裡找不到最晚日期 ${el.lastDate}`);
       // ④ 寫清楚
       if (field === "rules") {
         if (el.certainty && el.certainty !== "stated") reasons.push(`條款${el.certainty === "conflicting" ? "各來源說法衝突" : "沒寫清楚"}${el.certaintyNote ? `：${el.certaintyNote}` : ""}`);
