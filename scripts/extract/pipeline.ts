@@ -552,7 +552,12 @@ function publish(key: string) {
     if (n) log.push(`「${cfg.oncePerPassTexts.join("／")}」${n} 條換成每處限一次（pipeline 設定，原文一字不差才換）`);
   }
   // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
-  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名");
+  // 例外：起算方式第 1 次讀取是空的（條款沒寫）就留空上線（2026-12-09 Camilla 選甲）。
+  // 為什麼：引擎算錢不看起算方式（連續 N 天從哪天開始都一樣算），只是顯示用；touristpass.jp 4 張官網頁都沒寫，
+  // 為了這一欄擋住整張票、或多花錢補讀不划算。AI 有填值但沒通過的照舊擋，免得把讀錯的值放上去
+  const startUnknown = (u: any) => u.field === "startTrigger" && u.value == null;
+  if (units.some(startUnknown)) { delete result.startTrigger; log.push("起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）"); }
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(key, result);
