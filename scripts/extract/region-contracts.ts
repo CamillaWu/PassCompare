@@ -76,7 +76,9 @@ async function fetchPage(url: string): Promise<{ text: string; html: string; ren
   } catch { /* 連不上就試 Chrome */ }
   const text = html ? htmlToText(html) : "";
   if (text.length >= 1500) return { text, html, rendered: false };
-  const h2 = await renderWithChrome(url);
+  let h2 = await renderWithChrome(url);
+  // Chrome 偶爾失敗：同一頁（都營東京フリーきっぷ）上一輪乾跑 6,094 字，下一輪只剩 82 字、條款連結也跟著沒了（2026-12-08）。再試一次
+  if (!h2 || htmlToText(h2).length < 1500) h2 = (await renderWithChrome(url)) || h2;
   const t2 = h2 ? htmlToText(h2) : "";
   return t2.length > text.length ? { text: t2, html: h2, rendered: true } : { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
 }
