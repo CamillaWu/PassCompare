@@ -19,7 +19,7 @@ import { z } from "zod";
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.12.0";
+export const CONTRACT_VERSION = "3.15.0";
 
 // ==========================================
 // 出處與旗標
@@ -145,7 +145,7 @@ export const ManualRouteSchema = z.object({
 
 /** 效期四種型態，v2 起不變。引擎照型態分支。 */
 export const ValiditySchema = z.discriminatedUnion("type", [
-  /** 啟用後 N 小時內。例：東京地鐵 72 小時券、大阪周遊卡 28 小時券 */
+  /** 啟用後 N 小時內。例：東京地鐵 72 小時券、Salzburg Card 24 小時。引擎照推算時刻算，開卡可以在一天中間（v3.15，決定 50） */
   z.object({ type: z.literal("continuous_hours"), hours: z.number().int().positive() }),
   /** 啟用後連續 N 天。例：北海道鐵路周遊券 */
   z.object({ type: z.literal("consecutive_days"), days: z.number().int().positive() }),
@@ -660,6 +660,11 @@ export const LegInputSchema = z.object({
   /** 起點、終點的位置（2026-11-26）。查不到路線時，用來判斷兩端在不在通票的公車範圍附近（PRD 4.2「日本的公車沒有路線資料時」） */
   from: StopSchema.optional(),
   to: StopSchema.optional(),
+  /**
+   * 推算的出發時刻（v3.15，決定 50）：當地時間從那天 0:00 起的分鐘數。小時票用它判斷這段在不在有效時間內。
+   * 沒填＝不知道幾點，要整天都在有效時間內才算涵蓋（保守）
+   */
+  departMinute: z.number().int().nonnegative().optional(),
 });
 
 export const ItinerarySchema = z.object({
