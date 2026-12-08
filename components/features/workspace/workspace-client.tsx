@@ -7,7 +7,7 @@ import { AI_NOTE, ResourceCard, type ResourceData } from "@/components/features/
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, Plus, X } from "lucide-react";
+import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, Plus, Share2, X } from "lucide-react";
 import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
@@ -21,7 +21,8 @@ import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
-import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { encodeShare } from "@/lib/share";
 import { formatTwd, toTwd } from "@/lib/fx";
 import { demoNotice } from "@/lib/demo-notice";
 import { useRouter } from "next/navigation";
@@ -50,6 +51,7 @@ import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 import { noteDegraded } from "@/lib/degraded";
 import { formatMoney } from "@/lib/money";
+import { FeedbackButton } from "@/components/features/feedback/feedback-button";
 
 /** 手機版（< lg，1024px）：一次只顯示一個分頁、加入時選第幾天（2026-11-27 Camilla 同意） */
 const MOBILE_QUERY = "(max-width: 1023px)";
@@ -295,6 +297,20 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     });
   }, [paintedInput]);
 
+  // 回報問題要附的東西（2026-12-09 Camilla 選乙）。比價結果一律附：只有買法與金額，不是個資，
+  // 少了它收到「價格不對」也查不出是哪個結果。金額用當地貨幣，不跟著畫面切成台幣，查官網才對得上
+  const feedbackResult = useMemo(() => comparisons.map(c => {
+    const best = c.response.comparisonResults.find(r => r.isBestValue) ?? c.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go");
+    return `${c.name}（${c.days}）：最省錢＝${best?.planName ?? "算不出"} ${best ? formatMoney(best.price_total, c.currency) : ""}`;
+  }).join("\n"), [comparisons]);
+  // 行程只附名稱與順序（使用者勾了才送）：不附住宿、座標、時間，夠重現比價就好
+  const feedbackTrip = useMemo(() => itineraryDays.map(d => {
+    const names = d.items.flatMap(it => it.type === "ticket" ? [ticketNames[it.refId]?.split("　")[0] ?? "門票"]
+      : it.type === "place" || it.type === "custom" ? [it.name] : []);
+    return `第 ${d.dayIndex} 天：${names.join("、") || "（沒有地點）"}`;
+  }).join("\n"), [itineraryDays, ticketNames]);
+
+
   // ---------- 自動存在瀏覽器（UJM H 站，2026-11-26） ----------
   const router = useRouter();
   // 這份行程的 id：打開存好的就用它；新的一份在第一次存時產生，並把網址換成 ?trip=，重新整理才接得回來
@@ -340,7 +356,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   /** 座標過期後重查：地點用地點 ID（Place Details 基本欄位），住宿用名稱重新 Geocoding */
   const relocate = async (days: ItineraryDay[]) => {
     for (const d of days) {
-      if (d.lodging?.name) relocateLodging(d.dayIndex, d.lodging);
+      // 已經有座標的不重查：分享連結打開時只缺一部分，也可能是上次重查到一半
+      if (d.lodging?.name && d.lodging.lat === undefined) relocateLodging(d.dayIndex, d.lodging);
       // 搜尋到的起訖點（v3.9 決定 43）：用地點 ID 重查座標
       for (const which of ["startFrom", "endAt"] as const) {
         const e = d[which];
@@ -350,7 +367,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         if (res?.found) setEndpoint(d.dayIndex, which, { ...e, lat: res.lat, lng: res.lng });
       }
       for (const i of d.items) {
-        if (i.type !== "place" || !i.placeId) continue;
+        if (i.type !== "place" || !i.placeId || i.lat !== undefined) continue;
         const q = new URLSearchParams({ placeId: i.placeId, sessionToken: crypto.randomUUID() });
         const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => null);
         if (!res?.found) continue;
@@ -377,9 +394,43 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     setUnscheduled(later);
     setPrevious(trip.snapshot);
     setLoaded(true);
-    if (expired) relocate(days);
+    // 分享連結打開的副本沒有座標（網址不放座標，Google 條款），跟過期一樣用地點 ID 重查
+    if (expired || missingCoords(days)) relocate(days);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openTripId]);
+
+  // ---------- 分享連結（2026-12-09 Camilla 選甲：整份行程放在網址 # 後面，不上傳伺服器）----------
+  // 從分享連結打開的副本：上方說明一次「這是別人分享的副本」。記在這個分頁的 sessionStorage，關掉就不再出現
+  const [sharedNote, setSharedNote] = useState(false);
+  useEffect(() => {
+    if (!openTripId) return;
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (window.sessionStorage.getItem(`shared:${openTripId}`)) setSharedNote(true);
+    } catch { /* 讀不到就不顯示 */ }
+  }, [openTripId]);
+  const closeSharedNote = () => {
+    setSharedNote(false);
+    try { window.sessionStorage.removeItem(`shared:${tripId}`); } catch { /* 同上 */ }
+  };
+  // 按「分享」：手機叫出系統分享選單（LINE、訊息），桌機複製連結；複製不了就把網址秀出來讓人自己選
+  const [shareResult, setShareResult] = useState<{ url: string; copied: boolean } | null>(null);
+  const shareTrip = async () => {
+    const hash = await encodeShare({ q: primaryKey, days: itineraryDays, unscheduled });
+    const url = `${window.location.origin}/s#${hash}`;
+    if (isMobile && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: `${segments.map(sg => sg.name).join("・")} ${itineraryDays.length} 天行程`, url });
+        return;
+      } catch (e) {
+        // 使用者自己關掉分享選單：什麼都不做；其他錯誤（不支援、被擋）改用複製
+        if ((e as Error)?.name === "AbortError") return;
+      }
+    }
+    let copied = false;
+    try { await navigator.clipboard.writeText(url); copied = true; } catch { /* 下面秀網址 */ }
+    setShareResult({ url, copied });
+  };
 
   // 行程或比價結果變了就存（停 600 毫秒才存）。空的行程不存
   useEffect(() => {
@@ -801,6 +852,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">看比較<ChevronDown className="w-4 h-4" /></span>
                </button>
              )}
+             {sharedNote && (
+               <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                 <Share2 className="mt-0.5 h-4 w-4 shrink-0" />
+                 <p className="flex-1">這是別人分享給你的行程副本，已存在你的瀏覽器。你改了不會影響對方。</p>
+                 <button onClick={closeSharedNote} className="shrink-0 text-amber-700" aria-label="關掉這個說明"><X className="h-4 w-4" /></button>
+               </div>
+             )}
              {paste && (
                <PasteSummaryBar note={paste} pendingIds={pendingIds} unscheduledCount={unscheduled.length}
                  showTransport={showTransport} onToggleTransport={() => setShowTransport(s => !s)} onUndo={undoPaste} onClose={closePaste} />
@@ -813,6 +871,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   <Link href="/" className="lg:hidden -ml-1 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="回首頁"><Home className="w-4 h-4" /></Link>
                   我的行程
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{itineraryDays.length} 天</span>
+                  {hasAnything && (
+                    <button onClick={shareTrip} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm font-normal text-slate-600 hover:bg-slate-50" title="把這份行程變成一條連結，給旅伴或換裝置打開">
+                      <Share2 className="h-3.5 w-3.5" />分享
+                    </button>
+                  )}
                 </h2>
                 {/* 自動存在瀏覽器（UJM H 站） */}
                 {hasAnything && (
@@ -849,6 +912,18 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   <span className="hidden lg:inline text-xs text-slate-400 shrink-0">選填</span>
                 </label>
              </div>
+             {shareResult && (
+               <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+                 <div className="min-w-0 flex-1">
+                   <p>{shareResult.copied ? "✓ 已複製連結，貼給朋友就能打開這份行程的副本。" : "複製不了，請自己選取下面的連結複製："}
+                     <span className="text-slate-500">拿到連結的人都看得到這份行程；之後再改，對方那份不會跟著變。</span></p>
+                   {!shareResult.copied && (
+                     <input readOnly value={shareResult.url} onFocus={e => e.currentTarget.select()} className="mt-1 w-full rounded border border-slate-200 px-2 py-1 text-xs" aria-label="分享連結" />
+                   )}
+                 </div>
+                 <button onClick={() => setShareResult(null)} className="shrink-0 text-slate-400" aria-label="關掉"><X className="h-4 w-4" /></button>
+               </div>
+             )}
          </div>
          <div className="flex-1 lg:basis-0 lg:min-h-[600px] overflow-hidden lg:border lg:rounded-xl lg:shadow-inner lg:bg-slate-50/50">
             <ItineraryBoard
@@ -930,6 +1005,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                    </div>
                  </div>
                ))}
+               <FeedbackButton result={feedbackResult} trip={feedbackTrip} dayCount={itineraryDays.length} />
              </div>
          ) : (
              <div className="h-64 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-muted-foreground p-8 text-center bg-slate-50">
