@@ -127,7 +127,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                   {/* 標題一律連 Google Maps（2026-11-27 Camilla 選甲：同一個位置永遠代表同一件事） */}
                   <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
                     className="group inline-flex max-w-full items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
-                    <span className="truncate group-hover:underline">{p.name}</span>
+                    <span className="min-w-0 break-words group-hover:underline">{p.name}</span>
                     <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-teal-700" />
                   </a>
                   {a?.kind === "area" ? (
