@@ -84,6 +84,37 @@ function nameScore(name: string, text: string): number {
  * 只用在「打得開但內容幾乎是空的」頁面；**被擋（403 等）的不用 Chrome 再試**，那等於繞過對方的阻擋
  */
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+/**
+ * 網站防機器人系統的擋頁（2026-12-08，F4 東京 Camilla 選甲）。
+ * 為什麼：都營（kotsu.metro.tokyo.jp）用 Incapsula，同一個網站連續抓幾次就回一頁 82 字的「Request unsuccessful. Incapsula incident ID」，
+ * 程式以前把這頁當成條款內容交給 AI，AI 讀不到「江東01、座席定員制バス除外」就把都營巴士當全線可搭＝太樂觀。
+ * 擋頁一定很短，只在字數少時判斷，避免正文剛好提到 Cloudflare 被誤判。回傳擋的系統名稱，不是擋頁回空字串
+ */
+export function blockedBy(text: string): string {
+  if (!text || text.length > 1500) return "";
+  if (/Incapsula incident|_Incapsula_Resource/i.test(text)) return "Incapsula";
+  if (/Pardon Our Interruption/i.test(text)) return "Imperva";
+  if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
+  if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
+  if (/Request unsuccessful/i.test(text)) return "防機器人系統";
+  return "";
+}
+
+/**
+ * 同一個網站的請求至少隔 HOST_GAP_MS（2026-12-08，同上）。
+ * 為什麼：成功的幾輪都營頁只抓 1 頁；被擋那輪連抓 2 頁（直接抓＋Chrome，共 4 次請求）。放慢是最便宜的避免方法
+ */
+const HOST_GAP_MS = 5000;
+/** 被擋之後等多久再用 Chrome 重試：這類系統多半是短時間的頻率限制 */
+export const BLOCK_WAIT_MS = 30000;
+const lastHit = new Map<string, number>();
+export async function paceHost(url: string): Promise<void> {
+  const h = hostOf(url);
+  const wait = (lastHit.get(h) ?? 0) + HOST_GAP_MS - Date.now();
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastHit.set(h, Date.now());
+}
+
 export function renderWithChrome(url: string): Promise<string> {
   if (!existsSync(CHROME)) return Promise.resolve("");
   // 每次用自己的暫存設定檔（2026-12-08）：原本所有呼叫共用同一個 user-data-dir，上一個 Chrome 沒收乾淨就鎖住設定檔，
@@ -186,6 +217,7 @@ async function checkUrl(url: string, name: string): Promise<Check> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
+    await paceHost(url);
     const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, redirect: "follow", signal: ctrl.signal });
     const buf = await r.arrayBuffer();
     clearTimeout(timer);
@@ -196,10 +228,15 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     if (buf.byteLength > 5_000_000) return { ...base, status: "檔案太大，不檢查" };
     let text = htmlToText(new TextDecoder("utf-8").decode(buf));
     let rendered = false;
-    if (r.ok && (text.length < 1500 || nameScore(name, text) < 0.3)) {
+    // 被防機器人系統擋的頁面不是內容（2026-12-08）：等 30 秒換 Chrome 再試一次，還是擋就標「擋自動抓取」，不當成頁面不存在
+    let blocked = blockedBy(text);
+    if (blocked) { text = ""; await new Promise(res => setTimeout(res, BLOCK_WAIT_MS)); }
+    if ((r.ok || blocked) && (text.length < 1500 || nameScore(name, text) < 0.3)) {
+      await paceHost(r.url || url);
       const html = await renderWithChrome(r.url || url);
-      if (html) { const t2 = htmlToText(html); if (t2.length > text.length) { text = t2; rendered = true; } }
+      if (html) { const t2 = htmlToText(html); if (blockedBy(t2)) { /* 還是被擋 */ } else if (t2.length > text.length) { text = t2; rendered = true; blocked = ""; } }
     }
+    if (blocked) return { ...base, status: `擋自動抓取（${blocked}）` };
     const head = text.slice(0, 4000);
     const notFound = r.status === 404 || r.status === 410 || NOT_FOUND.test(head);
     const ended = head.match(ENDED)?.[0] ?? "";

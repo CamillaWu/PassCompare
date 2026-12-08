@@ -20,7 +20,7 @@ import { join } from "path";
 import { ROOT, MODEL, TICKETS, buildPrompt, htmlToText, readTicket, requireEnv, type Part } from "./lib";
 import { checkUnits, norm, type Unit } from "./autocheck";
 import { ITEMS } from "./pipeline";
-import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks, childLinks, FACILITY_PAGE } from "./region-pages";
+import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks, childLinks, FACILITY_PAGE, blockedBy, paceHost, BLOCK_WAIT_MS } from "./region-pages";
 
 /** 5 張標準合約的票（評測文件「標準合約：5 張」，Camilla 2026-12-01 確認）。family 對到 ② 結果的系列名 */
 type Target = { id: string; key: string; family: string; name: string; focus: string };
@@ -63,28 +63,55 @@ const REGION = arg("region") ?? "okinawa";
 if (!TARGETS_BY_REGION[REGION]) throw new Error(`--region 只能是：${Object.keys(TARGETS_BY_REGION).join("、")}`);
 const TARGETS = TARGETS_BY_REGION[REGION];
 
-/** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結 */
-async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string }> {
+/** 被防機器人系統擋過的網站：之後只用 Chrome（直接抓最像機器人，會讓網站更快擋人） */
+const blockedHosts = new Set<string>();
+const hostKey = (u: string) => { try { return new URL(u).hostname; } catch { return ""; } };
+
+/** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結。
+ * 2026-12-08（Camilla 選甲）：認得防機器人擋頁，同網站放慢，被擋就等 30 秒、60 秒用 Chrome 重試；還是擋就回 blocked，
+ * 呼叫端那張票不送 AI。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
+async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string }> {
   if (!(await isPublic(url))) return { text: "", html: "", rendered: false, error: "內部位址，不抓" };
   let html = "";
-  try {
-    const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, signal: AbortSignal.timeout(15000) });
-    // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
-    if (r.ok && !/html|text\/plain/i.test(r.headers.get("content-type") ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers.get("content-type")}）` };
-    if (r.ok) html = await r.text();
-    else if ([403, 429, 503].includes(r.status)) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
-  } catch { /* 連不上就試 Chrome */ }
+  let blocked = "";
+  if (!blockedHosts.has(hostKey(url))) {
+    try {
+      await paceHost(url);
+      const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, signal: AbortSignal.timeout(15000) });
+      // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
+      if (r.ok && !/html|text\/plain/i.test(r.headers.get("content-type") ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers.get("content-type")}）` };
+      if (r.ok || [403, 429, 503].includes(r.status)) html = await r.text();
+      blocked = blockedBy(htmlToText(html));
+      if (!r.ok && !blocked) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
+      if (blocked) { html = ""; blockedHosts.add(hostKey(url)); }
+    } catch { /* 連不上就試 Chrome */ }
+  }
   const text = html ? htmlToText(html) : "";
   if (text.length >= 1500) return { text, html, rendered: false };
-  let h2 = await renderWithChrome(url);
-  // Chrome 偶爾失敗：同一頁（都營東京フリーきっぷ）上一輪乾跑 6,094 字，下一輪只剩 82 字、條款連結也跟著沒了（2026-12-08）。再試一次
-  if (!h2 || htmlToText(h2).length < 1500) h2 = (await renderWithChrome(url)) || h2;
-  const t2 = h2 ? htmlToText(h2) : "";
-  return t2.length > text.length ? { text: t2, html: h2, rendered: true } : { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
+  // Chrome 最多 3 次：被擋就等 30 秒、再等 60 秒重試；沒被擋只是字少（真的很短的頁面），照舊只重試 1 次
+  let best = { text: "", html: "" };
+  let lastBlocked = "";
+  for (let n = 0; n < 3; n++) {
+    if (n > 0 && lastBlocked) await new Promise(res => setTimeout(res, BLOCK_WAIT_MS * n));
+    if (n > 1 && !lastBlocked) break;
+    await paceHost(url);
+    const h2 = await renderWithChrome(url);
+    const t2 = h2 ? htmlToText(h2) : "";
+    lastBlocked = blockedBy(t2);
+    if (lastBlocked) { blockedHosts.add(hostKey(url)); console.log(`  ${url} 被 ${lastBlocked} 擋（Chrome 第 ${n + 1} 次）`); continue; }
+    if (t2.length > best.text.length) best = { text: t2, html: h2 };
+    if (best.text.length >= 1500) break;
+  }
+  if (best.text.length > text.length) return { text: best.text, html: best.html, rendered: true };
+  blocked = lastBlocked || blocked;
+  if (blocked) return { text: "", html: "", rendered: false, error: `被網站防機器人系統擋（${blocked}），Chrome 重試 3 次還是擋`, blocked };
+  return { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
 }
 
 type Saved = { id: string; key: string; name: string; pages: { id: string; url: string; chars: number; rendered: boolean; error?: string; text: string; from?: string }[];
-  reads: { parsed: any; error: string | null; usage: any[]; fixes: number }[] };
+  reads: { parsed: any; error: string | null; usage: any[]; fixes: number }[];
+  /** 被擋、沒讀到的頁面網址（有的話這張票不送 AI） */
+  blocked?: string[] };
 
 /** 把 ② 找到的頁面註冊成一張「臨時的票」，lib 的 readTicket／toPass 就能照常用 */
 function register(t: Target, pages: Saved["pages"], fetchedAt: string) {
@@ -110,6 +137,7 @@ function report(dir: string, all: Saved[], pagesBatch: string) {
     out.push({ id: s.id, name: s.name, units: units.map(u => ({ field: u.field, label: u.label, text: u.text, passed: u.passed, reasons: u.reasons, evidence: u.evidence })) });
 
     body.push(`## ${s.id}. ${s.name}`, ``, `頁面：`, ...s.pages.map(p => `- ${p.id}：${p.url}（${p.from ?? "②"}，${p.chars} 字${p.rendered ? "，Chrome 執行 JS 後" : ""}${p.error ? `，${p.error}` : ""}）`), ``);
+    if (s.blocked) body.push(`**有 ${s.blocked.length} 頁被網站防機器人系統擋，沒讀到，這張沒送 AI。** 過一陣子用 \`--only=${s.id}\` 單獨重跑。`, ``);
     s.reads.forEach((r, i) => { if (r.error) body.push(`- 第 ${i + 1} 次讀取不合格：${r.error}`); });
     // 兩次讀到的並排（含只顯示的欄位，③ 逐欄批改用）
     body.push(``, `### ③ 兩次讀到的`, ``, `| 欄位 | 第 1 次 | 第 2 次 |`, `|---|---|---|`);
@@ -175,9 +203,13 @@ async function main() {
     }
     const readable = pages.filter(p => p.text);
     register(t, readable, fetchedAt);
-    const s: Saved = { id: t.id, key: t.key, name: t.name, pages: readable, reads: [] };
+    const blockedPages = pages.filter(p => p.error?.startsWith("被網站防機器人系統擋"));
+    // 被擋的頁面一起列在報告，不然看不出少讀了哪頁
+    const s: Saved = { id: t.id, key: t.key, name: t.name, pages: [...readable, ...blockedPages], reads: [], blocked: blockedPages.length ? blockedPages.map(p => p.url) : undefined };
     console.log(`${t.id} ${t.name}：② 可用頁面 ${urls.length}＋條款連結 ${pages.filter(p => p.from === "條款連結").length}＋設施清單 ${pages.filter(p => p.from === "設施清單").length}，抓到 ${readable.length}（${readable.map(p => `${p.from}${p.chars} 字`).join("、") || "—"}）`);
     if (!readable.length) { all.push(s); continue; }
+    // 有條款頁被擋就整張不送 AI（2026-12-08 Camilla 選甲）：少一頁可能少一條排除，讀出來的結果會太樂觀，花錢也白花
+    if (s.blocked) { console.log(`  有 ${s.blocked.length} 頁被網站擋，這張不送 AI。過一陣子再單獨重跑：--only=${t.id}`); all.push(s); continue; }
     const parts: Part[] = readable.map(p => ({ text: `【檔案代號：${p.id}】\n${p.text}` }));
     const fileList = readable.map(p => `- ${p.id}：${p.url}`).join("\n");
     if (dry) {
