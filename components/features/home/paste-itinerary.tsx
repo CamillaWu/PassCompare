@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Image as ImageIcon, Loader2, Paperclip, X } from "lucide-react";
 import { pickFile } from "@/lib/paste/browser-files";
+import { redact } from "@/lib/paste/redact";
+import Link from "next/link";
 import { MAX_FILES, MAX_FILE_BYTES, base64Bytes } from "@/lib/paste/files";
 import type { PasteFile } from "@/lib/paste/read";
 import { saveTrip } from "@/lib/saved-trips";
@@ -43,6 +45,8 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
   const [attached, setAttached] = useState<{ id: string; name: string; files: PasteFile[] }[]>([]);
   const [fileMessage, setFileMessage] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  // 自動遮掉幾處個資（電話、email、護照號、訂位代號），顯示在字數旁邊
+  const [maskNote, setMaskNote] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const length = [...text].length;
   const parts = attached.flatMap(a => a.files);
@@ -58,12 +62,14 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
     const errors: string[] = [];
     let next = [...attached];
     let addText = "";
+    let masked = 0;
     for (const file of Array.from(list)) {
       const r = await pickFile(file);
       if (r.kind === "error") { errors.push(r.message); continue; }
       if (r.kind === "text") {
         // 標出來自哪個檔案，使用者在框裡分得出哪段是 Excel 轉的
-        if (r.text.trim()) addText += `\n\n（${r.name}）\n${r.text.trim()}`;
+        // Excel 轉出來的文字一放進框就先遮個資，使用者看得到哪裡被遮掉
+        if (r.text.trim()) { const m = redact(r.text.trim()); masked += m.count; addText += `\n\n（${r.name}）\n${m.text}`; }
         else errors.push(`${r.name}：裡面沒有文字`);
         continue;
       }
@@ -76,6 +82,7 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
     setAttached(next);
     if (addText) setText((text.trim() + addText).trim());
     setFileMessage(errors.length ? errors.join("\n") : null);
+    setMaskNote(masked);
     setReading(false);
   };
 
@@ -87,10 +94,13 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
     if (loading || reading || !hasInput || length > MAX) return;
     setLoading(true);
     setResult(null);
+    // 送出前在瀏覽器先遮個資（2026-12-09 Camilla 選甲），遮過的文字放回框裡，使用者看到的就是送出去的
+    const safe = redact(text);
+    if (safe.count) { setText(safe.text); setMaskNote(n => n + safe.count); }
     const res: Result = await fetch("/api/paste-itinerary", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, ...(parts.length ? { files: parts } : {}) }),
+      body: JSON.stringify({ text: safe.text, ...(parts.length ? { files: parts } : {}) }),
     }).then(r => r.json()).catch(() => ({ status: "error", message: "連線失敗，請稍後再試" }));
     setLoading(false);
     if ("remaining" in res) setRemaining(res.remaining);
@@ -153,6 +163,7 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
         <span className={length > MAX ? "text-red-600" : "text-slate-500"}>
           {length.toLocaleString()} / {MAX.toLocaleString()} 字
           {imageCount > 0 && `・${imageCount} 張圖`}{pdfCount > 0 && `・${pdfCount} 份 PDF`}
+          {maskNote > 0 && <span className="text-teal-700">・已遮掉 {maskNote} 處個資</span>}
         </span>
         <span className="flex items-center gap-3">
           <button onClick={() => onExit()} className="text-slate-500 hover:underline">改成搜尋地點</button>
@@ -163,10 +174,8 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
           </button>
         </span>
       </div>
-      <p className="text-xs text-slate-400">
-        AI 只讀天數與地點名稱，地點由程式在 Google 地圖上搜尋。截圖與 PDF 會交給 AI 讀，Excel 在你的瀏覽器裡轉成文字。{""}
-        上傳前請先裁掉姓名、訂位代號、護照號碼。行程與檔案不會存在我們的伺服器
-      </p>
+      {/* 小字只留一行（2026-12-09 Camilla：小字太多）；個資由程式遮，細節放隱私權聲明 */}
+      <p className="text-xs text-slate-400">AI 只取出天數和地點，文字裡的電話、訂位代號會先自動遮掉，檔案不存在伺服器。<Link href="/privacy" className="underline">隱私說明</Link></p>
 
       {message && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{message}</p>}
 

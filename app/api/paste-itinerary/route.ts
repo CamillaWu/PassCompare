@@ -3,6 +3,7 @@ import { recordFailure, type FailureReason } from "@/lib/failure-log";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { MAX_CHARS, GeminiError, readItinerary, usd } from "@/lib/paste/read";
+import { redact, redactText } from "@/lib/paste/redact";
 import { MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
@@ -42,7 +43,8 @@ export async function POST(request: Request) {
   const started = Date.now();
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ status: "error", message: "格式不對" }, { status: 400 });
-  const text = parsed.data.text.trim();
+  // 伺服器再遮一次個資（畫面已經遮過，這裡防繞過畫面直接打 API），遮完才交給 Gemini
+  const text = redact(parsed.data.text.trim()).text;
   const files = parsed.data.files ?? [];
   // 字數照使用者看到的算（中文一個字算一個）
   const length = [...text].length;
@@ -86,7 +88,15 @@ export async function POST(request: Request) {
   };
   const cost = { promptTokens: read.usage.promptTokens, outputTokens: read.usage.outputTokens, model: read.usage.model, usd: Number(usd(read.usage).toFixed(5)) };
 
-  const out = read.output;
+  // AI 讀完再過濾一次（2026-12-09 Camilla 選甲）：截圖、PDF 裡的電話、代號如果被抄進項目文字，遮掉才回給使用者存
+  const out = read.output && {
+    ...read.output,
+    days: read.output.days.map(d => ({
+      ...d,
+      stay: d.stay && redactText(d.stay),
+      items: d.items.map(it => ({ ...it, text: redactText(it.text), searchName: it.searchName && redactText(it.searchName) })),
+    })),
+  };
   const itemCount = out?.days.reduce((n, d) => n + d.items.length, 0) ?? 0;
   // 情況 ④ 完全不像行程：沒讀到任何項目。原文留在輸入框，每一行列成草稿卡片（畫面做）
   if (!out || itemCount === 0) {
