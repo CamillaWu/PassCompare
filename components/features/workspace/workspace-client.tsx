@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
 import { comparePlans } from "@/lib/algorithm/pricing-engine";
-import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-card";
+import { AI_NOTE, ResourceCard, type ResourceData } from "@/components/features/discovery/resource-card";
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
@@ -1073,9 +1073,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             {activeDragItem ? (
                 <div className="w-[300px] cursor-grabbing">
                     <div className="shadow-2xl ring-2 ring-primary rounded-xl overflow-hidden bg-background scale-105">
+                         {/* 拖曳中的資源卡資料原樣就是 ResourceData（resource-card 放進 itemData 的那包）。
+                             以前多塞一個 type: "attraction"，但沒有任何地方讀它，型別收緊後拿掉 */}
                          {activeDragType === "resource" && activeDragItem.kind ? (
                              <ResourceCard 
-                             data={{...activeDragItem, type: "attraction"}} 
+                             data={activeDragItem as ResourceData} 
                              currencySymbol={currentData.locationInfo.currencySymbol}
                             formatPrice={fmtFor(currentData.locationInfo.currencyCode)} 
                           />

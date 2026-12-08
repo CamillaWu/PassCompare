@@ -19,6 +19,9 @@ export default function TermsPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li>票價、通票涵蓋範圍與使用規則，是本站從各官方網站整理而來。官方可能隨時調整，本站資料可能過期或有誤。<strong>購買前請以官方網站公告為準。</strong></li>
           <li>交通時間與車資是依地圖服務估算，實際路線、票價可能不同。</li>
+          {/* OSM 的 ODbL 授權要求標示出處並讓人找得到授權（osmfoundation.org/wiki/Attribution）；
+              不是地圖畫面，所以放在容易找到的條款頁就夠，主畫面不加字（2026-12-09 Camilla 選甲） */}
+          <li>首爾車站位置資料來自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="text-primary underline">© OpenStreetMap 貢獻者</a>，以開放資料庫授權（ODbL）提供。</li>
           <li>本站有些規則刻意不算或算不準，會在結果旁標出並寫進「計算前提」，請一併閱讀。</li>
           <li>因依賴本站結果而產生的任何損失（例如買錯票、多花的錢），本站不負賠償責任。</li>
         </ul>
