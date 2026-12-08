@@ -593,9 +593,9 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
           1024～1279px 放右邊會把名稱擠到只剩一兩個字寬、斷成四五行（名稱改成顯示完整後更明顯，2026-12-08），所以這段寬度改放名稱下面 */}
       {stay && <div className="hidden xl:block">{stay}</div>}
 
-      {/* 複製、刪除兩顆鍵包在一起、貼齊右邊（2026-12-08 Camilla：不要擠到名稱）：兩顆之間不留空隙，
-          1024～1279px 改成上下疊，只佔一顆鍵的寬度，名稱多出約 50px。手機不顯示，改成往左滑才出現 */}
-      <div className="hidden lg:flex shrink-0 -mr-1 lg:flex-col xl:flex-row">
+      {/* 複製、刪除兩顆鍵包在一起、貼齊右邊（2026-12-08 Camilla：不要擠到名稱）：兩顆之間不留空隙。
+          一律左右並排，試過窄桌機上下疊，她覺得奇怪；放不下時讓名稱換行。手機不顯示，改成往左滑才出現 */}
+      <div className="hidden lg:flex shrink-0 -mr-1">
       {/* 複製到某一天（2026-12-01 Camilla 選甲）。用下拉選單：天數再多也只是選單變長，不會擠 */}
       {actions && (
         // 手機不顯示：改成往左滑才出現
