@@ -593,10 +593,13 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
           1024～1279px 放右邊會把名稱擠到只剩一兩個字寬、斷成四五行（名稱改成顯示完整後更明顯，2026-12-08），所以這段寬度改放名稱下面 */}
       {stay && <div className="hidden xl:block">{stay}</div>}
 
+      {/* 複製、刪除兩顆鍵包在一起、貼齊右邊（2026-12-08 Camilla：不要擠到名稱）：兩顆之間不留空隙，
+          1024～1279px 改成上下疊，只佔一顆鍵的寬度，名稱多出約 50px。手機不顯示，改成往左滑才出現 */}
+      <div className="hidden lg:flex shrink-0 -mr-1 lg:flex-col xl:flex-row">
       {/* 複製到某一天（2026-12-01 Camilla 選甲）。用下拉選單：天數再多也只是選單變長，不會擠 */}
       {actions && (
         // 手機不顯示：改成往左滑才出現
-        <label className="relative shrink-0 hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity" title="複製到…" onPointerDown={e => e.stopPropagation()}>
+        <label className="relative shrink-0 hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity" title="複製到…" onPointerDown={e => e.stopPropagation()}>
           <Copy className="w-4 h-4" />
           <select
             value=""
@@ -616,7 +619,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       <Button
         variant="ghost"
         size="icon"
-        className="hidden lg:inline-flex h-8 w-8 shrink-0 text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+        className="hidden lg:inline-flex h-7 w-7 shrink-0 text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
         onClick={(e) => {
              e.stopPropagation(); // prevent drag
              onRemove?.(dayIndex, item.instanceId!)
@@ -625,6 +628,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       >
         <Trash2 className="w-4 h-4" />
       </Button>
+      </div>
     </div>
     </div>
   );

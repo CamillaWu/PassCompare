@@ -198,6 +198,14 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
   const baseline = results.find(r => r.planId === BASELINE_ID);
   const data = segment.data;
   const dayIdx = [...new Set(results.flatMap(r => r.daily.map(d => d.dayIndex)))].sort((a, b) => a - b);
+  // 通票長條上名稱可用的寬度：長條在畫面上橫跨幾天（每天固定 144px），扣掉左右留白
+  const barWidth = (w: { fromDay: number; toDay: number }) =>
+    dayIdx.filter(d => d >= Math.max(w.fromDay, dayIdx[0]) && d <= w.toDay).length * 144 - 16;
+  // 名稱要幾行：粗估字寬（中日文一個字約 14px、英數約 8px），寧可估寬一點多一行，也不要字被切掉
+  const nameLines = (name: string, w: { fromDay: number; toDay: number }) => {
+    const px = [...name].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 14 : 8), 0);
+    return Math.ceil(px / Math.max(40, barWidth(w)));
+  };
   const passes = plan.components.filter(c => c.type === "pass");
 
   // 表格的列：照總價排；全部單買固定放最後
@@ -291,13 +299,20 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                           {layout.lanes(r).map((lane, li) => {
                             const w = lane.windows.find(x => d >= x.fromDay && d <= x.toDay);
                             const color = w && catOf(w.passId) === "transport" ? "bg-sky-100 text-sky-900" : "bg-violet-100 text-violet-900";
+                            // 通票名稱寫完整、不截成「…」（2026-12-08 Camilla）：名稱可以橫跨整條長條，
+                            // 一天的票放不下就換行，同一條的每一天一起變高，長條才接得起來
+                            const lines = Math.max(1, ...lane.windows.map(x => nameLines(passName(data, x.passId), x)));
+                            const showName = w && (d === w.fromDay || d === dayIdx[0]);
                             return (
-                              <div key={li} className={cn("mb-1 h-5 truncate text-xs leading-5",
+                              <div key={li} className={cn("relative mb-1 text-xs leading-5",
                                 w ? color : "",
                                 w && d === w.fromDay ? "ml-1 rounded-l pl-1.5" : "",
                                 w && d === w.toDay ? "mr-1 rounded-r" : "")}
+                                style={{ height: lines * 20 }}
                                 title={w ? passName(data, w.passId) : undefined}>
-                                {w && (d === w.fromDay || d === dayIdx[0]) ? passName(data, w.passId) : "\u00a0"}
+                                {showName ? (
+                                  <span className="absolute left-1.5 top-0 z-[1]" style={{ width: barWidth(w) }}>{passName(data, w.passId)}</span>
+                                ) : "\u00a0"}
                               </div>
                             );
                           })}
