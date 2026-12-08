@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -97,7 +98,12 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
           </button>
         </span>
       </div>
-      <p className="text-xs text-slate-400">AI 只讀天數與地點名稱，地點由程式在 Google 地圖上搜尋。行程不會存在我們的伺服器</p>
+      {/* 就地說明（2026-12-08 Camilla 選丙）：按下去之前講清楚整段文字會交給 Google 的 AI。
+          原本寫「AI 只讀天數與地點名稱」不準：AI 收到的是整段文字，只是只「讀出」天數與地點 */}
+      <p className="text-xs text-slate-500">
+        貼上的整段文字會交給 Google 的 AI（Gemini）讀出天數與地點，地點再由程式在 Google 地圖上搜尋。本站伺服器不保存行程。
+        <Link href="/privacy" className="ml-1 underline hover:text-slate-700">隱私權聲明</Link>
+      </p>
 
       {message && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{message}</p>}
 
