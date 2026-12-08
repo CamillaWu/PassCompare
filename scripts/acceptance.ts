@@ -1311,6 +1311,26 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("from、to 寫法不一致的價格表過不了契約檢查", !PassSchema.safeParse({ ...card, priceByDate: [{ from: "04-01", to: "2027-10-31", price: 49 }] }).success);
   }
 
+  console.log("\n奧地利通票（2026-12-08 AI 讀官方條款，Camilla 選甲）");
+  {
+    const d = getMockData("austria");
+    const ids = d.passes.map(p => p.id);
+    check("通票都有 AI 讀條款的檢查紀錄（不是手寫）", d.passes.length >= 5 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(ids));
+    check("維也納 48／72 小時票 2026 起停售：資料裡沒有", !d.passes.some(p => /48|72/.test(p.name) && p.groupName === "Wiener Linien"));
+    const sc = d.passes.find(p => p.id === "pass_ATT_SZG_CARD24")!;
+    check("Salzburg Card 24h：旺季價 €38，淡季 €35 寫成依日期的價格表", sc.price === 38 && (sc.priceByDate ?? []).every(e => e.price === 35) && sc.priceByDate?.length === 2);
+    // 她 2025-05-29 那天：鷹巢沒去成，改去溫特山纜車＋動物園，用 Salzburg Card（真實行程的私人驗收題另外放）
+    const withCards = { ...d, passes: resolveCoverageMatches(d.passes, d.attractions) };
+    const covered = withCards.passes.find(p => p.id === sc.id)!.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId);
+    check("Salzburg Card 條款的溫特山纜車、動物園、海爾布倫宮、莫札特出生地、DomQuartier 都對到門票", ["tkt_UNTERSBERG", "tkt_SALZBURG_ZOO", "tkt_HELLBRUNN", "tkt_MOZART_BIRTHPLACE", "tkt_DOMQUARTIER"].every(t => covered.includes(t)), JSON.stringify(covered));
+    const day = (startDate: string) => run(withCards, [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO")] }], startDate);
+    const may = day("2027-05-29");
+    const best = may.results.find(r => r.isBestValue);
+    check("5/29 溫特山纜車 €36＋動物園 €17：Salzburg Card 24h €38 最划算", !!best && best.planName.includes("Salzburg Card") && best.price_total === 38, JSON.stringify(may.results.map(r => [r.planName, r.price_total, r.isBestValue])));
+    const jan = day("2027-01-20").results.find(r => r.planName.includes("Salzburg Card") && r.planName.includes("24"));
+    check("1 月開始用：同一張卡算淡季 €35", jan?.price_total === 35, String(jan?.price_total));
+  }
+
   console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");
   {
     // 本機沒有 Upstash：用記憶體記，跟本機開發同一條路

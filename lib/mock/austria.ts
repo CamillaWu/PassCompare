@@ -1,5 +1,10 @@
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
+import { WIEN_7D } from "./extracted/wien-7d";
+import { VIENNA_CITY_CARD_24H } from "./extracted/vienna-city-card-24h";
+import { SALZBURG_CARD_24 } from "./extracted/salzburg-card-24";
+import { SALZBURG_CARD_48 } from "./extracted/salzburg-card-48";
+import { SALZBURG_CARD_72 } from "./extracted/salzburg-card-72";
 
 // ==========================================
 // 奧地利（維也納、哈修塔特、薩爾斯堡＋德國貝希特斯加登一日遊）
@@ -8,14 +13,15 @@ import type { CityData } from "./data";
 // 驗收題用她 2025-05 真的去過的行程（私人資料夾），所以挑景點時先挑她去過的，再補熱門的。
 //
 // 景點門票由 Claude 人工查官網成人價（跟北海道同一套做法），每筆出處寫官網價格頁與查詢時間。
-// 通票還沒有：照 Camilla 選的甲，要由 AI 讀官方條款產生（維也納交通券、Vienna City Card、Salzburg Card），
-// 所以奧地利照舊帶 MOCK_DATA，等通票也讀完條款才拿掉警告（跟北海道拿掉的條件一樣）。
+// 通票照 Camilla 選的甲，由 AI 讀官方條款產生（2026-12-08，lib/mock/extracted/）。
+// 維也納 24 小時券的「起算方式」AI 核對沒過、還不能上線，所以奧地利照舊帶 MOCK_DATA，
+// 等 24 小時券也上線才拿掉警告（跟北海道拿掉的條件一樣：通票全部經過讀條款）。
 //
 // 已知的限制（都寫進價格對照表給 Camilla 看）：
 //  - 歐元有小數（€22.80），畫面金額目前四捨五入到整數，要另外決定怎麼顯示
 //  - 時區只能填一個固定值：填夏令時間 +2（旅遊旺季 4～10 月），冬天實際是 +1，查班表會差一小時
 //  - 很多景點分線上價與現場價：一律填官網線上／一般成人價，現場價寫在說明
-//  - 季節價（Salzburg Card 旺季、淡季）是通票的事，等讀條款時處理
+//  - Salzburg Card 淡旺季價：AI 讀旺季價，淡季價照官網價格頁寫在 pipeline 設定（priceByDate），publish 時寫進去
 // ==========================================
 
 /** 景點門票查官網的時間（2026-12-08，台灣凌晨）。每筆都是當天看官網價格頁查的 */
@@ -224,7 +230,7 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_DOMQUARTIER", name: "入館 (成人)", price: 15, description: "部分區域關閉時 €12。", provenance: off("DomQuartier Salzburg 官方", "https://www.domquartier.at/en/visit/ticket-prices-hours"), flags: [] }],
     },
     {
-      id: "attr_SZG_004", name: "海爾布倫宮 (Hellbrunn Palace)", aliases: ["Schloss Hellbrunn", "Hellbrunn Palace", "Wasserspiele Hellbrunn", "Trick Fountains"], cityName: "薩爾斯堡",
+      id: "attr_SZG_004", name: "海爾布倫宮 (Hellbrunn Palace)", aliases: ["Schloss Hellbrunn", "Hellbrunn Palace", "Wasserspiele Hellbrunn", "Trick Fountains", "Hellbrunn Palace & Trick Fountains"], cityName: "薩爾斯堡",
       description: "以惡作劇噴泉聞名的夏宮，約 3 月底到 11 月初開放。",
       officialWebsite: "https://www.hellbrunn.at/",
       location: { lat: 47.7633, lng: 13.0606 },
@@ -241,7 +247,7 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_UNTERSBERG", name: "纜車來回 (成人)", price: 34, priceByDate: [{ from: "2027-01-01", to: "2027-12-31", price: 36, note: "2027 年價格" }], description: "2026 年價格；2027 年 €36（官方觀光局公告）。11 月初起秋季維修停駛。", provenance: off("薩爾斯堡官方觀光局（salzburg.info）", "https://salzburg.info/de/sehenswertes/ausflugsziele/untersbergbahn"), flags: [] }],
     },
     {
-      id: "attr_SZG_006", name: "薩爾斯堡動物園 (Salzburg Zoo)", aliases: ["Zoo Salzburg", "Zoo Salzburg Hellbrunn", "ZOO SALZBURG HELLBRUNN", "Salzburg Zoo"], cityName: "薩爾斯堡",
+      id: "attr_SZG_006", name: "薩爾斯堡動物園 (Salzburg Zoo)", aliases: ["Zoo Salzburg", "Zoo Salzburg Hellbrunn", "ZOO SALZBURG HELLBRUNN", "Salzburg Zoo", "Salzburg Zoo Hellbrunn"], cityName: "薩爾斯堡",
       description: "海爾布倫宮旁的動物園（Anif）。",
       officialWebsite: "https://www.salzburg-zoo.at/",
       location: { lat: 47.7597, lng: 13.0643 },
@@ -261,5 +267,5 @@ export const AUSTRIA_DATA: CityData = {
       ],
     },
   ],
-  passes: [],
+  passes: [WIEN_7D, VIENNA_CITY_CARD_24H, SALZBURG_CARD_24, SALZBURG_CARD_48, SALZBURG_CARD_72],
 };

@@ -288,7 +288,7 @@
   },
   "wien_24h": {
     "name": "24 Stunden WIEN",
-    "focus": "同一頁有好幾種票（24 小時、7 天、31 天；數位票和紙本票價格不同），只填「24 Stunden WIEN」大人票。price 填數位票（線上買）的價格。",
+    "focus": "同一頁有好幾種票（24 小時、7 天、31 天；數位票和紙本票價格不同），只填「24 Stunden WIEN」大人票的數位票（WienMobil 線上買的）。price 填數位票價格。startTrigger 也照數位票填（數位票買的時候自選開始時間；紙本票打票才起算，那是紙本票的規則，寫進 purchaseNotes.note 就好）。",
     "files": [
       {
         "id": "wl_24h",

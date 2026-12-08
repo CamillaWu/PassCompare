@@ -26,7 +26,9 @@ const runsDir = join(ROOT, ".extract-runs");
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
   /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
-  category?: "transport" | "attraction" }> = {
+  category?: "transport" | "attraction";
+  /** 依日期的價格（契約 v3.12）：AI 一次只讀一個價，另一季的價照官網價格頁寫在這裡，publish 時一起寫進去，不手改產生的檔案 */
+  priceByDate?: { from: string; to: string; price?: number; closed?: true; note?: string }[] }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -57,10 +59,13 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Vienna City Card", passName: "24h", summary: "維也納核心區大眾運輸 24 小時，加上 200 多家合作店家的出示折扣（不是免費入場）。" },
   // 薩爾斯堡卡分淡旺季價：AI 只讀旺季價（4/1–10/31），淡季價讀完後照官網價格頁手寫成依日期的價格表（契約 v3.12）
   salzburg_card_24: { file: "salzburg-card-24.ts", exportName: "SALZBURG_CARD_24", id: "pass_ATT_SZG_CARD24", cities: ["薩爾斯堡"], category: "attraction",
+    priceByDate: [{ from: "01-01", to: "03-31", price: 35, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 35, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "24 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 24 小時。" },
   salzburg_card_48: { file: "salzburg-card-48.ts", exportName: "SALZBURG_CARD_48", id: "pass_ATT_SZG_CARD48", cities: ["薩爾斯堡"], category: "attraction",
+    priceByDate: [{ from: "01-01", to: "03-31", price: 41, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 41, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "48 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 48 小時。" },
   salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
+    priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
 };
 
@@ -484,6 +489,7 @@ function publish(key: string) {
   const final = {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
+    ...(cfg.priceByDate ? { priceByDate: cfg.priceByDate } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
     rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
