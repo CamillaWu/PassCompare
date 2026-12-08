@@ -32,6 +32,7 @@ import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
+import { htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 
 let failed = 0;
@@ -1726,6 +1727,41 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("被截斷的連結讀不出來（不會打開半份行程）", (await decodeShare(hash.slice(0, Math.floor(hash.length / 2)))) === null);
     check("版本不認得、亂碼、太長都回 null", (await decodeShare("9." + hash.slice(2))) === null && (await decodeShare("1.!!!")) === null
       && (await decodeShare("1." + "A".repeat(SHARE_MAX_CHARS))) === null);
+  }
+
+
+  // ------------------------------------------------------------
+  console.log("\n貼連結匯入行程（2026-12-09 Camilla 選甲：同一個框自動判斷）");
+  {
+    check("只有一個網址才當連結（前後空白可以）", !!linkOnly("  https://www.funliday.com/a/trips/b \n") && !linkOnly("Day 1 https://example.com 看這篇") && !linkOnly("函館山") && !linkOnly("ftp://x.com/a"));
+    const doc = planLink(new URL("https://docs.google.com/document/d/AbC_123-x/edit?usp=sharing"));
+    check("Google 文件換成純文字匯出", doc.ok && doc.site === "google_doc" && doc.fetchUrl === "https://docs.google.com/document/d/AbC_123-x/export?format=txt", JSON.stringify(doc));
+    const sheet = planLink(new URL("https://docs.google.com/spreadsheets/d/S1/edit#gid=42"));
+    check("Google 試算表換成 CSV 匯出，帶分頁編號", sheet.ok && sheet.fetchUrl === "https://docs.google.com/spreadsheets/d/S1/export?format=csv&gid=42", JSON.stringify(sheet));
+    const map = planLink(new URL("https://www.google.com/maps/d/viewer?mid=M1-x&ll=1,2"));
+    check("我的地圖換成 KML 匯出", map.ok && map.fetchUrl === "https://www.google.com/maps/d/kml?mid=M1-x&forcekml=1", JSON.stringify(map));
+    check("Notion 不抓（伺服器拿到的是空殼）", !planLink(new URL("https://abc.notion.site/Trip-123")).ok && !planLink(new URL("https://www.notion.so/x")).ok);
+    const fl = planLink(new URL("https://www.funliday.com/someone/trips/abc"));
+    check("Funliday 照原網址抓", fl.ok && fl.site === "funliday" && fl.fetchUrl === "https://www.funliday.com/someone/trips/abc");
+    check("被轉去 Google 登入頁＝沒公開", looksPrivate("https://accounts.google.com/ServiceLogin?continue=x") && !looksPrivate("https://docs.google.com/document/d/x/export"));
+
+    // 假的 Funliday 頁：跟真的一樣有選單文字＋schema.org TouristTrip。只該讀到天與地點名稱，不帶地址、電話、座標
+    const trip = { "@context": "https://schema.org", "@type": "TouristTrip", name: "函館三日｜Funliday 規劃 • 旅遊 • 分享", subTrip: [
+      { "@type": "TouristTrip", name: "Day 1", itinerary: { "@type": "ItemList", itemListElement: [
+        { "@type": "ListItem", position: 1, item: { "@type": "TouristAttraction", name: "函館朝市", address: "北海道函館市若松町9-19", telephone: "+81138", geo: { latitude: 41.77, longitude: 140.72 } } },
+        { "@type": "ListItem", position: 2, item: { "@type": "TouristAttraction", name: "五稜郭タワー &amp; 公園" } } ] } },
+      { "@type": "TouristTrip", name: "Day 2", itinerary: { "@type": "ItemList", itemListElement: [ { "@type": "ListItem", position: 1, item: { name: "大沼公園" } } ] } },
+    ] };
+    const page = `<html><head><script type="application/ld+json">${JSON.stringify(trip)}</script><script>var x=1</script></head><body><nav>租車 機場接送</nav><div>Day 1</div><div>08:50 函館朝市 北海道函館市若松町9-19</div></body></html>`;
+    const t = touristTripText(page) ?? "";
+    check("Funliday：從 TouristTrip 讀出天與地點", t === "函館三日\n\nDay 1\n- 函館朝市\n- 五稜郭タワー & 公園\n\nDay 2\n- 大沼公園", JSON.stringify(t));
+    check("Funliday：不帶地址、電話、座標（只給 AI 需要的）", !/若松町|\+81|41\.77/.test(t));
+    check("pageToText 用 TouristTrip，不用整頁文字", pageToText(page, "text/html; charset=utf-8", "funliday") === t);
+    const plain = htmlToText(`<html><head><style>.a{}</style><script>alert(1)</script></head><body><header>選單</header><p>Day 1&nbsp;函館</p><p>函館山&#x3001;朝市</p><footer>©</footer></body></html>`);
+    check("一般網頁：拿掉程式、樣式、選單、頁尾，段落換行", plain === "Day 1 函館\n函館山、朝市", JSON.stringify(plain));
+    const kml = `<?xml version="1.0"?><kml><Document><name>我的北海道</name><Folder><name>Day 1</name><Placemark><name><![CDATA[函館山]]></name><description>x</description></Placemark><Placemark><name>金森赤レンガ倉庫</name></Placemark></Folder><Folder><name>Day 2</name><Placemark><name>大沼公園</name></Placemark></Folder></Document></kml>`;
+    check("我的地圖：圖層當天、地點一行一個", pageToText(kml, "application/vnd.google-earth.kml+xml", "google_mymaps") === "Day 1\n- 函館山\n- 金森赤レンガ倉庫\n\nDay 2\n- 大沼公園", JSON.stringify(kmlToText(kml)));
+    check("Google 文件純文字：去掉 BOM 照原文", pageToText("\uFEFFDay 1\n函館山\n", "text/plain; charset=utf-8", "google_doc") === "Day 1\n函館山");
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
