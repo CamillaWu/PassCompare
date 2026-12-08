@@ -336,7 +336,9 @@ async function main() {
       // AI 寫的網址常是轉址或編的，搜尋引擎實際回傳的來源也一起檢查
       const chunks = (r.grounding?.groundingChunks ?? []).map((g: any) => g.web?.uri).filter(Boolean).slice(0, 5);
       const grounded = await Promise.all(chunks.map(resolveRedirect));
-      urls = [...new Set([...listed, ...grounded])].slice(0, 6);
+      // ① 找票時 AI 給過的網址也一起檢查（2026-12-08）：② 的搜尋每次結果不同，東京フリーきっぷ 這次把都營頁寫成 404 的路徑，
+      // ① 給的是對的；少了都營頁，③ 就讀不到「江東01 不能搭」。兩步本來就是同一條流程，網址合起來用
+      urls = [...new Set([...listed, ...grounded, ...t.aiUrls])].slice(0, 8);
     }
     const checks = await Promise.all(urls.map(u => checkUrl(u, t.name)));
     if (aiReadMode) for (const c of checks) await aiRead(c, t.name, t.issuer);
