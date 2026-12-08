@@ -16,10 +16,9 @@ import { SALZBURG_CARD_72 } from "./extracted/salzburg-card-72";
 // 景點門票由 Claude 人工查官網成人價（跟北海道同一套做法），每筆出處寫官網價格頁與查詢時間。
 // 通票照 Camilla 選的甲，由 AI 讀官方條款產生（2026-12-08，lib/mock/extracted/）。
 // 6 張都上線了（24 小時券重讀一次；Wiener Linien、Obus 規則兩次讀法不同，Camilla 在當地搭過，12-08 回答「不用另外付錢」）。
-// 還帶 MOCK_DATA：維也納→哈修塔特、薩爾斯堡→哈修塔特兩段長途車資是非官方估計，拿不拿掉警告等 Camilla 決定。
+// 不帶 MOCK_DATA（2026-12-08）：三段長途火車換成 ÖBB、WESTbahn 官方全價後，照 Camilla 的決定拿掉示範資料警告（見 data.ts REAL_DATA_REGIONS）。
 //
 // 已知的限制（都寫進價格對照表給 Camilla 看）：
-//  - 歐元有小數（€22.80），畫面金額目前四捨五入到整數，要另外決定怎麼顯示
 //  - 時區只能填一個固定值：填夏令時間 +2（旅遊旺季 4～10 月），冬天實際是 +1，查班表會差一小時
 //  - 很多景點分線上價與現場價：一律填官網線上／一般成人價，現場價寫在說明
 //  - Salzburg Card 淡旺季價：AI 讀旺季價，淡季價照官網價格頁寫在 pipeline 設定（priceByDate），publish 時寫進去
@@ -78,11 +77,12 @@ export const AUSTRIA_DATA: CityData = {
       to: { name: "薩爾斯堡市區", lat: 47.8, lng: 13.044, radiusKm: 4 },
       options: [
         { minutes: 160, fare: 63.7, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "Railjet（全價 Standard 二等；早鳥 Sparschiene 約 €24.90，訂位另加 €3）", minutes: 142, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
-        { minutes: 165, fare: 65.9, steps: [{ mode: "rail", operatorName: "WESTbahn", lineName: "WESTbahn（全價 WESTflexpreis；早鳥最低 €13.99）", minutes: 148, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
+        { minutes: 165, fare: 68.9, steps: [{ mode: "rail", operatorName: "WESTbahn", lineName: "WESTbahn（全價 WestFlexpreis，含訂位；WestSuperpreis 約 €38.99 起，限定班次）", minutes: 150, fromStop: { name: "Wien Westbahnhof" }, toStop: { name: "Salzburg Hbf" } }] },
       ],
-      // seat61 不是官方，但列的是 ÖBB、WESTbahn 官方全價；ÖBB 官網票價表雲端抓不到、訂票網站擋自動瀏覽器（2026-12-08）
+      // 兩家都是 Camilla 2026-12-08 在官方購票網站查 2027-05-14 乘車的全價（ÖBB 網站擋自動瀏覽器，她自己查）：
+      // ÖBB Standard 二等 €63.70（訂位另加 €3），WESTbahn WestFlexpreis €68.90（Salzburg Hbf → Wien Westbahnhof，含訂位）
       bothEndsOnly: true,
-      provenance: { source_name: "seat61（整理 ÖBB、WESTbahn 官方全價）", source_url: "https://www.seat61.com/trains-and-routes/vienna-to-salzburg-by-train.htm", fetched_at: CHECKED, is_official: false },
+      provenance: { source_name: "ÖBB、WESTbahn 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，全價）", source_url: "https://westbahn.at/en", fetched_at: "2026-12-08", is_official: true },
     },
     {
       from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },

@@ -1251,8 +1251,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每張門票都有官方出處與 2026-12-07（台灣 12-08）的查詢時間", tickets.length > 0 && tickets.every(({ t }) => t.provenance.is_official && t.provenance.fetched_at.startsWith("2026-12-07")), JSON.stringify(tickets.filter(({ t }) => !t.provenance.fetched_at.startsWith("2026-12-07")).map(({ t }) => t.id)));
     check("每個景點都有官網連結、座標、城市", d.attractions.every(a => a.officialWebsite && a.location && a.cityName));
     check("每個景點都通過契約格式檢查", d.attractions.every(a => AttractionSchema.safeParse(a).success));
-    // 通票還沒讀條款（Camilla 選甲＝AI 讀條款），所以照舊警告
-    check("通票還沒讀條款：奧地利照舊帶 MOCK_DATA", d.meta.flags.includes("MOCK_DATA"));
+    // 12-08：通票讀官方條款、三段火車換官方價後拿掉警告（Camilla 選甲）
+    check("長途火車都有官方出處（才能不帶 MOCK_DATA）", (d.manualRoutes ?? []).every(r => r.provenance.is_official));
     // 鷹巢 2026-10 失火封閉，不收
     check("鷹巢（封閉中）不在景點清單", !d.attractions.some(a => /Kehlstein|鷹巢|Eagle/.test(a.name + (a.aliases ?? []).join())));
     // Salzburg Card 英文手冊（2026-07 版）的設施原名要對得到門票
@@ -1273,9 +1273,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       { dayIndex: 3, lodging: { name: "哈修塔特的旅館", lat: 47.562, lng: 13.649 }, items: [ticket("tkt_SALZWELTEN_COMBO")] },
     ];
     const legReqs = buildLegRequests(trip, d, "2027-05-25", new Date("2026-12-08T00:00:00Z"));
-    const train = legReqs.find(r => r.manual?.options.some(o => o.fare === 65));
-    check("維也納 → 薩爾斯堡：用手寫火車（ÖBB €65、WESTbahn €65.9），不是市內單程估算", !!train && train.dayIndex === 2, JSON.stringify(legReqs.map(r => `${r.dayIndex} ${r.fromName}→${r.toName}${r.manual ? "（手寫）" : ""}`)));
-    check("薩爾斯堡 → 哈修塔特：火車＋渡輪一起算 €40（不會被渡輪那條切走）", legReqs.some(r => r.dayIndex === 3 && r.manual?.options[0].fare === 40), JSON.stringify(legReqs.filter(r => r.dayIndex === 3).map(r => `${r.fromName}→${r.toName} ${JSON.stringify(r.manual?.options.map(o => o.fare))}`)));
+    const train = legReqs.find(r => r.manual?.options.some(o => o.fare === 63.7));
+    check("維也納 → 薩爾斯堡：用手寫火車（ÖBB €63.70、WESTbahn €68.90，官方全價），不是市內單程估算", !!train && train.dayIndex === 2, JSON.stringify(legReqs.map(r => `${r.dayIndex} ${r.fromName}→${r.toName}${r.manual ? "（手寫）" : ""}`)));
+    check("薩爾斯堡 → 哈修塔特：火車＋渡輪一起算 €34.40（ÖBB 全價 €30.40＋渡輪 €4，不會被渡輪那條切走）", legReqs.some(r => r.dayIndex === 3 && r.manual?.options[0].fare === 34.4), JSON.stringify(legReqs.filter(r => r.dayIndex === 3).map(r => `${r.fromName}→${r.toName} ${JSON.stringify(r.manual?.options.map(o => o.fare))}`)));
     check("歐元小數：要塞 19.2＋纜車 34＋動物園 17＋3 趟薩爾斯堡單程 €2.5 ＝ €77.7，沒有浮點誤差", base.price_total === 77.7, String(base.price_total));
   }
 
@@ -1341,10 +1341,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Salzburg Card 48h 兩天：動物園、海爾布倫宮、莫札特出生地、溫特山纜車都算涵蓋 → €45", c48?.price_total === 45, JSON.stringify(two.results.map(r => [r.planName, r.price_total])));
   }
 
-  console.log("\n奧地利警告講火車票價（2026-12-08 Camilla 選甲）");
+  console.log("\n奧地利警告（2026-12-08 Camilla 選甲：改講火車；三段換官方價後拿掉）");
   {
-    const n = demoNotice(getMockData("austria"));
-    check("奧地利：警告說兩段到哈修塔特的火車是估計值，不說門票沒對過", !!n && n.title.includes("哈修塔特") && n.title.includes("火車") && !n.title.includes("門票"), JSON.stringify(n));
+    const at = getMockData("austria");
+    check("奧地利：三段長途火車都是官方價，不帶 MOCK_DATA、不顯示警告", !at.meta.flags.includes("MOCK_DATA") && demoNotice(at) === null, JSON.stringify(at.meta.flags));
+    // 如果之後又有非官方的手寫路線，警告要點名火車、不說門票沒對過
+    const n = demoNotice({ ...at, meta: { ...at.meta, flags: ["MOCK_DATA"] }, manualRoutes: at.manualRoutes!.map((r, i) => i === 0 ? { ...r, provenance: { ...r.provenance, is_official: false } } : r) });
+    check("有非官方路線時：警告點名那段火車，不說門票沒對過", !!n && n.title.includes("火車") && !n.title.includes("門票"), JSON.stringify(n));
     const tokyo = demoNotice(getMockData("tokyo"));
     check("東京照舊說示範資料", !!tokyo && !tokyo.title.includes("火車"), JSON.stringify(tokyo));
   }

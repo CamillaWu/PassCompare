@@ -925,7 +925,8 @@ function countSources(data: CityData): number {
  * 已經全部換成真資料的地區（2026-12-07）：通票與景點門票都有官方出處，不再帶 MOCK_DATA。
  * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）；東京、大阪、首爾照舊是示範資料
  */
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA]);
+// 奧地利 2026-12-08 加入：門票官網價、通票讀官方條款、三段長途火車換成 ÖBB、WESTbahn 官方全價（Camilla 選甲：全部官方才拿掉）
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA]);
 
 function withMeta(data: CityData): SearchResults {
   return {
