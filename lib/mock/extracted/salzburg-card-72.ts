@@ -7,6 +7,8 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-salzburg_card_72-2026-12-08T05-58-31；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
  *   - 標不確定：業者：（不限）｜鐵路｜車站清單 1 站（不完整）：Acharting｜來源衝突：條款檔案 sc_in
+ *   - 路線範圍拆成一條一條：Obus（共 14 條）
+ *   - 路線範圍拆成一條一條：Albus（共 14 條）
  */
 export const SALZBURG_CARD_72: Pass = PassSchema.parse({
   "id": "pass_ATT_SZG_CARD72",
@@ -371,7 +373,46 @@ export const SALZBURG_CARD_72: Pass = PassSchema.parse({
           "kind": "listed_lines",
           "lines": [
             {
-              "nameInTerms": "lines 1-14"
+              "nameInTerms": "1"
+            },
+            {
+              "nameInTerms": "2"
+            },
+            {
+              "nameInTerms": "3"
+            },
+            {
+              "nameInTerms": "4"
+            },
+            {
+              "nameInTerms": "5"
+            },
+            {
+              "nameInTerms": "6"
+            },
+            {
+              "nameInTerms": "7"
+            },
+            {
+              "nameInTerms": "8"
+            },
+            {
+              "nameInTerms": "9"
+            },
+            {
+              "nameInTerms": "10"
+            },
+            {
+              "nameInTerms": "11"
+            },
+            {
+              "nameInTerms": "12"
+            },
+            {
+              "nameInTerms": "13"
+            },
+            {
+              "nameInTerms": "14"
             }
           ]
         },
@@ -396,7 +437,46 @@ export const SALZBURG_CARD_72: Pass = PassSchema.parse({
           "kind": "listed_lines",
           "lines": [
             {
-              "nameInTerms": "lines 20-28, 31, 34, 35, 36, 151"
+              "nameInTerms": "20"
+            },
+            {
+              "nameInTerms": "21"
+            },
+            {
+              "nameInTerms": "22"
+            },
+            {
+              "nameInTerms": "23"
+            },
+            {
+              "nameInTerms": "24"
+            },
+            {
+              "nameInTerms": "25"
+            },
+            {
+              "nameInTerms": "26"
+            },
+            {
+              "nameInTerms": "27"
+            },
+            {
+              "nameInTerms": "28"
+            },
+            {
+              "nameInTerms": "31"
+            },
+            {
+              "nameInTerms": "34"
+            },
+            {
+              "nameInTerms": "35"
+            },
+            {
+              "nameInTerms": "36"
+            },
+            {
+              "nameInTerms": "151"
             }
           ]
         },

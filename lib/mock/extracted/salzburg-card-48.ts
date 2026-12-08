@@ -9,7 +9,9 @@ import { PassSchema, type Pass } from "../../types/schema";
  *   - 標不確定：業者：Postbus｜巴士｜只有這些路線：120/121 as far as Elixhausen、
  *   - 標不確定：業者：（不限）｜鐵路｜車站清單 1 站（不完整）：Acharting｜來源衝突：sc_intro s
  *   - 不加（只有第 2 次、沒確認）：業者：Postbus｜巴士｜車站清單 6 站（不完整）：Elixhausen、Eugendorf、E
- *   - 「One-time free admission」25 條換成每處限一次（pipeline 設定，原文一字不差才換）
+ *   - 路線範圍拆成一條一條：Obus（共 14 條）
+ *   - 路線範圍拆成一條一條：Albus（共 14 條）
+ *   - 「One-time free admission／One-time free admission; the ride back down the mountain is registered separately and must begin before the card has expired」28 條換成每處限一次（pipeline 設定，原文一字不差才換）
  */
 export const SALZBURG_CARD_48: Pass = PassSchema.parse({
   "id": "pass_ATT_SZG_CARD48",
@@ -293,8 +295,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Mönchsberg Lift",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission; the ride back down the mountain is registered separately and must begin before the card has expired"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -484,8 +485,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Funicular to the Fortress [FestungsBahn]",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission; the ride back down the mountain is registered separately and must begin before the card has expired"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -542,8 +542,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Untersberg Cable Car",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission; the ride back down the mountain is registered separately and must begin before the card has expired"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -573,7 +572,46 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
           "kind": "listed_lines",
           "lines": [
             {
-              "nameInTerms": "lines 1-14"
+              "nameInTerms": "1"
+            },
+            {
+              "nameInTerms": "2"
+            },
+            {
+              "nameInTerms": "3"
+            },
+            {
+              "nameInTerms": "4"
+            },
+            {
+              "nameInTerms": "5"
+            },
+            {
+              "nameInTerms": "6"
+            },
+            {
+              "nameInTerms": "7"
+            },
+            {
+              "nameInTerms": "8"
+            },
+            {
+              "nameInTerms": "9"
+            },
+            {
+              "nameInTerms": "10"
+            },
+            {
+              "nameInTerms": "11"
+            },
+            {
+              "nameInTerms": "12"
+            },
+            {
+              "nameInTerms": "13"
+            },
+            {
+              "nameInTerms": "14"
             }
           ]
         },
@@ -598,7 +636,46 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
           "kind": "listed_lines",
           "lines": [
             {
-              "nameInTerms": "lines 20-28, 31, 34, 35, 36, 151"
+              "nameInTerms": "20"
+            },
+            {
+              "nameInTerms": "21"
+            },
+            {
+              "nameInTerms": "22"
+            },
+            {
+              "nameInTerms": "23"
+            },
+            {
+              "nameInTerms": "24"
+            },
+            {
+              "nameInTerms": "25"
+            },
+            {
+              "nameInTerms": "26"
+            },
+            {
+              "nameInTerms": "27"
+            },
+            {
+              "nameInTerms": "28"
+            },
+            {
+              "nameInTerms": "31"
+            },
+            {
+              "nameInTerms": "34"
+            },
+            {
+              "nameInTerms": "35"
+            },
+            {
+              "nameInTerms": "36"
+            },
+            {
+              "nameInTerms": "151"
             }
           ]
         },

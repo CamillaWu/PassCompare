@@ -1331,10 +1331,14 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const jan = day("2027-01-20").results.find(r => r.planName.includes("Salzburg Card") && r.planName.includes("24"));
     check("1 月開始用：同一張卡算淡季 €35", jan?.price_total === 35, String(jan?.price_total));
     // 48h 的 AI 讀取把「One-time free admission」放進其他條件，引擎當沒涵蓋，整張卡什麼都不算（2026-12-08 發現）。
-    // Camilla 選甲：產生資料時一字不差的原文換成每處限一次；溫特山纜車多了下山規定，照舊不算
+    // Camilla 選甲：產生資料時一字不差的原文換成每處限一次；溫特山纜車多了下山規定，她再選甲也算（跟 24、72 小時一致）
     const two = run(withCards, [{ dayIndex: 1, items: [ticket("tkt_SALZBURG_ZOO"), ticket("tkt_HELLBRUNN")] }, { dayIndex: 2, items: [ticket("tkt_MOZART_BIRTHPLACE"), ticket("tkt_UNTERSBERG")] }], "2027-05-28");
     const c48 = two.results.find(r => r.planName.includes("48"));
-    check("Salzburg Card 48h 兩天：動物園、海爾布倫宮、莫札特出生地算涵蓋，溫特山纜車另付 → €45＋€36＝€81", c48?.price_total === 81, JSON.stringify(two.results.map(r => [r.planName, r.price_total])));
+    // 48h 把路線讀成「lines 1-14」「lines 20-28, 31…」，產生資料時拆成一條一條，公車 25 號才對得到（2026-12-08）
+    const p48 = d.passes.find(p => p.id === "pass_ATT_SZG_CARD48")!;
+    const lines = (op: string) => (p48.transportCoverage?.rules.find(r => r.operators?.[0]?.nameInTerms === op)?.scope as any)?.lines?.map((l: any) => l.nameInTerms) ?? [];
+    check("48h：Obus 1～14、Albus 20～28 拆成一條一條（含 25 號、151 號）", lines("Obus").length === 14 && lines("Albus").includes("25") && lines("Albus").includes("151"), JSON.stringify([lines("Obus"), lines("Albus")]));
+    check("Salzburg Card 48h 兩天：動物園、海爾布倫宮、莫札特出生地、溫特山纜車都算涵蓋 → €45", c48?.price_total === 45, JSON.stringify(two.results.map(r => [r.planName, r.price_total])));
   }
 
   console.log("\n奧地利警告講火車票價（2026-12-08 Camilla 選甲）");

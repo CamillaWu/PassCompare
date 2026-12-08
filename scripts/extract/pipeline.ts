@@ -79,7 +79,8 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Salzburg Card", passName: "24 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 24 小時。" },
   salzburg_card_48: { file: "salzburg-card-48.ts", exportName: "SALZBURG_CARD_48", id: "pass_ATT_SZG_CARD48", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 41, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 41, note: "淡季價（官網價格頁 2026）" }],
-    oncePerPassTexts: ["One-time free admission"],
+    // 溫特山纜車、要塞纜索鐵道那兩條多一句下山規定（12-08 Camilla 選甲也算）：引擎假設當天一早啟用，當天下山一定來得及；24、72 小時讀同一份 FAQ 也沒讀成條件
+    oncePerPassTexts: ["One-time free admission", "One-time free admission; the ride back down the mountain is registered separately and must begin before the card has expired"],
     groupName: "Salzburg Card", passName: "48 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 48 小時。" },
   salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
@@ -497,6 +498,24 @@ function publish(key: string) {
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
   result.transportCoverage = tc;
+  // 路線清單寫成範圍（「lines 1-14」「lines 20-28, 31, 151」）時拆成一條一條（2026-12-08）。
+  // 為什麼：同一份條款，Salzburg Card 24h 讀成 1、2、3…，48h 讀成「lines 1-14」，名稱比對對不到「25」，48h 卡的公車就全部不算。
+  // 只拆「整段都是數字、範圍、逗號」的寫法；「120/121 as far as Elixhausen」這種帶條件的不動
+  for (const r of tc.rules ?? []) {
+    if (r.scope?.kind !== "listed_lines") continue;
+    const out: any[] = [];
+    let n = 0;
+    for (const l of r.scope.lines) {
+      const body = String(l.nameInTerms).replace(/^lines?\s+/i, "").trim();
+      if (!/^\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*$/.test(body) || !/[-,]/.test(body)) { out.push(l); continue; }
+      for (const part of body.split(",")) {
+        const [a, b] = part.split("-").map(x => Number(x.trim()));
+        for (let k = a; k <= (b ?? a); k++) out.push({ nameInTerms: String(k) });
+      }
+      n++;
+    }
+    if (n) { r.scope.lines = out; log.push(`路線範圍拆成一條一條：${(r.operators ?? []).map((o: any) => o.nameInTerms).join("、")}（共 ${out.length} 條）`); }
+  }
   if (cfg.allLinesOperators) {
     for (const r of tc.rules ?? []) {
       const ops = (r.operators ?? []).map((o: any) => o.nameInTerms);
