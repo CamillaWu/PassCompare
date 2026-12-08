@@ -1337,6 +1337,14 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Salzburg Card 48h 兩天：動物園、海爾布倫宮、莫札特出生地算涵蓋，溫特山纜車另付 → €45＋€36＝€81", c48?.price_total === 81, JSON.stringify(two.results.map(r => [r.planName, r.price_total])));
   }
 
+  console.log("\n奧地利警告講火車票價（2026-12-08 Camilla 選甲）");
+  {
+    const n = demoNotice(getMockData("austria"));
+    check("奧地利：警告說兩段到哈修塔特的火車是估計值，不說門票沒對過", !!n && n.title.includes("哈修塔特") && n.title.includes("火車") && !n.title.includes("門票"), JSON.stringify(n));
+    const tokyo = demoNotice(getMockData("tokyo"));
+    check("東京照舊說示範資料", !!tokyo && !tokyo.title.includes("火車"), JSON.stringify(tokyo));
+  }
+
   console.log("\n金額顯示：有小數才顯示兩位（2026-12-08 Camilla 選乙）");
   {
     check("€16.50 不再顯示成 €17；整數不補 .00", formatMoney(16.5, "EUR") === "€16.50" && formatMoney(38, "EUR") === "€38", `${formatMoney(16.5, "EUR")} ${formatMoney(38, "EUR")}`);
