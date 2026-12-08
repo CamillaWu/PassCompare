@@ -35,7 +35,7 @@ export default function Home() {
           </Link>
         </div>
 
-        {/* 頁尾（2026-12-08 Camilla 選丙）：隱私權聲明、使用條款＋價格免責 */}
+        {/* 頁尾（2026-12-08 Camilla 選甲）：隱私權聲明、使用條款＋價格免責 */}
         <SiteFooter />
       </div>
     </div>

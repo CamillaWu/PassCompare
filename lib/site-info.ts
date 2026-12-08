@@ -1,5 +1,5 @@
 /**
- * 隱私權聲明、使用條款共用的網站資訊（2026-12-08 Camilla 選丙：頁尾連結＋價格免責＋貼上框就地說明）。
+ * 隱私權聲明、使用條款共用的網站資訊（2026-12-08 Camilla 改選甲：首頁頁尾連結＋價格免責）。
  * 放一個地方，改聯絡方式或改版日期時兩頁一起變，不會一頁新一頁舊。
  */
 
@@ -8,6 +8,6 @@ export const LEGAL_UPDATED = "2026-12-08";
 
 /**
  * 聯絡方式：個資法第 8 條要告訴使用者「誰收、怎麼聯絡」。
- * 倉庫是私人的，不能用 GitHub Issues，只能放 email。TODO（等 Camilla 給）：正式 email
+ * 倉庫是私人的，不能用 GitHub Issues，所以放 email（2026-12-08 Camilla 給）
  */
-export const CONTACT_EMAIL = "TODO@example.com";
+export const CONTACT_EMAIL = "sandy246836@gmail.com";
