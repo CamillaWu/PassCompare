@@ -18,7 +18,8 @@ import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/p
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { parseCbcRates, toTwd } from "../lib/fx";
-import { currentPrices, dropExpiredCoords, dropRides, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
+import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
+import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
@@ -1618,6 +1619,38 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Upstash 連不上：當作沒停，照常查（不能因為記帳壞掉讓路線全變估算）", !(await navitimePaused()) && await pauseNavitime().then(() => true, () => false));
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+
+  console.log("\n分享連結（2026-12-09 Camilla 選甲：行程放在網址 # 後面）");
+  {
+    const sample = sampleItinerary("hakodate")!;
+    const days: ItineraryDay[] = sample.days.map((d, k) => ({
+      ...d,
+      ...(k === 0 ? { lodging: { name: "函館站前飯店", lat: 41.77, lng: 140.73, placeId: "ChIJlodgingTest01", kind: "hotel" as const } } : {}),
+      items: d.items.map(i => i.type === "place" ? { ...i, placeId: i.placeId ?? "ChIJplaceTest0001", lat: 41.7, lng: 140.7, pastedText: "第1天 我自己的筆記" } : i),
+    }));
+    const hash = await encodeShare({ q: sample.region, days, unscheduled: [] });
+    const back = await decodeShare("#" + hash);
+    const json = JSON.stringify(back);
+    check("編碼再解開：天數、項目、住宿名稱都對得上", !!back && back.q === sample.region && back.days.length === days.length
+      && back.days.every((d, k) => d.items.length === days[k].items.length) && back.days[0].lodging?.name === "函館站前飯店", json.slice(0, 200));
+    // 有地點 ID 的（Google 來的）都不能帶座標；範例行程自己的終點（沒有地點 ID）照放
+    const googleWithCoords = (x: unknown): boolean => !!x && typeof x === "object"
+      && ((("placeId" in x) && ("lat" in x || "lng" in x)) || Object.values(x).some(googleWithCoords));
+    check("網址裡沒有 Google 座標（條款），留地點 ID 讓對方重查", !!back && !googleWithCoords(back) && json.includes("ChIJlodgingTest01") && back.days[0].lodging?.lat === undefined);
+    check("貼上時的原文筆記不放進網址", !json.includes("我自己的筆記"));
+    {
+      // 沒有地點 ID 的地點（範例行程、我們自己的區域資料）座標不是 Google 的：照放，拿掉就重查不回來、金額會變
+      const own = await decodeShare(await encodeShare({ q: "hokkaido", days: [{ dayIndex: 1, items: [{ instanceId: "a", type: "place", name: "大沼公園", reason: "area", lat: 42.0, lng: 140.6 }] }] }));
+      const it = own?.days[0].items[0];
+      check("沒有地點 ID 的座標照放（不是 Google 的，拿掉會讓對方金額不一樣）", it?.type === "place" && it.lat === 42.0 && it.lng === 140.6);
+    }
+    check("打開後看得出要重查座標", !!back && missingCoords(back.days));
+    check("沒放空的「還沒排」", !!back && back.unscheduled === undefined);
+    check("網址長度合理（函館範例 < 2,000 字）", hash.length < 2000, String(hash.length));
+    check("被截斷的連結讀不出來（不會打開半份行程）", (await decodeShare(hash.slice(0, Math.floor(hash.length / 2)))) === null);
+    check("版本不認得、亂碼、太長都回 null", (await decodeShare("9." + hash.slice(2))) === null && (await decodeShare("1.!!!")) === null
+      && (await decodeShare("1." + "A".repeat(SHARE_MAX_CHARS))) === null);
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
