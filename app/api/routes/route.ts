@@ -2,8 +2,9 @@ import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, DEGRADED_NAVITIME, isQuotaError } from "@/lib/quota";
-import { toLegOptions, toLegOptionsNavitime, utcToLocalString, type NavitimeItem } from "@/lib/transport/legs";
+import { toLegOptions, toLegOptionsNavitime, utcToLocalString } from "@/lib/transport/legs";
 import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { navitimePaused, pauseNavitime } from "@/lib/navitime-pause";
 
 /**
  * 查一段路的大眾運輸走法（模組 5B、5C）。
@@ -114,12 +115,11 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
     limit: "5",
     unuse: "domestic_flight",
   });
-  // 開發時先讀本機存檔，查過的路段不再打 NAVITIME（2026-12-07 Camilla 選甲）
-  const cached = await readDevCache(params);
-  if (cached) {
-    const options = toLegOptionsNavitime(cached);
-    return { status: options.length ? "ok" : "unavailable", options };
-  }
+  // 不存 NAVITIME 的查詢結果，開發時也不存（2026-12-08 Camilla 選拿掉 12-07 的開發用存檔）：
+  // NAVITIME 給 RapidAPI 用戶的利用規約第 5 條第 5 項不准把拿到的資料「キャッシュ等に保存」。
+  // 同一段路只在使用者開著的頁面裡重複用（hooks/use-legs.ts），省額度靠路段鍵不看時間、近的當走路、用完就停
+  // 本月額度已經用完（丙）：不打出去，直接用跟 429 一樣的退路。失敗記帳記成「暫停中」，/admin 才分得出沒打出去
+  if (await navitimePaused()) { fail("paused"); return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME }; }
   try {
     // 埋點：真的打出去一次就記一次（成本模型、F3）
     after(() => recordCall("navitime"));
@@ -128,63 +128,13 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
     });
     // 每月 500 次用完會回錯誤，硬上限不會多收錢。交給引擎以一趟估算並標示
     // RapidAPI 免費方案每月 500 次硬上限，用完回 429：一樣降級成每趟估算
-    if (res.status === 429) { fail("quota"); return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME }; }
+    if (res.status === 429) { fail("quota"); after(pauseNavitime); return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME }; }
     if (!res.ok) { fail(`http_${res.status}`); return { status: "unavailable", options: [], reason: `NAVITIME ${res.status}` }; }
     const json = await res.json();
-    await writeDevCache(params, json.items ?? []);
     const options = toLegOptionsNavitime(json.items ?? []);
     return { status: options.length ? "ok" : "unavailable", options };
   } catch {
     fail("network");
     return { status: "unavailable", options: [], reason: "NAVITIME 連線失敗" };
-  }
-}
-
-/**
- * NAVITIME 開發用存檔（2026-12-07 Camilla 選甲）。
- *
- * 為什麼：免費方案每月 500 次是硬上限，開發時在畫面上拖景點、重新整理，一週就用完，
- * 輪到真人測試反而查不到。把查過的路段存在本機，開發時重複用，額度留給真人。
- *
- * 為什麼只在開發時：NAVITIME 與 RapidAPI 的公開頁面都找不到「能不能存查詢結果」的規定，
- * 所以只做最保守的版本——只有 `next dev`（NODE_ENV=development）才讀寫，存在本機、
- * 不進 git（.gitignore 排除），不會出現在 Vercel。正式網站照舊每次都問 NAVITIME。
- * 存原始回應而不是轉換後的結果，這樣改了 toLegOptionsNavitime 也不用重查。
- * 要強制重查就刪掉 .navitime-cache 資料夾。
- */
-const DEV_CACHE_DIR = ".navitime-cache";
-
-function devCacheOn() {
-  return process.env.NODE_ENV === "development";
-}
-
-async function devCachePath(params: URLSearchParams) {
-  const { createHash } = await import("node:crypto");
-  const path = await import("node:path");
-  const hash = createHash("sha256").update(params.toString()).digest("hex").slice(0, 32);
-  return path.join(process.cwd(), DEV_CACHE_DIR, `${hash}.json`);
-}
-
-async function readDevCache(params: URLSearchParams): Promise<NavitimeItem[] | null> {
-  if (!devCacheOn()) return null;
-  try {
-    const { readFile } = await import("node:fs/promises");
-    const saved = JSON.parse(await readFile(await devCachePath(params), "utf8"));
-    return Array.isArray(saved.items) ? saved.items : null;
-  } catch {
-    return null; // 沒存過或檔案壞掉，就照常去問 NAVITIME
-  }
-}
-
-async function writeDevCache(params: URLSearchParams, items: unknown[]) {
-  if (!devCacheOn()) return;
-  try {
-    const { mkdir, writeFile } = await import("node:fs/promises");
-    const file = await devCachePath(params);
-    await mkdir(`${process.cwd()}/${DEV_CACHE_DIR}`, { recursive: true });
-    // 留下查詢條件，之後要看存了哪些路段比較好認
-    await writeFile(file, JSON.stringify({ query: params.toString(), savedAt: new Date().toISOString(), items }));
-  } catch {
-    // 存不了不影響查詢結果
   }
 }
