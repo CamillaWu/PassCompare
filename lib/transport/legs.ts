@@ -1,4 +1,6 @@
 import { countableDays } from "../itinerary/countable";
+// 查路線用的出發時間跟引擎的推算時刻用同一組預設值（lib/itinerary/timeline.ts）
+import { ASSUMED_LEG_MINUTES, DEFAULT_START, DEFAULT_STAY_MINUTES, dayTimeline } from "../itinerary/timeline";
 import type { DayEndpoint, ItineraryDay, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
 
 /**
@@ -18,25 +20,24 @@ import type { DayEndpoint, ItineraryDay, LegOption, Lodging, ManualRoute, Search
 export type Endpoint = { address: string } | { lat: number; lng: number };
 
 export interface LegRequest {
-  /** 快取用的鍵：起點＋終點＋出發時間（整點） */
+  /** 快取用的鍵：起點＋終點（Google 再加出發時間的整點，見 legKey） */
   key: string;
   dayIndex: number;
   fromName: string;
   toName: string;
   origin: Endpoint;
   destination: Endpoint;
-  /** ISO 8601，UTC */
+  /** ISO 8601，UTC。查路線用 */
   departureTime: string;
+  /** 推算的出發時刻（當地時間當天 0:00 起的分鐘數，v3.15 決定 50）。只給引擎算小時票，跟上面查路線用的時間分開 */
+  departMinute: number;
   provider: "google" | "navitime";
-  /** 有值代表用手動資料，不用查 API */
+  /** 有值代表不用查 API：手動整理的觀光巴士，或 NAVITIME 近到直接走路的路段（walkOption） */
   manual?: { options: LegOption[] };
+  /** 開車的路段（決定 51）：不查 API、不算車資。畫面畫成「🚗 自駕」 */
+  drive?: boolean;
 }
 
-const DEFAULT_START = "09:00";
-/** 有人填了停留時間時，沒填的景點用這個值推算 */
-const DEFAULT_STAY_MINUTES = 90;
-/** 推算時還不知道路段要多久，先用這個值 */
-const ASSUMED_LEG_MINUTES = 30;
 
 /** 每天實際的住宿：沒填就沿用前一晚 */
 export function effectiveLodging(days: ItineraryDay[]): Map<number, Lodging | undefined> {
@@ -83,7 +84,8 @@ export function nearestCity(data: SearchResults, at: { lat: number; lng: number 
   return best?.name;
 }
 
-type Point = { name: string; at: Endpoint; stay?: number };
+/** leave：推算的離開時刻（v3.15），起訖點沒有 */
+type Point = { name: string; at: Endpoint; stay?: number; leave?: number };
 
 function lodgingPoint(l: Lodging, data: SearchResults, provider: "google" | "navitime"): Point | undefined {
   if (l.lat !== undefined && l.lng !== undefined) return { name: l.name, at: { lat: l.lat, lng: l.lng } };
@@ -216,16 +218,28 @@ export function buildLegRequests(
     // 結束地：選了就用，沒選就回今晚住宿（含沿用前一晚）。最後一天要去機場，選「結束於 新千歲機場」
     const end = to.abroad ? undefined : to.point ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
 
+    const timeline = dayTimeline(day);
     const stops: Point[] = [];
+    const offset0 = start ? 1 : 0;
+    // 自駕（決定 51）：取車、還車在路線上的第幾個點。開車的路段＝起點在 pickAt 之後、終點在 dropAt 之前
+    let pickAt = 0;
+    let dropAt = Infinity;
     for (const item of day.items) {
+      const stopsBefore = stops.length;
+      const leave = timeline.items.get(item.instanceId)?.leave;
       if (item.type === "ticket") {
         const p = places.get(item.refId);
-        if (p) stops.push({ ...p, stay: item.stayMinutes });
+        if (p) stops.push({ ...p, stay: item.stayMinutes, leave });
       } else if (item.type === "place" && item.reason !== "other_region" && item.lat !== undefined && item.lng !== undefined) {
         // 沒有門票的地點（v3.5）：有座標就當一站。別的地區的不算（決定 39a），不然會出現「函館飯店 → 首爾」
-        stops.push({ name: item.name, at: { lat: item.lat, lng: item.lng }, stay: item.stayMinutes });
+        stops.push({ name: item.name, at: { lat: item.lat, lng: item.lng }, stay: item.stayMinutes, leave });
       }
+      // 取車的項目本身是一站就從它開始；不是一站（自訂項目「租車」）就從它前一站開始，寧可多算一段開車（保守）
+      if (day.drive?.pickUp === item.instanceId) pickAt = Math.max(0, offset0 + stops.length - 1);
+      // 還車：開到它這一站；它不是一站就開到下一站（下一個加進來的點，所以先記「目前最後一站的下一個」）
+      if (day.drive?.dropOff === item.instanceId) dropAt = offset0 + stops.length - (stopsBefore !== stops.length ? 1 : 0);
     }
+    const isDrive = (i: number) => !!day.drive && i >= pickAt && i + 1 <= dropAt;
 
     const route: Point[] = [...(start ? [start] : []), ...stops, ...(end ? [end] : [])];
     if (route.length < 2) continue;
@@ -240,17 +254,30 @@ export function buildLegRequests(
       const to = route[i + 1];
       if (cascade && i > 0) minutesFromStart += ASSUMED_LEG_MINUTES + (from.stay ?? DEFAULT_STAY_MINUTES);
       const departure = localToUtc(date, day.startTime ?? DEFAULT_START, minutesFromStart, offset);
-      for (const piece of splitByManualRoutes(from, to, data.manualRoutes ?? [])) {
+      if (isDrive(i)) {
+        // 開車：不查路線（也省 NAVITIME 額度），不拆觀光巴士段
         requests.push({
-          key: `${provider}:${endpointKey(piece.from.at)}→${endpointKey(piece.to.at)}@${departure.slice(0, 13)}`,
+          key: `drive:${endpointKey(from.at)}→${endpointKey(to.at)}`,
+          dayIndex: day.dayIndex, fromName: from.name, toName: to.name,
+          origin: from.at, destination: to.at, departureTime: departure, departMinute: from.leave ?? timeline.start, provider, drive: true,
+        });
+        continue;
+      }
+      for (const piece of splitByManualRoutes(from, to, data.manualRoutes ?? [])) {
+        // NAVITIME 近的路段直接當走路（乙）
+        const walk = provider === "navitime" && !piece.manual ? walkOption(piece.from.at, piece.to.at) : undefined;
+        requests.push({
+          key: legKey(provider, piece.from.at, piece.to.at, departure),
           dayIndex: day.dayIndex,
           fromName: piece.from.name,
           toName: piece.to.name,
           origin: piece.from.at,
           destination: piece.to.at,
           departureTime: departure,
+          // 從出發地出發＝當天出發時刻；從景點出發＝推算的離開時刻（v3.15）
+          departMinute: from.leave ?? timeline.start,
           provider,
-          ...(piece.manual ? { manual: { options: piece.manual } } : {}),
+          ...(piece.manual ? { manual: { options: piece.manual } } : walk ? { manual: { options: [walk] } } : {}),
         });
       }
     }
@@ -277,6 +304,8 @@ function splitByManualRoutes(from: Point, to: Point, routes: ManualRoute[]):
     const tAtStation = near(t, r.from), tAtRemote = near(t, r.to);
     if (fAtStation && tAtRemote) return [{ from, to, manual: r.options }];
     if (fAtRemote && tAtStation) return [{ from, to, manual: reversed(r.options) }];
+    // 長途火車：兩端都對到才用，不拆段（v3.12 補）
+    if (r.bothEndsOnly) continue;
     if (tAtRemote && !fAtRemote) return [{ from, to: station }, { from: station, to, manual: r.options }];
     if (fAtRemote && !tAtRemote) return [{ from, to: station, manual: reversed(r.options) }, { from: station, to }];
   }
@@ -301,6 +330,39 @@ function reversed(options: LegOption[]): LegOption[] {
 /** 景點名稱去掉括號裡的英文，路段標籤才不會太長 */
 function shortName(name: string): string {
   return name.replace(/\s*[（(].*[）)]\s*$/, "");
+}
+
+/**
+ * 路段的鍵：前端用它判斷這段查過沒（useLegs）。
+ *
+ * NAVITIME 不放日期與時間（甲，2026-12-08 Camilla 選）：免費方案回的是平均時間、不是班表，票價也不分幾點，
+ * 同一段路不管哪天幾點查，答案都一樣。放了時間，改出發日期、插一個景點、改停留時間都會讓後面的路段換一把鍵、
+ * 整份重查，一份 5 天行程改個日期就再花 24 次（每月只有 500 次）。
+ * Google 照舊放到整點：它回的是真的班表，時間不同答案就不同（Google 的配額是每天的，另外管）
+ */
+function legKey(provider: "google" | "navitime", from: Endpoint, to: Endpoint, departure: string): string {
+  const base = `${provider}:${endpointKey(from)}→${endpointKey(to)}`;
+  return provider === "navitime" ? base : `${base}@${departure.slice(0, 13)}`;
+}
+
+/** 兩端直線距離在這以內就不查 NAVITIME，當成走路（乙，2026-12-08 Camilla 選） */
+export const WALK_ONLY_RADIUS_M = 800;
+/** 直線換成實際路程的係數：街道不是直線，抓多 3 成 */
+const WALK_DETOUR = 1.3;
+/** 每分鐘走幾公尺（時速 4.8 公里） */
+const WALK_M_PER_MIN = 80;
+
+/**
+ * 近的路段當走路（乙）：同一區的景點之間常常只隔幾百公尺，查 NAVITIME 也多半回「步行」，
+ * 白白花掉每月 500 次的額度。這裡直接給一條「只有步行」的走法，引擎照舊算成不用錢、顯示「步行，N 分」。
+ * 只用在 NAVITIME：Google 的配額是每天另計的，而且它會自己回步行。
+ * 只有兩端都有座標才判斷；用地址文字的端點量不出距離，照常查。
+ */
+export function walkOption(from: Endpoint, to: Endpoint): LegOption | undefined {
+  if (!("lat" in from) || !("lat" in to)) return undefined;
+  const meters = distanceKm(from, to) * 1000;
+  if (meters > WALK_ONLY_RADIUS_M) return undefined;
+  return { minutes: Math.max(1, Math.ceil((meters * WALK_DETOUR) / WALK_M_PER_MIN)), steps: [] };
 }
 
 function endpointKey(e: Endpoint): string {

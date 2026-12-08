@@ -184,6 +184,8 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
     const byItem = new Map(found.map(f => [f.ai, f]));
 
     const items: ItineraryItem[] = [];
+    /** 原文第 j 個項目變成行程裡的哪個項目（自駕的取車、還車用）。沒放進這天的是 undefined */
+    const madeAt: (string | undefined)[] = [];
     let startFrom: DayEndpoint | undefined = prevStation, endAt: DayEndpoint | undefined;
     let stationNight: DayEndpoint | undefined;
     for (const [j, it] of d.items.entries()) {
@@ -225,7 +227,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
         if (item.pending) { summary.pending--; delete item.pending; } // 還沒排本來就不算，排進某天之前不用先確認
         unscheduled.push(item);
         summary.unscheduled++;
-      } else items.push(item);
+      } else { items.push(item); madeAt[j] = item.instanceId; }
     }
 
     // 住宿：照當天範圍搜一次。只放確定是住宿、車站或區域的結果，其他（搜到別的東西）不填
@@ -250,10 +252,27 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
     }
     // 前一晚住在車站：隔天從那個車站出發（不然會沿用更早的住宿，例如函館第二天從札幌出發）
     prevStation = stationNight;
-    if (!ai.undated) days.push({ dayIndex, items, ...(lodging ? { lodging } : {}), ...(startFrom ? { startFrom } : {}), ...(endAt ? { endAt } : {}) });
+    const drive = d.drive ? driveOf(d, madeAt) : undefined;
+    if (!ai.undated) days.push({ dayIndex, items, ...(lodging ? { lodging } : {}), ...(startFrom ? { startFrom } : {}), ...(endAt ? { endAt } : {}), ...(drive ? { drive } : {}) });
   }
   // 沒分天：給 3 個空的天讓使用者排（跟首頁加第一個地點時一樣）
   if (ai.undated || days.length === 0) days.splice(0, days.length, ...[1, 2, 3].map(n => ({ dayIndex: n, items: [] })));
   summary.days = ai.undated ? 0 : days.length;
   return { days, unscheduled, summary, googleCalls: s.calls };
+}
+
+/**
+ * AI 說的取車、還車位置（原文第幾個項目）→ 行程裡的項目（決定 51）。
+ * 那個項目沒放進這天（例如「搭 JR」這種交通行、機場被移到出發地）：取車往前找最近一個、還車往後找最近一個，
+ * 找不到就是一出發就開車／開到最後。寧可多算開車（少算車資，通票看起來比較不划算，是保守的方向）
+ */
+export function driveOf(d: { pickUpItem?: number | null; dropOffItem?: number | null }, madeAt: (string | undefined)[]): NonNullable<ItineraryDay["drive"]> {
+  const out: NonNullable<ItineraryDay["drive"]> = {};
+  if (d.pickUpItem != null) {
+    for (let j = Math.min(d.pickUpItem, madeAt.length - 1); j >= 0; j--) if (madeAt[j]) { out.pickUp = madeAt[j]; break; }
+  }
+  if (d.dropOffItem != null) {
+    for (let j = d.dropOffItem; j < madeAt.length; j++) if (madeAt[j]) { out.dropOff = madeAt[j]; break; }
+  }
+  return out;
 }

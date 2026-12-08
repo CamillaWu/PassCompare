@@ -9,6 +9,7 @@ import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { HAKODATE_TABI_PASSPORT } from "./extracted/hakodate-tabi-passport";
 import { DONICHIKA } from "./extracted/donichika";
 import { JOZANKEI_ONSEN_PACK } from "./extracted/jozankei-onsen-pack";
+import { AUSTRIA_DATA } from "./austria";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -16,6 +17,7 @@ import { JOZANKEI_ONSEN_PACK } from "./extracted/jozankei-onsen-pack";
  * 東京、大阪、首爾是人工編造的。價格、來源網址、抓取時間都沒有經過查證，
  * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。
  * 北海道 2026-12-07 起全部是真資料，不帶這個旗標（REAL_DATA_REGIONS）。
+ * 奧地利（2026-12-08 起，austria.ts）：景點門票是官網價，通票還沒讀條款，所以照舊帶旗標。
  */
 
 const FETCHED = "2026-09-10T22:00:00Z";
@@ -26,7 +28,7 @@ function src(name: string, url: string, fetched_at = FETCHED): Provenance {
 }
 
 /** 城市資料不帶 meta。meta 是每次查詢的事實，不是資料內容的一部分。cities、hubs 單一城市可以省略 */
-type CityData = Omit<SearchResults, "meta" | "cities" | "hubs"> & Partial<Pick<SearchResults, "cities" | "hubs">>;
+export type CityData = Omit<SearchResults, "meta" | "cities" | "hubs"> & Partial<Pick<SearchResults, "cities" | "hubs">>;
 
 /** 東京地鐵通票的交通涵蓋，三種時數共用 */
 const TOKYO_SUBWAY: TransportCoverage = {
@@ -906,6 +908,8 @@ const MOCK_DB: Record<string, CityData> = {
   首爾: SEOUL_DATA,
   hokkaido: HOKKAIDO_DATA,
   北海道: HOKKAIDO_DATA,
+  austria: AUSTRIA_DATA,
+  奧地利: AUSTRIA_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */
@@ -921,7 +925,8 @@ function countSources(data: CityData): number {
  * 已經全部換成真資料的地區（2026-12-07）：通票與景點門票都有官方出處，不再帶 MOCK_DATA。
  * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）；東京、大阪、首爾照舊是示範資料
  */
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA]);
+// 奧地利 2026-12-08 加入：門票官網價、通票讀官方條款、三段長途火車換成 ÖBB、WESTbahn 官方全價（Camilla 選甲：全部官方才拿掉）
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA]);
 
 function withMeta(data: CityData): SearchResults {
   return {

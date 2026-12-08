@@ -16,12 +16,14 @@ import { z } from "zod";
  *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
  *  - v3.10（決定 44）：拿掉畫面上的「搭一趟車」，沒住宿的天查景點到景點的路段
  *  - v3.11（決定 45）：貼上行程的「先不算」：還沒排區、待確認、備選；自訂項目價格選填
- *  - v3.13（決定 47）：交通規則加次數上限 maxRides（單程＝1、來回＝2）。v3.12（依日期的價格表）在奧地利分支
+ *  - v3.13（決定 47）：交通規則加次數上限 maxRides（單程＝1、來回＝2）
  *  - v3.14（決定 49）：效期加最晚日期 lastDate（「首次使用起 2 個月，最晚 2027-03-31」）
+ *  - v3.16（決定 51）：每天可以標「這天自駕」，可選在哪取車、還車；開車的路段不查路線、不算車資
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
+ * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.14.0";
+export const CONTRACT_VERSION = "3.16.0";
 
 // ==========================================
 // 出處與旗標
@@ -134,6 +136,11 @@ export const ManualRouteSchema = z.object({
   to: LatLngSchema.extend({ name: z.string(), radiusKm: z.number().positive() }),
   options: z.array(z.lazy(() => LegOptionSchema)),
   provenance: z.lazy(() => ProvenanceSchema),
+  /**
+   * 起點、終點都在範圍內才用，不拆段（v3.12 補，2026-12-08）。城市之間的長途火車用：
+   * 不限定的話，從薩爾斯堡去哈修塔特會被「維也納⇄薩爾斯堡」拆成「先坐回維也納」。沒填照舊（巴士、渡輪會拆段）
+   */
+  bothEndsOnly: z.literal(true).optional(),
 });
 
 // ==========================================
@@ -147,7 +154,7 @@ export const ManualRouteSchema = z.object({
  */
 const lastDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
 export const ValiditySchema = z.discriminatedUnion("type", [
-  /** 啟用後 N 小時內。例：東京地鐵 72 小時券、大阪周遊卡 28 小時券 */
+  /** 啟用後 N 小時內。例：東京地鐵 72 小時券、Salzburg Card 24 小時。引擎照推算時刻算，開卡可以在一天中間（v3.15，決定 50） */
   z.object({ type: z.literal("continuous_hours"), hours: z.number().int().positive(), lastDate }),
   /** 啟用後連續 N 天。例：北海道鐵路周遊券 */
   z.object({ type: z.literal("consecutive_days"), days: z.number().int().positive(), lastDate }),
@@ -395,10 +402,29 @@ export const PurchaseChannelSchema = z.object({
 // 搜尋結果
 // ==========================================
 
+/**
+ * 依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）：季節價、某天起漲價、休館／停售。
+ * from、to 含當天，兩邊同一種寫法：MM-DD＝每年都一樣（可以跨年，11-01～03-31）；YYYY-MM-DD＝只有那一次。
+ * 照清單順序，第一筆包含那天的生效；都沒有就用票本身的 price。
+ * 沒填出發日期時，門票取最低、通票取最高（通票省下的錢少算，CLAUDE.md 規則 3），寫進計算前提。
+ * closed 這一版只記錄、提醒，不改金額（停售期間的通票方案不能列最划算）
+ */
+const DateKeySchema = z.string().regex(/^(\d{4}-)?\d{2}-\d{2}$/);
+export const PriceByDateSchema = z.array(z.object({
+  from: DateKeySchema,
+  to: DateKeySchema,
+  price: z.number().nonnegative().optional(),
+  closed: z.literal(true).optional(),
+  note: z.string().optional(),
+}).refine(e => e.from.length === e.to.length, { message: "from、to 要同一種寫法（都 MM-DD 或都 YYYY-MM-DD）" })
+  .refine(e => e.price !== undefined || e.closed, { message: "要有價格或標休館／停售" }));
+
 export const TicketSchema = z.object({
   id: z.string(),
   name: z.string(),
   price: z.number().nonnegative(),
+  /** 依日期的價格（v3.12，決定 46）。沒填＝一年到頭都是 price */
+  priceByDate: PriceByDateSchema.optional(),
   description: z.string().optional(),
   rawTerms: z.string().optional(),
   buyUrl: httpsUrl.optional(),
@@ -441,6 +467,8 @@ export const PassSchema = z.object({
   groupName: z.string().optional(),
   category: z.enum(["attraction", "transport"]),
   price: z.number().nonnegative(),
+  /** 依日期的價格（v3.12，決定 46）：看開始用的那天。沒填＝一年到頭都是 price */
+  priceByDate: PriceByDateSchema.optional(),
   validity: ValiditySchema,
   usableOn: UsableOnSchema.optional(),
   /**
@@ -616,6 +644,17 @@ export const ItineraryDaySchema = z.object({
   endAt: EndpointSchema.optional(),
   /** 當天出發時間 HH:MM，預設 09:00 */
   startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  /**
+   * 這天自駕（v3.16，決定 51，2026-12-08 Camilla 選甲）。有這個欄位＝這天有開車。
+   * 開車的路段不查大眾運輸、不算車資，也不拿來算通票涵蓋；租車費、油錢、過路費每個方案都一樣，不算（寫進計算前提）。
+   * pickUp：在哪個項目取車（項目的 instanceId），之前照算大眾運輸（例如先搭 JR 到旭川駅再取車）。
+   * dropOff：在哪個項目還車，之後照算大眾運輸（例如早上開車、中午還車再搭 JR）。Camilla 2026-12-08 補：早上搭車、下午才租車的情況會有。
+   * 沒填、或那個項目被刪了：pickUp 就是一出發就開車，dropOff 就是開到這天結束。
+   * 取車、還車的項目不是地圖上的一站（例如自訂項目「租車」）時：取車從它前一站開始算開車，還車開到它下一站，
+   * 寧可多算一段開車（少算車資，通票看起來比較不划算，是保守的方向）。
+   * 用 instanceId 不用第幾段：改景點順序時跟著項目走，不會對錯段
+   */
+  drive: z.object({ pickUp: z.string().optional(), dropOff: z.string().optional() }).optional(),
 });
 
 const StopSchema = z.object({ name: z.string(), lat: z.number().optional(), lng: z.number().optional() });
@@ -647,6 +686,13 @@ export const LegInputSchema = z.object({
   /** 起點、終點的位置（2026-11-26）。查不到路線時，用來判斷兩端在不在通票的公車範圍附近（PRD 4.2「日本的公車沒有路線資料時」） */
   from: StopSchema.optional(),
   to: StopSchema.optional(),
+  /**
+   * 推算的出發時刻（v3.15，決定 50）：當地時間從那天 0:00 起的分鐘數。小時票用它判斷這段在不在有效時間內。
+   * 沒填＝不知道幾點，要整天都在有效時間內才算涵蓋（保守）
+   */
+  departMinute: z.number().int().nonnegative().optional(),
+  /** 開車的路段（v3.16，決定 51）：不查路線、不算車資、不算通票涵蓋，只用來畫出「🚗 自駕」那一行 */
+  drive: z.boolean().optional(),
 });
 
 export const ItinerarySchema = z.object({

@@ -9,6 +9,7 @@ import { attractionLink, distM, googleMapsUrl, matchAttraction, servingAttractio
 import { coverageLabel } from "@/lib/recommend/pass-picks";
 import { REGIONS } from "@/lib/regions";
 import { noteDegraded } from "@/lib/degraded";
+import { amountText } from "@/lib/money";
 
 interface Props {
   data: SearchResults;
@@ -34,7 +35,7 @@ const memo = new Map<string, GooglePlace[]>();
  */
 export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus, addLabel = "加入", formatPrice }: Props) {
   const sym = data.locationInfo.currencySymbol;
-  const money = formatPrice ?? ((n: number) => `${sym}${n.toLocaleString()}`);
+  const money = formatPrice ?? ((n: number) => `${sym}${amountText(n)}`);
 
   // 要查的城市：有中心點的城市清單；東京、大阪示範資料沒有城市清單，用地區中心
   const cities = useMemo(() => {
@@ -127,7 +128,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                   {/* 標題一律連 Google Maps（2026-11-27 Camilla 選甲：同一個位置永遠代表同一件事） */}
                   <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
                     className="group inline-flex max-w-full items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
-                    <span className="truncate group-hover:underline">{p.name}</span>
+                    <span className="min-w-0 break-words group-hover:underline">{p.name}</span>
                     <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-teal-700" />
                   </a>
                   {a?.kind === "area" ? (

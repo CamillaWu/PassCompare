@@ -122,7 +122,7 @@ function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all }: {
   const title = plan.planId === BASELINE_ID ? "全部單買" : plan.passWindows.map(w => passName(data, w.passId)).join("＋");
   return (
     <div>
-      <p className="text-[15px] font-semibold text-slate-900 leading-snug">{title}</p>
+      <p className="text-[15px] lg:text-base font-semibold text-slate-900 leading-snug">{title}</p>
       <p className={cn("text-base mt-0.5", diff > 0 ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>
         總共 {fmt(plan.price_total)}
         {plan.planId !== BASELINE_ID && (diff > 0 ? `，比全部單買省 ${fmt(diff)}` : diff < 0 ? `，比全部單買貴 ${fmt(-diff)}` : "")}
@@ -131,7 +131,7 @@ function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all }: {
       {reasons.length > 0 && (
         <>
           <p className="text-sm font-semibold text-slate-700 mt-3">為什麼這樣買</p>
-          <ul className="mt-1 space-y-1 text-[13px] leading-relaxed text-slate-700 list-disc pl-4">
+          <ul className="mt-1 space-y-1 text-xs leading-relaxed text-slate-700 list-disc pl-4">
             {reasons.slice(0, max ?? reasons.length).map((r, i) => <li key={i}>{r}</li>)}
           </ul>
         </>
@@ -198,6 +198,14 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
   const baseline = results.find(r => r.planId === BASELINE_ID);
   const data = segment.data;
   const dayIdx = [...new Set(results.flatMap(r => r.daily.map(d => d.dayIndex)))].sort((a, b) => a - b);
+  // 通票長條上名稱可用的寬度：長條在畫面上橫跨幾天（每天固定 144px），扣掉左右留白
+  const barWidth = (w: { fromDay: number; toDay: number }) =>
+    dayIdx.filter(d => d >= Math.max(w.fromDay, dayIdx[0]) && d <= w.toDay).length * 144 - 16;
+  // 名稱要幾行：粗估字寬（中日文一個字約 14px、英數約 8px），寧可估寬一點多一行，也不要字被切掉
+  const nameLines = (name: string, w: { fromDay: number; toDay: number }) => {
+    const px = [...name].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 14 : 8), 0);
+    return Math.ceil(px / Math.max(40, barWidth(w)));
+  };
   const passes = plan.components.filter(c => c.type === "pass");
 
   // 表格的列：照總價排；全部單買固定放最後
@@ -278,7 +286,7 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                       {/* 一張通票一行，三張的組合也看得清楚 */}
                       <div className={cn("font-medium leading-snug", on ? "text-teal-800" : "text-slate-800")}>
                         {r.planId === BASELINE_ID ? "全部單買" : r.passWindows.map((w, i) => (
-                          <p key={w.passId} className="text-[13px]">{i > 0 && <span className="text-slate-400">＋</span>}{passName(data, w.passId)}</p>
+                          <p key={w.passId} className="text-xs">{i > 0 && <span className="text-slate-400">＋</span>}{passName(data, w.passId)}</p>
                         ))}
                       </div>
                       {tags.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{tags.map(t => <span key={t} className="rounded bg-teal-100 px-1.5 py-0.5 text-xs text-teal-800">{t}</span>)}</p>}
@@ -291,13 +299,20 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                           {layout.lanes(r).map((lane, li) => {
                             const w = lane.windows.find(x => d >= x.fromDay && d <= x.toDay);
                             const color = w && catOf(w.passId) === "transport" ? "bg-sky-100 text-sky-900" : "bg-violet-100 text-violet-900";
+                            // 通票名稱寫完整、不截成「…」（2026-12-08 Camilla）：名稱可以橫跨整條長條，
+                            // 一天的票放不下就換行，同一條的每一天一起變高，長條才接得起來
+                            const lines = Math.max(1, ...lane.windows.map(x => nameLines(passName(data, x.passId), x)));
+                            const showName = w && (d === w.fromDay || d === dayIdx[0]);
                             return (
-                              <div key={li} className={cn("mb-1 h-5 truncate text-xs leading-5",
+                              <div key={li} className={cn("relative mb-1 text-xs leading-5",
                                 w ? color : "",
                                 w && d === w.fromDay ? "ml-1 rounded-l pl-1.5" : "",
                                 w && d === w.toDay ? "mr-1 rounded-r" : "")}
+                                style={{ height: lines * 20 }}
                                 title={w ? passName(data, w.passId) : undefined}>
-                                {w && (d === w.fromDay || d === dayIdx[0]) ? passName(data, w.passId) : "\u00a0"}
+                                {showName ? (
+                                  <span className="absolute left-1.5 top-0 z-[1]" style={{ width: barWidth(w) }}>{passName(data, w.passId)}</span>
+                                ) : "\u00a0"}
                               </div>
                             );
                           })}
@@ -363,7 +378,7 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                   <div key={d.dayIndex} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5">
                     <div>
                       <p className="text-base font-medium text-slate-800">第 {d.dayIndex} 天</p>
-                      <ul className="mt-0.5 space-y-0.5 text-[13px]">
+                      <ul className="mt-0.5 space-y-0.5 text-xs">
                         {d.lines.map((l, i) => (
                           <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
                             {l.name}：{l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${fmt(l.paid)}`}

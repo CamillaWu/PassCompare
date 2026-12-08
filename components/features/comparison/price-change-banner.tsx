@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import type { CompareResponse } from "@/lib/types/schema";
 import { formatTwd, toTwd, type FxRates } from "@/lib/fx";
 import type { PriceChange, TripSnapshot } from "@/lib/saved-trips";
+import { formatMoney } from "@/lib/money";
 
 interface Props {
   changes: PriceChange[];
@@ -11,7 +12,7 @@ interface Props {
 }
 
 const money = (n: number, currency: string) =>
-  new Intl.NumberFormat("zh-TW", { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
+  formatMoney(n, currency);
 const md = (iso?: string) => (iso ? `${new Date(iso).getMonth() + 1}/${new Date(iso).getDate()}` : "");
 
 /**

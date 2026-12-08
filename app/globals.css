@@ -5,7 +5,8 @@
 
 @theme inline {
   /* 全站最小字 13px（2026-12-01 Camilla：最小的字太小）。原本 text-xs 是 12px，另有 9～11px 的寫死字級，一併改用 text-xs */
-  --text-xs: 0.8125rem;
+  /* 桌機字級另外放大（見下方 @media (min-width: 1024px)），所以這裡指向變數，不寫死 */
+  --text-xs: var(--pc-text-xs);
   --text-xs--line-height: 1.25rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -53,6 +54,7 @@
 }
 
 :root {
+  --pc-text-xs: 0.8125rem;
   --radius: 0.625rem;
   
   /* Orange-50 Background (#FFF7ED) */
@@ -190,5 +192,20 @@
   select,
   textarea {
     font-size: 16px;
+  }
+}
+
+/* 桌機字放大一級（2026-12-08 Camilla 選丙）：
+   桌機多數字是 13～14px，在寬螢幕上離眼睛遠、看起來偏小；手機上同樣字級因為拿得近，本來就夠大，
+   而且手機版剛調好，放大會讓景點長名被截、頂端「出發」擠到第二行，所以只動桌機。
+   只放大字、間距不動（不是整頁等比放大），版面才不會被撐開。
+   1024px 是全站切換手機／桌機版面的寬度（lg，跟 MOBILE_QUERY 一致）。 */
+@media (min-width: 1024px) {
+  :root {
+    --pc-text-xs: 0.875rem;   /* 13 → 14px */
+    --text-sm: 0.9375rem;     /* 14 → 15px */
+    --text-base: 1.0625rem;   /* 16 → 17px */
+    --text-lg: 1.1875rem;     /* 18 → 19px */
+    --text-xl: 1.375rem;      /* 20 → 22px */
   }
 }

@@ -1,0 +1,51 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { LegalPage, Section } from "@/components/features/legal/legal-page";
+import { CONTACT_EMAIL } from "@/lib/site-info";
+
+export const metadata: Metadata = { title: "使用條款｜票券通卡比價王" };
+
+/**
+ * 使用條款與免責（2026-12-08 Camilla 開題）。
+ * 重點是「價格可能過期、AI 可能讀錯、結果僅供參考」：這些是比價王本來就會發生的事（CLAUDE.md 規則 3 也要求
+ * 算不準的地方要讓使用者看得到），條款只是把網站上分散的說明集中寫一次
+ */
+export default function TermsPage() {
+  return (
+    <LegalPage title="使用條款">
+      <p>使用票券通卡比價王（以下稱「本站」）即表示你同意以下條款。本站免費提供，由個人開發與維護。</p>
+
+      <Section title="一、比價結果僅供參考">
+        <ul className="list-disc space-y-2 pl-5">
+          <li>票價、通票涵蓋範圍與使用規則，是本站從各官方網站整理而來。官方可能隨時調整，本站資料可能過期或有誤。<strong>購買前請以官方網站公告為準。</strong></li>
+          <li>交通時間與車資是依地圖服務估算，實際路線、票價可能不同。</li>
+          <li>本站有些規則刻意不算或算不準，會在結果旁標出並寫進「計算前提」，請一併閱讀。</li>
+          <li>因依賴本站結果而產生的任何損失（例如買錯票、多花的錢），本站不負賠償責任。</li>
+        </ul>
+      </Section>
+
+      <Section title="二、AI 讀行程">
+        <p>「貼上行程」由 AI 讀出天數與地點，可能讀錯、漏掉或對到錯的地點。讀完請自己核對一次。貼上的內容請不要包含護照號碼、電話、訂位代號等個人資料（詳見<Link href="/privacy" className="text-primary underline">隱私權聲明</Link>）。</p>
+      </Section>
+
+      <Section title="三、外部網站">
+        <p>本站的「前往」「官網」「來源」連結會開到第三方網站。本站不是代理商，不經手購買與付款，目前也沒有從購買連結抽取佣金。購買、退票等問題請洽該網站。</p>
+      </Section>
+
+      <Section title="四、使用限制">
+        <ul className="list-disc space-y-2 pl-5">
+          <li>部分功能（例如讀行程）每人每天有次數上限，全站每天也有總上限，用完隔天再試。</li>
+          <li>請不要用程式自動、大量呼叫本站，也不要試圖繞過次數上限或干擾網站運作。</li>
+        </ul>
+      </Section>
+
+      <Section title="五、服務變動">
+        <p>本站可能隨時修改、暫停或停止部分功能，也可能修改這份條款；修改後會更新上方的日期。</p>
+      </Section>
+
+      <Section title="六、準據法與聯絡">
+        <p>本條款依中華民國法律解釋。有任何問題請寫信到 <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline">{CONTACT_EMAIL}</a>。</p>
+      </Section>
+    </LegalPage>
+  );
+}

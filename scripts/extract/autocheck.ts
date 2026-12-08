@@ -89,9 +89,17 @@ const FIELD_LABEL: Record<string, string> = { price: "售價", validity: "效期
 /** 數字的各種寫法：22000、22,000、２２，０００ 正規化後都一樣；英文寫成單字的（Six consecutive days）也算 */
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twentyone"];
 const KANJI = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+// 德文的數字單字（奧地利條款寫「sieben Tage」，2026-12-08）
+const WORDS_DE = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn"];
+/** 有小數的金額：歐洲寫 9,70、英文寫 9.70，norm 會把標點拿掉變成 970，所以小數另外用原文比（2026-12-08 奧地利 €9.70 被誤判找不到） */
+const hasDecimal = (q: string, n: number) => {
+  const [int, dec] = String(n).split(".");
+  return new RegExp(`(^|[^\\d])${int}[.,]${dec}0*([^\\d]|$)`).test(q.normalize("NFKC"));
+};
 const hasNumber = (quotes: string[], n: number) => quotes.some(q => {
   const t = norm(q);
-  return t.includes(String(n)) || (WORDS[n] && new RegExp(WORDS[n]).test(t)) || (KANJI[n] && t.includes(KANJI[n] + "日"));
+  if (!Number.isInteger(n)) return hasDecimal(q, n);
+  return t.includes(String(n)) || (WORDS[n] && new RegExp(WORDS[n]).test(t)) || (WORDS_DE[n] && t.includes(WORDS_DE[n])) || (KANJI[n] && t.includes(KANJI[n] + "日"));
 });
 
 /** 連續 N 個月最短的天數（含二月）。索引＝月數 */
