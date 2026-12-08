@@ -320,7 +320,7 @@ function LegRow({ leg }: { leg: LegInput }) {
           {leg.status !== "pending" && (open ? <ChevronUp className="w-3.5 h-3.5 mt-1 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 mt-1 shrink-0" />)}
         </button>
         {open && (
-          <div className="mt-0.5 mb-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-[13px] leading-relaxed">
+          <div className="mt-0.5 mb-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-xs leading-relaxed">
             <p className="text-slate-700">{leg.fromName} → {leg.toName}</p>
             {unavailable
               ? <p>查不到大眾運輸，車資以一趟估算</p>
