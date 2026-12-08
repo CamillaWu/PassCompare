@@ -12,6 +12,7 @@ import { writeFileSync, mkdirSync, readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { execFileSync } from "child_process";
 import { ROOT, MODEL, RUNS, callGemini, requireEnv, readTicket, type Part } from "./lib";
+import { safeFetch } from "../../lib/safe-fetch";
 
 
 /** 每張票：輸入、官方網域名單（2026-11-25 Claude 初列，名單外的給人判斷）、內容要出現什麼、人存的網址 */
@@ -71,8 +72,8 @@ function pdfToText(buf: Buffer, dir: string) {
 /** Google 搜尋回的來源是轉址連結，拿到真正的網址 */
 async function resolveRedirect(uri: string): Promise<string> {
   try {
-    const r = await fetch(uri, { redirect: "manual", headers: { "User-Agent": UA } });
-    return r.headers.get("location") ?? uri;
+    const r = await safeFetch(uri, { followRedirects: false, headers: { "User-Agent": UA }, countToSiteLimit: false });
+    return r.headers["location"] ?? uri;
   } catch { return uri; }
 }
 
@@ -83,9 +84,10 @@ async function checkPage(rawUrl: string, spec: (typeof SEARCH)[string], dir: str
   const official = spec.official.some(d => host === d || host.endsWith(`.${d}`)) ? "官方" : host ? "待人工判斷" : "網址格式錯誤";
   const saved = spec.saved.some(s => url.includes(s));
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA }, redirect: "follow", signal: AbortSignal.timeout(20000) });
-    const type = r.headers.get("content-type") ?? "";
-    const buf = Buffer.from(await r.arrayBuffer());
+    // safeFetch：擋內部位址（含轉址落點）、限大小（SSRF，2026-12-09）
+    const r = await safeFetch(url, { headers: { "User-Agent": UA }, timeoutMs: 20000, countToSiteLimit: false });
+    const type = r.headers["content-type"] ?? "";
+    const buf = r.body;
     const text = type.includes("pdf") ? pdfToText(buf, dir) : htmlToText(buf.toString("utf8"));
     const missing = spec.mustHave.filter(re => !re.test(text)).map(re => re.source);
     return { url, finalUrl: r.url, status: r.status, opens: r.ok, official, saved, isTicket: r.ok && !missing.length, missing, chars: text.length, type };
@@ -102,9 +104,9 @@ async function checkPage(rawUrl: string, spec: (typeof SEARCH)[string], dir: str
 /** 抓一頁：網頁轉文字，連同頁面上的圖片（服務店清單之類常常是圖片）；PDF 直接附 */
 interface Cand { href: string; score: number; page: number; rank: number }
 async function pageParts(url: string, id: string, dir: string, page: number): Promise<{ parts: Part[]; text: string; cands: Cand[] }> {
-  const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) });
-  const type = r.headers.get("content-type") ?? "";
-  const buf = Buffer.from(await r.arrayBuffer());
+  const r = await safeFetch(url, { headers: { "User-Agent": UA }, timeoutMs: 30000, countToSiteLimit: false });
+  const type = r.headers["content-type"] ?? "";
+  const buf = r.body;
   if (type.includes("pdf")) {
     return { parts: [{ text: `【檔案代號：${id}】` }, { inline_data: { mime_type: "application/pdf", data: buf.toString("base64") } }], text: pdfToText(buf, dir), cands: [] };
   }
@@ -142,8 +144,9 @@ async function pickImages(cands: Cand[], ids: string[]): Promise<Map<number, Par
   for (const c of sorted) {
     if (total >= IMAGE_BUDGET) break;
     try {
-      const ir = await fetch(c.href, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
-      const ib = Buffer.from(await ir.arrayBuffer());
+      // 頁面上的圖片連結也是外來網址，一樣要擋
+      const ir = await safeFetch(c.href, { headers: { "User-Agent": UA }, timeoutMs: 20000, countToSiteLimit: false });
+      const ib = ir.body;
       if (!ir.ok || ib.length < 30_000) continue;
       const lower = c.href.toLowerCase();
       const mime = lower.endsWith(".pdf") ? "application/pdf" : lower.endsWith(".png") ? "image/png" : "image/jpeg";
