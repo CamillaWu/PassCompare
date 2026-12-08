@@ -48,6 +48,20 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   jozankei: { file: "jozankei-onsen-pack.ts", exportName: "JOZANKEI_ONSEN_PACK", id: "pass_ATT_JOZANKEI", cities: ["札幌"], category: "attraction",
     groupName: "定鐵巴士 定山溪", passName: "溫泉套票（線上版）",
     summary: "指定使用日當天：河童號札幌⇄定山溪來回各一班（要預約）、じょうてつバス全線、溫泉日歸入浴 6 家選 1 家。" },
+  // 2026-12-08：奧地利通票（Camilla 選甲＝AI 讀官方條款）。維也納 48／72 小時票 2026 起停售，所以只有 24 小時和 7 天
+  wien_24h: { file: "wien-24h.ts", exportName: "WIEN_24H", id: "pass_TRN_VIE_24H", cities: ["維也納"],
+    groupName: "Wiener Linien", passName: "24 Stunden WIEN（數位票）", summary: "維也納核心區所有大眾運輸（含 ÖBB 市郊火車），開始後 24 小時。" },
+  wien_7d: { file: "wien-7d.ts", exportName: "WIEN_7D", id: "pass_TRN_VIE_7D", cities: ["維也納"],
+    groupName: "Wiener Linien", passName: "7 Tage WIEN（數位票）", summary: "維也納核心區所有大眾運輸，選定日起 7 天（到第 8 天 00:59）。" },
+  vienna_city_card_24h: { file: "vienna-city-card-24h.ts", exportName: "VIENNA_CITY_CARD_24H", id: "pass_TRN_VIE_VCC24", cities: ["維也納"],
+    groupName: "Vienna City Card", passName: "24h", summary: "維也納核心區大眾運輸 24 小時，加上 200 多家合作店家的出示折扣（不是免費入場）。" },
+  // 薩爾斯堡卡分淡旺季價：AI 只讀旺季價（4/1–10/31），淡季價讀完後照官網價格頁手寫成依日期的價格表（契約 v3.12）
+  salzburg_card_24: { file: "salzburg-card-24.ts", exportName: "SALZBURG_CARD_24", id: "pass_ATT_SZG_CARD24", cities: ["薩爾斯堡"], category: "attraction",
+    groupName: "Salzburg Card", passName: "24 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 24 小時。" },
+  salzburg_card_48: { file: "salzburg-card-48.ts", exportName: "SALZBURG_CARD_48", id: "pass_ATT_SZG_CARD48", cities: ["薩爾斯堡"], category: "attraction",
+    groupName: "Salzburg Card", passName: "48 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 48 小時。" },
+  salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
+    groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
