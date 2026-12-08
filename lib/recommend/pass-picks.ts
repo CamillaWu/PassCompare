@@ -1,5 +1,6 @@
 import type { Attraction, ItineraryDay, SearchResults, Ticket } from "../types/schema";
 import { distanceKm } from "../transport/legs";
+import { quotaLabel, quotaPools } from "../types/schema";
 
 /**
  * C 站 C3（2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）：
@@ -30,7 +31,7 @@ export function coverageLabel(data: SearchResults, a: Attraction): string {
     const c = p.coverage.find(x => x.match?.ticketId && ids.has(x.match.ticketId));
     if (!c) continue;
     const name = p.groupName ?? p.name;
-    const text = c.mode === "quota" ? `${name}可選（任選 ${c.quota} 個）` : `${name}涵蓋`;
+    const text = c.mode === "quota" ? `${name}可選（${quotaLabel(c)} 個）` : `${name}涵蓋`;
     if (!parts.includes(text)) parts.push(text);
   }
   return parts.join("・");
@@ -99,8 +100,8 @@ export function passPicks(data: SearchResults, excludeIds: string[] = [], limit 
   if (trip) {
     for (const p of data.passes) {
       const { full, quota } = tripCoverage(data, p, trip);
-      const quotaItems = p.coverage.filter(c => c.mode === "quota");
-      const quotaN = quotaItems.length ? (quotaItems[0] as { quota: number }).quota : 0;
+      // 分組額度（v3.19）把每組加起來：粗算，只用來決定要不要推薦，不影響金額
+      const quotaN = [...quotaPools(p.coverage).values()].reduce((sum, n) => sum + n, 0);
       const quotaLeft = quotaN - quota.size;
       if (!full.size && !quota.size) continue;
       // 任選名額用完時，同一張票 full 涵蓋的景點照樣推薦，只是 quota 的不推薦

@@ -11,7 +11,7 @@ import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
+import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
@@ -87,6 +87,30 @@ console.log("\n題目二：大阪一天（正確答案是都不要買）");
   check("最划算是全部單買 ¥1,230", best.planId === "baseline_pay_as_you_go" && best.price_total === 1230, `${best.planName} ${best.price_total}`);
   check("大阪周遊卡方案 ¥2,800", amazing?.price_total === 2800, `實際 ${amazing?.price_total}`);
   check("地鐵 1 日券方案 ¥1,420", metro?.price_total === 1420, `實際 ${metro?.price_total}`);
+}
+
+// ------------------------------------------------------------
+console.log("\n分組額度（v3.19 決定 54，2026-12-09 Camilla 選乙）");
+{
+  // 仿 Visit Busan Pass BIG3：把東京樂享改成「A 組（晴空塔、東京鐵塔）任選 1＋B 組（teamLab）任選 1」
+  const data = structuredClone(getMockData("tokyo"));
+  const pass = data.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  pass.coverage = pass.coverage.map(c => c.mode === "quota"
+    ? { ...c, quota: 1, quotaGroup: c.nameInTerms.startsWith("teamLab") ? "B" : "A" }
+    : c);
+  const days = [{ dayIndex: 1, items: [ticket("tkt_SKYTREE_02"), ticket("tkt_TOWER_01"), ticket("tkt_TEAMLAB_01")] }];
+  const out = run(data, days);
+  const price = (id: string) => data.attractions.flatMap(a => a.ticketOptions).find(t => t.id === id)!.price;
+  const plan = out.results.find(r => r.planName.includes("樂享") && !r.planName.includes("券"))
+    ?? out.results.find(r => r.planName.includes("樂享"))!;
+  const cheaperA = Math.min(price("tkt_SKYTREE_02"), price("tkt_TOWER_01"));
+  check("A 組只能選 1 個：晴空塔、東京鐵塔較便宜的那個自付", plan.price_total === pass.price + cheaperA, `實際 ${plan.price_total}，預期 ${pass.price + cheaperA}`);
+  // 同一份資料拿掉分組＝舊的「任選 3」，三個都涵蓋
+  const flat = structuredClone(data);
+  flat.passes.find(p => p.id === "pass_ATT_TYO_01")!.coverage = pass.coverage.map(c => c.mode === "quota" ? { ...c, quota: 3, quotaGroup: undefined } : c);
+  const flatPlan = run(flat, days).results.find(r => r.planName === plan.planName)!;
+  check("沒分組照舊共用一個額度（任選 3 全涵蓋）", flatPlan.price_total === pass.price, `實際 ${flatPlan?.price_total}`);
+  check("推薦文字寫「A 組任選 1」", quotaLabel({ quota: 1, quotaGroup: "A" }) === "A 組任選 1" && quotaLabel({ quota: 3 }) === "任選 3");
 }
 
 // ------------------------------------------------------------

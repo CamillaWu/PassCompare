@@ -85,13 +85,17 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
-  // 2026-12-09：釜山（Camilla 選甲＝新地區先做釜山）。官方通票 Visit Busan Pass；BIG3／BIG5 是「A 組選幾個＋B 組選幾個」，
-  // 契約的額度制只有一個共用額度，硬套會算得太樂觀，先只讀 24H、48H。
+  // 2026-12-09：釜山（Camilla 選甲＝新地區先做釜山）。官方通票 Visit Busan Pass 四種；
+  // BIG3／BIG5 是「A 組選幾個＋B 組選幾個」，用契約 v3.19 的分組額度（決定 54，Camilla 選乙）。
   // 實體卡要自己儲值才能搭車，票價不含車資，所以這兩張沒有交通涵蓋（城市觀光巴士、海岸列車在免費景點清單裡，當景點算）
   busan_24h: { file: "visit-busan-pass-24h.ts", exportName: "VISIT_BUSAN_PASS_24H", id: "pass_ATT_PUS_VBP24", cities: ["釜山"], category: "attraction",
     groupName: "Visit Busan Pass", passName: "24H", summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 24 小時；不含地鐵公車車資。" },
   busan_48h: { file: "visit-busan-pass-48h.ts", exportName: "VISIT_BUSAN_PASS_48H", id: "pass_ATT_PUS_VBP48", cities: ["釜山"], category: "attraction",
     groupName: "Visit Busan Pass", passName: "48H", summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 48 小時；不含地鐵公車車資。" },
+  busan_big3: { file: "visit-busan-pass-big3.ts", exportName: "VISIT_BUSAN_PASS_BIG3", id: "pass_ATT_PUS_BIG3", cities: ["釜山"], category: "attraction",
+    groupName: "Visit Busan Pass", passName: "BIG3", summary: "A 組任選 1 個＋B 組任選 2 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
+  busan_big5: { file: "visit-busan-pass-big5.ts", exportName: "VISIT_BUSAN_PASS_BIG5", id: "pass_ATT_PUS_BIG5", cities: ["釜山"], category: "attraction",
+    groupName: "Visit Busan Pass", passName: "BIG5", summary: "A 組任選 2 個＋B 組任選 3 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -149,8 +153,8 @@ export const ITEMS: Item[] = [
     ].filter(Boolean).join("、") : "每天"] },
   { key: "coverage", label: "涵蓋設施（票價已包含）", hint: "買了票就能免費進去的設施。只是出示票券打折、送東西的不算，那些在第二段的「折扣與優惠」。", money: true, alwaysReview: false,
     get: r => r.coverage ?? [], set: (r, v) => { r.coverage = v; },
-    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.nameInTerms)}`))),
-    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `任選 ${c.quota}` : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
+    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${norm(c.nameInTerms)}`))),
+    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}` : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
   { key: "rules", label: "交通規則", hint: "這張票可以搭哪些交通工具、哪些範圍。", money: true, alwaysReview: false,
     get: r => r.transportCoverage?.rules ?? [], set: (r, v) => { r.transportCoverage = { ...(r.transportCoverage ?? {}), rules: v }; },
     canon: v => JSON.stringify(sorted((v ?? []).map((x: any) => JSON.stringify({

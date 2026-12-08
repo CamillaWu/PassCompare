@@ -23,12 +23,13 @@ import { z } from "zod";
  *  - v3.16（決定 51）：每天可以標「這天自駕」，可選在哪取車、還車；開車的路段不查路線、不算車資
  *  - v3.17（決定 52）：跨國通票遇到兩種貨幣，合併時換成通票賣的貨幣再比（通票 currency、門票 original、meta.fx）
  *  - v3.18（決定 53）：路段加選填 fareNote（票價條件，例「網路預約價」），只顯示不影響計算
+ *  - v3.19（決定 54）：額度制可以分組（quotaGroup），例 BIG3＝A 組任選 1＋B 組任選 2
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.18.0";
+export const CONTRACT_VERSION = "3.19.0";
 
 // ==========================================
 // 出處與旗標
@@ -250,8 +251,33 @@ export const CoverageSchema = z.discriminatedUnion("mode", [
   /** 全額免費入場 */
   z.object({ mode: z.literal("full"), ...coverageBase }),
   /** 額度制，任選 N 個。單張會算（挑單買最貴的 N 個）；多張互搭不算並揭露 */
-  z.object({ mode: z.literal("quota"), quota: z.number().int().positive(), ...coverageBase }),
+  z.object({
+    mode: z.literal("quota"),
+    quota: z.number().int().positive(),
+    /**
+     * 分組（v3.19，決定 54）：同一張票同一組共用 quota，例 Visit Busan Pass BIG3＝A 組任選 1＋B 組任選 2。
+     * 不填＝整張票一個額度（舊資料不用改）。只有一個共用額度時硬套「任選 3」，名額會全用在 A 組貴的景點，算得太樂觀
+     */
+    quotaGroup: z.string().optional(),
+    ...coverageBase,
+  }),
 ]);
+
+/** 一張通票的額度池：組名（沒分組是 ""）→ 能選幾個。同組數字不一致時取最小的，寧可少算（CLAUDE.md 規則 3） */
+export function quotaPools(coverage: Coverage[]): Map<string, number> {
+  const pools = new Map<string, number>();
+  for (const c of coverage) {
+    if (c.mode !== "quota") continue;
+    const g = c.quotaGroup ?? "";
+    pools.set(g, Math.min(pools.get(g) ?? Infinity, c.quota));
+  }
+  return pools;
+}
+
+/** 畫面用：「A 組任選 1」，沒分組「任選 3」 */
+export function quotaLabel(c: { quota: number; quotaGroup?: string }): string {
+  return `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}`;
+}
 
 /**
  * 折扣與優惠（v3.3，決定 24、25）：出示票券打折、送贈品。票價沒包含，所以不是涵蓋。
