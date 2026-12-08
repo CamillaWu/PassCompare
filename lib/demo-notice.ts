@@ -7,7 +7,7 @@ import type { SearchResults } from "./types/schema";
  * 只有景點門票價格還是手寫。警告說錯，跟沒有警告一樣會誤導；而且整頁都喊「請勿依此購票」，
  * 使用者會連真的那部分也不信。
  *
- * 等景點門票換成真資料（看板 MVP 第 4 張），那個地區就不該再帶 MOCK_DATA，這裡自然回 null。
+ * 景點門票換成真資料後（北海道 2026-12-07、奧地利 2026-12-08 已換），那個地區就不帶 MOCK_DATA，這裡自然回 null。
  * 回 null＝不用顯示警告
  */
 export function demoNotice(data: Pick<SearchResults, "meta" | "passes"> & Partial<Pick<SearchResults, "attractions" | "manualRoutes">>): { title: string; body: string } | null {
