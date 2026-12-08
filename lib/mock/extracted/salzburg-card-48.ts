@@ -9,6 +9,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  *   - 標不確定：業者：Postbus｜巴士｜只有這些路線：120/121 as far as Elixhausen、
  *   - 標不確定：業者：（不限）｜鐵路｜車站清單 1 站（不完整）：Acharting｜來源衝突：sc_intro s
  *   - 不加（只有第 2 次、沒確認）：業者：Postbus｜巴士｜車站清單 6 站（不完整）：Elixhausen、Eugendorf、E
+ *   - 「One-time free admission」25 條換成每處限一次（pipeline 設定，原文一字不差才換）
  */
 export const SALZBURG_CARD_48: Pass = PassSchema.parse({
   "id": "pass_ATT_SZG_CARD48",
@@ -26,8 +27,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Sound of Music Salzburg",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -46,8 +46,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Toy Museum",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -66,8 +65,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Salzburg Christmas Museum",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -86,8 +84,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Museum der Moderne Salzburg Altstadt (Rupertinum)",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -106,8 +103,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Salzburg Open Air Museum [Salzburger Freilichtmuseum]",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -126,8 +122,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Salzburg Zoo Hellbrunn",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -146,8 +141,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Georg Trakl’s Birthplace [Georg Trakl Geburtshaus]",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -166,8 +160,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Bible World",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -186,8 +179,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Salzburg City Cruises",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -206,8 +198,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Stiegl-Brauwelt - an interactive world of beer",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -226,8 +217,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "DomQuartier Salzburg",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -246,8 +236,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Folklore Museum",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -266,8 +255,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Festival Halls - Guided Tours [Festspielhäuser Führungen]",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -286,8 +274,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Hellbrunn Palace & Trick Fountains",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -326,8 +313,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Rainer Regimental Museum Salzburg",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -346,8 +332,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Hohensalzburg Fortress",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -366,8 +351,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Museum of Natural History and Technology",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -386,8 +370,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Mozart's Birthplace",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -406,8 +389,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Museum der Moderne Salzburg Mönchsberg",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -426,8 +408,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Mozart Audio and Visual Collection",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -446,8 +427,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Orangery Salzburg – Panorama | World Heritage",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -466,8 +446,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "St. Peter's Abbey - Salzburg Archabbey",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -486,8 +465,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Mozart Residence",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -526,8 +504,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Marionette Museum",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [
@@ -546,8 +523,7 @@ export const SALZBURG_CARD_48: Pass = PassSchema.parse({
       "nameInTerms": "Fortress Museum",
       "conditions": [
         {
-          "kind": "other",
-          "text": "One-time free admission"
+          "kind": "once_per_pass"
         }
       ],
       "evidence": [

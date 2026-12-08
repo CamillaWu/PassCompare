@@ -28,7 +28,13 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
   category?: "transport" | "attraction";
   /** 依日期的價格（契約 v3.12）：AI 一次只讀一個價，另一季的價照官網價格頁寫在這裡，publish 時一起寫進去，不手改產生的檔案 */
-  priceByDate?: { from: string; to: string; price?: number; closed?: true; note?: string }[] }> = {
+  priceByDate?: { from: string; to: string; price?: number; closed?: true; note?: string }[];
+  /**
+   * AI 把「每處限一次」寫成「其他條件」時，原文完全相同的換成契約的 once_per_pass（2026-12-08 Camilla 選甲）。
+   * 為什麼：「其他條件」引擎一律當沒涵蓋，Salzburg Card 48h 因此 28 個設施全部不算；同一份條款 24、72 小時都讀成沒條件。
+   * 只換一字不差的原文，多了別的限制（例如溫特山纜車「下山要在卡到期前」）照舊當沒涵蓋，寧可低估。
+   */
+  oncePerPassTexts?: string[] }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -63,6 +69,7 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Salzburg Card", passName: "24 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 24 小時。" },
   salzburg_card_48: { file: "salzburg-card-48.ts", exportName: "SALZBURG_CARD_48", id: "pass_ATT_SZG_CARD48", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 41, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 41, note: "淡季價（官網價格頁 2026）" }],
+    oncePerPassTexts: ["One-time free admission"],
     groupName: "Salzburg Card", passName: "48 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 48 小時。" },
   salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
@@ -480,6 +487,16 @@ function publish(key: string) {
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
   result.transportCoverage = tc;
+  if (cfg.oncePerPassTexts) {
+    let n = 0;
+    for (const c of result.coverage ?? []) {
+      c.conditions = (c.conditions ?? []).map((k: any) => {
+        if (k.kind === "other" && cfg.oncePerPassTexts!.includes(k.text.trim())) { n++; return { kind: "once_per_pass" }; }
+        return k;
+      });
+    }
+    if (n) log.push(`「${cfg.oncePerPassTexts.join("／")}」${n} 條換成每處限一次（pipeline 設定，原文一字不差才換）`);
+  }
   // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
   const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名");
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
