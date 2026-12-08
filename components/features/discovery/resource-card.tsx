@@ -31,6 +31,8 @@ interface ResourceCardProps {
   addLabel?: string;
   /** 金額格式：跟比價結果的「台幣／當地」切換同一套（2026-12-07 Camilla：選台幣時左欄還是日圓）。沒給就用當地貨幣 */
   formatPrice?: (n: number) => string;
+  /** 卡片內、資訊列下面多放的東西（同一張任選票的其他景點，2026-12-08 Camilla 選乙） */
+  extra?: React.ReactNode;
 }
 
 /** 「由 AI 讀官方條款產生（模型），經程式檢查與 AI 核對，每條規則附原文。」這一句 */
@@ -45,7 +47,7 @@ function cheapestTicket(attraction: Attraction) {
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入", formatPrice }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入", formatPrice, extra }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
@@ -154,7 +156,9 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
             )}
             {provenanceLinks}
           </p>
-        ) : (
+        ) : null}
+        {isAttraction && extra}
+        {isAttraction ? null : (
           <>
             {description && <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs">

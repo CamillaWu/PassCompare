@@ -14,6 +14,12 @@ export interface PassPick {
   ticket: Ticket;
   /** 「Discover Seoul Pass 涵蓋」「東京樂享周遊券可選（任選 3 個）」 */
   label: string;
+  /**
+   * 同一張任選票的其他景點（2026-12-08 Camilla 選乙）：說明一樣、都是任選制的合成一張代表卡，
+   * 最貴的當代表，其他放這裡，點「同一張票還可以選另外 N 個」展開。
+   * 起因：定鐵巴士定山溪 6 間選 1，原本 5 個名額全被同一張票佔掉，而且只能選一間
+   */
+  siblings?: PassPick[];
 }
 
 /** 這個景點被哪些通票涵蓋，寫成一行：「Discover Seoul Pass 涵蓋」「東京樂享周遊券可選（任選 3 個）」。沒有就是空字串 */
@@ -118,9 +124,20 @@ export function passPicks(data: SearchResults, excludeIds: string[] = [], limit 
     const ticket = [...a.ticketOptions].sort((x, y) => x.price - y.price)[0];
     all.push({ attraction: a, ticket, label });
   }
-  const picks = all.filter(x => !excludeIds.includes(x.attraction.id))
-    .sort((x, y) => y.ticket.price - x.ticket.price)
-    .slice(0, limit);
+  const sorted = all.filter(x => !excludeIds.includes(x.attraction.id))
+    .sort((x, y) => y.ticket.price - x.ticket.price);
+  // 任選制、說明完全一樣的合成一張（代表卡佔一個名額）。說明裡有別張 full 涵蓋的票就不合：那個景點有自己的理由
+  const picks: PassPick[] = [];
+  const groups = new Map<string, PassPick>();
+  for (const x of sorted) {
+    const quotaOnly = /可選（任選 \d+ 個）/.test(x.label) && !/涵蓋(・|$)/.test(x.label);
+    const lead = quotaOnly ? groups.get(x.label) : undefined;
+    if (lead) { (lead.siblings ??= []).push(x); continue; }
+    const card = { ...x };
+    if (quotaOnly) groups.set(x.label, card);
+    picks.push(card);
+  }
+  picks.splice(limit);
   const mode: PassPickMode = !trip ? "browse" : all.length ? "related" : "none";
   return { picks, coveredTotal: all.length, mode };
 }

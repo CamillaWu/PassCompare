@@ -14,6 +14,7 @@ import type { PickedLodging } from "@/components/features/itinerary/lodging-sear
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
 import { attractionLink, googleMapsSearchUrl, servingAttraction, servingHint } from "@/lib/places/same-place";
+import { dropLatinParen } from "@/lib/recommend/display-names";
 import { passPicks, tripAnchors } from "@/lib/recommend/pass-picks";
 import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
@@ -126,6 +127,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 「用通票可以省錢」只列離行程地點 30 公里內的（2026-12-01 Camilla 選甲，PRD 4.2）；
   // 行程還沒有地點時，用打開的城市中心（搜尋框選到的城市，沒有就是這個地區的第一個城市）
+  // 代表卡展開了哪幾張（同一張任選票的其他景點）
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const passPickResult = useMemo(() => {
     const anchors = tripAnchors(currentData, itineraryDays);
     const fallback = focus ?? currentData.cities[0]?.center ?? currentRegion?.centers[0];
@@ -704,7 +707,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                               // 只看 30 公里內之後（2026-12-01），遠處可能有涵蓋景點（函館看不到定山溪），所以說「附近」
                               : "附近的景點沒有通票涵蓋，省錢主要在交通"}
                         </p>
-                    ) : passPickResult.picks.map(({ attraction: attr, label }) => (
+                    ) : passPickResult.picks.map(({ attraction: attr, label, siblings }) => (
                         <ResourceCard
                             key={attr.id}
                             data={{ kind: "attraction", attraction: attr }}
@@ -714,6 +717,30 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                             draggableId={`source-${attr.id}`}
                             note={label}
                             addLabel={addLabel}
+                            extra={siblings?.length ? (
+                              // 同一張任選票的其他景點：代表卡只佔一格，點了才展開（2026-12-08 Camilla 選乙）
+                              <div className="mt-1">
+                                <button type="button" onClick={e => { e.stopPropagation(); setOpenGroups(g => ({ ...g, [attr.id]: !g[attr.id] })); }}
+                                  onPointerDown={e => e.stopPropagation()}
+                                  className="text-xs text-sky-700 hover:underline" aria-expanded={!!openGroups[attr.id]}>
+                                  同一張票還可以選另外 {siblings.length} 個 {openGroups[attr.id] ? "▴" : "▾"}
+                                </button>
+                                {openGroups[attr.id] && (
+                                  <ul className="mt-1 divide-y divide-slate-100">
+                                    {siblings.map(sb => (
+                                      <li key={sb.attraction.id} className="flex items-center justify-between gap-2 py-1 text-xs text-slate-700">
+                                        <span className="min-w-0 break-words">{dropLatinParen(sb.attraction.name)}　<span suppressHydrationWarning>{fmtFor(currentData.locationInfo.currencyCode)(sb.ticket.price)}</span></span>
+                                        <button type="button" onClick={e => { e.stopPropagation(); requestAdd({ type: "ticket", refId: sb.ticket.id }); }}
+                                          onPointerDown={e => e.stopPropagation()}
+                                          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-0.5 text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+                                          ＋ {addLabel}
+                                        </button>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            ) : undefined}
                         />
                     ))}
                     </>}

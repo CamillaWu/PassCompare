@@ -780,6 +780,11 @@ console.log("\nC3 用通票可以省錢的 5 個");
   const furu = hkd.attractions.find(a => a.name.includes("ふる川"))!;
   const full = passPicks(hkd, [], undefined, maruyama, 30, [furu.ticketOptions[0].id]);
   check("任選 1 間的名額已被行程用完（排了ふる川）：不再推薦其他 5 間", full.mode === "none", JSON.stringify(full.picks.map(p => p.attraction.name)));
+  // 2026-12-08 Camilla 選乙：同一張任選票合成一張代表卡，點了展開
+  const browse = passPicks(hkd, [], undefined, maruyama, 30);
+  const jz = browse.picks.filter(p => p.label.startsWith("定鐵巴士 定山溪"));
+  check("行程空白、打開札幌：定山溪 6 間合成一張代表卡（最貴的當代表），其他 5 間在展開裡", jz.length === 1 && jz[0].siblings?.length === 5 && jz[0].siblings.every(sb => sb.ticket.price <= jz[0].ticket.price), JSON.stringify(browse.picks.map(p => [p.attraction.name, p.siblings?.length])));
+  check("full 涵蓋的不合併（首爾 4 個照樣 4 張）", passPicks(getMockData("seoul")).picks.length === 4 && passPicks(getMockData("seoul")).picks.every(p => !p.siblings));
   const tyo = getMockData("tokyo").attractions;
   check("沒有座標的景點用名稱對：Google「東京晴空塔」對到我們的晴空塔", matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.id === "attr_TYO_001" || matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.name.startsWith("東京晴空塔") === true);
   check("沒有座標的景點：名稱太短或只是相似不算（「明治神宮」對不到）", !matchAttraction({ id: "x", name: "明治神宮", lat: 35.67, lng: 139.69 }, tyo));
