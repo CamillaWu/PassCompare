@@ -50,6 +50,7 @@ import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 import { noteDegraded } from "@/lib/degraded";
 import { formatMoney } from "@/lib/money";
+import { FeedbackButton } from "@/components/features/feedback/feedback-button";
 
 /** 手機版（< lg，1024px）：一次只顯示一個分頁、加入時選第幾天（2026-11-27 Camilla 同意） */
 const MOBILE_QUERY = "(max-width: 1023px)";
@@ -294,6 +295,20 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       };
     });
   }, [paintedInput]);
+
+  // 回報問題要附的東西（2026-12-09 Camilla 選乙）。比價結果一律附：只有買法與金額，不是個資，
+  // 少了它收到「價格不對」也查不出是哪個結果。金額用當地貨幣，不跟著畫面切成台幣，查官網才對得上
+  const feedbackResult = useMemo(() => comparisons.map(c => {
+    const best = c.response.comparisonResults.find(r => r.isBestValue) ?? c.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go");
+    return `${c.name}（${c.days}）：最省錢＝${best?.planName ?? "算不出"} ${best ? formatMoney(best.price_total, c.currency) : ""}`;
+  }).join("\n"), [comparisons]);
+  // 行程只附名稱與順序（使用者勾了才送）：不附住宿、座標、時間，夠重現比價就好
+  const feedbackTrip = useMemo(() => itineraryDays.map(d => {
+    const names = d.items.flatMap(it => it.type === "ticket" ? [ticketNames[it.refId]?.split("　")[0] ?? "門票"]
+      : it.type === "place" || it.type === "custom" ? [it.name] : []);
+    return `第 ${d.dayIndex} 天：${names.join("、") || "（沒有地點）"}`;
+  }).join("\n"), [itineraryDays, ticketNames]);
+
 
   // ---------- 自動存在瀏覽器（UJM H 站，2026-11-26） ----------
   const router = useRouter();
@@ -930,6 +945,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                    </div>
                  </div>
                ))}
+               <FeedbackButton result={feedbackResult} trip={feedbackTrip} dayCount={itineraryDays.length} />
              </div>
          ) : (
              <div className="h-64 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-muted-foreground p-8 text-center bg-slate-50">
