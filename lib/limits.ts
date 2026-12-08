@@ -33,6 +33,13 @@ interface Store {
   /** 雜湊表某欄加一（失敗記帳用，lib/failure-log.ts） */
   hincr(key: string, field: string, ttlSeconds: number): Promise<void>;
   hgetall(key: string): Promise<Record<string, number>>;
+  /**
+   * 回報問題用（2026-12-09 Camilla 選乙）：有分數（時間）的清單。加一筆時順便刪掉分數低於 minScore 的舊資料，
+   * 不用另外排程清理；整個鍵 ttlSeconds 沒人寫就整包刪
+   */
+  zadd(key: string, score: number, member: string, minScore: number, ttlSeconds: number): Promise<void>;
+  /** 分數 ≥ minScore 的，新的在前，最多 limit 筆 */
+  zlatest(key: string, minScore: number, limit: number): Promise<string[]>;
 }
 
 function upstash(url: string, token: string): Store {
@@ -59,12 +66,23 @@ function upstash(url: string, token: string): Store {
       for (let i = 0; i + 1 < flat.length; i += 2) out[flat[i]] = Number(flat[i + 1]);
       return out;
     },
+    async zadd(key, score, member, minScore, ttl) {
+      await call([["ZADD", key, score, member], ["ZREMRANGEBYSCORE", key, "-inf", `(${minScore}`], ["EXPIRE", key, ttl]]);
+    },
+    async zlatest(key, minScore, limit) {
+      return ((await call([["ZREVRANGEBYSCORE", key, "+inf", minScore, "LIMIT", 0, limit]]))[0]?.result ?? []) as string[];
+    },
   };
 }
 
 const memory = new Map<string, number>();
 const memoryHash = new Map<string, Record<string, number>>();
+const memoryZ = new Map<string, { score: number; member: string }[]>();
 const memoryStore: Store = {
+  async zadd(key, score, member, minScore) { memoryZ.set(key, [...(memoryZ.get(key) ?? []), { score, member }].filter(x => x.score >= minScore)); },
+  async zlatest(key, minScore, limit) {
+    return (memoryZ.get(key) ?? []).filter(x => x.score >= minScore).sort((a, b) => b.score - a.score).slice(0, limit).map(x => x.member);
+  },
   async hincr(key, field) { const h = memoryHash.get(key) ?? {}; h[field] = (h[field] ?? 0) + 1; memoryHash.set(key, h); },
   async hgetall(key) { return { ...(memoryHash.get(key) ?? {}) }; },
   async get(key) { return memory.get(key) ?? 0; },
