@@ -19,7 +19,7 @@ export type FailureService = keyof typeof FAILURE_SERVICES;
 /** 固定的原因。http_ 開頭的後面接狀態碼（例 http_403） */
 export type FailureReason =
   | "quota" | "no_key" | "network" | `http_${number}`
-  | "used_up" | "store_unavailable"
+  | "used_up" | "store_unavailable" | "paused"
   | "gemini_error" | "place_error" | "place_timeout" | "no_maps_key";
 
 export const REASON_LABEL: Record<string, string> = {
@@ -27,6 +27,7 @@ export const REASON_LABEL: Record<string, string> = {
   no_key: "沒設金鑰",
   network: "連線失敗或逾時",
   used_up: "每月額度用完",
+  paused: "額度用完，暫停中（沒打出去）",
   store_unavailable: "記帳（Upstash）連不上",
   gemini_error: "Gemini 沒回應",
   place_error: "對地點出錯（已退次數）",

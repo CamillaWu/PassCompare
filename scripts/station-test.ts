@@ -5,12 +5,13 @@
  * 丟進引擎，看每張大範圍通票判成「涵蓋／不涵蓋／不確定」，跟條款對不對得上。
  * 目的：確認英文條款讀出來的合約，對真實資料比得起來（業者別名、車站名）。
  *
- * 費用：每段 1 次 NAVITIME（RapidAPI 免費方案每月 500 次硬上限，超過不收費）。查過的存在
- * .extract-runs/station-test/，重跑不再查。不用 Gemini。
+ * 費用：每跑一次 6 次 NAVITIME（RapidAPI 免費方案每月 500 次硬上限，超過不收費）。不用 Gemini。
+ * 不存查詢結果，每次都重查（2026-12-08 Camilla 選拿掉 NAVITIME 本機存檔）：NAVITIME 的 RapidAPI 版利用規約
+ * 第 5 條第 5 項不准把拿到的資料存進快取。要省額度就少跑，跑完把結論記進 vault《真實站名測試》
  *
  * 執行：npm run station-test
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { readFileSync } from "fs";
 import { join } from "path";
 import { comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData } from "../lib/mock/data";
@@ -21,7 +22,6 @@ const ROOT = process.cwd();
 const env = readFileSync(join(ROOT, ".env.local"), "utf8");
 const KEY = env.match(/^RAPIDAPI=(.+)$/m)?.[1]?.trim().replace(/^"|"$/g, "");
 const HOST = "navitime-route-totalnavi.p.rapidapi.com";
-const CACHE = join(ROOT, ".extract-runs", "station-test");
 
 /** [說明, 起點, 終點, 條款上預期（給人對照）] */
 const LEGS: [string, string, string, string][] = [
@@ -34,15 +34,11 @@ const LEGS: [string, string, string, string][] = [
 ];
 
 async function route(label: string, start: string, goal: string): Promise<any> {
-  mkdirSync(CACHE, { recursive: true });
-  const f = join(CACHE, `${label.replace(/[\s→/]/g, "_")}.json`);
-  if (existsSync(f)) return JSON.parse(readFileSync(f, "utf8"));
   if (!KEY) throw new Error("找不到 RAPIDAPI");
   const url = `https://${HOST}/route_transit?start=${start}&goal=${goal}&start_time=2026-12-02T09:00:00&limit=3`;
   const res = await fetch(url, { headers: { "X-RapidAPI-Key": KEY, "X-RapidAPI-Host": HOST } });
   const body = await res.json();
   if (!res.ok) throw new Error(`${label}：HTTP ${res.status}`);
-  writeFileSync(f, JSON.stringify(body, null, 2));
   return body;
 }
 
