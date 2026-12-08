@@ -177,7 +177,7 @@ export const JAPAN_RAIL_PASS_7: Pass = PassSchema.parse({
         ],
         "scope": {
           "kind": "map_area",
-          "note": "Local lines of JR Bus (excluding some local lines and express/highway bus routes)"
+          "note": "JR 巴士的一般路線（部分路線、高速巴士除外）"
         },
         "certainty": "unclear",
         "certaintyNote": "程式檢查或 AI 核對沒通過：檔案 jrp_route 載明可搭乘 8 家 JR 巴士公司之 Local lines（排除部分路線及高速巴士）。",

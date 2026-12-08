@@ -20,13 +20,15 @@ import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/mul
 import { parseCbcRates, toTwd } from "../lib/fx";
 import { currentPrices, dropExpiredCoords, dropRides, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime } from "../lib/transport/legs";
+import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
+import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
 import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, type Searcher } from "../lib/paste/place";
 import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, refundPaste } from "../lib/limits";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
+import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
 
@@ -240,6 +242,37 @@ console.log("\n5C 跨城市：路段產生");
   ], data, undefined, now);
   const names = d.filter(r => r.dayIndex === 2).map(r => `${r.fromName}→${r.toName}${r.manual ? "（手動）" : ""}`);
   check("函館 → 洞爺湖溫泉的景點：拆成「查到洞爺站」＋「道南巴士」兩段", names[0]?.endsWith("→洞爺站") && names[1]?.startsWith("洞爺站→") && names[1]?.endsWith("（手動）"), JSON.stringify(names));
+}
+
+console.log("\nNAVITIME 省額度：不看時間、近的走路（2026-12-08 Camilla 選甲乙丙）");
+{
+  const data = getMockData("hokkaido");
+  const sapporo = { name: "札幌某飯店", lat: 43.0640, lng: 141.3520, cityName: "札幌" };
+  const now = new Date("2026-12-08T00:00:00Z");
+  const spot = (name: string, lat: number, lng: number, stayMinutes?: number) =>
+    ({ instanceId: name, type: "place" as const, name, reason: "unpriced" as const, lat, lng, ...(stayMinutes ? { stayMinutes } : {}) });
+  // 札幌飯店 → 大通附近（約 500 公尺）→ 小樽（約 30 公里）→ 飯店
+  const near = spot("大通附近", 43.0600, 141.3480, 60);
+  const otaru = spot("小樽", 43.1970, 140.9940, 120);
+  const day = (items: ReturnType<typeof spot>[]) => [{ dayIndex: 1, lodging: sapporo, items }];
+  const base = buildLegRequests(day([near, otaru]), data, "2027-05-01", now);
+  const walk = base[0];
+  check(`${WALK_ONLY_RADIUS_M} 公尺內：直接當走路，不查 NAVITIME`, !!walk?.manual && walk.manual.options.length === 1 && walk.manual.options[0].steps.length === 0,
+    JSON.stringify(base.map(r => `${r.fromName}→${r.toName}${r.manual ? "（不查）" : ""}`)));
+  check("走路時間：約 500 公尺 × 1.3 ÷ 每分鐘 80 公尺 ≈ 8～9 分", (walk?.manual?.options[0].minutes ?? 0) >= 7 && (walk?.manual?.options[0].minutes ?? 0) <= 10, String(walk?.manual?.options[0].minutes));
+  check("遠的照常查", base.filter(r => r.toName === "小樽" || r.fromName === "小樽").every(r => !r.manual));
+
+  // 甲：改出發日、在前面插一個有停留時間的點，原本的路段鍵都不變（不用重查）
+  const keys = new Set(base.map(r => r.key));
+  const otherDate = buildLegRequests(day([near, otaru]), data, "2027-06-15", now);
+  check("NAVITIME 改出發日期：沒有新的路段要查", otherDate.every(r => keys.has(r.key)), JSON.stringify(otherDate.map(r => r.key)));
+  const inserted = buildLegRequests(day([spot("北大", 43.0750, 141.3410, 90), near, otaru]), data, "2027-05-01", now);
+  const fresh = inserted.filter(r => !r.manual && !keys.has(r.key)).map(r => `${r.fromName}→${r.toName}`);
+  check("NAVITIME 在前面插一個點：只有跟新點相連的路段要查，後面的不因出發時間變了而重查", fresh.length === 2 && fresh.every(n => n.includes("北大")), JSON.stringify(fresh));
+  const seoul = buildLegRequests([{ dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK")] }], getMockData("seoul"), "2027-05-01", now);
+  check("Google 的路段鍵照舊帶出發時間（真的班表，時間不同答案不同）", seoul.every(r => r.provider === "google" && /@\d{4}-\d{2}-\d{2}T\d{2}$/.test(r.key)), JSON.stringify(seoul.map(r => r.key)));
+  const seoulNear = buildLegRequests([{ dayIndex: 1, lodging: { name: "明洞", lat: 37.5636, lng: 126.9826 } as any, items: [spot("明洞附近", 37.5650, 126.9850)] }], getMockData("seoul"), "2027-05-01", now);
+  check("Google 的近距離路段照常查（只對 NAVITIME 省）", seoulNear.length > 0 && seoulNear.every(r => !r.manual), JSON.stringify(seoulNear.map(r => `${r.fromName}→${r.toName}${r.manual ? "（不查）" : ""}`)));
 }
 
 console.log("\n5C 跨城市：NAVITIME 回傳轉換");
@@ -1375,6 +1408,31 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
     process.env.UPSTASH_REDIS_REST_TOKEN = "x";
     check("Upstash 連不上：記帳不丟錯誤（不能拖垮正常回應）", await recordFailure("fx", "network").then(() => true, () => false));
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+
+  console.log("\n埋點（2026-12-08 Camilla 選甲：自己記在 Upstash）");
+  {
+    const c0 = (await trackSummary(30)).counts["step:result"]?.[0] ?? 0;
+    check("清單裡的事件會記", await recordClientEvent("step:result"));
+    check("清單外的名稱不記（不可能塞進地點名稱或行程內容）", !(await recordClientEvent("step:函館山")) && !(await recordClientEvent("place:五稜郭塔")));
+    check("外部呼叫只能由伺服器記，瀏覽器送 call: 不收", !CLIENT_EVENTS.some(e => e.startsWith("call:")) && !(await recordClientEvent("call:routes")));
+    await recordCall("routes");
+    const t = await trackSummary(30);
+    check("同一天累加、今天在第一欄、留 30 天欄位", t.days.length === 30 && t.counts["step:result"]?.[0] === c0 + 1 && (t.counts["call:routes"]?.[0] ?? 0) >= 1, JSON.stringify(t.counts));
+    check("行程大小分級：2→1-2、3→3-5、11→11+；天數 1→1、8→8+", placeBucket(2) === "1-2" && placeBucket(3) === "3-5" && placeBucket(11) === "11+" && dayBucket(1) === "1" && dayBucket(8) === "8+");
+    check("每個分級都在清單裡（不會記了卻被丟掉）", [1, 3, 7, 20].every(n => CLIENT_EVENTS.includes(`places:${placeBucket(n)}`) && CLIENT_EVENTS.includes(`days:${dayBucket(n)}`)));
+  }
+
+  console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）");
+  {
+    check("還沒收到 429：照常查", !(await navitimePaused()));
+    await pauseNavitime();
+    check("收到 429 之後：先不打出去", await navitimePaused());
+    process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "x";
+    check("Upstash 連不上：當作沒停，照常查（不能因為記帳壞掉讓路線全變估算）", !(await navitimePaused()) && await pauseNavitime().then(() => true, () => false));
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
   }

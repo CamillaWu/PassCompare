@@ -154,7 +154,7 @@ export const JOZANKEI_ONSEN_PACK: Pass = PassSchema.parse({
     ],
     "refund": {
       "kind": "non_refundable",
-      "note": "指定便発便後の変更及び払戻は不可。遅延による払戻も不可。決済料金の変わらない予約の変更は1回のみ可能。",
+      "note": "指定班次發車後不能改也不能退，巴士誤點也不退。付款金額不變的預約變更只能改一次。",
       "evidence": [
         {
           "sourceId": "buy_page",
@@ -170,7 +170,7 @@ export const JOZANKEI_ONSEN_PACK: Pass = PassSchema.parse({
         }
       ]
     },
-    "note": "窓口購入時の料金は大人 3,700円／小人 1,900円（予約サイトより購入は大人 3,500円／小人 1,800円）。予約受付は利用日の1ヶ月前から前日の17:00まで。PC等で購入した場合はバス利用時にスマートフォン・タブレット等の通信機器を持参し、購入時と同アカウントでログインしたチケット画面の提示が必要（画面提示がない場合は充電不足含め利用不可）。バスタオル等は別途料金が発生。0～5歳の未就学児で座席を設ける場合は小人料金と同額が必要、座席を設けない場合は入力不要。",
+    "note": "窗口買是大人 3,700 日圓／兒童 1,900 日圓（預約網站買是大人 3,500／兒童 1,800）。預約時間是使用日前 1 個月起到前一天 17:00。用電腦買的話，搭車時要帶手機或平板，登入同一個帳號出示票券畫面（沒畫面就不能用，手機沒電也一樣）。浴巾等要另外付費。0～5 歲要佔位的付兒童價，不佔位的不用填。",
     "evidence": [
       {
         "sourceId": "plan_detail",
@@ -204,7 +204,7 @@ export const JOZANKEI_ONSEN_PACK: Pass = PassSchema.parse({
       "name": "予約サイト",
       "url": "https://jotetsu.quicktrip.jp/buy",
       "obtain": "digital",
-      "note": "利用日の1ヶ月前から前日17:00まで予約・購入可能。",
+      "note": "使用日前 1 個月起到前一天 17:00 可以預約、購買。",
       "evidence": [
         {
           "sourceId": "plan_detail",
@@ -224,7 +224,7 @@ export const JOZANKEI_ONSEN_PACK: Pass = PassSchema.parse({
       "kind": "counter",
       "name": "川沿サービスセンター",
       "obtain": "physical",
-      "note": "窓口購入価格（大人 3,700円／小人 1,900円）が適用されます。",
+      "note": "適用窗口價（大人 3,700 日圓／兒童 1,900 日圓）。",
       "evidence": [
         {
           "sourceId": "plan_detail",
@@ -236,7 +236,7 @@ export const JOZANKEI_ONSEN_PACK: Pass = PassSchema.parse({
       "kind": "counter",
       "name": "藻岩営業所",
       "obtain": "physical",
-      "note": "窓口購入価格（大人 3,700円／小人 1,900円）が適用されます。",
+      "note": "適用窗口價（大人 3,700 日圓／兒童 1,900 日圓）。",
       "evidence": [
         {
           "sourceId": "plan_detail",
@@ -248,7 +248,7 @@ export const JOZANKEI_ONSEN_PACK: Pass = PassSchema.parse({
       "kind": "counter",
       "name": "札幌駅乗車券発売窓口(札幌駅南口タクシー乗り場横)",
       "obtain": "physical",
-      "note": "窓口購入価格（大人 3,700円／小人 1,900円）が適用されます。",
+      "note": "適用窗口價（大人 3,700 日圓／兒童 1,900 日圓）。",
       "evidence": [
         {
           "sourceId": "plan_detail",
@@ -260,7 +260,7 @@ export const JOZANKEI_ONSEN_PACK: Pass = PassSchema.parse({
       "kind": "counter",
       "name": "北海道さっぽろ観光案内所",
       "obtain": "physical",
-      "note": "販売時間/8:30～19:45。窓口購入価格（大人 3,700円／小人 1,900円）が適用されます。",
+      "note": "販售時間 8:30～19:45。適用窗口價（大人 3,700 日圓／兒童 1,900 日圓）。",
       "evidence": [
         {
           "sourceId": "plan_detail",
@@ -272,7 +272,7 @@ export const JOZANKEI_ONSEN_PACK: Pass = PassSchema.parse({
       "kind": "counter",
       "name": "札幌ツーリストインフォメーションセンター",
       "obtain": "physical",
-      "note": "販売時間/9:30～18:30。窓口購入価格（大人 3,700円／小人 1,900円）が適用されます。",
+      "note": "販售時間 9:30～18:30。適用窗口價（大人 3,700 日圓／兒童 1,900 日圓）。",
       "evidence": [
         {
           "sourceId": "plan_detail",

@@ -1,3 +1,4 @@
+import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, isQuotaError } from "@/lib/quota";
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
   if (parsed.data.region) params.set("region", parsed.data.region);
 
   try {
+    // 埋點：真的打出去一次就記一次（成本模型、F3）
+    after(() => recordCall("geocode"));
     const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);
     const json = await res.json();
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED }); }

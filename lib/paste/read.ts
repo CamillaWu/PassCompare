@@ -1,3 +1,4 @@
+import { recordCall } from "../track";
 import { z } from "zod";
 
 /**
@@ -86,6 +87,8 @@ export async function readItinerary(text: string): Promise<{ output: AiOutput | 
   if (!key || !model) throw new GeminiError("伺服器沒有設定 Gemini 金鑰");
   let res: Response;
   try {
+    // 埋點：真的打出去一次就記一次。不等它記完，記帳失敗不影響讀行程
+    void recordCall("gemini");
     res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },

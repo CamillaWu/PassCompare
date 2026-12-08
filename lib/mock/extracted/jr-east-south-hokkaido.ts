@@ -266,7 +266,7 @@ export const JR_EAST_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
       {
         "nameInTerms": "Tokaido Shinkansen",
         "kind": "not_covered",
-        "note": "Because the Tokaido Shinkansen is operated by a different company",
+        "note": "東海道新幹線由其他公司經營，不包含",
         "evidence": [
           {
             "sourceId": "jre_page",
@@ -297,7 +297,7 @@ export const JR_EAST_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
       {
         "nameInTerms": "Limited express trains that depart from or terminate at TOBU RAILWAY stations",
         "kind": "not_covered",
-        "note": "Either the starting station or the ending station must be a JR station.",
+        "note": "起站或終站至少一個要是 JR 車站。",
         "evidence": [
           {
             "sourceId": "jre_page",
@@ -308,7 +308,7 @@ export const JR_EAST_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
       {
         "nameInTerms": "Green Car or GranClass",
         "kind": "surcharge",
-        "note": "A separate fee is applicable",
+        "note": "要另外付費",
         "evidence": [
           {
             "sourceId": "jre_page",
@@ -320,7 +320,7 @@ export const JR_EAST_SOUTH_HOKKAIDO: Pass = PassSchema.parse({
   },
   "purchaseNotes": {
     "eligibility": "foreign_passport_only",
-    "note": "You can only use one JR East-South Hokkaido Rail Pass at a time while travelling in Japan. (You cannot purchase two of the same type of pass if their validity periods overlap); Youth fares (including student discount) are not offered for this pass.",
+    "note": "在日本旅行期間同時只能用一張這種周遊券（有效期間重疊時不能買兩張同款）；沒有青年票、學生優惠。",
     "evidence": [
       {
         "sourceId": "jre_page",
