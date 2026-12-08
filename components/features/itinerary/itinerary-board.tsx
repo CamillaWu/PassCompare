@@ -762,7 +762,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     const insertAt = useContext(InsertAtContext);
     const [adding, setAdding] = useState(false);
     // 整天可以拖曳排序（2026-12-01 Camilla 選乙），抓的是天數標題左邊的把手
-    const sortable = useSortable({ id: `daysort-${day.dayIndex}`, data: { type: "day", dayIndex: day.dayIndex } });
+    // 拆開取用而不是 sortable.xxx（setNodeRef 改名 setSortRef，跟上面放下區的 setNodeRef 分開）：整包物件裡有 setNodeRef，lint（React Compiler 規則）會把整包當成 ref，
+    // 在畫面上讀 transform、attributes 就報「render 時讀 ref」。拆開後每個值各自判斷，跟原本讀的是同樣的東西，行為不變
+    const { setNodeRef: setSortRef, transform, transition, isDragging, attributes, listeners } = useSortable({ id: `daysort-${day.dayIndex}`, data: { type: "day", dayIndex: day.dayIndex } });
     const isTarget = actions?.targetDay === day.dayIndex;
     // 每天可以收合（2026-12-02 Camilla）；拖整天時全部暫時收起
     const fold = useContext(FoldContext);
@@ -781,11 +783,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     };
 
     return (
-        <div ref={sortable.setNodeRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
+        <div ref={setSortRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
              {/* Day Header */}
             <div className={`group/day flex items-center gap-2 py-2 pl-2 pr-0 lg:p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
                 {actions && (
-                  <span {...sortable.attributes} {...sortable.listeners} className="hidden lg:inline-flex cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500" aria-label={`拖曳第 ${day.dayIndex} 天調整順序`}>
+                  <span {...attributes} {...listeners} className="hidden lg:inline-flex cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500" aria-label={`拖曳第 ${day.dayIndex} 天調整順序`}>
                     <GripVertical className="w-4 h-4" />
                   </span>
                 )}
@@ -1163,6 +1165,9 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
   const firstSwipeable = days.flatMap(d => d.items).find(i => i.type !== "transport" && !i.pending)?.instanceId;
   useEffect(() => {
     if (demoId || !narrow || !dayActions || !firstSwipeable || localStorage.getItem(GESTURE_DEMO_KEY) === "1") return;
+    // lint 建議別在 effect 裡設狀態，但這裡要讀 localStorage（瀏覽器才有，伺服器算畫面時讀不到），
+    // 只能等掛到瀏覽器後在 effect 裡判斷；而且只會設一次（設了 demoId 就不再進來），不會連鎖重畫
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDemoId(firstSwipeable);
   }, [demoId, narrow, dayActions, firstSwipeable]);
   const onDemoDone = useCallback(() => { localStorage.setItem(GESTURE_DEMO_KEY, "1"); }, []);

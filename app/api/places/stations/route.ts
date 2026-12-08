@@ -23,6 +23,13 @@ const QuerySchema = z.object({
 const RADIUS_M = 800;
 
 /** 失敗記帳（lib/failure-log.ts，2026-12-07 Camilla 選乙）：回應送出後才記，不拖慢使用者 */
+// Google Places Nearby Search（New）回應裡這支會讀到的欄位。沒座標或沒名字的會先被濾掉，所以都標成可有可無
+interface NearbyPlace {
+  id: string;
+  displayName?: { text?: string };
+  location?: { latitude: number; longitude: number };
+}
+
 const failLater = (service: FailureService) => (reason: FailureReason) => after(() => recordFailure(service, reason));
 
 export async function GET(request: Request) {
@@ -58,12 +65,12 @@ export async function GET(request: Request) {
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ stations: [], degraded: DEGRADED }); }
     if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ stations: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
     const stations = dedupeStations((json.places ?? [])
-      .filter((p: any) => p.location && p.displayName?.text)
-      .map((p: any) => ({
+      .filter((p: NearbyPlace) => p.location && p.displayName?.text)
+      .map((p: NearbyPlace) => ({
         placeId: p.id as string,
-        name: p.displayName.text as string,
-        lat: p.location.latitude as number,
-        lng: p.location.longitude as number,
+        name: p.displayName!.text as string,
+        lat: p.location!.latitude as number,
+        lng: p.location!.longitude as number,
       })));
     return NextResponse.json({ stations });
   } catch {

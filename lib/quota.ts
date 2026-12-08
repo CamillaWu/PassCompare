@@ -30,7 +30,9 @@ export const DEGRADED_NAVITIME = {
 };
 
 /** Google 各 API 表示「配額用完」的方式不同：Places、Routes 用 HTTP 429／RESOURCE_EXHAUSTED，Geocoding 用 status 字串 */
-export function isQuotaError(httpStatus: number, json: any): boolean {
+// 只寫出這裡會讀到的欄位：回應的其他內容不管，也可能整個不是物件（所以每層都用 ?.）
+type QuotaErrorBody = { error?: { status?: string }; status?: string } | null | undefined;
+export function isQuotaError(httpStatus: number, json: QuotaErrorBody): boolean {
   return httpStatus === 429
     || json?.error?.status === "RESOURCE_EXHAUSTED"
     || json?.status === "OVER_QUERY_LIMIT"

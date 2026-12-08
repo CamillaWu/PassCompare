@@ -54,35 +54,13 @@ export function PlaceSearch({ onPicked, compact = false }: {
     if (onPicked) return;
     try {
       const back = window.sessionStorage.getItem("paste-restore");
+      // 原文放在 sessionStorage（瀏覽器才有），只能掛到瀏覽器後在 effect 裡讀；讀完就刪，只會設一次，不會連鎖重畫
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (back) { window.sessionStorage.removeItem("paste-restore"); setPasteText(back); }
     } catch { /* 讀不到就算了 */ }
   }, [onPicked]);
   const newSession = () => { session.current = crypto.randomUUID(); };
 
-  useEffect(() => {
-    if (!session.current) newSession();
-    const text = input.trim();
-    if (!text || pasteText !== null) return; // 清空輸入框時，建議由 onChange 清掉；貼上行程時不查建議
-    // 打字停 300 毫秒才查：每次建議都算一次請求（前 12 次計費）
-    const t = setTimeout(async () => {
-      const res = await fetch("/api/places/autocomplete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: text, sessionToken: session.current }),
-      }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [], error: "連線失敗" }));
-      const list: Suggestion[] = res.suggestions ?? [];
-      setSuggestions(list);
-      setActive(0);
-      // 出錯或找不到都要說出來，不然看起來像沒反應
-      setMessage(searchNotice(res, text));
-      // 建議還沒回來就按了 Enter：等回來直接選第一筆；沒有建議時上面那句已經說明原因
-      if (enterPending.current) {
-        enterPending.current = false;
-        if (list.length) choose(list[0]);
-      }
-    }, 300);
-    return () => clearTimeout(t);
-  }, [input, pasteText]);
 
   const choose = async (s: Suggestion) => {
     setLoading(true);
@@ -112,6 +90,34 @@ export function PlaceSearch({ onPicked, compact = false }: {
       : new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng), ...(res.foodShop ? { fs: "1" } : {}) });
     router.push(`/search?${go}`);
   };
+
+  // 自動建議。放在 choose 下面：Enter 早按時要呼叫 choose，寫在它前面時 lint 會報「宣告前就使用」。
+  // 實際跑的時候不會出錯（300 毫秒後才呼叫，那時 choose 早就宣告了），搬位置只是讓順序跟讀的順序一致；
+  // hooks 的呼叫順序沒變（choose 不是 hook），所以行為不變
+  useEffect(() => {
+    if (!session.current) newSession();
+    const text = input.trim();
+    if (!text || pasteText !== null) return; // 清空輸入框時，建議由 onChange 清掉；貼上行程時不查建議
+    // 打字停 300 毫秒才查：每次建議都算一次請求（前 12 次計費）
+    const t = setTimeout(async () => {
+      const res = await fetch("/api/places/autocomplete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: text, sessionToken: session.current }),
+      }).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ suggestions: [], error: "連線失敗" }));
+      const list: Suggestion[] = res.suggestions ?? [];
+      setSuggestions(list);
+      setActive(0);
+      // 出錯或找不到都要說出來，不然看起來像沒反應
+      setMessage(searchNotice(res, text));
+      // 建議還沒回來就按了 Enter：等回來直接選第一筆；沒有建議時上面那句已經說明原因
+      if (enterPending.current) {
+        enterPending.current = false;
+        if (list.length) choose(list[0]);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [input, pasteText]);
 
   // 點建議清單以外的地方就收起來（2026-12-08 Camilla：不小心跳出來，點空白處也不會消失，擋住下面的景點）。
   // 用 pointerdown 而不是 click：清單裡的按鈕在 click 之前就會被這裡判斷成「裡面」，不影響選取
