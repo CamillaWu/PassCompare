@@ -18,7 +18,7 @@ import { join } from "path";
 import { lookup } from "dns/promises";
 import { spawn } from "child_process";
 import { tmpdir } from "os";
-import { existsSync } from "fs";
+import { existsSync, mkdtempSync, rmSync } from "fs";
 import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
 import { REGIONS } from "./region";
 
@@ -86,12 +86,19 @@ function nameScore(name: string, text: string): number {
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 export function renderWithChrome(url: string): Promise<string> {
   if (!existsSync(CHROME)) return Promise.resolve("");
+  // 每次用自己的暫存設定檔（2026-12-08）：原本所有呼叫共用同一個 user-data-dir，上一個 Chrome 沒收乾淨就鎖住設定檔，
+  // 後面的 Chrome 一啟動就結束、什麼都沒輸出。都營東京フリーきっぷ頁因此連兩輪只拿到 82 字（12-07 拿到 6,094 字）
+  const profile = mkdtempSync(join(tmpdir(), "region-pages-chrome-"));
   return new Promise(res => {
     const out: Buffer[] = [];
-    const p = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", "--lang=zh-TW", `--user-data-dir=${join(tmpdir(), "region-pages-chrome")}`, "--virtual-time-budget=8000", "--dump-dom", url], { stdio: ["ignore", "pipe", "ignore"] });
+    const p = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", "--lang=zh-TW", `--user-data-dir=${profile}`, "--virtual-time-budget=8000", "--dump-dom", url], { stdio: ["ignore", "pipe", "ignore"] });
     const timer = setTimeout(() => p.kill(), 30000);
     p.stdout.on("data", d => out.push(d));
-    p.on("close", () => { clearTimeout(timer); res(Buffer.concat(out).toString("utf8")); });
+    p.on("close", () => {
+      clearTimeout(timer);
+      try { rmSync(profile, { recursive: true, force: true }); } catch { /* 刪不掉就留在暫存資料夾，系統會清 */ }
+      res(Buffer.concat(out).toString("utf8"));
+    });
   });
 }
 
