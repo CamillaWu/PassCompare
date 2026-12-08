@@ -470,6 +470,13 @@ const CLIMATE_CARD_CHANNELS = [
   },
 ];
 
+/** 首爾景點門票查官網的時間（2026-12-09 台灣凌晨，用 Camilla Mac 上的瀏覽器）。每筆都是當天看官網價格頁查的 */
+const SEOUL_CHECKED = "2026-12-08T20:00:00Z";
+
+function seo(name: string, url: string): Provenance {
+  return { source_name: name, source_url: url, fetched_at: SEOUL_CHECKED, is_official: true };
+}
+
 export const SEOUL_DATA: CityData = {
   locationInfo: {
     cityName: "首爾",
@@ -492,74 +499,91 @@ export const SEOUL_DATA: CityData = {
     { id: "GMP", name: "金浦機場", lat: 37.5587, lng: 126.7945 },
     { id: "SEOUL_STN", name: "首爾站", lat: 37.5547, lng: 126.9707 },
   ],
+  // 2026-12-09 換成官網價（跟北海道、奧地利同一套：Claude 人工查官網成人價，Camilla 抽查）。
+  // 示範資料原本只有 5 個景點，加到 11 個：補 Discover Seoul Pass 免費、旅客常去的，不然通票比不出差別。
+  // 官網在雲端打不開（機器人驗證、要跑 JavaScript），是用 Camilla Mac 上的瀏覽器查的。
+  // 別名：Discover Seoul Pass 官網的設施寫法（名稱比對要正規化後完全相同，name-match 規則 3）
   attractions: [
     {
-      id: "attr_SEL_001",
-      name: "景福宮 (Gyeongbokgung)",
-      isPopular: true,
-      description: "朝鮮王朝的正宮，光化門守門將交接儀式是必看行程。",
+      id: "attr_SEL_001", name: "景福宮 (Gyeongbokgung)", aliases: ["Gyeongbokgung Palace", "경복궁"], isPopular: true,
+      description: "朝鮮王朝的正宮，光化門守門將交接儀式是必看行程。週二休。",
+      officialWebsite: "https://royal.khs.go.kr/ROYAL/contents/menuInfo-gbg.do?grpCode=gbg",
       location: { lat: 37.5796, lng: 126.977 },
-      ticketOptions: [{
-        id: "tkt_GYEONGBOK",
-        name: "入場券 (成人)",
-        price: 3000,
-        provenance: src("景福宮 官方", "https://royal.khs.go.kr/"),
-        flags: [],
-      }],
+      // 外國人大人（19～64 歲）。穿韓服免費入場（官網免費對象）。2027 年漲價計畫時間未定（韓國時報 2026-10）
+      ticketOptions: [{ id: "tkt_GYEONGBOK", name: "入場券 (成人)", price: 3000, description: "外國人 19～64 歲；穿韓服免費。", buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
     },
     {
-      id: "attr_SEL_002",
-      name: "昌德宮 (Changdeokgung)",
-      description: "世界文化遺產，後苑需另外預約導覽。",
+      id: "attr_SEL_002", name: "昌德宮 (Changdeokgung)", aliases: ["Changdeokgung Palace", "창덕궁"],
+      description: "世界文化遺產。後苑（祕苑）要另買 ₩5,000 的後苑觀覽券。週一休。",
+      officialWebsite: "https://royal.khs.go.kr/ROYAL/contents/menuInfo-gbg.do?grpCode=cdg",
       location: { lat: 37.5794, lng: 126.991 },
-      ticketOptions: [{
-        id: "tkt_CHANGDEOK",
-        name: "入場券 (成人)",
-        price: 3000,
-        provenance: src("昌德宮 官方", "https://royal.khs.go.kr/"),
-        flags: [],
-      }],
+      ticketOptions: [{ id: "tkt_CHANGDEOK", name: "殿閣觀覽 (成人)", price: 3000, description: "不含後苑；後苑另購 ₩5,000。", buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
     },
     {
-      id: "attr_SEL_003",
-      name: "N首爾塔 (N Seoul Tower)",
-      isPopular: true,
-      description: "南山上的地標，展望台可俯瞰整個首爾市區。",
+      id: "attr_SEL_006", name: "德壽宮 (Deoksugung)", aliases: ["Deoksugung Palace", "덕수궁"],
+      description: "市廳旁的宮殿，石造殿是西式建築，開到晚上 9 點。週一休。",
+      officialWebsite: "https://royal.khs.go.kr/ROYAL/contents/menuInfo-dsg.do?grpCode=dsg",
+      location: { lat: 37.5658, lng: 126.9751 },
+      ticketOptions: [{ id: "tkt_DEOKSU", name: "入場券 (成人)", price: 1000, description: "德壽宮美術館另外買票。", buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_007", name: "昌慶宮 (Changgyeonggung)", aliases: ["Changgyeonggung Palace", "창경궁"],
+      description: "跟昌德宮相連，有大溫室。週一休。",
+      location: { lat: 37.5787, lng: 126.995 },
+      ticketOptions: [{ id: "tkt_CHANGGYEONG", name: "入場券 (成人)", price: 1000, buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_008", name: "宗廟 (Jongmyo)", aliases: ["Jongmyo Shrine", "종묘"],
+      description: "世界文化遺產，供奉朝鮮王室牌位。平日要跟導覽，週六日自由參觀。週二休。",
+      location: { lat: 37.5744, lng: 126.9941 },
+      ticketOptions: [{ id: "tkt_JONGMYO", name: "入場券 (成人)", price: 1000, buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_003", name: "N首爾塔 (N Seoul Tower)", aliases: ["N Seoul Tower", "N서울타워", "남산타워"], isPopular: true,
+      description: "南山上的地標，展望台可俯瞰整個首爾市區。纜車另外買票。",
+      officialWebsite: "https://www.nseoultower.co.kr/",
       location: { lat: 37.5512, lng: 126.9882 },
-      ticketOptions: [{
-        id: "tkt_NTOWER",
-        name: "展望台 (成人)",
-        price: 26000,
-        provenance: src("N首爾塔 官方", "https://www.seoultower.co.kr/"),
-        flags: [],
-      }],
+      // 營運公司官網（nseoultower.co.kr）從 Camilla 的 Mac 也打不開。價格用首爾觀光財團 Discover Seoul Pass 官網比較表上的「N Seoul Tower Observatory ₩26,000」；
+      // 那張表樂天世界寫 ₩64,000，比樂天官網現價 ₩67,000 舊，所以這個價可能也舊。韓國旅遊網另有 21,000、29,000 兩種寫法，待確認
+      ticketOptions: [{ id: "tkt_NTOWER", name: "展望台 (成人)", price: 26000, description: "價格來自首爾觀光財團的比較表，營運公司官網打不開，待確認。", provenance: { source_name: "首爾觀光財團 Discover Seoul Pass 官網比較表（非營運公司）", source_url: "https://www.discoverseoulpass.com/", fetched_at: SEOUL_CHECKED, is_official: false }, flags: [] }],
     },
     {
-      id: "attr_SEL_004",
-      name: "樂天世界 (Lotte World)",
-      isPopular: true,
-      description: "室內加室外的大型主題樂園，下雨天也能玩。",
+      id: "attr_SEL_004", name: "樂天世界 (Lotte World)", aliases: ["Lotte World Adventure", "Lotte World", "롯데월드"], isPopular: true,
+      description: "室內加室外的大型主題樂園，下雨天也能玩。綜合使用券含民俗博物館。",
+      officialWebsite: "https://adventure.lotteworld.com/",
       location: { lat: 37.5111, lng: 127.0982 },
-      ticketOptions: [{
-        id: "tkt_LOTTEWORLD",
-        name: "一日券 (成人)",
-        price: 62000,
-        provenance: src("樂天世界 官方", "https://adventure.lotteworld.com/"),
-        flags: [],
-      }],
+      // 綜合使用券 1 Day 大人（19 歲以上）。只玩設施的「樂園通行證」₩64,000 比較便宜，但 Discover Seoul Pass 送的是含民俗博物館的綜合券（Universal Pass）
+      ticketOptions: [{ id: "tkt_LOTTEWORLD", name: "綜合使用券 1 Day (成人)", price: 67000, description: "19 歲以上；含民俗博物館。只玩設施的樂園通行證 ₩64,000；下午 4 點後入場 ₩55,000。", buyUrl: "https://adventure.lotteworld.com/price/price", provenance: seo("樂天世界探險世界 票價", "https://adventure.lotteworld.com/price/price"), flags: [] }],
     },
     {
-      id: "attr_SEL_005",
-      name: "樂天世界塔 首爾天空 (Seoul Sky)",
+      id: "attr_SEL_005", name: "樂天世界塔 首爾天空 (Seoul Sky)", aliases: ["Seoul Sky", "Lotte World Tower Seoul Sky", "서울스카이"],
       description: "123 層高樓的展望台，有玻璃地板。",
+      officialWebsite: "https://seoulsky.lotteworld.com/",
       location: { lat: 37.5126, lng: 127.1025 },
-      ticketOptions: [{
-        id: "tkt_SEOULSKY",
-        name: "展望台 (成人)",
-        price: 31000,
-        provenance: src("首爾天空 官方", "https://seoulsky.lotteworld.com/"),
-        flags: [],
-      }],
+      ticketOptions: [{ id: "tkt_SEOULSKY", name: "普通票 (成人)", price: 33000, description: "13 歲以上。Fast Pass ₩62,000。", buyUrl: "https://seoulsky.lotteworld.com/price/info/ticket", provenance: seo("SEOUL SKY 票價", "https://seoulsky.lotteworld.com/price/info/ticket"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_009", name: "COEX 水族館 (SEA LIFE COEX)", aliases: ["Sea Life Coex, Seoul Aquarium", "SEA LIFE COEX", "COEX Aquarium", "코엑스 아쿠아리움"],
+      description: "江南 COEX 商場地下的水族館。",
+      officialWebsite: "https://www.visitsealife.com/coex-seoul/",
+      location: { lat: 37.5126, lng: 127.0588 },
+      // 官網只列「成人 2 人 ₩70,000（正常價）」，一人 ₩35,000；線上預購最多便宜 20%，價格隨日期變動，所以填正常價
+      ticketOptions: [{ id: "tkt_COEXAQUA", name: "入場券 (成人)", price: 35000, description: "正常價；官網線上預購最多便宜 20%，依日期不同。", buyUrl: "https://www.visitsealife.com/coex-seoul/tickets-passes/", provenance: seo("SEA LIFE 코엑스 아쿠아리움 입장권", "https://www.visitsealife.com/coex-seoul/tickets-passes/"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_010", name: "西大門刑務所歷史館 (Seodaemun Prison History Hall)", aliases: ["Seodaemun Prison History Hall", "서대문형무소역사관"],
+      description: "日治時期關押獨立運動人士的監獄，現在是歷史館。週一休。",
+      officialWebsite: "https://sphh.sscmc.or.kr/",
+      location: { lat: 37.5744, lng: 126.9563 },
+      // 官網從 Camilla 的 Mac 打開一直轉圈。價格用旅遊網站 2026-11-19 對照官網寫的 ₩3,000，待確認
+      ticketOptions: [{ id: "tkt_SEODAEMUN", name: "入場券 (成人)", price: 3000, description: "官網打不開，價格來自旅遊網站，待確認。", provenance: { source_name: "旅遊網站（2026-11-19 註明對照官網）", source_url: "https://travelmapjourney.com/seodaemun-prison-history-hall-winter-guide/", fetched_at: SEOUL_CHECKED, is_official: false }, flags: [] }],
+    },
+    {
+      id: "attr_SEL_011", name: "首爾植物園 (Seoul Botanic Park)", aliases: ["Seoul Botanic Park", "서울식물원"],
+      description: "麻谷的大型植物園，溫室和主題花園要買票，戶外公園免費。週一休。",
+      officialWebsite: "https://botanicpark.seoul.go.kr/",
+      location: { lat: 37.5694, lng: 126.835 },
+      ticketOptions: [{ id: "tkt_BOTANIC", name: "溫室與主題花園 (成人)", price: 5000, buyUrl: "https://botanicpark.seoul.go.kr/front/introduce/useInfo.do", provenance: seo("서울식물원 이용요금", "https://botanicpark.seoul.go.kr/front/main.do"), flags: [] }],
     },
   ],
   passes: [
@@ -575,10 +599,10 @@ export const SEOUL_DATA: CityData = {
         { mode: "full", nameInTerms: "景福宮", conditions: [{ kind: "once_per_pass" }] },
         { mode: "full", nameInTerms: "昌德宮", conditions: [{ kind: "once_per_pass" }] },
         { mode: "full", nameInTerms: "N首爾塔 展望台", conditions: [{ kind: "once_per_pass" }] },
-        { mode: "full", nameInTerms: "樂天世界 一日券", conditions: [{ kind: "once_per_pass" }] },
+        { mode: "full", nameInTerms: "樂天世界 綜合使用券 1 Day", conditions: [{ kind: "once_per_pass" }] },
       ],
       // 打折不是涵蓋（v3.3，決定 25）
-      perks: [{ nameInTerms: "樂天世界塔 首爾天空 展望台", offer: { kind: "percent", value: 30 } }],
+      perks: [{ nameInTerms: "樂天世界塔 首爾天空 普通票", offer: { kind: "percent", value: 30 } }],
       purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] },
       rawTerms: "啟用後 24 小時內，指定景點各免費入場一次；部分設施為折扣。",
       // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁

@@ -995,7 +995,8 @@ console.log("\nE、F 站 每天的明細（2026-11-26）");
   const wc = best.windowChoices.find(w => w.passId === "pass_ATT_SEL_DSP24");
   // v3.15（決定 50）改了答案，看過結果才改：24 小時票可以第 2 天中午到昌德宮才開，用到第 3 天早上的樂天世界
   //（推算 11:30 開、隔天 09:30 到，在 22 小時內），比只用第 3 天多涵蓋 ₩29,000
-  check("為什麼用在第 2～3 天：第 2 天約 11:30 開，涵蓋 ₩91,000；次好是只用第 3 天 ₩62,000", wc?.chosen.fromDay === 2 && wc.chosen.toDay === 3 && wc.chosen.value === 91000 && wc.nextBest?.fromDay === 3 && wc.nextBest.value === 62000, JSON.stringify(wc));
+  // 2026-12-09 首爾門票換官網價：樂天世界 ₩62,000 → ₩67,000，所以涵蓋金額跟著變
+  check("為什麼用在第 2～3 天：第 2 天約 11:30 開，涵蓋 ₩96,000；次好是只用第 3 天 ₩67,000", wc?.chosen.fromDay === 2 && wc.chosen.toDay === 3 && wc.chosen.value === 96000 && wc.nextBest?.fromDay === 3 && wc.nextBest.value === 67000, JSON.stringify(wc));
   const dsp = best.components.find(c => c.id === "pass_ATT_SEL_DSP24");
   check("收據寫出開卡時刻：第 2 天約 11:30 開始用", !!dsp?.notes?.includes("第 2 天約 11:30 開始用"), dsp?.notes);
   const hkd = run(getMockData("hokkaido"), [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }]);

@@ -85,6 +85,16 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
+  // 2026-12-09 首爾換真資料（Camilla 選甲＝AI 讀官方條款，跟奧地利同一套）。原本的「24小時券 ₩50,000」是示範資料編的，
+  // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（vault 3 Resources/PDFs/【F8 首爾】Discover Seoul Pass *）
+  dsp_72h: { file: "dsp-72h.ts", exportName: "DSP_72H", id: "pass_ATT_SEL_DSP72", cities: ["首爾"], category: "attraction",
+    groupName: "Discover Seoul Pass", passName: "72 小時", summary: "70 多個合作設施各免費一次（含樂天世界、N首爾塔、四大宮），第一次使用起 72 小時；限外國旅客。" },
+  dsp_120h: { file: "dsp-120h.ts", exportName: "DSP_120H", id: "pass_ATT_SEL_DSP120", cities: ["首爾"], category: "attraction",
+    groupName: "Discover Seoul Pass", passName: "120 小時", summary: "70 多個合作設施各免費一次，第一次使用起 120 小時；限外國旅客。" },
+  dsp_pick3_basic: { file: "dsp-pick3-basic.ts", exportName: "DSP_PICK3_BASIC", id: "pass_ATT_SEL_DSPP3", cities: ["首爾"], category: "attraction",
+    groupName: "Discover Seoul Pass", passName: "Pick 3 Basic", summary: "任選 3 個合作設施（不含主題樂園），第一次使用起 5 天；限外國旅客。" },
+  dsp_pick3_theme: { file: "dsp-pick3-theme.ts", exportName: "DSP_PICK3_THEME", id: "pass_ATT_SEL_DSPP3T", cities: ["首爾"], category: "attraction",
+    groupName: "Discover Seoul Pass", passName: "Pick 3 主題樂園", summary: "三個主題樂園選一個＋另外兩個合作設施，第一次使用起 5 天；限外國旅客。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
