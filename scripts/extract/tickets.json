@@ -285,5 +285,173 @@
       }
     ],
     "fetched_at": "2026-11-23T00:00:00Z"
+  },
+  "wien_24h": {
+    "name": "24 Stunden WIEN",
+    "focus": "同一頁有好幾種票（24 小時、7 天、31 天；數位票和紙本票價格不同），只填「24 Stunden WIEN」大人票的數位票（WienMobil 線上買的）。price 填數位票價格。startTrigger 也照數位票填（數位票買的時候自選開始時間；紙本票打票才起算，那是紙本票的規則，寫進 purchaseNotes.note 就好）。",
+    "files": [
+      {
+        "id": "wl_24h",
+        "tier": "terms",
+        "name": "Wiener Linien 24 Stunden Wien（德文官網，逐字）",
+        "url": "https://www.wienerlinien.at/de/24-stunden-wien",
+        "file": "【F8 維也納】Wiener Linien 24 Stunden Wien（德文官網原文）.html"
+      },
+      {
+        "id": "wl_fares_2026",
+        "tier": "official_other",
+        "name": "Wiener Linien 2026 新票價（官方新聞，摘錄）",
+        "url": "https://www.wienerlinien.at/web/wl-en/news/new-fare-structure-from-1-january-2026",
+        "file": "【F8 維也納】Wiener Linien 2026 票價（WebFetch 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T05:30:00Z"
+  },
+  "wien_7d": {
+    "name": "7 Tage WIEN",
+    "focus": "同一頁有好幾種票，只填「7 Tage WIEN」大人票。price 填數位票（線上買）的價格。",
+    "files": [
+      {
+        "id": "wl_7d",
+        "tier": "terms",
+        "name": "Wiener Linien 7 Tage Wien（德文官網，摘錄）",
+        "url": "https://www.wienerlinien.at/de/7-tage-wien",
+        "file": "【F8 維也納】Wiener Linien 7 Tage Wien（WebFetch 摘錄）.html"
+      },
+      {
+        "id": "wl_24h",
+        "tier": "terms",
+        "name": "Wiener Linien 24 Stunden Wien（德文官網，逐字）",
+        "url": "https://www.wienerlinien.at/de/24-stunden-wien",
+        "file": "【F8 維也納】Wiener Linien 24 Stunden Wien（德文官網原文）.html"
+      },
+      {
+        "id": "wl_fares_2026",
+        "tier": "official_other",
+        "name": "Wiener Linien 2026 新票價（官方新聞，摘錄）",
+        "url": "https://www.wienerlinien.at/web/wl-en/news/new-fare-structure-from-1-january-2026",
+        "file": "【F8 維也納】Wiener Linien 2026 票價（WebFetch 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T05:30:00Z"
+  },
+  "vienna_city_card_24h": {
+    "name": "Vienna City Card 24h",
+    "focus": "同一頁有好幾種卡（24h、48h、72h、7 天、只有折扣），只填含大眾運輸的「24h」那張。卡裡的博物館、餐廳等是出示才打折，放 perks，不要放 coverage。",
+    "files": [
+      {
+        "id": "vcc",
+        "tier": "terms",
+        "name": "Vienna City Card（英文官網，摘錄）",
+        "url": "https://viennacitycard.at/en/vienna-city-card",
+        "file": "【F8 維也納】Vienna City Card（WebFetch 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T05:30:00Z"
+  },
+  "salzburg_card_24": {
+    "name": "Salzburg Card 24 hours",
+    "focus": "同一頁有 24、48、72 小時三種卡，還分淡季和旺季價，只填「24 hours」大人卡。price 填 April 1 – October 31 那段的價格（另一段的價格之後另外記成依日期的價格表，不用你填）。免費入場清單裡的每個設施都放 coverage（mode full），「Public transport」那一項不要放 coverage，改填 transportCoverage。",
+    "files": [
+      {
+        "id": "sc_prices",
+        "tier": "terms",
+        "name": "Salzburg Card Prices（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/prices",
+        "file": "【F8 薩爾斯堡】Salzburg Card 價格（英文官網原文）.html"
+      },
+      {
+        "id": "sc_intro",
+        "tier": "terms",
+        "name": "Salzburg Card 介紹（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card",
+        "file": "【F8 薩爾斯堡】Salzburg Card 介紹（英文官網原文）.html"
+      },
+      {
+        "id": "sc_free",
+        "tier": "terms",
+        "name": "Free with the Salzburg Card（免費入場清單，英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/free-admission",
+        "file": "【F8 薩爾斯堡】Salzburg Card 免費入場清單（英文官網原文）.html"
+      },
+      {
+        "id": "sc_faq",
+        "tier": "official_other",
+        "name": "FAQs about the Salzburg Card（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/faq",
+        "file": "【F8 薩爾斯堡】Salzburg Card FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T05:30:00Z"
+  },
+  "salzburg_card_48": {
+    "name": "Salzburg Card 48 hours",
+    "focus": "同一頁有 24、48、72 小時三種卡，還分淡季和旺季價，只填「48 hours」大人卡。price 填 April 1 – October 31 那段的價格（另一段的價格之後另外記成依日期的價格表，不用你填）。免費入場清單裡的每個設施都放 coverage（mode full），「Public transport」那一項不要放 coverage，改填 transportCoverage。",
+    "files": [
+      {
+        "id": "sc_prices",
+        "tier": "terms",
+        "name": "Salzburg Card Prices（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/prices",
+        "file": "【F8 薩爾斯堡】Salzburg Card 價格（英文官網原文）.html"
+      },
+      {
+        "id": "sc_intro",
+        "tier": "terms",
+        "name": "Salzburg Card 介紹（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card",
+        "file": "【F8 薩爾斯堡】Salzburg Card 介紹（英文官網原文）.html"
+      },
+      {
+        "id": "sc_free",
+        "tier": "terms",
+        "name": "Free with the Salzburg Card（免費入場清單，英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/free-admission",
+        "file": "【F8 薩爾斯堡】Salzburg Card 免費入場清單（英文官網原文）.html"
+      },
+      {
+        "id": "sc_faq",
+        "tier": "official_other",
+        "name": "FAQs about the Salzburg Card（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/faq",
+        "file": "【F8 薩爾斯堡】Salzburg Card FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T05:30:00Z"
+  },
+  "salzburg_card_72": {
+    "name": "Salzburg Card 72 hours",
+    "focus": "同一頁有 24、48、72 小時三種卡，還分淡季和旺季價，只填「72 hours」大人卡。price 填 April 1 – October 31 那段的價格（另一段的價格之後另外記成依日期的價格表，不用你填）。免費入場清單裡的每個設施都放 coverage（mode full），「Public transport」那一項不要放 coverage，改填 transportCoverage。",
+    "files": [
+      {
+        "id": "sc_prices",
+        "tier": "terms",
+        "name": "Salzburg Card Prices（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/prices",
+        "file": "【F8 薩爾斯堡】Salzburg Card 價格（英文官網原文）.html"
+      },
+      {
+        "id": "sc_intro",
+        "tier": "terms",
+        "name": "Salzburg Card 介紹（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card",
+        "file": "【F8 薩爾斯堡】Salzburg Card 介紹（英文官網原文）.html"
+      },
+      {
+        "id": "sc_free",
+        "tier": "terms",
+        "name": "Free with the Salzburg Card（免費入場清單，英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/free-admission",
+        "file": "【F8 薩爾斯堡】Salzburg Card 免費入場清單（英文官網原文）.html"
+      },
+      {
+        "id": "sc_faq",
+        "tier": "official_other",
+        "name": "FAQs about the Salzburg Card（英文官網）",
+        "url": "https://www.salzburg.info/en/hotels-offers/salzburg-card/faq",
+        "file": "【F8 薩爾斯堡】Salzburg Card FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T05:30:00Z"
   }
 }

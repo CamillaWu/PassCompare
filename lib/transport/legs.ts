@@ -279,6 +279,8 @@ function splitByManualRoutes(from: Point, to: Point, routes: ManualRoute[]):
     const tAtStation = near(t, r.from), tAtRemote = near(t, r.to);
     if (fAtStation && tAtRemote) return [{ from, to, manual: r.options }];
     if (fAtRemote && tAtStation) return [{ from, to, manual: reversed(r.options) }];
+    // 長途火車：兩端都對到才用，不拆段（v3.12 補）
+    if (r.bothEndsOnly) continue;
     if (tAtRemote && !fAtRemote) return [{ from, to: station }, { from: station, to, manual: r.options }];
     if (fAtRemote && !tAtRemote) return [{ from, to: station, manual: reversed(r.options) }, { from: station, to }];
   }

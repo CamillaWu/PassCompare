@@ -26,7 +26,22 @@ const runsDir = join(ROOT, ".extract-runs");
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
   /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
-  category?: "transport" | "attraction" }> = {
+  category?: "transport" | "attraction";
+  /** 依日期的價格（契約 v3.12）：AI 一次只讀一個價，另一季的價照官網價格頁寫在這裡，publish 時一起寫進去，不手改產生的檔案 */
+  priceByDate?: { from: string; to: string; price?: number; closed?: true; note?: string }[];
+  /**
+   * AI 把「每處限一次」寫成「其他條件」時，原文完全相同的換成契約的 once_per_pass（2026-12-08 Camilla 選甲）。
+   * 為什麼：「其他條件」引擎一律當沒涵蓋，Salzburg Card 48h 因此 28 個設施全部不算；同一份條款 24、72 小時都讀成沒條件。
+   * 只換一字不差的原文，多了別的限制（例如溫特山纜車「下山要在卡到期前」）照舊當沒涵蓋，寧可低估。
+   */
+  oncePerPassTexts?: string[];
+  /**
+   * 這些業者的「依路線圖（map_area）」規則改成全線（2026-12-08 Camilla 選甲）。
+   * 為什麼：維也納三張票都寫「核心區內有效」，引擎看不懂路線圖，每趟都當不確定，7 日券永遠不會被推薦。
+   * Wiener Linien 官網寫核心區涵蓋「維也納所有大眾運輸」，Wiener Linien 只在市內營運，Camilla 在當地搭過也確認不用另付。
+   * 只改列出的業者；ÖBB 火車跨出市界（機場、郊區）照舊依路線圖＝不確定
+   */
+  allLinesOperators?: string[] }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -48,6 +63,28 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   jozankei: { file: "jozankei-onsen-pack.ts", exportName: "JOZANKEI_ONSEN_PACK", id: "pass_ATT_JOZANKEI", cities: ["札幌"], category: "attraction",
     groupName: "定鐵巴士 定山溪", passName: "溫泉套票（線上版）",
     summary: "指定使用日當天：河童號札幌⇄定山溪來回各一班（要預約）、じょうてつバス全線、溫泉日歸入浴 6 家選 1 家。" },
+  // 2026-12-08：奧地利通票（Camilla 選甲＝AI 讀官方條款）。維也納 48／72 小時票 2026 起停售，所以只有 24 小時和 7 天
+  wien_24h: { file: "wien-24h.ts", exportName: "WIEN_24H", id: "pass_TRN_VIE_24H", cities: ["維也納"],
+    allLinesOperators: ["Wiener Linien"],
+    groupName: "Wiener Linien", passName: "24 Stunden WIEN（數位票）", summary: "維也納核心區所有大眾運輸（含 ÖBB 市郊火車），開始後 24 小時。" },
+  wien_7d: { file: "wien-7d.ts", exportName: "WIEN_7D", id: "pass_TRN_VIE_7D", cities: ["維也納"],
+    allLinesOperators: ["Wiener Linien"],
+    groupName: "Wiener Linien", passName: "7 Tage WIEN（數位票）", summary: "維也納核心區所有大眾運輸，選定日起 7 天（到第 8 天 00:59）。" },
+  vienna_city_card_24h: { file: "vienna-city-card-24h.ts", exportName: "VIENNA_CITY_CARD_24H", id: "pass_TRN_VIE_VCC24", cities: ["維也納"],
+    allLinesOperators: ["Wiener Linien"],
+    groupName: "Vienna City Card", passName: "24h", summary: "維也納核心區大眾運輸 24 小時，加上 200 多家合作店家的出示折扣（不是免費入場）。" },
+  // 薩爾斯堡卡分淡旺季價：AI 只讀旺季價（4/1–10/31），淡季價讀完後照官網價格頁手寫成依日期的價格表（契約 v3.12）
+  salzburg_card_24: { file: "salzburg-card-24.ts", exportName: "SALZBURG_CARD_24", id: "pass_ATT_SZG_CARD24", cities: ["薩爾斯堡"], category: "attraction",
+    priceByDate: [{ from: "01-01", to: "03-31", price: 35, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 35, note: "淡季價（官網價格頁 2026）" }],
+    groupName: "Salzburg Card", passName: "24 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 24 小時。" },
+  salzburg_card_48: { file: "salzburg-card-48.ts", exportName: "SALZBURG_CARD_48", id: "pass_ATT_SZG_CARD48", cities: ["薩爾斯堡"], category: "attraction",
+    priceByDate: [{ from: "01-01", to: "03-31", price: 41, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 41, note: "淡季價（官網價格頁 2026）" }],
+    // 溫特山纜車、要塞纜索鐵道那兩條多一句下山規定（12-08 Camilla 選甲也算）：引擎假設當天一早啟用，當天下山一定來得及；24、72 小時讀同一份 FAQ 也沒讀成條件
+    oncePerPassTexts: ["One-time free admission", "One-time free admission; the ride back down the mountain is registered separately and must begin before the card has expired"],
+    groupName: "Salzburg Card", passName: "48 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 48 小時。" },
+  salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
+    priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
+    groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -461,6 +498,43 @@ function publish(key: string) {
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
   result.transportCoverage = tc;
+  // 路線清單寫成範圍（「lines 1-14」「lines 20-28, 31, 151」）時拆成一條一條（2026-12-08）。
+  // 為什麼：同一份條款，Salzburg Card 24h 讀成 1、2、3…，48h 讀成「lines 1-14」，名稱比對對不到「25」，48h 卡的公車就全部不算。
+  // 只拆「整段都是數字、範圍、逗號」的寫法；「120/121 as far as Elixhausen」這種帶條件的不動
+  for (const r of tc.rules ?? []) {
+    if (r.scope?.kind !== "listed_lines") continue;
+    const out: any[] = [];
+    let n = 0;
+    for (const l of r.scope.lines) {
+      const body = String(l.nameInTerms).replace(/^lines?\s+/i, "").trim();
+      if (!/^\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*$/.test(body) || !/[-,]/.test(body)) { out.push(l); continue; }
+      for (const part of body.split(",")) {
+        const [a, b] = part.split("-").map(x => Number(x.trim()));
+        for (let k = a; k <= (b ?? a); k++) out.push({ nameInTerms: String(k) });
+      }
+      n++;
+    }
+    if (n) { r.scope.lines = out; log.push(`路線範圍拆成一條一條：${(r.operators ?? []).map((o: any) => o.nameInTerms).join("、")}（共 ${out.length} 條）`); }
+  }
+  if (cfg.allLinesOperators) {
+    for (const r of tc.rules ?? []) {
+      const ops = (r.operators ?? []).map((o: any) => o.nameInTerms);
+      if (r.scope?.kind === "map_area" && ops.length && ops.every((o: string) => cfg.allLinesOperators!.includes(o))) {
+        log.push(`${ops.join("、")}：依路線圖（${r.scope.note}）改成全線（pipeline 設定，業者只在範圍內營運）`);
+        r.scope = { kind: "all_lines" };
+      }
+    }
+  }
+  if (cfg.oncePerPassTexts) {
+    let n = 0;
+    for (const c of result.coverage ?? []) {
+      c.conditions = (c.conditions ?? []).map((k: any) => {
+        if (k.kind === "other" && cfg.oncePerPassTexts!.includes(k.text.trim())) { n++; return { kind: "once_per_pass" }; }
+        return k;
+      });
+    }
+    if (n) log.push(`「${cfg.oncePerPassTexts.join("／")}」${n} 條換成每處限一次（pipeline 設定，原文一字不差才換）`);
+  }
   // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
   const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名");
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
@@ -470,6 +544,7 @@ function publish(key: string) {
   const final = {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
+    ...(cfg.priceByDate ? { priceByDate: cfg.priceByDate } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
     rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）

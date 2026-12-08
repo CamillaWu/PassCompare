@@ -1,4 +1,5 @@
 import { countableDays, notCountedNotes } from "../itinerary/countable";
+import { inRange, priceOn } from "./date-price";
 import type {
   Assumption,
   Attraction,
@@ -24,6 +25,7 @@ import type {
 import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
+import { amountText } from "../money";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -172,12 +174,20 @@ export function comparePlans(request: CompareRequest): PricingOutput {
 
   const visits: Visit[] = [];
   const brokenTickets: string[] = [];
+  // 依日期的價格（v3.12，決定 46）：門票看去的那天；沒填日期取最低（單買少算 → 通票省的錢少算）。
+  // 換成那天的價格後，後面所有用到 visit.ticket.price 的地方（單買、額度排序、收據）都一致
+  const seasonalNoDate = new Set<string>();
+  const closedVisits: { dayIndex: number; name: string; note?: string }[] = [];
   for (const day of itinerary.days) {
+    const date = days.find(d => d.dayIndex === day.dayIndex)?.date;
     for (const item of day.items) {
       if (item.type !== "ticket") continue;
       const found = ticketIndex.get(item.refId);
-      if (found) visits.push({ instanceId: item.instanceId, dayIndex: day.dayIndex, ...found });
-      else brokenTickets.push(item.refId);
+      if (!found) { brokenTickets.push(item.refId); continue; }
+      const r = priceOn(found.ticket, date, "low");
+      if (r.byDate && !date) seasonalNoDate.add(found.ticket.id);
+      if (r.closed) closedVisits.push({ dayIndex: day.dayIndex, name: found.attraction.name.replace(/\s*\(.*\)$/, ""), note: r.closed.note });
+      visits.push({ instanceId: item.instanceId, dayIndex: day.dayIndex, ticket: { ...found.ticket, price: r.price }, attraction: found.attraction });
     }
   }
   const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom" || i.type === "place");
@@ -250,7 +260,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   if (winner) winner.isBestValue = true;
   for (const r of results) {
     if (winner && suspicious(r) && r.price_total < winner.price_total) {
-      r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${(winner.price_total - r.price_total).toLocaleString()}`);
+      r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${amountText(winner.price_total - r.price_total)}`);
     }
   }
 
@@ -259,6 +269,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
     assumptions: [
       ...buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! })), itinerary.days),
       ...notCountedNotes(request.itinerary),
+      ...datePriceNotes(itinerary.startDate, seasonalNoDate, prepared, closedVisits),
     ],
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
@@ -279,6 +290,38 @@ function indexTickets(data: SearchResults) {
     for (const ticket of attraction.ticketOptions) index.set(ticket.id, { ticket, attraction });
   }
   return index;
+}
+
+/** 通票照開始用的那天的價格（v3.12，決定 46）；沒填日期取最高（通票成本多算 → 省的錢少算） */
+function passPrice(p: PreparedPass, w: Window | undefined, ctx: EvalContext) {
+  const date = w ? ctx.days.find(d => d.dayIndex === w.from)?.date : undefined;
+  return priceOn(p.pass, date, "high");
+}
+
+/** 依日期的價格寫進計算前提：沒填日期時用了保守值、排到休館的日子 */
+function datePriceNotes(
+  startDate: string | undefined,
+  seasonalTickets: Set<string>,
+  prepared: PreparedPass[],
+  closedVisits: { dayIndex: number; name: string; note?: string }[]
+): Assumption[] {
+  const list: Assumption[] = [];
+  const seasonalPasses = startDate ? [] : prepared.filter(p => p.pass.priceByDate?.length);
+  if (!startDate && (seasonalTickets.size || seasonalPasses.length)) {
+    list.push({
+      key: "seasonal_price_no_date",
+      label: "依季節不同價",
+      value: `沒有填出發日期：${seasonalTickets.size + seasonalPasses.length} 張票依季節或日期不同價，門票以最低價、通票以最高價計（通票能省多少不會算得太樂觀）。填了日期就用那天的價格`,
+    });
+  }
+  for (const c of closedVisits) {
+    list.push({
+      key: "closed_on_day",
+      label: "不開放的日子",
+      value: `第 ${c.dayIndex} 天的「${c.name}」在這段期間不開放${c.note ? `（${c.note}）` : ""}，金額照算，請確認行程`,
+    });
+  }
+  return list;
 }
 
 function buildDays(
@@ -447,7 +490,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     if (p.usable.get(dayIndex) === null) unverified.add(p.pass.id);
   };
 
-  let cost = subset.reduce((sum, p) => sum + p.pass.price, 0);
+  let cost = subset.reduce((sum, p) => sum + passPrice(p, windows.get(p.pass.id), ctx).price, 0);
   let quotaContention = false;
 
   // 先處理單買最貴的景點：額度要用在最值錢的地方，這樣單張額度票保證最省。
@@ -754,14 +797,20 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const guardIssues = (a.guard.get(p.pass.id) ?? []).filter(i => i.level === "flag");
     const guardFlags = [...new Set([...guardIssues.map(i => i.flag!), ...p.pass.flags.filter(f => GUARD_FLAGS.includes(f))])];
     flags.push(...guardFlags);
+    // 開始用的那天不在販售期間（v3.12，決定 46）：這一版只提醒不改金額，所以方案不能列最划算（規則 3）
+    const closed = passPrice(p, w, ctx).closed;
+    if (closed) {
+      flags.push("RULE_NOT_MODELLED");
+      warnings.push(`「${displayName(p.pass)}」開始用的那天不在販售期間${closed.note ? `（${closed.note}）` : ""}，請確認買得到`);
+    }
     if (guardIssues.length) warnings.push(`「${displayName(p.pass)}」資料有疑點：${guardIssues.map(i => i.reason).join("；")}。請點來源確認`);
     components.push({
       id: p.pass.id,
       type: "pass",
       name: displayName(p.pass),
       qty: 1,
-      unit_price: p.pass.price,
-      subtotal: p.pass.price,
+      unit_price: passPrice(p, w, ctx).price,
+      subtotal: passPrice(p, w, ctx).price,
       notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}` : ""]
         .filter(Boolean)
         .join("・"),
@@ -881,7 +930,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       qty: uncoveredRides,
       unit_price: ctx.fare,
       subtotal: uncoveredRides * ctx.fare,
-      notes: `估算值：單趟 ${sym}${ctx.fare}，非實際起訖站票價${coveredRides.size ? "（通票沒涵蓋的那幾天）" : ""}`,
+      notes: `估算值：單趟 ${sym}${amountText(ctx.fare)}，非實際起訖站票價${coveredRides.size ? "（通票沒涵蓋的那幾天）" : ""}`,
       details: [],
       flags: [],
     });
@@ -894,16 +943,16 @@ function buildResult(a: BuildArgs): ComparisonResult {
       const label = `第 ${c.leg.dayIndex} 天 ${c.leg.fromName}→${c.leg.toName}`;
       if (!c.option) {
         return c.leg.status === "pending"
-          ? `${label}：交通時間更新中，暫以一趟 ${sym}${ctx.fare} 估算`
-          : `${label}：查不到大眾運輸，以一趟 ${sym}${ctx.fare} 估算`;
+          ? `${label}：交通時間更新中，暫以一趟 ${sym}${amountText(ctx.fare)} 估算`
+          : `${label}：查不到大眾運輸，以一趟 ${sym}${amountText(ctx.fare)} 估算`;
       }
       const how = c.option.steps.length ? c.option.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
       const slower = c.fastestMinutes !== undefined && c.option.minutes > c.fastestMinutes
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
         ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
-        : `自付 ${sym}${c.cost.toLocaleString()}${c.option.fare === undefined ? "（估算）" : ""}`;
-      const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${c.uncertainSaving.toLocaleString()}）` : "";
+        : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : ""}`;
+      const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
       return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}${maybe}`;
     });
     const total = ev.legChoices.reduce((s, c) => s + c.cost, 0);
@@ -915,7 +964,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
     if (uncertainSavings > 0) {
       legFlags.push("COVERAGE_UNCERTAIN");
       flags.push("COVERAGE_UNCERTAIN");
-      warnings.push(`有 ${ev.legChoices.filter(c => c.uncertainSaving).length} 段交通無法確定是否涵蓋，已先算成自付。如果其實有涵蓋，可能再省 ${sym}${uncertainSavings.toLocaleString()}，出發前請向業者確認`);
+      warnings.push(`有 ${ev.legChoices.filter(c => c.uncertainSaving).length} 段交通無法確定是否涵蓋，已先算成自付。如果其實有涵蓋，可能再省 ${sym}${amountText(uncertainSavings)}，出發前請向業者確認`);
     }
     const scopeNotes = uncertainNotes;
     components.push({
@@ -1055,7 +1104,7 @@ function buildHints(
       potentialSavings: saving,
       message:
         `「${displayName(p.pass)}」可以用 ${p.length} 天，但它涵蓋的項目排在第 ${first} 到第 ${last} 天，跨度 ${last - first + 1} 天。` +
-        `把它們排進連續 ${p.length} 天內，這張票就用得上，比現在最划算的方案再省 ${sym}${saving.toLocaleString()}。`,
+        `把它們排進連續 ${p.length} 天內，這張票就用得上，比現在最划算的方案再省 ${sym}${amountText(saving)}。`,
     });
   }
   return hints.sort((a, b) => b.potentialSavings - a.potentialSavings);
@@ -1077,8 +1126,8 @@ function buildAssumptions(
       key: "single_ride_fare",
       label: "交通",
       value: hasRides
-        ? `以趟數估算，每趟 ${sym}${data.singleRideFare}。含交通的通票在使用的那幾天，假設每一趟都在它的範圍內`
-        : `交通照路段算；查不到路線、或還在查的路段，以單程 ${sym}${data.singleRideFare} 估算`,
+        ? `以趟數估算，每趟 ${sym}${amountText(data.singleRideFare)}。含交通的通票在使用的那幾天，假設每一趟都在它的範圍內`
+        : `交通照路段算；查不到路線、或還在查的路段，以單程 ${sym}${amountText(data.singleRideFare)} 估算`,
     },
     {
       key: "hours_to_days",
@@ -1353,12 +1402,3 @@ function toYMD(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** 支援 YYYY-MM-DD，以及每年重複的 MM-DD（例如年末年始 12-29～01-03，會跨年） */
-function inRange(date: Date, start: string, end: string): boolean {
-  if (start.length === 10 && end.length === 10) {
-    const d = toYMD(date);
-    return d >= start && d <= end;
-  }
-  const md = toYMD(date).slice(5);
-  return start <= end ? md >= start && md <= end : md >= start || md <= end;
-}

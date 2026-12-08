@@ -48,6 +48,7 @@ import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 import { noteDegraded } from "@/lib/degraded";
+import { formatMoney } from "@/lib/money";
 
 /** 手機版（< lg，1024px）：一次只顯示一個分頁、加入時選第幾天（2026-11-27 Camilla 同意） */
 const MOBILE_QUERY = "(max-width: 1023px)";
@@ -481,7 +482,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       // 「約」只寫在幣別切換旁一次，不在每個數字前面重複（Camilla：資訊太多）
       if (t !== undefined) return formatTwd(t);
     }
-    return new Intl.NumberFormat("zh-TW", { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
+    return formatMoney(n, currency);
   }, [money, fx]);
   // 自訂項目價格跟著切換（2026-12-07 Camilla）：存當地貨幣，選台幣時照同一份匯率換算顯示與輸入
   const customMoney = useMemo<CustomMoney>(() => {

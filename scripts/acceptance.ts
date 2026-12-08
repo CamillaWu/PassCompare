@@ -12,7 +12,7 @@ import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
-import { placeToItem, sampleItinerary } from "../lib/regions";
+import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
@@ -22,7 +22,7 @@ import { currentPrices, dropExpiredCoords, dropRides, nextCoordsSince, priceChan
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
-import { matchName, matchOperator, matchStation, matchTerm } from "../lib/algorithm/name-match";
+import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, type Searcher } from "../lib/paste/place";
@@ -30,6 +30,7 @@ import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, p
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
+import { amountText, formatMoney } from "../lib/money";
 
 let failed = 0;
 let id = 0;
@@ -1273,6 +1274,122 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const perk = (n: string) => tram.perks?.find(k => k.nameInTerms === n)?.match?.ticketId;
     check("函館市電一日券優惠：摩周丸、函館美術館、五稜郭塔對到門票", perk("函館市青函連絡船記念館 摩周丸") === "tkt_MASHUMARU" && perk("北海道立函館美術館") === "tkt_HAKODATE_MUSEUM" && perk("五稜郭タワー") === "tkt_GORYOKAKU");
     check("東京、大阪、首爾照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
+  }
+
+  console.log("\n奧地利景點門票（2026-12-08 新地區，Camilla 定）");
+  {
+    const d = getMockData("austria");
+    const tickets = d.attractions.flatMap(a => a.ticketOptions.map(t => ({ a, t })));
+    check("奧地利是歐元、Google 路線、國家 AT", d.locationInfo.currencyCode === "EUR" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "AT");
+    check("每張門票都有官方出處與 2026-12-07（台灣 12-08）的查詢時間", tickets.length > 0 && tickets.every(({ t }) => t.provenance.is_official && t.provenance.fetched_at.startsWith("2026-12-07")), JSON.stringify(tickets.filter(({ t }) => !t.provenance.fetched_at.startsWith("2026-12-07")).map(({ t }) => t.id)));
+    check("每個景點都有官網連結、座標、城市", d.attractions.every(a => a.officialWebsite && a.location && a.cityName));
+    check("每個景點都通過契約格式檢查", d.attractions.every(a => AttractionSchema.safeParse(a).success));
+    // 12-08：通票讀官方條款、三段火車換官方價後拿掉警告（Camilla 選甲）
+    check("長途火車都有官方出處（才能不帶 MOCK_DATA）", (d.manualRoutes ?? []).every(r => r.provenance.is_official));
+    // 鷹巢 2026-10 失火封閉，不收
+    check("鷹巢（封閉中）不在景點清單", !d.attractions.some(a => /Kehlstein|鷹巢|Eagle/.test(a.name + (a.aliases ?? []).join())));
+    // Salzburg Card 英文手冊（2026-07 版）的設施原名要對得到門票
+    const terms: [string, string][] = [["CABLE CAR UNTERSBERG", "tkt_UNTERSBERG"], ["ZOO SALZBURG HELLBRUNN", "tkt_SALZBURG_ZOO"], ["MOZART'S BIRTHPLACE", "tkt_MOZART_BIRTHPLACE"], ["DOMQUARTIER SALZBURG", "tkt_DOMQUARTIER"]];
+    const misses = terms.filter(([n, id]) => matchName(n, d.attractions).ticketId !== id);
+    check("Salzburg Card 條款原名對得到門票（溫特山纜車、動物園、莫札特出生地、DomQuartier）", misses.length === 0, JSON.stringify(misses.map(([n]) => [n, matchName(n, d.attractions)])));
+    // 要塞有兩種票：只寫景點名不猜（name-match 規則 2），要等讀條款時看條款寫哪一種
+    check("要塞有兩種票：只寫「HOHENSALZBURG FORTRESS」不猜是哪一種", matchName("HOHENSALZBURG FORTRESS", d.attractions).ticketId === null);
+    // 地區：國王湖（德國）在 30 公里內，算奧地利這一包
+    check("國王湖、哈修塔特、維也納都歸到奧地利地區", ["austria"].every(k => [{ lat: 47.5928, lng: 12.9867 }, { lat: 47.5622, lng: 13.6493 }, { lat: 48.2085, lng: 16.3731 }].every(p => findRegion(p)?.key === k)));
+    // 歐元有小數：加總不能出現 77.39999 這種浮點誤差
+    const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_FESTUNG_ALL"), ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO"), ...rides(3)] }]);
+    const base = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    // 長途火車手寫路線（Camilla 2026-12-08 選甲）：維也納飯店 → 薩爾斯堡飯店，飯店到車站查 Google，火車用手寫的全價
+    const trip: ItineraryDay[] = [
+      { dayIndex: 1, lodging: { name: "維也納的飯店", lat: 48.2, lng: 16.37 }, items: [ticket("tkt_KHM")] },
+      { dayIndex: 2, lodging: { name: "薩爾斯堡的飯店", lat: 47.805, lng: 13.04 }, items: [ticket("tkt_MOZART_BIRTHPLACE")] },
+      { dayIndex: 3, lodging: { name: "哈修塔特的旅館", lat: 47.562, lng: 13.649 }, items: [ticket("tkt_SALZWELTEN_COMBO")] },
+    ];
+    const legReqs = buildLegRequests(trip, d, "2027-05-25", new Date("2026-12-08T00:00:00Z"));
+    const train = legReqs.find(r => r.manual?.options.some(o => o.fare === 63.7));
+    check("維也納 → 薩爾斯堡：用手寫火車（ÖBB €63.70、WESTbahn €68.90，官方全價），不是市內單程估算", !!train && train.dayIndex === 2, JSON.stringify(legReqs.map(r => `${r.dayIndex} ${r.fromName}→${r.toName}${r.manual ? "（手寫）" : ""}`)));
+    check("薩爾斯堡 → 哈修塔特：火車＋渡輪一起算 €34.40（ÖBB 全價 €30.40＋渡輪 €4，不會被渡輪那條切走）", legReqs.some(r => r.dayIndex === 3 && r.manual?.options[0].fare === 34.4), JSON.stringify(legReqs.filter(r => r.dayIndex === 3).map(r => `${r.fromName}→${r.toName} ${JSON.stringify(r.manual?.options.map(o => o.fare))}`)));
+    check("歐元小數：要塞 19.2＋纜車 34＋動物園 17＋3 趟薩爾斯堡單程 €2.5 ＝ €77.7，沒有浮點誤差", base.price_total === 77.7, String(base.price_total));
+  }
+
+  console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
+  {
+    const d = getMockData("austria");
+    const untersberg = (startDate?: string) => {
+      const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG")] }], startDate);
+      return { out, total: out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total };
+    };
+    check("溫特山纜車 2026-05-29 去：€34", untersberg("2026-05-29").total === 34, String(untersberg("2026-05-29").total));
+    check("溫特山纜車 2027-05-29 去：€36（2027 起漲價）", untersberg("2027-05-29").total === 36, String(untersberg("2027-05-29").total));
+    const noDate = untersberg();
+    check("沒填日期：門票取最低 €34，計算前提說明", noDate.total === 34 && noDate.out.assumptions.some(a => a.key === "seasonal_price_no_date"), JSON.stringify(noDate.out.assumptions.map(a => a.key)));
+    check("有填日期就不寫「沒填日期」那條", !untersberg("2027-05-29").out.assumptions.some(a => a.key === "seasonal_price_no_date"));
+    const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_HELLBRUNN")] }], "2027-01-10");
+    const hb = winter.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("海爾布倫宮冬天休館：金額照算 €16.5，計算前提提醒第 1 天不開放", hb.price_total === 16.5 && winter.assumptions.some(a => a.key === "closed_on_day" && a.value.includes("冬季休館")), JSON.stringify(winter.assumptions.filter(a => a.key === "closed_on_day")));
+    // 通票：旺季 €49、淡季（基本價）€44，仿 Salzburg Card。看開始用的那天；沒日期取最高
+    const card: Pass = PassSchema.parse({
+      id: "pass_TEST_SEASON", name: "季節價測試卡", category: "attraction", price: 44,
+      priceByDate: [{ from: "04-01", to: "10-31", price: 49, note: "旺季" }, { from: "12-24", to: "12-26", closed: true, note: "停售" }],
+      validity: { type: "continuous_hours", hours: 24 }, startTrigger: "first_use",
+      coverage: [{ mode: "full", nameInTerms: "CABLE CAR UNTERSBERG", conditions: [] }, { mode: "full", nameInTerms: "ZOO SALZBURG HELLBRUNN", conditions: [] }],
+      provenance: { source_name: "測試", source_url: "https://example.com/", fetched_at: "2026-12-08T00:00:00Z", is_official: true }, flags: [],
+    });
+    const withCard = { ...d, passes: resolveCoverageMatches([card], d.attractions) };
+    const cardPlan = (startDate?: string) => run(withCard, [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO")] }], startDate).results.find(r => r.planName.includes("季節價"))!;
+    check("通票 5 月開始用：旺季 €49", cardPlan("2027-05-29").price_total === 49, String(cardPlan("2027-05-29").price_total));
+    check("通票 1 月開始用：淡季（基本價）€44", cardPlan("2027-01-15").price_total === 44, String(cardPlan("2027-01-15").price_total));
+    check("通票沒填日期：取最高 €49（停售那段不算）", cardPlan().price_total === 49, String(cardPlan().price_total));
+    const xmas = cardPlan("2027-12-25");
+    check("通票開始那天停售：方案標 RULE_NOT_MODELLED、不列最划算、有提醒", xmas.flags.includes("RULE_NOT_MODELLED") && !xmas.isBestValue && xmas.warnings.some(w => w.includes("停售")), JSON.stringify({ flags: xmas.flags, warnings: xmas.warnings }));
+    check("from、to 寫法不一致的價格表過不了契約檢查", !PassSchema.safeParse({ ...card, priceByDate: [{ from: "04-01", to: "2027-10-31", price: 49 }] }).success);
+  }
+
+  console.log("\n奧地利通票（2026-12-08 AI 讀官方條款，Camilla 選甲）");
+  {
+    const d = getMockData("austria");
+    const ids = d.passes.map(p => p.id);
+    check("通票都有 AI 讀條款的檢查紀錄（不是手寫）", d.passes.length >= 5 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(ids));
+    check("維也納 48／72 小時票 2026 起停售：資料裡沒有", !d.passes.some(p => /48|72/.test(p.name) && p.groupName === "Wiener Linien"));
+    const sc = d.passes.find(p => p.id === "pass_ATT_SZG_CARD24")!;
+    check("Salzburg Card 24h：旺季價 €38，淡季 €35 寫成依日期的價格表", sc.price === 38 && (sc.priceByDate ?? []).every(e => e.price === 35) && sc.priceByDate?.length === 2);
+    // 她 2025-05-29 那天：鷹巢沒去成，改去溫特山纜車＋動物園，用 Salzburg Card（真實行程的私人驗收題另外放）
+    const withCards = { ...d, passes: resolveCoverageMatches(d.passes, d.attractions) };
+    const covered = withCards.passes.find(p => p.id === sc.id)!.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId);
+    check("Salzburg Card 條款的溫特山纜車、動物園、海爾布倫宮、莫札特出生地、DomQuartier 都對到門票", ["tkt_UNTERSBERG", "tkt_SALZBURG_ZOO", "tkt_HELLBRUNN", "tkt_MOZART_BIRTHPLACE", "tkt_DOMQUARTIER"].every(t => covered.includes(t)), JSON.stringify(covered));
+    const day = (startDate: string) => run(withCards, [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO")] }], startDate);
+    const may = day("2027-05-29");
+    const best = may.results.find(r => r.isBestValue);
+    check("5/29 溫特山纜車 €36＋動物園 €17：Salzburg Card 24h €38 最划算", !!best && best.planName.includes("Salzburg Card") && best.price_total === 38, JSON.stringify(may.results.map(r => [r.planName, r.price_total, r.isBestValue])));
+    const jan = day("2027-01-20").results.find(r => r.planName.includes("Salzburg Card") && r.planName.includes("24"));
+    check("1 月開始用：同一張卡算淡季 €35", jan?.price_total === 35, String(jan?.price_total));
+    // 48h 的 AI 讀取把「One-time free admission」放進其他條件，引擎當沒涵蓋，整張卡什麼都不算（2026-12-08 發現）。
+    // Camilla 選甲：產生資料時一字不差的原文換成每處限一次；溫特山纜車多了下山規定，她再選甲也算（跟 24、72 小時一致）
+    const two = run(withCards, [{ dayIndex: 1, items: [ticket("tkt_SALZBURG_ZOO"), ticket("tkt_HELLBRUNN")] }, { dayIndex: 2, items: [ticket("tkt_MOZART_BIRTHPLACE"), ticket("tkt_UNTERSBERG")] }], "2027-05-28");
+    const c48 = two.results.find(r => r.planName.includes("48"));
+    // 48h 把路線讀成「lines 1-14」「lines 20-28, 31…」，產生資料時拆成一條一條，公車 25 號才對得到（2026-12-08）
+    const p48 = d.passes.find(p => p.id === "pass_ATT_SZG_CARD48")!;
+    const lines = (op: string) => (p48.transportCoverage?.rules.find(r => r.operators?.[0]?.nameInTerms === op)?.scope as any)?.lines?.map((l: any) => l.nameInTerms) ?? [];
+    check("48h：Obus 1～14、Albus 20～28 拆成一條一條（含 25 號、151 號）", lines("Obus").length === 14 && lines("Albus").includes("25") && lines("Albus").includes("151"), JSON.stringify([lines("Obus"), lines("Albus")]));
+    check("Salzburg Card 48h 兩天：動物園、海爾布倫宮、莫札特出生地、溫特山纜車都算涵蓋 → €45", c48?.price_total === 45, JSON.stringify(two.results.map(r => [r.planName, r.price_total])));
+  }
+
+  console.log("\n奧地利警告（2026-12-08 Camilla 選甲：改講火車；三段換官方價後拿掉）");
+  {
+    const at = getMockData("austria");
+    check("奧地利：三段長途火車都是官方價，不帶 MOCK_DATA、不顯示警告", !at.meta.flags.includes("MOCK_DATA") && demoNotice(at) === null, JSON.stringify(at.meta.flags));
+    // 如果之後又有非官方的手寫路線，警告要點名火車、不說門票沒對過
+    const n = demoNotice({ ...at, meta: { ...at.meta, flags: ["MOCK_DATA"] }, manualRoutes: at.manualRoutes!.map((r, i) => i === 0 ? { ...r, provenance: { ...r.provenance, is_official: false } } : r) });
+    check("有非官方路線時：警告點名那段火車，不說門票沒對過", !!n && n.title.includes("火車") && !n.title.includes("門票"), JSON.stringify(n));
+    const tokyo = demoNotice(getMockData("tokyo"));
+    check("東京照舊說示範資料", !!tokyo && !tokyo.title.includes("火車"), JSON.stringify(tokyo));
+  }
+
+  console.log("\n金額顯示：有小數才顯示兩位（2026-12-08 Camilla 選乙）");
+  {
+    check("€16.50 不再顯示成 €17；整數不補 .00", formatMoney(16.5, "EUR") === "€16.50" && formatMoney(38, "EUR") === "€38", `${formatMoney(16.5, "EUR")} ${formatMoney(38, "EUR")}`);
+    check("浮點誤差先四捨五入到分：0.1＋0.2 顯示 €0.30", formatMoney(0.1 + 0.2, "EUR") === "€0.30", formatMoney(0.1 + 0.2, "EUR"));
+    check("日圓維持整數、有千分位", formatMoney(48200, "JPY") === "¥48,200" && amountText(9.7) === "9.70" && amountText(1230) === "1,230", formatMoney(48200, "JPY"));
   }
 
   console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");

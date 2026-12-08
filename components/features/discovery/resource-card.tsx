@@ -5,6 +5,7 @@ import { Plus, ExternalLink, MapPin, GripVertical } from "lucide-react";
 import { Attraction, Pass } from "@/lib/types/schema";
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
+import { amountText } from "@/lib/money";
 
 /**
  * 資源卡片有兩種：景點與通票。
@@ -73,7 +74,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
   // 信任層：來源連結與抓取時間。用詞只能說「抓取」不能說「查證」。
   const provenance = isAttraction ? ticket?.provenance : data.pass.provenance;
 
-  const priceText = formatPrice ? formatPrice(price) : `${currencySymbol}${new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0 }).format(price)}`;
+  const priceText = formatPrice ? formatPrice(price) : `${currencySymbol}${amountText(price)}`;
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: draggableId || `resource-${isAttraction ? data.attraction.id : data.pass.id}`,

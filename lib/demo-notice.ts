@@ -10,9 +10,20 @@ import type { SearchResults } from "./types/schema";
  * 等景點門票換成真資料（看板 MVP 第 4 張），那個地區就不該再帶 MOCK_DATA，這裡自然回 null。
  * 回 null＝不用顯示警告
  */
-export function demoNotice(data: Pick<SearchResults, "meta" | "passes">): { title: string; body: string } | null {
+export function demoNotice(data: Pick<SearchResults, "meta" | "passes"> & Partial<Pick<SearchResults, "attractions" | "manualRoutes">>): { title: string; body: string } | null {
   if (!data.meta?.flags?.includes("MOCK_DATA")) return null;
   const readFromTerms = data.passes.some(p => p.review);
+  // 門票都是官網價、只剩手寫路線的車資沒對過官方（奧地利，2026-12-08 Camilla 選甲）：
+  // 警告要說出真正沒查證的是什麼，使用者才知道該去哪裡確認；說「門票沒對過」是錯的
+  const tickets = (data.attractions ?? []).flatMap(a => a.ticketOptions);
+  const unofficialRoutes = (data.manualRoutes ?? []).filter(r => !r.provenance.is_official);
+  if (readFromTerms && tickets.length > 0 && tickets.every(t => t.provenance.is_official) && unofficialRoutes.length > 0) {
+    const names = unofficialRoutes.map(r => `${r.from.name.replace(/中央車站$/, "")}到${r.to.name}`).join("、");
+    return {
+      title: `${names}的火車票價是估計值。`,
+      body: "通票讀自官方條款，景點門票是官網價；這幾段火車沒對過鐵路公司官網，購買前請看官網。",
+    };
+  }
   if (readFromTerms) {
     return {
       title: "景點門票價格還沒對過官網。",

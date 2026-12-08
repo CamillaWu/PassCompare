@@ -1,6 +1,7 @@
 import type { Attraction, SearchResults } from "../types/schema";
 import { attractionAliases } from "../algorithm/name-match";
 import { coverageLabel } from "../recommend/pass-picks";
+import { amountText } from "../money";
 
 /**
  * 是不是同一個地方（F10，2026-11-25，函館 10/10）：地點 ID 相同，或 300 公尺內、名稱像、主要類型相容。
@@ -76,7 +77,7 @@ export function servingHint(data: SearchResults, a: Attraction): { text: string;
   const label = coverageLabel(data, a);
   const name = a.name.replace(/\s*\(.*\)$/, "");
   const sym = data.locationInfo.currencySymbol;
-  return { text: `可搭${name}前往・門票 ${sym}${t.price.toLocaleString()}${label ? `・${label}` : ""}`, ticketId: t.id };
+  return { text: `可搭${name}前往・門票 ${sym}${amountText(t.price)}${label ? `・${label}` : ""}`, ticketId: t.id };
 }
 
 /**
