@@ -129,7 +129,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const passPickResult = useMemo(() => {
     const anchors = tripAnchors(currentData, itineraryDays);
     const fallback = focus ?? currentData.cities[0]?.center ?? currentRegion?.centers[0];
-    return passPicks(currentData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM);
+    // 行程有地點：只推薦跟行程有關的（2026-12-08 Camilla 選乙）；還空白：列附近有涵蓋的
+    const tripTicketIds = anchors.length ? itineraryDays.flatMap(d => d.items.flatMap(i => i.type === "ticket" ? [i.refId] : [])) : undefined;
+    return passPicks(currentData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM, tripTicketIds);
   }, [currentData, matchedIds, itineraryDays, focus, currentRegion]);
   const handlePicked = (place: PickedPlace): string | void => {
     // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
@@ -684,14 +686,17 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} addLabel={addLabel} formatPrice={fmtFor(currentData.locationInfo.currencyCode)} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
-                <div className="space-y-3">
+                {/* 行程有地點、卻沒有景點被通票涵蓋：整段不出現（2026-12-08 Camilla 選乙）。不然會推薦跟行程無關的景點 */}
+                {passPickResult.mode !== "none" && <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                         {sectionHeader("picks", "用通票可以省錢", "border-teal-500", passPickResult.picks.length)}
+                         {sectionHeader("picks", passPickResult.mode === "related" ? "行程裡的通票還涵蓋這些" : "附近有通票涵蓋的景點", "border-teal-500", passPickResult.picks.length)}
                          {/* 手機不能拖，按「加入」選天數，不放這個標籤（2026-12-07 Camilla） */}
                          <Badge variant="secondary" className="hidden lg:inline-flex text-xs">拖進行程</Badge>
                     </div>
                     {sectionOpen.picks && <>
-                    <p className="text-xs text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
+                    <p className="text-xs text-muted-foreground">{passPickResult.mode === "related"
+                      ? "你的行程已經有景點被這些通票涵蓋，加進行程可能讓通票更划算。要不要買，系統會算"
+                      : "還沒排進行程。排進去，系統才會算買通票划不划算"}</p>
                     {passPickResult.picks.length === 0 ? (
                         <p className="text-sm text-slate-500">
                             {passPickResult.coveredTotal > 0
@@ -712,7 +717,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                         />
                     ))}
                     </>}
-                </div>
+                </div>}
 
                 {/* 3. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
                 {["attraction", "transport"].map(category => {

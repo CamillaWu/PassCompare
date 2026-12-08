@@ -50,17 +50,69 @@ export function tripAnchors(data: SearchResults, days: ItineraryDay[]): LatLng[]
 }
 
 /**
+ * 這次推薦的情況（2026-12-08 Camilla 選乙，PRD 4.2）：
+ * - browse：行程還沒有地點，列打開的城市附近有通票涵蓋的景點（標題「附近有通票涵蓋的景點」）
+ * - related：行程裡已經有景點被某張通票涵蓋，推薦同一張票還涵蓋、還沒排的景點
+ * - none：行程有地點，但沒有景點被通票涵蓋（或任選名額已經用完）→ 整段不出現
+ */
+export type PassPickMode = "browse" | "related" | "none";
+
+/**
+ * 行程裡被這張通票涵蓋的景點（去重，用景點算不用票種：同一個景點排兩種票只佔一個名額）。
+ * 回傳 full 與 quota 各自的景點，任選制要知道還剩幾個名額
+ */
+function tripCoverage(data: SearchResults, p: SearchResults["passes"][number], tripTicketIds: Set<string>) {
+  const ticketToAttr = new Map(data.attractions.flatMap(a => a.ticketOptions.map(t => [t.id, a] as const)));
+  const full = new Set<Attraction>(), quota = new Set<Attraction>();
+  for (const c of p.coverage) {
+    const tid = c.match?.ticketId;
+    if (!tid || !tripTicketIds.has(tid)) continue;
+    const a = ticketToAttr.get(tid);
+    if (a) (c.mode === "quota" ? quota : full).add(a);
+  }
+  return { full, quota };
+}
+
+/**
  * near：只列離這些點 radiusKm 內的景點（2026-12-01 Camilla 選甲，PRD 4.2）。
  * 起因：函館的推薦列出定山溪溫泉（札幌附近，約 250 公里）——原本從整個北海道挑、不看距離。
  * 呼叫端傳行程地點；行程還沒有地點時傳打開的城市中心。不傳或空陣列＝不過濾（維持舊行為）。
- * 景點沒有座標（東京、大阪示範資料）就照列：判斷不了距離，寧可多列一個推薦，不要漏掉
+ * 景點沒有座標（東京、大阪示範資料）就照列：判斷不了距離，寧可多列一個推薦，不要漏掉。
+ *
+ * tripTicketIds（2026-12-08 Camilla 選乙）：行程裡的門票 ID。傳了就只推薦「跟行程有關」的：
+ * 行程裡已有景點被某張通票涵蓋，才推薦同一張票涵蓋的其他景點。
+ * 起因：她貼上真實北海道行程（札幌、小樽、旭川、美瑛），推薦卻列出 5 間定山溪溫泉——
+ * 離圓山公園 16 公里，30 公里擋不掉，但她根本沒去，推薦要有「跟我的行程有關」的理由。
+ * 任選制（quota）的名額已經被行程用完就不推薦：再加一個，同一張票也不會多涵蓋（引擎只算單張）。
+ * 不傳（undefined）＝行程還空白，照舊列附近有涵蓋的景點（browse）
  */
-export function passPicks(data: SearchResults, excludeIds: string[] = [], limit = PASS_PICKS_LIMIT, near: LatLng[] = [], radiusKm = 30): { picks: PassPick[]; coveredTotal: number } {
+export function passPicks(data: SearchResults, excludeIds: string[] = [], limit = PASS_PICKS_LIMIT, near: LatLng[] = [], radiusKm = 30, tripTicketIds?: string[]): { picks: PassPick[]; coveredTotal: number; mode: PassPickMode } {
+  const trip = tripTicketIds ? new Set(tripTicketIds) : undefined;
+  // related：哪些通票跟行程有關，以及要在卡片上說「你行程裡的哪個景點也用這張」
+  const relatedPasses = new Map<string, Related>();
+  if (trip) {
+    for (const p of data.passes) {
+      const { full, quota } = tripCoverage(data, p, trip);
+      const quotaItems = p.coverage.filter(c => c.mode === "quota");
+      const quotaN = quotaItems.length ? (quotaItems[0] as { quota: number }).quota : 0;
+      const quotaLeft = quotaN - quota.size;
+      if (!full.size && !quota.size) continue;
+      // 任選名額用完時，同一張票 full 涵蓋的景點照樣推薦，只是 quota 的不推薦
+      relatedPasses.set(p.id, { names: [...full, ...quota].map(a => shortName(a.name)), quotaFull: quotaLeft <= 0 });
+    }
+  }
   const all: PassPick[] = [];
   for (const a of data.attractions) {
     if (!a.ticketOptions.length) continue;
     if (near.length && a.location && !near.some(p => distanceKm(p, a.location!) <= radiusKm)) continue;
-    const label = coverageLabel(data, a);
+    let label: string;
+    if (trip) {
+      // 已經在行程裡的景點不推薦
+      if (a.ticketOptions.some(t => trip.has(t.id))) continue;
+      label = relatedLabel(data, a, relatedPasses);
+    } else {
+      label = coverageLabel(data, a);
+    }
     if (!label) continue;
     // 卡片「加入」用最便宜的票，排序也用它（同一個景點不會因為有貴的票種被排前面）
     const ticket = [...a.ticketOptions].sort((x, y) => x.price - y.price)[0];
@@ -69,5 +121,35 @@ export function passPicks(data: SearchResults, excludeIds: string[] = [], limit 
   const picks = all.filter(x => !excludeIds.includes(x.attraction.id))
     .sort((x, y) => y.ticket.price - x.ticket.price)
     .slice(0, limit);
-  return { picks, coveredTotal: all.length };
+  const mode: PassPickMode = !trip ? "browse" : all.length ? "related" : "none";
+  return { picks, coveredTotal: all.length, mode };
+}
+
+/** 「景福宮 (Gyeongbokgung)」→「景福宮」：卡片上提行程裡的景點，括號裡的外文太長 */
+function shortName(name: string): string {
+  return name.replace(/\s*\(.*\)$/, "");
+}
+
+/** related 的說明：「Discover Seoul Pass 涵蓋・行程裡的景福宮也用這張」。這個景點跟行程無關就是空字串 */
+interface Related {
+  /** 行程裡用到這張票的景點（卡片上提前兩個） */
+  names: string[];
+  /** 任選名額已被行程用完 */
+  quotaFull: boolean;
+}
+
+function relatedLabel(data: SearchResults, a: Attraction, related: Map<string, Related>): string {
+  const ids = new Set(a.ticketOptions.map(t => t.id));
+  const parts: string[] = [];
+  for (const p of data.passes) {
+    const r = related.get(p.id);
+    if (!r) continue;
+    const c = p.coverage.find(x => x.match?.ticketId && ids.has(x.match.ticketId));
+    if (!c) continue;
+    if (c.mode === "quota" && r.quotaFull) continue;
+    const name = p.groupName ?? p.name;
+    const text = (c.mode === "quota" ? `${name}可選（任選 ${c.quota} 個）` : `${name}涵蓋`) + `・行程裡的${r.names.slice(0, 2).join("、")}也用這張`;
+    if (!parts.includes(text)) parts.push(text);
+  }
+  return parts.join("・");
 }
