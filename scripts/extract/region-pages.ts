@@ -101,10 +101,16 @@ export function renderWithChrome(url: string): Promise<string> {
  * 漏讀排除＝太樂觀的錯，所以讀條款前把同一個網站的條款頁也抓來。
  * 通用規則（不分地區）：連結文字或網址像「利用條件、注意事項、常見問題、規約」，只收同一個網站，最多 max 個。
  */
-const TERMS_LINK = /利用条件|ご利用の注意|ご利用案内|注意事項|よくある(ご)?質問|規約|利用規則|使用說明|使用須知|常見問題|購買須知|faq|terms|conditions|notice/i;
+/**
+ * 2026-12-08 加「使える施設、ご利用ガイド、適用路線」這類：F4 東京 ④ 的ぐるっとパス，107 個設施清單在「使える施設」頁，
+ * 舊規則只認「規約、注意事項」，往下一層抓到 0 頁，整張票被當成不涵蓋任何設施；東京フリーきっぷ 的
+ * 「座席定員制バス不能搭」在都營的「各種乗車券と適用路線」頁。景點通票的設施清單、交通票的適用範圍跟條款一樣影響金額
+ */
+const TERMS_LINK = /利用条件|ご利用の注意|ご利用案内|利用ガイド|注意事項|よくある(ご)?質問|規約|利用規則|使用說明|使用須知|常見問題|購買須知|使える施設|対象施設|施設一覧|参加施設|利用できる施設|適用路線|ご利用いただける|對象設施|可使用設施|設施一覽|faq|terms|conditions|notice|guide|facilities|attractions|spots/i;
 /** 網站本身的規約、隱私權、公司資訊（頁尾常見，跟票無關；2026-12-07 乾跑時 JTB 抓到「サイトご利用にあたって」） */
 const SITE_POLICY = /サイト|ウェブ|web ?site|個人情報|プライバシー|privacy|cookie|クッキー|会社概要|運営|webmaster|operate|免責|著作権|sitemap/i;
-export function termsLinks(html: string, base: string, max = 2): string[] {
+// 上限從 2 改 4（2026-12-08）：加了設施清單、適用路線之後，2 個常被 FAQ、規約先佔掉
+export function termsLinks(html: string, base: string, max = 4): string[] {
   const safe = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
   const baseHost = hostOf(base);
   const out: string[] = [];
