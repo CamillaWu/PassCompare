@@ -1,4 +1,5 @@
 import { countableDays, notCountedNotes } from "../itinerary/countable";
+import { dayTimeline, minutesToHhmm } from "../itinerary/timeline";
 import { inRange, priceOn } from "./date-price";
 import type {
   Assumption,
@@ -38,6 +39,7 @@ import { amountText } from "../money";
  *  - 限定日（usableOn）與季節票：有出發日期就檢查；沒有就標 RULE_NOT_MODELLED，該方案不列為最划算
  *  - 景點通票：全額涵蓋、單張額度制（挑單買最貴的 N 個）、每處限用一次
  *  - 條件式涵蓋與折扣：當作沒涵蓋、以原價計入並揭露（行程沒有幾點到，算不了）
+ *  - 小時票（v3.15，決定 50）：照推算時刻算，開卡可以在一天中間，留 2 小時緩衝
  *  - 名稱對不上但看起來像同一個設施：不猜，標 NAME_UNMATCHED
  *  - 票券用不上的提示：只說差幾天、挪了能省多少，不改行程
  *
@@ -62,6 +64,17 @@ export interface PricingOutput {
 const MAX_PASSES_PER_PLAN = 3;
 /** 除了全部單買之外，最多列出幾個方案 */
 const MAX_PLANS_SHOWN = 4;
+/**
+ * 小時票的緩衝（v3.15，決定 50，Camilla 選乙）：開卡後 N−2 小時內到的景點、出發的車段才算涵蓋。
+ * 時刻是推算的（停留沒填 90 分、車程先估 30 分），實際可能比推算晚；不留緩衝會算太樂觀（規則 3）
+ */
+const HOURLY_BUFFER_MINUTES = 120;
+/**
+ * 小時票除了「每天出發時開卡」以外，最多再試幾個開卡時刻。每多一個候選，組合數就乘上去；
+ * 挑單張能涵蓋最多錢的幾個，夠找到跨夜最划算的那個
+ */
+const MAX_EXTRA_STARTS = 6;
+const DAY_MINUTES = 1440;
 
 // ==========================================
 // 內部型別
@@ -70,6 +83,8 @@ const MAX_PLANS_SHOWN = 4;
 interface Visit {
   instanceId: string;
   dayIndex: number;
+  /** 推算的到達時刻：從第 1 天 0:00 起算的分鐘數（v3.15） */
+  at: number;
   ticket: Ticket;
   attraction: Attraction;
 }
@@ -82,11 +97,19 @@ interface Day {
   /** 有填出發日期才有 */
   date?: Date;
   rides: number;
+  /** 推算的出發到結束時刻，從第 1 天 0:00 起算的分鐘數（v3.15）。不知道幾點的東西要整段都在有效時間內才算 */
+  span: [number, number];
 }
 
 interface Window {
   from: number;
   to: number;
+  /**
+   * 小時票才有（v3.15，決定 50）：開卡時刻與最後算涵蓋的時刻，從第 1 天 0:00 起算的分鐘數。
+   * 沒有就照整天算（連續 N 天、N 個日曆日，以及「票券用不上的提示」的假設區間）
+   */
+  startAt?: number;
+  endAt?: number;
 }
 
 /** 一張通票對一個景點的判斷結果 */
@@ -180,6 +203,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const closedVisits: { dayIndex: number; name: string; note?: string }[] = [];
   for (const day of itinerary.days) {
     const date = days.find(d => d.dayIndex === day.dayIndex)?.date;
+    const timeline = dayTimeline(day);
     for (const item of day.items) {
       if (item.type !== "ticket") continue;
       const found = ticketIndex.get(item.refId);
@@ -187,7 +211,8 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       const r = priceOn(found.ticket, date, "low");
       if (r.byDate && !date) seasonalNoDate.add(found.ticket.id);
       if (r.closed) closedVisits.push({ dayIndex: day.dayIndex, name: found.attraction.name.replace(/\s*\(.*\)$/, ""), note: r.closed.note });
-      visits.push({ instanceId: item.instanceId, dayIndex: day.dayIndex, ticket: { ...found.ticket, price: r.price }, attraction: found.attraction });
+      const at = absMinute(day.dayIndex, timeline.items.get(item.instanceId)?.arrive ?? timeline.start);
+      visits.push({ instanceId: item.instanceId, dayIndex: day.dayIndex, at, ticket: { ...found.ticket, price: r.price }, attraction: found.attraction });
     }
   }
   const customItems = itinerary.days.flatMap(d => d.items).filter(i => i.type === "custom" || i.type === "place");
@@ -197,10 +222,10 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   // 資料守門（PRD 4.2）：會讓錢算錯的通票不拿來比價，寫進計算前提；可疑的帶著問題進比價
   const guard = guardSearchResults(data);
   const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
-  const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex));
   // 開車的路段（決定 51）不算車資、不算通票涵蓋：直接不放進比價。上面 legDays 照樣算它，那天才不會退回「搭 N 趟」
   const legs = (request.legs ?? []).filter(l => !l.drive);
   const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities };
+  const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
   // ---- 全部單買 ----
   const baselineEval = evaluate([], new Map(), ctx);
@@ -338,6 +363,7 @@ function buildDays(
     .sort((a, b) => a.dayIndex - b.dayIndex)
     .map(d => ({
       dayIndex: d.dayIndex,
+      span: daySpan(d),
       date: start ? addDays(start, d.dayIndex - 1) : undefined,
       rides: legDays.has(d.dayIndex) ? 0 : d.items.filter(i => i.type === "transport").length,
       // 當天在哪個城市：以第一個景點的城市為準（5C，給通票適用範圍與單程票價用）
@@ -352,11 +378,12 @@ function buildDays(
 function preparePass(
   pass: Pass,
   days: Day[],
-  ticketIndex: Map<string, { ticket: Ticket; attraction: Attraction }>
+  ticketIndex: Map<string, { ticket: Ticket; attraction: Attraction }>,
+  ctx: EvalContext
 ): PreparedPass {
   const v = pass.validity;
 
-  // 小時券換算成連續天數：假設第一天一早啟用，72 小時＝3 天。寫進計算前提。
+  // 小時票的天數只給「票券用不上的提示」估跨度用；涵蓋照時刻算（v3.15，決定 50）
   const length =
     v.type === "continuous_hours" ? Math.ceil(v.hours / 24)
     : v.type === "date_range" ? null
@@ -366,7 +393,7 @@ function preparePass(
   for (const day of days) usable.set(day.dayIndex, isUsableOn(pass, day.date));
 
   const dayIndices = days.map(d => d.dayIndex);
-  const windows: Window[] =
+  let windows: Window[] =
     length === null
       ? [{ from: dayIndices[0] ?? 1, to: dayIndices[dayIndices.length - 1] ?? 1 }]
       : dayIndices.map(s => ({ from: s, to: s + length - 1 }));
@@ -437,7 +464,92 @@ function preparePass(
     return fallback;
   };
 
+  // 小時票：開卡時刻可以是每天出發時（等於以前的「一早開卡」），或任何一個這張票能用的景點、車段（跨夜開卡，決定 50）
+  if (v.type === "continuous_hours") {
+    const prepared: PreparedPass = { pass, length, usable, windows: [], quota, decide };
+    const make = (startAt: number) => hourlyWindow(startAt, v.hours, days);
+    const morning = days.map(d => make(d.span[0]));
+    const morningStarts = new Set(morning.map(w => w.startAt));
+    const extra = new Set<number>();
+    for (const visit of ctx.visits) if (decide(visit).kind !== "none") extra.add(visit.at);
+    if (pass.transportCoverage) {
+      for (const leg of ctx.legs) {
+        if (leg.departMinute === undefined || !legCoverable(pass, leg)) continue;
+        extra.add(absMinute(leg.dayIndex, leg.departMinute));
+      }
+    }
+    const extras = [...extra]
+      .filter(t => !morningStarts.has(t))
+      .map(make)
+      .map(w => ({ w, value: windowValue(prepared, w, ctx) + legsValue(pass, w, ctx) }))
+      .filter(x => x.value > 0)
+      .sort((a, b) => b.value - a.value || a.w.startAt! - b.w.startAt!)
+      .slice(0, MAX_EXTRA_STARTS)
+      .map(x => x.w);
+    windows = [...morning, ...extras];
+  }
+
   return { pass, length, usable, windows, quota, decide };
+}
+
+/** 從第 1 天 0:00 起算的分鐘數 */
+function absMinute(dayIndex: number, minuteOfDay: number): number {
+  return (dayIndex - 1) * DAY_MINUTES + minuteOfDay;
+}
+
+/** 這天推算的出發到結束時刻 */
+function daySpan(day: CompareRequest["itinerary"]["days"][number]): [number, number] {
+  const t = dayTimeline(day);
+  return [absMinute(day.dayIndex, t.start), absMinute(day.dayIndex, t.end)];
+}
+
+/**
+ * 小時票從 startAt 開卡的區間。from／to 是「有用到的天」：to 取最後一個在 endAt 前就出發的那天，
+ * 早上開卡的 24 小時票只寫「第 N 天」，不會因為有效到隔天清晨就寫成兩天
+ */
+function hourlyWindow(startAt: number, hours: number, days: Day[]): Window {
+  const endAt = startAt + hours * 60 - HOURLY_BUFFER_MINUTES;
+  const from = Math.floor(startAt / DAY_MINUTES) + 1;
+  const reached = days.filter(d => d.dayIndex >= from && d.span[0] <= endAt).map(d => d.dayIndex);
+  return { from, to: Math.max(from, ...reached), startAt, endAt };
+}
+
+/** 區間內被這張票整段涵蓋的路段值多少錢。只用來挑小時票的開卡時刻，不進金額 */
+function legsValue(pass: Pass, w: Window, ctx: EvalContext): number {
+  if (!pass.transportCoverage) return 0;
+  let v = 0;
+  for (const leg of ctx.legs) {
+    if (leg.dayIndex < w.from || leg.dayIndex > w.to || !inTime(w, legTime(leg, ctx)) || !legCoverable(pass, leg)) continue;
+    v += Math.min(...leg.options.map(o => o.fare ?? ctx.fare));
+  }
+  return v;
+}
+
+/** 這段路有沒有一種走法整段都被這張票涵蓋。只用來挑小時票的開卡時刻 */
+function legCoverable(pass: Pass, leg: LegInput): boolean {
+  if (leg.status !== "ok") return false;
+  return leg.options.some(o => o.steps.length > 0 && o.steps.every(step => coversStepCached(pass, step, new Set(), new Set()) === "covered"));
+}
+
+/**
+ * 這個時刻在不在區間裡（v3.15）。at 是單一時刻（景點到達、車段出發）；
+ * 不知道幾點的（沒有推算時刻的路段、「搭 N 趟」）傳整天的時段，要整段都在有效時間內才算（保守）
+ */
+function inTime(w: Window, at: number | [number, number]): boolean {
+  if (w.startAt === undefined || w.endAt === undefined) return true;
+  const [a, b] = typeof at === "number" ? [at, at] : at;
+  return a >= w.startAt && b <= w.endAt;
+}
+
+/** 路段的推算出發時刻；沒有就用整天 */
+function legTime(leg: LegInput, ctx: EvalContext): number | [number, number] {
+  if (leg.departMinute !== undefined) return absMinute(leg.dayIndex, leg.departMinute);
+  return ctx.days.find(d => d.dayIndex === leg.dayIndex)?.span ?? [absMinute(leg.dayIndex, 0), absMinute(leg.dayIndex, DAY_MINUTES - 1)];
+}
+
+/** 一天的時段 */
+function daySpanOf(dayIndex: number, ctx: EvalContext): [number, number] {
+  return ctx.days.find(d => d.dayIndex === dayIndex)?.span ?? [absMinute(dayIndex, 0), absMinute(dayIndex, DAY_MINUTES - 1)];
 }
 
 /** 這張票在這一天能不能用。沒有日期就回 null（不知道） */
@@ -482,9 +594,10 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   const usedOnce = new Set<string>();
   for (const p of subset) if (p.quota !== null) quotaLeft.set(p.pass.id, p.quota);
 
-  const inWindow = (p: PreparedPass, dayIndex: number) => {
+  // at：景點到達、車段出發的推算時刻；不知道幾點就是整天（小時票才看，v3.15）
+  const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => {
     const w = windows.get(p.pass.id);
-    return !!w && dayIndex >= w.from && dayIndex <= w.to && p.usable.get(dayIndex) !== false;
+    return !!w && dayIndex >= w.from && dayIndex <= w.to && p.usable.get(dayIndex) !== false && inTime(w, at);
   };
   const credit = (p: PreparedPass, dayIndex: number, amount: number) => {
     usefulness.set(p.pass.id, (usefulness.get(p.pass.id) ?? 0) + amount);
@@ -503,10 +616,10 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     for (const p of subset) {
       const d = p.decide(visit);
       if (d.kind === "none") {
-        if (d.reason && inWindow(p, visit.dayIndex)) note ??= { note: d.reason, flag: d.flag };
+        if (d.reason && inWindow(p, visit.dayIndex, visit.at)) note ??= { note: d.reason, flag: d.flag };
         continue;
       }
-      if (!inWindow(p, visit.dayIndex)) {
+      if (!inWindow(p, visit.dayIndex, visit.at)) {
         note ??= { note: `不在「${displayName(p.pass)}」的使用區間內` };
         continue;
       }
@@ -540,7 +653,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   for (const day of ctx.days) {
     if (day.rides === 0) continue;
     const p = subset.find(q =>
-      q.pass.transportCoverage && inWindow(q, day.dayIndex) &&
+      q.pass.transportCoverage && inWindow(q, day.dayIndex, day.span) &&
       (!q.pass.applicableArea || !day.cityName || q.pass.applicableArea.cities.includes(day.cityName))
     );
     if (p) {
@@ -560,7 +673,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       // 查不到路線（日本的公車沒有開放資料，PRD 4.2，2026-11-26）：兩端都在某張通票的公車範圍附近，
       // 就算「可能涵蓋」，用「可能再省」顯示。金額照樣保守算一趟，不影響排名
       if (leg.status === "unavailable") {
-        const possible = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex) && busAreaPossible(p.pass, leg, ctx.cities));
+        const possible = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)) && busAreaPossible(p.pass, leg, ctx.cities));
         if (possible.length > 0) {
           choice.uncertainSaving = ctx.fare;
           choice.uncertainNotes = possible.map(p =>
@@ -577,7 +690,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     let optimistic = Infinity;
     let optimisticNotes: string[] = [];
     let optimisticBy: PreparedPass[] = [];
-    const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex));
+    const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)));
     for (const option of leg.options) {
       const notes = new Set<string>();
       const steps = option.steps.map(step => {
@@ -812,7 +925,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       qty: 1,
       unit_price: passPrice(p, w, ctx).price,
       subtotal: passPrice(p, w, ctx).price,
-      notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}` : ""]
+      notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}${startClock(w, ctx, p.pass.validity.type === "continuous_hours" ? p.pass.validity.hours : undefined)}` : ""]
         .filter(Boolean)
         .join("・"),
       // 購買須知改到「怎麼買」裡（UJM G 站，2026-11-26），收據只留折扣與優惠
@@ -1056,12 +1169,12 @@ function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): C
 function windowValue(p: PreparedPass, w: Window, ctx: EvalContext): number {
   let v = 0;
   for (const visit of ctx.visits) {
-    if (visit.dayIndex < w.from || visit.dayIndex > w.to || p.usable.get(visit.dayIndex) === false) continue;
+    if (visit.dayIndex < w.from || visit.dayIndex > w.to || p.usable.get(visit.dayIndex) === false || !inTime(w, visit.at)) continue;
     if (p.decide(visit).kind !== "none") v += visit.ticket.price;
   }
   if (p.pass.transportCoverage) {
     for (const d of ctx.days) {
-      if (d.dayIndex < w.from || d.dayIndex > w.to || !d.rides) continue;
+      if (d.dayIndex < w.from || d.dayIndex > w.to || !d.rides || !inTime(w, d.span)) continue;
       if (p.pass.applicableArea && d.cityName && !p.pass.applicableArea.cities.includes(d.cityName)) continue;
       v += d.rides * (d.fare ?? ctx.fare);
     }
@@ -1133,7 +1246,7 @@ function buildAssumptions(
     {
       key: "hours_to_days",
       label: "小時制通票",
-      value: "以連續天數計：24 小時＝1 天、72 小時＝3 天，假設第一天一早啟用",
+      value: "照推算的時刻算：每天出發時間（沒填 09:00）、每個景點停留（沒填 90 分）、每段車程先估 30 分。開卡可以在一天中間（例如下午到才開），開卡後到第 N−2 小時前到的景點、出發的車段才算涵蓋，留 2 小時誤差",
     },
     {
       key: "ticket_option",
@@ -1360,6 +1473,20 @@ function describePerks(pass: Pass): string[] {
 // ==========================================
 // 小工具
 // ==========================================
+
+/**
+ * 小時票不是一早開卡時，寫出推算的開卡時刻（v3.15，決定 50）：使用者要知道那天下午才開，
+ * 不然一早就用掉，後面算好的涵蓋就不成立
+ */
+function startClock(w: Window, ctx: EvalContext, hours?: number): string {
+  if (w.startAt === undefined) return "";
+  const day = ctx.days.find(d => d.dayIndex === w.from);
+  // 一早開卡、而且用的天數跟整天算一樣（24 小時用 1 天、48 小時用 2 天）就不用特別寫；
+  // 跨夜（24 小時用到隔天）一定要寫，不然使用者會一早就開
+  const crossesNight = hours !== undefined && w.to - w.from + 1 > Math.ceil(hours / 24);
+  if (day && day.span[0] === w.startAt && !crossesNight) return "";
+  return `（第 ${w.from} 天約 ${minutesToHhmm(w.startAt)} 開始用）`;
+}
 
 function dayRange(from: number, to: number): string {
   return from === to ? `第 ${from} 天` : `第 ${from}–${to} 天`;

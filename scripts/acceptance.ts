@@ -828,6 +828,25 @@ console.log("\nC3 用通票可以省錢的 5 個");
   const ex = passPicks(getMockData("seoul"), seoul.picks.map(p => p.attraction.id));
   check("熱門清單已列的不重複：全部排除時沒有推薦，但知道有涵蓋的景點", ex.picks.length === 0 && ex.coveredTotal === 4);
   check("最多 5 個", passPicks(getMockData("seoul"), [], 2).picks.length === 2);
+  // 2026-12-08 Camilla 選乙：行程有地點時，只推薦跟行程有關的
+  check("行程空白：列附近有涵蓋的（browse）", seoul.mode === "browse");
+  const sData = getMockData("seoul");
+  const gy = sData.attractions.find(a => a.name.startsWith("景福宮"))!;
+  const rel = passPicks(sData, [], undefined, [], 30, [gy.ticketOptions[0].id]);
+  check("行程有景福宮：推薦同一張 Discover Seoul Pass 的其他景點，不含景福宮本身", rel.mode === "related" && rel.picks.length === 3 && !rel.picks.some(p => p.attraction.id === gy.id), rel.picks.map(p => p.attraction.name).join("、"));
+  check("related 的說明寫出行程裡哪個景點也用這張", rel.picks.every(p => p.label.includes("行程裡的景福宮也用這張")), rel.picks[0]?.label);
+  const hkd = getMockData("hokkaido");
+  const maruyama = [{ lat: 43.0545, lng: 141.3197 }];
+  const none = passPicks(hkd, [], undefined, maruyama, 30, []);
+  check("Camilla 的北海道行程（住圓山、沒排定山溪）：不推薦定山溪溫泉，整段不出現", none.mode === "none" && none.picks.length === 0, JSON.stringify(none.picks.map(p => p.attraction.name)));
+  const furu = hkd.attractions.find(a => a.name.includes("ふる川"))!;
+  const full = passPicks(hkd, [], undefined, maruyama, 30, [furu.ticketOptions[0].id]);
+  check("任選 1 間的名額已被行程用完（排了ふる川）：不再推薦其他 5 間", full.mode === "none", JSON.stringify(full.picks.map(p => p.attraction.name)));
+  // 2026-12-08 Camilla 選乙：同一張任選票合成一張代表卡，點了展開
+  const browse = passPicks(hkd, [], undefined, maruyama, 30);
+  const jz = browse.picks.filter(p => p.label.startsWith("定鐵巴士 定山溪"));
+  check("行程空白、打開札幌：定山溪 6 間合成一張代表卡（最貴的當代表），其他 5 間在展開裡", jz.length === 1 && jz[0].siblings?.length === 5 && jz[0].siblings.every(sb => sb.ticket.price <= jz[0].ticket.price), JSON.stringify(browse.picks.map(p => [p.attraction.name, p.siblings?.length])));
+  check("full 涵蓋的不合併（首爾 4 個照樣 4 張）", passPicks(getMockData("seoul")).picks.length === 4 && passPicks(getMockData("seoul")).picks.every(p => !p.siblings));
   const tyo = getMockData("tokyo").attractions;
   check("沒有座標的景點用名稱對：Google「東京晴空塔」對到我們的晴空塔", matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.id === "attr_TYO_001" || matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.name.startsWith("東京晴空塔") === true);
   check("沒有座標的景點：名稱太短或只是相似不算（「明治神宮」對不到）", !matchAttraction({ id: "x", name: "明治神宮", lat: 35.67, lng: 139.69 }, tyo));
@@ -913,7 +932,11 @@ console.log("\nE、F 站 每天的明細（2026-11-26）");
   const d3 = best.daily.find(d => d.dayIndex === 3)!.lines.find(l => l.name.startsWith("樂天世界"))!;
   check("最省錢：第 3 天樂天世界由 Discover Seoul Pass 涵蓋，付 0", d3.paid === 0 && d3.coveredBy === "pass_ATT_SEL_DSP24", JSON.stringify(d3));
   const wc = best.windowChoices.find(w => w.passId === "pass_ATT_SEL_DSP24");
-  check("為什麼用在第 3 天：第 3 天涵蓋 ₩62,000，次好是第 2 天 ₩32,000", wc?.chosen.fromDay === 3 && wc.chosen.value === 62000 && wc.nextBest?.fromDay === 2 && wc.nextBest.value === 32000, JSON.stringify(wc));
+  // v3.15（決定 50）改了答案，看過結果才改：24 小時票可以第 2 天中午到昌德宮才開，用到第 3 天早上的樂天世界
+  //（推算 11:30 開、隔天 09:30 到，在 22 小時內），比只用第 3 天多涵蓋 ₩29,000
+  check("為什麼用在第 2～3 天：第 2 天約 11:30 開，涵蓋 ₩91,000；次好是只用第 3 天 ₩62,000", wc?.chosen.fromDay === 2 && wc.chosen.toDay === 3 && wc.chosen.value === 91000 && wc.nextBest?.fromDay === 3 && wc.nextBest.value === 62000, JSON.stringify(wc));
+  const dsp = best.components.find(c => c.id === "pass_ATT_SEL_DSP24");
+  check("收據寫出開卡時刻：第 2 天約 11:30 開始用", !!dsp?.notes?.includes("第 2 天約 11:30 開始用"), dsp?.notes);
   const hkd = run(getMockData("hokkaido"), [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }]);
   check("函館（另一個地區）也加得起來", hkd.results.every(r => r.daily.flatMap(d => d.lines).reduce((n, l) => n + l.paid, 0) + r.passWindows.reduce((n, w) => n + getMockData("hokkaido").passes.find(p => p.id === w.passId)!.price, 0) === r.price_total));
 }
@@ -1434,6 +1457,44 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const lines = (op: string) => (p48.transportCoverage?.rules.find(r => r.operators?.[0]?.nameInTerms === op)?.scope as any)?.lines?.map((l: any) => l.nameInTerms) ?? [];
     check("48h：Obus 1～14、Albus 20～28 拆成一條一條（含 25 號、151 號）", lines("Obus").length === 14 && lines("Albus").includes("25") && lines("Albus").includes("151"), JSON.stringify([lines("Obus"), lines("Albus")]));
     check("Salzburg Card 48h 兩天：動物園、海爾布倫宮、莫札特出生地、溫特山纜車都算涵蓋 → €45", c48?.price_total === 45, JSON.stringify(two.results.map(r => [r.planName, r.price_total])));
+  }
+
+  console.log("\n小時票照推算時刻算（v3.15，決定 50，2026-12-08 Camilla 選乙：留 2 小時緩衝）");
+  {
+    const d = getMockData("austria");
+    const withCards = { ...d, passes: resolveCoverageMatches(d.passes, d.attractions) };
+    const stay = (refId: string, stayMinutes: number) => ({ ...ticket(refId), stayMinutes });
+    // 第 1 天 13:00 到薩爾斯堡：動物園 13:30 到、停 2 小時，海爾布倫宮 16:00 到。
+    // 第 2 天 day2Start 出發：莫札特出生地出發後 30 分到、停 1 小時，溫特山纜車再 1.5 小時後到
+    const trip = (day2Start: string) => run(withCards, [
+      { dayIndex: 1, startTime: "13:00", items: [stay("tkt_SALZBURG_ZOO", 120), ticket("tkt_HELLBRUNN")] },
+      { dayIndex: 2, startTime: day2Start, items: [stay("tkt_MOZART_BIRTHPLACE", 60), ticket("tkt_UNTERSBERG")] },
+    ], "2027-05-28");
+    // 只買 Salzburg Card 24 小時的方案
+    const card24 = (out: ReturnType<typeof run>) => out.results.find(r => r.planId === "plan_pass_ATT_SZG_CARD24");
+    const a = card24(trip("09:00"));
+    // 第 1 天 13:00 出發就開卡 → 隔天 11:00 前到的才算（24 − 2 小時）：莫札特 09:30、溫特山 11:00 都算
+    check("下午開卡用到隔天早上：24h €38 涵蓋動物園、海爾布倫宮、莫札特、溫特山（隔天 11:00 到，在 11:00 前）", a?.price_total === 38, JSON.stringify(a && { total: a.price_total, daily: a.daily }));
+    const comp = a?.components.find(c => c.id === "pass_ATT_SZG_CARD24");
+    check("跨夜要寫開卡時刻：「第 1 天約 13:00 開始用」", !!comp?.notes?.includes("第 1 天約 13:00 開始用"), comp?.notes);
+    const b = card24(trip("10:30"));
+    // 第 2 天 10:30 出發：13:00 開卡只蓋到 11:00，莫札特 11:00 到、溫特山 12:30 到。引擎改挑 16:00 在海爾布倫宮開，動物園另付
+    check("開卡時刻會自己挑：改在海爾布倫宮 16:00 開，動物園另付 €17 → €55", b?.price_total === 38 + 17 && b.components.some(c => c.notes?.includes("第 1 天約 16:00 開始用")), JSON.stringify(b && { total: b.price_total, notes: b.components.map(c => c.notes) }));
+    // 緩衝：第 1 天 15:00 出發、海爾布倫宮 15:30 到；第 2 天 13:30 出發、溫特山 14:00 到。
+    // 卡其實有效到隔天 15:30，但超過緩衝（13:30）就不算，所以 24 小時票只能涵蓋其中一個
+    const tight = card24(run(withCards, [
+      { dayIndex: 1, startTime: "15:00", items: [ticket("tkt_HELLBRUNN")] },
+      { dayIndex: 2, startTime: "13:30", items: [ticket("tkt_UNTERSBERG")] },
+    ], "2027-05-28"));
+    check("緩衝 2 小時：隔天 14:00 到的溫特山（卡 15:30 才到期）不算，24h 方案 €38＋€16.50", tight?.price_total === 38 + 16.5, JSON.stringify(tight && tight.daily));
+    const morning = run(withCards, [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO")] }], "2027-05-29").results.find(r => r.planId === "plan_pass_ATT_SZG_CARD24");
+    const mc = morning?.components.find(c => c.id === "pass_ATT_SZG_CARD24");
+    check("一早開卡照舊：不寫開卡時刻、只寫「用在第 1 天」", !!mc && mc.notes!.includes("用在第 1 天") && !mc.notes!.includes("開始用"), mc?.notes);
+    const out = trip("09:00");
+    check("計算前提寫推算方法與 2 小時緩衝", out.assumptions.some(x => x.key === "hours_to_days" && x.value.includes("N−2 小時") && x.value.includes("90 分")), JSON.stringify(out.assumptions.find(x => x.key === "hours_to_days")));
+    // 路段的推算出發時刻：跟引擎同一套（出發 10:00、停 60 分、車程先估 30 分）
+    const reqs = buildLegRequests([{ dayIndex: 1, startTime: "10:00", lodging: { name: "薩爾斯堡飯店", lat: 47.8095, lng: 13.0550 }, items: [stay("tkt_MOZART_BIRTHPLACE", 60), stay("tkt_HELLBRUNN", 60)] }], d, "2027-05-28", new Date("2026-12-08T00:00:00Z"));
+    check("路段出發時刻：飯店 10:00、莫札特 11:30、海爾布倫宮 13:00", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 690, 780]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
   }
 
   console.log("\n奧地利警告（2026-12-08 Camilla 選甲：改講火車；三段換官方價後拿掉）");

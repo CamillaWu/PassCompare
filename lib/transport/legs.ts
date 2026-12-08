@@ -1,4 +1,6 @@
 import { countableDays } from "../itinerary/countable";
+// 查路線用的出發時間跟引擎的推算時刻用同一組預設值（lib/itinerary/timeline.ts）
+import { ASSUMED_LEG_MINUTES, DEFAULT_START, DEFAULT_STAY_MINUTES, dayTimeline } from "../itinerary/timeline";
 import type { DayEndpoint, ItineraryDay, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
 
 /**
@@ -25,8 +27,10 @@ export interface LegRequest {
   toName: string;
   origin: Endpoint;
   destination: Endpoint;
-  /** ISO 8601，UTC */
+  /** ISO 8601，UTC。查路線用 */
   departureTime: string;
+  /** 推算的出發時刻（當地時間當天 0:00 起的分鐘數，v3.15 決定 50）。只給引擎算小時票，跟上面查路線用的時間分開 */
+  departMinute: number;
   provider: "google" | "navitime";
   /** 有值代表不用查 API：手動整理的觀光巴士，或 NAVITIME 近到直接走路的路段（walkOption） */
   manual?: { options: LegOption[] };
@@ -34,11 +38,6 @@ export interface LegRequest {
   drive?: boolean;
 }
 
-const DEFAULT_START = "09:00";
-/** 有人填了停留時間時，沒填的景點用這個值推算 */
-const DEFAULT_STAY_MINUTES = 90;
-/** 推算時還不知道路段要多久，先用這個值 */
-const ASSUMED_LEG_MINUTES = 30;
 
 /** 每天實際的住宿：沒填就沿用前一晚 */
 export function effectiveLodging(days: ItineraryDay[]): Map<number, Lodging | undefined> {
@@ -85,7 +84,8 @@ export function nearestCity(data: SearchResults, at: { lat: number; lng: number 
   return best?.name;
 }
 
-type Point = { name: string; at: Endpoint; stay?: number };
+/** leave：推算的離開時刻（v3.15），起訖點沒有 */
+type Point = { name: string; at: Endpoint; stay?: number; leave?: number };
 
 function lodgingPoint(l: Lodging, data: SearchResults, provider: "google" | "navitime"): Point | undefined {
   if (l.lat !== undefined && l.lng !== undefined) return { name: l.name, at: { lat: l.lat, lng: l.lng } };
@@ -218,6 +218,7 @@ export function buildLegRequests(
     // 結束地：選了就用，沒選就回今晚住宿（含沿用前一晚）。最後一天要去機場，選「結束於 新千歲機場」
     const end = to.abroad ? undefined : to.point ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
 
+    const timeline = dayTimeline(day);
     const stops: Point[] = [];
     const offset0 = start ? 1 : 0;
     // 自駕（決定 51）：取車、還車在路線上的第幾個點。開車的路段＝起點在 pickAt 之後、終點在 dropAt 之前
@@ -225,12 +226,13 @@ export function buildLegRequests(
     let dropAt = Infinity;
     for (const item of day.items) {
       const stopsBefore = stops.length;
+      const leave = timeline.items.get(item.instanceId)?.leave;
       if (item.type === "ticket") {
         const p = places.get(item.refId);
-        if (p) stops.push({ ...p, stay: item.stayMinutes });
+        if (p) stops.push({ ...p, stay: item.stayMinutes, leave });
       } else if (item.type === "place" && item.reason !== "other_region" && item.lat !== undefined && item.lng !== undefined) {
         // 沒有門票的地點（v3.5）：有座標就當一站。別的地區的不算（決定 39a），不然會出現「函館飯店 → 首爾」
-        stops.push({ name: item.name, at: { lat: item.lat, lng: item.lng }, stay: item.stayMinutes });
+        stops.push({ name: item.name, at: { lat: item.lat, lng: item.lng }, stay: item.stayMinutes, leave });
       }
       // 取車的項目本身是一站就從它開始；不是一站（自訂項目「租車」）就從它前一站開始，寧可多算一段開車（保守）
       if (day.drive?.pickUp === item.instanceId) pickAt = Math.max(0, offset0 + stops.length - 1);
@@ -257,7 +259,7 @@ export function buildLegRequests(
         requests.push({
           key: `drive:${endpointKey(from.at)}→${endpointKey(to.at)}`,
           dayIndex: day.dayIndex, fromName: from.name, toName: to.name,
-          origin: from.at, destination: to.at, departureTime: departure, provider, drive: true,
+          origin: from.at, destination: to.at, departureTime: departure, departMinute: from.leave ?? timeline.start, provider, drive: true,
         });
         continue;
       }
@@ -272,6 +274,8 @@ export function buildLegRequests(
           origin: piece.from.at,
           destination: piece.to.at,
           departureTime: departure,
+          // 從出發地出發＝當天出發時刻；從景點出發＝推算的離開時刻（v3.15）
+          departMinute: from.leave ?? timeline.start,
           provider,
           ...(piece.manual ? { manual: { options: piece.manual } } : walk ? { manual: { options: [walk] } } : {}),
         });

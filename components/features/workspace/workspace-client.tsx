@@ -7,13 +7,14 @@ import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, X } from "lucide-react";
+import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
 import { attractionLink, googleMapsSearchUrl, servingAttraction, servingHint } from "@/lib/places/same-place";
+import { dropLatinParen } from "@/lib/recommend/display-names";
 import { passPicks, tripAnchors } from "@/lib/recommend/pass-picks";
 import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
@@ -127,10 +128,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 「用通票可以省錢」只列離行程地點 30 公里內的（2026-12-01 Camilla 選甲，PRD 4.2）；
   // 行程還沒有地點時，用打開的城市中心（搜尋框選到的城市，沒有就是這個地區的第一個城市）
+  // 代表卡展開了哪幾張（同一張任選票的其他景點）
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const passPickResult = useMemo(() => {
     const anchors = tripAnchors(currentData, itineraryDays);
     const fallback = focus ?? currentData.cities[0]?.center ?? currentRegion?.centers[0];
-    return passPicks(currentData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM);
+    // 行程有地點：只推薦跟行程有關的（2026-12-08 Camilla 選乙）；還空白：列附近有涵蓋的
+    const tripTicketIds = anchors.length ? itineraryDays.flatMap(d => d.items.flatMap(i => i.type === "ticket" ? [i.refId] : [])) : undefined;
+    return passPicks(currentData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM, tripTicketIds);
   }, [currentData, matchedIds, itineraryDays, focus, currentRegion]);
   const handlePicked = (place: PickedPlace): string | void => {
     // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
@@ -685,14 +690,17 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} addLabel={addLabel} formatPrice={fmtFor(currentData.locationInfo.currencyCode)} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
-                <div className="space-y-3">
+                {/* 行程有地點、卻沒有景點被通票涵蓋：整段不出現（2026-12-08 Camilla 選乙）。不然會推薦跟行程無關的景點 */}
+                {passPickResult.mode !== "none" && <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                         {sectionHeader("picks", "用通票可以省錢", "border-teal-500", passPickResult.picks.length)}
+                         {sectionHeader("picks", passPickResult.mode === "related" ? "行程裡的通票還涵蓋這些" : "附近有通票涵蓋的景點", "border-teal-500", passPickResult.picks.length)}
                          {/* 手機不能拖，按「加入」選天數，不放這個標籤（2026-12-07 Camilla） */}
                          <Badge variant="secondary" className="hidden lg:inline-flex text-xs">拖進行程</Badge>
                     </div>
                     {sectionOpen.picks && <>
-                    <p className="text-xs text-muted-foreground">這些景點的門票有通票涵蓋。要不要買通票，排完行程系統會算</p>
+                    <p className="text-xs text-muted-foreground">{passPickResult.mode === "related"
+                      ? "你的行程已經有景點被這些通票涵蓋，加進行程可能讓通票更划算。要不要買，系統會算"
+                      : "還沒排進行程。排進去，系統才會算買通票划不划算"}</p>
                     {passPickResult.picks.length === 0 ? (
                         <p className="text-sm text-slate-500">
                             {passPickResult.coveredTotal > 0
@@ -700,7 +708,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                               // 只看 30 公里內之後（2026-12-01），遠處可能有涵蓋景點（函館看不到定山溪），所以說「附近」
                               : "附近的景點沒有通票涵蓋，省錢主要在交通"}
                         </p>
-                    ) : passPickResult.picks.map(({ attraction: attr, label }) => (
+                    ) : passPickResult.picks.map(({ attraction: attr, label, siblings }) => (
                         <ResourceCard
                             key={attr.id}
                             data={{ kind: "attraction", attraction: attr }}
@@ -710,10 +718,34 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                             draggableId={`source-${attr.id}`}
                             note={label}
                             addLabel={addLabel}
+                            extra={siblings?.length ? (
+                              // 同一張任選票的其他景點：代表卡只佔一格，點了才展開（2026-12-08 Camilla 選乙）
+                              <div className="mt-1">
+                                <button type="button" onClick={e => { e.stopPropagation(); setOpenGroups(g => ({ ...g, [attr.id]: !g[attr.id] })); }}
+                                  onPointerDown={e => e.stopPropagation()}
+                                  className="text-xs text-sky-700 hover:underline" aria-expanded={!!openGroups[attr.id]}>
+                                  同一張票還可以選另外 {siblings.length} 個 {openGroups[attr.id] ? "▴" : "▾"}
+                                </button>
+                                {openGroups[attr.id] && (
+                                  <ul className="mt-1 divide-y divide-slate-100">
+                                    {siblings.map(sb => (
+                                      <li key={sb.attraction.id} className="flex items-center justify-between gap-2 py-1 text-xs text-slate-700">
+                                        <span className="min-w-0 break-words">{dropLatinParen(sb.attraction.name)}　<span suppressHydrationWarning>{fmtFor(currentData.locationInfo.currencyCode)(sb.ticket.price)}</span></span>
+                                        <button type="button" onClick={e => { e.stopPropagation(); requestAdd({ type: "ticket", refId: sb.ticket.id }); }}
+                                          onPointerDown={e => e.stopPropagation()}
+                                          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+                                          <Plus className="w-3 h-3" />{addLabel}
+                                        </button>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            ) : undefined}
                         />
                     ))}
                     </>}
-                </div>
+                </div>}
 
                 {/* 3. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
                 {["attraction", "transport"].map(category => {

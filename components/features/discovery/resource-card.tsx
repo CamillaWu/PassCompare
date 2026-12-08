@@ -31,6 +31,8 @@ interface ResourceCardProps {
   addLabel?: string;
   /** 金額格式：跟比價結果的「台幣／當地」切換同一套（2026-12-07 Camilla：選台幣時左欄還是日圓）。沒給就用當地貨幣 */
   formatPrice?: (n: number) => string;
+  /** 卡片內、資訊列下面多放的東西（同一張任選票的其他景點，2026-12-08 Camilla 選乙） */
+  extra?: React.ReactNode;
 }
 
 /** 「由 AI 讀官方條款產生（模型），經程式檢查與 AI 核對，每條規則附原文。」這一句 */
@@ -45,7 +47,7 @@ function cheapestTicket(attraction: Attraction) {
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入", formatPrice }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入", formatPrice, extra }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
@@ -116,11 +118,13 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
       style={style}
       {...listeners}
       {...attributes}
-      className={`group flex items-start justify-between gap-2 rounded-lg border bg-white px-3 py-2 ${
+      className={`group rounded-lg border bg-white px-3 py-2 ${
         draggableId ? "lg:cursor-grab lg:active:cursor-grabbing" : ""
       } ${isDragging ? "border-orange-300 shadow-xl" : "border-slate-200 hover:border-slate-300"}`}
       aria-label={title}
     >
+      {/* extra（展開清單）放在這一列下面、跟整張卡同寬，裡面的「加入」才跟右上角的對齊（2026-12-08 Camilla：沒對齊很難看） */}
+      <div className="flex items-start justify-between gap-2">
       {draggableId && <GripVertical className="hidden lg:block w-4 h-4 mt-1 -ml-1 shrink-0 text-slate-300 group-hover:text-slate-500" aria-hidden />}
       <div className="min-w-0 flex-1">
         {isAttraction ? (
@@ -154,7 +158,8 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
             )}
             {provenanceLinks}
           </p>
-        ) : (
+        ) : null}
+        {isAttraction ? null : (
           <>
             {description && <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs">
@@ -173,6 +178,9 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
           <Plus className="w-3 h-3" />{addLabel}
         </button>
       )}
+      </div>
+      {/* 縮排跟名稱對齊：桌機左邊有拖曳把手（w-4、-ml-1，加 gap-2） */}
+      {isAttraction && extra && <div className={draggableId ? "lg:pl-5" : ""}>{extra}</div>}
     </div>
   );
 }
