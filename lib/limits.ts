@@ -15,7 +15,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 export const PASTE_PER_PERSON = 10;
 /**
  * 全站每天讀幾次貼上的行程。2026-12-02 晚上 Camilla 改成 3（原本 5）：Google 文字搜尋絕對不能超過免費額度，
- * 每日配額 160，一份行程約搜 40～60 次。要調整改 Vercel 環境變數，不用改程式
+ * 一份行程約搜 40～60 次。要調整改 Vercel 環境變數，不用改程式。
+ * 2026-12-09 Camilla 暫時把 Vercel 改成 5、主控台每日配額 160→500（測試時一天就用完 160）：
+ * 不會花錢，因為下面每月 4,800 次的煞車還在；代價是一個月的額度可能幾天就測完。設定位置見 vault《上線檢查清單》
  */
 export const pasteSiteLimit = () => Number(process.env.PASTE_DAILY_SITE_LIMIT ?? 3);
 

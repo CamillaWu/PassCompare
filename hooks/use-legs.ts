@@ -40,7 +40,8 @@ export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[],
     for (const g of perGroup) {
       for (const req of g.requests) {
         // 手動整理的觀光巴士不用查（5C）
-        if (req.manual || results[req.key] || inFlight.current.has(req.key)) continue;
+        // 開車的路段不查（決定 51）
+        if (req.manual || req.drive || results[req.key] || inFlight.current.has(req.key)) continue;
         inFlight.current.add(req.key);
         fetchLeg(req, g.offset)
           .then(r => {
@@ -57,7 +58,8 @@ export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[],
   const legsByGroup: LegInput[][] = useMemo(
     () =>
       perGroup.map(g => g.requests.map(req => {
-        const r: LegResult | undefined = req.manual ? { status: "ok", options: req.manual.options } : results[req.key];
+        const r: LegResult | undefined = req.manual ? { status: "ok", options: req.manual.options }
+          : req.drive ? { status: "ok", options: [] } : results[req.key];
         return {
           dayIndex: req.dayIndex,
           fromName: req.fromName,
@@ -69,6 +71,7 @@ export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[],
           // 兩端位置：查不到路線時，引擎用來判斷在不在通票的公車範圍附近
           ...("lat" in req.origin ? { from: { name: req.fromName, lat: req.origin.lat, lng: req.origin.lng } } : {}),
           ...("lat" in req.destination ? { to: { name: req.toName, lat: req.destination.lat, lng: req.destination.lng } } : {}),
+          ...(req.drive ? { drive: true } : {}),
         };
       })),
     [perGroup, results]

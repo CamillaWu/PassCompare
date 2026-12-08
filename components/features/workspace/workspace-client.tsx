@@ -72,6 +72,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       setLodging,
       setEndpoint,
       setStartTime,
+      setDrive,
       setStayMinutes,
       addDay,
       removeDay,
@@ -861,6 +862,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 hubs={[...new Map([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.hubs).map(h => [h.id, h])).values()]}
                 onSetEndpoint={setEndpoint}
                 onSetStartTime={setStartTime}
+                onSetDrive={setDrive}
                 onSetStayMinutes={setStayMinutes}
                 placeHint={placeHint}
                 unscheduled={unscheduled}

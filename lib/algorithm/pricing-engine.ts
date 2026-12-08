@@ -222,7 +222,8 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   // 資料守門（PRD 4.2）：會讓錢算錯的通票不拿來比價，寫進計算前提；可疑的帶著問題進比價
   const guard = guardSearchResults(data);
   const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
-  const legs = request.legs ?? [];
+  // 開車的路段（決定 51）不算車資、不算通票涵蓋：直接不放進比價。上面 legDays 照樣算它，那天才不會退回「搭 N 趟」
+  const legs = (request.legs ?? []).filter(l => !l.drive);
   const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities };
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
@@ -1283,6 +1284,16 @@ function buildAssumptions(
       key: "no_lodging_legs",
       label: "沒有住宿的日子",
       value: `第 ${noLodgingDays.join("、")} 天沒有住宿，往返飯店的交通沒算，只算景點之間的路段（只排一個景點的那天就沒有交通）。填了住宿會自動補上`,
+    });
+  }
+
+  // 自駕的日子（決定 51）：刻意不算的要讓使用者看得到。租車費每個方案都一樣，不影響哪個最划算
+  const driveDays = days.filter(d => d.drive).map(d => d.dayIndex).sort((a, b) => a - b);
+  if (driveDays.length) {
+    list.push({
+      key: "drive_days",
+      label: "自駕的日子",
+      value: `第 ${driveDays.join("、")} 天有開車：開車的路段不查大眾運輸、不算車資，也不算通票涵蓋。租車費、油錢、過路費沒算進比價（每個方案都一樣要付，不影響哪個最划算；自己加成自訂項目就照價算）`,
     });
   }
 

@@ -34,6 +34,8 @@ export interface LegRequest {
   provider: "google" | "navitime";
   /** 有值代表不用查 API：手動整理的觀光巴士，或 NAVITIME 近到直接走路的路段（walkOption） */
   manual?: { options: LegOption[] };
+  /** 開車的路段（決定 51）：不查 API、不算車資。畫面畫成「🚗 自駕」 */
+  drive?: boolean;
 }
 
 
@@ -218,7 +220,12 @@ export function buildLegRequests(
 
     const timeline = dayTimeline(day);
     const stops: Point[] = [];
+    const offset0 = start ? 1 : 0;
+    // 自駕（決定 51）：取車、還車在路線上的第幾個點。開車的路段＝起點在 pickAt 之後、終點在 dropAt 之前
+    let pickAt = 0;
+    let dropAt = Infinity;
     for (const item of day.items) {
+      const stopsBefore = stops.length;
       const leave = timeline.items.get(item.instanceId)?.leave;
       if (item.type === "ticket") {
         const p = places.get(item.refId);
@@ -227,7 +234,12 @@ export function buildLegRequests(
         // 沒有門票的地點（v3.5）：有座標就當一站。別的地區的不算（決定 39a），不然會出現「函館飯店 → 首爾」
         stops.push({ name: item.name, at: { lat: item.lat, lng: item.lng }, stay: item.stayMinutes, leave });
       }
+      // 取車的項目本身是一站就從它開始；不是一站（自訂項目「租車」）就從它前一站開始，寧可多算一段開車（保守）
+      if (day.drive?.pickUp === item.instanceId) pickAt = Math.max(0, offset0 + stops.length - 1);
+      // 還車：開到它這一站；它不是一站就開到下一站（下一個加進來的點，所以先記「目前最後一站的下一個」）
+      if (day.drive?.dropOff === item.instanceId) dropAt = offset0 + stops.length - (stopsBefore !== stops.length ? 1 : 0);
     }
+    const isDrive = (i: number) => !!day.drive && i >= pickAt && i + 1 <= dropAt;
 
     const route: Point[] = [...(start ? [start] : []), ...stops, ...(end ? [end] : [])];
     if (route.length < 2) continue;
@@ -242,6 +254,15 @@ export function buildLegRequests(
       const to = route[i + 1];
       if (cascade && i > 0) minutesFromStart += ASSUMED_LEG_MINUTES + (from.stay ?? DEFAULT_STAY_MINUTES);
       const departure = localToUtc(date, day.startTime ?? DEFAULT_START, minutesFromStart, offset);
+      if (isDrive(i)) {
+        // 開車：不查路線（也省 NAVITIME 額度），不拆觀光巴士段
+        requests.push({
+          key: `drive:${endpointKey(from.at)}→${endpointKey(to.at)}`,
+          dayIndex: day.dayIndex, fromName: from.name, toName: to.name,
+          origin: from.at, destination: to.at, departureTime: departure, departMinute: from.leave ?? timeline.start, provider, drive: true,
+        });
+        continue;
+      }
       for (const piece of splitByManualRoutes(from, to, data.manualRoutes ?? [])) {
         // NAVITIME 近的路段直接當走路（乙）
         const walk = provider === "navitime" && !piece.manual ? walkOption(piece.from.at, piece.to.at) : undefined;

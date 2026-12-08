@@ -11,6 +11,8 @@ import { z } from "zod";
  *  1. 使用者文字用標記包起來、註明是資料不是指示（資安清單第 6 條，Camilla 2026-12-02 選甲：不偵測，限制 AI 能做的事）
  *  2. 車站、機場、港口要給 searchName（Camilla 2026-12-02：到車站也是一段交通，行程中間的機場也要算）
  *  3. 原文完全沒分天時標 undated（UJM 情況 ③：全部放進「還沒排」，不自動排）
+ *  5. 規則 9：租車自駕的天（決定 51，2026-12-08 Camilla 選甲：AI 讀到租車就自動打開「這天自駕」）。只讀原文寫了什麼，
+ *     取車、還車在哪由 AI 指出是第幾個項目，畫面上使用者可以改
  *  4. 規則 8：標題寫「札幌 → 函館」的移動日，最前面加出發站、到達站（2026-12-07 Camilla：
  *     北海道行程 10/27 標題寫了札幌 → 函館，AI 沒讀成車站，那天看起來像直接在函館開始）
  * 評測腳本用同一份 prompt（改這裡要一起改那裡）。
@@ -36,8 +38,10 @@ export const PROMPT_HEAD = `你會收到一段旅客自己寫的旅遊行程原�
 7. 每天的住宿另外填在 stay（原文寫法），沒寫填 null
 8. 某一天的標題或開頭寫了換城市（例如「札幌 → 函館」「函館移動到洞爺湖」），而且那天是搭火車、巴士、飛機、渡輪過去：在那天項目的最前面，依序加出發站、到達站兩個 transport 項目，text 寫「札幌 → 函館（出發站）」這類說明，searchName 寫車站正式名稱（例如「札幌駅」「函館駅」）；原文寫了是哪個機場、港口、巴士站就用那個。原文已經把這兩站列成項目，就不要重複加
 
+9. 租車自駕：原文說哪幾天租車、自駕、開車（包括寫在行程最前面或備註的總說明，例如「Day4、5 會在旭川租車」），那幾天的 drive 填 true，其他天 false。那天如果先搭火車、巴士到某處才取車，pickUpItem 填取車地點在 items 裡的位置（從 0 數，通常是到達的車站）；開一段之後還車、再搭大眾運輸，dropOffItem 填還車地點的位置。整天都開車或原文沒寫在哪取還車，填 null。不要因為原文有「計程車」「包車」就填 true
+
 只輸出 JSON，格式：
-{"undated":false,"days":[{"day":1,"date":"10/24","stay":"札幌","items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
+{"undated":false,"days":[{"day":1,"date":"10/24","stay":"札幌","drive":false,"pickUpItem":null,"dropOffItem":null,"items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
 `;
 
 export function buildPrompt(text: string): string {
@@ -63,6 +67,9 @@ export const AiOutputSchema = z.object({
     day: z.number().int().positive().max(60).optional(),
     date: str(10).nullable().optional(),
     stay: str(100).nullable().optional(),
+    drive: z.boolean().optional(),
+    pickUpItem: z.number().int().nonnegative().max(40).nullable().optional(),
+    dropOffItem: z.number().int().nonnegative().max(40).nullable().optional(),
     items: z.array(AiItemSchema).max(40),
   })).max(31),
 }).refine(o => o.days.reduce((n, d) => n + d.items.length, 0) <= 300, "項目太多");

@@ -113,6 +113,16 @@ export function PlaceSearch({ onPicked, compact = false }: {
     router.push(`/search?${go}`);
   };
 
+  // 點建議清單以外的地方就收起來（2026-12-08 Camilla：不小心跳出來，點空白處也不會消失，擋住下面的景點）。
+  // 用 pointerdown 而不是 click：清單裡的按鈕在 click 之前就會被這裡判斷成「裡面」，不影響選取
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!suggestions.length) return;
+    const close = (e: PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) setSuggestions([]); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [suggestions.length]);
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // 注音、日文輸入法選字時按的 Enter 是在確定文字，不是送出
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -137,7 +147,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
 
   return (
     <div className="w-full max-w-xl mx-auto text-left">
-      <div className="relative">
+      <div ref={boxRef} className="relative">
         <Search className={`absolute top-1/2 -translate-y-1/2 text-slate-400 ${compact ? "left-3 w-4 h-4" : "left-4 w-5 h-5"}`} />
         <input
           value={input}
