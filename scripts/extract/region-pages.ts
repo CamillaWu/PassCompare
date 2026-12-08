@@ -279,8 +279,10 @@ function verdict(cs: Check[]): Verdict {
   return "找不到頁面";
 }
 
+// 官方繁中頁也要列（2026-12-08 Camilla 選甲）：東京フリーきっぷ「深夜巴士、座位限定巴士除外」只寫在 JR 東日本的繁中頁，
+// 日文頁沒寫、也沒連過去；② 只找到日文頁，③ 就讀不到這個排除（太樂觀）。使用者是台灣人，繁中頁本來就該優先
 const prompt = (name: string, issuer: string, region: string) => `請用 Google 搜尋「${name}」（發行單位：${issuer || "不明"}，地區：${region}）這張票的頁面。
-優先找發行單位的官方頁；官方頁找不到時，找售票網站上這張票的頁面。最多列 3 個網址，只列你在搜尋結果裡實際看到的。
+優先找發行單位的官方頁；官方頁找不到時，找售票網站上這張票的頁面。官方有繁體中文版的頁面也要列（例：JR 東日本的 /zh-CHT/ 頁）。最多列 4 個網址，只列你在搜尋結果裡實際看到的。
 不用判斷這張票現在還有沒有在賣。
 
 只輸出 JSON，不要其他文字：{"urls":["網址"]}`;
@@ -307,6 +309,9 @@ async function main() {
     if (/不計分|標準答案：不算/.test(r.family)) continue;
     picked.set(r.family, r);
   }
+  // --only=系列名（逗號分隔）：只重跑這幾個系列，省得 35 張全跑（2026-12-08）
+  const only = process.argv.find(a => a.startsWith("--only="))?.split("=")[1]?.split(",");
+  if (only) for (const f of [...picked.keys()]) if (!only.includes(f)) picked.delete(f);
   const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[] }));
   // 地區從第 ① 步的批次名稱拿（region-<地區>-…）。原本寫死沖繩，東京加進來時改（2026-12-08）
   const regionKey = batch.match(/^region-([a-z]+)/)?.[1] ?? "";
