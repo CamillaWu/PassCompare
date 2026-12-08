@@ -20,7 +20,7 @@ import { join } from "path";
 import { ROOT, MODEL, TICKETS, buildPrompt, htmlToText, readTicket, requireEnv, type Part } from "./lib";
 import { checkUnits, norm, type Unit } from "./autocheck";
 import { ITEMS } from "./pipeline";
-import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks } from "./region-pages";
+import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks, childLinks, FACILITY_PAGE } from "./region-pages";
 
 /** 5 張標準合約的票（評測文件「標準合約：5 張」，Camilla 2026-12-01 確認）。family 對到 ② 結果的系列名 */
 type Target = { id: string; key: string; family: string; name: string; focus: string };
@@ -157,16 +157,24 @@ async function main() {
     const pages: Saved["pages"] = [];
     // ② 找到的頁面＋頁面上連到的條款頁（往下多看一層，2026-12-07 Camilla 選甲）
     const queue = [...urls];
+    const fromOf = new Map<string, string>(urls.map(u => [u, "②"]));
     for (let i = 0; i < queue.length; i++) {
       const url = queue[i];
+      const from = fromOf.get(url) ?? "條款連結";
       const p = await fetchPage(url);
-      pages.push({ id: `page_${i + 1}`, url, chars: p.text.length, rendered: p.rendered, error: p.error, text: p.text, from: i < urls.length ? "②" : "條款連結" });
-      if (i < urls.length && p.html) for (const link of termsLinks(p.html, url)) if (!queue.includes(link)) queue.push(link);
+      // 同一頁換個網址又抓一次（GO TOKYO 首頁帶不同 anchor_id）：內容一樣就不再給 AI 讀，省 token
+      const dup = p.text ? pages.find(q => q.text === p.text) : undefined;
+      pages.push({ id: `page_${i + 1}`, url, chars: p.text.length, rendered: p.rendered, error: dup ? `跟 ${dup.id} 內容一樣` : p.error, text: dup ? "" : p.text, from });
+      if (!p.html || dup) continue;
+      const add = (links: string[], tag: string) => { for (const link of links) if (!queue.includes(link)) { queue.push(link); fromOf.set(link, tag); } };
+      if (from === "②") add(termsLinks(p.html, url), "條款連結");
+      // 設施清單頁再往下一層（2026-12-08）：ぐるっとパス 的設施與「入場／割引」在各地區的子頁
+      else if (from === "條款連結" && FACILITY_PAGE.test(new URL(url).pathname)) add(childLinks(p.html, url), "設施清單");
     }
     const readable = pages.filter(p => p.text);
     register(t, readable, fetchedAt);
     const s: Saved = { id: t.id, key: t.key, name: t.name, pages: readable, reads: [] };
-    console.log(`${t.id} ${t.name}：② 可用頁面 ${urls.length}＋條款連結 ${pages.length - urls.length}，抓到 ${readable.length}（${readable.map(p => `${p.from}${p.chars} 字`).join("、") || "—"}）`);
+    console.log(`${t.id} ${t.name}：② 可用頁面 ${urls.length}＋條款連結 ${pages.filter(p => p.from === "條款連結").length}＋設施清單 ${pages.filter(p => p.from === "設施清單").length}，抓到 ${readable.length}（${readable.map(p => `${p.from}${p.chars} 字`).join("、") || "—"}）`);
     if (!readable.length) { all.push(s); continue; }
     const parts: Part[] = readable.map(p => ({ text: `【檔案代號：${p.id}】\n${p.text}` }));
     const fileList = readable.map(p => `- ${p.id}：${p.url}`).join("\n");

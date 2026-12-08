@@ -108,7 +108,8 @@ export function renderWithChrome(url: string): Promise<string> {
  */
 const TERMS_LINK = /利用条件|ご利用の注意|ご利用案内|利用ガイド|注意事項|よくある(ご)?質問|規約|利用規則|使用說明|使用須知|常見問題|購買須知|使える施設|対象施設|施設一覧|参加施設|利用できる施設|適用路線|ご利用いただける|對象設施|可使用設施|設施一覽|faq|terms|conditions|notice|guide|facilities|attractions|spots/i;
 /** 網站本身的規約、隱私權、公司資訊（頁尾常見，跟票無關；2026-12-07 乾跑時 JTB 抓到「サイトご利用にあたって」） */
-const SITE_POLICY = /サイト|ウェブ|web ?site|個人情報|プライバシー|privacy|cookie|クッキー|会社概要|運営|webmaster|operate|免責|著作権|sitemap/i;
+// 2026-12-08 加 safety、安全：「guide」會抓到東京 Metro 的安全指南（safetyguide、safety_pocketguide），跟票無關
+const SITE_POLICY = /サイト|ウェブ|web ?site|個人情報|プライバシー|privacy|cookie|クッキー|会社概要|運営|webmaster|operate|免責|著作権|sitemap|safety|安全/i;
 // 上限從 2 改 4（2026-12-08）：加了設施清單、適用路線之後，2 個常被 FAQ、規約先佔掉
 export function termsLinks(html: string, base: string, max = 4): string[] {
   const safe = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
@@ -122,8 +123,33 @@ export function termsLinks(html: string, base: string, max = 4): string[] {
     const path = safe(new URL(href).pathname);
     if (!TERMS_LINK.test(label) && !TERMS_LINK.test(path)) continue;
     if (SITE_POLICY.test(label) || SITE_POLICY.test(path)) continue;
+    // 網站首頁（路徑只有 0～1 層，例：/jp?anchor_id=facilities）不收：乾跑時 GO TOKYO 首頁被抓兩次，1.5 萬字都跟票無關
+    if (path.split("/").filter(Boolean).length <= 1) continue;
     // PDF 先不收：htmlToText 讀不了 PDF（乾跑時那霸巴士頁連到的運送約款 PDF 讀出 15 萬字亂碼），之後要收再接 PDF 轉文字
     if (/\.(pdf|jpe?g|png|zip|docx?|xlsx?)$/i.test(path)) continue;
+    if (!out.includes(href)) out.push(href);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** 設施清單頁：網址看起來是「使える施設、attractions、spots」的 */
+export const FACILITY_PAGE = /facilit|施設|attraction|spot/i;
+
+/**
+ * 設施清單頁底下的子頁（2026-12-08）：ぐるっとパス 的「使える施設」只列 7 個地區，
+ * 107 個設施、每個是「入場」還是「割引」在 /grutto/facilities/01/～07/。只收網址在這一頁底下的連結，
+ * 不收別的路徑，免得把整個網站抓進來
+ */
+export function childLinks(html: string, base: string, max = 10): string[] {
+  const dir = new URL(base).pathname.replace(/\/?$/, "/");
+  const out: string[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["']/gi)) {
+    let u: URL;
+    try { u = new URL(m[1], base); } catch { continue; }
+    if (hostOf(u.href) !== hostOf(base) || !u.pathname.startsWith(dir) || u.pathname.replace(/\/$/, "") === dir.replace(/\/$/, "")) continue;
+    if (/\.(pdf|jpe?g|png|zip|docx?|xlsx?)$/i.test(u.pathname)) continue;
+    const href = u.origin + u.pathname;
     if (!out.includes(href)) out.push(href);
     if (out.length >= max) break;
   }
