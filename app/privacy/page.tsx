@@ -26,9 +26,11 @@ export default function PrivacyPage() {
         <p>本站自己不存這些資料，但要算出結果，必須把部分內容送給下面的服務處理。它們依各自的隱私權政策處理資料：</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <strong>貼上的行程文字 → Google Gemini（AI）</strong>：你按下「讀成行程」時，貼上的整段文字會送給 Google 的 Gemini，讀出天數與地點名稱。
-            本站伺服器不保存這段文字，只記字數與用量（算費用用）。依 Google 的付費服務條款，Google 不會拿這些內容訓練或改進它的產品，只會為了防止濫用與法律要求短期保存。
-            請不要貼上護照號碼、電話、訂位代號這類資料。
+            <strong>貼上的行程文字、上傳的截圖與 PDF → Google Gemini（AI）</strong>：你按下「讀成行程」時，貼上的整段文字、上傳的截圖、照片與 PDF 會送給 Google 的 Gemini，讀出天數與地點名稱。
+            截圖與照片在送出前，會先在你的瀏覽器裡縮小、重新存成 JPEG，照片裡的拍攝地點等資訊（EXIF）會一併去掉。
+            上傳的 Excel、CSV 只在你的瀏覽器裡轉成文字放進貼上框，之後跟貼上的文字一樣處理，檔案本身不會送出。
+            本站伺服器不保存這些文字與檔案，只記字數、檔案數量與大小、用量（算費用用）。依 Google 的付費服務條款，Google 不會拿這些內容訓練或改進它的產品，只會為了防止濫用與法律要求短期保存。
+            請不要貼上或上傳含有姓名、護照號碼、電話、訂位代號的資料；截圖與訂單 PDF 請先裁掉這些部分。
             （<Ext href="https://ai.google.dev/gemini-api/terms">Gemini API 條款</Ext>）
           </li>
           <li>
@@ -65,7 +67,7 @@ export default function PrivacyPage() {
 
       <Section title="五、蒐集的目的與不提供的影響">
         <p>上面這些資料只用來算出比價結果、防止濫用、改善網站，不會賣給任何人，也不用來打廣告。</p>
-        <p>你可以完全不用「貼上行程」：改用搜尋框一個一個加地點，行程文字就不會送給 AI。</p>
+        <p>你可以完全不用「貼上行程」：改用搜尋框一個一個加地點，行程文字與檔案就不會送給 AI。</p>
       </Section>
 
       <Section title="六、你的權利">

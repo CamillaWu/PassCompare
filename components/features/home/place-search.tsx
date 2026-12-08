@@ -206,7 +206,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
 
       {!onPicked && (
         <button onClick={() => { setPasteText(input); setSuggestions([]); }} className="mt-3 text-sm text-primary font-medium hover:underline">
-          已經有行程？貼上文字 →
+          已經有行程？貼上文字或上傳檔案 →
         </button>
       )}
 
