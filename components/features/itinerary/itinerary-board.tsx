@@ -48,11 +48,14 @@ interface ItineraryBoardProps {
   ticketInfo?: Record<string, TicketInfo>;
   /** 金額格式：跟「台幣／當地」切換同一套 */
   formatPrice?: (n: number) => string;
+  /** 照門票自己的貨幣格式化（多地區：首爾的門票在東京頁也要顯示 ₩，不是 ¥） */
+  formatPriceIn?: (currency: string) => (n: number) => string;
 }
 
-export interface TicketInfo { price: number; mapsUrl: string; officialUrl?: string; sourceUrl?: string }
+/** price 是門票所在地區的貨幣（currency），沒換匯過的原價 */
+export interface TicketInfo { price: number; currency?: string; mapsUrl: string; officialUrl?: string; sourceUrl?: string }
 /** 門票價格、連結、金額格式往下傳到每個項目 */
-const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; fmt: (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
+const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
 
 /** 項目的 Google Maps 連結：門票用景點，地點用名稱＋地點 ID */
 function useMapsUrl(item: ItineraryItem): string | undefined {
@@ -596,7 +599,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
           {/* 自訂項目只留價格框，不再寫「自己輸入」；門票寫出價格（2026-12-07 Camilla 同意建議） */}
           {item.type === 'transport' ? '交通（以趟數估算）'
             : item.type === 'custom' ? (ia ? <CustomPrice key={ia.money.symbol} item={item} /> : null)
-            : item.type === 'ticket' ? <span>門票 {tinfo.info[item.refId] ? tinfo.fmt(tinfo.info[item.refId].price) : ""}</span>
+            : item.type === 'ticket' ? <span>門票 {tinfo.info[item.refId] ? (tinfo.fmtIn && tinfo.info[item.refId].currency ? tinfo.fmtIn(tinfo.info[item.refId].currency!) : tinfo.fmt)(tinfo.info[item.refId].price) : ""}</span>
             : item.reason === 'area' ? '區域，沒有門票'
             : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`
             // 沒有門票資料的地點：以前每個都寫一整行「價格未查，不影響比價結果」，又煩又佔空間（2026-12-07 Camilla），改成小標籤，滑過看原因
@@ -1112,7 +1115,7 @@ export function UnpricedNote({ days, className = "" }: { days: ItineraryDay[]; c
   );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice, formatPriceIn }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const scrollRoot = useRef<HTMLDivElement>(null);
   // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
@@ -1196,7 +1199,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <FoldContext.Provider value={fold}>
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
     <ItemActionsContext.Provider value={itemActions ? { ...itemActions, money: customMoney ?? { symbol: currencySymbol, ...SAME } } : undefined}>
-    <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${amountText(n)}`) }}>
+    <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${amountText(n)}`), fmtIn: formatPriceIn }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     {/* 手機不用卡片框（2026-12-07 Camilla：桌機用框分左右兩欄；手機一次只看一個分頁，框只是佔空間、把字擠窄） */}
     <Card className="h-full flex flex-col gap-0 py-0 shadow-none rounded-none border-0 bg-transparent lg:rounded-xl lg:border lg:bg-white/50 lg:backdrop-blur-sm lg:border-slate-200/60">

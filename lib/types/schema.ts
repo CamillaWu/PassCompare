@@ -19,11 +19,12 @@ import { z } from "zod";
  *  - v3.13（決定 47）：交通規則加次數上限 maxRides（單程＝1、來回＝2）
  *  - v3.14（決定 49）：效期加最晚日期 lastDate（「首次使用起 2 個月，最晚 2027-03-31」）
  *  - v3.16（決定 51）：每天可以標「這天自駕」，可選在哪取車、還車；開車的路段不查路線、不算車資
+ *  - v3.17（決定 52）：跨國通票遇到兩種貨幣，合併時換成通票賣的貨幣再比（通票 currency、門票 original、meta.fx）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.16.0";
+export const CONTRACT_VERSION = "3.17.0";
 
 // ==========================================
 // 出處與旗標
@@ -97,6 +98,21 @@ export const MetaSchema = z.object({
   /** 引用了幾個不重複的來源。數出來的，不是手寫的 */
   source_count: z.number().int().nonnegative(),
   flags: z.array(DataFlagSchema).default([]),
+  /**
+   * 這一段的金額有換匯（v3.17，決定 52，2026-12-09 Camilla 選甲）。跨區通票連到不同貨幣的地區時，
+   * 合併地區那一步把其他貨幣的金額換成通票賣的貨幣，引擎才比得出排名。匯率寫在這裡，同樣輸入永遠同樣結果
+   */
+  fx: z.object({
+    /** 這一段比價用的貨幣 */
+    currency: z.string(),
+    /** 匯率日期 YYYY-MM-DD */
+    date: z.string(),
+    source: z.string(),
+    /** 1 單位外幣 ＝ 幾單位比價貨幣 */
+    rates: z.record(z.string(), z.number().positive()),
+    /** 金額被換算的地區 */
+    regions: z.array(z.string()),
+  }).optional(),
 });
 
 export const LocationInfoSchema = z.object({
@@ -425,6 +441,8 @@ export const TicketSchema = z.object({
   price: z.number().nonnegative(),
   /** 依日期的價格（v3.12，決定 46）。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
+  /** 換匯前的原價（v3.17，決定 52）。有這個欄位＝price 是換算過的，畫面寫「Ft 3,000 ≈ €7.50」 */
+  original: z.object({ price: z.number().nonnegative(), currency: z.string() }).optional(),
   description: z.string().optional(),
   rawTerms: z.string().optional(),
   buyUrl: httpsUrl.optional(),
@@ -469,6 +487,11 @@ export const PassSchema = z.object({
   price: z.number().nonnegative(),
   /** 依日期的價格（v3.12，決定 46）：看開始用的那天。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
+  /**
+   * 通票賣的貨幣（v3.17，決定 52）。沒填＝它所在資料包的貨幣。price 永遠是資料包的貨幣；
+   * 跨區通票連到不同貨幣時，用它決定這一段換成哪種貨幣比
+   */
+  currency: z.string().optional(),
   validity: ValiditySchema,
   usableOn: UsableOnSchema.optional(),
   /**

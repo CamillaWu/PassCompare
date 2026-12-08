@@ -1,4 +1,5 @@
 import type { CompareResponse } from "@/lib/types/schema";
+import { bestPlan } from "@/lib/algorithm/pricing-engine";
 import { FX_SOURCE, formatTwd, toTwd, type FxRates } from "@/lib/fx";
 
 interface Props {
@@ -17,7 +18,7 @@ export function TripTotal({ segments, fx }: Props) {
   for (const s of segments) {
     const results = s.response.comparisonResults;
     const base = results.find(r => r.planId === "baseline_pay_as_you_go");
-    const pick = results.find(r => r.isBestValue) ?? base;
+    const pick = bestPlan(results);
     const b = pick ? toTwd(pick.price_total, s.currency, fx) : undefined;
     const p = base ? toTwd(base.price_total, s.currency, fx) : undefined;
     // 任何一段沒有匯率就整個不顯示，不給不完整的總計

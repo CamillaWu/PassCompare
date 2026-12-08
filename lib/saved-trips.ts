@@ -153,10 +153,13 @@ export function currentPrices(datas: SearchResults[], days: ItineraryDay[]): Tri
   for (const data of datas) {
     const currency = data.locationInfo.currencyCode;
     for (const a of data.attractions) for (const t of a.ticketOptions) {
-      if (used.has(t.id)) out[t.id] = { name: `${a.name.replace(/\s*\(.*\)$/, "")} ${t.name}`, price: t.price, currency, dataDate: t.provenance?.fetched_at };
+      // 換匯合段的門票記原價（決定 52）：換算後的數字每天跟著匯率動，會被誤判成「價格有變」
+      if (used.has(t.id)) out[t.id] = { name: `${a.name.replace(/\s*\(.*\)$/, "")} ${t.name}`, price: t.original?.price ?? t.price, currency: t.original?.currency ?? currency, dataDate: t.provenance?.fetched_at };
     }
     for (const p of data.passes) {
-      out[p.id] = { name: p.groupName ? `${p.groupName} ${p.name}` : p.name, price: p.price, currency, dataDate: p.provenance?.fetched_at };
+      // 換算過的通票（賣的貨幣跟這一段不同）也記原價
+      const rate = p.currency && p.currency !== currency ? data.meta.fx?.rates[p.currency] : undefined;
+      out[p.id] = { name: p.groupName ? `${p.groupName} ${p.name}` : p.name, price: rate ? Math.round((p.price / rate) * 100) / 100 : p.price, currency: rate ? p.currency! : currency, dataDate: p.provenance?.fetched_at };
     }
   }
   return out;

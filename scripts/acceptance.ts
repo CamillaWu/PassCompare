@@ -6,7 +6,7 @@
  *
  * 執行：npm run acceptance
  */
-import { comparePlans } from "../lib/algorithm/pricing-engine";
+import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
@@ -16,7 +16,7 @@ import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
-import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
+import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
@@ -950,8 +950,59 @@ console.log("\nB 站 多地區分段（2026-11-26 Camilla：看有沒有票跨�
   const sel = getMockData("seoul");
   setRegionDataForTest("seoul", { ...sel, passes: [...sel.passes, tyoPass] });
   const cross = buildSegments(days, "tokyo");
-  check("跨區通票但貨幣不同：先分開比，標 splitByCurrency", cross.length === 2 && cross.every(x => x.splitByCurrency), JSON.stringify(cross.map(x => [x.regionKeys, x.splitByCurrency])));
+  check("跨區通票但貨幣不同、沒給匯率：先分開比，標 splitByCurrency", cross.length === 2 && cross.every(x => x.splitByCurrency), JSON.stringify(cross.map(x => [x.regionKeys, x.splitByCurrency])));
+
+  // v3.17 決定 52（2026-12-09 Camilla 選甲）：有匯率就換成通票賣的貨幣，合成一段比
+  const fxr = { date: "2026-12-08", twdPer: { TWD: 1, USD: 32, JPY: 0.2, KRW: 0.0225 } };
+  const conv = buildSegments(days, "tokyo", fxr);
+  const cs = conv[0];
+  check("有匯率：東京＋首爾合成一段，用日圓比（通票沒寫賣什麼貨幣 → 第一天的地區）", conv.length === 1 && cs.regionKeys.length === 2 && !cs.splitByCurrency && cs.data.locationInfo.currencyCode === "JPY"
+    && cs.data.meta.fx?.currency === "JPY" && Math.abs((cs.data.meta.fx?.rates.KRW ?? 0) - 0.1125) < 1e-9 && cs.data.meta.fx?.regions.join() === "首爾", JSON.stringify([conv.map(x => x.regionKeys), cs.data.meta.fx]));
+  const gy = cs.data.attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_GYEONGBOK")!;
+  check("首爾門票換成日圓、記下原價（取整數日圓）", gy.original?.currency === "KRW" && Math.abs(gy.price - gy.original.price * 0.1125) <= 1 && Number.isInteger(gy.price), JSON.stringify(gy));
+  check("跨區通票留東京那份，不換算", cs.data.passes.filter(p => p.id === tyoPass.id).length === 1 && cs.data.passes.find(p => p.id === tyoPass.id)!.price === tyoPass.price);
+  check("首爾通票記下賣的貨幣 KRW", cs.data.passes.filter(p => p.id !== tyoPass.id && sel.passes.some(q => q.id === p.id)).every(p => p.currency === "KRW"));
+  check("第 3、4 天（首爾）的路段、自訂項目要乘匯率；第 1、2 天不用", Math.abs((cs.fx?.dayRate[3] ?? 0) - 0.1125) < 1e-9 && Math.abs((cs.fx?.dayRate[4] ?? 0) - 0.1125) < 1e-9 && cs.fx?.dayRate[1] === undefined, JSON.stringify(cs.fx));
+  const co = run(cs.data, cs.days);
+  const fxNote = co.assumptions.find(a => a.key === "fx_converted")?.value ?? "";
+  check("計算前提寫出換匯：哪個地區、匯率日期、1 單位多少、5%", co.results.every(r => r.currency === "JPY") && fxNote.includes("首爾的金額用中央銀行 12/08 匯率換成日圓才比") && fxNote.includes("¥1 ≈ ₩8.89") && fxNote.includes("5%"), fxNote);
+  check("收據顯示原價：景福宮「₩3,000 ≈」", originalText({ type: "ticket", id: "tkt_GYEONGBOK", subtotal: gy.price }, cs.data) === formatMoney(gy.original!.price, "KRW") && originalText({ type: "ticket", id: "tkt_GYEONGBOK", subtotal: gy.price * 2 }, cs.data) === formatMoney(gy.original!.price * 2, "KRW")
+    && originalForLine({ kind: "ticket", name: "景福宮", paid: gy.price }, cs.data) === formatMoney(gy.original!.price, "KRW") && originalText({ type: "ticket", id: "tkt_SKYTREE_01", subtotal: 100 }, cs.data) === undefined, String(originalText({ type: "ticket", id: "tkt_GYEONGBOK", subtotal: gy.price }, cs.data)));
+  const prices = currentPrices([cs.data], days);
+  check("存行程的價格記原價（不然匯率一動就誤報「價格有變」）", prices["tkt_GYEONGBOK"]?.currency === "KRW" && prices["tkt_GYEONGBOK"]?.price === gy.original!.price, JSON.stringify(prices["tkt_GYEONGBOK"]));
+  check("有一種貨幣查不到匯率：照舊分開比", buildSegments(days, "tokyo", { date: "2026-12-08", twdPer: { TWD: 1, JPY: 0.2 } }).every(x => x.splitByCurrency));
+  // 通票寫了賣韓元 → 整段用韓元比
+  setRegionDataForTest("seoul", { ...sel, passes: [...sel.passes, { ...tyoPass, currency: "KRW" }] });
+  const krw = buildSegments(days, "tokyo", fxr);
+  check("跨區通票寫明賣韓元：整段換成韓元比，東京的門票換算", krw.length === 1 && krw[0].data.locationInfo.currencyCode === "KRW" && krw[0].data.attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_SKYTREE_01")?.original?.currency === "JPY", JSON.stringify(krw.map(x => x.data.locationInfo.currencyCode)));
   setRegionDataForTest("seoul", undefined);
+}
+
+console.log("\nv3.17 換匯合段：差不到 5% 不標最划算（決定 52）");
+{
+  const hkdData = getMockData("hokkaido");
+  const days1 = [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }];
+  const plain = run(hkdData, days1);
+  const base = plain.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  const one = plain.results.find(r => r.planId.startsWith("plan_") && !r.planId.includes("+") && !hkdData.passes.find(p => r.planId === `plan_${p.id}`)?.priceByDate);
+  check("（前提）北海道有一個單張通票方案", !!one, JSON.stringify(plain.results.map(r => r.planId)));
+  if (one) {
+    const pid = one.planId.slice(5);
+    const withGap = (ratio: number): SearchResults => ({
+      ...hkdData,
+      meta: { ...hkdData.meta, fx: { currency: "JPY", date: "2026-12-08", source: "中央銀行", rates: { KRW: 0.11 }, regions: ["首爾"] } },
+      passes: hkdData.passes.map(p => (p.id === pid ? { ...p, price: p.price + Math.round(base.price_total * ratio - one.price_total) } : p)),
+    });
+    const tie = run(withGap(0.97), days1);
+    const t1 = tie.results.find(r => r.planId === one.planId)!;
+    const t0 = tie.results.find(r => r.planId === base.planId)!;
+    check("換算後差 3%（< 5%）：兩個都不標最划算，都寫「兩者差不多」", tie.results.every(r => !r.isBestValue) && t1.warnings.some(w => w.includes("差不多")) && t0.warnings.some(w => w.includes("差不多")), JSON.stringify(tie.results.map(r => [r.planId, r.price_total, r.isBestValue, r.warnings])));
+    check("差不多時 bestPlan 取能當最划算裡最便宜的（不退回全部單買）", bestPlan(tie.results)?.planId === one.planId);
+    const clear = run(withGap(0.9), days1);
+    check("換算後差 10%：照樣標最划算", clear.results.find(r => r.planId === one.planId)?.isBestValue === true);
+    const noFx = run({ ...withGap(0.97), meta: hkdData.meta }, days1);
+    check("沒換匯（同一種貨幣）：差 3% 照樣標最划算", noFx.results.find(r => r.planId === one.planId)?.isBestValue === true);
+  }
 }
 
 console.log("\nB 站 約略台幣（中央銀行匯率）");
