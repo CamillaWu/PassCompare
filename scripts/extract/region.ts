@@ -249,7 +249,7 @@ async function main() {
     const prompts = [...focuses.map(f => prompt(region.query, f)), ...(withPlatforms ? PLATFORMS.map(pl => prompt(region.query, "all", platformScope(pl))) : [])];
     const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
       : await Promise.all(prompts.map(t => callGemini([{ role: "user", parts: [{ text: t }] }], { search: true })));
-    let passes: any[] = [];
+    const passes: any[] = [];
     let parseError = "";
     for (const c of calls) {
       try { passes.push(...(JSON.parse(c.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).passes ?? [])); } catch (e: any) { parseError = String(e.message ?? e); }

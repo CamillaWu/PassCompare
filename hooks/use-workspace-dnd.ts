@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DragEndEvent, DragOverEvent, useSensor, useSensors, MouseSensor, TouchSensor, type Active, type Over } from "@dnd-kit/core";
+import { DragEndEvent, DragOverEvent, DragStartEvent, useSensor, useSensors, MouseSensor, TouchSensor, type Active, type Over, type Data } from "@dnd-kit/core";
 import { ItineraryDay } from "@/lib/types/schema";
 import type { NewItineraryItem } from "./use-itinerary";
 
@@ -44,7 +44,9 @@ export function showsInsertLine(active: Active, over: Over | null): boolean {
 }
 
 export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMoveItem, onMoveDay }: UseWorkspaceDndProps) {
-  const [activeDragItem, setActiveDragItem] = useState<any>(null);
+  // 拖曳中的東西可能是資源卡、整天或行程裡的地點，形狀不一樣，所以用 dnd-kit 自己的 Data（任意欄位的物件），
+  // 不另外定型別：這裡只是把拖曳資料原樣交給預覽畫面，行為跟以前寫 any 一樣，只是不讓 lint 報錯
+  const [activeDragItem, setActiveDragItem] = useState<Data | null>(null);
   const [activeDragType, setActiveDragType] = useState<"resource" | "itinerary-item" | "day" | null>(null);
 
   // 滑鼠：拖 8px 才算拖曳（點一下不會誤拖）。
@@ -55,7 +57,7 @@ export function useWorkspaceDnd({ itineraryDays, onAddItem, onReorderItem, onMov
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
   );
 
-  const handleDragStart = (event: any) => {
+  const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
     const type = active.data.current?.type;
     

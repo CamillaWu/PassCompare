@@ -18,7 +18,8 @@ import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/p
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { parseCbcRates, toTwd } from "../lib/fx";
-import { currentPrices, dropExpiredCoords, dropRides, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
+import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
+import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
@@ -298,7 +299,7 @@ console.log("\nNAVITIME 省額度：不看時間、近的走路（2026-12-08 Cam
   check("NAVITIME 在前面插一個點：只有跟新點相連的路段要查，後面的不因出發時間變了而重查", fresh.length === 2 && fresh.every(n => n.includes("北大")), JSON.stringify(fresh));
   const seoul = buildLegRequests([{ dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK")] }], getMockData("seoul"), "2027-05-01", now);
   check("Google 的路段鍵照舊帶出發時間（真的班表，時間不同答案不同）", seoul.every(r => r.provider === "google" && /@\d{4}-\d{2}-\d{2}T\d{2}$/.test(r.key)), JSON.stringify(seoul.map(r => r.key)));
-  const seoulNear = buildLegRequests([{ dayIndex: 1, lodging: { name: "明洞", lat: 37.5636, lng: 126.9826 } as any, items: [spot("明洞附近", 37.5650, 126.9850)] }], getMockData("seoul"), "2027-05-01", now);
+  const seoulNear = buildLegRequests([{ dayIndex: 1, lodging: { name: "明洞", lat: 37.5636, lng: 126.9826 }, items: [spot("明洞附近", 37.5650, 126.9850)] }], getMockData("seoul"), "2027-05-01", now);
   check("Google 的近距離路段照常查（只對 NAVITIME 省）", seoulNear.length > 0 && seoulNear.every(r => !r.manual), JSON.stringify(seoulNear.map(r => `${r.fromName}→${r.toName}${r.manual ? "（不查）" : ""}`)));
 }
 
@@ -735,7 +736,7 @@ console.log("\nv3.3 折扣與優惠、購買須知");
       && [...cc.purchaseNotes!.evidence!, ...(cc.perks ?? []).flatMap(p => p.evidence ?? [])].every(e => cc.sources!.some(s => s.id === e.sourceId)));
   const cc7 = data.passes.find(p => p.id === "pass_TRN_SEL_CC7");
   check("氣候同行卡 7 日券 ₩20,000、連續 7 天、有 4 個文化設施折扣",
-    cc7?.price === 20000 && cc7.validity.type === "consecutive_days" && (cc7.validity as any).days === 7 && cc7.perks?.length === 4);
+    cc7?.price === 20000 && cc7.validity.type === "consecutive_days" && cc7.validity.days === 7 && cc7.perks?.length === 4);
   const ccOut = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]);
   const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
   check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",
@@ -1515,7 +1516,11 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const c48 = two.results.find(r => r.planName.includes("48"));
     // 48h 把路線讀成「lines 1-14」「lines 20-28, 31…」，產生資料時拆成一條一條，公車 25 號才對得到（2026-12-08）
     const p48 = d.passes.find(p => p.id === "pass_ATT_SZG_CARD48")!;
-    const lines = (op: string) => (p48.transportCoverage?.rules.find(r => r.operators?.[0]?.nameInTerms === op)?.scope as any)?.lines?.map((l: any) => l.nameInTerms) ?? [];
+    // 只有 listed_lines 這種範圍有路線清單；其他種類（全涵蓋、地圖範圍）一律當成沒有路線，跟以前讀不到 lines 時回空陣列一樣
+    const lines = (op: string) => {
+      const scope = p48.transportCoverage?.rules.find(r => r.operators?.[0]?.nameInTerms === op)?.scope;
+      return scope?.kind === "listed_lines" ? scope.lines.map(l => l.nameInTerms) : [];
+    };
     check("48h：Obus 1～14、Albus 20～28 拆成一條一條（含 25 號、151 號）", lines("Obus").length === 14 && lines("Albus").includes("25") && lines("Albus").includes("151"), JSON.stringify([lines("Obus"), lines("Albus")]));
     check("Salzburg Card 48h 兩天：動物園、海爾布倫宮、莫札特出生地、溫特山纜車都算涵蓋 → €45", c48?.price_total === 45, JSON.stringify(two.results.map(r => [r.planName, r.price_total])));
   }
@@ -1638,6 +1643,38 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const k2 = await kind("https://example.com/", { countToSiteLimit: true });
     check("全站每天次數用完：不抓", k2 === "site_limit", k2);
     delete process.env.FETCH_DAILY_SITE_LIMIT;
+  }
+
+  console.log("\n分享連結（2026-12-09 Camilla 選甲：行程放在網址 # 後面）");
+  {
+    const sample = sampleItinerary("hakodate")!;
+    const days: ItineraryDay[] = sample.days.map((d, k) => ({
+      ...d,
+      ...(k === 0 ? { lodging: { name: "函館站前飯店", lat: 41.77, lng: 140.73, placeId: "ChIJlodgingTest01", kind: "hotel" as const } } : {}),
+      items: d.items.map(i => i.type === "place" ? { ...i, placeId: i.placeId ?? "ChIJplaceTest0001", lat: 41.7, lng: 140.7, pastedText: "第1天 我自己的筆記" } : i),
+    }));
+    const hash = await encodeShare({ q: sample.region, days, unscheduled: [] });
+    const back = await decodeShare("#" + hash);
+    const json = JSON.stringify(back);
+    check("編碼再解開：天數、項目、住宿名稱都對得上", !!back && back.q === sample.region && back.days.length === days.length
+      && back.days.every((d, k) => d.items.length === days[k].items.length) && back.days[0].lodging?.name === "函館站前飯店", json.slice(0, 200));
+    // 有地點 ID 的（Google 來的）都不能帶座標；範例行程自己的終點（沒有地點 ID）照放
+    const googleWithCoords = (x: unknown): boolean => !!x && typeof x === "object"
+      && ((("placeId" in x) && ("lat" in x || "lng" in x)) || Object.values(x).some(googleWithCoords));
+    check("網址裡沒有 Google 座標（條款），留地點 ID 讓對方重查", !!back && !googleWithCoords(back) && json.includes("ChIJlodgingTest01") && back.days[0].lodging?.lat === undefined);
+    check("貼上時的原文筆記不放進網址", !json.includes("我自己的筆記"));
+    {
+      // 沒有地點 ID 的地點（範例行程、我們自己的區域資料）座標不是 Google 的：照放，拿掉就重查不回來、金額會變
+      const own = await decodeShare(await encodeShare({ q: "hokkaido", days: [{ dayIndex: 1, items: [{ instanceId: "a", type: "place", name: "大沼公園", reason: "area", lat: 42.0, lng: 140.6 }] }] }));
+      const it = own?.days[0].items[0];
+      check("沒有地點 ID 的座標照放（不是 Google 的，拿掉會讓對方金額不一樣）", it?.type === "place" && it.lat === 42.0 && it.lng === 140.6);
+    }
+    check("打開後看得出要重查座標", !!back && missingCoords(back.days));
+    check("沒放空的「還沒排」", !!back && back.unscheduled === undefined);
+    check("網址長度合理（函館範例 < 2,000 字）", hash.length < 2000, String(hash.length));
+    check("被截斷的連結讀不出來（不會打開半份行程）", (await decodeShare(hash.slice(0, Math.floor(hash.length / 2)))) === null);
+    check("版本不認得、亂碼、太長都回 null", (await decodeShare("9." + hash.slice(2))) === null && (await decodeShare("1.!!!")) === null
+      && (await decodeShare("1." + "A".repeat(SHARE_MAX_CHARS))) === null);
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

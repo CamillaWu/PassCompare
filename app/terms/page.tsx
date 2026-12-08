@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, Section } from "@/components/features/legal/legal-page";
-import { CONTACT_EMAIL } from "@/lib/site-info";
+import { CONTACT_EMAIL, ISSUES_URL } from "@/lib/site-info";
 
 export const metadata: Metadata = { title: "使用條款｜票券通卡比價王" };
 
@@ -19,6 +19,9 @@ export default function TermsPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li>票價、通票涵蓋範圍與使用規則，是本站從各官方網站整理而來。官方可能隨時調整，本站資料可能過期或有誤。<strong>購買前請以官方網站公告為準。</strong></li>
           <li>交通時間與車資是依地圖服務估算，實際路線、票價可能不同。</li>
+          {/* OSM 的 ODbL 授權要求標示出處並讓人找得到授權（osmfoundation.org/wiki/Attribution）；
+              不是地圖畫面，所以放在容易找到的條款頁就夠，主畫面不加字（2026-12-09 Camilla 選甲） */}
+          <li>首爾車站位置資料來自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="text-primary underline">© OpenStreetMap 貢獻者</a>，以開放資料庫授權（ODbL）提供。</li>
           <li>本站有些規則刻意不算或算不準，會在結果旁標出並寫進「計算前提」，請一併閱讀。</li>
           <li>因依賴本站結果而產生的任何損失（例如買錯票、多花的錢），本站不負賠償責任。</li>
         </ul>
@@ -45,6 +48,7 @@ export default function TermsPage() {
 
       <Section title="六、準據法與聯絡">
         <p>本條款依中華民國法律解釋。有任何問題請寫信到 <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline">{CONTACT_EMAIL}</a>。</p>
+        <p>發現價格或規則算錯，也可以到 <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline">GitHub Issues</a> 公開回報（需要 GitHub 帳號，內容所有人都看得到，請不要寫個人資料）。</p>
       </Section>
     </LegalPage>
   );

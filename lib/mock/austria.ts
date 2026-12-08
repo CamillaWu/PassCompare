@@ -217,7 +217,8 @@ export const AUSTRIA_DATA: CityData = {
       ],
     },
     {
-      id: "attr_SZG_002", name: "莫札特出生地 (Mozart's Birthplace)", aliases: ["Mozarts Geburtshaus", "Mozart's Birthplace", "MOZART'S BIRTHPLACE", "莫札特故居"], cityName: "薩爾斯堡", isPopular: true,
+      // 不放「莫札特故居」：中文「故居」多半指馬卡特廣場的 Mozart-Wohnhaus（另一棟、另一張票），F9 實測 Google 也會搜錯（2026-12-09 Camilla 選拿掉）
+      id: "attr_SZG_002", name: "莫札特出生地 (Mozart's Birthplace)", aliases: ["Mozarts Geburtshaus", "Mozart's Birthplace", "MOZART'S BIRTHPLACE"], cityName: "薩爾斯堡", isPopular: true,
       description: "糧食胡同 9 號，莫札特出生的房子。",
       officialWebsite: "https://mozarteum.at/",
       location: { lat: 47.8, lng: 13.0437 },
