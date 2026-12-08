@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, Section } from "@/components/features/legal/legal-page";
-import { CONTACT_EMAIL } from "@/lib/site-info";
+import { CONTACT_EMAIL, ISSUES_URL } from "@/lib/site-info";
 
 export const metadata: Metadata = { title: "使用條款｜票券通卡比價王" };
 
@@ -45,6 +45,7 @@ export default function TermsPage() {
 
       <Section title="六、準據法與聯絡">
         <p>本條款依中華民國法律解釋。有任何問題請寫信到 <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline">{CONTACT_EMAIL}</a>。</p>
+        <p>發現價格或規則算錯，也可以到 <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline">GitHub Issues</a> 公開回報（需要 GitHub 帳號，內容所有人都看得到，請不要寫個人資料）。</p>
       </Section>
     </LegalPage>
   );
