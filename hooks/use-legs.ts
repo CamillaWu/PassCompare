@@ -64,6 +64,8 @@ export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[],
           toName: req.toName,
           status: r?.status ?? "pending",
           options: r?.options ?? [],
+          // 推算的出發時刻：引擎算小時票用（v3.15）
+          departMinute: req.departMinute,
           // 兩端位置：查不到路線時，引擎用來判斷在不在通票的公車範圍附近
           ...("lat" in req.origin ? { from: { name: req.fromName, lat: req.origin.lat, lng: req.origin.lng } } : {}),
           ...("lat" in req.destination ? { to: { name: req.toName, lat: req.destination.lat, lng: req.destination.lng } } : {}),
