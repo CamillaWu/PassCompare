@@ -17,10 +17,11 @@ import { z } from "zod";
  *  - v3.10（決定 44）：拿掉畫面上的「搭一趟車」，沒住宿的天查景點到景點的路段
  *  - v3.11（決定 45）：貼上行程的「先不算」：還沒排區、待確認、備選；自訂項目價格選填
  *  - v3.13（決定 47）：交通規則加次數上限 maxRides（單程＝1、來回＝2）。v3.12（依日期的價格表）在奧地利分支
+ *  - v3.14（決定 48）：效期加最晚日期 lastDate（「首次使用起 2 個月，最晚 2027-03-31」）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  */
-export const CONTRACT_VERSION = "3.13.0";
+export const CONTRACT_VERSION = "3.14.0";
 
 // ==========================================
 // 出處與旗標
@@ -140,13 +141,18 @@ export const ManualRouteSchema = z.object({
 // ==========================================
 
 /** 效期四種型態，v2 起不變。引擎照型態分支。 */
+/**
+ * 最晚可用到哪天（含當天，YYYY-MM-DD，v3.14，決定 48）。為什麼要有：ぐるっとパス「最初使用日起 2 個月、最晚 2027-03-31」，
+ * 只記 N 天會讓那天之後的行程也算涵蓋（F4 東京 ④）。「N 個月」換成連續 N 個月最短的天數（2 個月＝59 天），保守
+ */
+const lastDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
 export const ValiditySchema = z.discriminatedUnion("type", [
   /** 啟用後 N 小時內。例：東京地鐵 72 小時券、大阪周遊卡 28 小時券 */
-  z.object({ type: z.literal("continuous_hours"), hours: z.number().int().positive() }),
+  z.object({ type: z.literal("continuous_hours"), hours: z.number().int().positive(), lastDate }),
   /** 啟用後連續 N 天。例：北海道鐵路周遊券 */
-  z.object({ type: z.literal("consecutive_days"), days: z.number().int().positive() }),
+  z.object({ type: z.literal("consecutive_days"), days: z.number().int().positive(), lastDate }),
   /** N 個日曆日（以日曆日換日，不是滿 24 小時）。例：大阪周遊卡 1 日券 */
-  z.object({ type: z.literal("calendar_days"), days: z.number().int().positive() }),
+  z.object({ type: z.literal("calendar_days"), days: z.number().int().positive(), lastDate }),
   /** 固定日期區間。例：季節性票券 */
   z.object({ type: z.literal("date_range"), start: z.string(), end: z.string() }),
 ]);

@@ -94,6 +94,9 @@ const hasNumber = (quotes: string[], n: number) => quotes.some(q => {
   return t.includes(String(n)) || (WORDS[n] && new RegExp(WORDS[n]).test(t)) || (KANJI[n] && t.includes(KANJI[n] + "日"));
 });
 
+/** 連續 N 個月最短的天數（含二月）。索引＝月數 */
+const MONTH_MIN_DAYS = [0, 28, 59, 89, 120, 150, 181, 212, 242, 273, 303, 334, 365];
+
 /** 兩段文字像不像：其中一個包含另一個，或兩字片段重疊 ≥ 0.5（同一條規則兩次措辭不同） */
 function similar(x: string, y: string): boolean {
   const a = norm(x), b = norm(y);
@@ -172,8 +175,14 @@ export function checkUnits(
       const qs = ev.map(e => e.quote);
       // ③ 數字
       if (field === "price" && typeof el === "number" && !hasNumber(qs, el)) reasons.push(`原文裡找不到金額 ${el}`);
-      if (field === "validity" && el && (el.days ?? el.hours) && !hasNumber(qs, el.days ?? el.hours))
-        reasons.push(`原文裡找不到天數或時數 ${el.days ?? el.hours}`);
+      // 「N 個月」換成最短天數（決定 48）：引文寫 2 ヶ月、天數 59 也算找得到
+      const n = el?.days ?? el?.hours;
+      const months = MONTH_MIN_DAYS.indexOf(el?.days);
+      const monthsOk = !!el?.days && months > 0 && qs.some(q => new RegExp(`${months}\\s*(ヶ月|か月|カ月|ヵ月|個月|个月|month)`, "i").test(String(q).normalize("NFKC")));
+      if (field === "validity" && el && n && !hasNumber(qs, n) && !monthsOk)
+        reasons.push(`原文裡找不到天數或時數 ${n}`);
+      if (field === "validity" && el?.lastDate && !qs.some(q => norm(q).includes(String(el.lastDate).slice(0, 4))))
+        reasons.push(`原文裡找不到最晚日期 ${el.lastDate}`);
       // ④ 寫清楚
       if (field === "rules") {
         if (el.certainty && el.certainty !== "stated") reasons.push(`條款${el.certainty === "conflicting" ? "各來源說法衝突" : "沒寫清楚"}${el.certaintyNote ? `：${el.certaintyNote}` : ""}`);

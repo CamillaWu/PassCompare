@@ -134,6 +134,28 @@ console.log("\n5A 規則：只限週末的票（仿ドニチカキップ）");
   check("年末年始的平日也能用", p3?.price_total === 300, `實際 ${p3?.price_total}`);
 }
 
+// 效期的最晚日期（v3.14，決定 48）：「首次使用起 N 天，最晚到某天」，超過那天不能用
+console.log("\n效期的最晚日期（v3.14 決定 48）");
+{
+  const base = getMockData("osaka");
+  const lastPass: Pass = {
+    ...base.passes.find(p => p.id === "pass_TRN_OSA_1DAY")!,
+    id: "pass_TEST_LASTDATE", name: "最晚到 3/31（測試用）", groupName: undefined, price: 300, usableOn: undefined,
+    validity: { type: "consecutive_days", days: 59, lastDate: "2027-03-31" },
+  };
+  const data = { ...base, passes: [lastPass] };
+  const days = [{ dayIndex: 1, items: [...rides(5)] }, { dayIndex: 2, items: [...rides(5)] }];
+  const plan = (start?: string) => run(data, days, start).results.find(r => r.planName.includes("最晚到"));
+  check("最晚日期前出發（3/30、3/31）：兩天都能用，只付 ¥300", plan("2027-03-30")?.price_total === 300, `實際 ${plan("2027-03-30")?.price_total}`);
+  const after = plan("2027-03-31");
+  check("跨過最晚日期（3/31、4/1）：第 2 天不能用，要自付第 2 天的車資", after?.price_total === 1350, `實際 ${after?.price_total}（300 ＋ 第 2 天 5 趟 1,050）`);
+  const noDate = run(data, days);
+  const p = noDate.results.find(r => r.planName.includes("最晚到"))!;
+  check("沒填日期：不列為最划算，計算前提有說明", p.flags.includes("RULE_NOT_MODELLED") && !p.isBestValue && noDate.assumptions.some(a => a.key === "no_start_date"));
+  const oldStyle = run({ ...base, passes: [{ ...lastPass, validity: { type: "consecutive_days", days: 59 } }] }, days);
+  check("沒有最晚日期的舊資料：沒填日期也照常（不標旗標）", !oldStyle.results.find(r => r.planName.includes("最晚到"))!.flags.includes("RULE_NOT_MODELLED"));
+}
+
 // ------------------------------------------------------------
 console.log("\n5A 規則：票券用不上的提示");
 {

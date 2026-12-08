@@ -399,13 +399,16 @@ function preparePass(
 /** 這張票在這一天能不能用。沒有日期就回 null（不知道） */
 function isUsableOn(pass: Pass, date?: Date): boolean | null {
   const v = pass.validity;
-  if (!pass.usableOn && v.type !== "date_range") return true;
+  const last = v.type === "date_range" ? undefined : v.lastDate;
+  if (!pass.usableOn && v.type !== "date_range" && !last) return true;
   if (!date) return null;
 
   if (v.type === "date_range") {
     const d = toYMD(date);
     if (d < v.start || d > v.end) return false;
   }
+  // 最晚日期（v3.14，決定 48）：超過那天不能用，跟固定日期區間同一套；沒有出發日期時上面已回 null（不列最划算）
+  if (last && toYMD(date) > last) return false;
 
   const u = pass.usableOn;
   if (!u) return true;
@@ -1204,7 +1207,7 @@ function buildAssumptions(
       value: "額度用在單買最貴的幾個景點。同一個方案有兩張這種票時，不幫你最佳化怎麼分配",
     });
   }
-  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range")) {
+  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range" || ("lastDate" in p.pass.validity && p.pass.validity.lastDate))) {
     list.push({
       key: "no_start_date",
       label: "出發日期",
@@ -1246,10 +1249,12 @@ function displayName(pass: Pass): string {
 function describeValidity(pass: Pass): string {
   const v = pass.validity;
   const base =
-    v.type === "continuous_hours" ? `啟用後 ${v.hours} 小時內`
+    (v.type === "continuous_hours" ? `啟用後 ${v.hours} 小時內`
     : v.type === "consecutive_days" ? `啟用後連續 ${v.days} 天`
     : v.type === "calendar_days" ? `${v.days} 個日曆日`
-    : `${v.start} 至 ${v.end}`;
+    : `${v.start} 至 ${v.end}`)
+    // 最晚日期（決定 48）跟效期一起寫，使用者才知道為什麼後面幾天沒算
+    + (v.type !== "date_range" && v.lastDate ? `，最晚到 ${v.lastDate}` : "");
   const u = pass.usableOn;
   if (!u) return base;
   const names = ["日", "一", "二", "三", "四", "五", "六"];

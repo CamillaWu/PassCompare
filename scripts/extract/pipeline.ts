@@ -90,7 +90,8 @@ export const ITEMS: Item[] = [
     get: r => r.price, set: (r, v) => { r.price = v; }, canon: v => JSON.stringify(v), show: v => [String(v ?? "（沒填）")] },
   { key: "validity", label: "效期", hint: "票可以用多久。注意「當天到末班車」和「24 小時」不一樣。", money: true, alwaysReview: false,
     get: r => r.validity, set: (r, v) => { r.validity = v; }, canon: v => JSON.stringify(v),
-    show: v => [v?.type === "continuous_hours" ? `啟用後 ${v.hours} 小時` : v?.type === "calendar_days" ? `${v.days} 個日曆日` : v?.type === "consecutive_days" ? `連續 ${v.days} 天` : JSON.stringify(v)] },
+    show: v => [(v?.type === "continuous_hours" ? `啟用後 ${v.hours} 小時` : v?.type === "calendar_days" ? `${v.days} 個日曆日` : v?.type === "consecutive_days" ? `連續 ${v.days} 天` : JSON.stringify(v))
+      + (v?.lastDate ? `，最晚到 ${v.lastDate}` : "")] },
   { key: "startTrigger", label: "起算方式", hint: "從哪一天開始算效期。", money: true, alwaysReview: false,
     get: r => r.startTrigger, set: (r, v) => { r.startTrigger = v; }, canon: v => String(v),
     show: v => [({ first_use: "開始使用那天", specified_date: "買的時候指定日期", purchase: "購買或儲值那天" } as Record<string, string>)[v] ?? "（沒填）"] },
