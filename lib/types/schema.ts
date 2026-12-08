@@ -21,11 +21,13 @@ import { z } from "zod";
  *  - v3.14（決定 49）：效期加最晚日期 lastDate（「首次使用起 2 個月，最晚 2027-03-31」）
  *  - v3.15（決定 50）：小時票照推算時刻算（開卡可在一天中間、留 2 小時緩衝），路段加 departMinute
  *  - v3.16（決定 51）：每天可以標「這天自駕」，可選在哪取車、還車；開車的路段不查路線、不算車資
+ *  - v3.18（決定 53）：路段加選填 fareNote（票價條件，例「網路預約價」），只顯示不影響計算
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
+ * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.16.0";
+export const CONTRACT_VERSION = "3.18.0";
 
 // ==========================================
 // 出處與旗標
@@ -666,6 +668,11 @@ export const LegOptionSchema = z.object({
   minutes: z.number().nonnegative(),
   /** 這條走法的票價。Routes API 有回傳才有，沒有就用單程估算 */
   fare: z.number().nonnegative().optional(),
+  /**
+   * 票價的條件，一句話（v3.18，決定 53）。例：かっぱライナー ¥1,460 是網路預約價，現場 ¥1,700。
+   * 為什麼：門票都填線上價、說明寫現場價，手寫路段原本沒地方寫，使用者不知道要先預約。只顯示，不影響計算
+   */
+  fareNote: z.string().max(100).optional(),
   steps: z.array(z.object({
     mode: TransportModeSchema,
     /** 業者原名，不翻譯不改寫，比對交給 name-match */
