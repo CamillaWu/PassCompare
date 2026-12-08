@@ -85,6 +85,13 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
+  // 2026-12-09：釜山（Camilla 選甲＝新地區先做釜山）。官方通票 Visit Busan Pass；BIG3／BIG5 是「A 組選幾個＋B 組選幾個」，
+  // 契約的額度制只有一個共用額度，硬套會算得太樂觀，先只讀 24H、48H。
+  // 實體卡要自己儲值才能搭車，票價不含車資，所以這兩張沒有交通涵蓋（城市觀光巴士、海岸列車在免費景點清單裡，當景點算）
+  busan_24h: { file: "visit-busan-pass-24h.ts", exportName: "VISIT_BUSAN_PASS_24H", id: "pass_ATT_PUS_VBP24", cities: ["釜山"], category: "attraction",
+    groupName: "Visit Busan Pass", passName: "24H", summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 24 小時；不含地鐵公車車資。" },
+  busan_48h: { file: "visit-busan-pass-48h.ts", exportName: "VISIT_BUSAN_PASS_48H", id: "pass_ATT_PUS_VBP48", cities: ["釜山"], category: "attraction",
+    groupName: "Visit Busan Pass", passName: "48H", summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 48 小時；不含地鐵公車車資。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
