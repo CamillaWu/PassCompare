@@ -1,5 +1,6 @@
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
+import { WIEN_24H } from "./extracted/wien-24h";
 import { WIEN_7D } from "./extracted/wien-7d";
 import { VIENNA_CITY_CARD_24H } from "./extracted/vienna-city-card-24h";
 import { SALZBURG_CARD_24 } from "./extracted/salzburg-card-24";
@@ -14,8 +15,8 @@ import { SALZBURG_CARD_72 } from "./extracted/salzburg-card-72";
 //
 // 景點門票由 Claude 人工查官網成人價（跟北海道同一套做法），每筆出處寫官網價格頁與查詢時間。
 // 通票照 Camilla 選的甲，由 AI 讀官方條款產生（2026-12-08，lib/mock/extracted/）。
-// 維也納 24 小時券的「起算方式」AI 核對沒過、還不能上線，所以奧地利照舊帶 MOCK_DATA，
-// 等 24 小時券也上線才拿掉警告（跟北海道拿掉的條件一樣：通票全部經過讀條款）。
+// 6 張都上線了（24 小時券重讀一次；Wiener Linien、Obus 規則兩次讀法不同，Camilla 在當地搭過，12-08 回答「不用另外付錢」）。
+// 還帶 MOCK_DATA：維也納→哈修塔特、薩爾斯堡→哈修塔特兩段長途車資是非官方估計，拿不拿掉警告等 Camilla 決定。
 //
 // 已知的限制（都寫進價格對照表給 Camilla 看）：
 //  - 歐元有小數（€22.80），畫面金額目前四捨五入到整數，要另外決定怎麼顯示
@@ -267,5 +268,5 @@ export const AUSTRIA_DATA: CityData = {
       ],
     },
   ],
-  passes: [WIEN_7D, VIENNA_CITY_CARD_24H, SALZBURG_CARD_24, SALZBURG_CARD_48, SALZBURG_CARD_72],
+  passes: [WIEN_24H, WIEN_7D, VIENNA_CITY_CARD_24H, SALZBURG_CARD_24, SALZBURG_CARD_48, SALZBURG_CARD_72],
 };
