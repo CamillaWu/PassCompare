@@ -6,7 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish wien_7d 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-wien_7d-2026-12-08T05-47-35；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
-
+ *   - Wiener Linien：依路線圖（Kernzone Wien）改成全線（pipeline 設定，業者只在範圍內營運）
  */
 export const WIEN_7D: Pass = PassSchema.parse({
   "id": "pass_TRN_VIE_7D",
@@ -34,8 +34,7 @@ export const WIEN_7D: Pass = PassSchema.parse({
           "tram"
         ],
         "scope": {
-          "kind": "map_area",
-          "note": "Kernzone Wien"
+          "kind": "all_lines"
         },
         "certainty": "stated",
         "evidence": [

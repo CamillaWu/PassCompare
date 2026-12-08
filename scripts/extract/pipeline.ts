@@ -34,7 +34,14 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 為什麼：「其他條件」引擎一律當沒涵蓋，Salzburg Card 48h 因此 28 個設施全部不算；同一份條款 24、72 小時都讀成沒條件。
    * 只換一字不差的原文，多了別的限制（例如溫特山纜車「下山要在卡到期前」）照舊當沒涵蓋，寧可低估。
    */
-  oncePerPassTexts?: string[] }> = {
+  oncePerPassTexts?: string[];
+  /**
+   * 這些業者的「依路線圖（map_area）」規則改成全線（2026-12-08 Camilla 選甲）。
+   * 為什麼：維也納三張票都寫「核心區內有效」，引擎看不懂路線圖，每趟都當不確定，7 日券永遠不會被推薦。
+   * Wiener Linien 官網寫核心區涵蓋「維也納所有大眾運輸」，Wiener Linien 只在市內營運，Camilla 在當地搭過也確認不用另付。
+   * 只改列出的業者；ÖBB 火車跨出市界（機場、郊區）照舊依路線圖＝不確定
+   */
+  allLinesOperators?: string[] }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -58,10 +65,13 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     summary: "指定使用日當天：河童號札幌⇄定山溪來回各一班（要預約）、じょうてつバス全線、溫泉日歸入浴 6 家選 1 家。" },
   // 2026-12-08：奧地利通票（Camilla 選甲＝AI 讀官方條款）。維也納 48／72 小時票 2026 起停售，所以只有 24 小時和 7 天
   wien_24h: { file: "wien-24h.ts", exportName: "WIEN_24H", id: "pass_TRN_VIE_24H", cities: ["維也納"],
+    allLinesOperators: ["Wiener Linien"],
     groupName: "Wiener Linien", passName: "24 Stunden WIEN（數位票）", summary: "維也納核心區所有大眾運輸（含 ÖBB 市郊火車），開始後 24 小時。" },
   wien_7d: { file: "wien-7d.ts", exportName: "WIEN_7D", id: "pass_TRN_VIE_7D", cities: ["維也納"],
+    allLinesOperators: ["Wiener Linien"],
     groupName: "Wiener Linien", passName: "7 Tage WIEN（數位票）", summary: "維也納核心區所有大眾運輸，選定日起 7 天（到第 8 天 00:59）。" },
   vienna_city_card_24h: { file: "vienna-city-card-24h.ts", exportName: "VIENNA_CITY_CARD_24H", id: "pass_TRN_VIE_VCC24", cities: ["維也納"],
+    allLinesOperators: ["Wiener Linien"],
     groupName: "Vienna City Card", passName: "24h", summary: "維也納核心區大眾運輸 24 小時，加上 200 多家合作店家的出示折扣（不是免費入場）。" },
   // 薩爾斯堡卡分淡旺季價：AI 只讀旺季價（4/1–10/31），淡季價讀完後照官網價格頁手寫成依日期的價格表（契約 v3.12）
   salzburg_card_24: { file: "salzburg-card-24.ts", exportName: "SALZBURG_CARD_24", id: "pass_ATT_SZG_CARD24", cities: ["薩爾斯堡"], category: "attraction",
@@ -487,6 +497,15 @@ function publish(key: string) {
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
   result.transportCoverage = tc;
+  if (cfg.allLinesOperators) {
+    for (const r of tc.rules ?? []) {
+      const ops = (r.operators ?? []).map((o: any) => o.nameInTerms);
+      if (r.scope?.kind === "map_area" && ops.length && ops.every((o: string) => cfg.allLinesOperators!.includes(o))) {
+        log.push(`${ops.join("、")}：依路線圖（${r.scope.note}）改成全線（pipeline 設定，業者只在範圍內營運）`);
+        r.scope = { kind: "all_lines" };
+      }
+    }
+  }
   if (cfg.oncePerPassTexts) {
     let n = 0;
     for (const c of result.coverage ?? []) {

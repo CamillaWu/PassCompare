@@ -6,7 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish vienna_city_card_24h 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-vienna_city_card_24h-2026-12-08T05-50-30；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
-
+ *   - Wiener Linien：依路線圖（Vienna core zone (including Nightline buses)）改成全線（pipeline 設定，業者只在範圍內營運）
  */
 export const VIENNA_CITY_CARD_24H: Pass = PassSchema.parse({
   "id": "pass_TRN_VIE_VCC24",
@@ -50,8 +50,7 @@ export const VIENNA_CITY_CARD_24H: Pass = PassSchema.parse({
           "bus"
         ],
         "scope": {
-          "kind": "map_area",
-          "note": "Vienna core zone (including Nightline buses)"
+          "kind": "all_lines"
         },
         "certainty": "stated",
         "evidence": [

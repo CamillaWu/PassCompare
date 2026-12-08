@@ -7,6 +7,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-wien_24h-2026-12-08T06-19-29；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
  *   - 不加（只有第 2 次、沒確認）：業者：Wiener Linien｜地鐵、鐵路、巴士、路面電車｜依範圍判斷（Kernzone Wien
+ *   - Wiener Linien：依路線圖（Kernzone Wien）改成全線（pipeline 設定，業者只在範圍內營運）
  */
 export const WIEN_24H: Pass = PassSchema.parse({
   "id": "pass_TRN_VIE_24H",
@@ -33,8 +34,7 @@ export const WIEN_24H: Pass = PassSchema.parse({
           "bus"
         ],
         "scope": {
-          "kind": "map_area",
-          "note": "Kernzone Wien"
+          "kind": "all_lines"
         },
         "certainty": "stated",
         "evidence": [
