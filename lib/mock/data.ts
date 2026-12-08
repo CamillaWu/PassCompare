@@ -686,11 +686,12 @@ export const HOKKAIDO_DATA: CityData = {
     { id: "TOYA_STN", name: "洞爺站", lat: 42.5506, lng: 140.7636 },
   ],
   // NAVITIME 免費版沒有巴士。這兩段是 Camilla 行程裡的觀光巴士，票價照她查的官方來源（2026-11-22 標準答案 B1、B3）。
+  // かっぱライナー照門票規則填網路預約價，現場價寫在 fareNote（2026-12-09 F1 抽驗發現畫面沒寫，Camilla 選甲，決定 53）
   manualRoutes: [
     {
       from: { name: "札幌站", lat: 43.0687, lng: 141.3508, radiusKm: 1.5 },
       to: { name: "定山溪溫泉", lat: 42.9669, lng: 141.1625, radiusKm: 2.5 },
-      options: [{ minutes: 70, fare: 1460, steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } }] }],
+      options: [{ minutes: 70, fare: 1460, fareNote: "網路預約價；現場買 ¥1,700", steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } }] }],
       provenance: src("じょうてつバス 官方", "https://www.jotetsu.co.jp/bus/global/qlqoi200000002wi-att/qlqoi20000000bd2.pdf"),
     },
     {
