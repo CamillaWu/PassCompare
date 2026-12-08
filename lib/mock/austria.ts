@@ -77,7 +77,7 @@ export const AUSTRIA_DATA: CityData = {
       from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },
       to: { name: "薩爾斯堡市區", lat: 47.8, lng: 13.044, radiusKm: 4 },
       options: [
-        { minutes: 160, fare: 65, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "Railjet（全價 Standard；早鳥 Sparschiene 最低 €19.90）", minutes: 142, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
+        { minutes: 160, fare: 63.7, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "Railjet（全價 Standard 二等；早鳥 Sparschiene 約 €24.90，訂位另加 €3）", minutes: 142, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
         { minutes: 165, fare: 65.9, steps: [{ mode: "rail", operatorName: "WESTbahn", lineName: "WESTbahn（全價 WESTflexpreis；早鳥最低 €13.99）", minutes: 148, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
       ],
       // seat61 不是官方，但列的是 ÖBB、WESTbahn 官方全價；ÖBB 官網票價表雲端抓不到、訂票網站擋自動瀏覽器（2026-12-08）
@@ -87,24 +87,24 @@ export const AUSTRIA_DATA: CityData = {
     {
       from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },
       to: { name: "哈修塔特", lat: 47.5622, lng: 13.6493, radiusKm: 1.5 },
-      // ⚠️ 票價出自 Camilla 用 AI 查到的整理（引 omio），沒有官方或 seat61 對過，只是估計：當日全價約 €62＋渡輪 €4
-      options: [{ minutes: 270, fare: 66, steps: [
-        { mode: "rail", operatorName: "ÖBB", lineName: "Railjet＋區域列車（Attnang-Puchheim 轉車，全價估計）", minutes: 230, fromStop: { name: "Wien Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
+      // ÖBB Standard 二等全價 €61.20（Camilla 2026-12-08 在 ÖBB 購票網站查）＋渡輪單程 €4（官方觀光局頁面）
+      options: [{ minutes: 270, fare: 65.2, steps: [
+        { mode: "rail", operatorName: "ÖBB", lineName: "Railjet＋區域列車（Attnang-Puchheim 轉車；全價 Standard 二等 €61.20，早鳥約 €24.90）", minutes: 230, fromStop: { name: "Wien Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
         { mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } },
       ] }],
       bothEndsOnly: true,
-      provenance: { source_name: "omio（Camilla 2026-12-08 查到的整理，非官方估計）", source_url: "https://www.omio.com/trains/vienna-central-station/hallstatt-train-station-yql89", fetched_at: CHECKED, is_official: false },
+      provenance: { source_name: "ÖBB 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，Standard 二等全價）", source_url: "https://shop.oebbtickets.at/en/ticket", fetched_at: "2026-12-08", is_official: true },
     },
     {
       from: { name: "薩爾斯堡中央車站", lat: 47.8128, lng: 13.0456, radiusKm: 4 },
       to: { name: "哈修塔特", lat: 47.5622, lng: 13.6493, radiusKm: 1.5 },
-      // ⚠️ 同上，非官方估計：當日全價約 €36＋渡輪 €4。Camilla 2025 年哈修塔特到薩爾斯堡約 2.5 小時
-      options: [{ minutes: 170, fare: 40, steps: [
-        { mode: "rail", operatorName: "ÖBB", lineName: "區域列車（Attnang-Puchheim 轉車，全價估計）", minutes: 140, fromStop: { name: "Salzburg Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
+      // ÖBB Standard 二等全價 €30.40（Camilla 2026-12-08 查）＋渡輪 €4。她 2025 年哈修塔特到薩爾斯堡約 2.5 小時
+      options: [{ minutes: 170, fare: 34.4, steps: [
+        { mode: "rail", operatorName: "ÖBB", lineName: "區域列車（Attnang-Puchheim 轉車；全價 Standard 二等 €30.40，早鳥約 €9.90）", minutes: 140, fromStop: { name: "Salzburg Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
         { mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } },
       ] }],
       bothEndsOnly: true,
-      provenance: { source_name: "omio（Camilla 2026-12-08 查到的整理，非官方估計）", source_url: "https://www.omio.com/trains/hallstatt-train-station/salzburg-hbf-ig0my", fetched_at: CHECKED, is_official: false },
+      provenance: { source_name: "ÖBB 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，Standard 二等全價）", source_url: "https://shop.oebbtickets.at/en/ticket", fetched_at: "2026-12-08", is_official: true },
     },
     // 哈修塔特火車站在湖的另一邊，要搭渡輪到鎮上（Camilla 2025 年實際搭過：兩人 €16＝每人來回 €8）。
     // Google 不一定排得出渡輪，而且沒有票價，所以手寫（跟北海道巴士同一套做法）
