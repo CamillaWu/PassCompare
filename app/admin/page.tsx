@@ -18,13 +18,14 @@ export default function AdminPage() {
   const [track, setTrack] = useState<TrackSummary | null | undefined>(undefined);
   const [feedback, setFeedback] = useState<FeedbackEntry[] | null | undefined>(undefined);
 
-  const load = useCallback(async () => {
-    const j = await fetch("/api/admin").then(r => r.json()).catch(() => ({ admin: false }));
+  const load = useCallback(() => fetch("/api/admin").then(r => r.json()).catch(() => ({ admin: false })).then(j => {
     setAdmin(!!j.admin);
     setFailures(j.admin ? j.failures : undefined);
     setTrack(j.admin ? j.track : undefined);
     setFeedback(j.admin ? j.feedback : undefined);
-  }, []);
+  }), []);
+  // 寫成 fetch().then() 而不是 async/await：做的事一樣（等回應後才設狀態），
+  // 但 lint 才看得出 setState 是在回應回來之後，不會誤判成「effect 裡同步 setState」
   useEffect(() => { load(); }, [load]);
 
   const submit = async (e: React.FormEvent) => {
