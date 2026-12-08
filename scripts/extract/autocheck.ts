@@ -175,7 +175,7 @@ export function checkUnits(
       const qs = ev.map(e => e.quote);
       // ③ 數字
       if (field === "price" && typeof el === "number" && !hasNumber(qs, el)) reasons.push(`原文裡找不到金額 ${el}`);
-      // 「N 個月」換成最短天數（決定 48）：引文寫 2 ヶ月、天數 59 也算找得到
+      // 「N 個月」換成最短天數（決定 49）：引文寫 2 ヶ月、天數 59 也算找得到
       const n = el?.days ?? el?.hours;
       const months = MONTH_MIN_DAYS.indexOf(el?.days);
       const monthsOk = !!el?.days && months > 0 && qs.some(q => new RegExp(`${months}\\s*(ヶ月|か月|カ月|ヵ月|個月|个月|month)`, "i").test(String(q).normalize("NFKC")));

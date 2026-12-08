@@ -407,7 +407,7 @@ function isUsableOn(pass: Pass, date?: Date): boolean | null {
     const d = toYMD(date);
     if (d < v.start || d > v.end) return false;
   }
-  // 最晚日期（v3.14，決定 48）：超過那天不能用，跟固定日期區間同一套；沒有出發日期時上面已回 null（不列最划算）
+  // 最晚日期（v3.14，決定 49）：超過那天不能用，跟固定日期區間同一套；沒有出發日期時上面已回 null（不列最划算）
   if (last && toYMD(date) > last) return false;
 
   const u = pass.usableOn;
@@ -1253,7 +1253,7 @@ function describeValidity(pass: Pass): string {
     : v.type === "consecutive_days" ? `啟用後連續 ${v.days} 天`
     : v.type === "calendar_days" ? `${v.days} 個日曆日`
     : `${v.start} 至 ${v.end}`)
-    // 最晚日期（決定 48）跟效期一起寫，使用者才知道為什麼後面幾天沒算
+    // 最晚日期（決定 49）跟效期一起寫，使用者才知道為什麼後面幾天沒算
     + (v.type !== "date_range" && v.lastDate ? `，最晚到 ${v.lastDate}` : "");
   const u = pass.usableOn;
   if (!u) return base;

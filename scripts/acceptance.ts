@@ -134,8 +134,8 @@ console.log("\n5A 規則：只限週末的票（仿ドニチカキップ）");
   check("年末年始的平日也能用", p3?.price_total === 300, `實際 ${p3?.price_total}`);
 }
 
-// 效期的最晚日期（v3.14，決定 48）：「首次使用起 N 天，最晚到某天」，超過那天不能用
-console.log("\n效期的最晚日期（v3.14 決定 48）");
+// 效期的最晚日期（v3.14，決定 49）：「首次使用起 N 天，最晚到某天」，超過那天不能用
+console.log("\n效期的最晚日期（v3.14 決定 49）");
 {
   const base = getMockData("osaka");
   const lastPass: Pass = {
