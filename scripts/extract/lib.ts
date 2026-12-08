@@ -54,7 +54,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     {"type":"date_range","start":"YYYY-MM-DD","end":"YYYY-MM-DD"}（整段期間都能用的季節票；「啟用後 N 天」不要用這個）
     前三種可加 "lastDate":"YYYY-MM-DD"：條款寫「最晚到某天、有效期限某天」時填（例：最初使用日起 2 個月，最晚 2027-03-31）。
     條款寫「N 個月」時，days 填連續 N 個月最短的天數：1→28、2→59、3→89、4→120、5→150、6→181、12→365,
-  "startTrigger": "first_use"（開始使用那天）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）,
+  "startTrigger": "first_use"（第一次使用時開始算，小時票也是這個）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）,
   "usableOn": 只有特定日子才能用時才填（例：只限週六、週日、國定假日），每天都能用就省略。
     {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
   "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},

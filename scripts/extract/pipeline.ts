@@ -142,7 +142,7 @@ export const ITEMS: Item[] = [
       + (v?.lastDate ? `，最晚到 ${v.lastDate}` : "")] },
   { key: "startTrigger", label: "起算方式", hint: "從哪一天開始算效期。", money: true, alwaysReview: false,
     get: r => r.startTrigger, set: (r, v) => { r.startTrigger = v; }, canon: v => String(v),
-    show: v => [({ first_use: "開始使用那天", specified_date: "買的時候指定日期", purchase: "購買或儲值那天" } as Record<string, string>)[v] ?? "（沒填）"] },
+    show: v => [({ first_use: "第一次使用時開始算", specified_date: "買的時候指定日期", purchase: "購買或儲值那天" } as Record<string, string>)[v] ?? "（沒填）"] },
   // 2026-11-30（Camilla 選甲）：讀條款也讀「哪幾天能用」。ドニチカキップ 只限週末假日，沒讀到的話引擎會當成每天能用（過度樂觀）
   { key: "usableOn", label: "可用日", hint: "只有特定日子才能用（例：只限週末、假日）。沒填代表每天都能用。", money: true, alwaysReview: false,
     get: r => r.usableOn, set: (r, v) => { if (v === undefined) delete r.usableOn; else r.usableOn = v; }, canon: v => JSON.stringify(v ?? null),
@@ -548,8 +548,10 @@ function publish(key: string) {
     }
     if (n) log.push(`「${cfg.oncePerPassTexts.join("／")}」${n} 條換成每處限一次（pipeline 設定，原文一字不差才換）`);
   }
-  // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
-  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名");
+  // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）。
+  // 2026-12-09 例外：人在【檢查】清單勾了「包含」就算過。為什麼：釜山 24H 的起算其實讀對了（first_use），
+  // 是 AI 核對把「開始使用那天」看成「自然日」而判不支持；官網範例已經回答了問題，人確認過就不該再擋
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !POSITIVE.includes(u.answer));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(key, result);
