@@ -60,6 +60,45 @@ export const AUSTRIA_DATA: CityData = {
     { id: "HALLSTATT_BF", name: "哈修塔特火車站", lat: 47.5617, lng: 13.6614 },
   ],
   manualRoutes: [
+    // ---- 城市之間的長途火車（Camilla 2026-12-08 選甲：手寫固定路線，用 ÖBB 標準全價）----
+    // 為什麼手寫：Google 在奧地利多半沒有票價，引擎會用市內單程（€3）估一段 €30～65 的火車，少算太多。
+    // 票價一律填全價（Standard／flex），早鳥 Sparschiene 可能便宜一半以上，寫在步驟裡。
+    // 長途的排在渡輪前面：splitByManualRoutes 第一個對到的就用，渡輪排前面會把「維也納→哈修塔特」切成「Google 到火車站＋渡輪」，火車又變回 €3。
+    // 兩端都要在範圍內才用（bothEndsOnly，v3.12 補）：不然從薩爾斯堡去國王湖，會被拆成「先坐回維也納」。
+    // 所以起點也給整個城市的範圍（維也納 6 公里、薩爾斯堡 4 公里），飯店到車站的市內交通算在分鐘數裡，不另外算錢（少算，保守）
+    {
+      from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },
+      to: { name: "薩爾斯堡市區", lat: 47.8, lng: 13.044, radiusKm: 4 },
+      options: [
+        { minutes: 160, fare: 65, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "Railjet（全價 Standard；早鳥 Sparschiene 最低 €19.90）", minutes: 142, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
+        { minutes: 165, fare: 65.9, steps: [{ mode: "rail", operatorName: "WESTbahn", lineName: "WESTbahn（全價 WESTflexpreis；早鳥最低 €13.99）", minutes: 148, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
+      ],
+      // seat61 不是官方，但列的是 ÖBB、WESTbahn 官方全價；ÖBB 官網票價表雲端抓不到、訂票網站擋自動瀏覽器（2026-12-08）
+      bothEndsOnly: true,
+      provenance: { source_name: "seat61（整理 ÖBB、WESTbahn 官方全價）", source_url: "https://www.seat61.com/trains-and-routes/vienna-to-salzburg-by-train.htm", fetched_at: CHECKED, is_official: false },
+    },
+    {
+      from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },
+      to: { name: "哈修塔特", lat: 47.5622, lng: 13.6493, radiusKm: 1.5 },
+      // ⚠️ 票價出自 Camilla 用 AI 查到的整理（引 omio），沒有官方或 seat61 對過，只是估計：當日全價約 €62＋渡輪 €4
+      options: [{ minutes: 270, fare: 66, steps: [
+        { mode: "rail", operatorName: "ÖBB", lineName: "Railjet＋區域列車（Attnang-Puchheim 轉車，全價估計）", minutes: 230, fromStop: { name: "Wien Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
+        { mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } },
+      ] }],
+      bothEndsOnly: true,
+      provenance: { source_name: "omio（Camilla 2026-12-08 查到的整理，非官方估計）", source_url: "https://www.omio.com/trains/vienna-central-station/hallstatt-train-station-yql89", fetched_at: CHECKED, is_official: false },
+    },
+    {
+      from: { name: "薩爾斯堡中央車站", lat: 47.8128, lng: 13.0456, radiusKm: 4 },
+      to: { name: "哈修塔特", lat: 47.5622, lng: 13.6493, radiusKm: 1.5 },
+      // ⚠️ 同上，非官方估計：當日全價約 €36＋渡輪 €4。Camilla 2025 年哈修塔特到薩爾斯堡約 2.5 小時
+      options: [{ minutes: 170, fare: 40, steps: [
+        { mode: "rail", operatorName: "ÖBB", lineName: "區域列車（Attnang-Puchheim 轉車，全價估計）", minutes: 140, fromStop: { name: "Salzburg Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
+        { mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } },
+      ] }],
+      bothEndsOnly: true,
+      provenance: { source_name: "omio（Camilla 2026-12-08 查到的整理，非官方估計）", source_url: "https://www.omio.com/trains/hallstatt-train-station/salzburg-hbf-ig0my", fetched_at: CHECKED, is_official: false },
+    },
     // 哈修塔特火車站在湖的另一邊，要搭渡輪到鎮上（Camilla 2025 年實際搭過：兩人 €16＝每人來回 €8）。
     // Google 不一定排得出渡輪，而且沒有票價，所以手寫（跟北海道巴士同一套做法）
     {

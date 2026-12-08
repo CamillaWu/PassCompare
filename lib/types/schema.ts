@@ -132,6 +132,11 @@ export const ManualRouteSchema = z.object({
   to: LatLngSchema.extend({ name: z.string(), radiusKm: z.number().positive() }),
   options: z.array(z.lazy(() => LegOptionSchema)),
   provenance: z.lazy(() => ProvenanceSchema),
+  /**
+   * 起點、終點都在範圍內才用，不拆段（v3.12 補，2026-12-08）。城市之間的長途火車用：
+   * 不限定的話，從薩爾斯堡去哈修塔特會被「維也納⇄薩爾斯堡」拆成「先坐回維也納」。沒填照舊（巴士、渡輪會拆段）
+   */
+  bothEndsOnly: z.literal(true).optional(),
 });
 
 // ==========================================
