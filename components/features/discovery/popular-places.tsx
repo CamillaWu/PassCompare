@@ -9,6 +9,7 @@ import { attractionLink, distM, googleMapsUrl, matchAttraction, servingAttractio
 import { coverageLabel } from "@/lib/recommend/pass-picks";
 import { REGIONS } from "@/lib/regions";
 import { noteDegraded } from "@/lib/degraded";
+import { amountText } from "@/lib/money";
 
 interface Props {
   data: SearchResults;
@@ -34,7 +35,7 @@ const memo = new Map<string, GooglePlace[]>();
  */
 export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus, addLabel = "加入", formatPrice }: Props) {
   const sym = data.locationInfo.currencySymbol;
-  const money = formatPrice ?? ((n: number) => `${sym}${n.toLocaleString()}`);
+  const money = formatPrice ?? ((n: number) => `${sym}${amountText(n)}`);
 
   // 要查的城市：有中心點的城市清單；東京、大阪示範資料沒有城市清單，用地區中心
   const cities = useMemo(() => {

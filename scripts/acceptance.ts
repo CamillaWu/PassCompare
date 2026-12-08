@@ -28,6 +28,7 @@ import { toItinerary, QuotaError, googleSearcher, type Searcher } from "../lib/p
 import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, refundPaste } from "../lib/limits";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
+import { amountText, formatMoney } from "../lib/money";
 
 let failed = 0;
 let id = 0;
@@ -1329,6 +1330,18 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("5/29 溫特山纜車 €36＋動物園 €17：Salzburg Card 24h €38 最划算", !!best && best.planName.includes("Salzburg Card") && best.price_total === 38, JSON.stringify(may.results.map(r => [r.planName, r.price_total, r.isBestValue])));
     const jan = day("2027-01-20").results.find(r => r.planName.includes("Salzburg Card") && r.planName.includes("24"));
     check("1 月開始用：同一張卡算淡季 €35", jan?.price_total === 35, String(jan?.price_total));
+    // 48h 的 AI 讀取把「One-time free admission」放進其他條件，引擎當沒涵蓋，整張卡什麼都不算（2026-12-08 發現）。
+    // Camilla 選甲：產生資料時一字不差的原文換成每處限一次；溫特山纜車多了下山規定，照舊不算
+    const two = run(withCards, [{ dayIndex: 1, items: [ticket("tkt_SALZBURG_ZOO"), ticket("tkt_HELLBRUNN")] }, { dayIndex: 2, items: [ticket("tkt_MOZART_BIRTHPLACE"), ticket("tkt_UNTERSBERG")] }], "2027-05-28");
+    const c48 = two.results.find(r => r.planName.includes("48"));
+    check("Salzburg Card 48h 兩天：動物園、海爾布倫宮、莫札特出生地算涵蓋，溫特山纜車另付 → €45＋€36＝€81", c48?.price_total === 81, JSON.stringify(two.results.map(r => [r.planName, r.price_total])));
+  }
+
+  console.log("\n金額顯示：有小數才顯示兩位（2026-12-08 Camilla 選乙）");
+  {
+    check("€16.50 不再顯示成 €17；整數不補 .00", formatMoney(16.5, "EUR") === "€16.50" && formatMoney(38, "EUR") === "€38", `${formatMoney(16.5, "EUR")} ${formatMoney(38, "EUR")}`);
+    check("浮點誤差先四捨五入到分：0.1＋0.2 顯示 €0.30", formatMoney(0.1 + 0.2, "EUR") === "€0.30", formatMoney(0.1 + 0.2, "EUR"));
+    check("日圓維持整數、有千分位", formatMoney(48200, "JPY") === "¥48,200" && amountText(9.7) === "9.70" && amountText(1230) === "1,230", formatMoney(48200, "JPY"));
   }
 
   console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");

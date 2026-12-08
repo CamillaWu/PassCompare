@@ -8,6 +8,7 @@ import { ComparisonComponent, ComparisonResult, CompareResponse, DataFlag, FLAG_
 import { cn } from "@/lib/utils";
 import { dropLatinParen } from "@/lib/recommend/display-names";
 import { formatTwd, toTwd, type FxRates } from "@/lib/fx";
+import { formatMoney } from "@/lib/money";
 
 // 超過這個天數就在畫面上標「資料可能過期」。
 // 門檻寫在這裡是刻意的：它是產品決策，不是實作細節。
@@ -57,7 +58,7 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, f
   // 幣別跟著方案走（首爾是韓元），不能寫死日圓
   const currency = results[0]?.currency ?? "JPY";
   const fmt = fmtOverride ?? ((price: number) =>
-    new Intl.NumberFormat('zh-TW', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(price));
+    formatMoney(price, currency));
   // 約略台幣（Camilla 選乙）：本來就是台幣、或沒有匯率就不寫
   const twd = (price: number) => {
     if (fmtOverride || currency === "TWD" || price === 0) return undefined;

@@ -25,6 +25,7 @@ import type {
 import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
+import { amountText } from "../money";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -259,7 +260,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   if (winner) winner.isBestValue = true;
   for (const r of results) {
     if (winner && suspicious(r) && r.price_total < winner.price_total) {
-      r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${(winner.price_total - r.price_total).toLocaleString()}`);
+      r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${amountText(winner.price_total - r.price_total)}`);
     }
   }
 
@@ -929,7 +930,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       qty: uncoveredRides,
       unit_price: ctx.fare,
       subtotal: uncoveredRides * ctx.fare,
-      notes: `估算值：單趟 ${sym}${ctx.fare}，非實際起訖站票價${coveredRides.size ? "（通票沒涵蓋的那幾天）" : ""}`,
+      notes: `估算值：單趟 ${sym}${amountText(ctx.fare)}，非實際起訖站票價${coveredRides.size ? "（通票沒涵蓋的那幾天）" : ""}`,
       details: [],
       flags: [],
     });
@@ -942,16 +943,16 @@ function buildResult(a: BuildArgs): ComparisonResult {
       const label = `第 ${c.leg.dayIndex} 天 ${c.leg.fromName}→${c.leg.toName}`;
       if (!c.option) {
         return c.leg.status === "pending"
-          ? `${label}：交通時間更新中，暫以一趟 ${sym}${ctx.fare} 估算`
-          : `${label}：查不到大眾運輸，以一趟 ${sym}${ctx.fare} 估算`;
+          ? `${label}：交通時間更新中，暫以一趟 ${sym}${amountText(ctx.fare)} 估算`
+          : `${label}：查不到大眾運輸，以一趟 ${sym}${amountText(ctx.fare)} 估算`;
       }
       const how = c.option.steps.length ? c.option.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
       const slower = c.fastestMinutes !== undefined && c.option.minutes > c.fastestMinutes
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
         ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
-        : `自付 ${sym}${c.cost.toLocaleString()}${c.option.fare === undefined ? "（估算）" : ""}`;
-      const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${c.uncertainSaving.toLocaleString()}）` : "";
+        : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : ""}`;
+      const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
       return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}${maybe}`;
     });
     const total = ev.legChoices.reduce((s, c) => s + c.cost, 0);
@@ -963,7 +964,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
     if (uncertainSavings > 0) {
       legFlags.push("COVERAGE_UNCERTAIN");
       flags.push("COVERAGE_UNCERTAIN");
-      warnings.push(`有 ${ev.legChoices.filter(c => c.uncertainSaving).length} 段交通無法確定是否涵蓋，已先算成自付。如果其實有涵蓋，可能再省 ${sym}${uncertainSavings.toLocaleString()}，出發前請向業者確認`);
+      warnings.push(`有 ${ev.legChoices.filter(c => c.uncertainSaving).length} 段交通無法確定是否涵蓋，已先算成自付。如果其實有涵蓋，可能再省 ${sym}${amountText(uncertainSavings)}，出發前請向業者確認`);
     }
     const scopeNotes = uncertainNotes;
     components.push({
@@ -1103,7 +1104,7 @@ function buildHints(
       potentialSavings: saving,
       message:
         `「${displayName(p.pass)}」可以用 ${p.length} 天，但它涵蓋的項目排在第 ${first} 到第 ${last} 天，跨度 ${last - first + 1} 天。` +
-        `把它們排進連續 ${p.length} 天內，這張票就用得上，比現在最划算的方案再省 ${sym}${saving.toLocaleString()}。`,
+        `把它們排進連續 ${p.length} 天內，這張票就用得上，比現在最划算的方案再省 ${sym}${amountText(saving)}。`,
     });
   }
   return hints.sort((a, b) => b.potentialSavings - a.potentialSavings);
@@ -1125,8 +1126,8 @@ function buildAssumptions(
       key: "single_ride_fare",
       label: "交通",
       value: hasRides
-        ? `以趟數估算，每趟 ${sym}${data.singleRideFare}。含交通的通票在使用的那幾天，假設每一趟都在它的範圍內`
-        : `交通照路段算；查不到路線、或還在查的路段，以單程 ${sym}${data.singleRideFare} 估算`,
+        ? `以趟數估算，每趟 ${sym}${amountText(data.singleRideFare)}。含交通的通票在使用的那幾天，假設每一趟都在它的範圍內`
+        : `交通照路段算；查不到路線、或還在查的路段，以單程 ${sym}${amountText(data.singleRideFare)} 估算`,
     },
     {
       key: "hours_to_days",
