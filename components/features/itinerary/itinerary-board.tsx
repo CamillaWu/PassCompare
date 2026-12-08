@@ -62,14 +62,15 @@ function useMapsUrl(item: ItineraryItem): string | undefined {
 /**
  * 項目名稱：跟左欄一樣，標題本身連 Google Maps、後面一個地標圖示（2026-12-07 Camilla：行程裡另外寫「地圖」跟左欄不一致）。
  * 2026-11-27 Camilla 選甲「同一個位置永遠代表同一件事」：標題＝地圖
+ * 名稱太長就換行、不截成「…」（2026-12-08 Camilla：地點要顯示完整）：「纜車＋迷你纜車來回 (成人)」這種票種被截掉就分不出是哪張票
  */
 function ItemTitle({ item, name }: { item: ItineraryItem; name: string }) {
   const maps = useMapsUrl(item);
-  if (!maps) return <p className="text-base font-medium text-slate-900 truncate">{name}</p>;
+  if (!maps) return <p className="text-base font-medium text-slate-900 break-words">{name}</p>;
   return (
     <a href={maps} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟" onPointerDown={e => e.stopPropagation()}
       className="group/t flex min-w-0 items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
-      <span className="truncate group-hover/t:underline">{name}</span>
+      <span className="min-w-0 break-words group-hover/t:underline">{name}</span>
       <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover/t:text-teal-700" />
     </a>
   );
@@ -170,7 +171,7 @@ function UnscheduledSection({ items, dayCount, ticketNames }: { items: Itinerary
       <p className="text-sm font-semibold text-slate-800">還沒排 <span className="font-normal text-slate-500">（{items.length} 個，不算進比價；排到某一天才算）</span></p>
       {items.map(item => (
         <div key={item.instanceId} className="flex flex-wrap items-center gap-2 rounded-md bg-white px-2 py-1.5 text-sm">
-          <span className="min-w-0 flex-1 truncate text-slate-900">{itemName(item, ticketNames)}</span>
+          <span className="min-w-0 flex-1 break-words text-slate-900">{itemName(item, ticketNames)}</span>
           {item.alternative && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">備選</span>}
           <select value="" onChange={e => { if (e.target.value) ia.onSchedule(item.instanceId, Number(e.target.value)); }}
             className="rounded border border-slate-200 bg-white px-1 py-0.5 text-sm text-primary" aria-label={`把「${itemName(item, ticketNames)}」排到第幾天`}>
@@ -320,7 +321,7 @@ function LegRow({ leg }: { leg: LegInput }) {
           {leg.status !== "pending" && (open ? <ChevronUp className="w-3.5 h-3.5 mt-1 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 mt-1 shrink-0" />)}
         </button>
         {open && (
-          <div className="mt-0.5 mb-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-[13px] leading-relaxed">
+          <div className="mt-0.5 mb-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-xs leading-relaxed">
             <p className="text-slate-700">{leg.fromName} → {leg.toName}</p>
             {unavailable
               ? <p>查不到大眾運輸，車資以一趟估算</p>
@@ -585,15 +586,20 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
             <button onClick={hint.onAdd} onPointerDown={e => e.stopPropagation()} className="ml-1 underline hover:text-teal-900">加入這張票</button>
           </p>
         )}
+        {stay && <div className="mt-1 hidden lg:block xl:hidden">{stay}</div>}
       </div>
 
-      {/* 停留時間：選填。填了才一路推算每段幾點出發。桌面放右邊；手機放在名稱下面，不擠壓名稱 */}
-      {stay && <div className="hidden lg:block">{stay}</div>}
+      {/* 停留時間：選填。填了才一路推算每段幾點出發。寬桌機（1280px 以上）放右邊；手機放在名稱下面，不擠壓名稱。
+          1024～1279px 放右邊會把名稱擠到只剩一兩個字寬、斷成四五行（名稱改成顯示完整後更明顯，2026-12-08），所以這段寬度改放名稱下面 */}
+      {stay && <div className="hidden xl:block">{stay}</div>}
 
+      {/* 複製、刪除兩顆鍵包在一起、貼齊右邊（2026-12-08 Camilla：不要擠到名稱）：兩顆之間不留空隙。
+          一律左右並排，試過窄桌機上下疊，她覺得奇怪；放不下時讓名稱換行。手機不顯示，改成往左滑才出現 */}
+      <div className="hidden lg:flex shrink-0 -mr-1">
       {/* 複製到某一天（2026-12-01 Camilla 選甲）。用下拉選單：天數再多也只是選單變長，不會擠 */}
       {actions && (
         // 手機不顯示：改成往左滑才出現
-        <label className="relative shrink-0 hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity" title="複製到…" onPointerDown={e => e.stopPropagation()}>
+        <label className="relative shrink-0 hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity" title="複製到…" onPointerDown={e => e.stopPropagation()}>
           <Copy className="w-4 h-4" />
           <select
             value=""
@@ -613,7 +619,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       <Button
         variant="ghost"
         size="icon"
-        className="hidden lg:inline-flex h-8 w-8 shrink-0 text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+        className="hidden lg:inline-flex h-7 w-7 shrink-0 text-slate-400 hover:text-red-500 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
         onClick={(e) => {
              e.stopPropagation(); // prevent drag
              onRemove?.(dayIndex, item.instanceId!)
@@ -622,6 +628,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       >
         <Trash2 className="w-4 h-4" />
       </Button>
+      </div>
     </div>
     </div>
   );
