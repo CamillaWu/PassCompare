@@ -29,12 +29,13 @@ import { z } from "zod";
  *  - v3.25（決定 61）：通票 currency 跟資料包不同時，金額照原文貨幣存，組比價段時照當天匯率換；查不到匯率先不比
  *    （v3.24 交通涵蓋只算適用城市在另一條分支，這條先合的話版本號照文件取 3.25.0）
  *  - v3.26（決定 62）：額度項目加 quotaSlot＝「選項裡再選一」，例 Budapest Card FLEXI 第 7 項「4 處景點選 1」
+ *  - v3.27（決定 63）：城市加 fareCaps（感應卡每日／每週封頂）與 fareZones（倫敦車站分區），自付車錢套上限
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.26.0";
+export const CONTRACT_VERSION = "3.28.0";
 
 // ==========================================
 // 出處與旗標
@@ -155,6 +156,13 @@ export const CityInfoSchema = z.object({
   /** 交通大站，住宿沒有座標時的備用起終點 */
   hub: LatLngSchema.extend({ name: z.string() }),
   singleRideFare: z.number().nonnegative(),
+  /**
+   * 交通封頂（v3.27，決定 63，2026-12-10 Camilla 選乙）：自付車錢的上限，例倫敦 TfL 每天、每週，紐約 OMNY 首刷起 7 天。
+   * 沒填＝不封頂。為什麼要收：兩地都是刷感應卡自動封頂，不收的話倫敦一天搭 6 趟會算成約 £18，實際只扣 £8.90
+   */
+  fareCaps: z.array(z.lazy(() => FareCapSchema)).optional(),
+  /** 車站在第幾區（v3.27），封頂分區用。只收開放資料或官網，不讓 AI 判斷。沒有分區的城市不填 */
+  fareZones: z.array(z.lazy(() => StationZoneSchema)).optional(),
 });
 
 /** 可選的出發地／結束地，例如機場、主要車站（決定 16：只能從清單選） */
@@ -224,6 +232,23 @@ export const DiscountSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("amount"), value: z.number().nonnegative() }),
 ]);
 
+/** "MM-DD"（每年）或 "YYYY-MM-DD"（那一次） */
+const MONTH_DAY = /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/**
+ * 一段不能用的日期（v3.28）。start、end 寫法要一樣，含當天；MM-DD 的 start 比 end 晚＝跨年（12-29～01-03）。
+ * weekdays 有填＝區間內只有這幾個星期幾不能用（例：9、10 月只開週五六＝09-01～10-31、[0,1,2,3,4]）
+ */
+export const UnavailableRangeSchema = z
+  .object({
+    start: z.string().regex(MONTH_DAY, "要寫 MM-DD 或 YYYY-MM-DD"),
+    end: z.string().regex(MONTH_DAY, "要寫 MM-DD 或 YYYY-MM-DD"),
+    weekdays: z.array(z.number().int().min(0).max(6)).min(1).optional(),
+  })
+  .refine(r => r.start.length === r.end.length, { message: "start、end 要同一種寫法（都 MM-DD 或都 YYYY-MM-DD）" })
+  // 有年份的區間不能倒過來；只有月日的倒過來是跨年，是合法的
+  .refine(r => r.start.length === 5 || r.start <= r.end, { message: "有年份的區間 start 不能比 end 晚" });
+
 export const CoverageConditionSchema = z.discriminatedUnion("kind", [
   /** 只在某段時間內有效。行程沒有幾點到，所以引擎不算，當作沒涵蓋並揭露 */
   z.object({
@@ -238,6 +263,17 @@ export const CoverageConditionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("once_per_pass") }),
   /** 其他寫不成結構的條件。引擎不算，當作沒涵蓋並揭露 */
   z.object({ kind: z.literal("other"), text: z.string() }),
+  /**
+   * 不能用的日期（v3.28，決定 64）。有寫具體日期的休館、限期、除外期間。
+   * 以前只能寫成 other，整年都當不涵蓋；大阪周遊卡的住まい情報館只休 4 個月、咲洲展望台只有 1/1 與 6/6 不能用，
+   * 卻被算成整年不能用，周遊卡被低估很多。行程那天落在區間內才擋；沒填出發日期時退回 other 的做法（保守）
+   */
+  z.object({
+    kind: z.literal("unavailable_dates"),
+    ranges: z.array(UnavailableRangeSchema).min(1),
+    /** 繁中說明，收據與計算前提用 */
+    text: z.string(),
+  }),
 ]);
 
 /**
@@ -345,6 +381,42 @@ export const TransportModeSchema = z.enum([
 
 /** 條款上的名稱＋別名。業者、路線、車站共用，比對都在 name-match.ts（規則 4） */
 const NamedTermSchema = z.object({ nameInTerms: z.string(), aliases: z.array(z.string()).optional() });
+
+/**
+ * 交通封頂（v3.27，決定 63）。只算自付的搭車段：被通票涵蓋的段現實中沒刷卡，不算進去。
+ * 一段車的每一小段都要符合（業者在 operators 裡、交通方式在 modes 裡）才進封頂；混搭不封頂的業者（Heathrow Express）就整段照付。
+ * 同一期間有好幾個上限時（倫敦只搭公車 £5.55、含地鐵 £8.90），範圍小的先套，再併進範圍大的（TfL：上限是「across all modes」）
+ */
+export const FareCapSchema = z.object({
+  id: z.string(),
+  /** 畫面用，例「TfL 感應卡每日封頂」 */
+  name: z.string(),
+  operators: z.array(NamedTermSchema).min(1),
+  /** 只算這些交通方式。例：公車封頂只有 bus、tram。沒填＝不限 */
+  modes: z.array(TransportModeSchema).optional(),
+  /** day：每個交通日；calendar_week：週一到週日；rolling_7_days：第一次刷卡起 7 天，到期後下一次刷卡重新起算 */
+  period: z.enum(["day", "calendar_week", "rolling_7_days"]),
+  /** 交通日從幾點開始，TfL "04:30"（凌晨 04:29 前搭的車算前一天）。沒填＝00:00 */
+  dayStartsAt: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  /**
+   * 分區上限，maxZone 由小到大：「1～maxZone 區」的上限。沒有分區的城市只有一筆、不填 maxZone。
+   * 超過最大 maxZone 的日子不封頂（倫敦 7～9 區另有尖峰離峰上限，不收）；對不到分區的車站用最高一級
+   */
+  tiers: z.array(z.object({ maxZone: z.number().int().positive().optional(), amount: z.number().nonnegative() })).min(1),
+  evidence,
+});
+
+/** 車站在第幾區（v3.27）。有座標就用距離比對（name-match 的 matchStation），沒有才比名稱 */
+export const StationZoneSchema = z.object({
+  name: z.string(),
+  aliases: z.array(z.string()).optional(),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
+  zone: z.number().int().positive(),
+  /** 兩區交界站（例 2/3 區），算錢時當比較便宜的那一區 */
+  alsoZone: z.number().int().positive().optional(),
+  source: z.enum(["tfl_open_data", "manual"]),
+});
 
 /**
  * 清單上的車站（v3.2，決定 21～23）。有座標就用距離比對，不受語言影響；
@@ -889,7 +961,7 @@ export const ComparisonResultSchema = z.object({
   daily: z.array(z.object({
     dayIndex: z.number().int().positive(),
     lines: z.array(z.object({
-      kind: z.enum(["ticket", "rides", "leg"]),
+      kind: z.enum(["ticket", "rides", "leg", "fare_cap"]),
       name: z.string(),
       /** 單買要多少 */
       single: z.number(),
@@ -968,6 +1040,8 @@ export type LegOption = z.infer<typeof LegOptionSchema>;
 export type LegInput = z.infer<typeof LegInputSchema>;
 export type TransportMode = z.infer<typeof TransportModeSchema>;
 export type CityInfo = z.infer<typeof CityInfoSchema>;
+export type FareCap = z.infer<typeof FareCapSchema>;
+export type StationZone = z.infer<typeof StationZoneSchema>;
 export type Hub = z.infer<typeof HubSchema>;
 export type DayEndpoint = z.infer<typeof EndpointSchema>;
 export type ManualRoute = z.infer<typeof ManualRouteSchema>;
