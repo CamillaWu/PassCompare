@@ -1733,7 +1733,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   // ------------------------------------------------------------
   console.log("\n貼連結匯入行程（2026-12-09 Camilla 選甲：同一個框自動判斷）");
   {
-    check("只有一個網址才當連結（前後空白可以）", !!linkOnly("  https://www.funliday.com/a/trips/b \n") && !linkOnly("Day 1 https://example.com 看這篇") && !linkOnly("函館山") && !linkOnly("ftp://x.com/a"));
+    check("只有一個網址才當連結（前後空白可以）", !!linkOnly("  https://www.funliday.com/a/trips/b \n") && !linkOnly("函館山") && !linkOnly("ftp://x.com/a"));
+    // 2026-12-09 Camilla 正式站回報：網址前面多按了 Enter，被當成一個地點
+    check("網址前後有換行、零寬空白、BOM 也算連結", linkOnly("\n\nhttps://www.funliday.com/m_x/trips/642bc\n")?.pathname === "/m_x/trips/642bc"
+      && linkOnly("\u200B\uFEFFhttps://a.com/x\u200B")?.href === "https://a.com/x" && linkOnly("\r\n https://a.com/x \r\n")?.href === "https://a.com/x");
+    check("分享按鈕複製的「行程名＋網址」也算連結，網址不含後面的中文標點", linkOnly("北海道浪漫之旅｜6 天行程\nhttps://www.funliday.com/u/trips/1。")?.href === "https://www.funliday.com/u/trips/1");
+    check("長行程裡附連結、兩個網址都不當連結（照一般行程讀）", !linkOnly("Day 1 函館朝市、五稜郭塔、函館山夜景，住湯の川溫泉\nDay 2 大沼公園 → 札幌，晚上吃成吉思汗\nDay 3 小樽運河、北一硝子 https://example.com 參考這篇")
+      && !linkOnly("https://a.com/1 https://a.com/2"));
     const doc = planLink(new URL("https://docs.google.com/document/d/AbC_123-x/edit?usp=sharing"));
     check("Google 文件換成純文字匯出", doc.ok && doc.site === "google_doc" && doc.fetchUrl === "https://docs.google.com/document/d/AbC_123-x/export?format=txt", JSON.stringify(doc));
     const sheet = planLink(new URL("https://docs.google.com/spreadsheets/d/S1/edit#gid=42"));

@@ -158,7 +158,9 @@ async function readLink(url: URL): Promise<LinkResult> {
   try {
     res = await safeFetch(plan.fetchUrl, {
       // 一般瀏覽器的標頭：有些網站看到不像瀏覽器的請求直接拒絕。中文優先，讀到的地名跟使用者看到的一樣
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; PassCompare/1.0)", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8", Accept: "text/html,text/plain,text/csv,application/xml;q=0.9,*/*;q=0.5" },
+      // 用一般瀏覽器的 User-Agent：2026-12-09 正式站貼 Funliday 連結只讀回網址本身（同一頁在瀏覽器有完整行程），
+      // 推測對方對不像瀏覽器的請求回了另一個頁面。這是使用者自己貼、自己要讀的一頁，跟使用者用瀏覽器打開一樣
+      headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8", Accept: "text/html,text/plain,text/csv,application/xml;q=0.9,*/*;q=0.5" },
       // 行程頁不需要很大；Funliday 11 天的行程約 0.6MB
       maxBytes: 3_000_000,
       timeoutMs: 15_000,
@@ -180,6 +182,12 @@ async function readLink(url: URL): Promise<LinkResult> {
   const type = res.headers["content-type"] ?? "";
   if (type && !READABLE.test(type)) return { ok: false, kind: "type", site: plan.site, message: "這個連結不是網頁（可能是 PDF 或圖片），請複製裡面的文字貼上" };
   const text = pageToText(res.text(), type, plan.site);
+  // 拿掉網址後幾乎沒字＝讀到的是轉址頁、空殼，不是行程。不送 AI、不扣次數
+  // （2026-12-09 正式站：讀回來只有網址本身，AI 把整串網址當成一個地點放進「還沒排」）
+  if ([...text.replace(/https?:\/\/\S+/gi, "").replace(/\s+/g, "")].length < 10) {
+    after(() => recordFailure("paste", "link_fetch"));
+    return { ok: false, kind: "no_content", site: plan.site, message: `這一頁沒有讀到行程內容${COPY_HINT}` };
+  }
   if (!text) return { ok: false, kind: "empty", site: plan.site, message: `這一頁沒有讀到文字${COPY_HINT}` };
   return { ok: true, text, site: plan.site };
 }

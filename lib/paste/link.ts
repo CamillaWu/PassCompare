@@ -13,11 +13,24 @@
  *  - 其他網站：取整頁文字，太長照原本的字數上限擋
  */
 
-/** 框裡只有一個網址（前後空白不算）才當連結。網址夾在文字裡就照一般行程讀，不去抓：使用者可能只是附上參考連結 */
+/**
+ * 框裡只有一個網址就當連結。前後的空白、換行、看不見的字元（零寬空白、BOM）都不算
+ * （2026-12-09 Camilla 在正式站回報：網址前面不小心按了 Enter，整串網址被當成一個地點放進「還沒排」）。
+ *
+ * 也收「一個網址＋一小段說明」：分享按鈕複製出來的常是「〇〇行程 https://…」，或使用者自己在網址前打了幾個字。
+ * 網址以外的字不超過 SHARE_NOTE_MAX 字（40，跟搜尋框「超過 40 字當行程」同一條線）、而且只有一個網址才算；更長的照一般行程讀，不去抓：
+ * 那多半是行程文字裡附上參考連結，真正的行程就是那段文字
+ */
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
+const URL_RE = /https?:\/\/[^\s<>"'，。、）」』】]+/gi;
+export const SHARE_NOTE_MAX = 40;
 export function linkOnly(text: string): URL | null {
-  const t = text.trim();
-  if (!/^https?:\/\/\S+$/i.test(t)) return null;
-  try { return new URL(t); } catch { return null; }
+  const t = text.replace(INVISIBLE, "").trim();
+  const urls = t.match(URL_RE) ?? [];
+  if (urls.length !== 1) return null;
+  const rest = t.replace(urls[0], "").trim();
+  if ([...rest].length > SHARE_NOTE_MAX) return null;
+  try { return new URL(urls[0]); } catch { return null; }
 }
 
 export type LinkSite = "funliday" | "google_doc" | "google_sheet" | "google_mymaps" | "other";
