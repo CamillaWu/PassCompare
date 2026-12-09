@@ -27,7 +27,7 @@ import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
 import { amountText, formatMoney } from "../money";
-import { quotaPools } from "../types/schema";
+import { orderedQuotaGroups, quotaPools } from "../types/schema";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -128,6 +128,8 @@ interface PreparedPass {
   windows: Window[];
   /** 額度池：組名 → 能選幾個（v3.19 分組；沒分組只有一個 "" 池）。沒有額度制是空的 */
   quota: Map<string, number>;
+  /** 照順序給名額的組（v3.21，決定 57）。空的＝全部任選 */
+  ordered: Set<string>;
   decide: (visit: Visit) => CoverDecision;
 }
 
@@ -426,6 +428,7 @@ function preparePass(
       : dayIndices.map(s => ({ from: s, to: s + length - 1 }));
 
   const quota = quotaPools(pass.coverage);
+  const ordered = orderedQuotaGroups(pass.coverage);
 
   // 先把每筆涵蓋對到的票券找出來；對不上的留著做「看起來像」的檢查。
   const matched = pass.coverage
@@ -492,7 +495,7 @@ function preparePass(
 
   // 小時票：開卡時刻可以是每天出發時（等於以前的「一早開卡」），或任何一個這張票能用的景點、車段（跨夜開卡，決定 50）
   if (v.type === "continuous_hours") {
-    const prepared: PreparedPass = { pass, length, usable, windows: [], quota, decide };
+    const prepared: PreparedPass = { pass, length, usable, windows: [], quota, ordered, decide };
     const make = (startAt: number) => hourlyWindow(startAt, v.hours, days);
     const morning = days.map(d => make(d.span[0]));
     const morningStarts = new Set(morning.map(w => w.startAt));
@@ -515,7 +518,7 @@ function preparePass(
     windows = [...morning, ...extras];
   }
 
-  return { pass, length, usable, windows, quota, decide };
+  return { pass, length, usable, windows, quota, ordered, decide };
 }
 
 /** 從第 1 天 0:00 起算的分鐘數 */
@@ -639,6 +642,28 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   let cost = subset.reduce((sum, p) => sum + passPrice(p, windows.get(p.pass.id), ctx).price, 0);
   let quotaContention = false;
 
+  // 照順序的額度（v3.21，決定 57，例 Roma Pass）：名額不是挑出來的，是照行程時間順序給最先到的 N 個。
+  // 先把每組的名額定下來，下面「由貴到便宜」的迴圈只准這些景點用。
+  // 名額給了被別張票全額涵蓋的景點時不往後挪：實際上旅客可能挪給下一個，但我們寧可少算（CLAUDE.md 規則 3）
+  const orderedSlots = new Map<string, Set<string>>();
+  for (const p of subset) {
+    if (p.ordered.size === 0) continue;
+    const seen = new Set<string>();
+    const byTime = [...ctx.visits].sort((a, b) => a.at - b.at);
+    for (const visit of byTime) {
+      const d = p.decide(visit);
+      if (d.kind !== "quota" || !p.ordered.has(d.group ?? "") || !inWindow(p, visit.dayIndex, visit.at)) continue;
+      // 每處限一次的票，同一景點第二次本來就不能用，不佔順序
+      const onceKey = `${p.pass.id}:${visit.attraction.id}`;
+      if (d.onceOnly && seen.has(onceKey)) continue;
+      seen.add(onceKey);
+      const key = poolKey(p, d);
+      const slots = orderedSlots.get(key) ?? new Set<string>();
+      if (slots.size < (p.quota.get(d.group ?? "") ?? 0)) slots.add(visit.instanceId);
+      orderedSlots.set(key, slots);
+    }
+  }
+
   // 先處理單買最貴的景點：額度要用在最值錢的地方，這樣單張額度票保證最省。
   const ordered = [...ctx.visits].sort((a, b) => b.ticket.price - a.ticket.price);
   for (const visit of ordered) {
@@ -657,6 +682,11 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       }
       if (d.onceOnly && usedOnce.has(`${p.pass.id}:${visit.attraction.id}`)) {
         note ??= { note: `「${displayName(p.pass)}」每處限用一次，已經用過` };
+        continue;
+      }
+      const slots = d.kind === "quota" ? orderedSlots.get(poolKey(p, d)) : undefined;
+      if (slots && !slots.has(visit.instanceId)) {
+        note ??= { note: `「${displayName(p.pass)}」只有最先去的 ${p.quota.get(d.group ?? "") ?? 0} 個免費，這裡排在後面` };
         continue;
       }
       if (d.kind === "quota" && (quotaLeft.get(poolKey(p, d)) ?? 0) <= 0) {
@@ -1431,6 +1461,13 @@ function buildAssumptions(
       key: "quota",
       label: "任選 N 個的通票",
       value: "額度用在單買最貴的幾個景點。同一個方案有兩張這種票時，不幫你最佳化怎麼分配",
+    });
+  }
+  if (prepared.some(p => p.ordered.size > 0)) {
+    list.push({
+      key: "quota_order",
+      label: "最先去的 N 個免費",
+      value: "這種票（例 Roma Pass）照行程順序，最先到的幾個景點免費，不能自己挑。想省多一點，可以把最貴的排在前面。最先的那幾個如果改用別張票，名額不往後挪（寧可少算）",
     });
   }
   if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range" || ("lastDate" in p.pass.validity && p.pass.validity.lastDate))) {

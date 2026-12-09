@@ -59,7 +59,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
   "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},
   "coverage": [票價已經包含的設施（免費入場，或任選 N 個）。出示票券才打折或送東西的不放這裡
-    {"mode":"full"|"quota", "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "nameInTerms":"設施名，照抄原文",
+    {"mode":"full"|"quota", "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "quotaOrder":"first_visited"（quota 才有，而且條款寫「最先／第一個／前 N 個去的免費」、旅客不能自己挑時才填，例：Roma Pass 最先去的 2 個景點免費）, "nameInTerms":"設施名，照抄原文",
      "conditions":[{"kind":"other","text":"限制"}], "evidence":[引文]}],
   "transportCoverage": 不含交通就省略。{
     "rules":[{
