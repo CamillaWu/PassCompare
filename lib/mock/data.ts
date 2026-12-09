@@ -237,7 +237,8 @@ export const OSAKA_DATA: CityData = {
           name: "1日券 (成人)",
           price: 8600,
           buyUrl: "https://www.usj.co.jp/web/en/us/tickets",
-          provenance: src("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"),
+          // 還是示範值：2026-09 起每天價格不同，官網價格日曆讀不到（2026-12-09）。標成非官方，警告才會把它列為例外
+          provenance: { ...src("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"), is_official: false },
           flags: [],
         },
       ],

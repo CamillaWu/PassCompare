@@ -24,6 +24,15 @@ export function demoNotice(data: Pick<SearchResults, "meta" | "passes"> & Partia
       body: "通票讀自官方條款，景點門票是官網價；這幾段火車沒對過鐵路公司官網，購買前請看官網。",
     };
   }
+  // 門票換成官網價、通票還是手寫（東京、大阪，2026-12-09 Camilla 選甲）：說清楚假的是通票那一半。
+  // 舊說法「票價、來源都沒查證」會連真的門票也一起否定。價格還沒查證的門票（provenance 不是官方）列為例外
+  if (!readFromTerms && tickets.some(t => t.provenance.is_official)) {
+    const unchecked = (data.attractions ?? []).filter(a => a.ticketOptions.some(t => !t.provenance.is_official)).map(a => a.name.replace(/\s*\(.*\)$/, ""));
+    return {
+      title: "通票是示範資料，請勿依此購票。",
+      body: `景點門票是官網價${unchecked.length ? `（${unchecked.join("、")}除外）` : ""}；通票的價格與規則是人工整理的，沒有經過查證。`,
+    };
+  }
   if (readFromTerms) {
     return {
       title: "景點門票價格還沒對過官網。",

@@ -1652,6 +1652,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       price("tkt_SKYTREE_02") === 1800 && price("tkt_SKYTREE_01") === 3000 && price("tkt_TOWER_01") === 1500 && price("tkt_OSACASTLE") === 1200 && price("tkt_UMEDA_SKY") === 2000,
       JSON.stringify(checked.map(t => [t.id, t.price])));
     check("通票還是示範資料：東京、大阪照舊帶 MOCK_DATA", live.every(d => d.meta.flags.includes("MOCK_DATA")));
+    // 警告說清楚假的是通票（Camilla 選甲）；USJ 價格還沒查證要列例外
+    const [tn, on] = live.map(d => demoNotice(d));
+    check("東京警告：通票是示範資料、門票是官網價", !!tn && tn.title === "通票是示範資料，請勿依此購票。" && tn.body.startsWith("景點門票是官網價；"), JSON.stringify(tn));
+    check("大阪警告：USJ 列為例外", !!on && on.body.includes("（日本環球影城除外）"), JSON.stringify(on));
     check("規則題讀的凍結資料還是舊示範價（晴空塔天望甲板 ¥2,100）", getMockData("tokyo").attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_SKYTREE_02")?.price === 2100);
   }
 
