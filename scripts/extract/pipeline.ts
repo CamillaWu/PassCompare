@@ -98,6 +98,25 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Visit Busan Pass", passName: "BIG3", summary: "A 組任選 1 個＋B 組任選 2 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
   busan_big5: { file: "visit-busan-pass-big5.ts", exportName: "VISIT_BUSAN_PASS_BIG5", id: "pass_ATT_PUS_BIG5", cities: ["釜山"], category: "attraction",
     groupName: "Visit Busan Pass", passName: "BIG5", summary: "A 組任選 2 個＋B 組任選 3 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
+  // 2026-12-09 義大利三城（Camilla 選甲＝羅馬＋佛羅倫斯＋威尼斯）。Roma Pass 是任選 N 個（官網 FAQ），用現有額度制
+  roma_pass_48: { file: "roma-pass-48.ts", exportName: "ROMA_PASS_48", id: "pass_ATT_ROM_RP48", cities: ["羅馬"], category: "attraction",
+    groupName: "Roma Pass", passName: "48H", summary: "羅馬 50 多個博物館、遺址任選 1 個免費、其他打折，加 48 小時市區公車、電車、地鐵；競技場、博格賽要預約。" },
+  roma_pass_72: { file: "roma-pass-72.ts", exportName: "ROMA_PASS_72", id: "pass_ATT_ROM_RP72", cities: ["羅馬"], category: "attraction",
+    groupName: "Roma Pass", passName: "72h", summary: "羅馬 50 多個博物館、遺址任選 2 個免費、其他打折，加 72 小時市區公車、電車、地鐵；競技場、博格賽要預約。" },
+  firenzecard: { file: "firenzecard.ts", exportName: "FIRENZECARD", id: "pass_ATT_FLR_FC72", cities: ["佛羅倫斯"], category: "attraction",
+    groupName: "Firenzecard", passName: "72 小時", summary: "佛羅倫斯 60 個博物館各免費一次，從進第一館起 72 小時；烏菲茲、學院美術館要預約（免費）；不含交通、不含主教座堂。" },
+  actv_1d: { file: "actv-1d.ts", exportName: "ACTV_1D", id: "pass_TRN_VCE_1D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "1 天", summary: "威尼斯水上巴士、本島外公車電車 24 小時無限搭，另含市內國鐵區域車；不含機場巴士。" },
+  actv_2d: { file: "actv-2d.ts", exportName: "ACTV_2D", id: "pass_TRN_VCE_2D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "2 天", summary: "威尼斯水上巴士、本島外公車電車 48 小時無限搭；不含機場巴士。" },
+  actv_3d: { file: "actv-3d.ts", exportName: "ACTV_3D", id: "pass_TRN_VCE_3D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "3 天", summary: "威尼斯水上巴士、本島外公車電車 72 小時無限搭；不含機場巴士。" },
+  actv_7d: { file: "actv-7d.ts", exportName: "ACTV_7D", id: "pass_TRN_VCE_7D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "7 天", summary: "威尼斯水上巴士、本島外公車電車 7 天無限搭；不含機場巴士。" },
+  muve_museum_pass: { file: "muve-museum-pass.ts", exportName: "MUVE_MUSEUM_PASS", id: "pass_ATT_VCE_MUVE", cities: ["威尼斯"], category: "attraction",
+    groupName: "威尼斯市立博物館", passName: "Museum Pass", summary: "總督宮、柯雷爾等 12 處市立博物館各一次，6 個月內，不用預約。" },
+  italia_in_tour_3: { file: "italia-in-tour-3.ts", exportName: "ITALIA_IN_TOUR_3", id: "pass_RAIL_ITA_IIT3", cities: ["羅馬", "佛羅倫斯", "威尼斯"], region: "義大利",
+    groupName: "Italia in Tour", passName: "3 天", summary: "指定日起連續 3 天，義大利國鐵區域車、快速區域車無限搭（二等座）；不含高鐵、五漁村、機場快線。" },
   // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
   // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
   // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上

@@ -663,5 +663,166 @@
       }
     ],
     "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "roma_pass_48": {
+    "name": "Roma Pass 48H",
+    "focus": "同一頁有 48H、72H 兩種，只填「48H」。price 填 38。quota 填 1。博物館清單每個設施都放 coverage（mode quota），nameInTerms 照抄清單名稱；寫 (reduced ticket only)、(temporarily closed)、(closed from ...) 的不要放 coverage。Galleria Borghese、Parco archeologico del Colosseo 條件寫 reservation_required。其他館只有打折，不要放 perks 以外的地方。官網 FAQ 寫免費名額可以自己選、不用是第一個，不要填 quotaOrder。交通：ATAC 羅馬市區公車、電車、地鐵無限搭，填 transportCoverage；不含機場線（Leonardo Express、FR1 等）。開始時間：博物館第一次刷卡、交通手動啟用，各自起算，填 first_use。購買後 6 個月內要用、不退款寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "rp_card",
+        "tier": "terms",
+        "name": "Roma Pass 介紹與價格（英文官網）",
+        "url": "https://www.romapass.it/en/card-roma-pass",
+        "file": "【F8 羅馬】Roma Pass 介紹與價格（英文官網原文）.html"
+      },
+      {
+        "id": "rp_museums",
+        "tier": "terms",
+        "name": "Roma Pass 博物館清單（英文官網）",
+        "url": "https://www.romapass.it/en/passionsnav/51/museums?o=2",
+        "file": "【F8 羅馬】Roma Pass 博物館清單（英文官網原文）.html"
+      },
+      {
+        "id": "rp_faq",
+        "tier": "official_other",
+        "name": "Roma Pass FAQ（英文官網）",
+        "url": "https://www.romapass.it/en/faq",
+        "file": "【F8 羅馬】Roma Pass FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "roma_pass_72": {
+    "name": "Roma Pass 72h",
+    "focus": "同一頁有 48H、72H 兩種，只填「72h」。price 填 62.9。quota 填 2（72h 的兩個免費名額不用連著用）。博物館清單每個設施都放 coverage（mode quota），nameInTerms 照抄清單名稱；寫 (reduced ticket only)、(temporarily closed)、(closed from ...) 的不要放 coverage。Galleria Borghese、Parco archeologico del Colosseo 條件寫 reservation_required。其他館只有打折，不要放 perks 以外的地方。官網 FAQ 寫免費名額可以自己選、不用是第一個，不要填 quotaOrder。交通：ATAC 羅馬市區公車、電車、地鐵無限搭，填 transportCoverage；不含機場線（Leonardo Express、FR1 等）。開始時間：博物館第一次刷卡、交通手動啟用，各自起算，填 first_use。購買後 6 個月內要用、不退款寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "rp_card",
+        "tier": "terms",
+        "name": "Roma Pass 介紹與價格（英文官網）",
+        "url": "https://www.romapass.it/en/card-roma-pass",
+        "file": "【F8 羅馬】Roma Pass 介紹與價格（英文官網原文）.html"
+      },
+      {
+        "id": "rp_museums",
+        "tier": "terms",
+        "name": "Roma Pass 博物館清單（英文官網）",
+        "url": "https://www.romapass.it/en/passionsnav/51/museums?o=2",
+        "file": "【F8 羅馬】Roma Pass 博物館清單（英文官網原文）.html"
+      },
+      {
+        "id": "rp_faq",
+        "tier": "official_other",
+        "name": "Roma Pass FAQ（英文官網）",
+        "url": "https://www.romapass.it/en/faq",
+        "file": "【F8 羅馬】Roma Pass FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "firenzecard": {
+    "name": "Firenzecard",
+    "focus": "只填 Firenzecard（85€），不要填 Firenzecard Restart。72 小時，從進第一個博物館起算（first_use）。博物館清單每個設施都放 coverage（mode full），條件寫每處限一次（once_per_pass）；FAQ 列為 reservations are mandatory 的（Uffizi、Accademia、Palazzo Vecchio Museum、Brancacci Chapel、Tower of Palazzo Vecchio、Palazzo Medici Riccardi、Casa Martelli）加 reservation_required。Vasari Corridor 要另付 €20，不放 coverage。不含任何交通，不要填 transportCoverage。退款：買後 14 天內、沒啟用才可退，寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "fc_faq",
+        "tier": "terms",
+        "name": "Firenzecard FAQ（英文官網）",
+        "url": "https://firenzecard.it/en/faqs",
+        "file": "【F8 佛羅倫斯】Firenzecard FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "fc_museums",
+        "tier": "terms",
+        "name": "Firenzecard 博物館清單（英文官網）",
+        "url": "https://firenzecard.it/en/museums",
+        "file": "【F8 佛羅倫斯】Firenzecard 博物館清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:40:00Z"
+  },
+  "actv_1d": {
+    "name": "ACTV 1 day VENEZIA DAILY PASS",
+    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 1 day VENEZIA DAILY PASS」，price 填 25。效期 24 小時。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。1 天券另含威尼斯市內 Trenitalia 區域車（R、RV）：Venezia S. Lucia、Venezia P.to Marghera、Venezia Mestre、Venezia Carpenedo、Venezia Mestre Ospedale 之間，也填進 transportCoverage。",
+    "files": [
+      {
+        "id": "actv",
+        "tier": "terms",
+        "name": "ACTV 交通卡 1～7 天（Venezia Unica 官網）",
+        "url": "https://www.veneziaunica.it/en/buy-tickets/public-trasport-in-venice",
+        "file": "【F8 威尼斯】ACTV 交通卡 1～7 天（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:50:00Z"
+  },
+  "actv_2d": {
+    "name": "ACTV 2 days",
+    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 2 days」，price 填 35。效期 48 小時。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。",
+    "files": [
+      {
+        "id": "actv",
+        "tier": "terms",
+        "name": "ACTV 交通卡 1～7 天（Venezia Unica 官網）",
+        "url": "https://www.veneziaunica.it/en/buy-tickets/public-trasport-in-venice",
+        "file": "【F8 威尼斯】ACTV 交通卡 1～7 天（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:50:00Z"
+  },
+  "actv_3d": {
+    "name": "ACTV 3 days",
+    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 3 days」，price 填 45。效期 72 小時。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。不要填 ROLLING VENICE 版。",
+    "files": [
+      {
+        "id": "actv",
+        "tier": "terms",
+        "name": "ACTV 交通卡 1～7 天（Venezia Unica 官網）",
+        "url": "https://www.veneziaunica.it/en/buy-tickets/public-trasport-in-venice",
+        "file": "【F8 威尼斯】ACTV 交通卡 1～7 天（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:50:00Z"
+  },
+  "actv_7d": {
+    "name": "ACTV 7 days",
+    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 7 days」，price 填 65。效期 7 天。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。7 天頁面沒存，規則照列表頁同一句「urban transport networks managed by ACTV in the Municipality of Venice」與 2 天頁。",
+    "files": [
+      {
+        "id": "actv",
+        "tier": "terms",
+        "name": "ACTV 交通卡 1～7 天（Venezia Unica 官網）",
+        "url": "https://www.veneziaunica.it/en/buy-tickets/public-trasport-in-venice",
+        "file": "【F8 威尼斯】ACTV 交通卡 1～7 天（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:50:00Z"
+  },
+  "muve_museum_pass": {
+    "name": "MUVE Museum Pass",
+    "focus": "同一頁有聖馬可廣場聯票、三種 3 個月聯票、Museum Pass，只填「MUSEUM PASS」大人全票 50。效期 6 個月，每館一次（once_per_pass），不用預約。清單 12 處每處放 coverage（mode full），Clock Tower 不含。不含交通。",
+    "files": [
+      {
+        "id": "muve",
+        "tier": "terms",
+        "name": "MUVE 市立博物館 Museum Pass 與聯票（官網）",
+        "url": "https://www.visitmuve.it/en/visit/tickets/",
+        "file": "【F8 威尼斯】MUVE 市立博物館 Museum Pass 與聯票（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:55:00Z"
+  },
+  "italia_in_tour_3": {
+    "name": "Italia in Tour 3",
+    "focus": "大人 39。指定日起連續 3 天（日曆日），購買時就選好開始日。Trenitalia 與 Trenitalia Tper 的區域車（Regionale）、快速區域車（Regionale Veloce）、市郊車二等座無限搭，填 transportCoverage；高鐵 Frecciarossa、Frecciargento、Intercity 不含。不適用：五漁村國家公園範圍（Levanto 到 La Spezia Centrale）、波札諾自治省的站、Trento–Bassano del Grappa、Trenord 等其他公司、Apulia express、Micotra。Leonardo express 原文前後矛盾（先說含、後列不適用），當不含。記名、不退、不能換人，寫進 purchaseNotes。景點都不放 coverage。",
+    "files": [
+      {
+        "id": "iit",
+        "tier": "terms",
+        "name": "Trenitalia Italia in Tour（英文官網）",
+        "url": "https://www.trenitalia.com/en/offers/italia-in-tour.html",
+        "file": "【F8 義大利】Trenitalia Italia in Tour（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T12:00:00Z"
   }
 }
