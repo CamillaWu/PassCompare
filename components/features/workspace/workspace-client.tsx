@@ -12,11 +12,11 @@ import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
-import { placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
+import { findRegion, placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
 import { attractionLink, googleMapsSearchUrl, servingAttraction, servingHint } from "@/lib/places/same-place";
 import { dropLatinParen } from "@/lib/recommend/display-names";
 import { passPicks, tripAnchors } from "@/lib/recommend/pass-picks";
-import { buildSegments, regionData, segmentDayLabel } from "@/lib/multi-region";
+import { buildSegments, itemRegion, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
@@ -117,7 +117,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 地區由打開這一頁的地點決定（PRD 4.2）；不再有切換城市
   const currentCity = city;
   const currentData = initialData;
-  const currentDemo = demoNotice(currentData);
   const isLoadingCity = false;
 
   // 搜尋框選定地點（C 站 C1）：同一個地區就對景點加進行程；別的地區照樣加，標「不在這次比價的地區」（決定 39a）
@@ -128,29 +127,62 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 熱門景點先列哪個城市：首頁或搜尋框選到的城市
   const [focus, setFocus] = useState(near);
 
+  // 左欄多地區（UJM B 站，2026-12-09 Camilla 選甲：地區分頁）。
+  // 右邊早就照地區分段比價，左欄卻只列打開那一頁的地區，排了東京也看不到東京的熱門景點與通票。
+  // 選分頁、不選往下排或混在一起：一次一個地區，金額只有一種貨幣；Google 熱門景點只查看著的那區，費用不變。
+  // 分頁＝打開的地區＋行程裡出現的地區＋這次搜過的別區城市；只有一區時不出現按鈕，畫面跟以前一樣
+  const homeKey = currentRegion?.key ?? currentCity.toLowerCase();
+  const [browsedKeys, setBrowsedKeys] = useState<string[]>([]);
+  const tabKeys = useMemo(() => {
+    const keys = [homeKey];
+    for (const d of itineraryDays) for (const i of d.items) {
+      const k = itemRegion(i);
+      if (k && !keys.includes(k)) keys.push(k);
+    }
+    for (const k of browsedKeys) if (!keys.includes(k)) keys.push(k);
+    return keys;
+  }, [homeKey, itineraryDays, browsedKeys]);
+  const [viewKeyRaw, setViewKey] = useState(homeKey);
+  // 刪掉某區的最後一個地點，那個分頁就消失，退回打開的地區
+  const viewKey = tabKeys.includes(viewKeyRaw) ? viewKeyRaw : homeKey;
+  const viewRegion = REGIONS.find(r => r.key === viewKey) ?? currentRegion;
+  const viewData = viewKey === homeKey ? currentData : regionData(viewKey);
+  const viewDemo = demoNotice(viewData);
+  const showRegion = (key: string) => {
+    if (key !== homeKey) setBrowsedKeys(b => (b.includes(key) ? b : [...b, key]));
+    setViewKey(key);
+  };
+  // 搜尋框選到的城市只用在它那個地區（在東京分頁不該拿札幌當「先列哪個城市」）
+  const viewFocus = focus && findRegion(focus)?.key === viewKey ? focus : undefined;
+
   // 「用通票可以省錢」只列離行程地點 30 公里內的（2026-12-01 Camilla 選甲，PRD 4.2）；
   // 行程還沒有地點時，用打開的城市中心（搜尋框選到的城市，沒有就是這個地區的第一個城市）
   // 代表卡展開了哪幾張（同一張任選票的其他景點）
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const passPickResult = useMemo(() => {
-    const anchors = tripAnchors(currentData, itineraryDays);
-    const fallback = focus ?? currentData.cities[0]?.center ?? currentRegion?.centers[0];
+    // 只看這個分頁地區裡的行程地點：別區的地點離這區的景點都超過 30 公里，留著會讓「行程裡的通票」整段消失
+    const anchors = tripAnchors(viewData, itineraryDays).filter(a => findRegion(a)?.key === viewKey);
+    const fallback = viewFocus ?? viewData.cities[0]?.center ?? viewRegion?.centers[0];
     // 行程有地點：只推薦跟行程有關的（2026-12-08 Camilla 選乙）；還空白：列附近有涵蓋的
     const tripTicketIds = anchors.length ? itineraryDays.flatMap(d => d.items.flatMap(i => i.type === "ticket" ? [i.refId] : [])) : undefined;
-    return passPicks(currentData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM, tripTicketIds);
-  }, [currentData, matchedIds, itineraryDays, focus, currentRegion]);
+    return passPicks(viewData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM, tripTicketIds);
+  }, [viewData, viewKey, matchedIds, itineraryDays, viewFocus, viewRegion]);
   const handlePicked = (place: PickedPlace): string | void => {
     // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
     if (place.isArea) {
-      if (place.region.key !== currentRegion?.key) return `「${place.name}」在${place.region.name}。熱門景點只列這次比價的地區，請直接搜那邊的景點加進行程`;
+      // 別區的城市（2026-12-09 甲）：左欄切到那個地區的分頁，熱門景點從這個城市開始列
+      showRegion(place.region.key);
       setFocus({ lat: place.lat, lng: place.lng });
-      return `「${place.name}」是城市，下面的熱門景點已經換成這附近的，從那裡挑`;
+      return place.region.key !== viewKey
+        ? `「${place.name}」在${place.region.name}，左邊已經切到${place.region.name}，熱門景點換成這附近的`
+        : `「${place.name}」是城市，下面的熱門景點已經換成這附近的，從那裡挑`;
     }
     // 別的地區（UJM B 站）：載入那個地區的資料包，照樣對景點、加門票；比價時另外分一段（有跨區通票才合在一起）
     if (place.region.key !== currentRegion?.key) {
       const { instanceId: _other, ...other } = placeToItem(regionData(place.region.key), place);
       requestAdd(other as NewItineraryItem);
-      return `「${place.name}」在${place.region.name}，已加進行程。${place.region.name}的部分會另外比價`;
+      showRegion(place.region.key);
+      return `「${place.name}」在${place.region.name}，已加進行程。${place.region.name}的部分會另外比價，左邊也切到${place.region.name}`;
     }
     const { instanceId: _id, ...item } = placeToItem(currentData, place);
     requestAdd(item as NewItineraryItem);
@@ -731,15 +763,30 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             <PlaceSearch compact onPicked={handlePicked} />
             {/* 只有一個地區時不寫（2026-12-07 Camilla：意義不明）；行程跨兩個地區才說明會分開比價 */}
             {segments.length > 1 && <p className="text-xs text-slate-500">這份行程分 {segments.length} 個地區比價：{segments.map(sg => sg.name).join("、")}</p>}
+            {/* 地區分頁（2026-12-09 Camilla 選甲）：兩區以上才出現 */}
+            {tabKeys.length > 1 && (
+              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="左邊清單顯示哪個地區">
+                {tabKeys.map(k => {
+                  const name = REGIONS.find(r => r.key === k)?.name ?? (k === homeKey ? currentData.locationInfo.cityName : k);
+                  const on = k === viewKey;
+                  return (
+                    <button key={k} role="tab" aria-selected={on} onClick={() => setViewKey(k)}
+                      className={`rounded-full border px-3 py-1 text-sm ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"}`}>
+                      {name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
         </div>
         
         {/* 示範資料警告：說對哪些是真的、哪些還是手寫（lib/demo-notice.ts，2026-12-07 Camilla 選甲） */}
-        {currentDemo && (
+        {viewDemo && (
             <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p className="text-sm text-amber-900">
-                    <span className="font-semibold">{currentDemo.title}</span>
-                    {currentDemo.body}
+                    <span className="font-semibold">{viewDemo.title}</span>
+                    {viewDemo.body}
                 </p>
             </div>
         )}
@@ -751,7 +798,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
-                <PopularPlaces data={currentData} regionKey={currentRegion?.key} itineraryDays={itineraryDays} focus={focus} onAdd={requestAdd} onMatched={setMatchedIds} addLabel={addLabel} formatPrice={fmtFor(currentData.locationInfo.currencyCode)} />
+                {/* key 換地區就重新掛載：收合狀態、查詢結果各區自己的 */}
+                <PopularPlaces key={viewKey} data={viewData} regionKey={viewRegion?.key} itineraryDays={itineraryDays} focus={viewFocus} onAdd={requestAdd} onMatched={setMatchedIds} addLabel={addLabel} formatPrice={fmtFor(viewData.locationInfo.currencyCode)} />
 
                 {/* 2. 用通票可以省錢的 5 個（C 站 C3，2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）。熱門清單已經列過的不重複列 */}
                 {/* 行程有地點、卻沒有景點被通票涵蓋：整段不出現（2026-12-08 Camilla 選乙）。不然會推薦跟行程無關的景點 */}
@@ -776,8 +824,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                         <ResourceCard
                             key={attr.id}
                             data={{ kind: "attraction", attraction: attr }}
-                            currencySymbol={currentData.locationInfo.currencySymbol}
-                            formatPrice={fmtFor(currentData.locationInfo.currencyCode)}
+                            currencySymbol={viewData.locationInfo.currencySymbol}
+                            formatPrice={fmtFor(viewData.locationInfo.currencyCode)}
                             onAdd={(item) => requestAdd(item)}
                             draggableId={`source-${attr.id}`}
                             note={label}
@@ -794,7 +842,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                   <ul className="mt-1 divide-y divide-slate-100">
                                     {siblings.map(sb => (
                                       <li key={sb.attraction.id} className="flex items-center justify-between gap-2 py-1 text-xs text-slate-700">
-                                        <span className="min-w-0 break-words">{dropLatinParen(sb.attraction.name)}　<span suppressHydrationWarning>{fmtFor(currentData.locationInfo.currencyCode)(sb.ticket.price)}</span></span>
+                                        <span className="min-w-0 break-words">{dropLatinParen(sb.attraction.name)}　<span suppressHydrationWarning>{fmtFor(viewData.locationInfo.currencyCode)(sb.ticket.price)}</span></span>
                                         <button type="button" onClick={e => { e.stopPropagation(); requestAdd({ type: "ticket", refId: sb.ticket.id }); }}
                                           onPointerDown={e => e.stopPropagation()}
                                           className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-slate-600 hover:bg-orange-50 hover:text-orange-600">
@@ -813,7 +861,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
                 {/* 3. 通票：只顯示不給加。要不要買是引擎算出來的結論 */}
                 {["attraction", "transport"].map(category => {
-                    const passes = currentData.passes.filter(p => p.category === category);
+                    const passes = viewData.passes.filter(p => p.category === category);
                     if (passes.length === 0) return null;
                     return (
                       <div key={category} className="space-y-3">
@@ -834,9 +882,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                 <ResourceCard
                                     key={pass.id}
                                     data={{ kind: "pass", pass }}
-                                    currencySymbol={currentData.locationInfo.currencySymbol}
+                                    currencySymbol={viewData.locationInfo.currencySymbol}
                             // 通票用別的貨幣標價（v3.25，決定 61，例 Klook Pass 澳門標港幣）：清單照原文貨幣寫，比價時才換
-                            formatPrice={fmtFor(pass.currency ?? currentData.locationInfo.currencyCode)}
+                            formatPrice={fmtFor(pass.currency ?? viewData.locationInfo.currencyCode)}
                                 />
                             ))}
                         </div>
