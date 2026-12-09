@@ -4,8 +4,8 @@
  * run.ts（實驗：跑 3 次對答案）與 pipeline.ts（上線流程：讀兩次、比對、人工確認）共用，
  * 兩邊用的 prompt 一字不差。
  */
-import { readFileSync, existsSync } from "fs";
-import { join, extname } from "path";
+import { readFileSync, existsSync, appendFileSync, mkdirSync } from "fs";
+import { join, extname, basename } from "path";
 import { PassSchema, type Pass } from "../../lib/types/schema";
 
 export const ROOT = process.cwd();
@@ -160,7 +160,9 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
   const waits = [20, 40, 60, 90, 120];
   for (let i = 0; ; i++) {
     try {
-      return { ...(await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!)), keyTier: useFree ? "free" : "paid" };
+      const r = await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!);
+      if (!useFree) recordPaidUsage(r.usage, !!opts.search);
+      return { ...r, keyTier: useFree ? "free" : "paid" };
     } catch (e: any) {
       // 只用免費額度（2026-11-26 Camilla 選乙）：免費 key 失敗就停，不自動改用付費 key；要用付費請明確加 --paid
       // --free-then-paid（2026-11-26 Camilla：先用免費的，免費的不行再用付費）：免費 key 額度用完、不能用、或重試 2 次還失敗，就改用付費 key 繼續
@@ -179,6 +181,32 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
       console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
       await new Promise(r => setTimeout(r, waits[i] * 1000));
     }
+  }
+}
+
+/**
+ * 付費 key 每成功一次，就記一行到 scripts/private/cost-pending.jsonl（2026-12-09 Camilla 同意「付費跑完自動記帳」）。
+ * 為什麼記在這裡：所有讀條款、找票的腳本都經過 callGemini，記在這一個地方最不會漏；
+ * 以前靠 AI 事後補進成本模型，12 月累計就漏過 F6 那筆。
+ * 這裡只記 token，不算錢、不寫 vault：跑完由 scripts/log-cost.mjs 把整批合成成本模型的一列。
+ * 免費 key 不記（不花錢）。失敗的付費請求拿不到用量，照樣漏記，所以金額仍以 AI Studio 為準。
+ */
+function recordPaidUsage(usage: any, search: boolean) {
+  try {
+    const dir = join(ROOT, "scripts/private");
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, "cost-pending.jsonl"), JSON.stringify({
+      at: new Date().toISOString(),
+      cmd: [basename(process.argv[1] ?? "", ".js"), ...process.argv.slice(2)].join(" "),
+      model: MODEL,
+      input: usage?.promptTokenCount ?? 0,
+      // 思考 token 跟輸出同價，合在一起記（成本模型的價目表也是這樣寫）
+      output: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
+      search,
+    }) + "\n");
+  } catch (e: any) {
+    // 記帳失敗不能讓整批讀條款停下來；印出來，事後手補
+    console.log(`  記帳失敗（要手補成本模型）：${String(e?.message ?? e).slice(0, 80)}`);
   }
 }
 
