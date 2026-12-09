@@ -30,6 +30,7 @@ import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, refundPaste } from "../lib/limits";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
+import { redact, MASK } from "../lib/paste/redact";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
@@ -1995,6 +1996,40 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Upstash 連不上：當作沒停，照常查（不能因為記帳壞掉讓路線全變估算）", !(await navitimePaused()) && await pauseNavitime().then(() => true, () => false));
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+
+  console.log("\n個資遮蔽（2026-12-09 Camilla 選甲：文字先遮、AI 讀完再濾）");
+  {
+    const masked = (s: string) => redact(s).text.includes(MASK);
+    const cases: [string, string][] = [
+      ["email", "聯絡 amy.chen+trip@gmail.com"],
+      ["台灣手機", "電話 0912-345-678"],
+      ["國際電話", "飯店 +81 11-222-3333"],
+      ["日本手機", "090-1234-5678"],
+      ["台灣護照（9 碼數字）", "護照 312345678"],
+      ["身分證", "A123456789"],
+      ["外國護照", "Passport TK1234567"],
+      ["卡號", "4111 1111 1111 1111"],
+      ["訂位代號（有關鍵字）", "訂位代號：ABCDEF"],
+      ["Booking ref", "Booking Ref: hx93kd"],
+      ["予約番号", "予約番号 12345"],
+      ["沒關鍵字的英數代號", "X7K9QZ"],
+    ];
+    for (const [name, s] of cases) check(`會遮：${name}（${s}）`, masked(s), redact(s).text);
+    const keep: [string, string][] = [
+      ["日期", "2027-05-22 10:30 出發"],
+      ["日期斜線", "05/22～05/24"],
+      ["價格", "¥12,000、€9.70、NT$3,500"],
+      ["車次航班", "N700S、BR108、JR 函館本線"],
+      ["地名全大寫", "NISEKO、HOKKAIDO、SAPPORO"],
+      ["郵遞區號", "〒060-0001"],
+      ["營業時間", "09:00-17:00"],
+      ["幣別＋金額", "服務費用 NT3000/人、USD1500、JPY12000"],
+      ["Day 標記", "Day 1 札幌 → 小樽、Day12"],
+    ];
+    for (const [name, s] of keep) check(`不遮：${name}（${s}）`, !masked(s), redact(s).text);
+    const url = "https://maps.funliday.com/p/abc/trips/638c01668cda920033fda238?member_id=5ddbd5a93585&token=eyJhbGciOiJIUzI1NiJ9.X7K9QZ.0912345678";
+    check("網址不遮（貼連結要用原網址抓頁面），網址外的電話照遮", redact(`看這個 ${url} 電話 0912-345-678`).text === `看這個 ${url} 電話 ${MASK}`, redact(`看這個 ${url} 電話 0912-345-678`).text);
   }
 
   console.log("\n抓外部網頁擋內部位址（看板資安第 4 條 SSRF，2026-12-09）");
