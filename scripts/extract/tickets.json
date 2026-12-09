@@ -1220,6 +1220,20 @@
         "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-city-pass",
         "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1241,6 +1255,20 @@
         "name": "Munich Card（折扣清單）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-card",
         "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1262,6 +1290,20 @@
         "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-city-pass",
         "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1283,6 +1325,20 @@
         "name": "Munich Card（折扣清單）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-card",
         "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1304,6 +1360,20 @@
         "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-city-pass",
         "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1325,6 +1395,20 @@
         "name": "Munich Card（折扣清單）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-card",
         "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1346,6 +1430,20 @@
         "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-city-pass",
         "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1367,6 +1465,20 @@
         "name": "Munich Card（折扣清單）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-card",
         "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1388,6 +1500,20 @@
         "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-city-pass",
         "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
@@ -1409,6 +1535,20 @@
         "name": "Munich Card（折扣清單）｜Turbopass",
         "url": "https://www.turbopass.com/en/munich/munich-card",
         "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
