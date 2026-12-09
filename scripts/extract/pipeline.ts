@@ -24,6 +24,14 @@ const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗�
 const runsDir = join(ROOT, ".extract-runs");
 
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
+// Go City 香港景點頁「Without a pass: up to HK$…」（2026-12-09 官網），扣全包票金額上限用（契約 v3.20 capPrice）
+const GOCITY_HK_CAP_PRICES: Record<string, number> = {
+  "Ngong Ping 360": 395, "Hop-On Hop-Off": 425, "Peak Tram": 182, "Ocean Park": 538, "Dim Sum": 300,
+  "Peking Duck Lunch": 610, "Cantonese Cuisine": 468, "Madame Tussauds": 300, "Monopoly Dreams": 260, "Big Bus Night Tour": 350,
+  "8-course Peking Duck": 610, "Yacht Night Cruise": 128, "Maritime Museum": 30, "Aberdeen 1773": 175, "Noah's Ark": 198,
+  "LEGOLAND": 250, "Candle Workshop": 480, "Heritage and History Tour": 450, "World War 2": 500, "Dark Side of Hong Kong": 250,
+  "Ink Painting": 588, "Legend Heroes Park": 430, "Lamma Island": 500, "Lion Rock": 500,
+};
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
   /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
   category?: "transport" | "attraction";
@@ -108,6 +116,43 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Visit Busan Pass", passName: "BIG3", summary: "A 組任選 1 個＋B 組任選 2 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
   busan_big5: { file: "visit-busan-pass-big5.ts", exportName: "VISIT_BUSAN_PASS_BIG5", id: "pass_ATT_PUS_BIG5", cities: ["釜山"], category: "attraction",
     groupName: "Visit Busan Pass", passName: "BIG5", summary: "A 組任選 2 個＋B 組任選 3 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
+  // 2026-12-09：香港（Camilla 選乙＝港澳一起、全部票種一次讀）。Go City 三種，加港鐵遊客一日券。
+  // 全包票 14 天內任選 N 天（flexible_days）、purse value 照官網 FAQ 寫在這裡（契約 v3.20，決定 55、56）
+  gocity_hk_ai1: { file: "gocity-hk-all-inclusive-1.ts", exportName: "GOCITY_HK_AI1", id: "pass_ATT_HKG_GCAI1", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 1 天", valueCap: { amount: 2200, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 1 天用（日曆日），用掉的門票原價合計最多 HK$2,200；不含大眾運輸。" },
+  gocity_hk_ai2: { file: "gocity-hk-all-inclusive-2.ts", exportName: "GOCITY_HK_AI2", id: "pass_ATT_HKG_GCAI2", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 2 天", valueCap: { amount: 3200, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 2 天用（日曆日），用掉的門票原價合計最多 HK$3,200；不含大眾運輸。" },
+  gocity_hk_ai3: { file: "gocity-hk-all-inclusive-3.ts", exportName: "GOCITY_HK_AI3", id: "pass_ATT_HKG_GCAI3", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 3 天", valueCap: { amount: 4130, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 3 天用（日曆日），用掉的門票原價合計最多 HK$4,130；不含大眾運輸。" },
+  gocity_hk_ai4: { file: "gocity-hk-all-inclusive-4.ts", exportName: "GOCITY_HK_AI4", id: "pass_ATT_HKG_GCAI4", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 4 天", valueCap: { amount: 5405, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 4 天用（日曆日），用掉的門票原價合計最多 HK$5,405；不含大眾運輸。" },
+  gocity_hk_ai5: { file: "gocity-hk-all-inclusive-5.ts", exportName: "GOCITY_HK_AI5", id: "pass_ATT_HKG_GCAI5", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 5 天", valueCap: { amount: 6400, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 5 天用（日曆日），用掉的門票原價合計最多 HK$6,400；不含大眾運輸。" },
+  gocity_hk_ai6: { file: "gocity-hk-all-inclusive-6.ts", exportName: "GOCITY_HK_AI6", id: "pass_ATT_HKG_GCAI6", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 6 天", valueCap: { amount: 7170, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 6 天用（日曆日），用掉的門票原價合計最多 HK$7,170；不含大眾運輸。" },
+  gocity_hk_ai7: { file: "gocity-hk-all-inclusive-7.ts", exportName: "GOCITY_HK_AI7", id: "pass_ATT_HKG_GCAI7", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 7 天", valueCap: { amount: 7750, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 7 天用（日曆日），用掉的門票原價合計最多 HK$7,750；不含大眾運輸。" },
+  gocity_hk_ex3: { file: "gocity-hk-explorer-3.ts", exportName: "GOCITY_HK_EX3", id: "pass_ATT_HKG_GCEX3", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 3 個", summary: "24 個景點任選 3 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_ex4: { file: "gocity-hk-explorer-4.ts", exportName: "GOCITY_HK_EX4", id: "pass_ATT_HKG_GCEX4", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 4 個", summary: "24 個景點任選 4 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_ex5: { file: "gocity-hk-explorer-5.ts", exportName: "GOCITY_HK_EX5", id: "pass_ATT_HKG_GCEX5", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 5 個", summary: "24 個景點任選 5 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_ex6: { file: "gocity-hk-explorer-6.ts", exportName: "GOCITY_HK_EX6", id: "pass_ATT_HKG_GCEX6", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 6 個", summary: "24 個景點任選 6 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_ex7: { file: "gocity-hk-explorer-7.ts", exportName: "GOCITY_HK_EX7", id: "pass_ATT_HKG_GCEX7", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 7 個", summary: "24 個景點任選 7 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_es: { file: "gocity-hk-essentials.ts", exportName: "GOCITY_HK_ES", id: "pass_ATT_HKG_GCES", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Essentials", summary: "昂坪 360、觀光巴士二選一，加其他 7 個任選 2 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  mtr_tourist_day: { file: "mtr-tourist-day-pass.ts", exportName: "MTR_TOURIST_DAY_PASS", id: "pass_TRN_HKG_MTRDAY", cities: ["香港"], category: "transport",
+    groupName: "港鐵", passName: "遊客一日通", summary: "港鐵、輕鐵、港鐵巴士第一次進站起 24 小時任搭；不含機場快線、東鐵綫頭等、羅湖／落馬洲。限來港 14 天內旅客。" },
   // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
   // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
   // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上

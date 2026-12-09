@@ -663,5 +663,292 @@
       }
     ],
     "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "gocity_hk_ai1": {
+    "name": "Go City Hong Kong All-Inclusive Pass 1 day",
+    "focus": "同一頁有 All-Inclusive（1～7 天）、Explorer、Essentials 三種，只填「All-Inclusive Pass 1 day」大人票，price 填 799。標「All passes」或「All-Inclusive」的 21 個景點都放 coverage（mode full），只標 Explorer／Essentials 的不放。效期照 FAQ：日曆日、啟用後 14 天內用完、天數不用連續，填 {\"type\":\"flexible_days\",\"days\":1,\"withinDays\":14}。purse value（金額上限）不用填。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ai2": {
+    "name": "Go City Hong Kong All-Inclusive Pass 2 days",
+    "focus": "同一頁有 All-Inclusive（1～7 天）、Explorer、Essentials 三種，只填「All-Inclusive Pass 2 days」大人票，price 填 1249。標「All passes」或「All-Inclusive」的 21 個景點都放 coverage（mode full），只標 Explorer／Essentials 的不放。效期照 FAQ：日曆日、啟用後 14 天內用完、天數不用連續，填 {\"type\":\"flexible_days\",\"days\":2,\"withinDays\":14}。purse value（金額上限）不用填。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ai3": {
+    "name": "Go City Hong Kong All-Inclusive Pass 3 days",
+    "focus": "同一頁有 All-Inclusive（1～7 天）、Explorer、Essentials 三種，只填「All-Inclusive Pass 3 days」大人票，price 填 1649。標「All passes」或「All-Inclusive」的 21 個景點都放 coverage（mode full），只標 Explorer／Essentials 的不放。效期照 FAQ：日曆日、啟用後 14 天內用完、天數不用連續，填 {\"type\":\"flexible_days\",\"days\":3,\"withinDays\":14}。purse value（金額上限）不用填。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ai4": {
+    "name": "Go City Hong Kong All-Inclusive Pass 4 days",
+    "focus": "同一頁有 All-Inclusive（1～7 天）、Explorer、Essentials 三種，只填「All-Inclusive Pass 4 days」大人票，price 填 1899。標「All passes」或「All-Inclusive」的 21 個景點都放 coverage（mode full），只標 Explorer／Essentials 的不放。效期照 FAQ：日曆日、啟用後 14 天內用完、天數不用連續，填 {\"type\":\"flexible_days\",\"days\":4,\"withinDays\":14}。purse value（金額上限）不用填。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ai5": {
+    "name": "Go City Hong Kong All-Inclusive Pass 5 days",
+    "focus": "同一頁有 All-Inclusive（1～7 天）、Explorer、Essentials 三種，只填「All-Inclusive Pass 5 days」大人票，price 填 2099。標「All passes」或「All-Inclusive」的 21 個景點都放 coverage（mode full），只標 Explorer／Essentials 的不放。效期照 FAQ：日曆日、啟用後 14 天內用完、天數不用連續，填 {\"type\":\"flexible_days\",\"days\":5,\"withinDays\":14}。purse value（金額上限）不用填。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ai6": {
+    "name": "Go City Hong Kong All-Inclusive Pass 6 days",
+    "focus": "同一頁有 All-Inclusive（1～7 天）、Explorer、Essentials 三種，只填「All-Inclusive Pass 6 days」大人票，price 填 2249。標「All passes」或「All-Inclusive」的 21 個景點都放 coverage（mode full），只標 Explorer／Essentials 的不放。效期照 FAQ：日曆日、啟用後 14 天內用完、天數不用連續，填 {\"type\":\"flexible_days\",\"days\":6,\"withinDays\":14}。purse value（金額上限）不用填。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ai7": {
+    "name": "Go City Hong Kong All-Inclusive Pass 7 days",
+    "focus": "同一頁有 All-Inclusive（1～7 天）、Explorer、Essentials 三種，只填「All-Inclusive Pass 7 days」大人票，price 填 2349。標「All passes」或「All-Inclusive」的 21 個景點都放 coverage（mode full），只標 Explorer／Essentials 的不放。效期照 FAQ：日曆日、啟用後 14 天內用完、天數不用連續，填 {\"type\":\"flexible_days\",\"days\":7,\"withinDays\":14}。purse value（金額上限）不用填。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ex3": {
+    "name": "Go City Hong Kong Explorer Pass 3 choice",
+    "focus": "同一頁有 All-Inclusive、Explorer（3～7 個）、Essentials 三種，只填「Explorer Pass 3 choice」大人票，price 填 899。標「All passes」或「Explorer」的 24 個景點都放 coverage，mode 填 quota、quota 填 3（不分組）。效期照 FAQ：第一次使用起 30 天，填 {\"type\":\"consecutive_days\",\"days\":30}。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ex4": {
+    "name": "Go City Hong Kong Explorer Pass 4 choice",
+    "focus": "同一頁有 All-Inclusive、Explorer（3～7 個）、Essentials 三種，只填「Explorer Pass 4 choice」大人票，price 填 1099。標「All passes」或「Explorer」的 24 個景點都放 coverage，mode 填 quota、quota 填 4（不分組）。效期照 FAQ：第一次使用起 30 天，填 {\"type\":\"consecutive_days\",\"days\":30}。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ex5": {
+    "name": "Go City Hong Kong Explorer Pass 5 choice",
+    "focus": "同一頁有 All-Inclusive、Explorer（3～7 個）、Essentials 三種，只填「Explorer Pass 5 choice」大人票，price 填 1299。標「All passes」或「Explorer」的 24 個景點都放 coverage，mode 填 quota、quota 填 5（不分組）。效期照 FAQ：第一次使用起 30 天，填 {\"type\":\"consecutive_days\",\"days\":30}。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ex6": {
+    "name": "Go City Hong Kong Explorer Pass 6 choice",
+    "focus": "同一頁有 All-Inclusive、Explorer（3～7 個）、Essentials 三種，只填「Explorer Pass 6 choice」大人票，price 填 1499。標「All passes」或「Explorer」的 24 個景點都放 coverage，mode 填 quota、quota 填 6（不分組）。效期照 FAQ：第一次使用起 30 天，填 {\"type\":\"consecutive_days\",\"days\":30}。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_ex7": {
+    "name": "Go City Hong Kong Explorer Pass 7 choice",
+    "focus": "同一頁有 All-Inclusive、Explorer（3～7 個）、Essentials 三種，只填「Explorer Pass 7 choice」大人票，price 填 1599。標「All passes」或「Explorer」的 24 個景點都放 coverage，mode 填 quota、quota 填 7（不分組）。效期照 FAQ：第一次使用起 30 天，填 {\"type\":\"consecutive_days\",\"days\":30}。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "gocity_hk_es": {
+    "name": "Go City Hong Kong Essentials Pass",
+    "focus": "同一頁有 All-Inclusive、Explorer、Essentials 三種，只填「Essentials Pass」大人票，price 填 749。規則是「必去 2 選 1＋其他 7 選 2」：Ngong Ping 360 和 Big Bus Hop-On Hop-Off Discover Ticket 兩項 mode quota、quotaGroup 填 \"A\"、quota 填 1；其他標「All passes」或「Essentials」的 7 項 mode quota、quotaGroup 填 \"B\"、quota 填 2；只標 Explorer／All-Inclusive 的不放。效期照頁面「Valid for 30 days from your first visit」，填 {\"type\":\"consecutive_days\",\"days\":30}。景點清單每列「名稱｜Without a pass 價格｜哪些通票包含」，「All passes」代表三種通票都包含。nameInTerms 照抄英文名，不要寫價格。Go City 不含大眾運輸，不要填 transportCoverage。每處限用一次（FAQ「only visit each attraction once」）寫成 conditions {\"kind\":\"once_per_pass\"}。要預約的（Booking required）寫 reservation_required。購買須知寫：未啟用 90 天內可退、買後一年內要啟用。",
+    "files": [
+      {
+        "id": "gc_list",
+        "tier": "terms",
+        "name": "Go City Hong Kong 景點清單與通票價格（官網）",
+        "url": "https://gocity.com/en/hong-kong/attractions",
+        "file": "【F8 香港】Go City Hong Kong 景點清單與通票價格（官網原文）.html"
+      },
+      {
+        "id": "gc_faq",
+        "tier": "terms",
+        "name": "Go City Hong Kong FAQ（官網）",
+        "url": "https://gocity.com/en/hong-kong/faqs",
+        "file": "【F8 香港】Go City Hong Kong FAQ（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "mtr_tourist_day": {
+    "name": "MTR Tourist Day Pass",
+    "focus": "只填成人票（Adult Tourist Day Pass），price 填 75。效期是第一次進站起 24 小時（continuous_hours 24）。港鐵、輕鐵、港鐵巴士無限搭：transportCoverage 每種交通各一條規則（operators 填 MTR，modes：港鐵 rail＋subway、輕鐵 tram、港鐵巴士 bus），scope 全線。機場快線、東鐵綫頭等、往返羅湖／落馬洲寫進 exclusions（not_covered）。限來港 14 天內的非香港居民（eligibility other）、購買時出示護照、不能退。",
+    "files": [
+      {
+        "id": "mtr_tdp",
+        "tier": "terms",
+        "name": "MTR Tourist Day Pass（港鐵官網）",
+        "url": "https://www.mtr.com.hk/en/customer/tickets/day_pass_tourist.html",
+        "file": "【F8 香港】MTR Tourist Day Pass（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T07:10:00Z"
   }
 }
