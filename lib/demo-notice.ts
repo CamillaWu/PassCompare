@@ -24,6 +24,14 @@ export function demoNotice(data: Pick<SearchResults, "meta" | "passes"> & Partia
       body: "通票讀自官方條款，景點門票是官網價；這幾段火車沒對過鐵路公司官網，購買前請看官網。",
     };
   }
+  // 門票都是官網價，但城市之間的長途火車還沒手寫官方票價（瑞士，2026-12-09，SBB 全價等 Camilla 查）：
+  // 照奧地利同一個決定（警告要說真正沒查證的部分），點名火車，不說門票沒對過
+  if (readFromTerms && tickets.length > 0 && tickets.every(t => t.provenance.is_official)) {
+    return {
+      title: "城市之間的火車票價還沒加進來。",
+      body: "通票讀自官方條款，景點門票是官網價；長途火車查不到票價時用市內單程估，會少算，交通通票看起來會比實際不划算。購買前請看官網。",
+    };
+  }
   if (readFromTerms) {
     return {
       title: "景點門票價格還沒對過官網。",

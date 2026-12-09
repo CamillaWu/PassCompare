@@ -12,6 +12,7 @@ import { JOZANKEI_ONSEN_PACK } from "./extracted/jozankei-onsen-pack";
 import { AUSTRIA_DATA } from "./austria";
 import { BUSAN_DATA } from "./busan";
 import { HONGKONG_DATA } from "./hongkong";
+import { SWITZERLAND_DATA } from "./switzerland";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -923,6 +924,8 @@ const MOCK_DB: Record<string, CityData> = {
   釜山: BUSAN_DATA,
   hongkong: HONGKONG_DATA,
   香港: HONGKONG_DATA,
+  switzerland: SWITZERLAND_DATA,
+  瑞士: SWITZERLAND_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */

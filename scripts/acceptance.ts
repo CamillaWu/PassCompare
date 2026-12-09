@@ -1578,7 +1578,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   // 2026-12-07 北海道景點門票換成官網價後全部是真資料，不再警告（看板 MVP 第 4 張）
   const hkData = getMockData("hokkaido");
   check("北海道：全部換成真資料，不帶 MOCK_DATA、不顯示警告", !hkData.meta.flags.includes("MOCK_DATA") && demoNotice(hkData) === null, JSON.stringify(hkData.meta.flags));
-  const hk = demoNotice({ ...hkData, meta: { ...hkData.meta, flags: ["MOCK_DATA"] } });
+  // 門票要改成「非官方」才是這題要測的情況：北海道門票已全部官網價，直接套會走到「只缺長途火車」那條（2026-12-09 瑞士加的）
+  const hk = demoNotice({ ...hkData, meta: { ...hkData.meta, flags: ["MOCK_DATA"] }, attractions: hkData.attractions.map(a => ({ ...a, ticketOptions: a.ticketOptions.map(t => ({ ...t, provenance: { ...t.provenance, is_official: false } })) })) });
   check("通票讀自條款、門票還是手寫的地區：只警告景點門票還沒對過官網", !!hk && hk.title.includes("景點門票") && !hk.title.includes("請勿依此購票"), JSON.stringify(hk));
   const tk = demoNotice(getMockData("tokyo"));
   check("東京：整批手寫，照舊警告請勿依此購票", !!tk && tk.title.includes("請勿依此購票"), JSON.stringify(tk));
@@ -1691,6 +1692,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("全包 1 天只包第 1 天：HK$799＋第 9 天 477＝HK$1,276", byPass(two, "pass_ATT_HKG_GCAI1")?.price_total === 1276, String(byPass(two, "pass_ATT_HKG_GCAI1")?.price_total));
     // Explorer 首次使用起 30 天、不限哪幾天：挑最貴的 3 個（海洋公園、杜莎、昂坪），山頂 182 自付，比全包 2 天便宜
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
+  }
+
+  console.log("\n瑞士（2026-12-09 新地區；通票 AI 讀官方條款，折扣用 v3.22 決定 58）");
+  {
+    const d = getMockData("switzerland");
+    // SBB 長途全價還沒查（要 Camilla 在 SBB 網站查），所以先帶示範資料警告
+    check("瑞士是法郎、Google 路線、國家 CH、長途火車價補齊前帶 MOCK_DATA", d.locationInfo.currencyCode === "CHF" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "CH" && d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    // 門票都是官網價：警告要點名長途火車，不能說門票沒對過（照奧地利 2026-12-08 Camilla 選甲）
+    check("警告點名火車、不說門票沒對過", (() => { const n = demoNotice(d); return !!n && n.title.includes("火車") && !n.title.includes("門票"); })(), JSON.stringify(demoNotice(d)));
+    check("16 張通票：STP 5、Flex 5、半價卡 1、BOP 5", d.passes.length === 16);
+    const hfc = d.passes.find(p => p.id === "pass_TRN_CHE_HFC")!;
+    check("半價卡對到少女峰、葛內拉特、瑞吉山，都是打 5 折", ["tkt_JUNGFRAUJOCH", "tkt_GORNERGRAT", "tkt_RIGI"].every(id => hfc.coverage.some(c => c.match?.ticketId === id && c.mode === "discount" && c.discount.kind === "percent" && c.discount.value === 50)));
+    const stp = d.passes.find(p => p.id === "pass_TRN_CHE_STP3")!;
+    check("STP：瑞吉山全包、少女峰 75 折", stp.coverage.some(c => c.match?.ticketId === "tkt_RIGI" && c.mode === "full") && stp.coverage.some(c => c.match?.ticketId === "tkt_JUNGFRAUJOCH" && c.mode === "discount" && c.discount.value === 25));
+    check("鐵力士（英格堡）、少女峰、葛內拉特都歸到瑞士地區", [{ lat: 46.772, lng: 8.437 }, { lat: 46.5475, lng: 7.9853 }, { lat: 45.9833, lng: 7.7845 }].every(p => findRegion(p)?.key === "switzerland"));
+    // 夏天三天：少女峰＋哈德昆、First、瑞吉山＋鐵力士。單買 270.40＋46＋86.40＋84＋102＝CHF 588.80
+    const out = run(d, [
+      { dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH"), ticket("tkt_HARDER_KULM")] },
+      { dayIndex: 2, items: [ticket("tkt_GRINDELWALD_FIRST")] },
+      { dayIndex: 3, items: [ticket("tkt_RIGI"), ticket("tkt_TITLIS")] },
+    ], "2027-06-10");
+    const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id))!;
+    check("單買門票合計 CHF 588.80", Math.abs(out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 588.8) < 0.01);
+    // 半價卡 CHF 150：少女峰 135.20、瑞吉 42 打折，哈德昆、First、鐵力士照原價（條款沒列＝不算，保守）
+    check("半價卡：150＋135.20＋46＋86.40＋42＋102＝CHF 561.60，最划算", Math.abs(byPass("pass_TRN_CHE_HFC")?.price_total - 561.6) < 0.01 && byPass("pass_TRN_CHE_HFC").isBestValue, String(byPass("pass_TRN_CHE_HFC")?.price_total));
+    // 冬天：哈德昆停駛，少女峰改冬季價 225.60
+    const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH")] }], "2027-01-15");
+    check("冬天少女峰用冬季價 CHF 225.60", Math.abs(winter.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 225.6) < 0.01);
   }
 
   console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
