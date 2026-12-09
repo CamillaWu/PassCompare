@@ -120,7 +120,7 @@ function similar(x: string, y: string): boolean {
 function sameElement(field: string, x: any, y: any, canon: (v: any) => string): boolean {
   if (canon([x]) === canon([y])) return true;
   if (field === "exclusions") return x.kind === y.kind && similar(x.nameInTerms, y.nameInTerms);
-  if (field === "coverage") return x.mode === y.mode && (x.quota ?? null) === (y.quota ?? null) && (x.quotaGroup ?? "") === (y.quotaGroup ?? "") && (x.quotaOrder ?? "") === (y.quotaOrder ?? "") && similar(x.nameInTerms, y.nameInTerms);
+  if (field === "coverage") return x.mode === y.mode && (x.quota ?? null) === (y.quota ?? null) && (x.quotaGroup ?? "") === (y.quotaGroup ?? "") && similar(x.nameInTerms, y.nameInTerms);
   if (field === "rules") {
     const ops = (r: any) => (r.operators ?? []).map((o: any) => o.nameInTerms).join(" ");
     const modes = (r: any) => [...(r.modes ?? [])].sort().join(",");

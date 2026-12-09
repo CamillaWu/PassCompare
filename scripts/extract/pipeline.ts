@@ -169,8 +169,8 @@ export const ITEMS: Item[] = [
     ].filter(Boolean).join("、") : "每天"] },
   { key: "coverage", label: "涵蓋設施（票價已包含）", hint: "買了票就能免費進去的設施。只是出示票券打折、送東西的不算，那些在第二段的「折扣與優惠」。", money: true, alwaysReview: false,
     get: r => r.coverage ?? [], set: (r, v) => { r.coverage = v; },
-    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${c.quotaOrder ?? ""}|${norm(c.nameInTerms)}`))),
-    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}${c.quotaOrder === "first_visited" ? "最先去的" : "任選"} ${c.quota}` : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
+    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${norm(c.nameInTerms)}`))),
+    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}` : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
   { key: "rules", label: "交通規則", hint: "這張票可以搭哪些交通工具、哪些範圍。", money: true, alwaysReview: false,
     get: r => r.transportCoverage?.rules ?? [], set: (r, v) => { r.transportCoverage = { ...(r.transportCoverage ?? {}), rules: v }; },
     canon: v => JSON.stringify(sorted((v ?? []).map((x: any) => JSON.stringify({

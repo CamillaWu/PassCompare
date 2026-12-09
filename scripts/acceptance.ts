@@ -114,34 +114,6 @@ console.log("\n分組額度（v3.19 決定 54，2026-12-09 Camilla 選乙）");
 }
 
 // ------------------------------------------------------------
-console.log("\n照順序的額度（v3.21 決定 57，2026-12-09 Camilla 選甲）");
-{
-  // 仿 Roma Pass 48h：把東京樂享改成「最先去的 1 個免費」，行程先去最便宜的
-  const data = structuredClone(getMockData("tokyo"));
-  const pass = data.passes.find(p => p.id === "pass_ATT_TYO_01")!;
-  pass.coverage = pass.coverage.map(c => c.mode === "quota" ? { ...c, quota: 1, quotaGroup: undefined, quotaOrder: "first_visited" as const } : c);
-  const price = (id: string) => data.attractions.flatMap(a => a.ticketOptions).find(t => t.id === id)!.price;
-  const ids = ["tkt_SKYTREE_02", "tkt_TOWER_01", "tkt_TEAMLAB_01"].sort((a, b) => price(a) - price(b));
-  const total = ids.reduce((s, id) => s + price(id), 0);
-  const planOf = (d: typeof data, order: string[]) => {
-    const out = run(d, [{ dayIndex: 1, items: order.map(id => ticket(id)) }]);
-    return { out, plan: out.results.find(r => r.planName.includes("樂享") && !r.planName.includes("券")) ?? out.results.find(r => r.planName.includes("樂享"))! };
-  };
-  const cheapFirst = planOf(data, ids);
-  check("先去最便宜的：只有它免費，其他兩個自付", cheapFirst.plan.price_total === pass.price + total - price(ids[0]), `實際 ${cheapFirst.plan.price_total}，預期 ${pass.price + total - price(ids[0])}`);
-  const later = cheapFirst.plan.components.find(c => c.id === ids[2]);
-  check("排在後面的寫「只有最先去的 1 個免費」", !!later?.notes?.includes("只有最先去的 1 個免費"), JSON.stringify(later?.notes));
-  check("計算前提有「最先去的 N 個免費」", cheapFirst.out.assumptions?.some(a => a.key === "quota_order") ?? false);
-  const dearFirst = planOf(data, [...ids].reverse());
-  check("把最貴的排前面：最貴的免費", dearFirst.plan.price_total === pass.price + total - price(ids[2]), `實際 ${dearFirst.plan.price_total}`);
-  // 同一份資料拿掉 quotaOrder＝任選 1，不管順序都挑最貴的
-  const any = structuredClone(data);
-  any.passes.find(p => p.id === "pass_ATT_TYO_01")!.coverage = pass.coverage.map(c => c.mode === "quota" ? { ...c, quotaOrder: undefined } : c);
-  check("沒標照順序：照舊挑最貴的", planOf(any, ids).plan.price_total === pass.price + total - price(ids[2]));
-  check("推薦文字寫「最先去的 2」", quotaLabel({ quota: 2, quotaOrder: "first_visited" }) === "最先去的 2");
-}
-
-// ------------------------------------------------------------
 console.log("\n5A 規則：限時段免費的設施以原價計入（空中庭園 15:00 前）");
 {
   const out = run(getMockData("osaka"), [

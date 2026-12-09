@@ -24,14 +24,12 @@ import { z } from "zod";
  *  - v3.17（決定 52）：跨國通票遇到兩種貨幣，合併時換成通票賣的貨幣再比（通票 currency、門票 original、meta.fx）
  *  - v3.18（決定 53）：路段加選填 fareNote（票價條件，例「網路預約價」），只顯示不影響計算
  *  - v3.19（決定 54）：額度制可以分組（quotaGroup），例 BIG3＝A 組任選 1＋B 組任選 2
- *  - v3.21（決定 57）：額度可以照行程順序（quotaOrder: "first_visited"），例 Roma Pass 最先去的 1／2 個免費
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
- * （v3.20 彈性天數在港澳分支、還沒合；義大利分支直接用文件的 3.21.0，兩邊合併時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.21.0";
+export const CONTRACT_VERSION = "3.19.0";
 
 // ==========================================
 // 出處與旗標
@@ -261,11 +259,6 @@ export const CoverageSchema = z.discriminatedUnion("mode", [
      * 不填＝整張票一個額度（舊資料不用改）。只有一個共用額度時硬套「任選 3」，名額會全用在 A 組貴的景點，算得太樂觀
      */
     quotaGroup: z.string().optional(),
-    /**
-     * 照順序（v3.21，決定 57）："first_visited"＝最先去的 N 個用掉額度，旅客不能挑（Roma Pass 入口刷到第幾個就扣第幾個）。
-     * 不填＝任選，照舊挑單買最貴的。同一組只要有一項標了，整組都照順序（寧可少算）
-     */
-    quotaOrder: z.literal("first_visited").optional(),
     ...coverageBase,
   }),
 ]);
@@ -281,14 +274,9 @@ export function quotaPools(coverage: Coverage[]): Map<string, number> {
   return pools;
 }
 
-/** 照順序給名額的組（v3.21，決定 57）：同一組只要有一項標 first_visited 就整組照順序 */
-export function orderedQuotaGroups(coverage: Coverage[]): Set<string> {
-  return new Set(coverage.flatMap(c => (c.mode === "quota" && c.quotaOrder === "first_visited" ? [c.quotaGroup ?? ""] : [])));
-}
-
-/** 畫面用：「A 組任選 1」，沒分組「任選 3」，照順序的「最先去的 2」 */
-export function quotaLabel(c: { quota: number; quotaGroup?: string; quotaOrder?: "first_visited" }): string {
-  return `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}${c.quotaOrder === "first_visited" ? "最先去的" : "任選"} ${c.quota}`;
+/** 畫面用：「A 組任選 1」，沒分組「任選 3」 */
+export function quotaLabel(c: { quota: number; quotaGroup?: string }): string {
+  return `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}`;
 }
 
 /**
