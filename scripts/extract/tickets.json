@@ -1104,5 +1104,124 @@
       }
     ],
     "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "fk_citypass_city": {
+    "name": "FUKUOKA TOURIST CITY PASS（福岡市）",
+    "focus": "同一頁有兩種票（福岡市、福岡市＋太宰府），只填「1. Fukuoka City」大人 1 日這一張。",
+    "files": [
+      {
+        "id": "citypass",
+        "tier": "terms",
+        "name": "FUKUOKA TOURIST CITY PASS（福岡市官方觀光網）",
+        "url": "https://gofukuoka.jp/citypass.html",
+        "file": "【F8 福岡】FUKUOKA TOURIST CITY PASS（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "fk_citypass_dazaifu": {
+    "name": "FUKUOKA TOURIST CITY PASS（福岡市＋太宰府）",
+    "focus": "同一頁有兩種票（福岡市、福岡市＋太宰府），只填「2. Fukuoka City and Dazaifu」大人 1 日這一張。",
+    "files": [
+      {
+        "id": "citypass",
+        "tier": "terms",
+        "name": "FUKUOKA TOURIST CITY PASS（福岡市官方觀光網）",
+        "url": "https://gofukuoka.jp/citypass.html",
+        "file": "【F8 福岡】FUKUOKA TOURIST CITY PASS（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "fk_subway_1day": {
+    "name": "福岡市地下鐵 1 DAY PASS",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "subway",
+        "tier": "terms",
+        "name": "1 DAY PASS｜福岡市地下鐵",
+        "url": "https://subway.city.fukuoka.lg.jp/eng/fare/one/",
+        "file": "【F8 福岡】福岡市地下鐵 1 DAY PASS（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "fk_nishitetsu_dazaifu_yanagawa": {
+    "name": "太宰府・柳川観光きっぷ（數位券）",
+    "focus": "同一頁有兩種票（デジタル券、紙乗車券，福岡（天神）・薬院出發），只填「デジタル券」大人這一張。",
+    "files": [
+      {
+        "id": "dazaifu",
+        "tier": "terms",
+        "name": "太宰府・柳川観光きっぷ｜西鉄",
+        "url": "https://www.ensen24.jp/kippu/1",
+        "file": "【F8 福岡】西鉄 太宰府・柳川観光きっぷ（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "fk_jr_kyushu_north_3": {
+    "name": "JR KYUSHU RAIL PASS 北九州 3 日",
+    "focus": "同一頁有北九州 3 日、5 日兩種，只填「Northern Kyushu 3 Days」大人這一張。",
+    "files": [
+      {
+        "id": "jrnorth",
+        "tier": "terms",
+        "name": "JR KYUSHU RAIL PASS（Northern Kyushu）",
+        "url": "https://www.jrkyushu.co.jp/english/railpass/railpass.html",
+        "file": "【F8 福岡】JR KYUSHU RAIL PASS 北九州（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "fk_jr_kyushu_north_5": {
+    "name": "JR KYUSHU RAIL PASS 北九州 5 日",
+    "focus": "同一頁有北九州 3 日、5 日兩種，只填「Northern Kyushu 5 Days」大人這一張。",
+    "files": [
+      {
+        "id": "jrnorth",
+        "tier": "terms",
+        "name": "JR KYUSHU RAIL PASS（Northern Kyushu）",
+        "url": "https://www.jrkyushu.co.jp/english/railpass/railpass.html",
+        "file": "【F8 福岡】JR KYUSHU RAIL PASS 北九州（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "fk_sunq_north_3": {
+    "name": "SUNQ PASS 北部九州 3 日（數位券）",
+    "focus": "同一組檔案有好幾種票（北部九州、全九州，數位、紙本，不同天數），只填「Northern Kyushu 3 day Pass」的「Digital」大人這一張。價格只在「官方其他頁面」（福岡市官方觀光網），條款頁的價格是圖片。",
+    "files": [
+      {
+        "id": "sunq",
+        "tier": "terms",
+        "name": "About SUNQ PASS｜SUNQ PASS Official",
+        "url": "https://www.sunqpass.jp/en/about/",
+        "file": "【F8 福岡】SUNQ PASS 介紹與效期（英文官網原文）.html"
+      },
+      {
+        "id": "disc",
+        "tier": "official_other",
+        "name": "Discount Tickets｜FUKUOKA CITY Official Tourist Guide",
+        "url": "https://gofukuoka.jp/discounttickets.html",
+        "file": "【F8 福岡】福岡市優惠票一覽 Discount Tickets（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "fk_nishitetsu_1day": {
+    "name": "西鉄 FUKUOKA 1DAY PASS",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "nt1day",
+        "tier": "terms",
+        "name": "FUKUOKA 1DAY PASS｜Nishitetsu",
+        "url": "https://www.ensen24.jp/kippu/en/1day-pass/",
+        "file": "【F8 福岡】西鉄 FUKUOKA 1DAY PASS（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
   }
 }
