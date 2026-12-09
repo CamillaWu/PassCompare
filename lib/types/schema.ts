@@ -194,7 +194,7 @@ export const CoverageConditionSchema = z.discriminatedUnion("kind", [
     from: z.string().optional(),
     otherwise: DiscountSchema.optional(),
   }),
-  /** 要先預約或換券。不影響金額，只顯示提醒 */
+  /** 要先預約或換券，或「照做就能用」的提醒（跟導覽團、只含觀景台這類範圍說明，2026-12-09 起）。不影響金額，只顯示提醒 */
   z.object({ kind: z.literal("reservation_required"), note: z.string() }),
   /** 效期內每處限用一次。引擎會算：同一景點第二次去以原價計 */
   z.object({ kind: z.literal("once_per_pass") }),
