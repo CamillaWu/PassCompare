@@ -784,7 +784,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     let optimistic = Infinity;
     let optimisticNotes: string[] = [];
     let optimisticBy: PreparedPass[] = [];
-    const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)));
+    const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)) && legInArea(p.pass, leg, ctx.cities));
     // 被選中的走法會用掉哪些有上限規則的次數；全部涵蓋（不用付錢）才真的扣
     let bestPending = new Map<string, number>();
     for (const option of leg.options) {
@@ -887,6 +887,25 @@ interface StepResult { state: StepState; rule?: number }
 const BUS_STOP_RADIUS_M = 500;
 /** 公車範圍沒有站點座標時，離城市中心多遠以內算「可能在範圍內」。函館巴士範圍圖：函館機場離市中心約 8 公里、大沼約 25 公里 */
 const BUS_AREA_FALLBACK_KM = 12;
+
+/**
+ * 這段路在不在通票的適用城市裡（v3.24，決定 60，2026-12-09 Camilla 選丙）。
+ * 為什麼：Berner Oberland Pass 條款寫「SBB 全線免費」，照字面蘇黎世到琉森也免費，算出來太樂觀。
+ * 區域型通票以後每張都會碰到，不要每張手寫車站清單，改用通票本來就有的適用城市限制：起點、終點都要在某個適用城市中心 30 公里內。
+ * 不在範圍就當沒涵蓋（不是不確定）：範圍外本來就不能用，標不確定會讓「可能再省」一直出現。
+ * 30 公里跟「地點歸哪個地區」同一個半徑（lib/regions.ts REGION_RADIUS_KM；那個檔引用示範資料，引擎不引用它，所以這裡另寫一個）。
+ * 這些情況不限制，照以前的算法：通票沒寫適用城市、路段沒有起訖座標（舊行程與測試資料）、適用城市都對不到地區城市（資料沒寫好，不要整張票失效）
+ */
+const AREA_RADIUS_KM = 30;
+function legInArea(pass: Pass, leg: LegInput, cities?: EvalContext["cities"]): boolean {
+  const area = pass.applicableArea?.cities;
+  if (!area || area.length === 0) return true;
+  const centers = (cities ?? []).filter(c => area.includes(c.cityName)).map(c => c.center);
+  if (centers.length === 0) return true;
+  const ends = [leg.from, leg.to];
+  if (ends.some(e => e?.lat === undefined || e?.lng === undefined)) return true;
+  return ends.every(e => centers.some(c => distanceKm({ lat: e!.lat!, lng: e!.lng! }, c) <= AREA_RADIUS_KM));
+}
 
 /**
  * 查不到路線的一段，兩端是不是都在這張票的公車範圍附近（2026-11-26，PRD 4.2）。

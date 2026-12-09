@@ -1773,11 +1773,11 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   console.log("\n瑞士（2026-12-09 新地區；通票 AI 讀官方條款，折扣用 v3.22 決定 58）");
   {
     const d = getMockData("switzerland");
-    // SBB 長途全價還沒查（要 Camilla 在 SBB 網站查），所以先帶示範資料警告
-    check("瑞士是法郎、Google 路線、國家 CH、長途火車價補齊前帶 MOCK_DATA", d.locationInfo.currencyCode === "CHF" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "CH" && d.meta.flags.includes("MOCK_DATA"));
+    // 長途火車換成 Camilla 在 SBB 官網查的價之後，全部有官方出處，不帶示範資料警告
+    check("瑞士是法郎、Google 路線、國家 CH、不帶 MOCK_DATA", d.locationInfo.currencyCode === "CHF" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "CH" && !d.meta.flags.includes("MOCK_DATA") && demoNotice(d) === null);
     check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
-    // 門票都是官網價：警告要點名長途火車，不能說門票沒對過（照奧地利 2026-12-08 Camilla 選甲）
-    check("警告點名火車、不說門票沒對過", (() => { const n = demoNotice(d); return !!n && n.title.includes("火車") && !n.title.includes("門票"); })(), JSON.stringify(demoNotice(d)));
+    // 門票都是官網價、只缺長途火車時（瑞士查 SBB 價之前）：警告要點名長途火車，不能說門票沒對過
+    check("只缺長途火車時，警告點名火車、不說門票沒對過", (() => { const n = demoNotice({ ...d, meta: { ...d.meta, flags: ["MOCK_DATA"] }, manualRoutes: [] }); return !!n && n.title.includes("火車") && !n.title.includes("門票"); })());
     check("22 張通票：STP 5、Flex 5、半價卡 1、少女峰區域票 6、BOP 5", d.passes.length === 22);
     check("少女峰區域票當連續天數（官網沒寫，Camilla 選甲）、First 全包", (() => { const j = d.passes.find(p => p.id === "pass_TRN_CHE_JTP3")!; return j.validity.type === "consecutive_days" && j.validity.days === 3 && j.coverage.some(c => c.match?.ticketId === "tkt_GRINDELWALD_FIRST" && c.mode === "full"); })());
     const hfc = d.passes.find(p => p.id === "pass_TRN_CHE_HFC")!;
@@ -1795,6 +1795,20 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("單買門票合計 CHF 588.80", Math.abs(out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 588.8) < 0.01);
     // 半價卡 CHF 150：少女峰 135.20、瑞吉 42 打折，哈德昆、First、鐵力士照原價（條款沒列＝不算，保守）
     check("半價卡：150＋135.20＋46＋86.40＋42＋102＝CHF 561.60，最划算", Math.abs(byPass("pass_TRN_CHE_HFC")?.price_total - 561.6) < 0.01 && byPass("pass_TRN_CHE_HFC").isBestValue, String(byPass("pass_TRN_CHE_HFC")?.price_total));
+    // 交通涵蓋只算適用城市（v3.24，決定 60，Camilla 選丙）：BOP 條款寫 SBB 全線免費，但適用城市只有因特拉肯、琉森
+    const leg = (dayIndex: number, from: [string, number, number], to: [string, number, number], operatorName: string, fare: number): LegInput => ({
+      dayIndex, fromName: from[0], toName: to[0], status: "ok", from: { name: from[0], lat: from[1], lng: from[2] }, to: { name: to[0], lat: to[1], lng: to[2] },
+      options: [{ minutes: 50, fare, steps: [{ mode: "rail", operatorName, lineName: "IC", minutes: 45 }] }],
+    });
+    const ZH: [string, number, number] = ["蘇黎世", 47.3779, 8.5403], LU: [string, number, number] = ["琉森", 47.0502, 8.3102], IL: [string, number, number] = ["因特拉肯東站", 46.6904, 7.8691], SP: [string, number, number] = ["Spiez", 46.6863, 7.6806];
+    // 只留 BOP 3 天與 STP 3 天，免得被更便宜的票擠出列表
+    const area = run({ ...d, passes: d.passes.filter(p => ["pass_TRN_CHE_BOP3", "pass_TRN_CHE_STP3"].includes(p.id)) }, [{ dayIndex: 1, items: [ticket("tkt_GRINDELWALD_FIRST")] }], "2026-12-20", [leg(1, ZH, LU, "SBB", 28), leg(1, IL, SP, "BLS", 10)]);
+    const bop = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_BOP3"));
+    // 日期用 2026 年：BOP 讀到「價格只到 2026-12-31」（lastDate）。First 冬季價 82.40
+    // BOP 3 天 240＋蘇黎世→琉森 28 自付＋First 5 折 41.20；因特拉肯→Spiez 兩端都在因特拉肯 30 公里內，BLS 免費
+    check("BOP：蘇黎世→琉森在範圍外照付 CHF 28、因特拉肯→Spiez 免費，總共 CHF 309.20", !!bop && Math.abs(bop.price_total - 309.2) < 0.01, String(bop?.price_total));
+    const stpArea = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_STP3"));
+    check("STP 全瑞士（沒有限制城市）：兩段都免費，254＋First 82.40＝CHF 336.40", !!stpArea && Math.abs(stpArea.price_total - 336.4) < 0.01, String(stpArea?.price_total));
     // 冬天：哈德昆停駛，少女峰改冬季價 225.60
     const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH")] }], "2027-01-15");
     check("冬天少女峰用冬季價 CHF 225.60", Math.abs(winter.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 225.6) < 0.01);
