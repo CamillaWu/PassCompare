@@ -71,5 +71,25 @@
   "じょうてつバス": [
     "定鉄バス",
     "定鐵巴士"
+  ],
+  "Swiss Travel System": [
+    "SBB",
+    "SBB CFF FFS",
+    "Schweizerische Bundesbahnen",
+    "BLS",
+    "BLS AG",
+    "Zentralbahn",
+    "PostAuto",
+    "PostBus",
+    "Matterhorn Gotthard Bahn",
+    "Berner Oberland-Bahn",
+    "Verkehrsbetriebe Zürich",
+    "VBZ",
+    "Verkehrsbetriebe Luzern",
+    "SGV",
+    "Schifffahrtsgesellschaft des Vierwaldstättersees",
+    "Südostbahn",
+    "Rhätische Bahn",
+    "Montreux Oberland Bernois"
   ]
 }

@@ -950,5 +950,103 @@
       }
     ],
     "fetched_at": "2026-12-09T07:10:00Z"
+  },
+  "stp_3": {
+    "name": "Swiss Travel Pass 3 days",
+    "focus": "只填大人（25 歲以上）二等艙 3 days，price 填 254（瑞士法郎）。效期連續 3 天（consecutive_days 3）。條款寫「全瑞士火車、公車、船」但沒列業者：transportCoverage 只寫一條規則，operators 填 [{\"nameInTerms\":\"Swiss Travel System\"}]（程式會換成各業者的名稱），modes 填 [\"rail\",\"bus\",\"ferry\",\"tram\",\"subway\"]，scope 全線（all_lines）。Glacier Express、Bernina Express、Gotthard Panorama Express、Palm Express 要訂位或補費，寫進 exclusions（kind surcharge）。登山鐵道、纜車（上山觀光的：Jungfraujoch、Gornergrat、Rigi、Stanserhorn、Stoos 這類）一律放 coverage（設施），nameInTerms 照抄山名（例 Jungfraujoch、Gornergrat、Rigi），不要放進交通規則；一般火車、公車、船、市區交通才放 transportCoverage。Rigi、Stanserhorn、Stoos 條款寫 included／Fully covered → mode full；Jungfraujoch 25% discount → mode discount、discount {\"kind\":\"percent\",\"value\":25}；Gornergrat 50% discount → mode discount、value 50。只寫「Up to 50% discount on many other mountain experiences」這種沒指名的不要放 coverage。500 間博物館沒有清單，不放 coverage，寫進 perks（kind other）。SBB RailAway、行李運送的折扣放 perks。購買須知：限瑞士與列支敦斯登以外的居民（eligibility other）、電子票、最早 11 個月前可買。",
+    "files": [
+      {
+        "id": "sts_stp",
+        "tier": "terms",
+        "name": "Swiss Travel Pass（Swiss Travel System 官方 Travel Trade）",
+        "url": "https://www.travelswitzerland.com/all-in-one-travel-services-tickets-and-passes/swiss-travel-pass/",
+        "file": "【F8 瑞士】Swiss Travel Pass 介紹與價格（官網原文）.html"
+      },
+      {
+        "id": "sts_mtn",
+        "tier": "official_other",
+        "name": "登山鐵道對 Swiss Travel Pass 與半價卡的折扣（Swiss Travel System 官方）",
+        "url": "https://www.travelswitzerland.com/experiences/jungfraujoch/",
+        "file": "【F8 瑞士】登山鐵道對 Swiss Travel Pass 與半價卡的折扣（官網原文摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "stpflex_3": {
+    "name": "Swiss Travel Pass Flex 3 days",
+    "focus": "只填大人二等艙「3 days within 1 month」，price 填 289（瑞士法郎）。效期是 1 個月內任選 3 天：validity {\"type\":\"flexible_days\",\"days\":3,\"withinDays\":28}（1 個月取最短 28 天）。條款寫「全瑞士火車、公車、船」但沒列業者：transportCoverage 只寫一條規則，operators 填 [{\"nameInTerms\":\"Swiss Travel System\"}]（程式會換成各業者的名稱），modes 填 [\"rail\",\"bus\",\"ferry\",\"tram\",\"subway\"]，scope 全線（all_lines）。Glacier Express 等要訂位或補費的寫進 exclusions（surcharge）。登山鐵道、纜車（上山觀光的：Jungfraujoch、Gornergrat、Rigi、Stanserhorn、Stoos 這類）一律放 coverage（設施），nameInTerms 照抄山名（例 Jungfraujoch、Gornergrat、Rigi），不要放進交通規則；一般火車、公車、船、市區交通才放 transportCoverage。Rigi、Stanserhorn、Stoos → full；Jungfraujoch 25% discount with the Swiss Travel Pass (Flex) → mode discount、value 25；Gornergrat → discount 50。折扣與博物館只在啟用的那幾天有效（條款原文），這是效期本身的規則，不另寫條件。沒指名的「Up to 50%」不放 coverage。博物館、RailAway 放 perks。購買須知：限瑞士與列支敦斯登以外的居民、每天搭車前要到 activateyourpass.com 啟用。",
+    "files": [
+      {
+        "id": "sts_flex",
+        "tier": "terms",
+        "name": "Swiss Travel Pass Flex（Swiss Travel System 官方 Travel Trade）",
+        "url": "https://www.travelswitzerland.com/all-in-one-travel-services-tickets-and-passes/swiss-travel-pass-flex/",
+        "file": "【F8 瑞士】Swiss Travel Pass Flex 介紹與價格（官網原文）.html"
+      },
+      {
+        "id": "sts_mtn",
+        "tier": "official_other",
+        "name": "登山鐵道對 Swiss Travel Pass 與半價卡的折扣（Swiss Travel System 官方）",
+        "url": "https://www.travelswitzerland.com/experiences/jungfraujoch/",
+        "file": "【F8 瑞士】登山鐵道對 Swiss Travel Pass 與半價卡的折扣（官網原文摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "swiss_half_fare": {
+    "name": "Swiss Half Fare Card",
+    "focus": "price 填 150（瑞士法郎），效期 1 個月：validity consecutive_days 28（1 個月取最短 28 天）。這張票本身不包任何東西，只打折。條款寫「全瑞士火車、公車、船」但沒列業者：transportCoverage 只寫一條規則，而且這條規則要加 \"discount\":{\"kind\":\"percent\",\"value\":50}，operators 填 [{\"nameInTerms\":\"Swiss Travel System\"}]（程式會換成各業者的名稱），modes 填 [\"rail\",\"bus\",\"ferry\",\"tram\",\"subway\"]，scope 全線（all_lines）。登山鐵道、纜車（上山觀光的：Jungfraujoch、Gornergrat、Rigi、Stanserhorn、Stoos 這類）一律放 coverage（設施），nameInTerms 照抄山名（例 Jungfraujoch、Gornergrat、Rigi），不要放進交通規則；一般火車、公車、船、市區交通才放 transportCoverage。Jungfraujoch、Gornergrat、Rigi 條款寫 50% discount with the Swiss Half Fare Card → mode discount、value 50。沒指名的「Up to 50% discount on most mountain experiences」不放 coverage。購買須知：限瑞士與列支敦斯登以外的居民、電子票。",
+    "files": [
+      {
+        "id": "sts_hfc",
+        "tier": "terms",
+        "name": "Swiss Half Fare Card（Swiss Travel System 官方 Travel Trade）",
+        "url": "https://www.travelswitzerland.com/all-in-one-travel-services-tickets-and-passes/swiss-half-fare-card/",
+        "file": "【F8 瑞士】Swiss Half Fare Card 介紹與價格（官網原文）.html"
+      },
+      {
+        "id": "sts_mtn",
+        "tier": "official_other",
+        "name": "登山鐵道對 Swiss Travel Pass 與半價卡的折扣（Swiss Travel System 官方）",
+        "url": "https://www.travelswitzerland.com/experiences/jungfraujoch/",
+        "file": "【F8 瑞士】登山鐵道對 Swiss Travel Pass 與半價卡的折扣（官網原文摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "jtp_3": {
+    "name": "Jungfrau Travel Pass 3 days",
+    "focus": "只填 Adults（不是 Adults reduced）3 days，price 填 210（瑞士法郎）。效期連續 3 天（consecutive_days 3；延長日要「緊接在後」）。適用範圍照 FAQ 的清單：一般火車與船（Bernese Oberland Railway BOB、Wengernalp Railway WAB、Lauterbrunnen-Mürren BLM、Interlaken Ost–Interlaken West／Brienz 的火車、Thunersee／Brienzersee 的 BLS 船、GrindelwaldBus 市區路線）寫進 transportCoverage，業者照抄原文；GrindelwaldBus 126、127、128 線寫進 exclusions（not_covered）。上山觀光的寫進 coverage（mode full）：Grindelwald-First、Harder Kulm、Schynige Platte、Männlichen、Winteregg-Mürren、Kleine Scheidegg。Jungfraujoch 是另外買「connecting ticket」特價（CHF 63，5～10 月 89），不是打幾折，放 perks（kind other）。Mürren–Schilthorn、Mürren–Allmendhubel 20% discount → coverage mode discount、value 20，nameInTerms 寫 Schilthorn、Allmendhubel。First 的冒險活動（First Flyer 等）不含，不要放。Brienz 湖船只在 03.04.–06.12.2026 開，寫進那條規則的 certaintyNote。Top of Europe 商店 10% 放 perks。",
+    "files": [
+      {
+        "id": "jb_jtp",
+        "tier": "terms",
+        "name": "Jungfrau Travel Pass（少女峰鐵路官網）",
+        "url": "https://www.jungfrau.ch/en-gb/jungfrau-travel-pass/",
+        "file": "【F8 瑞士】Jungfrau Travel Pass 介紹、價格與適用範圍（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "bop_3": {
+    "name": "Berner Oberland Pass 3 days",
+    "focus": "只填二等艙 3 days 的 Full fare，price 填 240（瑞士法郎），不是 Reduced fare。效期連續 3 天（consecutive_days 3）。路線清單每列是「業者或路線 — Free travel／Half fare／Special price」：一般火車、公車、船（SBB、BLS、Berner Oberland Bahn、MOB - GoldenPass、Luzern–Interlaken Express、Zentralbahn Meiringen–Innertkirchen、各 PostBus 路線、GrindelwaldBus、STI Bus、AFA Bus、BLS 湖船）寫進 transportCoverage，Free travel 的不加 discount；Half fare 的火車（Matterhorn Gotthard Bahn、Luzern–Engelberg Express）另寫一條規則加 \"discount\":{\"kind\":\"percent\",\"value\":50}。上山觀光的寫進 coverage：Free travel 的 mode full（例 Mürren - Schilthorn、Schynige Platte、Brienz Rothorn Bahn、Stockhorn、Niesen、Niederhornbahn、Grindelwald - Männlichen、Wengen - Männlichen、Mürren - Allmendhubel、Grütschalp - Winteregg - Mürren）；Half fare 的 mode discount、value 50（例 Grindelwald-First、Interlaken - Harder Kulm、Engelberg - Titlis、Heimwehfluh）。Special price 沒寫折多少（例 Jungfraujoch、Wengernalpbahn - Kleine Scheidegg、Eiger Express）放 perks（kind other），不要放 coverage 也不要放交通規則。nameInTerms 照抄清單原文。",
+    "files": [
+      {
+        "id": "bop_price",
+        "tier": "terms",
+        "name": "Berner Oberland Pass 價格（官網）",
+        "url": "https://www.berneseoberlandpass.ch/prices-tickets",
+        "file": "【F8 瑞士】Berner Oberland Pass 價格（官網原文）.html"
+      },
+      {
+        "id": "bop_lines",
+        "tier": "terms",
+        "name": "Berner Oberland Pass 各路線免費或折扣（官網）",
+        "url": "https://www.berneseoberlandpass.ch/public-transport",
+        "file": "【F8 瑞士】Berner Oberland Pass 各路線免費或折扣（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
   }
 }

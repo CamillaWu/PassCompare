@@ -54,6 +54,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    */
   capPrices?: Record<string, number>;
   /**
+   * 同系列換天數的票（2026-12-09 Camilla 選甲）：不讀條款，用 key 那張讀好的規則，只換價格與效期。
+   * 為什麼：Swiss Travel Pass 3／4／6／8／15 天、Jungfrau Travel Pass 3～8 天都在同一頁、規則一字不差，只差價格；
+   * 每張重讀只是花錢得到一樣的規則。價格與效期照官網價格表手抄（原文存 vault 3 Resources/PDFs/【F8 瑞士】*）
+   */
+  variantOf?: { key: string; price: number; validity: { type: string; days: number; withinDays?: number } };
+  /**
    * 這些業者的「依路線圖（map_area）」規則改成全線（2026-12-08 Camilla 選甲）。
    * 為什麼：維也納三張票都寫「核心區內有效」，引擎看不懂路線圖，每趟都當不確定，7 日券永遠不會被推薦。
    * Wiener Linien 官網寫核心區涵蓋「維也納所有大眾運輸」，Wiener Linien 只在市內營運，Camilla 在當地搭過也確認不用另付。
@@ -153,6 +159,51 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Go City 香港", passName: "Essentials", summary: "昂坪 360、觀光巴士二選一，加其他 7 個任選 2 個，第一次使用起 30 天內用完；不含大眾運輸。" },
   mtr_tourist_day: { file: "mtr-tourist-day-pass.ts", exportName: "MTR_TOURIST_DAY_PASS", id: "pass_TRN_HKG_MTRDAY", cities: ["香港"], category: "transport",
     groupName: "港鐵", passName: "遊客一日通", summary: "港鐵、輕鐵、港鐵巴士第一次進站起 24 小時任搭；不含機場快線、東鐵綫頭等、羅湖／落馬洲。限來港 14 天內旅客。" },
+  // 2026-12-09 瑞士（Camilla 確認讀 5 種，選甲＝每種讀一張，其他天數用 variantOf 照官網價格表）。價格是瑞士法郎、大人二等艙
+  stp_3: { file: "swiss-travel-pass-3.ts", exportName: "SWISS_TRAVEL_PASS_3", id: "pass_TRN_CHE_STP3", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass", passName: "3 天", summary: "全瑞士火車、公車、船、市區交通連續 3 天任搭；Rigi、Stanserhorn、Stoos 免費，少女峰頂 75 折、Gornergrat 5 折。限瑞士以外的居民。" },
+  stp_4: { file: "swiss-travel-pass-4.ts", exportName: "SWISS_TRAVEL_PASS_4", id: "pass_TRN_CHE_STP4", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass", passName: "4 天", summary: "全瑞士火車、公車、船、市區交通連續 4 天任搭；Rigi、Stanserhorn、Stoos 免費，少女峰頂 75 折、Gornergrat 5 折。限瑞士以外的居民。", variantOf: { key: "stp_3", price: 309, validity: { type: "consecutive_days", days: 4 } } },
+  stp_6: { file: "swiss-travel-pass-6.ts", exportName: "SWISS_TRAVEL_PASS_6", id: "pass_TRN_CHE_STP6", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass", passName: "6 天", summary: "全瑞士火車、公車、船、市區交通連續 6 天任搭；Rigi、Stanserhorn、Stoos 免費，少女峰頂 75 折、Gornergrat 5 折。限瑞士以外的居民。", variantOf: { key: "stp_3", price: 399, validity: { type: "consecutive_days", days: 6 } } },
+  stp_8: { file: "swiss-travel-pass-8.ts", exportName: "SWISS_TRAVEL_PASS_8", id: "pass_TRN_CHE_STP8", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass", passName: "8 天", summary: "全瑞士火車、公車、船、市區交通連續 8 天任搭；Rigi、Stanserhorn、Stoos 免費，少女峰頂 75 折、Gornergrat 5 折。限瑞士以外的居民。", variantOf: { key: "stp_3", price: 439, validity: { type: "consecutive_days", days: 8 } } },
+  stp_15: { file: "swiss-travel-pass-15.ts", exportName: "SWISS_TRAVEL_PASS_15", id: "pass_TRN_CHE_STP15", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass", passName: "15 天", summary: "全瑞士火車、公車、船、市區交通連續 15 天任搭；Rigi、Stanserhorn、Stoos 免費，少女峰頂 75 折、Gornergrat 5 折。限瑞士以外的居民。", variantOf: { key: "stp_3", price: 499, validity: { type: "consecutive_days", days: 15 } } },
+  stpflex_3: { file: "swiss-travel-pass-flex-3.ts", exportName: "SWISS_TRAVEL_PASS_FLEX_3", id: "pass_TRN_CHE_STPF3", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass Flex", passName: "3 天", summary: "1 個月內任選 3 天，全瑞士火車、公車、船任搭；啟用的日子 Rigi 等免費、少女峰頂 75 折、Gornergrat 5 折。每天搭車前要上網啟用。" },
+  stpflex_4: { file: "swiss-travel-pass-flex-4.ts", exportName: "SWISS_TRAVEL_PASS_FLEX_4", id: "pass_TRN_CHE_STPF4", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass Flex", passName: "4 天", summary: "1 個月內任選 4 天，全瑞士火車、公車、船任搭；啟用的日子 Rigi 等免費、少女峰頂 75 折、Gornergrat 5 折。每天搭車前要上網啟用。", variantOf: { key: "stpflex_3", price: 349, validity: { type: "flexible_days", days: 4, withinDays: 28 } } },
+  stpflex_6: { file: "swiss-travel-pass-flex-6.ts", exportName: "SWISS_TRAVEL_PASS_FLEX_6", id: "pass_TRN_CHE_STPF6", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass Flex", passName: "6 天", summary: "1 個月內任選 6 天，全瑞士火車、公車、船任搭；啟用的日子 Rigi 等免費、少女峰頂 75 折、Gornergrat 5 折。每天搭車前要上網啟用。", variantOf: { key: "stpflex_3", price: 424, validity: { type: "flexible_days", days: 6, withinDays: 28 } } },
+  stpflex_8: { file: "swiss-travel-pass-flex-8.ts", exportName: "SWISS_TRAVEL_PASS_FLEX_8", id: "pass_TRN_CHE_STPF8", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass Flex", passName: "8 天", summary: "1 個月內任選 8 天，全瑞士火車、公車、船任搭；啟用的日子 Rigi 等免費、少女峰頂 75 折、Gornergrat 5 折。每天搭車前要上網啟用。", variantOf: { key: "stpflex_3", price: 459, validity: { type: "flexible_days", days: 8, withinDays: 28 } } },
+  stpflex_15: { file: "swiss-travel-pass-flex-15.ts", exportName: "SWISS_TRAVEL_PASS_FLEX_15", id: "pass_TRN_CHE_STPF15", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Travel Pass Flex", passName: "15 天", summary: "1 個月內任選 15 天，全瑞士火車、公車、船任搭；啟用的日子 Rigi 等免費、少女峰頂 75 折、Gornergrat 5 折。每天搭車前要上網啟用。", variantOf: { key: "stpflex_3", price: 519, validity: { type: "flexible_days", days: 15, withinDays: 28 } } },
+  swiss_half_fare: { file: "swiss-half-fare-card.ts", exportName: "SWISS_HALF_FARE_CARD", id: "pass_TRN_CHE_HFC", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
+    groupName: "Swiss Half Fare Card", passName: "1 個月", summary: "本身不包任何東西：1 個月內火車、公車、船與多數登山鐵道半價。限瑞士以外的居民。" },
+  jtp_3: { file: "jungfrau-travel-pass-3.ts", exportName: "JUNGFRAU_TRAVEL_PASS_3", id: "pass_TRN_CHE_JTP3", cities: ["因特拉肯"], category: "transport",
+    groupName: "Jungfrau Travel Pass", passName: "3 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 3 天任搭；少女峰頂要另買特價連接票。" },
+  jtp_4: { file: "jungfrau-travel-pass-4.ts", exportName: "JUNGFRAU_TRAVEL_PASS_4", id: "pass_TRN_CHE_JTP4", cities: ["因特拉肯"], category: "transport",
+    groupName: "Jungfrau Travel Pass", passName: "4 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 4 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 235, validity: { type: "consecutive_days", days: 4 } } },
+  jtp_5: { file: "jungfrau-travel-pass-5.ts", exportName: "JUNGFRAU_TRAVEL_PASS_5", id: "pass_TRN_CHE_JTP5", cities: ["因特拉肯"], category: "transport",
+    groupName: "Jungfrau Travel Pass", passName: "5 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 5 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 270, validity: { type: "consecutive_days", days: 5 } } },
+  jtp_6: { file: "jungfrau-travel-pass-6.ts", exportName: "JUNGFRAU_TRAVEL_PASS_6", id: "pass_TRN_CHE_JTP6", cities: ["因特拉肯"], category: "transport",
+    groupName: "Jungfrau Travel Pass", passName: "6 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 6 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 290, validity: { type: "consecutive_days", days: 6 } } },
+  jtp_7: { file: "jungfrau-travel-pass-7.ts", exportName: "JUNGFRAU_TRAVEL_PASS_7", id: "pass_TRN_CHE_JTP7", cities: ["因特拉肯"], category: "transport",
+    groupName: "Jungfrau Travel Pass", passName: "7 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 7 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 310, validity: { type: "consecutive_days", days: 7 } } },
+  jtp_8: { file: "jungfrau-travel-pass-8.ts", exportName: "JUNGFRAU_TRAVEL_PASS_8", id: "pass_TRN_CHE_JTP8", cities: ["因特拉肯"], category: "transport",
+    groupName: "Jungfrau Travel Pass", passName: "8 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 8 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 330, validity: { type: "consecutive_days", days: 8 } } },
+  bop_3: { file: "berner-oberland-pass-3.ts", exportName: "BERNER_OBERLAND_PASS_3", id: "pass_TRN_CHE_BOP3", cities: ["因特拉肯", "琉森"], category: "transport",
+    groupName: "Berner Oberland Pass", passName: "3 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 3 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。" },
+  bop_4: { file: "berner-oberland-pass-4.ts", exportName: "BERNER_OBERLAND_PASS_4", id: "pass_TRN_CHE_BOP4", cities: ["因特拉肯", "琉森"], category: "transport",
+    groupName: "Berner Oberland Pass", passName: "4 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 4 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。", variantOf: { key: "bop_3", price: 280, validity: { type: "consecutive_days", days: 4 } } },
+  bop_6: { file: "berner-oberland-pass-6.ts", exportName: "BERNER_OBERLAND_PASS_6", id: "pass_TRN_CHE_BOP6", cities: ["因特拉肯", "琉森"], category: "transport",
+    groupName: "Berner Oberland Pass", passName: "6 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 6 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。", variantOf: { key: "bop_3", price: 350, validity: { type: "consecutive_days", days: 6 } } },
+  bop_8: { file: "berner-oberland-pass-8.ts", exportName: "BERNER_OBERLAND_PASS_8", id: "pass_TRN_CHE_BOP8", cities: ["因特拉肯", "琉森"], category: "transport",
+    groupName: "Berner Oberland Pass", passName: "8 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 8 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。", variantOf: { key: "bop_3", price: 395, validity: { type: "consecutive_days", days: 8 } } },
+  bop_10: { file: "berner-oberland-pass-10.ts", exportName: "BERNER_OBERLAND_PASS_10", id: "pass_TRN_CHE_BOP10", cities: ["因特拉肯", "琉森"], category: "transport",
+    groupName: "Berner Oberland Pass", passName: "10 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 10 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。", variantOf: { key: "bop_3", price: 435, validity: { type: "consecutive_days", days: 10 } } },
   // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
   // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
   // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上
@@ -525,18 +576,20 @@ const POSITIVE = ["不用另外付錢", "不用補錢", "包含"], NEGATIVE = ["
 function publish(key: string) {
   const cfg = OUTPUT[key];
   if (!cfg) { console.error(`「${key}」還沒有上線設定（pipeline.ts 的 OUTPUT）`); process.exit(1); }
-  const dir = join(runsDir, readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1)!);
+  // 同一頁只差天數與價格的票（瑞士，2026-12-09 Camilla 選甲）：讀條款、檢查清單、規則修改都用代表那張的，只換價格與效期
+  const src = cfg.variantOf?.key ?? key;
+  const dir = join(runsDir, readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${src}-`)).sort().at(-1)!);
   const units: any[] = JSON.parse(readFileSync(join(dir, "units.json"), "utf8"));
   if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
   const reads = ["1", "2"].map(t => JSON.parse(readFileSync(join(dir, `read-${t}.json`), "utf8"))).filter(r => !r.error);
   const [a] = reads.map(r => r.parsed);
-  const sheet = readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`), "utf8");
+  const sheet = readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[src].name}.md`), "utf8");
   // 待回答的區塊照順序對到 final 不是「算進排名」的規則
   const blocks = sheet.split(/^### /m).slice(1).map(b => [...b.matchAll(/^- \[[xX]\] (.+?)(?:\s+✅.*)?$/gm)].map(m => m[1].trim())[0]);
   const pending = units.filter(u => u.final !== "算進排名");
   pending.forEach((u, i) => { u.answer = blocks[i]; });
   // 規則修改用 AI 依回答提出的（suggest，2026-11-27 Camilla 決定不再手寫）；真的要人工改時才放 <票>.json，那個優先
-  const ovHuman = join(ROOT, "scripts/extract/overrides", `${key}.json`), ovAi = join(ROOT, "scripts/extract/overrides", `${key}.ai.json`);
+  const ovHuman = join(ROOT, "scripts/extract/overrides", `${src}.json`), ovAi = join(ROOT, "scripts/extract/overrides", `${src}.ai.json`);
   const ovFile = existsSync(ovHuman) ? ovHuman : ovAi;
   const ov: any[] = existsSync(ovFile) ? JSON.parse(readFileSync(ovFile, "utf8")).rules ?? [] : [];
   const aliasDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/operator-aliases.json"), "utf8"));
@@ -645,7 +698,7 @@ function publish(key: string) {
   const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
-  const { pass, error } = toPass(key, result);
+  const { pass, error } = toPass(src, result);
   if (!pass) throw new Error(`組出來的通票格式不合格：${error}`);
   const final = {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
@@ -656,16 +709,21 @@ function publish(key: string) {
     rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
     purchaseChannels: pass.purchaseChannels?.length ? pass.purchaseChannels
-      : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[key].files[0].url }],
-    provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
+      : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[src].files[0].url }],
+    provenance: { ...pass.provenance, source_name: TICKETS[src].files[0].name },
     // v3.7（決定 41）：記檢查方式。checkedAt＝AI 核對完成的時間
     review: { model: reads[0].modelVersion ?? MODEL, checkedAt: statSync(join(dir, "verify.json")).mtime.toISOString(), method: "autocheck+ai_verify" as const },
   };
   delete (final as any).buyUrl;
+  if (cfg.variantOf) {
+    final.price = cfg.variantOf.price;
+    final.validity = cfg.variantOf.validity as typeof final.validity;
+    log.push(`同系列「${TICKETS[src].name}」的規則，價格 ${cfg.variantOf.price}、效期照官網價格表（pipeline 設定，2026-12-09 Camilla 選甲：同一頁只差天數與價格，不重讀）`);
+  }
   const body = `import { PassSchema, type Pass } from "../../types/schema";
 
 /**
- * ${TICKETS[key].name}：AI 讀官方條款產生的合約資料
+ * ${TICKETS[src].name}：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish ${key} 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 ${dir.replace(ROOT + "/", "")}；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
@@ -790,7 +848,9 @@ export const ${cfg.exportName}: Pass = PassSchema.parse(${JSON.stringify(final, 
 
 async function main() {
   const [cmd, key] = process.argv.slice(2);
-  if (!key || !TICKETS[key] || !["read", "sheet", "check", "verify", "suggest", "publish", "approve"].includes(cmd)) {
+  // 同系列換天數的票（variantOf）沒有自己的條款設定，只能 publish
+  const isVariant = cmd === "publish" && !!OUTPUT[key]?.variantOf;
+  if (!key || (!TICKETS[key] && !isVariant) || !["read", "sheet", "check", "verify", "suggest", "publish", "approve"].includes(cmd)) {
     console.error(`用法：npm run extract:pipeline -- read|sheet|check|verify|suggest|publish|approve <票>，可選：${Object.keys(TICKETS).join("、")}`);
     process.exit(1);
   }
