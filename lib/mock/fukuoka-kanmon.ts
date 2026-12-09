@@ -20,7 +20,7 @@ const EACH_ONCE = "以下の乗り物が各１回ずつご利用いただけま�
 
 export const KANMON_CLOVER = PassSchema.parse({
   id: "pass_TRN_KIT_CLOVER",
-  name: "關門海峽幸運草車票（関門海峡クローバーきっぷ）",
+  name: "幸運草車票（関門海峡クローバーきっぷ）",
   category: "transport",
   price: 1000,
   validity: { type: "date_range", start: "2026-01-10", end: "2027-06-30" },
@@ -81,5 +81,6 @@ export const KANMON_CLOVER = PassSchema.parse({
   flags: [],
   groupName: "關門海峽",
   applicableArea: { cities: ["北九州"] },
-  rawTerms: "手寫（Camilla 2026-12-09 選甲）：潮風號 九州鐵道紀念館～關門海峽めかり、Sanden 巴士 御裳川～唐戶、關門汽船 下關唐戶～門司港，各搭一次。效期到 2027-06-30。",
+  // rawTerms 會顯示在畫面上，只寫給旅客看的內容（手寫的來由寫在檔頭註解）
+  rawTerms: "潮風號（九州鐵道紀念館～關門海峽めかり）、Sanden 巴士（御裳川～唐戶）、關門汽船（下關唐戶～門司港）各搭一次，到 2027-06-30 前都能用。",
 });
