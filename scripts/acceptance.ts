@@ -7,7 +7,8 @@
  * 執行：npm run acceptance
  */
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
-import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
+import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
+import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
@@ -34,6 +35,15 @@ import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuo
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
+
+/**
+ * 東京、大阪讀凍結的舊示範資料（2026-12-09）：這兩地門票換成官網價後，
+ * 拿它們當題目的引擎規則題標準答案不該跟著官網改價變動。其他地區照讀即時資料。
+ * 東京、大阪的真資料另外用 getLiveData 驗（見「東京、大阪門票換官網價」那段）。
+ */
+function getMockData(city: string): SearchResults {
+  return DEMO_FIXTURES[city.toLowerCase().trim()] ?? getLiveData(city);
+}
 
 /**
  * 首爾的舊示範通票「Discover Seoul Pass 24小時券」（固定測資）。
@@ -1627,6 +1637,22 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const perk = (n: string) => tram.perks?.find(k => k.nameInTerms === n)?.match?.ticketId;
     check("函館市電一日券優惠：摩周丸、函館美術館、五稜郭塔對到門票", perk("函館市青函連絡船記念館 摩周丸") === "tkt_MASHUMARU" && perk("北海道立函館美術館") === "tkt_HAKODATE_MUSEUM" && perk("五稜郭タワー") === "tkt_GORYOKAKU");
     check("東京、大阪、首爾照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
+  }
+
+  console.log("\n東京、大阪門票換官網價（2026-12-09 看板「示範資料換成真的」）");
+  {
+    // 這段讀即時資料（getLiveData），上面的規則題讀凍結的舊示範資料
+    const live = [getLiveData("tokyo"), getLiveData("osaka")];
+    const tickets = live.flatMap(d => d.attractions.flatMap(a => a.ticketOptions));
+    const price = (id: string) => tickets.find(t => t.id === id)?.price;
+    // USJ 官網價格日曆讀不到（2026-09 起依日期浮動），還沒換，待 Camilla 核對
+    const checked = tickets.filter(t => t.id !== "tkt_USJ_1DAY");
+    check("東京、大阪門票（USJ 除外）都有官方出處與 2026-12-09 的查詢時間", checked.length === 6 && checked.every(t => t.provenance.is_official && t.provenance.fetched_at.startsWith("2026-12-09")), JSON.stringify(checked.filter(t => !t.provenance.fetched_at.startsWith("2026-12-09")).map(t => t.id)));
+    check("官網價：晴空塔 ¥1,800／¥3,000 起、東京鐵塔 ¥1,500、大阪城 ¥1,200、空中庭園 ¥2,000",
+      price("tkt_SKYTREE_02") === 1800 && price("tkt_SKYTREE_01") === 3000 && price("tkt_TOWER_01") === 1500 && price("tkt_OSACASTLE") === 1200 && price("tkt_UMEDA_SKY") === 2000,
+      JSON.stringify(checked.map(t => [t.id, t.price])));
+    check("通票還是示範資料：東京、大阪照舊帶 MOCK_DATA", live.every(d => d.meta.flags.includes("MOCK_DATA")));
+    check("規則題讀的凍結資料還是舊示範價（晴空塔天望甲板 ¥2,100）", getMockData("tokyo").attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_SKYTREE_02")?.price === 2100);
   }
 
   console.log("\n奧地利景點門票（2026-12-08 新地區，Camilla 定）");
