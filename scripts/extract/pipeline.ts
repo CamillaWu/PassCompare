@@ -117,6 +117,21 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "威尼斯市立博物館", passName: "Museum Pass", summary: "總督宮、柯雷爾等 12 處市立博物館各一次，6 個月內，不用預約。" },
   italia_in_tour_3: { file: "italia-in-tour-3.ts", exportName: "ITALIA_IN_TOUR_3", id: "pass_RAIL_ITA_IIT3", cities: ["羅馬", "佛羅倫斯", "威尼斯"], region: "義大利",
     groupName: "Italia in Tour", passName: "3 天", summary: "指定日起連續 3 天，義大利國鐵區域車、快速區域車無限搭（二等座）；不含高鐵、五漁村、機場快線。" },
+  // 商業卡照港澳的決定用原價（Camilla 2026-12-09 選甲＝這次一起讀）
+  omnia_72h: { file: "omnia-72h.ts", exportName: "OMNIA_72H", id: "pass_ATT_ROM_OMNIA72", cities: ["羅馬"], category: "attraction",
+    groupName: "OMNIA Card", passName: "72H", summary: "梵蒂岡博物館、拉特朗大殿等各一次，加 Roma Pass 72h（任選 2 館免費＋市區交通）；要先到 ORP 辦公室取卡。" },
+  gocity_rome_explorer_2: { file: "gocity-rome-explorer-2.ts", exportName: "GOCITY_ROME_EXPLORER_2", id: "pass_ATT_ROM_GCEX2", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 2 個", summary: "34 個景點與導覽任選 2 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_3: { file: "gocity-rome-explorer-3.ts", exportName: "GOCITY_ROME_EXPLORER_3", id: "pass_ATT_ROM_GCEX3", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 3 個", summary: "34 個景點與導覽任選 3 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_4: { file: "gocity-rome-explorer-4.ts", exportName: "GOCITY_ROME_EXPLORER_4", id: "pass_ATT_ROM_GCEX4", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 4 個", summary: "34 個景點與導覽任選 4 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_5: { file: "gocity-rome-explorer-5.ts", exportName: "GOCITY_ROME_EXPLORER_5", id: "pass_ATT_ROM_GCEX5", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 5 個", summary: "34 個景點與導覽任選 5 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_6: { file: "gocity-rome-explorer-6.ts", exportName: "GOCITY_ROME_EXPLORER_6", id: "pass_ATT_ROM_GCEX6", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 6 個", summary: "34 個景點與導覽任選 6 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_7: { file: "gocity-rome-explorer-7.ts", exportName: "GOCITY_ROME_EXPLORER_7", id: "pass_ATT_ROM_GCEX7", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 7 個", summary: "34 個景點與導覽任選 7 個，第一次使用起 30 天；多數要預約。" },
   // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
   // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
   // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上
