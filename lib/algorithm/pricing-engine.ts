@@ -9,6 +9,7 @@ import type {
   CompareRequest,
   Coverage,
   DataFlag,
+  Discount,
   Hint,
   LegInput,
   LegOption,
@@ -27,7 +28,7 @@ import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
 import { amountText, formatMoney } from "../money";
-import { quotaPools } from "../types/schema";
+import { discountedPrice, quotaPools } from "../types/schema";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -125,7 +126,8 @@ function dayIn(w: Window, dayIndex: number): boolean {
 /** 一張通票對一個景點的判斷結果 */
 /** group：額度制的組名（v3.19，決定 54），沒分組是 "" */
 /** capPrice：業者扣金額上限用的單買價（v3.20，決定 56） */
-type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[]; group?: string; capPrice?: number };
+/** discount：打折模式才有（v3.21，決定 57） */
+type Covers = { kind: "full" | "quota" | "discount"; onceOnly: boolean; details: string[]; group?: string; capPrice?: number; discount?: Discount };
 type CoverDecision = Covers | { kind: "none"; reason?: string; flag?: DataFlag };
 
 interface PreparedPass {
@@ -146,6 +148,8 @@ interface Evaluation {
   windows: Map<string, Window>;
   /** instanceId → 哪張票涵蓋了它 */
   coveredBy: Map<string, string>;
+  /** instanceId → 打折後自付多少（v3.21，決定 57）。全額、額度涵蓋的不在這裡（自付 0） */
+  discountedPaid: Map<string, number>;
   /** instanceId → 沒涵蓋的原因 */
   uncoveredNotes: Map<string, { note: string; flag?: DataFlag }>;
   /** dayIndex → 哪張票涵蓋了這天的交通 */
@@ -496,7 +500,11 @@ function preparePass(
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
-      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details, group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined, capPrice: c.capPrice };
+      return {
+        kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details,
+        group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined, capPrice: c.capPrice,
+        discount: c.mode === "discount" ? c.discount : undefined,
+      };
     }
     return fallback;
   };
@@ -641,6 +649,7 @@ function bestEvaluation(subset: PreparedPass[], ctx: EvalContext): Evaluation | 
 
 function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: EvalContext): Evaluation {
   const coveredBy = new Map<string, string>();
+  const discountedPaid = new Map<string, number>();
   const uncoveredNotes = new Map<string, { note: string; flag?: DataFlag }>();
   const ridesCoveredBy = new Map<number, string>();
   const usefulness = new Map<string, number>(subset.map(p => [p.pass.id, 0]));
@@ -703,10 +712,19 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
 
     if (options.filter(o => o.d.kind === "quota").length >= 2) quotaContention = true;
 
-    // 全額涵蓋優先（不消耗額度），其次額度制。
-    const pick = options.find(o => o.d.kind === "full") ?? options[0];
-    if (pick) {
+    // 全額涵蓋優先（不消耗額度），其次額度制，最後打折（v3.21）。打折的好幾張取自付最少的一張，不疊加（決定 57）
+    const paidWith = (o: { d: Covers }) => o.d.kind === "discount" ? discountedPrice(visit.ticket.price, o.d.discount!) : 0;
+    const pick = options.find(o => o.d.kind === "full") ?? options.find(o => o.d.kind === "quota")
+      ?? [...options].sort((a, b) => paidWith(a) - paidWith(b))[0];
+    if (pick && pick.d.kind === "discount" && paidWith(pick) >= visit.ticket.price) {
+      // 折完沒比較便宜（折 0%）就不算用到這張票
+      cost += visit.ticket.price;
+    } else if (pick) {
       coveredBy.set(visit.instanceId, pick.p.pass.id);
+      if (pick.d.kind === "discount") {
+        discountedPaid.set(visit.instanceId, paidWith(pick));
+        cost += paidWith(pick);
+      }
       credit(pick.p, visit.dayIndex, 1);
       if (pick.d.onceOnly) usedOnce.add(`${pick.p.pass.id}:${visit.attraction.id}`);
       if (pick.d.kind === "quota") quotaLeft.set(poolKey(pick.p, pick.d), (quotaLeft.get(poolKey(pick.p, pick.d)) ?? 0) - 1);
@@ -773,10 +791,13 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       const notes = new Set<string>();
       // 這個走法自己用掉的次數：同一走法兩段都靠同一條單程規則，第二段就不算涵蓋
       const pending = new Map<string, number>();
-      const steps = option.steps.map(step => {
+      // ratio：這一小段要付票價的幾成（免費 0、5 折 0.5），v3.21
+      const steps = option.steps.map((step): { state: StepState; by?: PreparedPass; ratio?: number } => {
         let state: StepState = "no";
         let by: PreparedPass | undefined;
         let capped: { p: PreparedPass; key: string } | undefined;
+        // 只打折的票先記著，看有沒有別張免費或折更多；折扣不疊加，取最便宜的一張（決定 57）
+        let cheapest: { p: PreparedPass; ratio: number } | undefined;
         for (const p of usable) {
           const rules = p.pass.transportCoverage!.rules;
           const exhausted = new Set<number>();
@@ -787,8 +808,14 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
           });
           const s = coversStepCached(p.pass, step, unmatchedOperators, notes, exhausted);
           if (s.state === "covered") {
+            const off = rules[s.rule!].discount?.value;
+            if (off !== undefined) {
+              const ratio = (100 - off) / 100;
+              if (ratio < 1 && (!cheapest || ratio < cheapest.ratio)) cheapest = { p, ratio };
+              continue;
+            }
             // 同一段兩張票都能涵蓋時，先用沒有次數上限的，把有限的次數留著
-            if (rules[s.rule!].maxRides === undefined) return { state: s.state, by: p };
+            if (rules[s.rule!].maxRides === undefined) return { state: s.state, by: p, ratio: 0 };
             if (!capped) capped = { p, key: ruleKey(p, s.rule!) };
             continue;
           }
@@ -796,16 +823,19 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         }
         if (capped) {
           pending.set(capped.key, (pending.get(capped.key) ?? 0) + 1);
-          return { state: "covered" as StepState, by: capped.p };
+          return { state: "covered" as StepState, by: capped.p, ratio: 0 };
         }
+        if (cheapest) return { state: "covered" as StepState, by: cheapest.p, ratio: cheapest.ratio };
         return { state, by };
       });
       const allCovered = option.steps.length > 0 && steps.every(s => s.state === "covered");
       const noneMissing = steps.every(s => s.state !== "no");
       const fare = option.fare ?? ctx.fare;
-      // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）
-      const optionCost = option.steps.length === 0 || allCovered ? 0 : fare;
-      const optimisticCost = option.steps.length === 0 || noneMissing ? 0 : fare;
+      // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）。
+      // 有打折的小段：票價只有整段一個數字，整段照折最少的那段算（v3.21，決定 57，寧可少算）
+      const ratio = Math.max(0, ...steps.map(st => st.ratio ?? 0));
+      const optionCost = option.steps.length === 0 ? 0 : allCovered ? fare * ratio : fare;
+      const optimisticCost = option.steps.length === 0 ? 0 : noneMissing ? fare * ratio : fare;
       const choice: LegChoice = {
         leg,
         option,
@@ -842,7 +872,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
 
   cost += ctx.customTotal;
   return {
-    cost, windows, coveredBy, uncoveredNotes, ridesCoveredBy, usefulness, unverified, quotaContention,
+    cost, windows, coveredBy, discountedPaid, uncoveredNotes, ridesCoveredBy, usefulness, unverified, quotaContention,
     legChoices, unmatchedOperators,
   };
 }
@@ -941,6 +971,8 @@ function coversStep(
   let uncertain = false;
   const segment = step.lineName || step.operatorName;
   const name = displayName(pass);
+  // 只打折的規則先記著，繼續找免費的（v3.21：Swiss Travel Pass 同一段可能同時符合「火車免費」與「登山鐵道 5 折」）
+  let discounted: number | undefined;
   for (const [ruleIndex, rule] of tc.rules.entries()) {
     if (exhausted.has(ruleIndex)) continue;
     if (!rule.modes.includes(step.mode)) continue;
@@ -978,11 +1010,16 @@ function coversStep(
       continue;
     }
     if (!inScope) continue;
-    if (!rule.certainty || rule.certainty === "stated") return { state: "covered", rule: ruleIndex };
+    if (!rule.certainty || rule.certainty === "stated") {
+      if (!rule.discount) return { state: "covered", rule: ruleIndex };
+      if (discounted === undefined || rule.discount.value > tc.rules[discounted].discount!.value) discounted = ruleIndex;
+      continue;
+    }
     uncertain = true;
     const why = rule.certainty === "conflicting" ? "不同官方來源說法不一致" : "條款沒寫清楚";
     uncertainNotes.add(`「${name}」對「${segment}」${why}${rule.certaintyNote ? `：${rule.certaintyNote}` : ""}`);
   }
+  if (discounted !== undefined) return { state: "covered", rule: discounted };
   if (uncertain) return { state: "uncertain" };
   // 只有「同交通方式的規則都對不上業者」才算業者對不上；業者對上但範圍外，不是名稱問題
   if (operatorMissed && !operatorMatched) unmatched.add(step.operatorName);
@@ -1066,10 +1103,12 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const unc = ev.uncoveredNotes.get(visit.instanceId);
     const byPass = by ? subset.find(p => p.pass.id === by) : undefined;
     const key = `${visit.ticket.id}|${by ?? ""}|${unc?.note ?? ""}`;
+    // 打折的自付折後價（v3.21），其他被涵蓋的是 0
+    const paid = by ? ev.discountedPaid.get(visit.instanceId) ?? 0 : visit.ticket.price;
     const existing = groups.get(key);
     if (existing) {
       existing.qty = (existing.qty ?? 1) + 1;
-      existing.subtotal += by ? 0 : visit.ticket.price;
+      existing.subtotal += paid;
       continue;
     }
     const decision = byPass?.decide(visit);
@@ -1079,9 +1118,11 @@ function buildResult(a: BuildArgs): ComparisonResult {
       name: `${visit.attraction.name}　${visit.ticket.name}`,
       qty: 1,
       unit_price: visit.ticket.price,
-      subtotal: by ? 0 : visit.ticket.price,
+      subtotal: paid,
       notes: byPass
-        ? `由「${displayName(byPass.pass)}」涵蓋`
+        ? decision?.kind === "discount"
+          ? `用「${displayName(byPass.pass)}」${describeDiscount(decision.discount!)}，自付 ${sym}${amountText(paid)}`
+          : `由「${displayName(byPass.pass)}」涵蓋`
         : unc?.note ?? (subset.length ? "沒有通票涵蓋，需另外購票" : undefined),
       details: decision && decision.kind !== "none" ? decision.details : [],
       buy_url: visit.ticket.buyUrl,
@@ -1174,8 +1215,9 @@ function buildResult(a: BuildArgs): ComparisonResult {
       const how = c.option.steps.length ? c.option.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
       const slower = c.fastestMinutes !== undefined && c.option.minutes > c.fastestMinutes
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
+      const byNames = c.coveredBy?.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、");
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
-        ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
+        ? c.cost > 0 ? `用「${byNames}」打折，自付 ${sym}${amountText(c.cost)}` : `由「${byNames}」涵蓋`
         : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : c.option.fareNote ? `（${c.option.fareNote}）` : ""}`;
       const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
       return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}${maybe}`;
@@ -1255,7 +1297,8 @@ function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): C
     const by = ev.coveredBy.get(v.instanceId);
     const unc = ev.uncoveredNotes.get(v.instanceId);
     push(v.dayIndex, {
-      kind: "ticket", name: v.attraction.name.replace(/\s*\(.*\)$/, ""), single: v.ticket.price, paid: by ? 0 : v.ticket.price,
+      kind: "ticket", name: v.attraction.name.replace(/\s*\(.*\)$/, ""), single: v.ticket.price,
+      paid: by ? ev.discountedPaid.get(v.instanceId) ?? 0 : v.ticket.price,
       ...(by ? { coveredBy: name(by) } : {}), ...(unc ? { note: unc.note } : {}),
     });
   }
@@ -1281,7 +1324,9 @@ function windowValue(p: PreparedPass, w: Window, ctx: EvalContext): number {
   let v = 0;
   for (const visit of ctx.visits) {
     if (!dayIn(w, visit.dayIndex) || p.usable.get(visit.dayIndex) === false || !inTime(w, visit.at)) continue;
-    if (p.decide(visit).kind !== "none") v += visit.ticket.price;
+    const d = p.decide(visit);
+    if (d.kind === "discount") v += visit.ticket.price - discountedPrice(visit.ticket.price, d.discount!);
+    else if (d.kind !== "none") v += visit.ticket.price;
   }
   if (p.pass.transportCoverage) {
     for (const d of ctx.days) {
@@ -1618,6 +1663,13 @@ function describeOffer(o: Perk["offer"]): string {
   }
   if (o.kind === "amount") return `折抵 ${o.value.toLocaleString()} 的優惠`;
   return `「${o.text}」的優惠`;
+}
+
+/** 涵蓋的打折怎麼寫（v3.21）：percent 50 → 打 5 折 */
+function describeDiscount(d: Discount): string {
+  if (d.kind === "amount") return `折抵 ${d.value.toLocaleString()}`;
+  const zhe = (100 - d.value) / 10;
+  return `打 ${Number.isInteger(zhe) ? zhe : zhe.toFixed(1)} 折`;
 }
 
 function describePerks(pass: Pass): string[] {

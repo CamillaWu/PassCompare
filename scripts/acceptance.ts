@@ -148,6 +148,51 @@ console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，202
   check("計算前提寫出上限怎麼扣", run(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 } }), oneDay).assumptions.some(a => a.key === "value_cap"));
 }
 
+console.log("\n折扣算進價格（v3.21 決定 57，2026-12-09 Camilla 選乙：為了瑞士半價卡）");
+{
+  // 仿 Swiss Half Fare Card：晴空塔 ¥2,100、東京鐵塔 ¥1,200、teamLab ¥3,800 都打 5 折
+  const base = getMockData("tokyo");
+  const src = base.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  const ids = ["tkt_SKYTREE_02", "tkt_TOWER_01", "tkt_TEAMLAB_01"];
+  const off = (id: string, value: number) => ({ mode: "discount" as const, discount: { kind: "percent" as const, value }, nameInTerms: id, match: { ticketId: id, method: "exact" as const }, conditions: [] });
+  const make = (id: string, name: string, price: number, coverage: Pass["coverage"], extra: Partial<Pass> = {}): Pass =>
+    ({ ...src, id, name, groupName: undefined, price, priceByDate: undefined, validity: { type: "calendar_days", days: 3 }, coverage, perks: undefined, ...extra } as Pass);
+  const half = make("pass_TEST_HALF", "半價卡（測試用）", 1000, ids.map(id => off(id, 50)));
+  const quarter = make("pass_TEST_QUARTER", "75 折卡（測試用）", 100, ids.map(id => off(id, 25)));
+  const full = make("pass_TEST_FULL", "全包卡（測試用）", 500, [{ ...off("tkt_TEAMLAB_01", 0), mode: "full" as const, discount: undefined } as unknown as Pass["coverage"][number]]);
+  const data: SearchResults = { ...base, passes: [half, quarter, full] };
+  const days = [{ dayIndex: 1, items: ids.map(id => ticket(id)) }];
+  const out = run(data, days);
+  const plan = (names: string[]) => out.results.find(r => names.every(n => r.planName.includes(n)) && r.planName.split("＋").length === names.length);
+  const h = plan(["半價卡"])!;
+  check("半價卡：¥1,000 ＋ 三張門票半價 ¥3,550 ＝ ¥4,550", h?.price_total === 4550, `實際 ${h?.price_total}`);
+  check("收據寫「打 5 折，自付」", !!h?.components.find(c => c.id === "tkt_TEAMLAB_01")?.notes?.includes("打 5 折，自付"), h?.components.find(c => c.id === "tkt_TEAMLAB_01")?.notes);
+  const both = plan(["半價卡", "75 折卡"]);
+  // 疊加的話兩張一起買會更便宜而被列出來；不疊加時 75 折卡在組合裡用不到，組合不列
+  check("兩張折扣卡不疊加：沒有「半價卡＋75 折卡」組合", !both, both?.planName);
+  const hf = plan(["半價卡", "全包卡"]);
+  check("全額涵蓋優先於打折：teamLab 由全包卡、其餘半價", !!hf && hf.price_total === 1000 + 500 + 1650, `實際 ${hf?.price_total}`);
+  check("打折型方案可以當最划算（不帶 RULE_NOT_MODELLED）", !!h && !h.flags.includes("RULE_NOT_MODELLED"));
+
+  // 交通：仿 Swiss Travel Pass（火車免費、登山鐵道 5 折）與半價卡（全部 5 折）
+  const op = [{ nameInTerms: "SBB" }];
+  const rule = (modes: ("rail" | "ropeway")[], discount?: number) =>
+    ({ operators: op, modes, scope: { kind: "all_lines" as const }, ...(discount !== undefined ? { discount: { kind: "percent" as const, value: discount } } : {}) });
+  const stp = make("pass_TEST_STP", "全國通票（測試用）", 300, [], { category: "transport", transportCoverage: { rules: [rule(["rail"]), rule(["ropeway"], 50)], exclusions: [] } });
+  const hfc = make("pass_TEST_HFC", "半價交通卡（測試用）", 50, [], { category: "transport", transportCoverage: { rules: [rule(["rail", "ropeway"], 50)], exclusions: [] } });
+  const step = (mode: "rail" | "ropeway") => ({ mode, operatorName: "SBB", lineName: mode === "rail" ? "IC" : "登山纜車", minutes: 30 });
+  const legs: LegInput[] = [
+    { dayIndex: 1, fromName: "A", toName: "B", status: "ok", options: [{ minutes: 30, fare: 200, steps: [step("rail")] }] },
+    { dayIndex: 1, fromName: "B", toName: "C", status: "ok", options: [{ minutes: 60, fare: 100, steps: [step("rail"), step("ropeway")] }] },
+  ];
+  const tData: SearchResults = { ...base, passes: [stp, hfc] };
+  const tOut = run(tData, [{ dayIndex: 1, items: [] }], undefined, legs);
+  const tp = (n: string) => tOut.results.find(r => r.planName.includes(n) && !r.planName.includes("＋"));
+  check("全國通票：火車免費、火車＋纜車整段照 5 折算（寧可少算）＝ 300 ＋ 50", tp("全國通票")?.price_total === 350, `實際 ${tp("全國通票")?.price_total}`);
+  check("半價交通卡：兩段都 5 折 ＝ 50 ＋ 100 ＋ 50", tp("半價交通卡")?.price_total === 200, `實際 ${tp("半價交通卡")?.price_total}`);
+  check("路段收據寫「打折，自付」", JSON.stringify(tp("半價交通卡")).includes("打折，自付"));
+}
+
 // ------------------------------------------------------------
 console.log("\n5A 規則：限時段免費的設施以原價計入（空中庭園 15:00 前）");
 {

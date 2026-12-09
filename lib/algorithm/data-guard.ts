@@ -34,10 +34,11 @@ export const GUARD_FLAGS: DataFlag[] = ["PRICE_OUTLIER", "PASS_COSTS_MORE", "SOU
  * 通票涵蓋的單買總和。算不出來就回 null，不做比較：
  *  - 含交通的票：交通的價值算不出總和（交接決定 ③）
  *  - 有涵蓋項目對不到票券：總和會偏低，硬比會誤報
+ *  - 有打折的涵蓋（v3.21）：票價不是「省下的錢」，跟單買總和比沒有意義
  * 任選 N 個的票取單買最貴的 N 個（跟引擎一致）
  */
 export function coveredTicketTotal(pass: Pass, tickets: Map<string, Ticket>): number | null {
-  if (pass.transportCoverage || !pass.coverage.length) return null;
+  if (pass.transportCoverage || !pass.coverage.length || pass.coverage.some(c => c.mode === "discount")) return null;
   // 全額的都算；額度制每組各取最貴的 N 個（v3.19 分組，決定 54）
   let total = 0;
   const byGroup = new Map<string, number[]>();

@@ -31,6 +31,16 @@ function quotaPassName(p: SearchResults["passes"][number]): string {
   return p.groupName ? `${p.groupName} ${p.name}` : p.name;
 }
 
+/** 一筆涵蓋寫成一句。打折的（v3.21）寫「打 5 折」，不能說涵蓋 */
+function coverText(p: SearchResults["passes"][number], c: SearchResults["passes"][number]["coverage"][number]): string {
+  if (c.mode === "quota") return `${quotaPassName(p)}可選（${quotaLabel(c)} 個）`;
+  if (c.mode === "discount") {
+    const zhe = (100 - c.discount.value) / 10;
+    return c.discount.kind === "percent" ? `${p.groupName ?? p.name}打 ${Number.isInteger(zhe) ? zhe : zhe.toFixed(1)} 折` : `${p.groupName ?? p.name}折抵 ${c.discount.value}`;
+  }
+  return `${p.groupName ?? p.name}涵蓋`;
+}
+
 /** 這個景點被哪些通票涵蓋，寫成一行：「Discover Seoul Pass 涵蓋」「東京樂享周遊券可選（任選 3 個）」。沒有就是空字串 */
 export function coverageLabel(data: SearchResults, a: Attraction): string {
   const ids = new Set(a.ticketOptions.map(t => t.id));
@@ -38,7 +48,7 @@ export function coverageLabel(data: SearchResults, a: Attraction): string {
   for (const p of data.passes) {
     const c = p.coverage.find(x => x.match?.ticketId && ids.has(x.match.ticketId));
     if (!c) continue;
-    const text = c.mode === "quota" ? `${quotaPassName(p)}可選（${quotaLabel(c)} 個）` : `${p.groupName ?? p.name}涵蓋`;
+    const text = coverText(p, c);
     if (!parts.includes(text)) parts.push(text);
   }
   return parts.join("・");
@@ -176,7 +186,7 @@ function relatedLabel(data: SearchResults, a: Attraction, related: Map<string, R
     const c = p.coverage.find(x => x.match?.ticketId && ids.has(x.match.ticketId));
     if (!c) continue;
     if (c.mode === "quota" && r.fullGroups.has(c.quotaGroup ?? "")) continue;
-    const text = c.mode === "quota" ? `${quotaPassName(p)}可選（${quotaLabel(c)} 個）` : `${p.groupName ?? p.name}涵蓋`;
+    const text = coverText(p, c);
     const tail = `行程裡的${r.names.slice(0, 2).join("、")}也用這張`;
     const list = byNames.get(tail) ?? [];
     if (!list.includes(text)) list.push(text);

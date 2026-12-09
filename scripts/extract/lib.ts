@@ -59,8 +59,8 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
   "usableOn": 只有特定日子才能用時才填（例：只限週六、週日、國定假日），每天都能用就省略。
     {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
   "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},
-  "coverage": [票價已經包含的設施（免費入場，或任選 N 個）。出示票券才打折或送東西的不放這裡
-    {"mode":"full"|"quota", "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "nameInTerms":"設施名，照抄原文",
+  "coverage": [票價已經包含的設施（免費入場，或任選 N 個），以及持票買門票一律打固定折扣、沒有其他條件的設施（mode "discount"，例：登山鐵道 50% off）。有條件的折扣（限某些時段、限套餐、要另外出示東西）、送東西的不放這裡，放 perks
+    {"mode":"full"|"quota"|"discount", "discount":{"kind":"percent","value":折掉幾%} 或 {"kind":"amount","value":折抵金額}（discount 才有）, "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "nameInTerms":"設施名，照抄原文",
      "conditions":[{"kind":"other","text":"限制"}], "evidence":[引文]}],
   "transportCoverage": 不含交通就省略。{
     "rules":[{
@@ -72,6 +72,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
              | {"kind":"map_area","note":"說明"}（條款只說「指定區間」「依路線圖」，沒列出路線或車站）,
       "certainty": "stated"（條款寫清楚）| "unclear"（有提到但沒寫清楚）| "conflicting"（不同檔案說法不同）,
       "certaintyNote": "unclear 或 conflicting 時，說明哪裡不清楚",
+      "discount": {"kind":"percent","value":折掉幾%}（條款寫搭這些車只打折、不是免費時才填，例：half price＝50、25% off＝25；免費就省略）,
       "maxRides": 效期內這條規則最多搭幾次（條款寫「單程」填 1、「去回／來回」填 2、「限搭 N 次」填 N；沒寫次數限制就省略）,
       "evidence":[引文]}],
     "exclusions":[{"nameInTerms":"不能搭或要補費的", "kind":"not_covered"|"surcharge", "note":"…", "evidence":[引文]}]
