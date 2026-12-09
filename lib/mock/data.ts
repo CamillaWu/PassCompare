@@ -22,7 +22,7 @@ import { MACAU_DATA } from "./macau";
  *
  * 東京、大阪的通票是人工編造的（價格、來源網址、抓取時間都沒有經過查證），
  * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。
- * 東京、大阪的景點門票 2026-12-09 起是官網價（USJ 除外，官網價格日曆讀不到，待核對）。
+ * 東京、大阪的景點門票 2026-12-09 起是官網價（Camilla 12-10 核對）。
  * 北海道 2026-12-07 起全部是真資料，不帶這個旗標（REAL_DATA_REGIONS）。
  * 奧地利（2026-12-08 起，austria.ts）：門票官網價、6 張通票讀官方條款、長途火車換官方票價，也不帶這個旗標。
  */
@@ -235,10 +235,12 @@ export const OSAKA_DATA: CityData = {
         {
           id: "tkt_USJ_1DAY",
           name: "1日券 (成人)",
-          price: 8600,
+          // 2026-09 起依日期浮動、越早買越便宜，最低 ¥8,400（原本示範值 ¥8,600）。
+          // 官網價格日曆 Claude 讀不到，Camilla 2026-12-10 在官網核對過這個價
+          price: 8400,
+          description: "依日期浮動，¥8,400 起；越早買越便宜。",
           buyUrl: "https://www.usj.co.jp/web/en/us/tickets",
-          // 還是示範值：2026-09 起每天價格不同，官網價格日曆讀不到（2026-12-09）。標成非官方，警告才會把它列為例外
-          provenance: { ...src("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"), is_official: false },
+          provenance: jp("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"),
           flags: [],
         },
       ],
