@@ -1202,5 +1202,334 @@
       }
     ],
     "fetched_at": "2026-12-09T11:20:00Z"
+  },
+  "bp_card_24h": {
+    "name": "Budapest Card 24 小時",
+    "focus": "同一頁有 24、48、72、96 小時四張標準卡，只填「24-hour Budapest Card」大人一張，價格用 Regular price（不是 Sale price，10% 折扣是限時促銷）。清單裡的 100E 機場快線標成 Free，但細項頁寫只有 72 hours PLUS 或 FLEXI 才免費；Buda Castle Funicular 只有 PLUS 才免費；這兩項標準卡都不算。",
+    "files": [
+      {
+        "id": "bpprice",
+        "tier": "terms",
+        "name": "Budapest Card for 24 hours（四種標準卡價格與內容）｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/prices/budapest-card-for-24-hours-valid-from-1-may-2026/",
+        "file": "【F8 布達佩斯】Budapest Card 價格與內容（英文官網原文）.html"
+      },
+      {
+        "id": "bpterms",
+        "tier": "terms",
+        "name": "Budapest Card 72 hours PLUS／FLEXI／Terms and conditions of the physical Budapest Card｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/terms-and-conditions-of-the-physical-budapest-card/",
+        "file": "【F8 布達佩斯】Budapest Card 72h PLUS、FLEXI 與使用條款（英文官網原文）.html"
+      },
+      {
+        "id": "bpmus",
+        "tier": "terms",
+        "name": "Museums｜Budapest Card places of acceptance｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/museums/",
+        "file": "【F8 布達佩斯】Budapest Card 博物館清單（英文官網原文）.html"
+      },
+      {
+        "id": "bpspa",
+        "tier": "terms",
+        "name": "Budapest Card places of acceptance：Spa／Sightseeing／City transport｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/",
+        "file": "【F8 布達佩斯】Budapest Card 溫泉、交通、遊船清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "bp_card_48h": {
+    "name": "Budapest Card 48 小時",
+    "focus": "同一頁有 24、48、72、96 小時四張標準卡，只填「48-hour Budapest Card」，價格用 Regular price（不是 Sale price）。100E 機場快線與 Buda Castle Funicular 標準卡不含。",
+    "files": [
+      {
+        "id": "bpprice",
+        "tier": "terms",
+        "name": "Budapest Card for 24 hours（四種標準卡價格與內容）｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/prices/budapest-card-for-24-hours-valid-from-1-may-2026/",
+        "file": "【F8 布達佩斯】Budapest Card 價格與內容（英文官網原文）.html"
+      },
+      {
+        "id": "bpterms",
+        "tier": "terms",
+        "name": "Budapest Card 72 hours PLUS／FLEXI／Terms and conditions of the physical Budapest Card｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/terms-and-conditions-of-the-physical-budapest-card/",
+        "file": "【F8 布達佩斯】Budapest Card 72h PLUS、FLEXI 與使用條款（英文官網原文）.html"
+      },
+      {
+        "id": "bpmus",
+        "tier": "terms",
+        "name": "Museums｜Budapest Card places of acceptance｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/museums/",
+        "file": "【F8 布達佩斯】Budapest Card 博物館清單（英文官網原文）.html"
+      },
+      {
+        "id": "bpspa",
+        "tier": "terms",
+        "name": "Budapest Card places of acceptance：Spa／Sightseeing／City transport｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/",
+        "file": "【F8 布達佩斯】Budapest Card 溫泉、交通、遊船清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "bp_card_72h": {
+    "name": "Budapest Card 72 小時",
+    "focus": "同一頁有 24、48、72、96 小時四張標準卡，只填「72-hour Budapest Card」（不是 PLUS、不是 FLEXI），價格用 Regular price（不是 Sale price）。100E 機場快線與 Buda Castle Funicular 標準卡不含。",
+    "files": [
+      {
+        "id": "bpprice",
+        "tier": "terms",
+        "name": "Budapest Card for 24 hours（四種標準卡價格與內容）｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/prices/budapest-card-for-24-hours-valid-from-1-may-2026/",
+        "file": "【F8 布達佩斯】Budapest Card 價格與內容（英文官網原文）.html"
+      },
+      {
+        "id": "bpterms",
+        "tier": "terms",
+        "name": "Budapest Card 72 hours PLUS／FLEXI／Terms and conditions of the physical Budapest Card｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/terms-and-conditions-of-the-physical-budapest-card/",
+        "file": "【F8 布達佩斯】Budapest Card 72h PLUS、FLEXI 與使用條款（英文官網原文）.html"
+      },
+      {
+        "id": "bpmus",
+        "tier": "terms",
+        "name": "Museums｜Budapest Card places of acceptance｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/museums/",
+        "file": "【F8 布達佩斯】Budapest Card 博物館清單（英文官網原文）.html"
+      },
+      {
+        "id": "bpspa",
+        "tier": "terms",
+        "name": "Budapest Card places of acceptance：Spa／Sightseeing／City transport｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/",
+        "file": "【F8 布達佩斯】Budapest Card 溫泉、交通、遊船清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "bp_card_96h": {
+    "name": "Budapest Card 96 小時",
+    "focus": "同一頁有 24、48、72、96 小時四張標準卡，只填「96-hour Budapest Card」，價格用 Regular price（不是 Sale price）。100E 機場快線與 Buda Castle Funicular 標準卡不含。",
+    "files": [
+      {
+        "id": "bpprice",
+        "tier": "terms",
+        "name": "Budapest Card for 24 hours（四種標準卡價格與內容）｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/prices/budapest-card-for-24-hours-valid-from-1-may-2026/",
+        "file": "【F8 布達佩斯】Budapest Card 價格與內容（英文官網原文）.html"
+      },
+      {
+        "id": "bpterms",
+        "tier": "terms",
+        "name": "Budapest Card 72 hours PLUS／FLEXI／Terms and conditions of the physical Budapest Card｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/terms-and-conditions-of-the-physical-budapest-card/",
+        "file": "【F8 布達佩斯】Budapest Card 72h PLUS、FLEXI 與使用條款（英文官網原文）.html"
+      },
+      {
+        "id": "bpmus",
+        "tier": "terms",
+        "name": "Museums｜Budapest Card places of acceptance｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/museums/",
+        "file": "【F8 布達佩斯】Budapest Card 博物館清單（英文官網原文）.html"
+      },
+      {
+        "id": "bpspa",
+        "tier": "terms",
+        "name": "Budapest Card places of acceptance：Spa／Sightseeing／City transport｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/",
+        "file": "【F8 布達佩斯】Budapest Card 溫泉、交通、遊船清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "bp_card_72h_plus": {
+    "name": "Budapest Card 72 小時 PLUS",
+    "focus": "只填「72-hour Budapest Card PLUS」，價格用 Regular price（不是 Sale price）。PLUS 比標準卡多：100E 機場快線來回一次、Buda Castle Funicular 一次、Molnár's 的 lángos 與 kürtőskalács 各一份。",
+    "files": [
+      {
+        "id": "bpprice",
+        "tier": "terms",
+        "name": "Budapest Card for 24 hours（四種標準卡價格與內容）｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/prices/budapest-card-for-24-hours-valid-from-1-may-2026/",
+        "file": "【F8 布達佩斯】Budapest Card 價格與內容（英文官網原文）.html"
+      },
+      {
+        "id": "bpterms",
+        "tier": "terms",
+        "name": "Budapest Card 72 hours PLUS／FLEXI／Terms and conditions of the physical Budapest Card｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/terms-and-conditions-of-the-physical-budapest-card/",
+        "file": "【F8 布達佩斯】Budapest Card 72h PLUS、FLEXI 與使用條款（英文官網原文）.html"
+      },
+      {
+        "id": "bpmus",
+        "tier": "terms",
+        "name": "Museums｜Budapest Card places of acceptance｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/museums/",
+        "file": "【F8 布達佩斯】Budapest Card 博物館清單（英文官網原文）.html"
+      },
+      {
+        "id": "bpspa",
+        "tier": "terms",
+        "name": "Budapest Card places of acceptance：Spa／Sightseeing／City transport｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/places-of-acceptance/",
+        "file": "【F8 布達佩斯】Budapest Card 溫泉、交通、遊船清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "bp_card_72h_flexi": {
+    "name": "Budapest Card 72 小時 FLEXI",
+    "focus": "只填「72-hour Budapest Card FLEXI」，價格用 Regular price。免費內容是市內大眾運輸，加上 7 個項目任選 5 個；第 6 項（4 種遊船選 1）與第 7 項（4 處景點選 1）本身又是「幾個裡選一個」，同一項的選擇寫同一個 quotaSlot。第 1 項 100E 機場快線不放進涵蓋（寧可少算），寫成排除。標準卡的「30+ 館免費」清單 FLEXI 頁沒寫，不放。",
+    "files": [
+      {
+        "id": "bpterms",
+        "tier": "terms",
+        "name": "Budapest Card 72 hours PLUS／FLEXI／Terms and conditions of the physical Budapest Card｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/budapest-card/terms-and-conditions-of-the-physical-budapest-card/",
+        "file": "【F8 布達佩斯】Budapest Card 72h PLUS、FLEXI 與使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "bkk_24h": {
+    "name": "BKK 24 小時交通票（24-hour Budapest-travelcard）",
+    "focus": "只填 24-hour Budapest-travelcard，不含 100E 機場快線。價格在同一檔案「Types and prices」那一段。",
+    "files": [
+      {
+        "id": "bkk",
+        "tier": "terms",
+        "name": "24-hour / 72-hour Budapest-travelcard｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/prices/travelcards/",
+        "file": "【F8 布達佩斯】BKK 24 小時與 72 小時交通票（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "bkk_72h": {
+    "name": "BKK 72 小時交通票（72-hour Budapest-travelcard）",
+    "focus": "只填 72-hour Budapest-travelcard，不含 100E 機場快線。價格在同一檔案「Types and prices」那一段。",
+    "files": [
+      {
+        "id": "bkk",
+        "tier": "terms",
+        "name": "24-hour / 72-hour Budapest-travelcard｜BKK",
+        "url": "https://bkk.hu/en/tickets-and-passes/prices/travelcards/",
+        "file": "【F8 布達佩斯】BKK 24 小時與 72 小時交通票（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "pvp_48h": {
+    "name": "Prague Visitor Pass 48 小時",
+    "focus": "只填 48 hours 大人（Adult）一張，不是 Student、Child。景點清單 113 項只有「Free」或「Discount」標籤，名稱只有網址最後一段。",
+    "files": [
+      {
+        "id": "pvpintro",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – Home｜Prague City Tourism",
+        "url": "https://www.praguevisitorpass.eu/?lang=en-gb",
+        "file": "【F8 布拉格】Prague Visitor Pass 介紹與價格（英文官網原文）.html"
+      },
+      {
+        "id": "pvpfaq",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – FAQ／Public transport",
+        "url": "https://www.praguevisitorpass.eu/FAQ",
+        "file": "【F8 布拉格】Prague Visitor Pass FAQ 與交通（英文官網原文）.html"
+      },
+      {
+        "id": "pvplist",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – Experiences（113 項）",
+        "url": "https://www.praguevisitorpass.eu/Experiences",
+        "file": "【F8 布拉格】Prague Visitor Pass 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "pvp_72h": {
+    "name": "Prague Visitor Pass 72 小時",
+    "focus": "只填 72 hours 大人（Adult）一張，不是 Student、Child。景點清單 113 項只有「Free」或「Discount」標籤，名稱只有網址最後一段。",
+    "files": [
+      {
+        "id": "pvpintro",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – Home｜Prague City Tourism",
+        "url": "https://www.praguevisitorpass.eu/?lang=en-gb",
+        "file": "【F8 布拉格】Prague Visitor Pass 介紹與價格（英文官網原文）.html"
+      },
+      {
+        "id": "pvpfaq",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – FAQ／Public transport",
+        "url": "https://www.praguevisitorpass.eu/FAQ",
+        "file": "【F8 布拉格】Prague Visitor Pass FAQ 與交通（英文官網原文）.html"
+      },
+      {
+        "id": "pvplist",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – Experiences（113 項）",
+        "url": "https://www.praguevisitorpass.eu/Experiences",
+        "file": "【F8 布拉格】Prague Visitor Pass 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "pvp_120h": {
+    "name": "Prague Visitor Pass 120 小時",
+    "focus": "只填 120 hours 大人（Adult）一張，不是 Student、Child。景點清單 113 項只有「Free」或「Discount」標籤，名稱只有網址最後一段。",
+    "files": [
+      {
+        "id": "pvpintro",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – Home｜Prague City Tourism",
+        "url": "https://www.praguevisitorpass.eu/?lang=en-gb",
+        "file": "【F8 布拉格】Prague Visitor Pass 介紹與價格（英文官網原文）.html"
+      },
+      {
+        "id": "pvpfaq",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – FAQ／Public transport",
+        "url": "https://www.praguevisitorpass.eu/FAQ",
+        "file": "【F8 布拉格】Prague Visitor Pass FAQ 與交通（英文官網原文）.html"
+      },
+      {
+        "id": "pvplist",
+        "tier": "terms",
+        "name": "Prague Visitor Pass – Experiences（113 項）",
+        "url": "https://www.praguevisitorpass.eu/Experiences",
+        "file": "【F8 布拉格】Prague Visitor Pass 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "pid_24h": {
+    "name": "PID 24 小時票（布拉格）",
+    "focus": "同一頁有 30 分、90 分、24 小時、72 小時，只填 24 hours，價格用 PID Litacka app 那一欄（紙本票貴 10 CZK，寫在購買須知）。",
+    "files": [
+      {
+        "id": "pid",
+        "tier": "terms",
+        "name": "Tickets and fare｜PID",
+        "url": "https://pid.cz/en/tickets-and-fare/",
+        "file": "【F8 布拉格】PID 24 小時與 72 小時票（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "pid_72h": {
+    "name": "PID 72 小時票（布拉格）",
+    "focus": "同一頁有 30 分、90 分、24 小時、72 小時，只填 72 hours，價格用 PID Litacka app 那一欄（紙本票貴 10 CZK，寫在購買須知）。",
+    "files": [
+      {
+        "id": "pid",
+        "tier": "terms",
+        "name": "Tickets and fare｜PID",
+        "url": "https://pid.cz/en/tickets-and-fare/",
+        "file": "【F8 布拉格】PID 24 小時與 72 小時票（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
   }
 }
