@@ -288,7 +288,7 @@ export const ITEMS: Item[] = [
       discount: x.discount?.value ?? null,
     })))),
     show: v => (v ?? []).length ? v.map((x: any) =>
-      `業者：${(x.operators ?? []).map((o: any) => o.nameInTerms).join("、") || "（不限）"}｜${(x.modes ?? []).map((m: string) => MODE[m] ?? m).join("、")}｜${scopeText(x.scope)}｜${CERTAINTY[x.certainty ?? "stated"]}${x.certaintyNote ? `：${x.certaintyNote}` : ""}${x.maxRides ? `｜限搭 ${x.maxRides} 次` : ""}`) : ["不含交通"] },
+      `業者：${(x.operators ?? []).map((o: any) => o.nameInTerms).join("、") || "（不限）"}｜${(x.modes ?? []).map((m: string) => MODE[m] ?? m).join("、")}｜${scopeText(x.scope)}｜${CERTAINTY[x.certainty ?? "stated"]}${x.certaintyNote ? `：${x.certaintyNote}` : ""}${x.maxRides ? `｜限搭 ${x.maxRides} 次` : ""}${x.discount ? `｜不是免費，打掉 ${x.discount.value}%（例：半價＝打掉 50%）` : ""}`) : ["不含交通"] },
   { key: "exclusions", label: "交通排除", hint: "條款寫明「不能搭」或「要補錢」的路線（例如氣候同行卡排除新盆唐線）。要確認：條款裡有沒有這種路線、AI 有沒有漏。漏掉的話，網站會把要付錢的路段算成免費。", money: true, alwaysReview: true,
     get: r => r.transportCoverage?.exclusions ?? [], set: (r, v) => { r.transportCoverage = { ...(r.transportCoverage ?? {}), exclusions: v }; },
     canon: v => JSON.stringify(sorted((v ?? []).map((e: any) => `${e.kind}|${norm(e.nameInTerms)}`))),
@@ -453,7 +453,7 @@ async function verify(key: string, dir: string) {
 只根據檔案核對，不要用檔案以外的知識。逐條判斷：
 - supported："yes"＝檔案明確支持這條（內容、範圍、交通工具都對）；"no"＝檔案寫的跟這條不一樣（例如條款寫不能搭巴士，這條卻包含巴士）；"unclear"＝檔案沒寫清楚，無法判斷
 - why：一句繁體中文說明理由，引用檔案的關鍵字
-- 只有 supported 不是 "yes"，或這條標了「程式檢查沒通過」時，才寫 question：給不懂日文、英文的旅客回答的繁體中文是非題。要具體（舉一段真實會搭的路段或一個設施，例如「從函館站搭 JR 到大沼公園站，用這張票要不要另外付錢？」），附上原文的中文翻譯。題目一定要問成「要不要另外付錢」（交通）或「包不包含」（設施），讓選項對得上；不要問「是否有效」「是否作廢」。「另外付錢」包含補差額與重新買票。options 固定是 ["要另外付錢","不用另外付錢","看不出來"]（設施類改成 ["包含","不包含","看不出來"]）
+- 只有 supported 不是 "yes"，或這條標了「程式檢查沒通過」時，才寫 question：給不懂日文、英文的旅客回答的繁體中文是非題。要具體（舉一段真實會搭的路段或一個設施，例如「從函館站搭 JR 到大沼公園站，用這張票要不要另外付錢？」），附上原文的中文翻譯。題目一定要問成「要不要另外付錢」（交通）或「包不包含」（設施），讓選項對得上；不要問「是否有效」「是否作廢」。「另外付錢」包含補差額與重新買票。options 固定是 ["要另外付錢","不用另外付錢","看不出來"]（設施類改成 ["包含","不包含","看不出來"]）。交通規則寫「不是免費，打掉 N%」的（契約 v3.22 打折），問「用這張票搭這段是不是打掉 N%（不是免費）」，options 改成 ["折扣對","折扣不對","看不出來"]；判斷 supported 時看的是「打折」對不對，不是「免費」
 
 規則：
 ${list}
@@ -562,7 +562,8 @@ ${list}
 // ───────── publish：程式檢查＋AI 核對＋是非題回答 → 組成通票（2026-11-26 取代 approve）─────────
 
 // 2026-11-30 選項從「要補錢」改成「要另外付錢」（Camilla：途中下車是要重買票，不是補錢）；舊題目的答案照樣認
-const POSITIVE = ["不用另外付錢", "不用補錢", "包含"], NEGATIVE = ["要另外付錢", "要補錢", "不包含"];
+// 「折扣對／折扣不對」：打折的交通規則（v3.22，決定 58）問的是折扣對不對，不是要不要另外付錢
+const POSITIVE = ["不用另外付錢", "不用補錢", "包含", "折扣對"], NEGATIVE = ["要另外付錢", "要補錢", "不包含", "折扣不對"];
 
 /**
  * 每一條規則怎麼處理：
@@ -695,7 +696,22 @@ function publish(key: string) {
   // 為什麼：SSNK 效期讀對了（官網寫 7-day），只是 AI 附的原文是另一句，程式找不到數字 7；人看過確認，比程式比對字串可靠
   // 釜山 24H／48H 的起算也是這樣過的：值 first_use 讀對了，是 AI 核對把舊標籤「開始使用那天」當成自然日
   const confirmed = (u: any) => POSITIVE.includes(u.answer);
-  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !confirmed(u));
+  // 起算方式有填值但沒通過（瑞士 Flex、半價卡，2026-12-09）：留空上線，不擋整張票。
+  // 為什麼：跟上面「條款沒寫就留空」同一個理由（引擎算錢不看起算方式），而且留空也不會把讀錯的值放上去
+  const startUnverified = (u: any) => u.field === "startTrigger" && u.value != null && u.final !== "算進排名" && !confirmed(u);
+  if (units.some(startUnverified)) { delete result.startTrigger; log.push("起算方式：讀到的值沒通過檢查，留空（不影響金額）"); }
+  // 條款寫「N 個月」、AI 照讀條款規則填最短天數（1 個月＝28 天，prompt 寫的換算）：程式找不到 28、AI 核對說原文是「1 個月」。
+  // 這是我們自己訂的換算（寧可少算一兩天），不是讀錯，所以放行（瑞士 Flex、半價卡，2026-12-09）
+  const MONTH_DAYS: Record<number, number> = { 28: 1, 59: 2, 89: 3, 120: 4, 150: 5, 181: 6, 365: 12 };
+  const monthRule = (u: any) => {
+    if (u.field !== "validity") return false;
+    const n = u.value?.type === "flexible_days" ? u.value.withinDays : u.value?.days;
+    const m = MONTH_DAYS[n];
+    const quotes = JSON.stringify(u.evidence ?? []).toLowerCase();
+    return !!m && (m === 12 ? /1 year|one year|12 months/.test(quotes) : new RegExp(`(${m}|${["", "one", "two", "three", "four", "five", "six"][m]}) months?`).test(quotes));
+  };
+  if (units.some(u => monthRule(u) && u.final !== "算進排名")) log.push("效期：條款寫「N 個月」，照讀條款規則取最短天數（1 個月＝28 天）");
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !startUnverified(u) && !monthRule(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(src, result);
