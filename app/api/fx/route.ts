@@ -1,5 +1,5 @@
 import { NextResponse, after } from "next/server";
-import { FX_SOURCE, parseCbcRates, type FxRates } from "@/lib/fx";
+import { FX_EXTRA_SOURCE, FX_SOURCE, addExtraRates, parseCbcRates, type FxRates } from "@/lib/fx";
 import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
@@ -18,8 +18,18 @@ export async function GET() {
   try {
     const res = await fetch(FX_SOURCE.url, { signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rates = parseCbcRates(await res.json());
-    if (!rates) throw new Error("沒有可用的匯率");
+    const cbc = parseCbcRates(await res.json());
+    if (!cbc) throw new Error("沒有可用的匯率");
+    // 央行沒有的貨幣（澳門幣）另外補；補不到只是少那一種，其他貨幣照常顯示
+    let rates = cbc;
+    try {
+      const extra = await fetch(FX_EXTRA_SOURCE.url, { signal: AbortSignal.timeout(10000) });
+      if (!extra.ok) throw new Error(`HTTP ${extra.status}`);
+      rates = addExtraRates(cbc, await extra.json());
+      if (!rates.extra) throw new Error("沒有補到");
+    } catch {
+      fail("network");
+    }
     kept = { at: Date.now(), rates };
     return NextResponse.json({ rates, source: FX_SOURCE });
   } catch {
