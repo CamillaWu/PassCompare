@@ -52,7 +52,7 @@ export const BUSAN_DATA: CityData = {
   // 別名：條款寫英文原名（Visit Busan Pass 免費景點清單），名稱比對要正規化後完全相同才算，所以英文原名一定要放
   attractions: [
     {
-      id: "attr_PUS_001", name: "釜山塔 (Busan Tower)", aliases: ["Busan Tower", "부산타워", "龍頭山公園 釜山塔"], cityName: "釜山", isPopular: true,
+      id: "attr_PUS_001", googlePlaceIds: ["ChIJq0OD23TpaDURTv9SBp0VWtI"], name: "釜山塔 (Busan Tower)", aliases: ["Busan Tower", "부산타워", "龍頭山公園 釜山塔"], cityName: "釜山", isPopular: true,
       description: "龍頭山公園上的觀景塔，看港口與南浦洞。",
       location: { lat: 35.1007733, lng: 129.032547 },
       ticketOptions: [{ id: "tkt_BUSAN_TOWER", name: "觀景台 (成人)", price: 12000, provenance: vbp(), flags: [] }],
@@ -72,7 +72,7 @@ export const BUSAN_DATA: CityData = {
       ticketOptions: [{ id: "tkt_LOTTE_WORLD_BUSAN", name: "一日券 (成人)", price: 49000, provenance: vbp(), flags: [] }],
     },
     {
-      id: "attr_PUS_004", name: "海雲台海岸列車 (Haeundae Beach Train)", aliases: ["Haeundae Beach Train", "Blue Line Park Beach Train", "해변열차", "海岸列車"], cityName: "釜山", isPopular: true,
+      id: "attr_PUS_004", googlePlaceIds: ["ChIJfdIYWwuNaDURDx-eqtUjCkg", "ChIJswP7EdKNaDURw-a1ZgZ_-Uk"], name: "海雲台海岸列車 (Haeundae Beach Train)", aliases: ["Haeundae Beach Train", "Blue Line Park Beach Train", "해변열차", "海岸列車"], cityName: "釜山", isPopular: true,
       description: "海雲台尾浦到松亭的海邊觀光列車（Blue Line Park）。",
       officialWebsite: "https://www.bluelinepark.com/",
       location: { lat: 35.1611994, lng: 129.19112 },

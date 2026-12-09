@@ -131,14 +131,14 @@ export const AUSTRIA_DATA: CityData = {
       ],
     },
     {
-      id: "attr_VIE_002", name: "霍夫堡 茜茜博物館 (Sisi Museum Hofburg)", aliases: ["Sisi Museum", "Kaiserappartements", "Imperial Apartments", "茜茜公主博物館"], cityName: "維也納", isPopular: true,
+      id: "attr_VIE_002", googlePlaceIds: ["ChIJpYXZnZkHbUcRnACajEL3kTs", "ChIJ3wYgv5kHbUcRX0LEFIAWhYY"], name: "霍夫堡 茜茜博物館 (Sisi Museum Hofburg)", aliases: ["Sisi Museum", "Kaiserappartements", "Imperial Apartments", "茜茜公主博物館"], cityName: "維也納", isPopular: true,
       description: "霍夫堡皇宮的茜茜博物館、皇帝居所與銀器館，一張票。",
       officialWebsite: "https://www.sisimuseum-hofburg.at/",
       location: { lat: 48.2079, lng: 16.3655 },
       ticketOptions: [{ id: "tkt_SISI", name: "日票 (成人)", price: 27, description: "茜茜博物館、皇帝居所、銀器館。官網註明價格依季節調整。", buyUrl: "https://www.sisimuseum-hofburg.at/en/tickets/tickets-prices", provenance: off("Sisi Museum Hofburg 官方", "https://www.sisimuseum-hofburg.at/en/tickets/tickets-prices"), flags: [] }],
     },
     {
-      id: "attr_VIE_003", name: "上美景宮 (Upper Belvedere)", aliases: ["Oberes Belvedere", "Belvedere", "美景宮"], cityName: "維也納", isPopular: true,
+      id: "attr_VIE_003", googlePlaceIds: ["ChIJpZ4LAn0HbUcRB3aToFL8ZUo", "ChIJpZ4LAn0HbUcRMNCmNwlXeN8"], name: "上美景宮 (Upper Belvedere)", aliases: ["Oberes Belvedere", "Belvedere", "美景宮"], cityName: "維也納", isPopular: true,
       description: "收藏克林姆《吻》的巴洛克宮殿。",
       officialWebsite: "https://www.belvedere.at/",
       location: { lat: 48.1915, lng: 16.3809 },
@@ -184,7 +184,7 @@ export const AUSTRIA_DATA: CityData = {
     },
     // ---- 哈修塔特、上特勞恩 ----
     {
-      id: "attr_HAL_001", name: "哈修塔特鹽礦 (Salzwelten Hallstatt)", aliases: ["Salzwelten Hallstatt", "Salzbergwerk Hallstatt", "Hallstatt Salt Mine", "Salzbergbahn Hallstatt", "Skywalk Hallstatt"], cityName: "哈修塔特", isPopular: true,
+      id: "attr_HAL_001", googlePlaceIds: ["ChIJP9hpD5I3cUcRac5Ow7lolII"], name: "哈修塔特鹽礦 (Salzwelten Hallstatt)", aliases: ["Salzwelten Hallstatt", "Salzbergwerk Hallstatt", "Hallstatt Salt Mine", "Salzbergbahn Hallstatt", "Skywalk Hallstatt"], cityName: "哈修塔特", isPopular: true,
       description: "世界最古老的鹽礦，搭纜索鐵道上山，山上有 Skywalk 觀景台。",
       officialWebsite: "https://www.salzwelten.at/en/hallstatt/",
       location: { lat: 47.5605, lng: 13.646 },
@@ -194,7 +194,7 @@ export const AUSTRIA_DATA: CityData = {
       ],
     },
     {
-      id: "attr_OBT_001", name: "達赫施泰因 克里彭施泰因纜車 (Dachstein Krippenstein)", aliases: ["Dachstein Krippenstein", "Krippenstein", "Dachstein Krippenstein Seilbahn"], cityName: "上特勞恩",
+      id: "attr_OBT_001", googlePlaceIds: ["ChIJg1qJ_7w3cUcRjvj20fAKTww"], name: "達赫施泰因 克里彭施泰因纜車 (Dachstein Krippenstein)", aliases: ["Dachstein Krippenstein", "Krippenstein", "Dachstein Krippenstein Seilbahn"], cityName: "上特勞恩",
       description: "上特勞恩搭纜車上山，有五指觀景台、冰洞。",
       officialWebsite: "https://dachstein-salzkammergut.com/",
       location: { lat: 47.5432, lng: 13.7 },
@@ -225,7 +225,7 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_MOZART_BIRTHPLACE", name: "入館 (成人)", price: 18, description: "加莫札特居所的聯票 €25（48 小時內有效）。", provenance: off("Stiftung Mozarteum 官方", "https://mozarteum.at/en/mozart-museums/mozarts-birthplace"), flags: [] }],
     },
     {
-      id: "attr_SZG_003", name: "主教宮博物館群 (DomQuartier Salzburg)", aliases: ["DomQuartier Salzburg", "DOMQUARTIER SALZBURG", "DomQuartier"], cityName: "薩爾斯堡",
+      id: "attr_SZG_003", googlePlaceIds: ["ChIJR5iTmmGQdkcRMhe3zatrdSU", "ChIJR5iTmmGQdkcRxWwXfH58pS8"], name: "主教宮博物館群 (DomQuartier Salzburg)", aliases: ["DomQuartier Salzburg", "DOMQUARTIER SALZBURG", "DomQuartier"], cityName: "薩爾斯堡",
       description: "主教宮、大教堂廊道、聖彼得修道院博物館連成一條參觀路線。",
       officialWebsite: "https://www.domquartier.at/",
       location: { lat: 47.7983, lng: 13.0466 },
@@ -240,7 +240,7 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_HELLBRUNN", name: "宮殿＋惡作劇噴泉 (成人)", price: 16.5, priceByDate: [{ from: "2026-11-02", to: "2027-03-24", closed: true, note: "冬季休館" }], description: "2026 年價格（2027 年還沒公布）。冬季休館，2027-03-25 重新開放。", provenance: off("Hellbrunn 官方", "https://www.hellbrunn.at/en/info/opening-hours-prices-arrival"), flags: [] }],
     },
     {
-      id: "attr_SZG_005", name: "溫特山纜車 (Untersberg Cable Car)", aliases: ["Untersbergbahn", "CABLE CAR UNTERSBERG", "Untersberg Cable Car", "溫特斯山纜車"], cityName: "薩爾斯堡",
+      id: "attr_SZG_005", googlePlaceIds: ["ChIJf4kAcTSSdkcR9nsF843I4dc"], name: "溫特山纜車 (Untersberg Cable Car)", aliases: ["Untersbergbahn", "CABLE CAR UNTERSBERG", "Untersberg Cable Car", "溫特斯山纜車"], cityName: "薩爾斯堡",
       description: "薩爾斯堡南邊的溫特山，《真善美》開場的山區。",
       officialWebsite: "https://www.untersbergbahn.at/",
       location: { lat: 47.7218, lng: 13.0436 },

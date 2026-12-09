@@ -51,7 +51,7 @@ export const TOKYO_DATA: CityData = {
   singleRideFare: 210,
   attractions: [
     {
-      id: "attr_TYO_001",
+      id: "attr_TYO_001", googlePlaceIds: ["ChIJ35ov0dCOGGARKvdDH7NPHX0", "ChIJiXsyjf-PGGAR3G9iaPQ3tj8", "ChIJAeuPnfuPGGARO2sUV54UZh0"],
       name: "東京晴空塔 (Tokyo Skytree)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 35.7101, lng: 139.8107 },
@@ -203,7 +203,7 @@ export const OSAKA_DATA: CityData = {
   singleRideFare: 210,
   attractions: [
     {
-      id: "attr_OSA_001",
+      id: "attr_OSA_001", googlePlaceIds: ["ChIJXeLVg9DgAGARqlIyMCX-BTY"],
       name: "日本環球影城 (USJ)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 34.6654, lng: 135.4323 },
@@ -718,7 +718,7 @@ export const HOKKAIDO_DATA: CityData = {
   // 只限某城市的通票就不會誤算成涵蓋（保守），代價是那天的單程票價退回地區預設值。
   attractions: [
     {
-      id: "attr_SPK_001", name: "藻岩山纜車 (Mt. Moiwa Ropeway)", aliases: ["もいわ山ロープウェイ"], cityName: "札幌", isPopular: true,
+      id: "attr_SPK_001", googlePlaceIds: ["ChIJ6WyfEO7VCl8RITH5sM3AG8M"], name: "藻岩山纜車 (Mt. Moiwa Ropeway)", aliases: ["もいわ山ロープウェイ"], cityName: "札幌", isPopular: true,
       description: "札幌夜景名所，纜車加迷你纜車上山頂。",
       officialWebsite: "https://mt-moiwa.jp/",
       location: { lat: 43.0336, lng: 141.322 },
@@ -763,21 +763,21 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_MANSEIKAKU", name: "日歸入浴 (成人)", price: 1500, description: "毛巾另計。早上 7～9 點、週四有 ¥1,300 的優惠時段。", provenance: off("定山渓万世閣ホテルミリオーネ 官方", "https://www.milione.jp/spa/daytrip/"), flags: [] }],
     },
     {
-      id: "attr_SPK_007", name: "湯之花 定山溪殿 (Yunohana Jozankeiden)", aliases: ["湯の花定山渓殿"], cityName: "札幌",
+      id: "attr_SPK_007", googlePlaceIds: ["ChIJcdtAnRnSCl8RODJgJgMX52s"], name: "湯之花 定山溪殿 (Yunohana Jozankeiden)", aliases: ["湯の花定山渓殿"], cityName: "札幌",
       description: "定山溪溫泉的日歸溫泉設施。",
       officialWebsite: "https://www.yunohana.org/jyouzankei/",
       location: { lat: 42.9587, lng: 141.1497 },
       ticketOptions: [{ id: "tkt_YUNOHANA", name: "入館 (成人)", price: 1180, description: "中學生以上。", provenance: off("湯の花 定山渓殿 官方", "https://www.yunohana.org/jyouzankei/ryokin/"), flags: [] }],
     },
     {
-      id: "attr_SPK_008", name: "豐平峽溫泉 (Hoheikyo Onsen)", aliases: ["やわらぎの里 豊平峡温泉", "豊平峡温泉"], cityName: "札幌",
+      id: "attr_SPK_008", googlePlaceIds: ["ChIJ71yZMAvSCl8RY1u0MpwXJXA"], name: "豐平峽溫泉 (Hoheikyo Onsen)", aliases: ["やわらぎの里 豊平峡温泉", "豊平峡温泉"], cityName: "札幌",
       description: "定山溪更深處的日歸溫泉，有大露天風呂。",
       officialWebsite: "https://hoheikyo.co.jp/",
       location: { lat: 42.949, lng: 141.118 },
       ticketOptions: [{ id: "tkt_HOHEIKYO", name: "入浴 (成人)", price: 1300, provenance: off("豊平峡温泉 官方", "https://hoheikyo.co.jp/"), flags: [] }],
     },
     {
-      id: "attr_SPK_009", name: "定山溪豪景飯店 (Jozankei View Hotel)", aliases: ["定山渓ビューホテル"], cityName: "札幌",
+      id: "attr_SPK_009", googlePlaceIds: ["ChIJLU2qoybSCl8RF5dYvy3qdbw"], name: "定山溪豪景飯店 (Jozankei View Hotel)", aliases: ["定山渓ビューホテル"], cityName: "札幌",
       description: "定山溪的大型溫泉飯店，有室內水上樂園。",
       officialWebsite: "https://www.jozankeiview.com/",
       location: { lat: 42.9672, lng: 141.16 },
@@ -786,7 +786,7 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_VIEWHOTEL", name: "日歸入浴 大浴場 (成人・平日)", price: 1500, description: "週六日、國定假日不開放日歸大浴場（加水上樂園平日 ¥2,500、週末 ¥3,000）。", provenance: off("定山渓ビューホテル 官方", "https://www.jozankeiview.com/dayuse/"), flags: [] }],
     },
     {
-      id: "attr_SPK_010", name: "旅籠屋 定山溪商店 (Jozankei Shoten)", aliases: ["旅籠屋 定山渓商店"], cityName: "札幌",
+      id: "attr_SPK_010", googlePlaceIds: ["ChIJvQo8fyXTCl8RS2RSIVdR85k"], name: "旅籠屋 定山溪商店 (Jozankei Shoten)", aliases: ["旅籠屋 定山渓商店"], cityName: "札幌",
       description: "定山溪的溫泉旅館，13 歲以上才能入館。",
       officialWebsite: "https://jyozankei-shoten.com/",
       location: { lat: 42.968, lng: 141.164 },
@@ -794,7 +794,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     // ---- 小樽、旭川（不在城市清單裡，cityName 寫真正的城市）----
     {
-      id: "attr_OTR_001", name: "小樽運河遊船 (Otaru Canal Cruise)", aliases: ["小樽運河クルーズ"], cityName: "小樽", isPopular: true,
+      id: "attr_OTR_001", googlePlaceIds: ["ChIJb13VJ03gCl8RCOA9gDK-cUA", "ChIJ0UxVV2ThCl8RIZdpda0H7gQ"], name: "小樽運河遊船 (Otaru Canal Cruise)", aliases: ["小樽運河クルーズ"], cityName: "小樽", isPopular: true,
       description: "約 40 分鐘的運河遊船，白天與夜間兩種。",
       officialWebsite: "https://otaru.cc/",
       location: { lat: 43.1979, lng: 141.0016 },
@@ -804,7 +804,7 @@ export const HOKKAIDO_DATA: CityData = {
       ],
     },
     {
-      id: "attr_OTR_002", name: "小樽天狗山纜車 (Mt. Tengu Ropeway)", aliases: ["小樽天狗山ロープウエイ", "小樽天狗山ロープウェイ", "天狗山ロープウェイ"], cityName: "小樽",
+      id: "attr_OTR_002", googlePlaceIds: ["ChIJNZSPr8LgCl8R_ro2ttgpg7U", "ChIJyRFbvMbgCl8Rkb7_i8WykM0"], name: "小樽天狗山纜車 (Mt. Tengu Ropeway)", aliases: ["小樽天狗山ロープウエイ", "小樽天狗山ロープウェイ", "天狗山ロープウェイ"], cityName: "小樽",
       description: "上天狗山看小樽市區與港灣夜景。",
       officialWebsite: "https://tenguyama.ckk.chuo-bus.co.jp/",
       location: { lat: 43.1785, lng: 140.9795 },
@@ -820,7 +820,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     // ---- 函館 ----
     {
-      id: "attr_HKD_001", name: "函館山纜車 (Mt. Hakodate Ropeway)", aliases: ["函館山ロープウェイ"], cityName: "函館", isPopular: true,
+      id: "attr_HKD_001", googlePlaceIds: ["ChIJ84yOIgDznl8Rh3C1pTUsFDs"], name: "函館山纜車 (Mt. Hakodate Ropeway)", aliases: ["函館山ロープウェイ"], cityName: "函館", isPopular: true,
       description: "世界三大夜景之一。",
       officialWebsite: "https://334.co.jp/",
       location: { lat: 41.7598, lng: 140.7104 },
@@ -837,7 +837,7 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_GORYOKAKU", name: "展望台 (成人)", price: 1200, description: "官網公告 2027-04-01 起改價，金額未公布。", buyUrl: "https://www.goryokaku-tower.co.jp/price/", provenance: off("五稜郭タワー 官方", "https://www.goryokaku-tower.co.jp/price/"), flags: [] }],
     },
     {
-      id: "attr_HKD_003", name: "青函連絡船紀念館 摩周丸 (Mashu Maru)", aliases: ["函館市青函連絡船記念館 摩周丸", "函館市青函連絡船記念館摩周丸", "摩周丸"], cityName: "函館",
+      id: "attr_HKD_003", googlePlaceIds: ["ChIJ6aQkRqLznl8R1DmP_3dWsX0"], name: "青函連絡船紀念館 摩周丸 (Mashu Maru)", aliases: ["函館市青函連絡船記念館 摩周丸", "函館市青函連絡船記念館摩周丸", "摩周丸"], cityName: "函館",
       description: "停在函館站旁的青函連絡船，可以參觀船橋與無線通信室。",
       officialWebsite: "https://mashumaru.com/",
       location: { lat: 41.7745, lng: 140.7247 },
@@ -853,21 +853,21 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_HAKODATE_MUSEUM", name: "館藏展 (成人)", price: 260, description: "特別展另外收費，每檔不同。", provenance: off("北海道立函館美術館 官方", "https://artmuseum.pref.hokkaido.lg.jp/hbj/guide/about"), flags: [] }],
     },
     {
-      id: "attr_HKD_005", name: "舊函館區公會堂 (Old Public Hall of Hakodate Ward)", aliases: ["旧函館区公会堂"], cityName: "函館", isPopular: true,
+      id: "attr_HKD_005", googlePlaceIds: ["ChIJRw_H56vznl8RMNpSnxrOimg"], name: "舊函館區公會堂 (Old Public Hall of Hakodate Ward)", aliases: ["旧函館区公会堂"], cityName: "函館", isPopular: true,
       description: "元町的西式木造建築，國家重要文化財。",
       officialWebsite: "https://hakodate-kokaido.jp/",
       location: { lat: 41.7656, lng: 140.7128 },
       ticketOptions: [{ id: "tkt_KOKAIDO", name: "觀覽 (成人)", price: 300, provenance: off("旧函館区公会堂 官方", "https://hakodate-kokaido.jp/"), flags: [] }],
     },
     {
-      id: "attr_HKD_006", name: "函館市熱帶植物園 (Hakodate Tropical Botanical Garden)", aliases: ["函館市熱帯植物園"], cityName: "函館",
+      id: "attr_HKD_006", googlePlaceIds: ["ChIJgxZMBJb0nl8RT88YARt3RXI"], name: "函館市熱帶植物園 (Hakodate Tropical Botanical Garden)", aliases: ["函館市熱帯植物園"], cityName: "函館",
       description: "湯之川溫泉旁，冬天可以看猴子泡溫泉。",
       officialWebsite: "https://hako-eco.com/",
       location: { lat: 41.7795, lng: 140.7957 },
       ticketOptions: [{ id: "tkt_TROPICAL", name: "入園 (成人)", price: 300, provenance: off("函館市熱帯植物園 官方", "https://hako-eco.com/about"), flags: [] }],
     },
     {
-      id: "attr_ONM_001", name: "大沼公園 島巡遊覽船 (Onuma Cruise)", aliases: ["大沼遊船", "島めぐり遊覧船"], cityName: "大沼",
+      id: "attr_ONM_001", googlePlaceIds: ["ChIJwSojdlxUnl8RO_DgFshzSzk"], name: "大沼公園 島巡遊覽船 (Onuma Cruise)", aliases: ["大沼遊船", "島めぐり遊覧船"], cityName: "大沼",
       description: "繞大沼、小沼小島約 30 分鐘，可看駒岳。",
       officialWebsite: "https://www.onuma-parks.com/",
       location: { lat: 41.9781, lng: 140.6703 },
@@ -876,7 +876,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     // ---- 洞爺湖、登別 ----
     {
-      id: "attr_TOY_001", name: "洞爺湖汽船 中島遊覽船 (Lake Toya Cruise)", aliases: ["洞爺湖汽船"], cityName: "洞爺湖", isPopular: true,
+      id: "attr_TOY_001", googlePlaceIds: ["ChIJBWHLUL3in18RLwQRTMlOq1U"], name: "洞爺湖汽船 中島遊覽船 (Lake Toya Cruise)", aliases: ["洞爺湖汽船"], cityName: "洞爺湖", isPopular: true,
       description: "繞湖並登上中島的遊覽船。",
       officialWebsite: "https://www.toyakokisen.com/",
       location: { lat: 42.5664, lng: 140.8195 },
@@ -884,14 +884,14 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_TOYACRUISE", name: "遊覽船 (成人)", price: 1600, provenance: off("洞爺湖汽船 官方（英文版）", "https://www.toyakokisen.com/en/"), flags: [] }],
     },
     {
-      id: "attr_TOY_002", name: "有珠山纜車 (Usuzan Ropeway)", aliases: ["有珠山ロープウェイ"], cityName: "洞爺湖",
+      id: "attr_TOY_002", googlePlaceIds: ["ChIJ2RnxURPin18R0KiGTOyTWE4"], name: "有珠山纜車 (Usuzan Ropeway)", aliases: ["有珠山ロープウェイ"], cityName: "洞爺湖",
       description: "昭和新山旁上有珠山，看洞爺湖與火山口。",
       officialWebsite: "https://usuzan.hokkaido.jp/ja/",
       location: { lat: 42.5426, lng: 140.8432 },
       ticketOptions: [{ id: "tkt_USUZAN", name: "纜車來回 (成人)", price: 2000, description: "中學生以上。", provenance: off("有珠山ロープウェイ 官方", "https://usuzan.hokkaido.jp/ja/"), flags: [] }],
     },
     {
-      id: "attr_NBT_001", name: "登別熊牧場 (Noboribetsu Bear Park)", aliases: ["のぼりべつクマ牧場"], cityName: "登別",
+      id: "attr_NBT_001", googlePlaceIds: ["ChIJh_5tt8ZmdV8R_Mr6gCtU0pM", "ChIJ4zwJt8ZmdV8RF8vBzMbQObo"], name: "登別熊牧場 (Noboribetsu Bear Park)", aliases: ["のぼりべつクマ牧場"], cityName: "登別",
       description: "登別溫泉搭纜車上山的熊牧場。",
       officialWebsite: "https://bearpark.jp/",
       location: { lat: 42.4963, lng: 141.146 },

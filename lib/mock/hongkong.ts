@@ -57,7 +57,7 @@ export const HONGKONG_DATA: CityData = {
   // 別名：Go City 條款寫英文原名，名稱比對要正規化後完全相同才算，所以條款原名一定要放
   attractions: [
     {
-      id: "attr_HKG_001", name: "昂坪 360 纜車", aliases: ["Ngong Ping 360: Cable Car & Ngong Ping Village Experiences", "Ngong Ping 360", "昂坪360"], cityName: "香港", isPopular: true,
+      id: "attr_HKG_001", googlePlaceIds: ["ChIJlaxMVqXiAzQRYAIkJvyTITw", "ChIJ4SnpOvRYATQRIu8FxYC5wW0", "ChIJkb1YJrviAzQRkYSVuDQ3QWY"], name: "昂坪 360 纜車", aliases: ["Ngong Ping 360: Cable Car & Ngong Ping Village Experiences", "Ngong Ping 360", "昂坪360"], cityName: "香港", isPopular: true,
       description: "東涌到昂坪（天壇大佛）的纜車。",
       officialWebsite: "https://www.np360.com.hk/",
       location: { lat: 22.2893, lng: 113.9416 },

@@ -1002,6 +1002,12 @@ console.log("\nv3.23 景點的 Google 地點 ID（決定 59，2026-12-09）");
   check("回歸：熱門景點的洞爺湖溫泉（不同 ID）也對不到遊覽船", !matchAttraction({ id: ONSEN, name: "洞爺湖温泉", ...at }, data.attractions));
   const fallback = placeToItem(data, { name: "洞爺湖汽船", ...at, placeId: "test_unknown_id" });
   check("ID 沒登記：照舊用名稱對到遊覽船（ID 不同不否決）", fallback.type === "ticket" && fallback.refId === "tkt_TOYACRUISE");
+  // 真的資料（2026-12-09 Camilla 在《景點 Google 地點 ID》勾的）：遊覽船只收她勾的 ID；
+  // 碼頭旁另一個「近但名稱不像」的候選她沒勾，這個 ID 來的地點不能變成遊覽船
+  const realCruise = base.attractions.find(a => a.id === "attr_TOY_001")?.googlePlaceIds?.[0];
+  check("真資料：遊覽船有 Camilla 確認的地點 ID", realCruise === "ChIJBWHLUL3in18RLwQRTMlOq1U", realCruise);
+  check("真資料：她沒勾的碼頭旁候選（洞爺湖溫泉一帶）不會變成遊覽船", !matchAttraction({ id: "ChIJ8yF8s73in18RzfiK1QC8ttQ", name: "洞爺湖温泉", ...at }, base.attractions));
+  check("真資料：每個景點都有地點 ID（72 個，2026-12-09）", ["hokkaido", "austria", "busan", "hongkong", "seoul", "tokyo", "osaka"].every(k => getMockData(k).attractions.every(a => (a.googlePlaceIds?.length ?? 0) > 0)));
   check("沒填 googlePlaceIds 的舊資料照常通過契約檢查", base.attractions.every(a => a.googlePlaceIds === undefined || a.googlePlaceIds.length > 0));
 }
 
