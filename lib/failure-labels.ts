@@ -20,7 +20,9 @@ export type FailureService = keyof typeof FAILURE_SERVICES;
 export type FailureReason =
   | "quota" | "no_key" | "network" | `http_${number}`
   | "used_up" | "store_unavailable" | "paused"
-  | "gemini_error" | "place_error" | "place_timeout" | "no_maps_key";
+  | "gemini_error" | "place_error" | "place_timeout" | "no_maps_key"
+  // 貼連結：抓網頁逾時、連不上、太大。沒公開、Notion 這類是使用者那邊的事，不記
+  | "link_fetch";
 
 export const REASON_LABEL: Record<string, string> = {
   quota: "配額用完",
@@ -33,6 +35,7 @@ export const REASON_LABEL: Record<string, string> = {
   place_error: "對地點出錯（已退次數）",
   place_timeout: "對地點超過 55 秒（已退次數）",
   no_maps_key: "沒設地圖金鑰（已退次數）",
+  link_fetch: "貼連結：網頁抓不到（沒扣次數）",
 };
 /** 畫面用的原因說明；http_403 這種寫成「HTTP 403」 */
 export const reasonLabel = (r: string) => REASON_LABEL[r] ?? (r.startsWith("http_") ? `HTTP ${r.slice(5)}` : r);

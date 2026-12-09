@@ -33,6 +33,11 @@ export default function PrivacyPage() {
             （<Ext href="https://ai.google.dev/gemini-api/terms">Gemini API 條款</Ext>）
           </li>
           <li>
+            <strong>貼上的行程網址 → 那個網站</strong>：如果你只貼一個網址（例如 Funliday、Google 文件），本站伺服器會去讀那一頁一次，
+            取出天數與地點名稱（行程網站只取地點名稱，不取地址、電話），放回輸入框，再照上一條送給 Gemini。只讀公開的頁面；本站不保存網址與頁面內容。
+            那一頁上看得到的東西（例如作者暱稱）可能一起被讀到。
+          </li>
+          <li>
             <strong>地點名稱、座標 → Google 地圖平台</strong>：搜尋地點、找地點位置、估算兩地之間的交通時間與車資。
             （<Ext href="https://policies.google.com/privacy">Google 隱私權政策</Ext>）
           </li>
