@@ -35,7 +35,7 @@ import { z } from "zod";
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.27.0";
+export const CONTRACT_VERSION = "3.28.0";
 
 // ==========================================
 // 出處與旗標
@@ -232,6 +232,23 @@ export const DiscountSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("amount"), value: z.number().nonnegative() }),
 ]);
 
+/** "MM-DD"（每年）或 "YYYY-MM-DD"（那一次） */
+const MONTH_DAY = /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/**
+ * 一段不能用的日期（v3.28）。start、end 寫法要一樣，含當天；MM-DD 的 start 比 end 晚＝跨年（12-29～01-03）。
+ * weekdays 有填＝區間內只有這幾個星期幾不能用（例：9、10 月只開週五六＝09-01～10-31、[0,1,2,3,4]）
+ */
+export const UnavailableRangeSchema = z
+  .object({
+    start: z.string().regex(MONTH_DAY, "要寫 MM-DD 或 YYYY-MM-DD"),
+    end: z.string().regex(MONTH_DAY, "要寫 MM-DD 或 YYYY-MM-DD"),
+    weekdays: z.array(z.number().int().min(0).max(6)).min(1).optional(),
+  })
+  .refine(r => r.start.length === r.end.length, { message: "start、end 要同一種寫法（都 MM-DD 或都 YYYY-MM-DD）" })
+  // 有年份的區間不能倒過來；只有月日的倒過來是跨年，是合法的
+  .refine(r => r.start.length === 5 || r.start <= r.end, { message: "有年份的區間 start 不能比 end 晚" });
+
 export const CoverageConditionSchema = z.discriminatedUnion("kind", [
   /** 只在某段時間內有效。行程沒有幾點到，所以引擎不算，當作沒涵蓋並揭露 */
   z.object({
@@ -246,6 +263,17 @@ export const CoverageConditionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("once_per_pass") }),
   /** 其他寫不成結構的條件。引擎不算，當作沒涵蓋並揭露 */
   z.object({ kind: z.literal("other"), text: z.string() }),
+  /**
+   * 不能用的日期（v3.28，決定 64）。有寫具體日期的休館、限期、除外期間。
+   * 以前只能寫成 other，整年都當不涵蓋；大阪周遊卡的住まい情報館只休 4 個月、咲洲展望台只有 1/1 與 6/6 不能用，
+   * 卻被算成整年不能用，周遊卡被低估很多。行程那天落在區間內才擋；沒填出發日期時退回 other 的做法（保守）
+   */
+  z.object({
+    kind: z.literal("unavailable_dates"),
+    ranges: z.array(UnavailableRangeSchema).min(1),
+    /** 繁中說明，收據與計算前提用 */
+    text: z.string(),
+  }),
 ]);
 
 /**
