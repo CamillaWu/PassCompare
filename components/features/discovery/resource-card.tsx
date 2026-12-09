@@ -1,5 +1,5 @@
 import { attractionLink, googleMapsSearchUrl } from "@/lib/places/same-place";
-import { dropLatinParen, originalGroupName, zhGroupName } from "@/lib/recommend/display-names";
+import { agencyRetailNote, dropLatinParen, originalGroupName, zhGroupName } from "@/lib/recommend/display-names";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { Plus, ExternalLink, MapPin, GripVertical } from "lucide-react";
 import { Attraction, Pass } from "@/lib/types/schema";
@@ -162,6 +162,7 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
         {isAttraction ? null : (
           <>
             {description && <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
+            {agencyRetailNote(data.pass) && <p className="text-xs text-orange-800">{agencyRetailNote(data.pass)}</p>}
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs">
               <span className="text-slate-400">由系統判斷是否划算</span>
               {provenanceLinks}

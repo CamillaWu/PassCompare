@@ -358,7 +358,8 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                           <p className="text-xs text-slate-400">原名 {originalGroupName(data.passes.find(p => p.id === c.id)?.groupName)}</p>
                         )}
                       </div>
-                      <p className="text-base font-medium text-slate-900" suppressHydrationWarning>{fmt(c.subtotal)}</p>
+                      {/* 別的貨幣標價的通票（v3.25，決定 61）：括號寫原價，跟官網對得上（2026-12-09 甲） */}
+                      <p className="text-base font-medium text-slate-900" suppressHydrationWarning>{fmt(c.subtotal)}{originalText(c, data) && <span className="ml-1 text-sm font-normal text-slate-500">（{originalText(c, data)}）</span>}</p>
                     </div>
                     <div className="mt-1.5"><PassPurchase comp={c} showName={false} /></div>
                   </div>
