@@ -543,7 +543,7 @@ export const GOCITY_HK_AI1: Pass = PassSchema.parse({
       "香港"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（none），經程式檢查與 AI 核對，每條規則附原文。21 個景點任去，每處一次；14 天內任選 1 天用（日曆日），用掉的門票原價合計最多 HK$2,200；不含大眾運輸。",
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。21 個景點任去，每處一次；14 天內任選 1 天用（日曆日），用掉的門票原價合計最多 HK$2,200；不含大眾運輸。",
   "purchaseChannels": [
     {
       "kind": "official_info",
