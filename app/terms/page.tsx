@@ -28,7 +28,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="二、AI 讀行程">
-        <p>「貼上行程」由 AI 讀出天數與地點，可能讀錯、漏掉或對到錯的地點。讀完請自己核對一次。貼上的內容請不要包含護照號碼、電話、訂位代號等個人資料（詳見<Link href="/privacy" className="text-primary underline">隱私權聲明</Link>）。</p>
+        <p>「貼上行程」由 AI 讀出天數與地點，可能讀錯、漏掉或對到錯的地點。讀完請自己核對一次。貼上或上傳的內容（包括截圖、PDF）請不要包含姓名、護照號碼、電話、訂位代號等個人資料（詳見<Link href="/privacy" className="text-primary underline">隱私權聲明</Link>）。</p>
       </Section>
 
       <Section title="三、外部網站">
