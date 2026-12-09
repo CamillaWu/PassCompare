@@ -1317,7 +1317,7 @@
   },
   "tk_grutto": {
     "name": "Tokyo Museum Grutto Pass 2026",
-    "focus": "只填大人一張。107 處設施清單在官網別頁，這個檔案沒有。",
+    "focus": "只填大人一張。107 處設施的免費入場與折扣清單在「Participating Facilities & Fees」PDF：寫成免費的放 coverage、只有折扣的放 perks。",
     "files": [
       {
         "id": "grutto",
@@ -1325,6 +1325,13 @@
         "name": "Tokyo Museum Grutto Pass 2026",
         "url": "https://www.rekibun.or.jp/en/grutto/",
         "file": "【F8 東京】GRUTTO Pass 2026（英文官網原文）.html"
+      },
+      {
+        "id": "gruttofree",
+        "tier": "terms",
+        "name": "Grutto Pass 2026 Participating Facilities & Fees（免費與折扣設施清單）",
+        "url": "https://www.rekibun.or.jp/pdf/grutto/free-discounted_%20Admission_2026_en.pdf",
+        "file": "【F8 東京】GRUTTO Pass 免費與折扣設施清單（英文官網原文）.pdf"
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
@@ -1353,13 +1360,27 @@
         "name": "Greater Tokyo Pass｜Odakyu Railway",
         "url": "https://odakyu-global.com/passes/greater-tokyo-pass/",
         "file": "【F8 東京】Greater Tokyo Pass（英文官網原文）.html"
+      },
+      {
+        "id": "gtp",
+        "tier": "terms",
+        "name": "Greater Tokyo Pass 購票須知｜官網繁中",
+        "url": "https://greater-tokyo-pass.jp/tch/ticket/",
+        "file": "【F8 東京】Greater Tokyo Pass 購票須知（繁中官網原文）.html"
+      },
+      {
+        "id": "gtrosen",
+        "tier": "terms",
+        "name": "Greater Tokyo Pass 適用路線｜官網繁中",
+        "url": "https://greater-tokyo-pass.jp/tch/rosen/",
+        "file": "【F8 東京】Greater Tokyo Pass 適用路線（繁中官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
   },
   "hk_freepass_shinjuku_2d": {
     "name": "Hakone Freepass（新宿出發 2 日）",
-    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Shinjuku」「Valid for 2 days」大人這一張。",
+    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Shinjuku」「Valid for 2 days」大人這一張。 優惠設施清單 PDF 寫成 perks（只顯示、不算錢）。",
     "files": [
       {
         "id": "hakone",
@@ -1367,13 +1388,20 @@
         "name": "Hakone Freepass｜Odakyu Railway",
         "url": "https://odakyu-global.com/passes/hakone-freepass/",
         "file": "【F8 箱根】Hakone Freepass（英文官網原文）.html"
+      },
+      {
+        "id": "hakonedisc",
+        "tier": "terms",
+        "name": "Hakone Freepass Discounts and Perks List（優惠設施清單 PDF）",
+        "url": "https://odakyu-global.com/_wp/wp-content/uploads/2026/11/d4fecb11681c77ac8aea6a21cbbc9cbb.pdf",
+        "file": "【F8 箱根】Hakone Freepass 優惠設施清單（英文官網原文）.pdf"
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
   },
   "hk_freepass_shinjuku_3d": {
     "name": "Hakone Freepass（新宿出發 3 日）",
-    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Shinjuku」「Valid for 3 days」大人這一張。",
+    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Shinjuku」「Valid for 3 days」大人這一張。 優惠設施清單 PDF 寫成 perks（只顯示、不算錢）。",
     "files": [
       {
         "id": "hakone",
@@ -1381,13 +1409,20 @@
         "name": "Hakone Freepass｜Odakyu Railway",
         "url": "https://odakyu-global.com/passes/hakone-freepass/",
         "file": "【F8 箱根】Hakone Freepass（英文官網原文）.html"
+      },
+      {
+        "id": "hakonedisc",
+        "tier": "terms",
+        "name": "Hakone Freepass Discounts and Perks List（優惠設施清單 PDF）",
+        "url": "https://odakyu-global.com/_wp/wp-content/uploads/2026/11/d4fecb11681c77ac8aea6a21cbbc9cbb.pdf",
+        "file": "【F8 箱根】Hakone Freepass 優惠設施清單（英文官網原文）.pdf"
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
   },
   "hk_freepass_odawara_2d": {
     "name": "Hakone Freepass（小田原出發 2 日，只含箱根區）",
-    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Odawara (Hakone Area Only)」「Valid for 2 days」大人這一張。",
+    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Odawara (Hakone Area Only)」「Valid for 2 days」大人這一張。 優惠設施清單 PDF 寫成 perks（只顯示、不算錢）。",
     "files": [
       {
         "id": "hakone",
@@ -1395,13 +1430,20 @@
         "name": "Hakone Freepass｜Odakyu Railway",
         "url": "https://odakyu-global.com/passes/hakone-freepass/",
         "file": "【F8 箱根】Hakone Freepass（英文官網原文）.html"
+      },
+      {
+        "id": "hakonedisc",
+        "tier": "terms",
+        "name": "Hakone Freepass Discounts and Perks List（優惠設施清單 PDF）",
+        "url": "https://odakyu-global.com/_wp/wp-content/uploads/2026/11/d4fecb11681c77ac8aea6a21cbbc9cbb.pdf",
+        "file": "【F8 箱根】Hakone Freepass 優惠設施清單（英文官網原文）.pdf"
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
   },
   "hk_freepass_odawara_3d": {
     "name": "Hakone Freepass（小田原出發 3 日，只含箱根區）",
-    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Odawara (Hakone Area Only)」「Valid for 3 days」大人這一張。",
+    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Odawara (Hakone Area Only)」「Valid for 3 days」大人這一張。 優惠設施清單 PDF 寫成 perks（只顯示、不算錢）。",
     "files": [
       {
         "id": "hakone",
@@ -1409,6 +1451,13 @@
         "name": "Hakone Freepass｜Odakyu Railway",
         "url": "https://odakyu-global.com/passes/hakone-freepass/",
         "file": "【F8 箱根】Hakone Freepass（英文官網原文）.html"
+      },
+      {
+        "id": "hakonedisc",
+        "tier": "terms",
+        "name": "Hakone Freepass Discounts and Perks List（優惠設施清單 PDF）",
+        "url": "https://odakyu-global.com/_wp/wp-content/uploads/2026/11/d4fecb11681c77ac8aea6a21cbbc9cbb.pdf",
+        "file": "【F8 箱根】Hakone Freepass 優惠設施清單（英文官網原文）.pdf"
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
