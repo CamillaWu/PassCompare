@@ -557,7 +557,10 @@ function publish(key: string) {
   // 為了這一欄擋住整張票、或多花錢補讀不划算。AI 有填值但沒通過的照舊擋，免得把讀錯的值放上去
   const startUnknown = (u: any) => u.field === "startTrigger" && u.value == null;
   if (units.some(startUnknown)) { delete result.startTrigger; log.push("起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）"); }
-  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u));
+  // 售價等欄位沒通過、但 Camilla 在確認清單勾了「不用另外付錢」（＝她看過官網確認讀對了）也放行（2026-12-09）。
+  // 為什麼：SSNK 效期讀對了（官網寫 7-day），只是 AI 附的原文是另一句，程式找不到數字 7；人看過確認，比程式比對字串可靠
+  const confirmed = (u: any) => POSITIVE.includes(u.answer);
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(key, result);
