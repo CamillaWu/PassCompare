@@ -7,14 +7,15 @@ import { saveTrip } from "@/lib/saved-trips";
 import type { ItineraryDay, ItineraryItem } from "@/lib/types/schema";
 import type { PasteSummary } from "@/lib/paste/place";
 import type { PasteNote } from "@/components/features/itinerary/paste-summary";
+import { linkOnly } from "@/lib/paste/link";
 
 /**
  * 有換行或超過 40 字就當行程（Camilla 2026-12-02：搜尋與貼上共用同一個框，程式判斷）。
  * 網址也是（2026-12-09 貼連結選甲）：短網址不到 40 字，不加這條會被當成搜尋地點
  */
-export const looksLikeItinerary = (s: string) => s.includes("\n") || [...s.trim()].length > 40 || /^\s*https?:\/\/\S+\s*$/i.test(s);
-/** 框裡只有一個網址：伺服器去讀那一頁（判斷方式同 lib/paste/link.ts 的 linkOnly） */
-const isLink = (s: string) => /^\s*https?:\/\/\S+\s*$/i.test(s);
+export const looksLikeItinerary = (s: string) => s.includes("\n") || [...s.trim()].length > 40 || /https?:\/\//i.test(s);
+/** 框裡是一個網址：伺服器去讀那一頁。跟伺服器用同一個判斷，畫面說法才不會跟實際做的不一樣 */
+const isLink = (s: string) => !!linkOnly(s);
 
 const MAX = 5000;
 const EXAMPLE = `Day 1 函館
