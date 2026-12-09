@@ -38,7 +38,9 @@ export interface Result {
   candidates: { id: string; mapsUrl: string; near: boolean; similar: boolean }[];
 }
 
-const mapsUrl = (id: string) => `https://www.google.com/maps/place/?q=place_id:${id}`;
+import { googleMapsUrl } from "../lib/places/same-place";
+// 跟網站同一種連結（Google Maps URLs 官方格式），用我們的景點名稱＋地點 ID 組，不呼叫 API
+const mapsUrl = (id: string, name: string) => googleMapsUrl({ id, name });
 
 function key(): string {
   const k = readFileSync(".env.local", "utf8").match(/^GOOGLE_MAPS_API_KEY=(.+)$/m)?.[1]?.trim();
@@ -102,7 +104,7 @@ async function find(regions: string[]) {
         // 沒有我們的座標（東京、大阪示範資料）就不算「近」，一律要人挑
         const near = !!d && precise && distM(d, at) <= NEAR_M;
         const similar = !!d && names.some(n => similarToAttraction(d.name, n, a.cityName) >= SIMILAR);
-        candidates.push({ id, mapsUrl: mapsUrl(id), near, similar });
+        candidates.push({ id, mapsUrl: mapsUrl(id, a.name), near, similar });
       }
       const ok = candidates.filter(c => c.near && c.similar);
       const status: Result["status"] = !candidates.length ? "none" : ok.length === 1 ? "auto" : "review";

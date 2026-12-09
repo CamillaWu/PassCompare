@@ -120,7 +120,7 @@ export const AUSTRIA_DATA: CityData = {
   attractions: [
     // ---- 維也納 ----
     {
-      id: "attr_VIE_001", name: "美泉宮 (Schönbrunn Palace)", aliases: ["Schloss Schönbrunn", "Schönbrunn", "美泉宮"], cityName: "維也納", isPopular: true,
+      id: "attr_VIE_001", googlePlaceIds: ["ChIJv3zAHAmobUcRyYvq5F26aU4"], name: "美泉宮 (Schönbrunn Palace)", aliases: ["Schloss Schönbrunn", "Schönbrunn", "美泉宮"], cityName: "維也納", isPopular: true,
       description: "哈布斯堡王朝的夏宮，世界遺產。",
       officialWebsite: "https://www.schoenbrunn.at/",
       location: { lat: 48.1845, lng: 16.3122 },
@@ -146,21 +146,21 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_BELVEDERE_UPPER", name: "上美景宮 (成人)", price: 23, description: "官網價格依參觀日期可能不同；上下美景宮聯票 €32。", buyUrl: "https://www.belvedere.at/en/tickets", provenance: off("Belvedere 官方", "https://www.belvedere.at/en/tickets"), flags: [] }],
     },
     {
-      id: "attr_VIE_004", name: "藝術史博物館 (Kunsthistorisches Museum)", aliases: ["Kunsthistorisches Museum Wien", "KHM", "Kunsthistorisches Museum Vienna"], cityName: "維也納", isPopular: true,
+      id: "attr_VIE_004", googlePlaceIds: ["ChIJ8XfPY5oHbUcRQbimbLVSYG8"], name: "藝術史博物館 (Kunsthistorisches Museum)", aliases: ["Kunsthistorisches Museum Wien", "KHM", "Kunsthistorisches Museum Vienna"], cityName: "維也納", isPopular: true,
       description: "哈布斯堡家族收藏，布勒哲爾、維梅爾。",
       officialWebsite: "https://www.khm.at/",
       location: { lat: 48.2038, lng: 16.3617 },
       ticketOptions: [{ id: "tkt_KHM", name: "入館 (成人)", price: 22, description: "線上價；現場買 €24。19 歲以下免費。", buyUrl: "https://shop.khm.at/en/tickets", provenance: off("Kunsthistorisches Museum 官方", "https://khm.at/en/visit/besucherinformation/hours-admission/"), flags: [] }],
     },
     {
-      id: "attr_VIE_005", name: "阿爾貝蒂娜博物館 (Albertina)", aliases: ["ALBERTINA", "Albertina Museum"], cityName: "維也納",
+      id: "attr_VIE_005", googlePlaceIds: ["ChIJwVp-8psHbUcRuN43n5iK72Y"], name: "阿爾貝蒂娜博物館 (Albertina)", aliases: ["ALBERTINA", "Albertina Museum"], cityName: "維也納",
       description: "宮殿裡的版畫與現代藝術館。",
       officialWebsite: "https://www.albertina.at/",
       location: { lat: 48.2046, lng: 16.3683 },
       ticketOptions: [{ id: "tkt_ALBERTINA", name: "入館 (成人)", price: 19.9, buyUrl: "https://shop.albertina.at/en/tickets/admission/", provenance: off("ALBERTINA 官方", "https://shop.albertina.at/en/tickets/admission/"), flags: [] }],
     },
     {
-      id: "attr_VIE_006", name: "聖史蒂芬大教堂 (St. Stephen's Cathedral)", aliases: ["Stephansdom", "St. Stephen's Cathedral", "史蒂芬大教堂"], cityName: "維也納", isPopular: true,
+      id: "attr_VIE_006", googlePlaceIds: ["ChIJz-w_Ip8HbUcRWTHc-vNXlxc"], name: "聖史蒂芬大教堂 (St. Stephen's Cathedral)", aliases: ["Stephansdom", "St. Stephen's Cathedral", "史蒂芬大教堂"], cityName: "維也納", isPopular: true,
       description: "維也納地標。進教堂免費；登塔、地下墓穴要買票。",
       officialWebsite: "https://www.stephansdom-wien.at/",
       location: { lat: 48.2085, lng: 16.3731 },
@@ -168,7 +168,7 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_STEPHANSDOM_ALL", name: "All-Inclusive 全包票 (成人)", price: 29, description: "教堂語音導覽、南北兩塔、地下墓穴導覽、兩個博物館，一年內有效。單項票只在現場賣。", buyUrl: "https://tickets.stephansdom-wien.at/tickets/de/", provenance: off("Stephansdom 官方售票", "https://tickets.stephansdom-wien.at/tickets/de/"), flags: [] }],
     },
     {
-      id: "attr_VIE_007", name: "普拉特摩天輪 (Wiener Riesenrad)", aliases: ["Wiener Riesenrad", "Riesenrad", "Giant Ferris Wheel", "Vienna Giant Ferris Wheel"], cityName: "維也納",
+      id: "attr_VIE_007", googlePlaceIds: ["ChIJJYWNjA8HbUcRBlfleWeh1qw"], name: "普拉特摩天輪 (Wiener Riesenrad)", aliases: ["Wiener Riesenrad", "Riesenrad", "Giant Ferris Wheel", "Vienna Giant Ferris Wheel"], cityName: "維也納",
       description: "1897 年的普拉特公園摩天輪。",
       officialWebsite: "https://wienerriesenrad.com/",
       location: { lat: 48.2166, lng: 16.3958 },
@@ -176,7 +176,7 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_RIESENRAD", name: "搭乘 (成人)", price: 14.5, buyUrl: "https://wienerriesenrad.com/en/tickets/", provenance: off("維也納觀光局 官方（wien.info）", "https://wien.info/int/en/giant-ferris-wheel-129398"), flags: [] }],
     },
     {
-      id: "attr_VIE_008", name: "維也納國家歌劇院導覽 (Vienna State Opera Tour)", aliases: ["Wiener Staatsoper", "Vienna State Opera"], cityName: "維也納",
+      id: "attr_VIE_008", googlePlaceIds: ["ChIJ1b8dhpwHbUcRVn03JY0mWf0"], name: "維也納國家歌劇院導覽 (Vienna State Opera Tour)", aliases: ["Wiener Staatsoper", "Vienna State Opera"], cityName: "維也納",
       description: "歌劇院建築導覽。看演出的票每場不同，請用自訂項目填實際金額。",
       officialWebsite: "https://www.wiener-staatsoper.at/",
       location: { lat: 48.2031, lng: 16.3691 },
@@ -207,7 +207,7 @@ export const AUSTRIA_DATA: CityData = {
     },
     // ---- 薩爾斯堡 ----
     {
-      id: "attr_SZG_001", name: "薩爾斯堡要塞 (Hohensalzburg Fortress)", aliases: ["Festung Hohensalzburg", "Hohensalzburg Fortress", "HOHENSALZBURG FORTRESS", "薩爾斯堡城堡"], cityName: "薩爾斯堡", isPopular: true,
+      id: "attr_SZG_001", googlePlaceIds: ["ChIJvQMhJ2CQdkcRa1Xs6dO-dys"], name: "薩爾斯堡要塞 (Hohensalzburg Fortress)", aliases: ["Festung Hohensalzburg", "Hohensalzburg Fortress", "HOHENSALZBURG FORTRESS", "薩爾斯堡城堡"], cityName: "薩爾斯堡", isPopular: true,
       description: "山頂的中世紀要塞，搭纜索鐵道上去。",
       officialWebsite: "https://www.festung-hohensalzburg.at/",
       location: { lat: 47.795, lng: 13.0477 },
@@ -218,7 +218,7 @@ export const AUSTRIA_DATA: CityData = {
     },
     {
       // 不放「莫札特故居」：中文「故居」多半指馬卡特廣場的 Mozart-Wohnhaus（另一棟、另一張票），F9 實測 Google 也會搜錯（2026-12-09 Camilla 選拿掉）
-      id: "attr_SZG_002", name: "莫札特出生地 (Mozart's Birthplace)", aliases: ["Mozarts Geburtshaus", "Mozart's Birthplace", "MOZART'S BIRTHPLACE"], cityName: "薩爾斯堡", isPopular: true,
+      id: "attr_SZG_002", googlePlaceIds: ["ChIJiYA55GOQdkcRi7885u5bbJ4"], name: "莫札特出生地 (Mozart's Birthplace)", aliases: ["Mozarts Geburtshaus", "Mozart's Birthplace", "MOZART'S BIRTHPLACE"], cityName: "薩爾斯堡", isPopular: true,
       description: "糧食胡同 9 號，莫札特出生的房子。",
       officialWebsite: "https://mozarteum.at/",
       location: { lat: 47.8, lng: 13.0437 },
@@ -232,7 +232,7 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_DOMQUARTIER", name: "入館 (成人)", price: 15, description: "部分區域關閉時 €12。", provenance: off("DomQuartier Salzburg 官方", "https://www.domquartier.at/en/visit/ticket-prices-hours"), flags: [] }],
     },
     {
-      id: "attr_SZG_004", name: "海爾布倫宮 (Hellbrunn Palace)", aliases: ["Schloss Hellbrunn", "Hellbrunn Palace", "Wasserspiele Hellbrunn", "Trick Fountains", "Hellbrunn Palace & Trick Fountains"], cityName: "薩爾斯堡",
+      id: "attr_SZG_004", googlePlaceIds: ["ChIJ6R6cMzqRdkcRiFyJj2CZ4X0"], name: "海爾布倫宮 (Hellbrunn Palace)", aliases: ["Schloss Hellbrunn", "Hellbrunn Palace", "Wasserspiele Hellbrunn", "Trick Fountains", "Hellbrunn Palace & Trick Fountains"], cityName: "薩爾斯堡",
       description: "以惡作劇噴泉聞名的夏宮，約 3 月底到 11 月初開放。",
       officialWebsite: "https://www.hellbrunn.at/",
       location: { lat: 47.7633, lng: 13.0606 },
@@ -249,7 +249,7 @@ export const AUSTRIA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_UNTERSBERG", name: "纜車來回 (成人)", price: 34, priceByDate: [{ from: "2027-01-01", to: "2027-12-31", price: 36, note: "2027 年價格" }], description: "2026 年價格；2027 年 €36（官方觀光局公告）。11 月初起秋季維修停駛。", provenance: off("薩爾斯堡官方觀光局（salzburg.info）", "https://salzburg.info/de/sehenswertes/ausflugsziele/untersbergbahn"), flags: [] }],
     },
     {
-      id: "attr_SZG_006", name: "薩爾斯堡動物園 (Salzburg Zoo)", aliases: ["Zoo Salzburg", "Zoo Salzburg Hellbrunn", "ZOO SALZBURG HELLBRUNN", "Salzburg Zoo", "Salzburg Zoo Hellbrunn"], cityName: "薩爾斯堡",
+      id: "attr_SZG_006", googlePlaceIds: ["ChIJS0KzXzmRdkcRjRs0m7_LUUw"], name: "薩爾斯堡動物園 (Salzburg Zoo)", aliases: ["Zoo Salzburg", "Zoo Salzburg Hellbrunn", "ZOO SALZBURG HELLBRUNN", "Salzburg Zoo", "Salzburg Zoo Hellbrunn"], cityName: "薩爾斯堡",
       description: "海爾布倫宮旁的動物園（Anif）。",
       officialWebsite: "https://www.salzburg-zoo.at/",
       location: { lat: 47.7597, lng: 13.0643 },
@@ -259,7 +259,7 @@ export const AUSTRIA_DATA: CityData = {
     // 鷹巢（Kehlsteinhaus）2026-10 失火燒毀、整區封閉，官方說會重建但沒有日期（Camilla 2026-12-08 知悉）：
     // 不收門票，免得算出一張現在買不到的票
     {
-      id: "attr_BGD_001", name: "國王湖遊船 (Königssee Boat)", aliases: ["Königssee", "Schifffahrt Königssee", "Bayerische Seenschifffahrt Königssee", "國王湖"], cityName: "貝希特斯加登", isPopular: true,
+      id: "attr_BGD_001", googlePlaceIds: ["ChIJYxz_wBDsdkcRnHj6gDhr568"], name: "國王湖遊船 (Königssee Boat)", aliases: ["Königssee", "Schifffahrt Königssee", "Bayerische Seenschifffahrt Königssee", "國王湖"], cityName: "貝希特斯加登", isPopular: true,
       description: "德國國王湖電動船，到聖巴爾多祿茂教堂，或續到上湖 Salet。",
       officialWebsite: "https://www.seenschifffahrt.de/en/koenigssee/",
       location: { lat: 47.5928, lng: 12.9867 },

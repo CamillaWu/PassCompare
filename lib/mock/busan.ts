@@ -58,14 +58,14 @@ export const BUSAN_DATA: CityData = {
       ticketOptions: [{ id: "tkt_BUSAN_TOWER", name: "觀景台 (成人)", price: 12000, provenance: vbp(), flags: [] }],
     },
     {
-      id: "attr_PUS_002", name: "釜山 X the Sky", aliases: ["Busan X the Sky", "BUSAN X the SKY", "부산엑스더스카이", "X the Sky"], cityName: "釜山", isPopular: true,
+      id: "attr_PUS_002", googlePlaceIds: ["ChIJnbg-nA2NaDUR3DK_vogcxaI"], name: "釜山 X the Sky", aliases: ["Busan X the Sky", "BUSAN X the SKY", "부산엑스더스카이", "X the Sky"], cityName: "釜山", isPopular: true,
       description: "海雲台 LCT 大樓 100 樓的觀景台。",
       officialWebsite: "https://www.busanxthesky.com/",
       location: { lat: 35.1605444, lng: 129.169631 },
       ticketOptions: [{ id: "tkt_X_THE_SKY", name: "觀景台 (成人)", price: 29000, provenance: vbp(), flags: [] }],
     },
     {
-      id: "attr_PUS_003", name: "釜山樂天世界 (Lotte World Busan)", aliases: ["Lotte World Busan", "Lotte World Adventure Busan", "롯데월드 어드벤처 부산", "樂天世界"], cityName: "釜山", isPopular: true,
+      id: "attr_PUS_003", googlePlaceIds: ["ChIJ8XYSxfKNaDURFuMe6s2K4us"], name: "釜山樂天世界 (Lotte World Busan)", aliases: ["Lotte World Busan", "Lotte World Adventure Busan", "롯데월드 어드벤처 부산", "樂天世界"], cityName: "釜山", isPopular: true,
       description: "機張的樂天世界主題樂園。",
       officialWebsite: "https://adventurebusan.lotteworld.com/",
       location: { lat: 35.1946426, lng: 129.214774 },
@@ -80,7 +80,7 @@ export const BUSAN_DATA: CityData = {
       ticketOptions: [{ id: "tkt_BEACH_TRAIN", name: "自由上下車 (成人)", price: 16000, description: "官網：單程 ₩8,000～10,000、搭兩次 ₩14,000。", buyUrl: "https://www.bluelinepark.com/eng/fare.do", provenance: { source_name: "Blue Line Park 官方票價（與 Visit Busan Pass 官網一致）", source_url: "https://www.bluelinepark.com/eng/fare.do", fetched_at: CHECKED, is_official: true }, flags: [] }],
     },
     {
-      id: "attr_PUS_005", name: "松島海上纜車 (Songdo Marine Cable Car)", aliases: ["Songdo Marine Cable Car", "Busan Air Cruise", "송도해상케이블카", "松島纜車"], cityName: "釜山", isPopular: true,
+      id: "attr_PUS_005", googlePlaceIds: ["ChIJQehEaUToaDURU7CTL4IJmZY"], name: "松島海上纜車 (Songdo Marine Cable Car)", aliases: ["Songdo Marine Cable Car", "Busan Air Cruise", "송도해상케이블카", "松島纜車"], cityName: "釜山", isPopular: true,
       description: "松島海水浴場跨海的纜車。",
       officialWebsite: "https://www.busanaircruise.co.kr/",
       location: { lat: 35.0768018, lng: 129.023402 },
@@ -88,7 +88,7 @@ export const BUSAN_DATA: CityData = {
       ticketOptions: [{ id: "tkt_SONGDO_CABLE", name: "一般車廂 Air 來回 (成人)", price: 19000, description: "透明地板 Crystal 來回 ₩24,000。", provenance: vbp(), flags: [] }],
     },
     {
-      id: "attr_PUS_006", name: "Skyline Luge 釜山", aliases: ["Skyline Luge Busan", "스카이라인루지 부산", "釜山斜坡滑車"], cityName: "釜山",
+      id: "attr_PUS_006", googlePlaceIds: ["ChIJ-5-zWheNaDUR5_hcfQgCFk8"], name: "Skyline Luge 釜山", aliases: ["Skyline Luge Busan", "스카이라인루지 부산", "釜山斜坡滑車"], cityName: "釜山",
       description: "機張的斜坡滑車。",
       officialWebsite: "https://busan.skylineluge.kr/",
       location: { lat: 35.1947578, lng: 129.218817 },
@@ -96,20 +96,20 @@ export const BUSAN_DATA: CityData = {
       ticketOptions: [{ id: "tkt_SKYLINE_LUGE", name: "滑車 2 趟 (成人)", price: 34000, description: "通票也可以改換 Hyfly 1 趟（一般價 ₩45,000），二選一。", provenance: vbp(), flags: [] }],
     },
     {
-      id: "attr_PUS_007", name: "新世界 Spa Land (Spa Land Centum City)", aliases: ["Spa Land Centum City", "SPA LAND", "스파랜드 센텀시티", "Spa Land"], cityName: "釜山",
+      id: "attr_PUS_007", googlePlaceIds: ["ChIJDT_5v8aSaDURXW8rEbumGh8"], name: "新世界 Spa Land (Spa Land Centum City)", aliases: ["Spa Land Centum City", "SPA LAND", "스파랜드 센텀시티", "Spa Land"], cityName: "釜山",
       description: "新世界百貨 Centum City 的汗蒸幕溫泉，限 4 小時。",
       location: { lat: 35.1689459, lng: 129.129642 },
       ticketOptions: [{ id: "tkt_SPA_LAND", name: "入場 4 小時 (成人)", price: 26000, provenance: vbp(), flags: [] }],
     },
     {
-      id: "attr_PUS_008", name: "Arte Museum 釜山", aliases: ["Arte Museum Busan", "ARTE MUSEUM BUSAN", "아르떼뮤지엄 부산"], cityName: "釜山",
+      id: "attr_PUS_008", googlePlaceIds: ["ChIJvX_SQwDvaDURS28S4RX5ZVM"], name: "Arte Museum 釜山", aliases: ["Arte Museum Busan", "ARTE MUSEUM BUSAN", "아르떼뮤지엄 부산"], cityName: "釜山",
       description: "影島的沉浸式光影展。",
       location: { lat: 35.087253, lng: 129.07633 },
       // 平日 ₩22,000、假日 ₩25,000：契約沒有平日／假日價，放平日價（較低，保守）
       ticketOptions: [{ id: "tkt_ARTE_BUSAN", name: "入場 (成人)", price: 22000, description: "平日價；週末與國定假日 ₩25,000。", provenance: vbp(), flags: [] }],
     },
     {
-      id: "attr_PUS_009", name: "釜山電影體驗博物館 (Busan Museum of Movies)", aliases: ["Busan Museum of Movies", "부산영화체험박물관"], cityName: "釜山",
+      id: "attr_PUS_009", googlePlaceIds: ["ChIJ2eNoiHTpaDUROvt2dSyLeI4"], name: "釜山電影體驗博物館 (Busan Museum of Movies)", aliases: ["Busan Museum of Movies", "부산영화체험박물관"], cityName: "釜山",
       description: "中區的電影體驗博物館。週一休館。",
       location: { lat: 35.1019548, lng: 129.033563 },
       ticketOptions: [{ id: "tkt_MUSEUM_OF_MOVIES", name: "入館 (成人)", price: 10000, description: "週一休館。", provenance: vbp(), flags: [] }],
