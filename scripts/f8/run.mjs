@@ -14,7 +14,7 @@
  * 需要 .env.local：
  *   GEMINI_API_KEY=...
  *   GEMINI_MODEL=gemini-3.8-flash
- *   F8_DOCS_DIR=考卷檔案所在的資料夾（vault 的 1 Projects/票券通卡比價王/04 原文）
+ *   F8_DOCS_DIR=考卷檔案所在的資料夾（Mac 的 scripts/private/sources，gitignored；2026-12-09 從 vault 04 原文搬來）
  *
  * 執行：node scripts/f8/run.mjs          全部 18 次
  *       node scripts/f8/run.mjs --dry    只印出 prompt，不呼叫 API
