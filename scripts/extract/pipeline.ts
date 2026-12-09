@@ -71,7 +71,9 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * Wiener Linien 官網寫核心區涵蓋「維也納所有大眾運輸」，Wiener Linien 只在市內營運，Camilla 在當地搭過也確認不用另付。
    * 只改列出的業者；ÖBB 火車跨出市界（機場、郊區）照舊依路線圖＝不確定
    */
-  allLinesOperators?: string[] }> = {
+  allLinesOperators?: string[];
+  /** 官網寫「每個設施限一次」但 AI 沒寫成條件的，全部補上 once_per_pass（保守：同一處去第二次照原價） */
+  addOncePerPass?: boolean }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -115,6 +117,16 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   salzburg_card_72: { file: "salzburg-card-72.ts", exportName: "SALZBURG_CARD_72", id: "pass_ATT_SZG_CARD72", cities: ["薩爾斯堡"], category: "attraction",
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
+  // 2026-12-09 首爾換真資料（Camilla 選甲＝AI 讀官方條款，跟奧地利同一套）。原本的「24小時券 ₩50,000」是示範資料編的，
+  // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（vault 3 Resources/PDFs/【F8 首爾】Discover Seoul Pass *）
+  dsp_72h: { file: "dsp-72h.ts", exportName: "DSP_72H", id: "pass_ATT_SEL_DSP72", cities: ["首爾"], category: "attraction", addOncePerPass: true,
+    groupName: "Discover Seoul Pass", passName: "72 小時", summary: "70 多個合作設施各免費一次（含樂天世界、N首爾塔、四大宮），第一次使用起 72 小時；限外國旅客。" },
+  dsp_120h: { file: "dsp-120h.ts", exportName: "DSP_120H", id: "pass_ATT_SEL_DSP120", cities: ["首爾"], category: "attraction", addOncePerPass: true,
+    groupName: "Discover Seoul Pass", passName: "120 小時", summary: "70 多個合作設施各免費一次，第一次使用起 120 小時；限外國旅客。" },
+  dsp_pick3_basic: { file: "dsp-pick3-basic.ts", exportName: "DSP_PICK3_BASIC", id: "pass_ATT_SEL_DSPP3", cities: ["首爾"], category: "attraction", addOncePerPass: true,
+    groupName: "Discover Seoul Pass", passName: "Pick 3 Basic", summary: "任選 3 個合作設施（不含主題樂園），第一次使用起 5 天；限外國旅客。" },
+  dsp_pick3_theme: { file: "dsp-pick3-theme.ts", exportName: "DSP_PICK3_THEME", id: "pass_ATT_SEL_DSPP3T", cities: ["首爾"], category: "attraction",
+    groupName: "Discover Seoul Pass", passName: "Pick 3 主題樂園", summary: "三個主題樂園選一個＋另外兩個合作設施，第一次使用起 5 天；限外國旅客。" },
   // 2026-12-09：釜山（Camilla 選甲＝新地區先做釜山）。官方通票 Visit Busan Pass 四種；
   // BIG3／BIG5 是「A 組選幾個＋B 組選幾個」，用契約 v3.19 的分組額度（決定 54，Camilla 選乙）。
   // 實體卡要自己儲值才能搭車，票價不含車資，所以這兩張沒有交通涵蓋（城市觀光巴士、海岸列車在免費景點清單裡，當景點算）
@@ -283,7 +295,7 @@ export const ITEMS: Item[] = [
   { key: "coverage", label: "涵蓋設施（票價已包含）", hint: "買了票就能免費進去的設施。只是出示票券打折、送東西的不算，那些在第二段的「折扣與優惠」。", money: true, alwaysReview: false,
     get: r => r.coverage ?? [], set: (r, v) => { r.coverage = v; },
     canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.discount ? `${c.discount.kind}:${c.discount.value}` : ""}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${norm(c.nameInTerms)}`))),
-    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}` : c.mode === "discount" ? (c.discount?.kind === "percent" ? `折 ${c.discount.value}%` : `折抵 ${c.discount?.value}`) : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
+    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}` : c.mode === "discount" ? (c.discount?.kind === "percent" ? `折 ${c.discount.value}%` : `折抵 ${c.discount?.value}`) : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.note ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
   { key: "rules", label: "交通規則", hint: "這張票可以搭哪些交通工具、哪些範圍。", money: true, alwaysReview: false,
     get: r => r.transportCoverage?.rules ?? [], set: (r, v) => { r.transportCoverage = { ...(r.transportCoverage ?? {}), rules: v }; },
     canon: v => JSON.stringify(sorted((v ?? []).map((x: any) => JSON.stringify({
@@ -683,6 +695,14 @@ function publish(key: string) {
       });
     }
     if (n) log.push(`「${cfg.oncePerPassTexts.join("／")}」${n} 條換成每處限一次（pipeline 設定，原文一字不差才換）`);
+  }
+  if (cfg.addOncePerPass) {
+    let n = 0;
+    for (const c of result.coverage ?? []) {
+      c.conditions ??= [];
+      if (!c.conditions.some((k: any) => k.kind === "once_per_pass")) { c.conditions.push({ kind: "once_per_pass" }); n++; }
+    }
+    if (n) log.push(`${n} 個設施補上每處限一次（官網：One admission per attraction）`);
   }
   if (cfg.capPrices) {
     const keys = Object.entries(cfg.capPrices);

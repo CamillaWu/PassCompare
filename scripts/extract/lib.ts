@@ -61,7 +61,12 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
   "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},
   "coverage": [票價已經包含的設施（免費入場，或任選 N 個），以及持票買門票一律打固定折扣、沒有其他條件的設施（mode "discount"，例：登山鐵道 50% off）。有條件的折扣（限某些時段、限套餐、要另外出示東西）、送東西的不放這裡，放 perks
     {"mode":"full"|"quota"|"discount", "discount":{"kind":"percent","value":折掉幾%} 或 {"kind":"amount","value":折抵金額}（discount 才有）, "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "nameInTerms":"設施名，照抄原文",
-     "conditions":[{"kind":"other","text":"限制"}], "evidence":[引文]}],
+     "conditions":[使用這個設施的限制，下列其中一種；沒有限制就省略
+        {"kind":"once_per_pass"}（效期內每處限用一次）
+        | {"kind":"reservation_required","note":"…"}（照做就能用、只是提醒：要先預約、到指定窗口換票、出示護照、要跟導覽團參觀；
+            以及免費的是哪一部分的說明，例如「只含觀景台，不含纜車」「不含快速通關（Magic Pass）、投幣設施」）
+        | {"kind":"other","text":"…"}（會讓這張票在某些日子或時段完全用不了的限制，例如只限平日、只限某個時段、暫停營業期間、現場客滿就不能用）。
+        營業資訊（公休日、營業時間、最後入場時間）不是限制，不要放進 conditions], "evidence":[引文]}],
   "transportCoverage": 不含交通就省略。{
     "rules":[{
       "operators":[{"nameInTerms":"業者名，照抄原文"}]（條款沒寫業者就省略；省略時 scope 只能用 listed_stations。條款用發照單位或主管機關表示範圍時，例如「首爾市發照的公車」，nameInTerms 填那個發照單位在當地語言的正式名稱，例如「서울특별시」，aliases 放條款原文寫法）,
@@ -103,6 +108,12 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
 
 說明文字的語言：所有 note、eligibility.other、deviceRestriction 都用繁體中文寫給看不懂日文、英文的台灣旅客看（金額、時間、App 名稱照抄）。原文只放在引文的 quote。nameInTerms、管道名稱照原文，不要翻譯（比對要用原名）。`;
 
+// conditions 分三種（2026-12-09 Camilla 選乙＝改 prompt 重讀）：原本只給 AI「other」一種，
+// 讀首爾 Discover Seoul Pass 時它把公休日、換票地點、「每處限一次」全寫成 other，引擎照規則當作不涵蓋，
+// 120 小時券一個景點都算不到。讓 AI 直接分好類，營業資訊不進 conditions，比在 pipeline 逐字列白名單好維護。
+// 同日第二輪（Camilla 選丙）：第一輪後 AI 仍把「只含觀景台、不含纜車」「不含 Magic Pass」「要跟導覽團」寫成 other，
+// N 塔、樂天、宗廟算成不涵蓋。這些是說明免費的是哪一部分，對不對得上行程那張票由名稱比對負責（CLAUDE.md 規則 4），
+// 所以改放提醒（資料契約 reservation_required 2026-12-09 的說明）。
 const RULE_1 = `讀條款時遵守：條款列出完整清單時，沒列出的就是「不包含」，不是「沒寫」。只有「例如…等」舉例式的清單，沒列出才是「條款沒寫」。`;
 
 const TIER = { terms: "條款", official_other: "官方其他頁面", unofficial: "非官方" } as Record<string, string>;

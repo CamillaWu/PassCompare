@@ -26,12 +26,13 @@ import { z } from "zod";
  *  - v3.19（決定 54）：額度制可以分組（quotaGroup），例 BIG3＝A 組任選 1＋B 組任選 2
  *  - v3.20（決定 55、56）：效期多「M 天內任選 N 天」（flexible_days）；通票可以有門票原價合計上限（valueCap、capPrice）
  *  - v3.22（決定 58）：折扣算進價格。涵蓋多 discount 模式、交通規則多 discount；不疊加，取自付最少的一張（v3.21 照順序額度已撤回，跳號）
+ *  - v3.23（決定 59）：景點加選填 googlePlaceIds，Google 地點 ID 相同直接算同一個景點
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.22.0";
+export const CONTRACT_VERSION = "3.23.0";
 
 // ==========================================
 // 出處與旗標
@@ -222,7 +223,7 @@ export const CoverageConditionSchema = z.discriminatedUnion("kind", [
     from: z.string().optional(),
     otherwise: DiscountSchema.optional(),
   }),
-  /** 要先預約或換券。不影響金額，只顯示提醒 */
+  /** 要先預約或換券，或「照做就能用」的提醒（跟導覽團、只含觀景台這類範圍說明，2026-12-09 起）。不影響金額，只顯示提醒 */
   z.object({ kind: z.literal("reservation_required"), note: z.string() }),
   /** 效期內每處限用一次。引擎會算：同一景點第二次去以原價計 */
   z.object({ kind: z.literal("once_per_pass") }),
@@ -522,6 +523,13 @@ export const AttractionSchema = z.object({
   officialWebsite: z.string().url().optional(),
   /** 查路線用。沒有位置的景點不產生路段 */
   location: z.object({ lat: z.number(), lng: z.number() }).optional(),
+  /**
+   * 這個景點在 Google 地圖上的地點 ID（v3.23，決定 59，2026-12-09 Camilla 選甲）。
+   * 為什麼是陣列：同一個景點常有好幾個 ID（售票處、入口、設施本身分開登記，F10 第一輪就碰過）。
+   * 為什麼只存 ID：Google 條款只准永久存 place_id，名稱、座標、營業時間都不能抄進來（PRD 4.2 2026-11-25），
+   * 所以 location、name 照舊是我們自己從官網讀到的。由 scripts/places-ids.mjs 找，報告請 Camilla 挑
+   */
+  googlePlaceIds: z.array(z.string().min(1)).optional(),
   /** 屬於地區裡的哪個城市（5C）。單一城市的資料可以不填 */
   cityName: z.string().optional(),
   /** 區域（溫泉街、老街）沒有門票，只用來排行程、算交通（v3.5，決定 39）。沒填＝attraction */
