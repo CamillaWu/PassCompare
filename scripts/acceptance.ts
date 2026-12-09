@@ -35,6 +35,35 @@ import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 
+/**
+ * 首爾的舊示範通票「Discover Seoul Pass 24小時券」（固定測資）。
+ * 2026-12-09 首爾換成官網真資料後，官網沒有 24 小時券，資料裡拿掉了；但引擎的測試（24 小時票跨天、折扣只顯示、
+ * 資料守門、推薦卡）需要一張規則簡單、不會跟著官網改的票，所以留在驗收題裡當固定測資，只換掉真的 Discover Seoul Pass
+ */
+const DSP24_FIXTURE: Pass = {
+  id: "pass_ATT_SEL_DSP24", name: "24小時券", groupName: "Discover Seoul Pass", category: "attraction", price: 50000,
+  validity: { type: "continuous_hours", hours: 24 }, startTrigger: "first_use",
+  coverage: [
+    { mode: "full", nameInTerms: "景福宮", conditions: [{ kind: "once_per_pass" }] },
+    { mode: "full", nameInTerms: "昌德宮", conditions: [{ kind: "once_per_pass" }] },
+    { mode: "full", nameInTerms: "N首爾塔 展望台", conditions: [{ kind: "once_per_pass" }] },
+    { mode: "full", nameInTerms: "樂天世界 綜合使用券 1 Day", conditions: [{ kind: "once_per_pass" }] },
+  ],
+  perks: [{ nameInTerms: "樂天世界塔 首爾天空 普通票", offer: { kind: "percent", value: 30 } }],
+  purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] },
+  rawTerms: "測資：啟用後 24 小時內，指定景點各免費入場一次；部分設施為折扣。",
+  purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.discoverseoulpass.com/" }],
+  provenance: { source_name: "驗收測資", source_url: "https://www.discoverseoulpass.com/", fetched_at: "2026-09-10T22:00:00Z", is_official: true },
+  flags: [],
+} as Pass;
+
+/** 首爾資料，但通票換成固定測資：拿掉真的 Discover Seoul Pass，放回 24 小時券（氣候同行卡照舊） */
+function seoulDsp24(): SearchResults {
+  const data = getMockData("seoul");
+  const others = data.passes.filter(p => p.groupName !== "Discover Seoul Pass");
+  return { ...data, passes: [...resolveCoverageMatches([DSP24_FIXTURE], data.attractions), ...others] };
+}
+
 let failed = 0;
 let id = 0;
 
@@ -287,11 +316,11 @@ console.log("\n5B 交通：每個方案挑自己的走法");
   const out = run(data, days, undefined, legs);
   const baseline = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
   const cc = out.results.find(r => r.planName.includes("1日券"))!;
-  // 全部單買：門票 3,000 + 26,000；三段各一趟 1,550（行程裡的 3 趟「搭一趟車」因為填了住宿不計）
-  check("全部單買 ₩33,650（搭一趟車不重複計）", baseline.price_total === 33650, `實際 ${baseline.price_total}`);
+  // 全部單買：門票 3,000 + 29,000（N首爾塔 2026-12-09 換官網價）；三段各一趟 1,550（行程裡的 3 趟「搭一趟車」因為填了住宿不計）
+  check("全部單買 ₩36,650（搭一趟車不重複計）", baseline.price_total === 36650, `實際 ${baseline.price_total}`);
   check("全部單買走最快的路線", baseline.transportMinutes === 27 && baseline.fastestTransportMinutes === 27, `${baseline.transportMinutes}/${baseline.fastestTransportMinutes}`);
   check("氣候同行卡方案：改搭有涵蓋的公車，比最快多 13 分", cc.transportMinutes === 40 && cc.fastestTransportMinutes === 27, `${cc.transportMinutes}/${cc.fastestTransportMinutes}`);
-  check("氣候同行卡方案：5,000 ＋ 門票 29,000 ＋ 查不到的一段 1,550 ＝ ₩35,550", cc.price_total === 35550, `實際 ${cc.price_total}`);
+  check("氣候同行卡方案：5,000 ＋ 門票 32,000 ＋ 查不到的一段 1,550 ＝ ₩38,550", cc.price_total === 38550, `實際 ${cc.price_total}`);
   const legComp = cc.components.find(c => c.name.startsWith("交通路段"))!;
   check("查不到的路段標 ROUTE_UNAVAILABLE", legComp.flags.includes("ROUTE_UNAVAILABLE"));
   check("計算前提說明路段怎麼算", out.assumptions.some(a => a.key === "legs"));
@@ -779,7 +808,7 @@ console.log("\nv3.3 交通「不確定」");
 
 console.log("\nv3.3 折扣與優惠、購買須知");
 {
-  const data = getMockData("seoul");
+  const data = seoulDsp24();
   const out = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ticket("tkt_SEOULSKY")] }]);
   const dsp = out.results.find(r => r.planName.includes("Discover Seoul"))!;
   const sky = dsp.components.find(c => c.id === "tkt_SEOULSKY")!;
@@ -805,7 +834,7 @@ console.log("\nv3.3 折扣與優惠、購買須知");
 
 console.log("\nv3.4 購買管道、提醒標籤");
 {
-  const data = getMockData("seoul");
+  const data = seoulDsp24();
   const days = [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }];
   const passOf = (d: SearchResults, name: string) => run(d, days).results.find(r => r.planName.includes(name))?.components.find(c => c.type === "pass");
   const cc = passOf(data, "1日券")!;
@@ -838,9 +867,30 @@ console.log("\nv3.4 購買管道、提醒標籤");
   check("景點門票的 buyUrl 也只收 https", !TicketSchema.safeParse({ ...data.attractions[0].ticketOptions[0], buyUrl: "javascript:alert(1)" }).success);
 }
 
-console.log("\n資料守門（PRD 4.2，2026-11-26）");
+console.log("\n首爾真資料：Discover Seoul Pass（2026-12-09 AI 讀官方條款）");
 {
   const data = getMockData("seoul");
+  const pass = (id: string) => data.passes.find(p => p.id === id)!;
+  const matched = (id: string) => new Set(pass(id).coverage.map(c => c.match?.ticketId).filter(Boolean));
+  const ours = data.attractions.flatMap(a => a.ticketOptions.map(t => t.id)).filter(t => t !== "tkt_SEOULSKY");
+  check("72 小時：產品裡 10 個景點都對到（首爾天空不在免費清單）", ours.every(t => matched("pass_ATT_SEL_DSP72").has(t)), JSON.stringify(ours.filter(t => !matched("pass_ATT_SEL_DSP72").has(t))));
+  check("120 小時：同樣 10 個都對到", ours.every(t => matched("pass_ATT_SEL_DSP120").has(t)));
+  check("Pick 3 Basic：樂天世界（主題樂園）不在涵蓋裡", !matched("pass_ATT_SEL_DSPP3").has("tkt_LOTTEWORLD") && matched("pass_ATT_SEL_DSPP3").has("tkt_NTOWER"));
+  check("示範的 24 小時券已拿掉", !data.passes.some(p => p.id === "pass_ATT_SEL_DSP24"));
+  check("每張首爾通票都有官方來源", data.passes.every(p => p.provenance.is_official));
+  const day = { dayIndex: 1, items: ["tkt_GYEONGBOK", "tkt_CHANGDEOK", "tkt_NTOWER", "tkt_LOTTEWORLD", "tkt_COEXAQUA"].map(ticket) };
+  const out = run(data, [day]);
+  const best = out.results.find(r => r.isBestValue)!;
+  check("一天排五個（單買 ₩137,000）：最划算是 72 小時 ₩90,000", best.planName.includes("72 小時") && best.price_total < 137000, `${best.planName} ${best.price_total}`);
+  const p120 = out.results.find(r => r.planName.includes("120 小時"))!;
+  check("120 小時：公休、換票處只是提醒，景福宮照樣涵蓋（付 0）", p120.daily[0].lines.find(l => l.name.startsWith("景福宮"))?.paid === 0, JSON.stringify(p120.daily[0].lines.map(l => [l.name, l.paid])));
+  const p3 = out.results.find(r => r.planName.includes("Pick 3 Basic"))!;
+  check("Pick 3 Basic：選最貴的 3 個（COEX、N首爾塔、景福宮或昌德宮），樂天世界照原價", p3.daily[0].lines.find(l => l.name.startsWith("樂天世界"))?.paid === 67000 && p3.daily[0].lines.filter(l => l.paid === 0).length === 3, JSON.stringify(p3.daily[0].lines.map(l => [l.name, l.paid])));
+}
+
+console.log("\n資料守門（PRD 4.2，2026-11-26）");
+{
+  const data = seoulDsp24();
   // Discover Seoul Pass 涵蓋 4 個景點，單買總和 94,000；行程排這 4 個
   const days = [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ticket("tkt_CHANGDEOK"), ticket("tkt_NSEOUL"), ticket("tkt_LOTTEWORLD")] }];
   const base = data.passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
@@ -936,6 +986,31 @@ console.log("\n名稱比對不把地名算進去（2026-12-09，洞爺湖溫泉�
   check("熱門景點也一樣：Google「洞爺湖温泉」對不到遊覽船", !matchAttraction({ id: "x", name: "洞爺湖温泉", ...at }, data.attractions));
 }
 
+console.log("\nv3.23 景點的 Google 地點 ID（決定 59，2026-12-09）");
+{
+  const base = getMockData("hokkaido");
+  // 假 ID：測規則本身，不靠真的資料裡有沒有填
+  const CRUISE = "test_cruise_id", ONSEN = "test_onsen_id";
+  const data = { ...base, attractions: base.attractions.map(a => a.id === "attr_TOY_001" ? { ...a, googlePlaceIds: ["test_cruise_other", CRUISE] } : a) };
+  const at = { lat: 42.5655, lng: 140.8196 };
+  const far = { lat: 35.0, lng: 135.0 };
+  const byId = placeToItem(data, { name: "Toyako Kisen Co., Ltd.", ...far, placeId: CRUISE });
+  check("ID 相同：名稱是英文、座標不近也對到遊覽船門票", byId.type === "ticket" && byId.refId === "tkt_TOYACRUISE", JSON.stringify(byId));
+  check("ID 相同：同一景點的第二個 ID 也算", matchAttraction({ id: CRUISE, name: "完全不像的名字", ...far }, data.attractions)?.id === "attr_TOY_001");
+  const onsen = placeToItem(data, { name: "洞爺湖温泉", ...at, placeId: ONSEN });
+  check("回歸：洞爺湖溫泉（不同 ID）照樣不會變成中島遊覽船", onsen.type === "place" && onsen.reason === "unpriced", JSON.stringify(onsen));
+  check("回歸：熱門景點的洞爺湖溫泉（不同 ID）也對不到遊覽船", !matchAttraction({ id: ONSEN, name: "洞爺湖温泉", ...at }, data.attractions));
+  const fallback = placeToItem(data, { name: "洞爺湖汽船", ...at, placeId: "test_unknown_id" });
+  check("ID 沒登記：照舊用名稱對到遊覽船（ID 不同不否決）", fallback.type === "ticket" && fallback.refId === "tkt_TOYACRUISE");
+  // 真的資料（2026-12-09 Camilla 在《景點 Google 地點 ID》勾的）：遊覽船只收她勾的 ID；
+  // 碼頭旁另一個「近但名稱不像」的候選她沒勾，這個 ID 來的地點不能變成遊覽船
+  const realCruise = base.attractions.find(a => a.id === "attr_TOY_001")?.googlePlaceIds?.[0];
+  check("真資料：遊覽船有 Camilla 確認的地點 ID", realCruise === "ChIJBWHLUL3in18RLwQRTMlOq1U", realCruise);
+  check("真資料：她沒勾的碼頭旁候選（洞爺湖溫泉一帶）不會變成遊覽船", !matchAttraction({ id: "ChIJ8yF8s73in18RzfiK1QC8ttQ", name: "洞爺湖温泉", ...at }, base.attractions));
+  check("真資料：每個景點都有地點 ID（72 個，2026-12-09）", ["hokkaido", "austria", "busan", "hongkong", "seoul", "tokyo", "osaka"].every(k => getMockData(k).attractions.every(a => (a.googlePlaceIds?.length ?? 0) > 0)));
+  check("沒填 googlePlaceIds 的舊資料照常通過契約檢查", base.attractions.every(a => a.googlePlaceIds === undefined || a.googlePlaceIds.length > 0));
+}
+
 console.log("\nv3.6 去這個地點常用哪張票（決定 40）");
 {
   const data = getMockData("hokkaido");
@@ -956,17 +1031,17 @@ console.log("\nv3.6 去這個地點常用哪張票（決定 40）");
 
 console.log("\nC3 用通票可以省錢的 5 個");
 {
-  const seoul = passPicks(getMockData("seoul"));
+  const seoul = passPicks(seoulDsp24());
   check("首爾：4 個被 Discover Seoul Pass 涵蓋，依單買價格高到低", seoul.picks.map(p => p.attraction.name.replace(/\s*\(.*\)$/, "")).join("、") === "樂天世界、N首爾塔、景福宮、昌德宮", seoul.picks.map(p => p.attraction.name).join("、"));
   check("寫「涵蓋」不寫「可省」", seoul.picks.every(p => p.label.includes("涵蓋") && !p.label.includes("省")));
   const tokyo = passPicks(getMockData("tokyo"));
   check("額度制寫「可選（任選 N 個）」", tokyo.picks.length > 0 && tokyo.picks.every(p => /可選（任選 \d+ 個）/.test(p.label)), tokyo.picks[0]?.label);
-  const ex = passPicks(getMockData("seoul"), seoul.picks.map(p => p.attraction.id));
+  const ex = passPicks(seoulDsp24(), seoul.picks.map(p => p.attraction.id));
   check("熱門清單已列的不重複：全部排除時沒有推薦，但知道有涵蓋的景點", ex.picks.length === 0 && ex.coveredTotal === 4);
-  check("最多 5 個", passPicks(getMockData("seoul"), [], 2).picks.length === 2);
+  check("最多 5 個", passPicks(seoulDsp24(), [], 2).picks.length === 2);
   // 2026-12-08 Camilla 選乙：行程有地點時，只推薦跟行程有關的
   check("行程空白：列附近有涵蓋的（browse）", seoul.mode === "browse");
-  const sData = getMockData("seoul");
+  const sData = seoulDsp24();
   const gy = sData.attractions.find(a => a.name.startsWith("景福宮"))!;
   const rel = passPicks(sData, [], undefined, [], 30, [gy.ticketOptions[0].id]);
   check("行程有景福宮：推薦同一張 Discover Seoul Pass 的其他景點，不含景福宮本身", rel.mode === "related" && rel.picks.length === 3 && !rel.picks.some(p => p.attraction.id === gy.id), rel.picks.map(p => p.attraction.name).join("、"));
@@ -982,7 +1057,7 @@ console.log("\nC3 用通票可以省錢的 5 個");
   const browse = passPicks(hkd, [], undefined, maruyama, 30);
   const jz = browse.picks.filter(p => p.label.startsWith("定鐵巴士 定山溪"));
   check("行程空白、打開札幌：定山溪 6 間合成一張代表卡（最貴的當代表），其他 5 間在展開裡", jz.length === 1 && jz[0].siblings?.length === 5 && jz[0].siblings.every(sb => sb.ticket.price <= jz[0].ticket.price), JSON.stringify(browse.picks.map(p => [p.attraction.name, p.siblings?.length])));
-  check("full 涵蓋的不合併（首爾 4 個照樣 4 張）", passPicks(getMockData("seoul")).picks.length === 4 && passPicks(getMockData("seoul")).picks.every(p => !p.siblings));
+  check("full 涵蓋的不合併（首爾 4 個照樣 4 張）", passPicks(seoulDsp24()).picks.length === 4 && passPicks(seoulDsp24()).picks.every(p => !p.siblings));
   const tyo = getMockData("tokyo").attractions;
   check("沒有座標的景點用名稱對：Google「東京晴空塔」對到我們的晴空塔", matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.id === "attr_TYO_001" || matchAttraction({ id: "x", name: "東京晴空塔", lat: 35.71, lng: 139.81 }, tyo)?.name.startsWith("東京晴空塔") === true);
   check("沒有座標的景點：名稱太短或只是相似不算（「明治神宮」對不到）", !matchAttraction({ id: "x", name: "明治神宮", lat: 35.67, lng: 139.69 }, tyo));
@@ -1107,7 +1182,7 @@ console.log("\nv3.7 AI 讀的通票記檢查方式（決定 41）");
 
 console.log("\nE、F 站 每天的明細（2026-11-26）");
 {
-  const sel = getMockData("seoul");
+  const sel = seoulDsp24();
   const tid = (n: string) => sel.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id;
   const days = [
     { dayIndex: 1, items: rides(2) },
@@ -1126,7 +1201,8 @@ console.log("\nE、F 站 每天的明細（2026-11-26）");
   const wc = best.windowChoices.find(w => w.passId === "pass_ATT_SEL_DSP24");
   // v3.15（決定 50）改了答案，看過結果才改：24 小時票可以第 2 天中午到昌德宮才開，用到第 3 天早上的樂天世界
   //（推算 11:30 開、隔天 09:30 到，在 22 小時內），比只用第 3 天多涵蓋 ₩29,000
-  check("為什麼用在第 2～3 天：第 2 天約 11:30 開，涵蓋 ₩91,000；次好是只用第 3 天 ₩62,000", wc?.chosen.fromDay === 2 && wc.chosen.toDay === 3 && wc.chosen.value === 91000 && wc.nextBest?.fromDay === 3 && wc.nextBest.value === 62000, JSON.stringify(wc));
+  // 2026-12-09 首爾門票換官網價：樂天世界 ₩62,000 → ₩67,000、N首爾塔 ₩26,000 → ₩29,000，所以涵蓋金額跟著變（昌德宮 3,000＋N首爾塔 29,000＋樂天 67,000）
+  check("為什麼用在第 2～3 天：第 2 天約 11:30 開，涵蓋 ₩99,000；次好是只用第 3 天 ₩67,000", wc?.chosen.fromDay === 2 && wc.chosen.toDay === 3 && wc.chosen.value === 99000 && wc.nextBest?.fromDay === 3 && wc.nextBest.value === 67000, JSON.stringify(wc));
   const dsp = best.components.find(c => c.id === "pass_ATT_SEL_DSP24");
   check("收據寫出開卡時刻：第 2 天約 11:30 開始用", !!dsp?.notes?.includes("第 2 天約 11:30 開始用"), dsp?.notes);
   const hkd = run(getMockData("hokkaido"), [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }]);
