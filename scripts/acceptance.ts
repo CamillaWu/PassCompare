@@ -1616,11 +1616,20 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const d = getMockData("hongkong");
     check("香港是港幣、Google 路線、國家 HK、不帶 MOCK_DATA", d.locationInfo.currencyCode === "HKD" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "HK" && !d.meta.flags.includes("MOCK_DATA"));
     check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
-    check("14 張通票都在：Go City 全包 7、Explorer 5、Essentials 1、港鐵遊客一日通 1", d.passes.length === 14 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(d.passes.map(p => p.id)));
+    check("18 張通票都在：Go City 全包 7、Explorer 5、Essentials 1、港鐵遊客一日通 1、Klook 4", d.passes.length === 18 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(d.passes.map(p => p.id)));
     // Go City 三種都涵蓋這 6 個景點裡的一部分；條款原名要對到門票，不然省的錢算不出來
     const ai = d.passes.find(p => p.id === "pass_ATT_HKG_GCAI1")!;
     const aiTickets = ai.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId).sort();
     check("全包票對到 6 個景點的門票", aiTickets.length === 6, JSON.stringify(aiTickets));
+    // Klook 條款寫中文商品名；海洋公園是「精選」要加購，不算涵蓋（Camilla 12-09 選原價比）
+    const klk = d.passes.find(p => p.id === "pass_ATT_HKG_KLK2")!;
+    const klkTickets = klk.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId).sort();
+    check("Klook 選 2 對到昂坪、山頂、杜莎、LEGOLAND 4 張門票，沒有海洋公園", JSON.stringify(klkTickets) === JSON.stringify(["tkt_LEGOLAND_DC_HK", "tkt_MADAME_TUSSAUDS_HK", "tkt_NP360_STANDARD", "tkt_PEAK_TRAM_COMBO"]), JSON.stringify(klkTickets));
+    check("Klook 4 張用零售價：HK$580／875／1,115／1,413", ["KLK2:580", "KLK3:875", "KLK4:1115", "KLK5:1413"].every(x => { const [id, pr] = x.split(":"); return d.passes.find(p => p.id === `pass_ATT_HKG_${id}`)?.price === Number(pr); }));
+    // 杜莎 300＋昂坪 295＋LEGOLAND 199＋山頂 182＝976；Klook 選 2 挑最貴的杜莎、昂坪，另付 381
+    const klOut = run({ ...d, passes: d.passes.filter(p => p.id === "pass_ATT_HKG_KLK2") }, [{ dayIndex: 1, items: [ticket("tkt_MADAME_TUSSAUDS_HK"), ticket("tkt_NP360_STANDARD"), ticket("tkt_LEGOLAND_DC_HK"), ticket("tkt_PEAK_TRAM_COMBO")] }]);
+    const klPlan = klOut.results.find(r => r.components.some(c => c.id === "pass_ATT_HKG_KLK2"));
+    check("Klook 選 2：HK$580＋LEGOLAND 199＋山頂 182＝HK$961", klPlan?.price_total === 961, String(klPlan?.price_total));
     check("全包 1～7 天都是「14 天內任選 N 天」、都有 purse 金額上限", d.passes.filter(p => p.id.startsWith("pass_ATT_HKG_GCAI")).every((p, i) => p.validity.type === "flexible_days" && p.validity.days === i + 1 && p.validity.withinDays === 14 && !!p.valueCap));
     check("Essentials 分組：必去 A 組任選 1、B 組任選 2", (() => { const e = d.passes.find(p => p.id === "pass_ATT_HKG_GCES")!; return e.coverage.every(c => c.mode === "quota" && (c.quotaGroup === "A" ? c.quota === 1 : c.quotaGroup === "B" && c.quota === 2)); })());
     check("港鐵遊客一日通是交通票、24 小時", (() => { const m = d.passes.find(p => p.id === "pass_TRN_HKG_MTRDAY")!; return m.category === "transport" && m.validity.type === "continuous_hours" && m.validity.hours === 24; })());

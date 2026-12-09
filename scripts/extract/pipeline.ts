@@ -59,7 +59,13 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * Wiener Linien 官網寫核心區涵蓋「維也納所有大眾運輸」，Wiener Linien 只在市內營運，Camilla 在當地搭過也確認不用另付。
    * 只改列出的業者；ÖBB 火車跨出市界（機場、郊區）照舊依路線圖＝不確定
    */
-  allLinesOperators?: string[] }> = {
+  allLinesOperators?: string[];
+  /**
+   * 人看過確認的金額欄位（price、validity…），publish 放行（2026-12-09 加）。
+   * 為什麼：是非題有時問「超出範圍」的例子（第 35 天能不能用），答「不包含」才是確認讀對了，
+   * 但程式只認「包含／不用另外付錢」。題目沒記預期答案，只好照 Camilla 的實際回答手寫在這裡，寫明哪一題
+   */
+  humanConfirmed?: string[] }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -156,7 +162,8 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   // 2026-12-09 Klook Pass 香港、澳門（Camilla 選乙＝全部票種一次讀）。價格用零售價不用折扣價（Camilla 選甲：折扣常變，用原價寧可低估）
   klook_hk_2: { file: "klook-pass-hk-2.ts", exportName: "KLOOK_PASS_HK_2", id: "pass_ATT_HKG_KLK2", cities: ["香港"], category: "attraction",
     groupName: "Klook Pass 香港", passName: "選 2 個", summary: "21 個一般景點任選 2 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
-  klook_hk_3: { file: "klook-pass-hk-3.ts", exportName: "KLOOK_PASS_HK_3", id: "pass_ATT_HKG_KLK3", cities: ["香港"], category: "attraction",
+  // 效期題問「第 35 天去杜莎包不包含」，Camilla 12-09 勾「不包含」＝確認 30 天效期讀對了
+  klook_hk_3: { file: "klook-pass-hk-3.ts", exportName: "KLOOK_PASS_HK_3", id: "pass_ATT_HKG_KLK3", cities: ["香港"], category: "attraction", humanConfirmed: ["validity"],
     groupName: "Klook Pass 香港", passName: "選 3 個", summary: "21 個一般景點任選 3 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
   klook_hk_4: { file: "klook-pass-hk-4.ts", exportName: "KLOOK_PASS_HK_4", id: "pass_ATT_HKG_KLK4", cities: ["香港"], category: "attraction",
     groupName: "Klook Pass 香港", passName: "選 4 個", summary: "21 個一般景點任選 4 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
@@ -655,7 +662,7 @@ function publish(key: string) {
   // 售價等欄位沒通過、但 Camilla 在確認清單勾了「不用另外付錢」（＝她看過官網確認讀對了）也放行（2026-12-09）。
   // 為什麼：SSNK 效期讀對了（官網寫 7-day），只是 AI 附的原文是另一句，程式找不到數字 7；人看過確認，比程式比對字串可靠
   // 釜山 24H／48H 的起算也是這樣過的：值 first_use 讀對了，是 AI 核對把舊標籤「開始使用那天」當成自然日
-  const confirmed = (u: any) => POSITIVE.includes(u.answer);
+  const confirmed = (u: any) => POSITIVE.includes(u.answer) || !!cfg.humanConfirmed?.includes(u.field);
   const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
