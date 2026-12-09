@@ -666,7 +666,7 @@
   },
   "roma_pass_48": {
     "name": "Roma Pass 48H",
-    "focus": "同一頁有 48H、72H 兩種，只填「48H」。price 填 38。quota 填 1。博物館清單每個設施都放 coverage（mode quota），nameInTerms 照抄清單名稱；寫 (reduced ticket only)、(temporarily closed)、(closed from ...) 的不要放 coverage。Galleria Borghese、Parco archeologico del Colosseo 條件寫 reservation_required。其他館只有打折，不要放 perks 以外的地方。官網 FAQ 寫免費名額可以自己選、不用是第一個，不要填 quotaOrder。交通：ATAC 羅馬市區公車、電車、地鐵無限搭，填 transportCoverage；不含機場線（Leonardo Express、FR1 等）。開始時間：博物館第一次刷卡、交通手動啟用，各自起算，填 first_use。購買後 6 個月內要用、不退款寫進 purchaseNotes。",
+    "focus": "同一頁有 48H、72H 兩種，只填「48H」。price 填 38。quota 填 1。博物館清單每個設施都放 coverage（mode quota），nameInTerms 照抄清單名稱；寫 (reduced ticket only)、(temporarily closed)、(closed from ...) 的不要放 coverage。Galleria Borghese、Parco archeologico del Colosseo 條件寫 reservation_required。其他館只有打折，不要放 perks 以外的地方。官網 FAQ 寫免費名額可以自己選、不用是第一個，不要填 quotaOrder。交通：ATAC 羅馬市區公車、電車、地鐵無限搭，填 transportCoverage；Roma Pass 官網沒單獨列機場線；ATAC ROMA 24H 頁（官方其他頁面）列的不適用（Cotral 往 Fiumicino 機場專線、Trenitalia 不停站機場直達車）也當作不含，寫成 exclusions，note 註明是引用 ATAC 頁。開始時間：博物館第一次刷卡、交通手動啟用，各自起算，填 first_use。購買後 6 個月內要用、不退款寫進 purchaseNotes。",
     "files": [
       {
         "id": "rp_card",
@@ -688,13 +688,20 @@
         "name": "Roma Pass FAQ（英文官網）",
         "url": "https://www.romapass.it/en/faq",
         "file": "【F8 羅馬】Roma Pass FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "atac24",
+        "tier": "official_other",
+        "name": "ATAC ROMA 24H（官網）",
+        "url": "https://www.atac.roma.it/en/tickets-and-passes/roma24h",
+        "file": "【F8 羅馬】ATAC ROMA 24H（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T11:30:00Z"
   },
   "roma_pass_72": {
     "name": "Roma Pass 72h",
-    "focus": "同一頁有 48H、72H 兩種，只填「72h」。price 填 62.9。quota 填 2（72h 的兩個免費名額不用連著用）。博物館清單每個設施都放 coverage（mode quota），nameInTerms 照抄清單名稱；寫 (reduced ticket only)、(temporarily closed)、(closed from ...) 的不要放 coverage。Galleria Borghese、Parco archeologico del Colosseo 條件寫 reservation_required。其他館只有打折，不要放 perks 以外的地方。官網 FAQ 寫免費名額可以自己選、不用是第一個，不要填 quotaOrder。交通：ATAC 羅馬市區公車、電車、地鐵無限搭，填 transportCoverage；不含機場線（Leonardo Express、FR1 等）。開始時間：博物館第一次刷卡、交通手動啟用，各自起算，填 first_use。購買後 6 個月內要用、不退款寫進 purchaseNotes。",
+    "focus": "同一頁有 48H、72H 兩種，只填「72h」。price 填 62.9。quota 填 2（72h 的兩個免費名額不用連著用）。博物館清單每個設施都放 coverage（mode quota），nameInTerms 照抄清單名稱；寫 (reduced ticket only)、(temporarily closed)、(closed from ...) 的不要放 coverage。Galleria Borghese、Parco archeologico del Colosseo 條件寫 reservation_required。其他館只有打折，不要放 perks 以外的地方。官網 FAQ 寫免費名額可以自己選、不用是第一個，不要填 quotaOrder。交通：ATAC 羅馬市區公車、電車、地鐵無限搭，填 transportCoverage；Roma Pass 官網沒單獨列機場線；ATAC ROMA 24H 頁（官方其他頁面）列的不適用（Cotral 往 Fiumicino 機場專線、Trenitalia 不停站機場直達車）也當作不含，寫成 exclusions，note 註明是引用 ATAC 頁。開始時間：博物館第一次刷卡、交通手動啟用，各自起算，填 first_use。購買後 6 個月內要用、不退款寫進 purchaseNotes。",
     "files": [
       {
         "id": "rp_card",
@@ -716,6 +723,13 @@
         "name": "Roma Pass FAQ（英文官網）",
         "url": "https://www.romapass.it/en/faq",
         "file": "【F8 羅馬】Roma Pass FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "atac24",
+        "tier": "official_other",
+        "name": "ATAC ROMA 24H（官網）",
+        "url": "https://www.atac.roma.it/en/tickets-and-passes/roma24h",
+        "file": "【F8 羅馬】ATAC ROMA 24H（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T11:30:00Z"
@@ -771,7 +785,7 @@
   },
   "actv_3d": {
     "name": "ACTV 3 days",
-    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 3 days」，price 填 45。效期 72 小時。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。不要填 ROLLING VENICE 版。",
+    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 3 days」，price 填 45。效期 72 小時（官網 3 天產品頁寫 3 days (72 hours)）。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。不要填 ROLLING VENICE 版。",
     "files": [
       {
         "id": "actv",
@@ -779,13 +793,20 @@
         "name": "ACTV 交通卡 1～7 天（Venezia Unica 官網）",
         "url": "https://www.veneziaunica.it/en/buy-tickets/public-trasport-in-venice",
         "file": "【F8 威尼斯】ACTV 交通卡 1～7 天（英文官網原文）.html"
+      },
+      {
+        "id": "actv_page",
+        "tier": "terms",
+        "name": "ACTV 3 天與 7 天產品頁（Venezia Unica 官網）",
+        "url": "https://www.veneziaunica.it/en/buy-tickets/public-trasport-in-venice/actv-3-days-transport",
+        "file": "【F8 威尼斯】ACTV 3 天與 7 天產品頁（英文官網原文）.html"
       }
     ],
-    "fetched_at": "2026-12-09T11:50:00Z"
+    "fetched_at": "2026-12-10T02:50:00Z"
   },
   "actv_7d": {
     "name": "ACTV 7 days",
-    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 7 days」，price 填 65。效期 7 天。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。7 天頁面沒存，規則照列表頁同一句「urban transport networks managed by ACTV in the Municipality of Venice」與 2 天頁。",
+    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 7 days」，price 填 65。效期 7 天。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。7 天產品頁 2026-12-10 已存，規則照產品頁寫。",
     "files": [
       {
         "id": "actv",
@@ -793,9 +814,16 @@
         "name": "ACTV 交通卡 1～7 天（Venezia Unica 官網）",
         "url": "https://www.veneziaunica.it/en/buy-tickets/public-trasport-in-venice",
         "file": "【F8 威尼斯】ACTV 交通卡 1～7 天（英文官網原文）.html"
+      },
+      {
+        "id": "actv_page",
+        "tier": "terms",
+        "name": "ACTV 3 天與 7 天產品頁（Venezia Unica 官網）",
+        "url": "https://www.veneziaunica.it/en/buy-tickets/public-trasport-in-venice/actv-7-days-transport",
+        "file": "【F8 威尼斯】ACTV 3 天與 7 天產品頁（英文官網原文）.html"
       }
     ],
-    "fetched_at": "2026-12-09T11:50:00Z"
+    "fetched_at": "2026-12-10T02:50:00Z"
   },
   "muve_museum_pass": {
     "name": "MUVE Museum Pass",
@@ -842,13 +870,20 @@
         "name": "Roma Pass 博物館清單（英文官網）",
         "url": "https://www.romapass.it/en/passionsnav/51/museums?o=2",
         "file": "【F8 羅馬】Roma Pass 博物館清單（英文官網原文）.html"
+      },
+      {
+        "id": "atac24",
+        "tier": "official_other",
+        "name": "ATAC ROMA 24H（官網）",
+        "url": "https://www.atac.roma.it/en/tickets-and-passes/roma24h",
+        "file": "【F8 羅馬】ATAC ROMA 24H（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T12:10:00Z"
   },
   "gocity_rome_explorer_2": {
     "name": "Go City Rome Explorer Pass 2 choice",
-    "focus": "只填「2 choice」，price 填 89。34 個景點每個放 coverage（mode quota、quota 2），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「2 choice」，price 填 89。34 個景點每個放 coverage（mode quota、quota 2），nameInTerms 照抄；每處限一次（once_per_pass，條款與 FAQ 檔 gc_terms 有寫）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。買後 12 個月內要啟用（activationDeadline）、沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -856,13 +891,20 @@
         "name": "Go City Rome Explorer Pass 價格與景點清單（官網）",
         "url": "https://gocity.com/en/rome/passes/explorer",
         "file": "【F8 羅馬】Go City Rome Explorer Pass 價格與景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "gc_terms",
+        "tier": "terms",
+        "name": "Go City Rome 使用條款與 FAQ（官網）",
+        "url": "https://gocity.com/en/rome/terms",
+        "file": "【F8 羅馬】Go City Rome 使用條款與 FAQ（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T12:10:00Z"
   },
   "gocity_rome_explorer_3": {
     "name": "Go City Rome Explorer Pass 3 choice",
-    "focus": "只填「3 choice」，price 填 119。34 個景點每個放 coverage（mode quota、quota 3），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「3 choice」，price 填 119。34 個景點每個放 coverage（mode quota、quota 3），nameInTerms 照抄；每處限一次（once_per_pass，條款與 FAQ 檔 gc_terms 有寫）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。買後 12 個月內要啟用（activationDeadline）、沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -870,13 +912,20 @@
         "name": "Go City Rome Explorer Pass 價格與景點清單（官網）",
         "url": "https://gocity.com/en/rome/passes/explorer",
         "file": "【F8 羅馬】Go City Rome Explorer Pass 價格與景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "gc_terms",
+        "tier": "terms",
+        "name": "Go City Rome 使用條款與 FAQ（官網）",
+        "url": "https://gocity.com/en/rome/terms",
+        "file": "【F8 羅馬】Go City Rome 使用條款與 FAQ（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T12:10:00Z"
   },
   "gocity_rome_explorer_4": {
     "name": "Go City Rome Explorer Pass 4 choice",
-    "focus": "只填「4 choice」，price 填 144。34 個景點每個放 coverage（mode quota、quota 4），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「4 choice」，price 填 144。34 個景點每個放 coverage（mode quota、quota 4），nameInTerms 照抄；每處限一次（once_per_pass，條款與 FAQ 檔 gc_terms 有寫）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。買後 12 個月內要啟用（activationDeadline）、沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -884,13 +933,20 @@
         "name": "Go City Rome Explorer Pass 價格與景點清單（官網）",
         "url": "https://gocity.com/en/rome/passes/explorer",
         "file": "【F8 羅馬】Go City Rome Explorer Pass 價格與景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "gc_terms",
+        "tier": "terms",
+        "name": "Go City Rome 使用條款與 FAQ（官網）",
+        "url": "https://gocity.com/en/rome/terms",
+        "file": "【F8 羅馬】Go City Rome 使用條款與 FAQ（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T12:10:00Z"
   },
   "gocity_rome_explorer_5": {
     "name": "Go City Rome Explorer Pass 5 choice",
-    "focus": "只填「5 choice」，price 填 164。34 個景點每個放 coverage（mode quota、quota 5），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「5 choice」，price 填 164。34 個景點每個放 coverage（mode quota、quota 5），nameInTerms 照抄；每處限一次（once_per_pass，條款與 FAQ 檔 gc_terms 有寫）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。買後 12 個月內要啟用（activationDeadline）、沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -898,13 +954,20 @@
         "name": "Go City Rome Explorer Pass 價格與景點清單（官網）",
         "url": "https://gocity.com/en/rome/passes/explorer",
         "file": "【F8 羅馬】Go City Rome Explorer Pass 價格與景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "gc_terms",
+        "tier": "terms",
+        "name": "Go City Rome 使用條款與 FAQ（官網）",
+        "url": "https://gocity.com/en/rome/terms",
+        "file": "【F8 羅馬】Go City Rome 使用條款與 FAQ（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T12:10:00Z"
   },
   "gocity_rome_explorer_6": {
     "name": "Go City Rome Explorer Pass 6 choice",
-    "focus": "只填「6 choice」，price 填 184。34 個景點每個放 coverage（mode quota、quota 6），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「6 choice」，price 填 184。34 個景點每個放 coverage（mode quota、quota 6），nameInTerms 照抄；每處限一次（once_per_pass，條款與 FAQ 檔 gc_terms 有寫）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。買後 12 個月內要啟用（activationDeadline）、沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -912,13 +975,20 @@
         "name": "Go City Rome Explorer Pass 價格與景點清單（官網）",
         "url": "https://gocity.com/en/rome/passes/explorer",
         "file": "【F8 羅馬】Go City Rome Explorer Pass 價格與景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "gc_terms",
+        "tier": "terms",
+        "name": "Go City Rome 使用條款與 FAQ（官網）",
+        "url": "https://gocity.com/en/rome/terms",
+        "file": "【F8 羅馬】Go City Rome 使用條款與 FAQ（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T12:10:00Z"
   },
   "gocity_rome_explorer_7": {
     "name": "Go City Rome Explorer Pass 7 choice",
-    "focus": "只填「7 choice」，price 填 204。34 個景點每個放 coverage（mode quota、quota 7），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「7 choice」，price 填 204。34 個景點每個放 coverage（mode quota、quota 7），nameInTerms 照抄；每處限一次（once_per_pass，條款與 FAQ 檔 gc_terms 有寫）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。買後 12 個月內要啟用（activationDeadline）、沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -926,6 +996,13 @@
         "name": "Go City Rome Explorer Pass 價格與景點清單（官網）",
         "url": "https://gocity.com/en/rome/passes/explorer",
         "file": "【F8 羅馬】Go City Rome Explorer Pass 價格與景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "gc_terms",
+        "tier": "terms",
+        "name": "Go City Rome 使用條款與 FAQ（官網）",
+        "url": "https://gocity.com/en/rome/terms",
+        "file": "【F8 羅馬】Go City Rome 使用條款與 FAQ（英文官網原文）.html"
       }
     ],
     "fetched_at": "2026-12-09T12:10:00Z"
