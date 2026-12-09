@@ -9,7 +9,7 @@ import { ATAC_24H, ATAC_48H, ATAC_72H, ATAC_CIS } from "./italy-atac";
 // 景點門票由 Claude 查官網成人全價，整理在 vault《【對照表】比價王：義大利門票價格》，每筆出處寫在 provenance。
 // 通票：9 張官方通票、7 張商業卡由 AI 讀官方條款（等 Camilla 跑完再接進 passes），ATAC 4 張手寫（italy-atac.ts）。
 //
-// 為什麼還帶 MOCK_DATA（不放進 REAL_DATA_REGIONS）：通票還沒讀完、卡拉卡拉與 Duomo 價格還沒用瀏覽器核對。
+// 為什麼還帶 MOCK_DATA（不放進 REAL_DATA_REGIONS）：通票還沒讀完（12-09 Camilla 暫停付費，約一週後改用 Claude 讀）。
 // 照奧地利「全部官方才拿掉」的做法，全部接好、核對完才拿掉。
 //
 // 已知的限制：
@@ -184,8 +184,8 @@ export const ITALY_DATA: CityData = {
       description: "領主廣場的市政廳。",
       officialWebsite: "https://cultura.comune.fi.it/",
       location: { lat: 43.7693, lng: 11.2558 },
-      // 2026-02-01 起 €18；出處是報導（官方售票網沒讀到），對照表標 🟡
-      ticketOptions: [{ id: "tkt_PALAZZO_VECCHIO", name: "博物館 (成人)", price: 18, description: "2026-02-01 起（原 €12.50）。阿諾佛塔另售 €20。", buyUrl: "https://ticketsmuseums.comune.fi.it/", provenance: { source_name: "Finestre sull'Arte 報導（佛羅倫斯市立博物館 2026 漲價）", source_url: "https://www.finestresullarte.info/en/news/florence-feb-1-2026-ticket-prices-increase-for-civic-museums-due-to-rising-cost-of-operation", fetched_at: CHECKED, is_official: false }, flags: [] }],
+      // 官方售票網（2026-12-09 用瀏覽器看）：博物館＋特展全票 €17.50、預售另加 €1。報導寫的 €18 不對，照官網
+      ticketOptions: [{ id: "tkt_PALAZZO_VECCHIO", name: "博物館 (成人)", price: 17.5, description: "26 歲以上全票（含當期特展）；網路預售另加 €1。阿諾佛塔另售。", buyUrl: "https://ticketsmuseums.comune.fi.it/", provenance: off("佛羅倫斯市立博物館官方售票網", "https://ticketsmuseums.comune.fi.it/30_museo-di-palazzo-mostra/"), flags: [] }],
     },
     {
       id: "attr_FLR_006", name: "巴傑羅美術館 (Bargello)", aliases: ["Museo Nazionale del Bargello", "Bargello", "Bargello Museum"], cityName: "佛羅倫斯",
@@ -206,10 +206,10 @@ export const ITALY_DATA: CityData = {
       description: "教堂本身免費；圓頂、鐘樓、洗禮堂、博物館要買 Pass。Firenzecard 不含。",
       officialWebsite: "https://duomo.firenze.it/",
       location: { lat: 43.7731, lng: 11.2558 },
-      // 官方售票頁價格是 JS 載入、雲端讀不到，價格出自托斯卡尼大區官方觀光網（is_official 但不是 Duomo 自己），對照表標 🟡 待核對
+      // 價格 2026-12-09 用瀏覽器在官方售票網價目頁核對（雲端讀不到，JS 載入）
       ticketOptions: [
-        { id: "tkt_DUOMO_BRUNELLESCHI", name: "Brunelleschi Pass (成人)", price: 30, description: "圓頂（要訂時段）、鐘樓、洗禮堂、博物館、地下教堂，3 天內。", buyUrl: "https://tickets.duomo.firenze.it/en/products/tickets/3006", provenance: off("Visit Tuscany 托斯卡尼大區官方觀光網", "https://www.visittuscany.com/en/ideas/pass-for-the-santa-maria-del-fiore-complex/"), flags: [] },
-        { id: "tkt_DUOMO_GIOTTO", name: "Giotto Pass (成人)", price: 20, description: "鐘樓、洗禮堂、博物館、地下教堂（不含圓頂），3 天內。", buyUrl: "https://tickets.duomo.firenze.it/en/products/tickets/3006", provenance: off("Visit Tuscany 托斯卡尼大區官方觀光網", "https://www.visittuscany.com/en/ideas/pass-for-the-santa-maria-del-fiore-complex/"), flags: [] },
+        { id: "tkt_DUOMO_BRUNELLESCHI", name: "Brunelleschi Pass (成人)", price: 30, description: "圓頂（要訂時段）、鐘樓、洗禮堂、博物館、地下教堂，3 天內。", buyUrl: "https://tickets.duomo.firenze.it/en/products/tickets/3006", provenance: off("Opera di Santa Maria del Fiore 官方售票網", "https://tickets.duomo.firenze.it/en/support/prices"), flags: [] },
+        { id: "tkt_DUOMO_GIOTTO", name: "Giotto Pass (成人)", price: 20, description: "鐘樓、洗禮堂、博物館、地下教堂（不含圓頂），3 天內。", buyUrl: "https://tickets.duomo.firenze.it/en/products/tickets/3006", provenance: off("Opera di Santa Maria del Fiore 官方售票網", "https://tickets.duomo.firenze.it/en/support/prices"), flags: [] },
       ],
     },
     // ---- 威尼斯 ----
