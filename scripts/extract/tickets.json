@@ -1202,5 +1202,138 @@
       }
     ],
     "fetched_at": "2026-12-09T11:20:00Z"
+  },
+  "nk_nagoya_sightseeing": {
+    "name": "NAGOYA Sightseeing Pass 2 日",
+    "focus": "只填大人一張。價格只在名古屋市新聞稿（官方其他頁面），觀光專頁沒寫價。14 處設施各入場一次，12 家餐廳任選 1 家用 1 次，4 組購物優惠只記錄（優惠券）。",
+    "files": [
+      {
+        "id": "nss",
+        "tier": "terms",
+        "name": "NAGOYA Sightseeing Pass｜Visit Nagoya（機器翻譯的英文頁）",
+        "url": "https://www.nagoya-info.jp/en/feature/detail/177/",
+        "file": "【F8 名古屋】NAGOYA Sightseeing Pass（英文官網原文）.html"
+      },
+      {
+        "id": "nssprice",
+        "tier": "official_other",
+        "name": "なごやめし付き観光周遊パスを9月1日より販売開始します（新聞稿，價格只寫在這裡）｜名古屋市公式ウェブサイト",
+        "url": "https://www.city.nagoya.jp/houdou/3003942/3003947/3005516.html",
+        "file": "【F8 名古屋】NAGOYA Sightseeing Pass 2026-09 改版價格與販售（名古屋市新聞稿原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "nk_hida_area_free_bus": {
+    "name": "往復 飛騨エリアフリーきっぷ バスコース 名古屋市內發",
+    "focus": "同一頁有三種コース（バスコース、お食事コース高山・飛騨古川、お食事コース下呂）和三個出發地（名古屋市內、岐阜、大垣），只填「バスコース」「名古屋市内」發這一張。",
+    "files": [
+      {
+        "id": "jrc",
+        "tier": "terms",
+        "name": "飛騨エリアフリーきっぷ｜お得なきっぷ詳細情報｜ＪＲ東海",
+        "url": "https://railway.jr-central.co.jp/tickets/hida-area/",
+        "file": "【F8 高山】JR東海 往復 飛騨エリアフリーきっぷ（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "nk_nohi_takayama_shinhotaka_2day": {
+    "name": "濃飛バス Takayama & Shin-Hotaka Two-Day Open Ticket",
+    "focus": "同一頁有四種票（奧飛驒まるごとバリューきっぷ、飛驒民俗村套票、高山市內 2 日券、高山＆新穗高 2 日券），只填「Takayama & Shin-Hotaka Two-Day Open Ticket」大人這一張。",
+    "files": [
+      {
+        "id": "nohi",
+        "tier": "terms",
+        "name": "Economical Tickets｜濃飛乗合自動車株式会社",
+        "url": "https://www.nouhibus.co.jp/english/ticket/",
+        "file": "【F8 高山】濃飛バス Economical Tickets 高山市內・新穗高 2 日券・奧飛驒まるごとバリューきっぷ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "nk_nohi_okuhida_value": {
+    "name": "濃飛バス Okuhida Marugoto Value Ticket（奧飛驒まるごとバリューきっぷ）",
+    "focus": "同一頁有四種票，只填「Okuhida Marugoto Value Ticket」大人這一張。",
+    "files": [
+      {
+        "id": "nohi",
+        "tier": "terms",
+        "name": "Economical Tickets｜濃飛乗合自動車株式会社",
+        "url": "https://www.nouhibus.co.jp/english/ticket/",
+        "file": "【F8 高山】濃飛バス Economical Tickets 高山市內・新穗高 2 日券・奧飛驒まるごとバリューきっぷ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "nk_wakuwaku_1": {
+    "name": "わくわく1dayパス 區間指定①（數位 24 小時券）",
+    "focus": "同一頁有 3 種範圍（區間指定①、區間指定②、熊本縣內版）、兩種票（數位 24 小時券、紙本日期指定券）。只填「區間指定①」的「デジタルチケット（24時間券）」大人這一張。範圍文字在熊本市電兩頁（官方其他頁面）。",
+    "files": [
+      {
+        "id": "wk",
+        "tier": "terms",
+        "name": "わくわく1dayパス - 熊本のバスと電車が乗り放題（施設利用割引付き）",
+        "url": "https://oneday-pass.jp/",
+        "file": "【F8 熊本】わくわく1dayパス 票種・範圍・購買（日文官網原文）.html"
+      },
+      {
+        "id": "shiden1",
+        "tier": "official_other",
+        "name": "熊本市電1日乗車券（內含わくわく1dayパス1日乗車券的範圍說明）｜熊本市交通局",
+        "url": "https://www.kotsu-kumamoto.jp/kihon/pub/detail.aspx?c_id=66&id=1433&pg=1",
+        "file": "【F8 熊本】熊本市電 1日乗車券（日文官網原文）.html"
+      },
+      {
+        "id": "shiden24",
+        "tier": "official_other",
+        "name": "モバイル24時間乗車券（內含わくわく1dayパス24時間乗車券的說明）｜熊本市交通局",
+        "url": "https://www.kotsu-kumamoto.jp/kihon/pub/detail.aspx?c_id=66&id=1434&pg=1",
+        "file": "【F8 熊本】熊本市電 モバイル24時間乗車券（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "nk_wakuwaku_kenai": {
+    "name": "わくわく1dayパス 熊本縣內版（數位 24 小時券）",
+    "focus": "同一頁有 3 種範圍、兩種票。只填「熊本県内版」的「デジタルチケット（24時間券）」大人這一張。範圍文字在熊本市電兩頁（官方其他頁面）。",
+    "files": [
+      {
+        "id": "wk",
+        "tier": "terms",
+        "name": "わくわく1dayパス - 熊本のバスと電車が乗り放題（施設利用割引付き）",
+        "url": "https://oneday-pass.jp/",
+        "file": "【F8 熊本】わくわく1dayパス 票種・範圍・購買（日文官網原文）.html"
+      },
+      {
+        "id": "shiden1",
+        "tier": "official_other",
+        "name": "熊本市電1日乗車券（內含わくわく1dayパス1日乗車券的範圍說明）｜熊本市交通局",
+        "url": "https://www.kotsu-kumamoto.jp/kihon/pub/detail.aspx?c_id=66&id=1433&pg=1",
+        "file": "【F8 熊本】熊本市電 1日乗車券（日文官網原文）.html"
+      },
+      {
+        "id": "shiden24",
+        "tier": "official_other",
+        "name": "モバイル24時間乗車券（內含わくわく1dayパス24時間乗車券的說明）｜熊本市交通局",
+        "url": "https://www.kotsu-kumamoto.jp/kihon/pub/detail.aspx?c_id=66&id=1434&pg=1",
+        "file": "【F8 熊本】熊本市電 モバイル24時間乗車券（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "nk_jr_kyushu_south_3": {
+    "name": "JR 九州 RAIL PASS 南九州 3 日",
+    "focus": "同一頁有全九州、北部九州、南九州三種，只填「Southern Kyushu」3 Days 大人這一張。全九州、北部九州已在福岡那批讀過。",
+    "files": [
+      {
+        "id": "jrk",
+        "tier": "terms",
+        "name": "All Kyushu / Northern Kyushu / Southern Kyushu｜JR KYUSHU RAILWAY COMPANY",
+        "url": "https://www.jrkyushu.co.jp/english/railpass/railpass.html",
+        "file": "【F8 熊本】JR KYUSHU RAIL PASS 全九州・北部九州・南九州（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
   }
 }
