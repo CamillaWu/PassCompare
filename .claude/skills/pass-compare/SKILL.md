@@ -12,7 +12,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 | 東西 | 位置 |
 |---|---|
 | 程式 | `~/my_projects/pass_compare`（GitHub `CamillaWu/PassCompare`）。比價王的對話從這個資料夾開（2026-11-30 起），worktree `pass_compare-<名稱>` 共用同一份記憶 |
-| 文件正本 | Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`，起點 `_index`，**全部文件的地圖只在 `_index` 的「🧭 文件地圖」**（每份一行放什麼、何時讀），這裡與 `CLAUDE.md` 不另列清單；進度看 `_🪧【Kanban】票券通卡比價王.md`。倉庫 `docs/` 只是封存。vault 不在工作資料夾內，Bash 寫入要 `dangerouslyDisableSandbox: true`；Write／Edit 可直接用 |
+| 文件正本 | Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`，起點 `_index`，**全部文件的地圖在 `_index` 的「🧭 文件地圖」，dataview 依每份文件的 `Summary` 自動產生**，不用手改；進度看 `_🪧【Kanban】票券通卡比價王.md`。倉庫 `docs/` 只是封存。vault 不在工作資料夾內，Bash 寫入要 `dangerouslyDisableSandbox: true`；Write／Edit 可直接用 |
 | AI PM 觀念卡 | vault `2 Areas/AI PM/`，一個觀念一張，標題不用【】；`Source_Type: 🤖 AI`、`Source: Claude` |
 | 私人資料 | `scripts/private/`（gitignored，Camilla 的北海道行程），不能 commit、不能貼到外部 |
 | 金鑰 | 只在 `.env.local`，不印出值 |
@@ -62,7 +62,8 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
   | 跟真人有關（測試、埋點） | 【計畫】真人測試與埋點 |
 
   《【台帳紀錄】假設驗證過程紀錄》2026-12-09 已凍結封存（Camilla 選甲），不要再寫
-- 新增、改名、封存文件時，順手改 `_index` 的「🧭 文件地圖」；做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、地圖有沒有漏列或死連結）
+- 新文件一定要放進 vault 對的資料夾（評測、標準答案放 `03 驗證/評測/`），frontmatter 寫 `Summary`（一句話：這份是什麼、什麼時候讀），地圖就自動列出；要她勾或選的加 `待Camilla: 要她做什麼`，她處理完就刪掉這行。只放雲端 project-files 她看不到
+- 做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、每份文件有沒有 Summary）
 
 ## 怎麼跟她做決定
 

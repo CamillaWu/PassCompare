@@ -76,34 +76,22 @@ console.log("\nAPI 與技術規格");
   else ok(`${apis.length} 支 API 都有寫`);
 }
 
-// ── 4. _index 文件地圖：每份文件都列到、每個連結都找得到檔案 ──
-console.log("\n_index 文件地圖");
+// ── 4. 文件地圖（自動產生）：每份文件都要有 Summary ──
+// 2026-12-09 Camilla 選甲：_index 的地圖改成 dataview 讀每份文件的 Summary 自動列出，不再手寫。
+// 為什麼：手寫清單靠每串記得去改，改了規則還是會漏（釜山門票對照表就漏過）。
+// 自動產生後唯一會壞的是「文件沒寫 Summary」（地圖上會變成警告字），所以這裡只檢查這件事。
+console.log("\n文件地圖（Summary）");
 {
   const index = read("_index：票券通卡比價王.md");
-  const start = index.indexOf("## 🧭 文件地圖");
-  const end = index.indexOf("\n## ", start + 1);
-  if (start < 0) fail("_index 沒有「## 🧭 文件地圖」段落");
-  else {
-    const map = index.slice(start, end < 0 ? undefined : end);
-    // 評測/、確認清單/ 以資料夾整批列，不逐份列；99 封存不列
-    const docs = ["01 產品", "02 規格", "03 驗證"].flatMap(dir =>
-      readdirSync(join(VAULT, dir)).filter(f => /\.(md|canvas)$/.test(f)).map(f => basename(f, extname(f))));
-    const notListed = docs.filter(d => !map.includes(`[[${d}`) && !(d.endsWith("旅程總覽") && map.includes("canvas")));
-    if (notListed.length) fail(`地圖沒列到：${notListed.join("、")}`);
-    else ok(`${docs.length} 份文件都有列`);
-
-    // 改名或封存後，地圖裡的舊連結會變死連結
-    const all = new Set();
-    const walk = d => readdirSync(d).forEach(f => {
-      const p = join(d, f);
-      if (statSync(p).isDirectory()) { if (!f.startsWith(".")) walk(p); }
-      else all.add(basename(f, extname(f)));
-    });
-    walk(VAULT);
-    const dead = [...map.matchAll(/\[\[([^\]|#]+)/g)].map(m => m[1]).filter(l => !all.has(l));
-    if (dead.length) fail(`地圖裡找不到檔案的連結：${dead.join("、")}`);
-    else ok("地圖裡的連結都找得到檔案");
-  }
+  if (!/## 🧭 文件地圖[\s\S]*?```dataviewjs/.test(index)) fail("_index 的「🧭 文件地圖」不是自動產生的 dataviewjs（被改回手寫了？）");
+  const dirs = ["01 產品", "02 規格", "03 驗證", "03 驗證/評測"];
+  const docs = dirs.flatMap(dir => readdirSync(join(VAULT, dir)).filter(f => f.endsWith(".md")).map(f => join(dir, f)));
+  const noSummary = docs.filter(f => {
+    const fm = read(f).match(/^---\n([\s\S]*?)\n---/);
+    return !fm || !/^Summary: *\S/m.test(fm[1]);
+  });
+  if (noSummary.length) fail(`沒寫 Summary（地圖上會顯示警告）：${noSummary.map(f => basename(f, ".md")).join("、")}`);
+  else ok(`${docs.length} 份文件都有 Summary`);
 }
 
 console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");
