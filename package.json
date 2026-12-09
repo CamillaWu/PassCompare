@@ -18,6 +18,7 @@
     "extract:region": "npm run -s extract:build && node .extract-build/scripts/extract/region.js",
     "extract:region-pages": "npm run -s extract:build && node .extract-build/scripts/extract/region-pages.js",
     "extract:region-contracts": "npm run -s extract:build && node .extract-build/scripts/extract/region-contracts.js",
+    "places-ids": "rm -rf .places-ids-build && tsc scripts/places-ids.ts --outDir .places-ids-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict && node .places-ids-build/scripts/places-ids.js",
     "station-test": "rm -rf .station-build && tsc scripts/station-test.ts --outDir .station-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict && node .station-build/scripts/station-test.js"
   },
   "dependencies": {

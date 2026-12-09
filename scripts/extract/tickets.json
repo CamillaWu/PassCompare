@@ -951,6 +951,160 @@
     ],
     "fetched_at": "2026-12-09T07:10:00Z"
   },
+  "dsp_72h": {
+    "name": "Discover Seoul Pass 72-Hour Pass",
+    "focus": "同一個網站有 72 小時、120 小時、Pick 3 Basic、Pick 3 Theme Park 四種票，只填「72-Hour Pass」大人票（Mobile 與 Card 同價，填一張）。每個設施限一次。免費設施清單裡的每個設施都放 coverage，nameInTerms 照清單原名抄。交通類（AREX、K Limousine、City Tour Bus、Ttareungi、Hangang Bus）與 SKTelecom eSIM 也照清單放 coverage，不要填 transportCoverage（它們是各一次的單程或一日券，不是無限搭乘）。暫停公告列的設施照樣放，條件加 other 寫暫停期間。折扣券（Discount 155、120+ coupons）放 perks 只寫一筆總說明，不要逐家列。",
+    "files": [
+      {
+        "id": "dsp_home",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 首頁（票種與價格，官網）",
+        "url": "https://www.discoverseoulpass.com/",
+        "file": "【F8 首爾】Discover Seoul Pass 首頁票種與價格（官網原文）.html"
+      },
+      {
+        "id": "dsp_free",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 免費設施清單（官網）",
+        "url": "https://www.discoverseoulpass.com/app/spot/index/list?subFilter=free",
+        "file": "【F8 首爾】Discover Seoul Pass 免費設施清單（官網原文）.html"
+      },
+      {
+        "id": "dsp_faq",
+        "tier": "terms",
+        "name": "Discover Seoul Pass How to Use／FAQ（官網）",
+        "url": "https://www.discoverseoulpass.com/app/cs/index/faq",
+        "file": "【F8 首爾】Discover Seoul Pass 使用方式與 FAQ（官網原文）.html"
+      },
+      {
+        "id": "dsp_spots",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 設施說明頁（官網）",
+        "url": "https://www.discoverseoulpass.com/app/spot/index/view/1",
+        "file": "【F8 首爾】Discover Seoul Pass 重點設施說明（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "dsp_120h": {
+    "name": "Discover Seoul Pass 120-Hour Pass",
+    "focus": "同一個網站有 72 小時、120 小時、Pick 3 Basic、Pick 3 Theme Park 四種票，只填「120-Hour Pass」大人票（Mobile 與 Card 同價，填一張）。每個設施限一次。免費設施清單裡的每個設施都放 coverage，nameInTerms 照清單原名抄。交通類（AREX、K Limousine、City Tour Bus、Ttareungi、Hangang Bus）與 SKTelecom eSIM 也照清單放 coverage，不要填 transportCoverage（它們是各一次的單程或一日券，不是無限搭乘）。暫停公告列的設施照樣放，條件加 other 寫暫停期間。折扣券（Discount 155、120+ coupons）放 perks 只寫一筆總說明，不要逐家列。",
+    "files": [
+      {
+        "id": "dsp_home",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 首頁（票種與價格，官網）",
+        "url": "https://www.discoverseoulpass.com/",
+        "file": "【F8 首爾】Discover Seoul Pass 首頁票種與價格（官網原文）.html"
+      },
+      {
+        "id": "dsp_free",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 免費設施清單（官網）",
+        "url": "https://www.discoverseoulpass.com/app/spot/index/list?subFilter=free",
+        "file": "【F8 首爾】Discover Seoul Pass 免費設施清單（官網原文）.html"
+      },
+      {
+        "id": "dsp_faq",
+        "tier": "terms",
+        "name": "Discover Seoul Pass How to Use／FAQ（官網）",
+        "url": "https://www.discoverseoulpass.com/app/cs/index/faq",
+        "file": "【F8 首爾】Discover Seoul Pass 使用方式與 FAQ（官網原文）.html"
+      },
+      {
+        "id": "dsp_spots",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 設施說明頁（官網）",
+        "url": "https://www.discoverseoulpass.com/app/spot/index/view/1",
+        "file": "【F8 首爾】Discover Seoul Pass 重點設施說明（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "dsp_pick3_basic": {
+    "name": "Discover Seoul Pass Pick 3 Basic",
+    "focus": "同一個網站有 72 小時、120 小時、Pick 3 Basic、Pick 3 Theme Park 四種票，只填「Pick 3 Basic」。任選 3 個：coverage 用 quota 模式、quota 3。三個主題樂園（Lotte World、Everland、Seoul Land）不能選，不要放進 coverage。免費設施清單裡的每個設施都放 coverage，nameInTerms 照清單原名抄。交通類（AREX、K Limousine、City Tour Bus、Ttareungi、Hangang Bus）與 SKTelecom eSIM 也照清單放 coverage，不要填 transportCoverage（它們是各一次的單程或一日券，不是無限搭乘）。暫停公告列的設施照樣放，條件加 other 寫暫停期間。折扣券（Discount 155、120+ coupons）放 perks 只寫一筆總說明，不要逐家列。",
+    "files": [
+      {
+        "id": "dsp_home",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 首頁（票種與價格，官網）",
+        "url": "https://www.discoverseoulpass.com/",
+        "file": "【F8 首爾】Discover Seoul Pass 首頁票種與價格（官網原文）.html"
+      },
+      {
+        "id": "dsp_free",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 免費設施清單（官網）",
+        "url": "https://www.discoverseoulpass.com/app/spot/index/list?subFilter=free",
+        "file": "【F8 首爾】Discover Seoul Pass 免費設施清單（官網原文）.html"
+      },
+      {
+        "id": "dsp_faq",
+        "tier": "terms",
+        "name": "Discover Seoul Pass How to Use／FAQ（官網）",
+        "url": "https://www.discoverseoulpass.com/app/cs/index/faq",
+        "file": "【F8 首爾】Discover Seoul Pass 使用方式與 FAQ（官網原文）.html"
+      },
+      {
+        "id": "dsp_spots",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 設施說明頁（官網）",
+        "url": "https://www.discoverseoulpass.com/app/spot/index/view/1",
+        "file": "【F8 首爾】Discover Seoul Pass 重點設施說明（官網原文）.html"
+      },
+      {
+        "id": "dsp_pick3",
+        "tier": "terms",
+        "name": "Pick 3 Pass Update 公告（官網，2026-09-14）",
+        "url": "https://www.discoverseoulpass.com/app/cs/index/notice/view/194",
+        "file": "【F8 首爾】Discover Seoul Pass Pick 3 規則公告（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "dsp_pick3_theme": {
+    "name": "Discover Seoul Pass Pick 3 Theme Park",
+    "focus": "同一個網站有 72 小時、120 小時、Pick 3 Basic、Pick 3 Theme Park 四種票，只填「Pick 3 Theme Park」。總共選 3 個：coverage 用 quota 模式、quota 3；規則「三個主題樂園選一個＋另外兩個非主題樂園」照原文寫進條件，不要自己簡化。免費設施清單裡的每個設施都放 coverage，nameInTerms 照清單原名抄。交通類（AREX、K Limousine、City Tour Bus、Ttareungi、Hangang Bus）與 SKTelecom eSIM 也照清單放 coverage，不要填 transportCoverage（它們是各一次的單程或一日券，不是無限搭乘）。暫停公告列的設施照樣放，條件加 other 寫暫停期間。折扣券（Discount 155、120+ coupons）放 perks 只寫一筆總說明，不要逐家列。",
+    "files": [
+      {
+        "id": "dsp_home",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 首頁（票種與價格，官網）",
+        "url": "https://www.discoverseoulpass.com/",
+        "file": "【F8 首爾】Discover Seoul Pass 首頁票種與價格（官網原文）.html"
+      },
+      {
+        "id": "dsp_free",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 免費設施清單（官網）",
+        "url": "https://www.discoverseoulpass.com/app/spot/index/list?subFilter=free",
+        "file": "【F8 首爾】Discover Seoul Pass 免費設施清單（官網原文）.html"
+      },
+      {
+        "id": "dsp_faq",
+        "tier": "terms",
+        "name": "Discover Seoul Pass How to Use／FAQ（官網）",
+        "url": "https://www.discoverseoulpass.com/app/cs/index/faq",
+        "file": "【F8 首爾】Discover Seoul Pass 使用方式與 FAQ（官網原文）.html"
+      },
+      {
+        "id": "dsp_spots",
+        "tier": "terms",
+        "name": "Discover Seoul Pass 設施說明頁（官網）",
+        "url": "https://www.discoverseoulpass.com/app/spot/index/view/1",
+        "file": "【F8 首爾】Discover Seoul Pass 重點設施說明（官網原文）.html"
+      },
+      {
+        "id": "dsp_pick3",
+        "tier": "terms",
+        "name": "Pick 3 Pass Update 公告（官網，2026-09-14）",
+        "url": "https://www.discoverseoulpass.com/app/cs/index/notice/view/194",
+        "file": "【F8 首爾】Discover Seoul Pass Pick 3 規則公告（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
   "klook_hk_2": {
     "name": "Klook Pass 香港 2景點通票",
     "focus": "同一頁有 2～5 景點通票，只填「2景點通票」成人票。價格列「HK$ 零售價HK$ 折扣價」兩個數字，price 填前一個零售價 580（Camilla 決定用原價比）。「一般產品 (21)」的 21 項都放 coverage，mode quota、quota 填 2（不分組）；「精選產品」只出現在精選、沒出現在一般產品的（迪士尼、海洋公園）要另外加購，不要放。效期照「使用有效期」那段填。各景點限預約入場一次寫成 conditions {\"kind\":\"once_per_pass\"}；要預約時段的寫 reservation_required（note 寫「要先在 Klook 預約時段」）。nameInTerms 照抄商品名，不要寫價格。不要填 transportCoverage。購買須知寫取消政策。",

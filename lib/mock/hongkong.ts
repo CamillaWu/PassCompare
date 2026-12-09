@@ -62,7 +62,7 @@ export const HONGKONG_DATA: CityData = {
   // 別名：Go City 條款寫英文原名，名稱比對要正規化後完全相同才算，所以條款原名一定要放
   attractions: [
     {
-      id: "attr_HKG_001", name: "昂坪 360 纜車", aliases: ["Ngong Ping 360: Cable Car & Ngong Ping Village Experiences", "昂坪360纜車門票", "Ngong Ping 360", "昂坪360"], cityName: "香港", isPopular: true,
+      id: "attr_HKG_001", googlePlaceIds: ["ChIJlaxMVqXiAzQRYAIkJvyTITw", "ChIJ4SnpOvRYATQRIu8FxYC5wW0", "ChIJkb1YJrviAzQRkYSVuDQ3QWY"], name: "昂坪 360 纜車", aliases: ["Ngong Ping 360: Cable Car & Ngong Ping Village Experiences", "昂坪360纜車門票", "Ngong Ping 360", "昂坪360"], cityName: "香港", isPopular: true,
       description: "東涌到昂坪（天壇大佛）的纜車。",
       officialWebsite: "https://www.np360.com.hk/",
       location: { lat: 22.2893, lng: 113.9416 },
@@ -70,35 +70,35 @@ export const HONGKONG_DATA: CityData = {
       ticketOptions: [{ id: "tkt_NP360_STANDARD", name: "標準車廂來回 (成人)", price: 295, description: "水晶車廂來回 HK$365；一程水晶一程標準 HK$330。", provenance: official("昂坪 360 官網纜車票價", "https://www.np360.com.hk/en/tickets-promotions/tickets-tours/cable-car-tickets/"), flags: [] }],
     },
     {
-      id: "attr_HKG_002", name: "山頂纜車＋凌霄閣摩天台 428", aliases: ["Peak Tram Special Combo (Peak Tram & Sky Terrace 428)", "香港太平山頂纜車車票", "Peak Tram", "The Peak Tram", "山頂纜車"], cityName: "香港", isPopular: true,
+      id: "attr_HKG_002", googlePlaceIds: ["ChIJx_WyiXMABDQRJnFIJdc19Kw"], name: "山頂纜車＋凌霄閣摩天台 428", aliases: ["Peak Tram Special Combo (Peak Tram & Sky Terrace 428)", "香港太平山頂纜車車票", "Peak Tram", "The Peak Tram", "山頂纜車"], cityName: "香港", isPopular: true,
       description: "花園道搭纜車上太平山頂，加凌霄閣頂樓觀景台。",
       officialWebsite: "https://www.thepeak.com.hk/",
       location: { lat: 22.278, lng: 114.1593 },
       ticketOptions: [{ id: "tkt_PEAK_TRAM_COMBO", name: "纜車來回＋摩天台 (成人)", price: 182, description: "只搭纜車來回 HK$116；摩天台單獨 HK$80。", provenance: official("山頂纜車官網票價", "https://www.thepeak.com.hk/en/node/69"), flags: [] }],
     },
     {
-      id: "attr_HKG_003", name: "海洋公園", aliases: ["Ocean Park Hong Kong", "Ocean Park"], cityName: "香港", isPopular: true,
+      id: "attr_HKG_003", googlePlaceIds: ["ChIJZcvy3piqBjQRpPH7HYUzUo4"], name: "海洋公園", aliases: ["Ocean Park Hong Kong", "Ocean Park"], cityName: "香港", isPopular: true,
       description: "南區的主題樂園與水族館。",
       officialWebsite: "https://www.oceanpark.com.hk/",
       location: { lat: 22.2486, lng: 114.1745 },
       ticketOptions: [{ id: "tkt_OCEAN_PARK", name: "一日入場 (成人 12 歲以上)", price: 538, provenance: official("海洋公園官網門票", "https://cdn.oceanpark.com.hk/en/tickets-and-offers"), flags: [] }],
     },
     {
-      id: "attr_HKG_004", name: "杜莎夫人蠟像館", aliases: ["Madame Tussauds Hong Kong", "香港杜莎夫人蠟像館門票", "Madame Tussauds"], cityName: "香港",
+      id: "attr_HKG_004", googlePlaceIds: ["ChIJ7U59iXMABDQR52es-GT2dGY"], name: "杜莎夫人蠟像館", aliases: ["Madame Tussauds Hong Kong", "香港杜莎夫人蠟像館門票", "Madame Tussauds"], cityName: "香港",
       description: "山頂凌霄閣裡的蠟像館。",
       officialWebsite: "https://www.madametussauds.com/hong-kong/en/",
       location: { lat: 22.2711, lng: 114.1499 },
       ticketOptions: [{ id: "tkt_MADAME_TUSSAUDS_HK", name: "標準入場 (成人)", price: 300, description: "官網線上價；官網沒有列現場價。", provenance: official("杜莎夫人蠟像館官網門票", "https://www.madametussauds.com/hong-kong/en/tickets-offers"), flags: [] }],
     },
     {
-      id: "attr_HKG_005", name: "香港海事博物館", aliases: ["Hong Kong Maritime Museum"], cityName: "香港",
+      id: "attr_HKG_005", googlePlaceIds: ["ChIJYybr9GEABDQRgapbcPD2Gq8"], name: "香港海事博物館", aliases: ["Hong Kong Maritime Museum"], cityName: "香港",
       description: "中環 8 號碼頭的海事博物館。",
       officialWebsite: "https://hkmaritimemuseum.org/",
       location: { lat: 22.287, lng: 114.1617 },
       ticketOptions: [{ id: "tkt_HK_MARITIME", name: "入場 (成人)", price: 30, provenance: official("香港海事博物館官網票價", "https://hkmaritimemuseum.org/ticket-and-visits"), flags: [] }],
     },
     {
-      id: "attr_HKG_006", name: "LEGOLAND Discovery Centre 香港", aliases: ["LEGOLAND® Discovery Centre Hong Kong", "香港樂高®探索中心Legoland門票", "LEGOLAND Discovery Centre Hong Kong"], cityName: "香港",
+      id: "attr_HKG_006", googlePlaceIds: ["ChIJSZ7XM7wBBDQRUHS7ta7_qt0"], name: "LEGOLAND Discovery Centre 香港", aliases: ["LEGOLAND® Discovery Centre Hong Kong", "香港樂高®探索中心Legoland門票", "LEGOLAND Discovery Centre Hong Kong"], cityName: "香港",
       description: "尖沙咀 K11 MUSEA 地庫的樂高室內樂園。",
       officialWebsite: "https://www.legolanddiscoverycentre.com/hong-kong/en",
       location: { lat: 22.2946, lng: 114.1747 },
