@@ -1104,5 +1104,103 @@
       }
     ],
     "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "klook_hk_2": {
+    "name": "Klook Pass 香港 2景點通票",
+    "focus": "同一頁有 2～5 景點通票，只填「2景點通票」成人票。價格列「HK$ 零售價HK$ 折扣價」兩個數字，price 填前一個零售價 580（Camilla 決定用原價比）。「一般產品 (21)」的 21 項都放 coverage，mode quota、quota 填 2（不分組）；「精選產品」只出現在精選、沒出現在一般產品的（迪士尼、海洋公園）要另外加購，不要放。效期照「使用有效期」那段填。各景點限預約入場一次寫成 conditions {\"kind\":\"once_per_pass\"}；要預約時段的寫 reservation_required（note 寫「要先在 Klook 預約時段」）。nameInTerms 照抄商品名，不要寫價格。不要填 transportCoverage。購買須知寫取消政策。",
+    "files": [
+      {
+        "id": "klook_hk",
+        "tier": "terms",
+        "name": "Klook 香港景點通行證（Klook 官網）",
+        "url": "https://www.klook.com/zh-HK/activity/80363-klook-pass-hong-kong/",
+        "file": "【F8 香港】Klook Pass 香港（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "klook_hk_3": {
+    "name": "Klook Pass 香港 3景點通票",
+    "focus": "同一頁有 2～5 景點通票，只填「3景點通票」成人票。價格列「HK$ 零售價HK$ 折扣價」兩個數字，price 填前一個零售價 875（Camilla 決定用原價比）。「一般產品 (21)」的 21 項都放 coverage，mode quota、quota 填 3（不分組）；「精選產品」只出現在精選、沒出現在一般產品的（迪士尼、海洋公園）要另外加購，不要放。效期照「使用有效期」那段填。各景點限預約入場一次寫成 conditions {\"kind\":\"once_per_pass\"}；要預約時段的寫 reservation_required（note 寫「要先在 Klook 預約時段」）。nameInTerms 照抄商品名，不要寫價格。不要填 transportCoverage。購買須知寫取消政策。",
+    "files": [
+      {
+        "id": "klook_hk",
+        "tier": "terms",
+        "name": "Klook 香港景點通行證（Klook 官網）",
+        "url": "https://www.klook.com/zh-HK/activity/80363-klook-pass-hong-kong/",
+        "file": "【F8 香港】Klook Pass 香港（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "klook_hk_4": {
+    "name": "Klook Pass 香港 4景點通票",
+    "focus": "同一頁有 2～5 景點通票，只填「4景點通票」成人票。價格列「HK$ 零售價HK$ 折扣價」兩個數字，price 填前一個零售價 1115（Camilla 決定用原價比）。「一般產品 (21)」的 21 項都放 coverage，mode quota、quota 填 4（不分組）；「精選產品」只出現在精選、沒出現在一般產品的（迪士尼、海洋公園）要另外加購，不要放。效期照「使用有效期」那段填。各景點限預約入場一次寫成 conditions {\"kind\":\"once_per_pass\"}；要預約時段的寫 reservation_required（note 寫「要先在 Klook 預約時段」）。nameInTerms 照抄商品名，不要寫價格。不要填 transportCoverage。購買須知寫取消政策。",
+    "files": [
+      {
+        "id": "klook_hk",
+        "tier": "terms",
+        "name": "Klook 香港景點通行證（Klook 官網）",
+        "url": "https://www.klook.com/zh-HK/activity/80363-klook-pass-hong-kong/",
+        "file": "【F8 香港】Klook Pass 香港（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "klook_hk_5": {
+    "name": "Klook Pass 香港 5景點通票",
+    "focus": "同一頁有 2～5 景點通票，只填「5景點通票」成人票。價格列「HK$ 零售價HK$ 折扣價」兩個數字，price 填前一個零售價 1413（Camilla 決定用原價比）。「一般產品 (21)」的 21 項都放 coverage，mode quota、quota 填 5（不分組）；「精選產品」只出現在精選、沒出現在一般產品的（迪士尼、海洋公園）要另外加購，不要放。效期照「使用有效期」那段填。各景點限預約入場一次寫成 conditions {\"kind\":\"once_per_pass\"}；要預約時段的寫 reservation_required（note 寫「要先在 Klook 預約時段」）。nameInTerms 照抄商品名，不要寫價格。不要填 transportCoverage。購買須知寫取消政策。",
+    "files": [
+      {
+        "id": "klook_hk",
+        "tier": "terms",
+        "name": "Klook 香港景點通行證（Klook 官網）",
+        "url": "https://www.klook.com/zh-HK/activity/80363-klook-pass-hong-kong/",
+        "file": "【F8 香港】Klook Pass 香港（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:30:00Z"
+  },
+  "klook_mo_2": {
+    "name": "Klook Pass 澳門 2景點通票",
+    "focus": "同一頁有 2～4 景點通票，只填「2景點通票」。價格列「HK$ 零售價HK$ 折扣價」兩個數字，price 填前一個零售價 957（Camilla 決定用原價比），幣別 HKD。「適用景點」14 項放 coverage，mode quota、quota 填 2（不分組）；「費用不包括」列的豪華活動（新濠影匯水上樂園）要另外加購，不要放。效期照「使用有效期」那段填。各景點限預約入場一次寫成 conditions {\"kind\":\"once_per_pass\"}；要預約時段的寫 reservation_required（note 寫「要先在 Klook 預約時段」）。nameInTerms 照抄商品名，不要寫價格。不要填 transportCoverage。購買須知寫取消政策。",
+    "files": [
+      {
+        "id": "klook_mo",
+        "tier": "terms",
+        "name": "Klook 澳門景點通票（Klook 官網）",
+        "url": "https://www.klook.com/zh-HK/activity/216131-klook-pass-macau/",
+        "file": "【F8 澳門】Klook Pass 澳門（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:20:00Z"
+  },
+  "klook_mo_3": {
+    "name": "Klook Pass 澳門 3景點通票",
+    "focus": "同一頁有 2～4 景點通票，只填「3景點通票」。價格列「HK$ 零售價HK$ 折扣價」兩個數字，price 填前一個零售價 1237（Camilla 決定用原價比），幣別 HKD。「適用景點」14 項放 coverage，mode quota、quota 填 3（不分組）；「費用不包括」列的豪華活動（新濠影匯水上樂園）要另外加購，不要放。效期照「使用有效期」那段填。各景點限預約入場一次寫成 conditions {\"kind\":\"once_per_pass\"}；要預約時段的寫 reservation_required（note 寫「要先在 Klook 預約時段」）。nameInTerms 照抄商品名，不要寫價格。不要填 transportCoverage。購買須知寫取消政策。",
+    "files": [
+      {
+        "id": "klook_mo",
+        "tier": "terms",
+        "name": "Klook 澳門景點通票（Klook 官網）",
+        "url": "https://www.klook.com/zh-HK/activity/216131-klook-pass-macau/",
+        "file": "【F8 澳門】Klook Pass 澳門（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:20:00Z"
+  },
+  "klook_mo_4": {
+    "name": "Klook Pass 澳門 4景點通票",
+    "focus": "同一頁有 2～4 景點通票，只填「4景點通票」。價格列「HK$ 零售價HK$ 折扣價」兩個數字，price 填前一個零售價 1480（Camilla 決定用原價比），幣別 HKD。「適用景點」14 項放 coverage，mode quota、quota 填 4（不分組）；「費用不包括」列的豪華活動（新濠影匯水上樂園）要另外加購，不要放。效期照「使用有效期」那段填。各景點限預約入場一次寫成 conditions {\"kind\":\"once_per_pass\"}；要預約時段的寫 reservation_required（note 寫「要先在 Klook 預約時段」）。nameInTerms 照抄商品名，不要寫價格。不要填 transportCoverage。購買須知寫取消政策。",
+    "files": [
+      {
+        "id": "klook_mo",
+        "tier": "terms",
+        "name": "Klook 澳門景點通票（Klook 官網）",
+        "url": "https://www.klook.com/zh-HK/activity/216131-klook-pass-macau/",
+        "file": "【F8 澳門】Klook Pass 澳門（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T11:20:00Z"
   }
 }
