@@ -24,12 +24,13 @@ import { z } from "zod";
  *  - v3.17（決定 52）：跨國通票遇到兩種貨幣，合併時換成通票賣的貨幣再比（通票 currency、門票 original、meta.fx）
  *  - v3.18（決定 53）：路段加選填 fareNote（票價條件，例「網路預約價」），只顯示不影響計算
  *  - v3.19（決定 54）：額度制可以分組（quotaGroup），例 BIG3＝A 組任選 1＋B 組任選 2
+ *  - v3.20（決定 55、56）：效期多「M 天內任選 N 天」（flexible_days）；通票可以有門票原價合計上限（valueCap、capPrice）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.19.0";
+export const CONTRACT_VERSION = "3.20.0";
 
 // ==========================================
 // 出處與旗標
@@ -181,6 +182,11 @@ export const ValiditySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("consecutive_days"), days: z.number().int().positive(), lastDate }),
   /** N 個日曆日（以日曆日換日，不是滿 24 小時）。例：大阪周遊卡 1 日券 */
   z.object({ type: z.literal("calendar_days"), days: z.number().int().positive(), lastDate }),
+  /**
+   * M 天內任選 N 個日曆日（v3.20，決定 55）。第一次使用那天算第 1 天，從那天起 withinDays 個日曆日內用完，可以跳著用。
+   * 例：Go City 香港全包票 3 日＝14 天內任選 3 天；日本 JR 的彈性周遊券同型。當成連續天數會讓票看起來比實際難用
+   */
+  z.object({ type: z.literal("flexible_days"), days: z.number().int().positive(), withinDays: z.number().int().positive(), lastDate }),
   /** 固定日期區間。例：季節性票券 */
   z.object({ type: z.literal("date_range"), start: z.string(), end: z.string() }),
 ]);
@@ -215,7 +221,7 @@ export const CoverageConditionSchema = z.discriminatedUnion("kind", [
     from: z.string().optional(),
     otherwise: DiscountSchema.optional(),
   }),
-  /** 要先預約或換券。不影響金額，只顯示提醒 */
+  /** 要先預約或換券，或「照做就能用」的提醒（跟導覽團、只含觀景台這類範圍說明，2026-12-09 起）。不影響金額，只顯示提醒 */
   z.object({ kind: z.literal("reservation_required"), note: z.string() }),
   /** 效期內每處限用一次。引擎會算：同一景點第二次去以原價計 */
   z.object({ kind: z.literal("once_per_pass") }),
@@ -239,6 +245,11 @@ const coverageBase = {
   /** 比對結果。示範資料可以不填，由比對步驟補上 */
   match: CoverageMatchSchema.optional(),
   conditions: z.array(CoverageConditionSchema).default([]),
+  /**
+   * 業者扣金額上限用的單買價（v3.20，決定 56），條款有寫才填。例 Go City「Without a pass: up to HK$395」。
+   * 引擎扣 max(capPrice, 本站單買價)：業者的定價常比較高，只用本站價會把上限算得太寬
+   */
+  capPrice: z.number().nonnegative().optional(),
   evidence,
 };
 
@@ -532,6 +543,11 @@ export const PassSchema = z.object({
   /** 記：換日時間，例如大阪 1 日券是 03:00 */
   dayBoundary: z.string().optional(),
   coverage: z.array(CoverageSchema).default([]),
+  /**
+   * 用掉的門票原價合計上限（v3.20，決定 56），跟 price 同一種貨幣。例 Go City 香港全包票 1 日 HK$2,200（purse value）。
+   * 超過的景點自己付。沒有這欄＝不限金額
+   */
+  valueCap: z.object({ amount: z.number().positive(), note: z.string().optional() }).optional(),
   /** 折扣與優惠，只顯示不算錢（v3.3） */
   perks: z.array(PerkSchema).optional(),
   /** 沒有這個欄位代表不含交通 */
