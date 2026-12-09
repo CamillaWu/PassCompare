@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-labels";
+import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
 
 interface Failures { days: string[]; rows: FailureRow[] }
@@ -15,13 +16,16 @@ export default function AdminPage() {
   // undefined＝還沒讀；null＝讀不到（Upstash 連不上）
   const [failures, setFailures] = useState<Failures | null | undefined>(undefined);
   const [track, setTrack] = useState<TrackSummary | null | undefined>(undefined);
+  const [feedback, setFeedback] = useState<FeedbackEntry[] | null | undefined>(undefined);
 
-  const load = useCallback(async () => {
-    const j = await fetch("/api/admin").then(r => r.json()).catch(() => ({ admin: false }));
+  const load = useCallback(() => fetch("/api/admin").then(r => r.json()).catch(() => ({ admin: false })).then(j => {
     setAdmin(!!j.admin);
     setFailures(j.admin ? j.failures : undefined);
     setTrack(j.admin ? j.track : undefined);
-  }, []);
+    setFeedback(j.admin ? j.feedback : undefined);
+  }), []);
+  // 寫成 fetch().then() 而不是 async/await：做的事一樣（等回應後才設狀態），
+  // 但 lint 才看得出 setState 是在回應回來之後，不會誤判成「effect 裡同步 setState」
   useEffect(() => { load(); }, [load]);
 
   const submit = async (e: React.FormEvent) => {
@@ -37,6 +41,7 @@ export default function AdminPage() {
     setAdmin(false);
     setFailures(undefined);
     setTrack(undefined);
+    setFeedback(undefined);
   };
   return (
     <main className={`mx-auto px-4 py-16 space-y-4 ${admin ? "max-w-3xl" : "max-w-sm"}`}>
@@ -49,6 +54,7 @@ export default function AdminPage() {
         </form>
       )}
       {msg && <p className="text-sm text-slate-600">{msg}</p>}
+      {admin && <FeedbackList feedback={feedback} />}
       {admin && <TrackTables track={track} />}
       {admin && <FailureTable failures={failures} />}
       <div className="flex justify-between text-sm">
@@ -147,5 +153,41 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
       {rows("外部服務呼叫次數（成本）", Object.entries(CALLS).map(([k, label]) => ({ key: `call:${k}`, label })),
         trips30 ? `最近 30 天平均每排一次行程打 ${(calls30 / trips30).toFixed(1)} 次（總呼叫 ${calls30} ÷ 加了第一個地點 ${trips30}）` : undefined)}
     </div>
+  );
+}
+
+/**
+ * 使用者從結果頁送來的回報（2026-12-09 Camilla 選乙）。放最上面：這是要動手處理的，埋點只是看趨勢。
+ * 看不到是誰送的（IP 沒跟回報存在一起）；留了 email 的才能回信
+ */
+function FeedbackList({ feedback }: { feedback: FeedbackEntry[] | null | undefined }) {
+  if (feedback === undefined) return <p className="text-sm text-slate-500">讀取中…</p>;
+  if (feedback === null) return <p className="text-sm text-amber-800">讀不到回報：記帳的 Upstash 可能連不上</p>;
+  const when = (iso: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
+  return (
+    <section className="space-y-2">
+      <h2 className="text-base font-semibold text-slate-900">使用者回報（最近 90 天，{feedback.length} 筆）</h2>
+      {feedback.length === 0 ? <p className="text-sm text-slate-600">還沒有人回報</p> : (
+        <ul className="space-y-3">
+          {feedback.map((f, i) => (
+            <li key={`${f.at}-${i}`} className="rounded-lg border border-slate-200 p-3 text-sm space-y-1">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">{FEEDBACK_KINDS[f.kind] ?? f.kind}</span>
+                <span className="text-xs text-slate-500">{when(f.at)}</span>
+                {f.email && <a href={`mailto:${f.email}`} className="text-xs text-primary underline">{f.email}</a>}
+              </p>
+              {f.text ? <p className="whitespace-pre-wrap text-slate-900">{f.text}</p> : <p className="text-slate-400">（沒寫說明）</p>}
+              {f.result && <p className="whitespace-pre-wrap text-xs text-slate-600">結果：{f.result}</p>}
+              {f.trip ? (
+                <details className="text-xs text-slate-600">
+                  <summary className="cursor-pointer text-slate-500">附上的行程</summary>
+                  <p className="mt-1 whitespace-pre-wrap">{f.trip}</p>
+                </details>
+              ) : <p className="text-xs text-slate-400">沒附行程</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

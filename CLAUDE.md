@@ -4,26 +4,25 @@
 
 **工作流程（分支、Gemini 用量與記帳、vault 與看板規則）寫在 `pass-compare` skill**（`.claude/skills/pass-compare/SKILL.md`），做事前先讀。這份只放寫程式的規則。
 
-## 文件在哪裡
+## 文件在哪裡：照任務讀，不要整份讀
 
-規格與決策都在 Obsidian vault，不在這個倉庫：
+正本在 Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`。**全部文件的地圖只維護一份**：`_index：票券通卡比價王` 的「🧭 文件地圖」，每份文件一行「放什麼｜什麼時候讀」。這裡只放照任務分的短表，新增或改名文件時改 `_index`，不要在這裡另列清單。
 
-`~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`
+PRD（175 KB）、資料契約（101 KB）、`評測/`【評測】F8 批改表（209 KB）很大：先 `grep -n '^## '` 找章節，只讀需要的那段。
 
-| 要查什麼 | 看哪份（資料夾） |
+| 要做什麼 | 先讀 |
 |---|---|
-| 產品範疇、決策紀錄、待解決問題 | `01 產品/`【PRD】比價王：產品需求文件 |
-| PRD 每一版改了什麼 | `01 產品/`【PRD】比價王：版本紀錄 |
-| 資料契約（`lib/types/schema.ts` 的規格） | `02 規格/`【資料契約】比價王：Schema v3 |
-| 假設與驗證狀態 | `03 驗證/`【假設台帳】比價王：假設清單與驗證狀態 |
-| 驗收題 | `03 驗證/評測/`【評測】比價王：通用 AI 算術對照測試、【測資】比價王：真實行程 01 北海道 |
-| 交付條件、預算 | `01 產品/`【限制條件】比價王：交付條件與資源邊界 |
+| 任何工作開始前 | `pass-compare` skill；看板 `_🪧【Kanban】` 找對應卡片 |
+| 改 `lib/types/schema.ts`、引擎規則 | `02 規格/`【資料契約】Schema v3 的對應章節與決定表 |
+| 做產品決定、查以前怎麼決定 | `01 產品/`【PRD】4.2 決策紀錄、4.3 待解決 |
+| 加 API、外部服務、環境變數 | `02 規格/`【技術規格】、【清單】上線檢查清單 |
+| 碰個資、抓外部網頁、上傳、分享 | `02 規格/`【資安】資安清單 |
+| 跑付費 AI | `03 驗證/`【成本】成本模型（先報價；跑完用 `scripts/log-cost.mjs` 記帳） |
+| 跑評測、改驗收題 | `03 驗證/`【假設台帳】＋ `評測/` 該項上次的結果 |
+| 判斷算不算 MVP | `01 產品/`【範疇】MVP 完成定義 |
+| 寫介面文字 | `01 產品/`【詞彙表】 |
 
-`99 封存/` 是被取代或過時的文件（Schema v2、v1 時代的 API & Prompt、功能&流程、Frontend 規格），不要照它們寫程式。
-
-教學內容寫在 vault 的 `2 Areas/AI PM/` 概念卡，不寫進規格文件。
-
-`docs/` 只放倉庫說明與封存的舊文件，不是現行規格。
+做完照專案規則，更新表裡這次碰到的文件，並跑 `npm run check-docs` 對帳。`99 封存/` 與倉庫 `docs/archive/` 是舊文件，不要照它們寫程式。教學內容寫在 vault 的 `2 Areas/AI PM/` 概念卡，不寫進規格文件。
 
 ## 規則
 
@@ -60,7 +59,8 @@
 
 ### 6. git
 
-- 階段性 commit 不用問，做完告訴她 commit 了什麼；**每次 push 都要先問**（2026-11-25 Camilla 改的）
+- 階段性 commit 不用問，做完告訴她 commit 了什麼
+- **push 到自己的功能分支不用問；開 PR、合併到 main 一定先問**（2026-12-09 Camilla 改的。理由：功能分支最多只有 Vercel 預覽、隨時能刪，合併到 main 才會上線。倉庫是公開的，所以金鑰與 `scripts/private/` 照樣不能進 git）
 - 例外：PR 開著 Auto-fix 時，依 Auto-fix 通知修的（CI 失敗、衝突、審查意見）修好、驗證過就直接 push，做完告訴她改了什麼（2026-11-30 Camilla 同意）
 - 從 main 開短分支，做完開 PR 合回 main；commit 前先確認自己在哪條分支，只 add 自己改的檔案
 - 金鑰只放 `.env.local`（已被 `.gitignore` 排除），不寫進程式碼，也不貼在對話裡

@@ -7,7 +7,13 @@
 export const LEGAL_UPDATED = "2026-12-09";
 
 /**
- * 聯絡方式：個資法第 8 條要告訴使用者「誰收、怎麼聯絡」。
- * 倉庫是私人的，不能用 GitHub Issues，所以放 email（2026-12-08 Camilla 給）
+ * 聯絡方式：個資法第 8 條要告訴使用者「誰收、怎麼聯絡」。email 是 2026-12-08 Camilla 給的。
+ * 隱私權聲明只放 email：查詢、刪除個資要有私下管道，不能叫人公開留言。
  */
 export const CONTACT_EMAIL = "sandy246836@gmail.com";
+
+/**
+ * 回報錯誤用的 GitHub Issues（2026-12-09 倉庫改公開後 Camilla 選乙：只放在使用條款，email 照留）。
+ * Issue 是公開的，適合「價格錯了、規則算錯」這種大家都該知道的事
+ */
+export const ISSUES_URL = "https://github.com/CamillaWu/PassCompare/issues";

@@ -453,5 +453,215 @@
       }
     ],
     "fetched_at": "2026-12-08T05:30:00Z"
+  },
+  "takayama_hokuriku": {
+    "name": "Takayama-Hokuriku Area Tourist Pass（成人）",
+    "focus": "只填這一張大人票。路線圖是圖片沒有附上，只看文字列出的區間與路線。「Information on Use」PDF 沒有附上，條款沒寫的欄位就省略。售價填大人價。JR 特急與北陸新幹線指定席限 6 次是座位規定，不是搭乘次數限制，不要填 maxRides。巴士寫「with some exceptions; reservations required」要照實記成條件或不確定。",
+    "files": [
+      {
+        "id": "thp_page",
+        "tier": "terms",
+        "name": "touristpass.jp Takayama-Hokuriku Area Tourist Pass（官網文字）",
+        "url": "https://touristpass.jp/en/takayama_hokuriku/",
+        "file": "【大範圍】JR東海 Takayama-Hokuriku Area Tourist Pass（2026-12-09）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T19:40:00Z"
+  },
+  "ise_kumano": {
+    "name": "Ise-Kumano-Wakayama Area Tourist Pass（成人）",
+    "focus": "只填這一張大人票。路線圖是圖片沒有附上，只看文字列出的區間與路線。「Information on Use」PDF 沒有附上，條款沒寫的欄位就省略。售價填大人價。JR 特急指定席限 6 次是座位規定，不是搭乘次數限制，不要填 maxRides。",
+    "files": [
+      {
+        "id": "ikw_page",
+        "tier": "terms",
+        "name": "touristpass.jp Ise-Kumano-Wakayama Area Tourist Pass（官網文字）",
+        "url": "https://touristpass.jp/en/ise_kumano/",
+        "file": "【大範圍】JR東海 Ise-Kumano-Wakayama Area Tourist Pass（2026-12-09）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T19:40:00Z"
+  },
+  "alpine_takayama": {
+    "name": "Alpine-Takayama-Matsumoto Area Tourist Pass（成人）",
+    "focus": "只填這一張大人票。路線圖是圖片沒有附上，只看文字列出的區間與路線。「Information on Use」PDF 沒有附上，條款沒寫的欄位就省略。售價填大人價。這張只在使用期間（Usage Period）內能用，請照原文記下期間（可用日或效期的最晚日期）。指定席限 4 次是座位規定，不是搭乘次數限制。",
+    "files": [
+      {
+        "id": "atm_page",
+        "tier": "terms",
+        "name": "touristpass.jp Alpine-Takayama-Matsumoto Area Tourist Pass（官網文字）",
+        "url": "https://touristpass.jp/en/alpine/",
+        "file": "【大範圍】JR東海 Alpine-Takayama-Matsumoto Area Tourist Pass（2026-12-09）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T19:40:00Z"
+  },
+  "fuji_shizuoka_mini": {
+    "name": "Mt. Fuji-Shizuoka Area Tourist Pass Mini（成人）",
+    "focus": "只填這一張大人票。路線圖是圖片沒有附上，只看文字列出的區間與路線。「Information on Use」PDF 沒有附上，條款沒寫的欄位就省略。售價填大人價。東海道新幹線、臥鋪列車要記成排除。",
+    "files": [
+      {
+        "id": "fsm_page",
+        "tier": "terms",
+        "name": "touristpass.jp Mt. Fuji-Shizuoka Area Tourist Pass Mini（官網文字）",
+        "url": "https://touristpass.jp/en/fuji_shizuoka/",
+        "file": "【大範圍】JR東海 Mt. Fuji-Shizuoka Area Tourist Pass Mini（2026-12-09）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T19:40:00Z"
+  },
+  "ssnk": {
+    "name": "Sanyo-San'in Northern Kyushu Pass（成人 7 日）",
+    "focus": "只填這一張大人票。路線圖是圖片沒有附上：條款寫「valid area on the map」的部分（JR 西日本、JR 九州的在來線）照規則用依範圍判斷，不要自己猜到哪一站為止；新幹線區間文字有寫清楚的照寫。",
+    "files": [
+      {
+        "id": "ssnk_page",
+        "tier": "terms",
+        "name": "JR 西日本 Sanyo-San'in Northern Kyushu Pass 官方頁（文字）",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/other/ssnk/",
+        "file": "【大範圍】JR西日本 Sanyo-San'in Northern Kyushu Pass（2026-12-09）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T19:40:00Z"
+  },
+  "busan_24h": {
+    "name": "Visit Busan Pass 24H",
+    "focus": "同一個網站有 24H、48H、BIG3、BIG5 四種，只填「24H」大人票。price 填 55000（官網價格要登入，用釜山市新聞的價格）。免費景點清單（34 個，每列「群組｜景點名」）每個設施都放 coverage（mode full），nameInTerms 照抄英文名、不要寫群組；條件寫每處限一次。A、B 組對 24H 沒有差別。城市觀光巴士、海雲台海岸列車、太宗台 Danubi 列車、松島海上纜車在免費清單裡，當景點放 coverage，不要填 transportCoverage。實體卡要自己儲值才能搭地鐵公車，票價不含任何車資：不要填 transportCoverage。開始時間：兌換第一個免費景點門票時開始，24 小時。手機票不能當交通卡、OTA 買的手機票不能在官網註冊、退款規則寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "vbp_free",
+        "tier": "terms",
+        "name": "Visit Busan Pass 免費景點清單（官網）",
+        "url": "https://www.visitbusanpass.com/attractions",
+        "file": "【F8 釜山】Visit Busan Pass 免費景點清單（官網原文）.html"
+      },
+      {
+        "id": "vbp_use",
+        "tier": "terms",
+        "name": "Visit Busan Pass 如何使用（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/use",
+        "file": "【F8 釜山】Visit Busan Pass 如何使用（官網原文）.html"
+      },
+      {
+        "id": "vbp_purchase",
+        "tier": "terms",
+        "name": "Visit Busan Pass 購買與退款（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/purchase",
+        "file": "【F8 釜山】Visit Busan Pass 購買與退款（官網原文）.html"
+      },
+      {
+        "id": "vbp_price",
+        "tier": "official_other",
+        "name": "釜山市 Visit Busan Pass 新聞（價格）",
+        "url": "https://www.busan.go.kr/eng/bsnews01/1610727",
+        "file": "【F8 釜山】Visit Busan Pass 價格（釜山市新聞摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "busan_48h": {
+    "name": "Visit Busan Pass 48H",
+    "focus": "同一個網站有 24H、48H、BIG3、BIG5 四種，只填「48H」大人票。price 填 85000（官網價格要登入，用釜山市新聞的價格）。免費景點清單（34 個，每列「群組｜景點名」）每個設施都放 coverage（mode full），nameInTerms 照抄英文名、不要寫群組；條件寫每處限一次。A、B 組對 48H 沒有差別。城市觀光巴士、海雲台海岸列車、太宗台 Danubi 列車、松島海上纜車在免費清單裡，當景點放 coverage，不要填 transportCoverage。實體卡要自己儲值才能搭地鐵公車，票價不含任何車資：不要填 transportCoverage。開始時間：兌換第一個免費景點門票時開始，48 小時。手機票不能當交通卡、OTA 買的手機票不能在官網註冊、退款規則寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "vbp_free",
+        "tier": "terms",
+        "name": "Visit Busan Pass 免費景點清單（官網）",
+        "url": "https://www.visitbusanpass.com/attractions",
+        "file": "【F8 釜山】Visit Busan Pass 免費景點清單（官網原文）.html"
+      },
+      {
+        "id": "vbp_use",
+        "tier": "terms",
+        "name": "Visit Busan Pass 如何使用（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/use",
+        "file": "【F8 釜山】Visit Busan Pass 如何使用（官網原文）.html"
+      },
+      {
+        "id": "vbp_purchase",
+        "tier": "terms",
+        "name": "Visit Busan Pass 購買與退款（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/purchase",
+        "file": "【F8 釜山】Visit Busan Pass 購買與退款（官網原文）.html"
+      },
+      {
+        "id": "vbp_price",
+        "tier": "official_other",
+        "name": "釜山市 Visit Busan Pass 新聞（價格）",
+        "url": "https://www.busan.go.kr/eng/bsnews01/1610727",
+        "file": "【F8 釜山】Visit Busan Pass 價格（釜山市新聞摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "busan_big3": {
+    "name": "Visit Busan Pass BIG3",
+    "focus": "同一個網站有 24H、48H、BIG3、BIG5 四種，只填「BIG3」大人票。price 填 45000（官網價格要登入，用釜山市新聞的價格）。BIG3 是 A 組任選 1 個＋B 組任選 2 個：免費景點清單（34 個，每列「群組｜景點名」，PURPLE＝A 組、BLUE＝B 組）每個設施都放 coverage，mode 填 quota；PURPLE 的 quotaGroup 填 \"A\"、quota 填 1，BLUE 的 quotaGroup 填 \"B\"、quota 填 2。nameInTerms 照抄英文名，不要寫群組。城市觀光巴士、海雲台海岸列車、太宗台 Danubi 列車、松島海上纜車在免費清單裡，當景點放 coverage，不要填 transportCoverage。實體卡要自己儲值才能搭地鐵公車，票價不含任何車資：不要填 transportCoverage。效期照價格來源寫的（首次使用起 180 天）。手機票不能當交通卡、OTA 買的手機票不能在官網註冊、退款規則寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "vbp_free",
+        "tier": "terms",
+        "name": "Visit Busan Pass 免費景點清單（官網）",
+        "url": "https://www.visitbusanpass.com/attractions",
+        "file": "【F8 釜山】Visit Busan Pass 免費景點清單（官網原文）.html"
+      },
+      {
+        "id": "vbp_use",
+        "tier": "terms",
+        "name": "Visit Busan Pass 如何使用（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/use",
+        "file": "【F8 釜山】Visit Busan Pass 如何使用（官網原文）.html"
+      },
+      {
+        "id": "vbp_purchase",
+        "tier": "terms",
+        "name": "Visit Busan Pass 購買與退款（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/purchase",
+        "file": "【F8 釜山】Visit Busan Pass 購買與退款（官網原文）.html"
+      },
+      {
+        "id": "vbp_price",
+        "tier": "official_other",
+        "name": "釜山市 Visit Busan Pass 新聞（價格）",
+        "url": "https://www.busan.go.kr/eng/bsnews01/1610727",
+        "file": "【F8 釜山】Visit Busan Pass 價格（釜山市新聞摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "busan_big5": {
+    "name": "Visit Busan Pass BIG5",
+    "focus": "同一個網站有 24H、48H、BIG3、BIG5 四種，只填「BIG5」大人票。price 填 65000（官網價格要登入，用釜山市新聞的價格）。BIG5 是 A 組任選 2 個＋B 組任選 3 個：免費景點清單（34 個，每列「群組｜景點名」，PURPLE＝A 組、BLUE＝B 組）每個設施都放 coverage，mode 填 quota；PURPLE 的 quotaGroup 填 \"A\"、quota 填 2，BLUE 的 quotaGroup 填 \"B\"、quota 填 3。nameInTerms 照抄英文名，不要寫群組。城市觀光巴士、海雲台海岸列車、太宗台 Danubi 列車、松島海上纜車在免費清單裡，當景點放 coverage，不要填 transportCoverage。實體卡要自己儲值才能搭地鐵公車，票價不含任何車資：不要填 transportCoverage。效期照價格來源寫的（首次使用起 180 天）。手機票不能當交通卡、OTA 買的手機票不能在官網註冊、退款規則寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "vbp_free",
+        "tier": "terms",
+        "name": "Visit Busan Pass 免費景點清單（官網）",
+        "url": "https://www.visitbusanpass.com/attractions",
+        "file": "【F8 釜山】Visit Busan Pass 免費景點清單（官網原文）.html"
+      },
+      {
+        "id": "vbp_use",
+        "tier": "terms",
+        "name": "Visit Busan Pass 如何使用（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/use",
+        "file": "【F8 釜山】Visit Busan Pass 如何使用（官網原文）.html"
+      },
+      {
+        "id": "vbp_purchase",
+        "tier": "terms",
+        "name": "Visit Busan Pass 購買與退款（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/purchase",
+        "file": "【F8 釜山】Visit Busan Pass 購買與退款（官網原文）.html"
+      },
+      {
+        "id": "vbp_price",
+        "tier": "official_other",
+        "name": "釜山市 Visit Busan Pass 新聞（價格）",
+        "url": "https://www.busan.go.kr/eng/bsnews01/1610727",
+        "file": "【F8 釜山】Visit Busan Pass 價格（釜山市新聞摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
   }
 }

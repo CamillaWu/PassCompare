@@ -12,7 +12,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 | 東西 | 位置 |
 |---|---|
 | 程式 | `~/my_projects/pass_compare`（GitHub `CamillaWu/PassCompare`）。比價王的對話從這個資料夾開（2026-11-30 起），worktree `pass_compare-<名稱>` 共用同一份記憶 |
-| 文件正本 | Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`，起點 `_index`，進度看 `_🪧【Kanban】票券通卡比價王.md`。倉庫 `docs/` 只是封存。vault 不在工作資料夾內，Bash 寫入要 `dangerouslyDisableSandbox: true`；Write／Edit 可直接用 |
+| 文件正本 | Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`，起點 `_index`，**全部文件的地圖只在 `_index` 的「🧭 文件地圖」**（每份一行放什麼、何時讀），這裡與 `CLAUDE.md` 不另列清單；進度看 `_🪧【Kanban】票券通卡比價王.md`。倉庫 `docs/` 只是封存。vault 不在工作資料夾內，Bash 寫入要 `dangerouslyDisableSandbox: true`；Write／Edit 可直接用 |
 | AI PM 觀念卡 | vault `2 Areas/AI PM/`，一個觀念一張，標題不用【】；`Source_Type: 🤖 AI`、`Source: Claude` |
 | 私人資料 | `scripts/private/`（gitignored，Camilla 的北海道行程），不能 commit、不能貼到外部 |
 | 金鑰 | 只在 `.env.local`，不印出值 |
@@ -21,7 +21,8 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 
 - **main 是唯一的主線**。新工作從 main 開短分支，多個對話平行時用 worktree `~/my_projects/pass_compare-<名稱>`，做完開 PR 合回 main，合完刪分支與資料夾
 - **commit 前先看 `git branch --show-current`**：主資料夾常被別的對話切到它的分支，別把自己的 commit 落在別人分支上。只 `git add` 自己改的檔案
-- 階段性 commit 不用問，做完告訴她 commit 了什麼；**每次 push 都要先問**
+- 階段性 commit 不用問，做完告訴她 commit 了什麼
+- **push 到功能分支不用問；開 PR、合併到 main 要先問**（2026-12-09）。push 前把分支名改成「類型/簡短英文主題」（例：`feat/busan-region`）。有了遠端分支，容器與 Mac 之間不用再傳 git bundle
 - 例外：PR 開著 Auto-fix 時，依 Auto-fix 通知修的（CI 失敗、衝突、審查意見）修好、驗證過就直接 push，做完告訴她改了什麼（2026-11-30）。Vercel 部署通知這種不用修的留言不動
 - 合併前跑 `npx tsc --noEmit` 與 `npm run acceptance`（含私人驗收）
 - 不再用的檔案直接移到垃圾桶，不留【作廢】副本
@@ -34,7 +35,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 4. 開發、確認流程用 `--dev`（Flash-Lite）；量分數才用 `gemini-3.8-flash`
 5. 免費額度所有對話共用（台灣約 16:00 重置），同一天只讓一個對話跑 AI 測試
 6. 錢：AI Pro 每月 US$10 先扣，再扣預付 US$5。402＝帳上沒錢，不是 key 錯
-7. **每次付費跑完，在 vault《03 驗證/【成本】比價王：成本模型》「開發花費紀錄」加一列**（台灣時間、做什麼、請求數、金額註明回報或估計、從哪扣），更新每月累計
+7. **付費跑完自動記帳**（2026-12-09）：`scripts/extract/` 的腳本每次付費請求成功，都記一行到 `scripts/private/cost-pending.jsonl`。給她貼的 `run-*.sh` 最後一行固定加 `node scripts/log-cost.mjs "這次做什麼"`，它會在 vault《03 驗證/【成本】比價王：成本模型》「紀錄」加一列、更新每月累計。中途停掉的話 pending 會留著，下次跑 log-cost 一起記。`--dry` 可先看那一列。沒經過 `scripts/extract/` 的（`scripts/f8/`、`paste-itinerary-eval.mjs`、網站本身）仍要手動加一列
 8. 不用第二個 Google 帳號疊免費額度（違反 Google APIs 條款）
 
 ## vault 文件與看板
@@ -48,6 +49,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 - `【UJM】比價王：旅程總覽.canvas` 她親手調過版面：只改節點文字，不重新產生
 - **不再用「模組 N」編號**，用白話名稱（比價引擎、真實資料、成本、埋點……）與 UJM A～H 站
 - 決定一做就同步進 vault（PRD 4.2 決策紀錄、資料契約決定、看板）
+- 新增、改名、封存文件時，順手改 `_index` 的「🧭 文件地圖」；做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、地圖有沒有漏列或死連結）
 
 ## 怎麼跟她做決定
 

@@ -26,7 +26,8 @@ import type {
 import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
-import { amountText } from "../money";
+import { amountText, formatMoney } from "../money";
+import { quotaPools } from "../types/schema";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -113,7 +114,8 @@ interface Window {
 }
 
 /** 一張通票對一個景點的判斷結果 */
-type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[] };
+/** group：額度制的組名（v3.19，決定 54），沒分組是 "" */
+type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[]; group?: string };
 type CoverDecision = Covers | { kind: "none"; reason?: string; flag?: DataFlag };
 
 interface PreparedPass {
@@ -124,7 +126,8 @@ interface PreparedPass {
   usable: Map<number, boolean | null>;
   /** 候選的使用區間 */
   windows: Window[];
-  quota: number | null;
+  /** 額度池：組名 → 能選幾個（v3.19 分組；沒分組只有一個 "" 池）。沒有額度制是空的 */
+  quota: Map<string, number>;
   decide: (visit: Visit) => CoverDecision;
 }
 
@@ -181,6 +184,19 @@ interface EvalContext {
  */
 export function isCrownable(r: ComparisonResult): boolean {
   return !r.flags.includes("RULE_NOT_MODELLED") && !r.flags.some(f => GUARD_FLAGS.includes(f));
+}
+
+/** 換匯合段時，差距小於這個比例當作差不多（決定 52） */
+export const FX_TIE_RATIO = 0.05;
+
+/**
+ * 畫面要用的「最省錢那一個」：有最划算就是它；換匯合段差不多時沒有最划算（決定 52），取能當最划算裡最便宜的，
+ * 不退回全部單買（全部單買可能根本不是那兩個差不多的之一）
+ */
+export function bestPlan(results: ComparisonResult[]): ComparisonResult | undefined {
+  return results.find(r => r.isBestValue)
+    ?? results.filter(isCrownable).sort((a, b) => a.price_total - b.price_total)[0]
+    ?? results.find(r => r.planId === "baseline_pay_as_you_go");
 }
 
 export function comparePlans(request: CompareRequest): PricingOutput {
@@ -287,6 +303,17 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   for (const r of results) {
     if (winner && suspicious(r) && r.price_total < winner.price_total) {
       r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${amountText(winner.price_total - r.price_total)}`);
+    }
+  }
+  // 換匯合段（v3.17，決定 52）：金額有換匯時，第一、二名差不到 5% 就都不標最划算（2026-11-26 UJM、2026-12-09 Camilla 確認 5%）。
+  // 中央銀行的日圓、韓元約晚一個月，刷卡另有手續費，差距在誤差內硬選一個，換個匯率日就可能翻盤
+  if (data.meta.fx && winner) {
+    const runnerUp = crownable.filter(r => r !== winner).sort((a, b) => a.price_total - b.price_total)[0];
+    const gap = runnerUp ? (runnerUp.price_total - winner.price_total) / Math.max(winner.price_total, 1) : Infinity;
+    if (runnerUp && gap < FX_TIE_RATIO) {
+      winner.isBestValue = false;
+      const pct = Math.max(1, Math.round(gap * 100));
+      for (const r of [winner, runnerUp]) r.warnings.push(`跟「${(r === winner ? runnerUp : winner).planName}」差不到 ${pct}%，金額有換匯，兩者差不多，看當天匯率`);
     }
   }
 
@@ -398,8 +425,7 @@ function preparePass(
       ? [{ from: dayIndices[0] ?? 1, to: dayIndices[dayIndices.length - 1] ?? 1 }]
       : dayIndices.map(s => ({ from: s, to: s + length - 1 }));
 
-  const quotaEntry = pass.coverage.find(c => c.mode === "quota");
-  const quota = quotaEntry && quotaEntry.mode === "quota" ? quotaEntry.quota : null;
+  const quota = quotaPools(pass.coverage);
 
   // 先把每筆涵蓋對到的票券找出來；對不上的留著做「看起來像」的檢查。
   const matched = pass.coverage
@@ -459,7 +485,7 @@ function preparePass(
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
-      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details };
+      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details, group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined };
     }
     return fallback;
   };
@@ -595,7 +621,10 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   const unverified = new Set<string>();
   const quotaLeft = new Map<string, number>();
   const usedOnce = new Set<string>();
-  for (const p of subset) if (p.quota !== null) quotaLeft.set(p.pass.id, p.quota);
+  // 額度用「票:組」當 key，每組各算各的（v3.19，決定 54）。景點照單買價由貴到便宜處理，
+  // 每個設施只屬於一組，所以每組都是挑最貴的 N 個，單張票照樣保證最省
+  const poolKey = (p: PreparedPass, d: Covers) => `${p.pass.id}:${d.group ?? ""}`;
+  for (const p of subset) for (const [g, n] of p.quota) quotaLeft.set(`${p.pass.id}:${g}`, n);
 
   // at：景點到達、車段出發的推算時刻；不知道幾點就是整天（小時票才看，v3.15）
   const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => {
@@ -630,8 +659,8 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         note ??= { note: `「${displayName(p.pass)}」每處限用一次，已經用過` };
         continue;
       }
-      if (d.kind === "quota" && (quotaLeft.get(p.pass.id) ?? 0) <= 0) {
-        note ??= { note: `「${displayName(p.pass)}」的額度已經用完` };
+      if (d.kind === "quota" && (quotaLeft.get(poolKey(p, d)) ?? 0) <= 0) {
+        note ??= { note: `「${displayName(p.pass)}」${d.group ? `${d.group} 組` : ""}的額度已經用完` };
         continue;
       }
       options.push({ p, d });
@@ -645,7 +674,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       coveredBy.set(visit.instanceId, pick.p.pass.id);
       credit(pick.p, visit.dayIndex, 1);
       if (pick.d.onceOnly) usedOnce.add(`${pick.p.pass.id}:${visit.attraction.id}`);
-      if (pick.d.kind === "quota") quotaLeft.set(pick.p.pass.id, (quotaLeft.get(pick.p.pass.id) ?? 0) - 1);
+      if (pick.d.kind === "quota") quotaLeft.set(poolKey(pick.p, pick.d), (quotaLeft.get(poolKey(pick.p, pick.d)) ?? 0) - 1);
     } else {
       cost += visit.ticket.price;
       if (note) uncoveredNotes.set(visit.instanceId, note);
@@ -1111,7 +1140,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
         ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
-        : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : ""}`;
+        : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : c.option.fareNote ? `（${c.option.fareNote}）` : ""}`;
       const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
       return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}${maybe}`;
     });
@@ -1270,6 +1299,29 @@ function buildHints(
   return hints.sort((a, b) => b.potentialSavings - a.potentialSavings);
 }
 
+/**
+ * 換匯合段寫進計算前提（決定 52）：哪些地區換過、匯率日期、1 單位等於多少。
+ * 寫成大於 1 的那個方向（€1 ≈ Ft 400，不寫 Ft 1 ≈ €0.0025），比較好讀
+ */
+/** 「歐元」「日圓」：貨幣代碼給一般人看不懂 */
+function currencyName(code: string): string {
+  try { return new Intl.DisplayNames(["zh-TW"], { type: "currency" }).of(code) ?? code; } catch { return code; }
+}
+
+function fxNote(data: SearchResults): Assumption[] {
+  const fx = data.meta.fx;
+  if (!fx) return [];
+  const rates = Object.entries(fx.rates).map(([c, r]) => {
+    const round = (n: number) => Number(n.toPrecision(4));
+    return r >= 1 ? `${formatMoney(1, c)} ≈ ${formatMoney(round(r), fx.currency)}` : `${formatMoney(1, fx.currency)} ≈ ${formatMoney(round(1 / r), c)}`;
+  });
+  return [{
+    key: "fx_converted",
+    label: "換匯",
+    value: `${fx.regions.join("、")}的金額用${fx.source} ${fx.date.slice(5).replace("-", "/")} 匯率換成${currencyName(fx.currency)}才比（${rates.join("、")}），實際依刷卡匯率；兩個方案差不到 ${FX_TIE_RATIO * 100}% 不分高下`,
+  }];
+}
+
 function buildAssumptions(
   data: SearchResults,
   startDate: string | undefined,
@@ -1315,6 +1367,7 @@ function buildAssumptions(
       value: "以原價計入，不判斷通票涵不涵蓋，因為我們不知道那是什麼",
     },
     { key: "tax", label: "稅金", value: "所有金額視為含稅" },
+    ...fxNote(data),
   ];
 
   // 沒有住宿也沒選起訖點的天（決定 44）：路段只有景點之間，往返飯店兩段沒算。
@@ -1373,7 +1426,7 @@ function buildAssumptions(
       value: "每天用你設定的出發時間（預設 9:00）查班表。有填停留時間才一路推算每段幾點出發",
     });
   }
-  if (prepared.some(p => p.quota !== null)) {
+  if (prepared.some(p => p.quota.size > 0)) {
     list.push({
       key: "quota",
       label: "任選 N 個的通票",

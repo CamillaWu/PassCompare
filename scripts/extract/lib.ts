@@ -4,8 +4,8 @@
  * run.ts（實驗：跑 3 次對答案）與 pipeline.ts（上線流程：讀兩次、比對、人工確認）共用，
  * 兩邊用的 prompt 一字不差。
  */
-import { readFileSync, existsSync } from "fs";
-import { join, extname } from "path";
+import { readFileSync, existsSync, appendFileSync, mkdirSync } from "fs";
+import { join, extname, basename } from "path";
 import { PassSchema, type Pass } from "../../lib/types/schema";
 
 export const ROOT = process.cwd();
@@ -54,12 +54,12 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     {"type":"date_range","start":"YYYY-MM-DD","end":"YYYY-MM-DD"}（整段期間都能用的季節票；「啟用後 N 天」不要用這個）
     前三種可加 "lastDate":"YYYY-MM-DD"：條款寫「最晚到某天、有效期限某天」時填（例：最初使用日起 2 個月，最晚 2027-03-31）。
     條款寫「N 個月」時，days 填連續 N 個月最短的天數：1→28、2→59、3→89、4→120、5→150、6→181、12→365,
-  "startTrigger": "first_use"（開始使用那天）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）,
+  "startTrigger": "first_use"（第一次使用時開始算，小時票也是這個）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）,
   "usableOn": 只有特定日子才能用時才填（例：只限週六、週日、國定假日），每天都能用就省略。
     {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
   "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},
   "coverage": [票價已經包含的設施（免費入場，或任選 N 個）。出示票券才打折或送東西的不放這裡
-    {"mode":"full"|"quota", "quota":N（quota 才有）, "nameInTerms":"設施名，照抄原文",
+    {"mode":"full"|"quota", "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "nameInTerms":"設施名，照抄原文",
      "conditions":[{"kind":"other","text":"限制"}], "evidence":[引文]}],
   "transportCoverage": 不含交通就省略。{
     "rules":[{
@@ -160,7 +160,9 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
   const waits = [20, 40, 60, 90, 120];
   for (let i = 0; ; i++) {
     try {
-      return { ...(await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!)), keyTier: useFree ? "free" : "paid" };
+      const r = await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!);
+      if (!useFree) recordPaidUsage(r.usage, !!opts.search);
+      return { ...r, keyTier: useFree ? "free" : "paid" };
     } catch (e: any) {
       // 只用免費額度（2026-11-26 Camilla 選乙）：免費 key 失敗就停，不自動改用付費 key；要用付費請明確加 --paid
       // --free-then-paid（2026-11-26 Camilla：先用免費的，免費的不行再用付費）：免費 key 額度用完、不能用、或重試 2 次還失敗，就改用付費 key 繼續
@@ -179,6 +181,32 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
       console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
       await new Promise(r => setTimeout(r, waits[i] * 1000));
     }
+  }
+}
+
+/**
+ * 付費 key 每成功一次，就記一行到 scripts/private/cost-pending.jsonl（2026-12-09 Camilla 同意「付費跑完自動記帳」）。
+ * 為什麼記在這裡：所有讀條款、找票的腳本都經過 callGemini，記在這一個地方最不會漏；
+ * 以前靠 AI 事後補進成本模型，12 月累計就漏過 F6 那筆。
+ * 這裡只記 token，不算錢、不寫 vault：跑完由 scripts/log-cost.mjs 把整批合成成本模型的一列。
+ * 免費 key 不記（不花錢）。失敗的付費請求拿不到用量，照樣漏記，所以金額仍以 AI Studio 為準。
+ */
+function recordPaidUsage(usage: any, search: boolean) {
+  try {
+    const dir = join(ROOT, "scripts/private");
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, "cost-pending.jsonl"), JSON.stringify({
+      at: new Date().toISOString(),
+      cmd: [basename(process.argv[1] ?? "", ".js"), ...process.argv.slice(2)].join(" "),
+      model: MODEL,
+      input: usage?.promptTokenCount ?? 0,
+      // 思考 token 跟輸出同價，合在一起記（成本模型的價目表也是這樣寫）
+      output: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
+      search,
+    }) + "\n");
+  } catch (e: any) {
+    // 記帳失敗不能讓整批讀條款停下來；印出來，事後手補
+    console.log(`  記帳失敗（要手補成本模型）：${String(e?.message ?? e).slice(0, 80)}`);
   }
 }
 

@@ -21,6 +21,7 @@ import { ROOT, MODEL, TICKETS, buildPrompt, htmlToText, readTicket, requireEnv, 
 import { checkUnits, norm, type Unit } from "./autocheck";
 import { ITEMS } from "./pipeline";
 import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks, childLinks, FACILITY_PAGE, blockedBy, paceHost, BLOCK_WAIT_MS } from "./region-pages";
+import { safeFetch } from "../../lib/safe-fetch";
 
 /** 5 張標準合約的票（評測文件「標準合約：5 張」，Camilla 2026-12-01 確認）。family 對到 ② 結果的系列名 */
 type Target = { id: string; key: string; family: string; name: string; focus: string };
@@ -77,10 +78,11 @@ async function fetchPage(url: string): Promise<{ text: string; html: string; ren
   if (!blockedHosts.has(hostKey(url))) {
     try {
       await paceHost(url);
-      const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, signal: AbortSignal.timeout(15000) });
+      // safeFetch：轉址每一跳都擋內部位址、超過 5MB 中斷（SSRF，2026-12-09）。本機評測不算全站次數
+      const r = await safeFetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, timeoutMs: 15000, countToSiteLimit: false });
       // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
-      if (r.ok && !/html|text\/plain/i.test(r.headers.get("content-type") ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers.get("content-type")}）` };
-      if (r.ok || [403, 429, 503].includes(r.status)) html = await r.text();
+      if (r.ok && !/html|text\/plain/i.test(r.headers["content-type"] ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers["content-type"]}）` };
+      if (r.ok || [403, 429, 503].includes(r.status)) html = r.text();
       blocked = blockedBy(htmlToText(html));
       if (!r.ok && !blocked) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
       if (blocked) { html = ""; blockedHosts.add(hostKey(url)); }

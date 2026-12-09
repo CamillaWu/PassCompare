@@ -32,9 +32,14 @@ function phoneLike(m: string): boolean {
   return true;
 }
 
+/** 網址不遮：貼連結匯入（lib/paste/link.ts）要用原本的網址抓頁面，網址裡的 id、token 被遮掉就抓不到 */
+const URL_RE = /https?:\/\/\S+/g;
+
 export function redact(text: string): { text: string; count: number } {
   let count = 0;
-  let out = text;
+  const urls: string[] = [];
+  // 先把網址換成佔位符，遮完再放回去
+  let out = text.replace(URL_RE, u => `\u0000${urls.push(u) - 1}\u0000`);
   RULES.forEach((re, i) => {
     out = out.replace(re, m => {
       if (i === 3 && !phoneLike(m)) return m;
@@ -42,6 +47,7 @@ export function redact(text: string): { text: string; count: number } {
       return MASK;
     });
   });
+  out = out.replace(/\u0000(\d+)\u0000/g, (_, i) => urls[Number(i)]);
   return { text: out, count };
 }
 

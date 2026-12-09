@@ -54,11 +54,46 @@ export function PlaceSearch({ onPicked, compact = false }: {
     if (onPicked) return;
     try {
       const back = window.sessionStorage.getItem("paste-restore");
+      // 原文放在 sessionStorage（瀏覽器才有），只能掛到瀏覽器後在 effect 裡讀；讀完就刪，只會設一次，不會連鎖重畫
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (back) { window.sessionStorage.removeItem("paste-restore"); setPasteText(back); }
     } catch { /* 讀不到就算了 */ }
   }, [onPicked]);
   const newSession = () => { session.current = crypto.randomUUID(); };
 
+
+  const choose = async (s: Suggestion) => {
+    setLoading(true);
+    setMessage(null);
+    const q = new URLSearchParams({ placeId: s.placeId, sessionToken: session.current });
+    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ found: false }));
+    newSession(); // session 結束，下一次搜尋用新的
+    setLoading(false);
+    setSuggestions([]);
+    if (!res.found) { setMessage("查不到這個地點的位置，請換個寫法再試一次"); return; }
+    if (!res.region) {
+      // 冷門地區的背景讀取還沒做（UJM A 站第一步決定 2）。做好就拿掉這段
+      // 地區清單手寫：從 lib/regions 拿會把所有示範資料打包進首頁。新增地區要記得補（2026-12-08 加奧地利、12-09 加釜山）
+      setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京、大阪、首爾、北海道、奧地利（維也納、哈修塔特、薩爾斯堡）、釜山；其他地區之後會自動在背景查。`);
+      return;
+    }
+    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region, isArea: res.kind === "area", foodShop: !!res.foodShop };
+    if (onPicked) {
+      // 畫面回傳一句話就顯示（例如換地區的說明），沒回傳就清空輸入框
+      const note = onPicked(picked);
+      if (note) setMessage(note); else setInput("");
+      return;
+    }
+    // 首頁選到城市：不加進行程，打開地區、熱門景點先列這個城市的（near 只拿來挑城市，不存）
+    const go = picked.isArea
+      ? new URLSearchParams({ q: res.region.key, near: `${res.lat},${res.lng}` })
+      : new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng), ...(res.foodShop ? { fs: "1" } : {}) });
+    router.push(`/search?${go}`);
+  };
+
+  // 自動建議。放在 choose 下面：Enter 早按時要呼叫 choose，寫在它前面時 lint 會報「宣告前就使用」。
+  // 實際跑的時候不會出錯（300 毫秒後才呼叫，那時 choose 早就宣告了），搬位置只是讓順序跟讀的順序一致；
+  // hooks 的呼叫順序沒變（choose 不是 hook），所以行為不變
   useEffect(() => {
     if (!session.current) newSession();
     const text = input.trim();
@@ -83,35 +118,6 @@ export function PlaceSearch({ onPicked, compact = false }: {
     }, 300);
     return () => clearTimeout(t);
   }, [input, pasteText]);
-
-  const choose = async (s: Suggestion) => {
-    setLoading(true);
-    setMessage(null);
-    const q = new URLSearchParams({ placeId: s.placeId, sessionToken: session.current });
-    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ found: false }));
-    newSession(); // session 結束，下一次搜尋用新的
-    setLoading(false);
-    setSuggestions([]);
-    if (!res.found) { setMessage("查不到這個地點的位置，請換個寫法再試一次"); return; }
-    if (!res.region) {
-      // 冷門地區的背景讀取還沒做（UJM A 站第一步決定 2）。做好就拿掉這段
-      // 地區清單手寫：從 lib/regions 拿會把所有示範資料打包進首頁。新增地區要記得補（2026-12-08 加奧地利）
-      setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京、大阪、首爾、北海道、奧地利（維也納、哈修塔特、薩爾斯堡）；其他地區之後會自動在背景查。`);
-      return;
-    }
-    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region, isArea: res.kind === "area", foodShop: !!res.foodShop };
-    if (onPicked) {
-      // 畫面回傳一句話就顯示（例如換地區的說明），沒回傳就清空輸入框
-      const note = onPicked(picked);
-      if (note) setMessage(note); else setInput("");
-      return;
-    }
-    // 首頁選到城市：不加進行程，打開地區、熱門景點先列這個城市的（near 只拿來挑城市，不存）
-    const go = picked.isArea
-      ? new URLSearchParams({ q: res.region.key, near: `${res.lat},${res.lng}` })
-      : new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng), ...(res.foodShop ? { fs: "1" } : {}) });
-    router.push(`/search?${go}`);
-  };
 
   // 點建議清單以外的地方就收起來（2026-12-08 Camilla：不小心跳出來，點空白處也不會消失，擋住下面的景點）。
   // 用 pointerdown 而不是 click：清單裡的按鈕在 click 之前就會被這裡判斷成「裡面」，不影響選取
@@ -168,7 +174,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
           role="combobox"
           aria-expanded={suggestions.length > 0}
           aria-autocomplete="list"
-          placeholder={onPicked ? "搜尋要去的地方，例如：函館山、景福宮" : "搜尋要去的地方，或貼上整份行程"}
+          placeholder={onPicked ? "搜尋要去的地方，例如：函館山、景福宮" : "搜尋要去的地方，或貼上整份行程、行程網址"}
           aria-label="搜尋要去的地方"
           className={compact
             ? "w-full h-10 pl-10 pr-10 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:border-primary"

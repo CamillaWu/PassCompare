@@ -7,6 +7,8 @@ import { redact, redactText } from "@/lib/paste/redact";
 import { MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
+import { linkOnly, looksPrivate, pageToText, planLink, type LinkSite } from "@/lib/paste/link";
+import { safeFetch, SafeFetchError } from "@/lib/safe-fetch";
 import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste, refundPaste } from "@/lib/limits";
 
 /**
@@ -43,20 +45,21 @@ export async function POST(request: Request) {
   const started = Date.now();
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ status: "error", message: "格式不對" }, { status: 400 });
-  // 伺服器再遮一次個資（畫面已經遮過，這裡防繞過畫面直接打 API），遮完才交給 Gemini
-  const text = redact(parsed.data.text.trim()).text;
+  const raw = parsed.data.text.trim();
   const files = parsed.data.files ?? [];
-  // 字數照使用者看到的算（中文一個字算一個）
-  const length = [...text].length;
-  if (!length && !files.length) return NextResponse.json({ status: "error", message: "還沒有貼上行程或上傳檔案" }, { status: 400 });
+  if (!raw && !files.length) return NextResponse.json({ status: "error", message: "還沒有貼上行程或上傳檔案" }, { status: 400 });
+  // 有附檔時不當成貼連結（截圖＋一句說明的情況，說明裡剛好有網址也照文字讀）
+  const link = files.length ? null : linkOnly(raw);
+  // 伺服器再遮一次個資（畫面已經遮過，這裡防繞過畫面直接打 API），遮完才交給 Gemini。網址不遮，遮了會抓不到頁面
+  const pasted = link ? raw : redact(raw).text;
+  // 貼的是網址就先不檢查字數，抓完網頁再檢查讀到的文字
+  if (!link && [...pasted].length > MAX_CHARS) return NextResponse.json({ status: "too_long", length: [...pasted].length, max: MAX_CHARS });
   // 檔案大小、檔頭在花次數、花 AI 之前先擋（畫面也擋過，這裡防繞過畫面直接打 API）
   const fileBytes = files.reduce((n, f) => n + base64Bytes(f.data), 0);
   if (fileBytes > MAX_FILE_BYTES) return NextResponse.json({ status: "error", message: "檔案加起來太大了，請少傳幾張或把 PDF 刪掉不需要的頁" }, { status: 400 });
   if (files.some(f => !looksLike(f.mime, f.data))) return NextResponse.json({ status: "error", message: "有檔案讀不出來，請改傳截圖、JPG 或 PDF" }, { status: 400 });
   // log 只記檔案數量與大小，不記內容（資安第 7 條）
   const fileLog = files.length ? { images: files.filter(f => f.mime === "image/jpeg").length, pdfs: files.filter(f => f.mime === "application/pdf").length, fileBytes } : {};
-  // 超過不截斷，告訴使用者字數（資安第 6 條：截斷會默默少掉後面幾天）
-  if (length > MAX_CHARS) return NextResponse.json({ status: "too_long", length, max: MAX_CHARS });
 
   const admin = isAdmin((await cookies()).get(ADMIN_COOKIE)?.value);
   const person = personKey(request.headers);
@@ -64,9 +67,29 @@ export async function POST(request: Request) {
   try { limit = await checkPaste(person, admin); }
   catch { fail("store_unavailable"); return NextResponse.json({ status: "error", message: "暫時不能讀行程，請稍後再試" }); }
   if (!limit.ok) {
-    logUsage({ status: `limit_${limit.which}`, chars: length, ...fileLog });
+    logUsage({ status: `limit_${limit.which}`, chars: [...pasted].length, link: !!link, ...fileLog });
     return NextResponse.json({ status: "limit", which: limit.which });
   }
+
+  // 貼連結（2026-12-09 Camilla 選甲）：次數檢查過了才抓，不浪費全站抓網頁的次數。抓不到不扣讀行程的次數
+  let text = pasted;
+  let linkText: { linkText: string } | Record<string, never> = {};
+  if (link) {
+    const got = await readLink(link);
+    if (!got.ok) {
+      logUsage({ status: `link_${got.kind}`, site: got.site });
+      return NextResponse.json({ status: "error", message: got.message });
+    }
+    // 抓到的頁面也遮個資（作者的電話、email 這類）
+    text = redact(got.text).text;
+    // 讀到的文字放回框裡：使用者看得到我們讀了什麼，讀不懂或太長時可以直接改
+    linkText = { linkText: text };
+    logUsage({ status: "link_fetched", site: got.site, chars: [...text].length });
+  }
+  // 字數照使用者看到的算（中文一個字算一個）
+  const length = [...text].length;
+  // 超過不截斷，告訴使用者字數（資安第 6 條：截斷會默默少掉後面幾天）
+  if (length > MAX_CHARS) return NextResponse.json({ status: "too_long", length, max: MAX_CHARS, ...linkText });
 
   let read;
   try {
@@ -75,7 +98,7 @@ export async function POST(request: Request) {
     // Gemini 出錯不算次數
     fail("gemini_error");
     logUsage({ status: "gemini_error", chars: length, ...fileLog, error: e instanceof GeminiError ? e.message : "unknown" });
-    return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試" });
+    return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試", ...linkText });
   }
   // 記次數失敗（Upstash 出錯）就當作沒記，後面也不退
   const recordedDay = await recordPaste(person).catch(() => undefined);
@@ -101,7 +124,7 @@ export async function POST(request: Request) {
   // 情況 ④ 完全不像行程：沒讀到任何項目。原文留在輸入框，每一行列成草稿卡片（畫面做）
   if (!out || itemCount === 0) {
     logUsage({ status: "unreadable", chars: length, ...fileLog, admin, ...cost });
-    return NextResponse.json({ status: "unreadable", reason: out ? "沒找到地點或行程項目" : "讀出來的格式不對", remaining });
+    return NextResponse.json({ status: "unreadable", reason: out ? "沒找到地點或行程項目" : "讀出來的格式不對", remaining, ...linkText });
   }
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
@@ -121,7 +144,7 @@ export async function POST(request: Request) {
     // MVP 只做北海道（MVP 完成定義）；搜尋也限北海道範圍
     const result = await Promise.race([toItinerary(out, regionData("hokkaido"), searcher), timeout]);
     logUsage({ status: "ok", chars: length, ...fileLog, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
-    return NextResponse.json({ status: "ok", region: "hokkaido", undated: !!out.undated, ...result, remaining });
+    return NextResponse.json({ status: "ok", region: "hokkaido", undated: !!out.undated, ...result, remaining, ...linkText });
   } catch (e) {
     stopped = true;
     const slow = e instanceof PlaceTimeout;
@@ -143,3 +166,45 @@ export async function POST(request: Request) {
  */
 const PLACE_DEADLINE_MS = 55_000;
 class PlaceTimeout extends Error {}
+
+// ---------- 貼連結 ----------
+
+/** 這些格式才讀：網頁、純文字、CSV（試算表）、KML（我的地圖）。PDF、圖片這類請使用者自己上傳或複製 */
+const READABLE = /text\/html|application\/xhtml|text\/plain|text\/csv|kml|text\/xml|application\/xml/i;
+const COPY_HINT = "，也可以打開那一頁、全選複製文字貼上";
+
+type LinkResult = { ok: true; text: string; site: LinkSite } | { ok: false; kind: string; site?: LinkSite; message: string };
+
+/** 抓使用者貼的網址、取出文字。網址本身不記 log（可能帶個人行程 ID），只記是哪類網站 */
+async function readLink(url: URL): Promise<LinkResult> {
+  const plan = planLink(url);
+  if (!plan.ok) return { ok: false, kind: "notion", message: "Notion 的公開頁要在瀏覽器裡才看得到內容，我們讀不到。請打開那一頁，全選複製文字貼上" };
+  let res;
+  try {
+    res = await safeFetch(plan.fetchUrl, {
+      // 一般瀏覽器的標頭：有些網站看到不像瀏覽器的請求直接拒絕。中文優先，讀到的地名跟使用者看到的一樣
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; PassCompare/1.0)", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8", Accept: "text/html,text/plain,text/csv,application/xml;q=0.9,*/*;q=0.5" },
+      // 行程頁不需要很大；Funliday 11 天的行程約 0.6MB
+      maxBytes: 3_000_000,
+      timeoutMs: 15_000,
+    });
+  } catch (e) {
+    const kind = e instanceof SafeFetchError ? e.kind : "network";
+    const message = kind === "site_limit" ? `今天全站讀網頁的次數用完了（測試期間每天有上限）${COPY_HINT}`
+      : kind === "blocked_address" ? "這個網址不能讀"
+      : kind === "too_large" ? `這一頁太大了，讀不了${COPY_HINT}`
+      : `讀不到這個網頁${COPY_HINT}`;
+    if (kind !== "blocked_address" && kind !== "site_limit") after(() => recordFailure("paste", "link_fetch"));
+    return { ok: false, kind, site: plan.site, message };
+  }
+  // 沒開分享：Google 轉去登入頁，其他網站多半回 401／403／404
+  if (looksPrivate(res.url) || [401, 403, 404].includes(res.status)) {
+    return { ok: false, kind: "private", site: plan.site, message: `讀不到這個連結，可能沒有公開。請把分享設定改成「知道連結的人都能看」${COPY_HINT}` };
+  }
+  if (!res.ok) return { ok: false, kind: `http_${res.status}`, site: plan.site, message: `讀不到這個網頁${COPY_HINT}` };
+  const type = res.headers["content-type"] ?? "";
+  if (type && !READABLE.test(type)) return { ok: false, kind: "type", site: plan.site, message: "這個連結不是網頁（可能是 PDF 或圖片），請複製裡面的文字貼上" };
+  const text = pageToText(res.text(), type, plan.site);
+  if (!text) return { ok: false, kind: "empty", site: plan.site, message: `這一頁沒有讀到文字${COPY_HINT}` };
+  return { ok: true, text, site: plan.site };
+}

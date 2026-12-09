@@ -1,32 +1,27 @@
 /**
- * 行程匯入的檔案在瀏覽器裡先處理（2026-12-09 Camilla 選甲）。只能在瀏覽器跑（用到 canvas、DOMParser、DecompressionStream）。
+ * 行程匯入的檔案在瀏覽器裡先處理（2026-12-09 Camilla 選甲）。只能在瀏覽器跑（用到 canvas）。
  *
  * - 截圖、照片 → 縮小、切段、存成 JPEG（見 toJpegs）
  * - PDF → 原檔轉 base64
- * - Excel（.xlsx）、CSV → 轉成文字，放進貼上框
  *
- * Excel 自己讀、不裝套件：.xlsx 其實是一包壓縮的 XML，瀏覽器內建的 DecompressionStream 就能解。
- * 常見的 SheetJS 官方版不在 npm 上，npm 上的版本停在有安全問題的舊版；只讀儲存格文字用不到那麼多功能
+ * 不收 Excel、CSV（2026-12-09 Camilla：大家多用雲端試算表，改走貼連結匯入；上傳只到 PDF）
  */
 import type { PasteFile } from "./read";
 
 export type Picked =
-  | { kind: "text"; name: string; text: string }
   | { kind: "files"; name: string; files: PasteFile[] }
   | { kind: "error"; name: string; message: string };
 
-/** 依副檔名／類型分流。舊版 .xls、Numbers、Word 不支援，告訴使用者怎麼轉 */
+/** 依副檔名／類型分流。試算表、Word 不收，告訴使用者改用什麼 */
 export async function pickFile(file: File): Promise<Picked> {
   const name = file.name;
   const ext = name.toLowerCase().split(".").pop() ?? "";
   try {
-    if (ext === "xlsx") return { kind: "text", name, text: await xlsxToText(await file.arrayBuffer()) };
-    if (ext === "csv" || file.type === "text/csv") return { kind: "text", name, text: await file.text() };
     if (ext === "pdf" || file.type === "application/pdf") return { kind: "files", name, files: [{ mime: "application/pdf", data: await toBase64(file) }] };
     if (file.type.startsWith("image/") || ["heic", "heif", "jpg", "jpeg", "png", "webp"].includes(ext)) return { kind: "files", name, files: await toJpegs(file) };
-    if (ext === "xls" || ext === "numbers") return { kind: "error", name, message: `${name}：請先另存成 .xlsx 或 CSV 再上傳` };
+    if (["xlsx", "xls", "csv", "numbers"].includes(ext)) return { kind: "error", name, message: `${name}：試算表請把雲端連結（設成公開）貼進框裡，或直接複製表格文字貼上` };
     if (ext === "doc" || ext === "docx") return { kind: "error", name, message: `${name}：Word 檔請直接複製裡面的文字貼上` };
-    return { kind: "error", name, message: `${name}：這種檔案讀不了，可以上傳截圖、照片、PDF、Excel（.xlsx）、CSV` };
+    return { kind: "error", name, message: `${name}：這種檔案讀不了，可以上傳截圖、照片、PDF` };
   } catch {
     return { kind: "error", name, message: `${name}：讀不出來，請改傳截圖或 PDF` };
   }
@@ -84,111 +79,4 @@ function loadImage(file: File): Promise<HTMLImageElement> {
     img.onerror = () => { URL.revokeObjectURL(url); fail(new Error("image")); };
     img.src = url;
   });
-}
-
-// ---------- Excel（.xlsx）轉文字 ----------
-
-/** 解開 zip，取出所有檔名對內容 */
-async function unzip(buf: ArrayBuffer): Promise<Map<string, string>> {
-  const v = new DataView(buf);
-  // 找 zip 結尾的目錄位置（End of Central Directory，簽章 0x06054b50），在檔案最後 64KB 內
-  let eocd = -1;
-  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65_557); i--) {
-    if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) throw new Error("not zip");
-  const count = v.getUint16(eocd + 10, true);
-  let p = v.getUint32(eocd + 16, true);
-  const files = new Map<string, string>();
-  const dec = new TextDecoder();
-  for (let i = 0; i < count; i++) {
-    if (v.getUint32(p, true) !== 0x02014b50) throw new Error("bad zip");
-    const method = v.getUint16(p + 10, true);
-    const size = v.getUint32(p + 20, true);
-    const nameLen = v.getUint16(p + 28, true), extraLen = v.getUint16(p + 30, true), commentLen = v.getUint16(p + 32, true);
-    const local = v.getUint32(p + 42, true);
-    const name = dec.decode(new Uint8Array(buf, p + 46, nameLen));
-    p += 46 + nameLen + extraLen + commentLen;
-    // 只解需要的 XML，圖片之類的不解
-    if (!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/.test(name)) continue;
-    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
-    const raw = new Uint8Array(buf, start, size);
-    if (method === 0) files.set(name, dec.decode(raw));
-    else if (method === 8) files.set(name, await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text());
-  }
-  return files;
-}
-
-const xml = (s: string) => new DOMParser().parseFromString(s, "application/xml");
-const tags = (d: Document | Element, tag: string) => Array.from(d.getElementsByTagNameNS("*", tag));
-
-/** 欄位字母 → 第幾欄（A=0） */
-const colIndex = (ref: string) => [...ref.replace(/\d+$/, "")].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
-
-/** Excel 內建的日期格式編號 */
-const DATE_FMT_IDS = new Set([14, 15, 16, 17, 22, 27, 30, 36, 50, 57]);
-
-/**
- * 每個工作表一段，每列用「 | 」隔開欄位。日期儲存格轉成 MM/DD（行程常用日期分天，Excel 裡存的是數字，不轉 AI 看不懂）
- */
-export async function xlsxToText(buf: ArrayBuffer): Promise<string> {
-  const f = await unzip(buf);
-  const wb = f.get("xl/workbook.xml");
-  if (!wb) throw new Error("no workbook");
-  const strings = f.has("xl/sharedStrings.xml")
-    ? tags(xml(f.get("xl/sharedStrings.xml")!), "si").map(si => tags(si, "t").map(t => t.textContent ?? "").join(""))
-    : [];
-  // 哪些樣式是日期：cellXfs 的第 N 個 → numFmtId；自訂格式裡有 y／m／d 也算
-  const dateStyles = new Set<number>();
-  if (f.has("xl/styles.xml")) {
-    const st = xml(f.get("xl/styles.xml")!);
-    const custom = new Map(tags(st, "numFmt").map(n => [Number(n.getAttribute("numFmtId")), n.getAttribute("formatCode") ?? ""]));
-    const xfs = tags(st, "cellXfs")[0];
-    if (xfs) tags(xfs, "xf").forEach((xf, i) => {
-      const id = Number(xf.getAttribute("numFmtId"));
-      const code = custom.get(id)?.replace(/"[^"]*"|\[[^\]]*\]/g, "") ?? "";
-      if (DATE_FMT_IDS.has(id) || /[dy]/i.test(code)) dateStyles.add(i);
-    });
-  }
-  const rels = new Map(tags(xml(f.get("xl/_rels/workbook.xml.rels") ?? "<r/>"), "Relationship").map(r => [r.getAttribute("Id"), r.getAttribute("Target") ?? ""]));
-  const sheets = tags(xml(wb), "sheet");
-  const parts: string[] = [];
-  for (const sh of sheets) {
-    const rid = sh.getAttribute("r:id") ?? sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
-    const target = (rels.get(rid) ?? "").replace(/^\/?(xl\/)?/, "");
-    const body = f.get(`xl/${target}`);
-    if (!body) continue;
-    const lines: string[] = [];
-    for (const row of tags(xml(body), "row")) {
-      const cells: string[] = [];
-      for (const c of tags(row, "c")) {
-        const t = c.getAttribute("t");
-        const v = tags(c, "v")[0]?.textContent ?? "";
-        let text = t === "s" ? strings[Number(v)] ?? ""
-          : t === "inlineStr" ? tags(c, "t").map(x => x.textContent ?? "").join("")
-          : t === "b" ? (v === "1" ? "TRUE" : "FALSE")
-          : v;
-        if ((!t || t === "n") && v && dateStyles.has(Number(c.getAttribute("s") ?? -1))) text = serialToDate(Number(v));
-        const i = colIndex(c.getAttribute("r") ?? "A1");
-        // 儲存格裡的換行改成「 / 」：一列就是一行，AI 才分得出哪些是同一列
-        cells[i] = text.trim().replace(/\s*\n\s*/g, " / ");
-      }
-      const line = Array.from(cells, x => x ?? "").join(" | ").replace(/( \| )+$/, "");
-      if (line.replace(/[ |]/g, "")) lines.push(line);
-    }
-    if (!lines.length) continue;
-    parts.push(sheets.length > 1 ? `【${sh.getAttribute("name") ?? ""}】\n${lines.join("\n")}` : lines.join("\n"));
-  }
-  return parts.join("\n\n");
-}
-
-/** Excel 的日期是「從 1899/12/30 起第幾天」，小數是時間。行程只需要月日（有時間就加上時:分） */
-function serialToDate(n: number): string {
-  if (!Number.isFinite(n)) return String(n);
-  const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n * 86_400_000));
-  const pad = (x: number) => String(x).padStart(2, "0");
-  const md = `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}`;
-  const hm = n % 1 ? ` ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : "";
-  // 小於 1 的只有時間（例如 09:30）
-  return n < 1 ? hm.trim() : md + hm;
 }
