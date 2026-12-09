@@ -174,7 +174,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
           role="combobox"
           aria-expanded={suggestions.length > 0}
           aria-autocomplete="list"
-          placeholder={onPicked ? "搜尋要去的地方，例如：函館山、景福宮" : "搜尋要去的地方，或貼上整份行程"}
+          placeholder={onPicked ? "搜尋要去的地方，例如：函館山、景福宮" : "搜尋要去的地方，或貼上整份行程、行程網址"}
           aria-label="搜尋要去的地方"
           className={compact
             ? "w-full h-10 pl-10 pr-10 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:border-primary"

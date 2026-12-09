@@ -1,0 +1,125 @@
+/**
+ * 貼連結匯入行程（2026-12-09 Camilla 選甲：同一個框自動判斷，框裡只有一個網址就去讀那一頁）。
+ *
+ * 做法：伺服器用 lib/safe-fetch.ts 抓頁面（擋內網、限大小與時間、算全站次數）→ 取出文字 → 交給原本的「貼上行程」流程。
+ * 這個檔只做「網址要怎麼抓」與「頁面怎麼變成文字」，不呼叫 AI、不碰網路，驗收可以直接測。
+ *
+ * 各網站（2026-12-09 實測／查證，vault PRD 4.2）：
+ *  - Funliday：公開行程是伺服器畫好的頁面，裡面有 schema.org TouristTrip（每天一個清單）。只取天與地點名稱：
+ *    整頁文字約 1.4 萬字（選單、地址、電話、「花 N 分鐘到」），超過一次 5,000 字的上限；清單只有約 1,600 字
+ *  - Google 文件／試算表：換成官方匯出網址（純文字／CSV）。沒開「知道連結的人都能看」會被轉去登入頁
+ *  - Google 我的地圖：換成 KML 匯出，只有圖層（常常是一天一層）與地點名稱，沒有時間
+ *  - Notion：公開頁是瀏覽器跑程式才畫出來，伺服器抓到的是空殼 → 不抓，請使用者複製文字（不抓就不扣次數）
+ *  - 其他網站：取整頁文字，太長照原本的字數上限擋
+ */
+
+/** 框裡只有一個網址（前後空白不算）才當連結。網址夾在文字裡就照一般行程讀，不去抓：使用者可能只是附上參考連結 */
+export function linkOnly(text: string): URL | null {
+  const t = text.trim();
+  if (!/^https?:\/\/\S+$/i.test(t)) return null;
+  try { return new URL(t); } catch { return null; }
+}
+
+export type LinkSite = "funliday" | "google_doc" | "google_sheet" | "google_mymaps" | "other";
+export type LinkPlan = { ok: true; fetchUrl: string; site: LinkSite } | { ok: false; reason: "notion" };
+
+/** 網址要抓哪裡。Google 的分享網址抓到的是要跑程式的編輯器，換成匯出網址才拿得到內容 */
+export function planLink(url: URL): LinkPlan {
+  const host = url.hostname.toLowerCase();
+  if (host === "notion.so" || host.endsWith(".notion.so") || host.endsWith(".notion.site")) return { ok: false, reason: "notion" };
+  if (host === "docs.google.com") {
+    const doc = url.pathname.match(/^\/document\/d\/([\w-]+)/);
+    if (doc) return { ok: true, site: "google_doc", fetchUrl: `https://docs.google.com/document/d/${doc[1]}/export?format=txt` };
+    const sheet = url.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/);
+    if (sheet) {
+      // 分頁編號在 #gid=… 或 ?gid=…；沒寫就是第一個分頁
+      const gid = (url.hash.match(/gid=(\d+)/) ?? url.search.match(/gid=(\d+)/))?.[1];
+      return { ok: true, site: "google_sheet", fetchUrl: `https://docs.google.com/spreadsheets/d/${sheet[1]}/export?format=csv${gid ? `&gid=${gid}` : ""}` };
+    }
+  }
+  if ((host === "www.google.com" || host === "google.com") && url.pathname.startsWith("/maps/d/")) {
+    const mid = url.searchParams.get("mid");
+    if (mid && /^[\w-]+$/.test(mid)) return { ok: true, site: "google_mymaps", fetchUrl: `https://www.google.com/maps/d/kml?mid=${mid}&forcekml=1` };
+  }
+  if (host === "funliday.com" || host.endsWith(".funliday.com")) return { ok: true, site: "funliday", fetchUrl: url.toString() };
+  return { ok: true, site: "other", fetchUrl: url.toString() };
+}
+
+/** 抓完被轉去登入頁＝沒開分享。Google 轉去 accounts.google.com；Funliday 私人行程回 404，由呼叫端看狀態碼 */
+export function looksPrivate(finalUrl: string): boolean {
+  try { return new URL(finalUrl).hostname === "accounts.google.com"; } catch { return false; }
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+function unescapeHtml(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+/** HTML 變成一行一行的文字：拿掉程式、樣式、選單與頁尾，區塊標籤換行 */
+export function htmlToText(html: string): string {
+  const body = html
+    .replace(/<(script|style|noscript|svg|template|nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  return unescapeHtml(body).split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+}
+
+type Json = Record<string, unknown>;
+const asArr = (v: unknown): unknown[] => (Array.isArray(v) ? v : v == null ? [] : [v]);
+const str = (v: unknown) => (typeof v === "string" ? unescapeHtml(v).trim() : "");
+
+/**
+ * schema.org TouristTrip（Funliday 等行程網站給搜尋引擎看的資料）→「Day 1 / - 地點」文字。
+ * 只取天名與地點名稱，不取地址、電話、座標：讀行程只需要名稱，地點由程式搜 Google 決定（同 read.ts 的分工），
+ * 送給 AI 的東西越少越好（隱私、費用）。找不到就回 null，改用整頁文字
+ */
+export function touristTripText(html: string): string | null {
+  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try { data = JSON.parse(m[1]); } catch { continue; }
+    for (const node of asArr(data).flatMap(d => [d, ...asArr((d as Json)?.["@graph"])])) {
+      const trip = node as Json;
+      if (trip?.["@type"] !== "TouristTrip" || !Array.isArray(trip.subTrip)) continue;
+      const lines: string[] = [];
+      const title = str(trip.name).replace(/｜.*$/, "");
+      if (title) lines.push(title);
+      for (const day of trip.subTrip as Json[]) {
+        lines.push("", str(day?.name) || `Day ${lines.length}`);
+        const list = (day?.itinerary as Json)?.itemListElement;
+        for (const el of asArr(list)) {
+          const item = ((el as Json)?.item ?? el) as Json;
+          const name = str(item?.name);
+          if (name) lines.push(`- ${name}`);
+        }
+      }
+      if (lines.some(l => l.startsWith("- "))) return lines.join("\n").trim();
+    }
+  }
+  return null;
+}
+
+/** KML（我的地圖）→ 圖層名稱當標題、地點名稱一行一個 */
+export function kmlToText(kml: string): string {
+  const lines: string[] = [];
+  for (const tag of kml.matchAll(/<(Folder|Placemark)\b[^>]*>[\s\S]*?<name>([\s\S]*?)<\/name>/gi)) {
+    const name = unescapeHtml(tag[2].replace(/<!\[CDATA\[|\]\]>/g, "")).trim();
+    if (!name) continue;
+    lines.push(tag[1].toLowerCase() === "folder" ? `\n${name}` : `- ${name}`);
+  }
+  return lines.join("\n").trim();
+}
+
+/** 抓回來的內容 → 要給 AI 讀的文字 */
+export function pageToText(body: string, contentType: string, site: LinkSite): string {
+  const type = contentType.toLowerCase();
+  if (site === "google_mymaps" || type.includes("kml") || /^\s*<\?xml[\s\S]{0,200}<kml/i.test(body)) return kmlToText(body);
+  if (type.includes("text/plain") || type.includes("text/csv")) return body.replace(/^﻿/, "").trim();
+  return touristTripText(body) ?? htmlToText(body);
+}
