@@ -1202,5 +1202,733 @@
       }
     ],
     "fetched_at": "2026-12-09T11:20:00Z"
+  },
+  "ams_ia_total_1d": {
+    "name": "I amsterdam City Card Total Experience 1 day（24 hours）",
+    "focus": "同一頁有 1～5 日 Total Experience 與 Explorer 兩種卡、成人與兒童（4～17 歲）價，只填 Total Experience 成人 1 日（24 小時）這一張。含 GVB 交通、一次運河遊船、一次 24 小時腳踏車。免費清單 87 筆在 ifree，價格在 ip，規則在 if。",
+    "files": [
+      {
+        "id": "ip",
+        "tier": "terms",
+        "name": "I amsterdam City Card（票種與價格）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 票種與價格（英文官網原文）.html"
+      },
+      {
+        "id": "if",
+        "tier": "terms",
+        "name": "I amsterdam City Card FAQ｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card/i-amsterdam-city-card-faq",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "ifree",
+        "tier": "terms",
+        "name": "Free with the I amsterdam City Card（免費入場清單）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/whats-on/calendar?city-card-benefits=freecard",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 免費入場清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_ia_total_2d": {
+    "name": "I amsterdam City Card Total Experience 2 days（48 hours）",
+    "focus": "同一頁有 1～5 日 Total Experience 與 Explorer 兩種卡、成人與兒童（4～17 歲）價，只填 Total Experience 成人 2 日（48 小時）這一張。含 GVB 交通、一次運河遊船、一次 24 小時腳踏車。免費清單 87 筆在 ifree，價格在 ip，規則在 if。",
+    "files": [
+      {
+        "id": "ip",
+        "tier": "terms",
+        "name": "I amsterdam City Card（票種與價格）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 票種與價格（英文官網原文）.html"
+      },
+      {
+        "id": "if",
+        "tier": "terms",
+        "name": "I amsterdam City Card FAQ｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card/i-amsterdam-city-card-faq",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "ifree",
+        "tier": "terms",
+        "name": "Free with the I amsterdam City Card（免費入場清單）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/whats-on/calendar?city-card-benefits=freecard",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 免費入場清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_ia_total_3d": {
+    "name": "I amsterdam City Card Total Experience 3 days（72 hours）",
+    "focus": "同一頁有 1～5 日 Total Experience 與 Explorer 兩種卡、成人與兒童（4～17 歲）價，只填 Total Experience 成人 3 日（72 小時）這一張。含 GVB 交通、一次運河遊船、一次 24 小時腳踏車。免費清單 87 筆在 ifree，價格在 ip，規則在 if。",
+    "files": [
+      {
+        "id": "ip",
+        "tier": "terms",
+        "name": "I amsterdam City Card（票種與價格）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 票種與價格（英文官網原文）.html"
+      },
+      {
+        "id": "if",
+        "tier": "terms",
+        "name": "I amsterdam City Card FAQ｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card/i-amsterdam-city-card-faq",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "ifree",
+        "tier": "terms",
+        "name": "Free with the I amsterdam City Card（免費入場清單）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/whats-on/calendar?city-card-benefits=freecard",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 免費入場清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_ia_total_4d": {
+    "name": "I amsterdam City Card Total Experience 4 days（96 hours）",
+    "focus": "同一頁有 1～5 日 Total Experience 與 Explorer 兩種卡、成人與兒童（4～17 歲）價，只填 Total Experience 成人 4 日（96 小時）這一張。含 GVB 交通、一次運河遊船、一次 24 小時腳踏車。免費清單 87 筆在 ifree，價格在 ip，規則在 if。",
+    "files": [
+      {
+        "id": "ip",
+        "tier": "terms",
+        "name": "I amsterdam City Card（票種與價格）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 票種與價格（英文官網原文）.html"
+      },
+      {
+        "id": "if",
+        "tier": "terms",
+        "name": "I amsterdam City Card FAQ｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card/i-amsterdam-city-card-faq",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "ifree",
+        "tier": "terms",
+        "name": "Free with the I amsterdam City Card（免費入場清單）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/whats-on/calendar?city-card-benefits=freecard",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 免費入場清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_ia_total_5d": {
+    "name": "I amsterdam City Card Total Experience 5 days（120 hours）",
+    "focus": "同一頁有 1～5 日 Total Experience 與 Explorer 兩種卡、成人與兒童（4～17 歲）價，只填 Total Experience 成人 5 日（120 小時）這一張。含 GVB 交通、一次運河遊船、一次 24 小時腳踏車。免費清單 87 筆在 ifree，價格在 ip，規則在 if。",
+    "files": [
+      {
+        "id": "ip",
+        "tier": "terms",
+        "name": "I amsterdam City Card（票種與價格）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 票種與價格（英文官網原文）.html"
+      },
+      {
+        "id": "if",
+        "tier": "terms",
+        "name": "I amsterdam City Card FAQ｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card/i-amsterdam-city-card-faq",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "ifree",
+        "tier": "terms",
+        "name": "Free with the I amsterdam City Card（免費入場清單）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/whats-on/calendar?city-card-benefits=freecard",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 免費入場清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_ia_explorer_3": {
+    "name": "I amsterdam City Card Explorer 3 activities",
+    "focus": "只填 Explorer 成人 3 項這一張（5 天內任選 3 處、不含交通）；兒童價沒讀。可選的景點是 ifree 的 87 筆清單。",
+    "files": [
+      {
+        "id": "ip",
+        "tier": "terms",
+        "name": "I amsterdam City Card（票種與價格）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 票種與價格（英文官網原文）.html"
+      },
+      {
+        "id": "if",
+        "tier": "terms",
+        "name": "I amsterdam City Card FAQ｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card/i-amsterdam-city-card-faq",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "ifree",
+        "tier": "terms",
+        "name": "Free with the I amsterdam City Card（免費入場清單）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/whats-on/calendar?city-card-benefits=freecard",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 免費入場清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_ia_explorer_5": {
+    "name": "I amsterdam City Card Explorer 5 activities",
+    "focus": "只填 Explorer 成人 5 項這一張（5 天內任選 5 處、不含交通）；兒童價沒讀。可選的景點是 ifree 的 87 筆清單。",
+    "files": [
+      {
+        "id": "ip",
+        "tier": "terms",
+        "name": "I amsterdam City Card（票種與價格）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 票種與價格（英文官網原文）.html"
+      },
+      {
+        "id": "if",
+        "tier": "terms",
+        "name": "I amsterdam City Card FAQ｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card/i-amsterdam-city-card-faq",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "ifree",
+        "tier": "terms",
+        "name": "Free with the I amsterdam City Card（免費入場清單）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/whats-on/calendar?city-card-benefits=freecard",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 免費入場清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_ia_explorer_7": {
+    "name": "I amsterdam City Card Explorer 7 activities",
+    "focus": "只填 Explorer 成人 7 項這一張（5 天內任選 7 處、不含交通）；兒童價沒讀。可選的景點是 ifree 的 87 筆清單。",
+    "files": [
+      {
+        "id": "ip",
+        "tier": "terms",
+        "name": "I amsterdam City Card（票種與價格）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 票種與價格（英文官網原文）.html"
+      },
+      {
+        "id": "if",
+        "tier": "terms",
+        "name": "I amsterdam City Card FAQ｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/tickets/i-amsterdam-city-card/i-amsterdam-city-card-faq",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "ifree",
+        "tier": "terms",
+        "name": "Free with the I amsterdam City Card（免費入場清單）｜Amsterdam & Partners",
+        "url": "https://www.iamsterdam.com/en/whats-on/calendar?city-card-benefits=freecard",
+        "file": "【F8 阿姆斯特丹】I amsterdam City Card 免費入場清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_gvb_day": {
+    "name": "GVB Day ticket",
+    "focus": "只填成人電子票（24 小時）。價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價與兒童票，沒填。",
+    "files": [
+      {
+        "id": "gd",
+        "tier": "terms",
+        "name": "GVB Day ticket、GVB Multi-day ticket 產品頁｜GVB",
+        "url": "https://www.gvb.nl/en/travel-products/hour-and-day-tickets/gvb-day-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Day ticket 與 Multi-day ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_gvb_multi_2d": {
+    "name": "GVB Multi-day ticket 2 days (48 hours)",
+    "focus": "只填 2 日（48 小時）成人這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價與兒童日票，沒填。",
+    "files": [
+      {
+        "id": "gd",
+        "tier": "terms",
+        "name": "GVB Day ticket、GVB Multi-day ticket 產品頁｜GVB",
+        "url": "https://www.gvb.nl/en/travel-products/hour-and-day-tickets/gvb-day-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Day ticket 與 Multi-day ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_gvb_multi_3d": {
+    "name": "GVB Multi-day ticket 3 days (72 hours)",
+    "focus": "只填 3 日（72 小時）成人這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價與兒童日票，沒填。",
+    "files": [
+      {
+        "id": "gd",
+        "tier": "terms",
+        "name": "GVB Day ticket、GVB Multi-day ticket 產品頁｜GVB",
+        "url": "https://www.gvb.nl/en/travel-products/hour-and-day-tickets/gvb-day-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Day ticket 與 Multi-day ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_gvb_multi_4d": {
+    "name": "GVB Multi-day ticket 4 days (96 hours)",
+    "focus": "只填 4 日（96 小時）成人這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價與兒童日票，沒填。",
+    "files": [
+      {
+        "id": "gd",
+        "tier": "terms",
+        "name": "GVB Day ticket、GVB Multi-day ticket 產品頁｜GVB",
+        "url": "https://www.gvb.nl/en/travel-products/hour-and-day-tickets/gvb-day-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Day ticket 與 Multi-day ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_gvb_multi_5d": {
+    "name": "GVB Multi-day ticket 5 days (120 hours)",
+    "focus": "只填 5 日（120 小時）成人這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價與兒童日票，沒填。",
+    "files": [
+      {
+        "id": "gd",
+        "tier": "terms",
+        "name": "GVB Day ticket、GVB Multi-day ticket 產品頁｜GVB",
+        "url": "https://www.gvb.nl/en/travel-products/hour-and-day-tickets/gvb-day-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Day ticket 與 Multi-day ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_gvb_multi_6d": {
+    "name": "GVB Multi-day ticket 6 days (144 hours)",
+    "focus": "只填 6 日（144 小時）成人這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價與兒童日票，沒填。",
+    "files": [
+      {
+        "id": "gd",
+        "tier": "terms",
+        "name": "GVB Day ticket、GVB Multi-day ticket 產品頁｜GVB",
+        "url": "https://www.gvb.nl/en/travel-products/hour-and-day-tickets/gvb-day-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Day ticket 與 Multi-day ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_gvb_multi_7d": {
+    "name": "GVB Multi-day ticket 7 days (168 hours)",
+    "focus": "只填 7 日（168 小時）成人這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價與兒童日票，沒填。",
+    "files": [
+      {
+        "id": "gd",
+        "tier": "terms",
+        "name": "GVB Day ticket、GVB Multi-day ticket 產品頁｜GVB",
+        "url": "https://www.gvb.nl/en/travel-products/hour-and-day-tickets/gvb-day-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Day ticket 與 Multi-day ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_travel_ticket_1d": {
+    "name": "Amsterdam Travel Ticket 1 day",
+    "focus": "只填 1 日這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價。",
+    "files": [
+      {
+        "id": "gt",
+        "tier": "terms",
+        "name": "Amsterdam Travel Ticket、Amsterdam & Region Travel Ticket 產品頁｜GVB",
+        "url": "https://gvb.nl/en/travel-products/tourists/amsterdam-travel-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Amsterdam Travel Ticket 與 Region Travel Ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_region_ticket_1d": {
+    "name": "Amsterdam & Region Travel Ticket 1 day",
+    "focus": "只填 1 日這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價。業者與區域範圍的說明分在 gt 與 gp 兩份檔案。",
+    "files": [
+      {
+        "id": "gt",
+        "tier": "terms",
+        "name": "Amsterdam Travel Ticket、Amsterdam & Region Travel Ticket 產品頁｜GVB",
+        "url": "https://gvb.nl/en/travel-products/tourists/amsterdam-travel-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Amsterdam Travel Ticket 與 Region Travel Ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_travel_ticket_2d": {
+    "name": "Amsterdam Travel Ticket 2 days",
+    "focus": "只填 2 日這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價。",
+    "files": [
+      {
+        "id": "gt",
+        "tier": "terms",
+        "name": "Amsterdam Travel Ticket、Amsterdam & Region Travel Ticket 產品頁｜GVB",
+        "url": "https://gvb.nl/en/travel-products/tourists/amsterdam-travel-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Amsterdam Travel Ticket 與 Region Travel Ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_region_ticket_2d": {
+    "name": "Amsterdam & Region Travel Ticket 2 days",
+    "focus": "只填 2 日這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價。業者與區域範圍的說明分在 gt 與 gp 兩份檔案。",
+    "files": [
+      {
+        "id": "gt",
+        "tier": "terms",
+        "name": "Amsterdam Travel Ticket、Amsterdam & Region Travel Ticket 產品頁｜GVB",
+        "url": "https://gvb.nl/en/travel-products/tourists/amsterdam-travel-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Amsterdam Travel Ticket 與 Region Travel Ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_travel_ticket_3d": {
+    "name": "Amsterdam Travel Ticket 3 days",
+    "focus": "只填 3 日這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價。",
+    "files": [
+      {
+        "id": "gt",
+        "tier": "terms",
+        "name": "Amsterdam Travel Ticket、Amsterdam & Region Travel Ticket 產品頁｜GVB",
+        "url": "https://gvb.nl/en/travel-products/tourists/amsterdam-travel-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Amsterdam Travel Ticket 與 Region Travel Ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "ams_region_ticket_3d": {
+    "name": "Amsterdam & Region Travel Ticket 3 days",
+    "focus": "只填 3 日這一張，價格填 2027 年（2027-01-01 起）；同頁另有 2026 年價。業者與區域範圍的說明分在 gt 與 gp 兩份檔案。",
+    "files": [
+      {
+        "id": "gt",
+        "tier": "terms",
+        "name": "Amsterdam Travel Ticket、Amsterdam & Region Travel Ticket 產品頁｜GVB",
+        "url": "https://gvb.nl/en/travel-products/tourists/amsterdam-travel-ticket",
+        "file": "【F8 阿姆斯特丹】GVB Amsterdam Travel Ticket 與 Region Travel Ticket 產品頁（英文官網原文）.html"
+      },
+      {
+        "id": "gp",
+        "tier": "terms",
+        "name": "GVB prices（含 Amsterdam & Region Travel Ticket 使用規則）｜GVB、I amsterdam",
+        "url": "https://gvb.nl/en/prices",
+        "file": "【F8 阿姆斯特丹】GVB 交通票與 Amsterdam Travel Ticket 2026／2027 票價（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_card_48h": {
+    "name": "Barcelona Card 48 hours（含交通）",
+    "focus": "同一頁有含交通的 Barcelona Card（48、72、96、120 小時）與不含交通的 Essential、成人與兒童（4～12 歲）價，每項有原價與網購 9 折價；只填「含交通 City Card 48 hours adult」原價這一張。方案名稱寫小時、使用條款寫連續日曆天。",
+    "files": [
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_card_72h": {
+    "name": "Barcelona Card 72 hours（含交通）",
+    "focus": "同一頁有含交通的 Barcelona Card（48、72、96、120 小時）與不含交通的 Essential、成人與兒童（4～12 歲）價，每項有原價與網購 9 折價；只填「含交通 City Card 72 hours adult」原價這一張。方案名稱寫小時、使用條款寫連續日曆天。",
+    "files": [
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_card_96h": {
+    "name": "Barcelona Card 96 hours（含交通）",
+    "focus": "同一頁有含交通的 Barcelona Card（48、72、96、120 小時）與不含交通的 Essential、成人與兒童（4～12 歲）價，每項有原價與網購 9 折價；只填「含交通 City Card 96 hours adult」原價這一張。方案名稱寫小時、使用條款寫連續日曆天。",
+    "files": [
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_card_120h": {
+    "name": "Barcelona Card 120 hours（含交通）",
+    "focus": "同一頁有含交通的 Barcelona Card（48、72、96、120 小時）與不含交通的 Essential、成人與兒童（4～12 歲）價，每項有原價與網購 9 折價；只填「含交通 City Card 120 hours adult」原價這一張。方案名稱寫小時、使用條款寫連續日曆天。",
+    "files": [
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_essential_72h": {
+    "name": "Barcelona Card Essential 72 hours（不含交通）",
+    "focus": "只填「ESSENTIAL City Card 72 hours. Adult - Transport not included」原價這一張；免費館別與折扣用同一頁的清單。",
+    "files": [
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_family_72h": {
+    "name": "Barcelona Card Family 72 hours（大人）",
+    "focus": "只填「Family Card 72 hours adult」這一張（大人也單獨賣）；兒童價沒讀。交通的業者名在 bc（Barcelona Card 頁）有寫、bf 沒寫。",
+    "files": [
+      {
+        "id": "bf",
+        "tier": "terms",
+        "name": "Barcelona Card Family｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card-family",
+        "file": "【F8 巴塞隆納】Barcelona Card Family（英文官網原文）.html"
+      },
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_essential_96h": {
+    "name": "Barcelona Card Essential 96 hours（不含交通）",
+    "focus": "只填「ESSENTIAL City Card 96 hours. Adult - Transport not included」原價這一張；免費館別與折扣用同一頁的清單。",
+    "files": [
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_family_96h": {
+    "name": "Barcelona Card Family 96 hours（大人）",
+    "focus": "只填「Family Card 96 hours adult」這一張（大人也單獨賣）；兒童價沒讀。交通的業者名在 bc（Barcelona Card 頁）有寫、bf 沒寫。",
+    "files": [
+      {
+        "id": "bf",
+        "tier": "terms",
+        "name": "Barcelona Card Family｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card-family",
+        "file": "【F8 巴塞隆納】Barcelona Card Family（英文官網原文）.html"
+      },
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_essential_120h": {
+    "name": "Barcelona Card Essential 120 hours（不含交通）",
+    "focus": "只填「ESSENTIAL City Card 120 hours. Adult - Transport not included」原價這一張；免費館別與折扣用同一頁的清單。",
+    "files": [
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_family_120h": {
+    "name": "Barcelona Card Family 120 hours（大人）",
+    "focus": "只填「Family Card 120 hours adult」這一張（大人也單獨賣）；兒童價沒讀。交通的業者名在 bc（Barcelona Card 頁）有寫、bf 沒寫。",
+    "files": [
+      {
+        "id": "bf",
+        "tier": "terms",
+        "name": "Barcelona Card Family｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card-family",
+        "file": "【F8 巴塞隆納】Barcelona Card Family（英文官網原文）.html"
+      },
+      {
+        "id": "bc",
+        "tier": "terms",
+        "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/barcelona-card",
+        "file": "【F8 巴塞隆納】Barcelona Card 與 Essential 價格、內容、使用條款（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_articket": {
+    "name": "Articket Barcelona",
+    "focus": "只填成人一般票（General）這一張；兒童 16 歲以下免費。",
+    "files": [
+      {
+        "id": "ar",
+        "tier": "terms",
+        "name": "Articket Barcelona｜Turisme de Barcelona 官方商店",
+        "url": "https://thisisbarcelona.com/tickets/articket-barcelona",
+        "file": "【F8 巴塞隆納】Articket Barcelona（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_hola_48h": {
+    "name": "Hola Barcelona Travel Card 48 hours",
+    "focus": "只填 48 小時的原價（regular price）這一張，不用「網購 95 折」價。",
+    "files": [
+      {
+        "id": "ho",
+        "tier": "terms",
+        "name": "Hola Barcelona Travel Card｜Turisme de Barcelona 官方商店（TMB 票）",
+        "url": "https://thisisbarcelona.com/tickets/hola-barcelona-travel-card-transport-cards",
+        "file": "【F8 巴塞隆納】Hola Barcelona Travel Card（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_hola_72h": {
+    "name": "Hola Barcelona Travel Card 72 hours",
+    "focus": "只填 72 小時的原價（regular price）這一張，不用「網購 95 折」價。",
+    "files": [
+      {
+        "id": "ho",
+        "tier": "terms",
+        "name": "Hola Barcelona Travel Card｜Turisme de Barcelona 官方商店（TMB 票）",
+        "url": "https://thisisbarcelona.com/tickets/hola-barcelona-travel-card-transport-cards",
+        "file": "【F8 巴塞隆納】Hola Barcelona Travel Card（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_hola_96h": {
+    "name": "Hola Barcelona Travel Card 96 hours",
+    "focus": "只填 96 小時的原價（regular price）這一張，不用「網購 95 折」價。",
+    "files": [
+      {
+        "id": "ho",
+        "tier": "terms",
+        "name": "Hola Barcelona Travel Card｜Turisme de Barcelona 官方商店（TMB 票）",
+        "url": "https://thisisbarcelona.com/tickets/hola-barcelona-travel-card-transport-cards",
+        "file": "【F8 巴塞隆納】Hola Barcelona Travel Card（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "bcn_hola_120h": {
+    "name": "Hola Barcelona Travel Card 120 hours",
+    "focus": "只填 120 小時的原價（regular price）這一張，不用「網購 95 折」價。",
+    "files": [
+      {
+        "id": "ho",
+        "tier": "terms",
+        "name": "Hola Barcelona Travel Card｜Turisme de Barcelona 官方商店（TMB 票）",
+        "url": "https://thisisbarcelona.com/tickets/hola-barcelona-travel-card-transport-cards",
+        "file": "【F8 巴塞隆納】Hola Barcelona Travel Card（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
   }
 }
