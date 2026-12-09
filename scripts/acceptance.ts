@@ -986,6 +986,25 @@ console.log("\n名稱比對不把地名算進去（2026-12-09，洞爺湖溫泉�
   check("熱門景點也一樣：Google「洞爺湖温泉」對不到遊覽船", !matchAttraction({ id: "x", name: "洞爺湖温泉", ...at }, data.attractions));
 }
 
+console.log("\nv3.23 景點的 Google 地點 ID（決定 59，2026-12-09）");
+{
+  const base = getMockData("hokkaido");
+  // 假 ID：測規則本身，不靠真的資料裡有沒有填
+  const CRUISE = "test_cruise_id", ONSEN = "test_onsen_id";
+  const data = { ...base, attractions: base.attractions.map(a => a.id === "attr_TOY_001" ? { ...a, googlePlaceIds: ["test_cruise_other", CRUISE] } : a) };
+  const at = { lat: 42.5655, lng: 140.8196 };
+  const far = { lat: 35.0, lng: 135.0 };
+  const byId = placeToItem(data, { name: "Toyako Kisen Co., Ltd.", ...far, placeId: CRUISE });
+  check("ID 相同：名稱是英文、座標不近也對到遊覽船門票", byId.type === "ticket" && byId.refId === "tkt_TOYACRUISE", JSON.stringify(byId));
+  check("ID 相同：同一景點的第二個 ID 也算", matchAttraction({ id: CRUISE, name: "完全不像的名字", ...far }, data.attractions)?.id === "attr_TOY_001");
+  const onsen = placeToItem(data, { name: "洞爺湖温泉", ...at, placeId: ONSEN });
+  check("回歸：洞爺湖溫泉（不同 ID）照樣不會變成中島遊覽船", onsen.type === "place" && onsen.reason === "unpriced", JSON.stringify(onsen));
+  check("回歸：熱門景點的洞爺湖溫泉（不同 ID）也對不到遊覽船", !matchAttraction({ id: ONSEN, name: "洞爺湖温泉", ...at }, data.attractions));
+  const fallback = placeToItem(data, { name: "洞爺湖汽船", ...at, placeId: "test_unknown_id" });
+  check("ID 沒登記：照舊用名稱對到遊覽船（ID 不同不否決）", fallback.type === "ticket" && fallback.refId === "tkt_TOYACRUISE");
+  check("沒填 googlePlaceIds 的舊資料照常通過契約檢查", base.attractions.every(a => a.googlePlaceIds === undefined || a.googlePlaceIds.length > 0));
+}
+
 console.log("\nv3.6 去這個地點常用哪張票（決定 40）");
 {
   const data = getMockData("hokkaido");
