@@ -28,12 +28,13 @@ import { z } from "zod";
  *  - v3.23（決定 59）：景點加選填 googlePlaceIds，Google 地點 ID 相同直接算同一個景點（v3.21 撤回、v3.22 在瑞士分支）
  *  - v3.25（決定 61）：通票 currency 跟資料包不同時，金額照原文貨幣存，組比價段時照當天匯率換；查不到匯率先不比
  *    （v3.24 交通涵蓋只算適用城市在另一條分支，這條先合的話版本號照文件取 3.25.0）
+ *  - v3.26（決定 62）：額度項目加 quotaSlot＝「選項裡再選一」，例 Budapest Card FLEXI 第 7 項「4 處景點選 1」
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.25.0";
+export const CONTRACT_VERSION = "3.26.0";
 
 // ==========================================
 // 出處與旗標
@@ -280,6 +281,13 @@ export const CoverageSchema = z.discriminatedUnion("mode", [
      * 不填＝整張票一個額度（舊資料不用改）。只有一個共用額度時硬套「任選 3」，名額會全用在 A 組貴的景點，算得太樂觀
      */
     quotaGroup: z.string().optional(),
+    /**
+     * 選項裡再選一（v3.26，決定 62，2026-12-10 Camilla 選乙）：同一張票、同一組、同一個 quotaSlot 的項目
+     * 合起來是一個選項，最多用其中一個、用了扣 1 個名額。例 Budapest Card 72h FLEXI「7 個活動選 5 個」，
+     * 第 7 項是「4 處景點選 1 處」，那 4 處都寫 "7"。不填＝每一項自己是一個選項（舊資料不用改）。
+     * 為什麼要收：不收的話只能整張不讀，或拆成兩組保守地少算一項；任選 N 個本來就能算，補這層就能算準
+     */
+    quotaSlot: z.string().optional(),
     ...coverageBase,
   }),
 ]);
@@ -293,6 +301,14 @@ export function quotaPools(coverage: Coverage[]): Map<string, number> {
     pools.set(g, Math.min(pools.get(g) ?? Infinity, c.quota));
   }
   return pools;
+}
+
+/**
+ * 額度項目佔哪個名額（v3.26，決定 62）：同一個選項的項目回傳同一個 key。
+ * 沒填 quotaSlot 時每一項自己是一個選項，用 fallback（呼叫端傳設施或票券 id）區分
+ */
+export function quotaSlotKey(c: { quotaGroup?: string; quotaSlot?: string }, fallback: string): string {
+  return `${c.quotaGroup ?? ""}|${c.quotaSlot !== undefined ? `slot:${c.quotaSlot}` : `item:${fallback}`}`;
 }
 
 /** 畫面用：「A 組任選 1」，沒分組「任選 3」 */

@@ -125,7 +125,7 @@ function dayIn(w: Window, dayIndex: number): boolean {
 /** 一張通票對一個景點的判斷結果 */
 /** group：額度制的組名（v3.19，決定 54），沒分組是 "" */
 /** capPrice：業者扣金額上限用的單買價（v3.20，決定 56） */
-type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[]; group?: string; capPrice?: number };
+type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[]; group?: string; slot?: string; capPrice?: number };
 type CoverDecision = Covers | { kind: "none"; reason?: string; flag?: DataFlag };
 
 interface PreparedPass {
@@ -496,7 +496,7 @@ function preparePass(
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
-      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details, group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined, capPrice: c.capPrice };
+      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details, group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined, slot: c.mode === "quota" ? c.quotaSlot : undefined, capPrice: c.capPrice };
     }
     return fallback;
   };
@@ -651,6 +651,10 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   // 每個設施只屬於一組，所以每組都是挑最貴的 N 個，單張票照樣保證最省
   const poolKey = (p: PreparedPass, d: Covers) => `${p.pass.id}:${d.group ?? ""}`;
   for (const p of subset) for (const [g, n] of p.quota) quotaLeft.set(`${p.pass.id}:${g}`, n);
+  // 選項裡再選一（v3.26，決定 62）：同一個選項已經用在哪個景點。景點照樣由貴到便宜處理，
+  // 每個選項的價值就是行程裡它最貴的那一項，所以先遇到的就是該用的，單張票照樣保證最省
+  const slotUsedBy = new Map<string, string>();
+  const slotKey = (p: PreparedPass, d: Covers) => d.slot !== undefined ? `${p.pass.id}:${d.group ?? ""}:${d.slot}` : undefined;
   // 金額上限（v3.20，決定 56）：每用一個景點扣 max(業者單買價, 本站單買價)，扣不夠就自己付。
   // 跟額度一樣從最貴的景點開始扣，寧可少算
   const valueLeft = new Map<string, number>();
@@ -690,6 +694,11 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         note ??= { note: `「${displayName(p.pass)}」每處限用一次，已經用過` };
         continue;
       }
+      const sk = d.kind === "quota" ? slotKey(p, d) : undefined;
+      if (sk && slotUsedBy.has(sk)) {
+        note ??= { note: `「${displayName(p.pass)}」這幾個只能選一個，已經用在「${slotUsedBy.get(sk)}」` };
+        continue;
+      }
       if (d.kind === "quota" && (quotaLeft.get(poolKey(p, d)) ?? 0) <= 0) {
         note ??= { note: `「${displayName(p.pass)}」${d.group ? `${d.group} 組` : ""}的額度已經用完` };
         continue;
@@ -710,6 +719,8 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       credit(pick.p, visit.dayIndex, 1);
       if (pick.d.onceOnly) usedOnce.add(`${pick.p.pass.id}:${visit.attraction.id}`);
       if (pick.d.kind === "quota") quotaLeft.set(poolKey(pick.p, pick.d), (quotaLeft.get(poolKey(pick.p, pick.d)) ?? 0) - 1);
+      const pickSlot = pick.d.kind === "quota" ? slotKey(pick.p, pick.d) : undefined;
+      if (pickSlot) slotUsedBy.set(pickSlot, visit.attraction.name);
       if (valueLeft.has(pick.p.pass.id)) valueLeft.set(pick.p.pass.id, valueLeft.get(pick.p.pass.id)! - capCost(pick.d, visit));
     } else {
       cost += visit.ticket.price;

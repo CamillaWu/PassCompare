@@ -21,7 +21,7 @@ import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegio
 import { addExtraRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
-import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
+import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
 import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
@@ -150,6 +150,38 @@ console.log("\n分組額度（v3.19 決定 54，2026-12-09 Camilla 選乙）");
   const flatPlan = run(flat, days).results.find(r => r.planName === plan.planName)!;
   check("沒分組照舊共用一個額度（任選 3 全涵蓋）", flatPlan.price_total === pass.price, `實際 ${flatPlan?.price_total}`);
   check("推薦文字寫「A 組任選 1」", quotaLabel({ quota: 1, quotaGroup: "A" }) === "A 組任選 1" && quotaLabel({ quota: 3 }) === "任選 3");
+}
+
+console.log("\n選項裡再選一（v3.26 決定 62，2026-12-10 Camilla 選乙）");
+{
+  // 仿 Budapest Card 72h FLEXI「7 個活動選 5 個，第 7 項是 4 處景點選 1 處」：
+  // 東京樂享改成任選 2，晴空塔與 teamLab 是同一個選項（slot "7"），東京鐵塔自己一個選項
+  const data = structuredClone(getMockData("tokyo"));
+  const pass = data.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  pass.coverage = pass.coverage.map(c => c.mode === "quota"
+    ? { ...c, quota: 2, quotaGroup: undefined, quotaSlot: c.nameInTerms.startsWith("東京鐵塔") ? undefined : "7" }
+    : c);
+  const days = [{ dayIndex: 1, items: [ticket("tkt_SKYTREE_02"), ticket("tkt_TOWER_01"), ticket("tkt_TEAMLAB_01")] }];
+  const price = (id: string) => data.attractions.flatMap(a => a.ticketOptions).find(t => t.id === id)!.price;
+  const slotted = pass.coverage.filter(c => c.mode === "quota" && c.quotaSlot === "7").map(c => c.match?.ticketId);
+  check("測試資料：晴空塔、teamLab 同一個選項，東京鐵塔不是", slotted.some(id => id?.startsWith("tkt_SKYTREE")) && slotted.includes("tkt_TEAMLAB_01") && !slotted.some(id => id?.startsWith("tkt_TOWER")), slotted.join(","));
+  const out = run(data, days);
+  const plan = out.results.find(r => r.planName.includes("樂享") && !r.planName.includes("券"))
+    ?? out.results.find(r => r.planName.includes("樂享"))!;
+  // 同一個選項只能用一個：用在較貴的 teamLab，晴空塔自付；東京鐵塔用第 2 個名額
+  check("同一個選項只用一個，另一個自付（晴空塔自付）", plan.price_total === pass.price + price("tkt_SKYTREE_02"), `實際 ${plan.price_total}，預期 ${pass.price + price("tkt_SKYTREE_02")}`);
+  const sky = plan.components.find(c => c.id === "tkt_SKYTREE_02");
+  check("收據寫「只能選一個，已經用在…」", JSON.stringify(sky ?? {}).includes("只能選一個"), JSON.stringify(sky ?? {}));
+  // 拿掉 quotaSlot＝舊的任選 2：挑最貴的 teamLab、晴空塔，東京鐵塔自付
+  const flat = structuredClone(data);
+  flat.passes.find(p => p.id === "pass_ATT_TYO_01")!.coverage = pass.coverage.map(c => c.mode === "quota" ? { ...c, quotaSlot: undefined } : c);
+  const flatPlan = run(flat, days).results.find(r => r.planName === plan.planName)!;
+  check("沒填 quotaSlot 照舊（任選 2 挑最貴的兩個）", flatPlan.price_total === pass.price + price("tkt_TOWER_01"), `實際 ${flatPlan?.price_total}`);
+  const tickets = new Map(data.attractions.flatMap(a => a.ticketOptions).map(t => [t.id, t] as const));
+  const total = coveredTicketTotal(pass, tickets);
+  const fullTotal = pass.coverage.filter(c => c.mode === "full").reduce((s, c) => s + (tickets.get(c.match!.ticketId!)?.price ?? 0), 0);
+  check("資料守門：同一個選項只算最貴那項", total === null || total === fullTotal + price("tkt_TEAMLAB_01") + price("tkt_TOWER_01"), `實際 ${total}`);
+  check("PassSchema 收得下 quotaSlot", PassSchema.safeParse(pass).success);
 }
 
 console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，2026-12-09 Camilla 選乙）");
