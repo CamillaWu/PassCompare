@@ -6,7 +6,7 @@
 
 ## 文件在哪裡：照任務讀，不要整份讀
 
-正本在 Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`。**全部文件的地圖在 `_index：票券通卡比價王` 的「🧭 文件地圖」，由 dataview 自動產生**（讀每份文件開頭的 `Summary`）。新文件放進 `01 產品`／`02 規格`／`03 驗證`（評測放 `03 驗證/評測/`）、寫好 `Summary` 就會出現，不用手改地圖；等 Camilla 勾或選的，開頭加 `待Camilla: 要她做什麼`，會自動列到 `_index` 最上面。這裡只放照任務分的短表。
+正本在 Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`。**全部文件的地圖在 `_index：票券通卡比價王` 的「🧭 文件地圖」，由 dataview 自動產生**（讀每份文件開頭的 `Summary`）。新文件放進 `01 產品`／`02 規格`／`03 驗證`（評測放 `03 驗證/評測/`，門票價格對照表放 `03 驗證/對照表/`）、寫好 `Summary` 就會出現，不用手改地圖；等 Camilla 勾或選的，開頭加 `待Camilla: 要她做什麼`，會自動列到 `_index` 最上面。這裡只放照任務分的短表。
 
 PRD（175 KB）、資料契約（101 KB）、`評測/`【評測】F8 批改表（209 KB）很大：先 `grep -n '^## '` 找章節，只讀需要的那段。
 
