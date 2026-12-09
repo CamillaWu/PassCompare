@@ -41,7 +41,16 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * Wiener Linien 官網寫核心區涵蓋「維也納所有大眾運輸」，Wiener Linien 只在市內營運，Camilla 在當地搭過也確認不用另付。
    * 只改列出的業者；ÖBB 火車跨出市界（機場、郊區）照舊依路線圖＝不確定
    */
-  allLinesOperators?: string[] }> = {
+  allLinesOperators?: string[];
+  /**
+   * 只是營業資訊、不影響能不能免費入場的條件原文（公休日、去哪個窗口換票、最後入場時間）：
+   * 一字不差的改成「提醒」（reservation_required，只顯示不影響金額）。2026-12-09 首爾 Discover Seoul Pass（Camilla 待選，先照建議甲做）。
+   * 為什麼：AI 把「週一公休」「到換票處換票」寫成其他條件，引擎一律當沒涵蓋，120 小時票 78 個設施全部不算。
+   * 清單由人逐條看過才放；暫停營業、交通只能搭一次這種真的限制不放，照舊當沒涵蓋
+   */
+  infoOnlyTexts?: string[];
+  /** 官網寫「每個設施限一次」但 AI 沒寫成條件的，全部補上 once_per_pass（保守：同一處去第二次照原價） */
+  addOncePerPass?: boolean }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -87,11 +96,14 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
   // 2026-12-09 首爾換真資料（Camilla 選甲＝AI 讀官方條款，跟奧地利同一套）。原本的「24小時券 ₩50,000」是示範資料編的，
   // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（vault 3 Resources/PDFs/【F8 首爾】Discover Seoul Pass *）
-  dsp_72h: { file: "dsp-72h.ts", exportName: "DSP_72H", id: "pass_ATT_SEL_DSP72", cities: ["首爾"], category: "attraction",
+  dsp_72h: { file: "dsp-72h.ts", exportName: "DSP_72H", id: "pass_ATT_SEL_DSP72", cities: ["首爾"], category: "attraction", addOncePerPass: true,
     groupName: "Discover Seoul Pass", passName: "72 小時", summary: "70 多個合作設施各免費一次（含樂天世界、N首爾塔、四大宮），第一次使用起 72 小時；限外國旅客。" },
-  dsp_120h: { file: "dsp-120h.ts", exportName: "DSP_120H", id: "pass_ATT_SEL_DSP120", cities: ["首爾"], category: "attraction",
+  // 營業資訊清單：Claude 12-09 逐條看過 120h 讀出來的條件；暫停營業、遊船客滿可能搭不到、交通只能一次、eSIM 不放
+  dsp_120h: { file: "dsp-120h.ts", exportName: "DSP_120H", id: "pass_ATT_SEL_DSP120", cities: ["首爾"], category: "attraction", addOncePerPass: true,
+    infoOnlyTexts: ["每項設施限免費入場一次", "每項設施限免費入場一次。週一公休", "每項設施限免費入場一次。週二公休，最後入場時間為閉館前 1 小時", "每項設施限免費入場一次。週一公休，需至兌換票券處換票，勿以交通卡扣款", "每項設施限免費入場一次。週二公休，需配合導覽參觀（週末、國定假日及每月最後一個週三可自由參觀），最後入場為閉館前 1 小時", "每項設施限免費入場一次。週一公休，需至溫室／主題庭園售票處兌換入場券", "每項設施限免費入場一次。必須出示護照，限於 Wild Gate 票亭換票（10:00-18:00，最後入場 18:00）。包含探險世界與魔幻島入場及遊樂設施，不含 Magic Pass 及投幣設施", "每項設施限免費入場一次。09:30-15:59 於正門外國旅客售票處換票，16:00 至閉園於綜合諮詢處換票；冬季部分戶外設施可能關閉", "每項設施限免費入場一次。僅包含展望台門票，不含纜車", "每項設施限免費使用一次", "每項設施限免費搭乘一次"],
     groupName: "Discover Seoul Pass", passName: "120 小時", summary: "70 多個合作設施各免費一次，第一次使用起 120 小時；限外國旅客。" },
-  dsp_pick3_basic: { file: "dsp-pick3-basic.ts", exportName: "DSP_PICK3_BASIC", id: "pass_ATT_SEL_DSPP3", cities: ["首爾"], category: "attraction",
+  dsp_pick3_basic: { file: "dsp-pick3-basic.ts", exportName: "DSP_PICK3_BASIC", id: "pass_ATT_SEL_DSPP3", cities: ["首爾"], category: "attraction", addOncePerPass: true,
+    infoOnlyTexts: ["每週一公休", "最後入場時間為閉館前1小時；每週二公休", "須於換票處（exchange ticket office）兌換門票，非一般售票處；使用實體卡時注意勿以 T-money 感應扣款；每週一公休", "最後入場時間為閉館前1小時；訪客必須參加導覽（英文導覽時間：10:00、12:00、14:00、16:00），僅週末、公休日及每月最後一個週三開放自由參觀；每週二公休", "請至溫室／主題花園售票處兌換門票；每週一公休", "僅限觀景台免費入場一次，不包含纜車搭乘"],
     groupName: "Discover Seoul Pass", passName: "Pick 3 Basic", summary: "任選 3 個合作設施（不含主題樂園），第一次使用起 5 天；限外國旅客。" },
   dsp_pick3_theme: { file: "dsp-pick3-theme.ts", exportName: "DSP_PICK3_THEME", id: "pass_ATT_SEL_DSPP3T", cities: ["首爾"], category: "attraction",
     groupName: "Discover Seoul Pass", passName: "Pick 3 主題樂園", summary: "三個主題樂園選一個＋另外兩個合作設施，第一次使用起 5 天；限外國旅客。" },
@@ -509,7 +521,9 @@ function publish(key: string) {
   const stationDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/station-aliases.json"), "utf8"));
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
-  result.transportCoverage = tc;
+  // 純景點票（Discover Seoul Pass，2026-12-09）沒有任何交通規則：契約要 rules 至少一條，所以整個不填，不要留空殼
+  if ((tc.rules ?? []).length) result.transportCoverage = tc;
+  else delete result.transportCoverage;
   // 路線清單寫成範圍（「lines 1-14」「lines 20-28, 31, 151」）時拆成一條一條（2026-12-08）。
   // 為什麼：同一份條款，Salzburg Card 24h 讀成 1、2、3…，48h 讀成「lines 1-14」，名稱比對對不到「25」，48h 卡的公車就全部不算。
   // 只拆「整段都是數字、範圍、逗號」的寫法；「120/121 as far as Elixhausen」這種帶條件的不動
@@ -546,6 +560,24 @@ function publish(key: string) {
       });
     }
     if (n) log.push(`「${cfg.oncePerPassTexts.join("／")}」${n} 條換成每處限一次（pipeline 設定，原文一字不差才換）`);
+  }
+  if (cfg.infoOnlyTexts) {
+    let n = 0;
+    for (const c of result.coverage ?? []) {
+      c.conditions = (c.conditions ?? []).map((k: any) => {
+        if (k.kind === "other" && cfg.infoOnlyTexts!.includes(k.text.trim())) { n++; return { kind: "reservation_required", note: k.text.trim() }; }
+        return k;
+      });
+    }
+    if (n) log.push(`${n} 條營業資訊（公休、換票處等）改成提醒（pipeline 設定，原文一字不差才換）`);
+  }
+  if (cfg.addOncePerPass) {
+    let n = 0;
+    for (const c of result.coverage ?? []) {
+      c.conditions ??= [];
+      if (!c.conditions.some((k: any) => k.kind === "once_per_pass")) { c.conditions.push({ kind: "once_per_pass" }); n++; }
+    }
+    if (n) log.push(`${n} 個設施補上每處限一次（官網：One admission per attraction）`);
   }
   // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
   const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名");

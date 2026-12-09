@@ -10,6 +10,9 @@ import { HAKODATE_TABI_PASSPORT } from "./extracted/hakodate-tabi-passport";
 import { DONICHIKA } from "./extracted/donichika";
 import { JOZANKEI_ONSEN_PACK } from "./extracted/jozankei-onsen-pack";
 import { AUSTRIA_DATA } from "./austria";
+import { DSP_72H } from "./extracted/dsp-72h";
+import { DSP_120H } from "./extracted/dsp-120h";
+import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -543,9 +546,9 @@ export const SEOUL_DATA: CityData = {
       description: "南山上的地標，展望台可俯瞰整個首爾市區。纜車另外買票。",
       officialWebsite: "https://www.nseoultower.co.kr/",
       location: { lat: 37.5512, lng: 126.9882 },
-      // 營運公司官網（nseoultower.co.kr）從 Camilla 的 Mac 也打不開。價格用首爾觀光財團 Discover Seoul Pass 官網比較表上的「N Seoul Tower Observatory ₩26,000」；
-      // 那張表樂天世界寫 ₩64,000，比樂天官網現價 ₩67,000 舊，所以這個價可能也舊。韓國旅遊網另有 21,000、29,000 兩種寫法，待確認
-      ticketOptions: [{ id: "tkt_NTOWER", name: "展望台 (成人)", price: 26000, description: "價格來自首爾觀光財團的比較表，營運公司官網打不開，待確認。", provenance: { source_name: "首爾觀光財團 Discover Seoul Pass 官網比較表（非營運公司）", source_url: "https://www.discoverseoulpass.com/", fetched_at: SEOUL_CHECKED, is_official: false }, flags: [] }],
+      // 營運公司官網（nseoultower.co.kr）只有 http，雲端和 Camilla 的瀏覽器都打不開。2026-12-09 Camilla 自己查到現價 ₩29,000
+      //（Discover Seoul Pass 比較表寫 ₩26,000，那張表的樂天世界價也是舊的，所以不用）
+      ticketOptions: [{ id: "tkt_NTOWER", name: "展望台 (成人)", price: 29000, description: "纜車另外買票。官網只有 http 打不開，價格是 Camilla 2026-12-09 查的。", provenance: { source_name: "N首爾塔（Camilla 2026-12-09 查，官網只有 http 無法附連結）", source_url: "http://www.nseoultower.co.kr/", fetched_at: SEOUL_CHECKED, is_official: true }, flags: [] }],
     },
     {
       id: "attr_SEL_004", name: "樂天世界 (Lotte World)", aliases: ["Lotte World Adventure", "Lotte World", "롯데월드"], isPopular: true,
@@ -575,8 +578,8 @@ export const SEOUL_DATA: CityData = {
       description: "日治時期關押獨立運動人士的監獄，現在是歷史館。週一休。",
       officialWebsite: "https://sphh.sscmc.or.kr/",
       location: { lat: 37.5744, lng: 126.9563 },
-      // 官網從 Camilla 的 Mac 打開一直轉圈。價格用旅遊網站 2026-11-19 對照官網寫的 ₩3,000，待確認
-      ticketOptions: [{ id: "tkt_SEODAEMUN", name: "入場券 (成人)", price: 3000, description: "官網打不開，價格來自旅遊網站，待確認。", provenance: { source_name: "旅遊網站（2026-11-19 註明對照官網）", source_url: "https://travelmapjourney.com/seodaemun-prison-history-hall-winter-guide/", fetched_at: SEOUL_CHECKED, is_official: false }, flags: [] }],
+      // 官網從 Camilla 的 Mac 打開一直轉圈。價格用旅遊網站 2026-11-19 對照官網寫的 ₩3,000；2026-12-09 Camilla 另外查也是 ₩3,000
+      ticketOptions: [{ id: "tkt_SEODAEMUN", name: "入場券 (成人)", price: 3000, description: "官網打不開，價格來自旅遊網站，Camilla 另外查過一致。", provenance: { source_name: "旅遊網站（2026-11-19 註明對照官網）", source_url: "https://travelmapjourney.com/seodaemun-prison-history-hall-winter-guide/", fetched_at: SEOUL_CHECKED, is_official: false }, flags: [] }],
     },
     {
       id: "attr_SEL_011", name: "首爾植物園 (Seoul Botanic Park)", aliases: ["Seoul Botanic Park", "서울식물원"],
@@ -587,29 +590,11 @@ export const SEOUL_DATA: CityData = {
     },
   ],
   passes: [
-    {
-      id: "pass_ATT_SEL_DSP24",
-      name: "24小時券",
-      groupName: "Discover Seoul Pass",
-      category: "attraction",
-      price: 50000,
-      validity: { type: "continuous_hours", hours: 24 },
-      startTrigger: "first_use",
-      coverage: [
-        { mode: "full", nameInTerms: "景福宮", conditions: [{ kind: "once_per_pass" }] },
-        { mode: "full", nameInTerms: "昌德宮", conditions: [{ kind: "once_per_pass" }] },
-        { mode: "full", nameInTerms: "N首爾塔 展望台", conditions: [{ kind: "once_per_pass" }] },
-        { mode: "full", nameInTerms: "樂天世界 綜合使用券 1 Day", conditions: [{ kind: "once_per_pass" }] },
-      ],
-      // 打折不是涵蓋（v3.3，決定 25）
-      perks: [{ nameInTerms: "樂天世界塔 首爾天空 普通票", offer: { kind: "percent", value: 30 } }],
-      purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] },
-      rawTerms: "啟用後 24 小時內，指定景點各免費入場一次；部分設施為折扣。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.discoverseoulpass.com/" }],
-      provenance: src("Discover Seoul Pass 官方", "https://www.discoverseoulpass.com/"),
-      flags: [],
-    },
+    // Discover Seoul Pass（2026-12-09）：AI 讀官方條款（Camilla 選甲）。示範資料的「24小時券 ₩50,000」官網沒有，拿掉。
+    // Pick 3 主題樂園票「三選一＋另外兩個」引擎表達不了，先不上線（待 Camilla 決定）
+    DSP_72H,
+    DSP_120H,
+    DSP_PICK3_BASIC,
     {
       id: "pass_TRN_SEL_CC1",
       name: "1日券",
