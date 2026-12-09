@@ -19,8 +19,12 @@ import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, 
 import { checkUnits, sourceTexts } from "./autocheck";
 import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
-/** 確認清單放在 vault（F8_DOCS_DIR 是 vault 的 3 Resources/PDFs） */
-const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗證/確認清單");
+/**
+ * 確認清單放在 vault。F8_DOCS_DIR 是專案資料夾裡的 `04 原文`，所以往上一層就是專案資料夾。
+ * 2026-12-09 Camilla 選甲：原文從 `3 Resources/PDFs` 搬進專案（只有比價王在用，跟著專案封存），
+ * 檔名不變，所以只改這裡的相對位置。
+ */
+const REVIEW_DIR = resolve(DOCS, "../03 驗證/確認清單");
 const runsDir = join(ROOT, ".extract-runs");
 
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
@@ -114,7 +118,7 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
   // 2026-12-09 首爾換真資料（Camilla 選甲＝AI 讀官方條款，跟奧地利同一套）。原本的「24小時券 ₩50,000」是示範資料編的，
-  // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（vault 3 Resources/PDFs/【F8 首爾】Discover Seoul Pass *）
+  // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（vault 04 原文/【F8 首爾】Discover Seoul Pass *）
   dsp_72h: { file: "dsp-72h.ts", exportName: "DSP_72H", id: "pass_ATT_SEL_DSP72", cities: ["首爾"], category: "attraction", addOncePerPass: true,
     groupName: "Discover Seoul Pass", passName: "72 小時", summary: "70 多個合作設施各免費一次（含樂天世界、N首爾塔、四大宮），第一次使用起 72 小時；限外國旅客。" },
   dsp_120h: { file: "dsp-120h.ts", exportName: "DSP_120H", id: "pass_ATT_SEL_DSP120", cities: ["首爾"], category: "attraction", addOncePerPass: true,
