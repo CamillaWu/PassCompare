@@ -20,8 +20,9 @@ import { MACAU_DATA } from "./macau";
 /**
  * 示範資料（契約 v3，5A 階段）
  *
- * 東京、大阪、首爾是人工編造的。價格、來源網址、抓取時間都沒有經過查證，
+ * 東京、大阪的通票是人工編造的（價格、來源網址、抓取時間都沒有經過查證），
  * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。
+ * 東京、大阪的景點門票 2026-12-09 起是官網價（Camilla 12-10 核對）。
  * 北海道 2026-12-07 起全部是真資料，不帶這個旗標（REAL_DATA_REGIONS）。
  * 奧地利（2026-12-08 起，austria.ts）：門票官網價、6 張通票讀官方條款、長途火車換官方票價，也不帶這個旗標。
  */
@@ -31,6 +32,19 @@ const FETCHED = "2026-09-10T22:00:00Z";
 /** 產生一筆出處。示範資料統一用同一個抓取時間，除非刻意要放過期的。 */
 function src(name: string, url: string, fetched_at = FETCHED): Provenance {
   return { source_name: name, source_url: url, fetched_at, is_official: true };
+}
+
+/**
+ * 東京、大阪門票查官網的時間（2026-12-09，台灣晚上）。
+ * 只有門票換成官網價；這兩個地區的通票還是示範資料，所以照樣帶 MOCK_DATA（看板「示範資料換成真的」）。
+ * 依日期浮動的票（晴空塔、teamLab、空中庭園以外的 Web 價）一律放官網上最低的那個：
+ * 門票放低、通票省下的錢就少算，不會算得太樂觀（CLAUDE.md 規則 3，同契約「沒填出發日期用最低」的做法）。
+ */
+const JP_CHECKED = "2026-12-09T16:30:00Z";
+
+/** 東京、大阪官網查到的門票出處 */
+function jp(name: string, url: string): Provenance {
+  return { source_name: name, source_url: url, fetched_at: JP_CHECKED, is_official: true };
 }
 
 /** 城市資料不帶 meta。meta 是每次查詢的事實，不是資料內容的一部分。cities、hubs 單一城市可以省略 */
@@ -64,19 +78,21 @@ export const TOKYO_DATA: CityData = {
         {
           id: "tkt_SKYTREE_01",
           name: "天望甲板 + 天望回廊 (成人)",
-          price: 3100,
-          description: "包含 350m 天望甲板與 450m 天望回廊的完整體驗套票。",
-          buyUrl: "https://www.tokyo-skytree.jp/en/ticket/",
-          provenance: src("東京晴空塔 官方", "https://www.tokyo-skytree.jp/en/ticket/"),
+          // 2026-12-09 官網：依日期浮動，寫「¥3,000 起」。原本示範值 ¥3,100
+          price: 3000,
+          description: "包含 350m 天望甲板與 450m 天望回廊的完整體驗套票。依日期浮動，¥3,000 起；當天在 4 樓窗口買每張加 ¥500。",
+          buyUrl: "https://en.tokyo-skytree.jp/ticket/",
+          provenance: jp("東京晴空塔 官方", "https://en.tokyo-skytree.jp/ticket/"),
           flags: [],
         },
         {
           id: "tkt_SKYTREE_02",
           name: "天望甲板 (成人)",
-          price: 2100,
-          description: "僅參觀 350m 天望甲板區域。",
-          buyUrl: "https://www.tokyo-skytree.jp/en/ticket/",
-          provenance: src("東京晴空塔 官方", "https://www.tokyo-skytree.jp/en/ticket/"),
+          // 2026-12-09 官網：依日期浮動，寫「¥1,800 起」。原本示範值 ¥2,100
+          price: 1800,
+          description: "僅參觀 350m 天望甲板區域。依日期浮動，¥1,800 起；當天在 4 樓窗口買每張加 ¥500。",
+          buyUrl: "https://en.tokyo-skytree.jp/ticket/",
+          provenance: jp("東京晴空塔 官方", "https://en.tokyo-skytree.jp/ticket/"),
           flags: [],
         },
       ],
@@ -93,9 +109,10 @@ export const TOKYO_DATA: CityData = {
         {
           id: "tkt_TOWER_01",
           name: "Main Deck (150m)",
-          price: 1200,
-          buyUrl: "https://www.tokyotower.co.jp/en/price/",
-          provenance: src("東京鐵塔 官方", "https://www.tokyotower.co.jp/en/price/"),
+          // 2026-12-09 官網料金頁：大人 ¥1,500，網路與窗口同價。原本示範值 ¥1,200
+          price: 1500,
+          buyUrl: "https://www.tokyotower.co.jp/fee/",
+          provenance: jp("東京鐵塔 官方", "https://www.tokyotower.co.jp/fee/"),
           flags: [],
         },
       ],
@@ -112,9 +129,11 @@ export const TOKYO_DATA: CityData = {
         {
           id: "tkt_TEAMLAB_01",
           name: "入場券 (成人)",
+          // 2026-12-09 官網售票頁：18 歲以上 ¥3,800 起（浮動定價），跟示範值一樣
           price: 3800,
-          buyUrl: "https://www.teamlab.art/e/planets/",
-          provenance: src("teamLab Planets 官方", "https://www.teamlab.art/e/planets/", "2026-09-09T03:00:00Z"),
+          description: "18 歲以上。官網採浮動定價，¥3,800 起。",
+          buyUrl: "https://teamlabplanets.dmm.com/en/ticket",
+          provenance: jp("teamLab Planets 官方", "https://teamlabplanets.dmm.com/en/ticket"),
           flags: [],
         },
       ],
@@ -216,9 +235,12 @@ export const OSAKA_DATA: CityData = {
         {
           id: "tkt_USJ_1DAY",
           name: "1日券 (成人)",
-          price: 8600,
+          // 2026-09 起依日期浮動、越早買越便宜，最低 ¥8,400（原本示範值 ¥8,600）。
+          // 官網價格日曆 Claude 讀不到，Camilla 2026-12-10 在官網核對過這個價
+          price: 8400,
+          description: "依日期浮動，¥8,400 起；越早買越便宜。",
           buyUrl: "https://www.usj.co.jp/web/en/us/tickets",
-          provenance: src("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"),
+          provenance: jp("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"),
           flags: [],
         },
       ],
@@ -235,9 +257,10 @@ export const OSAKA_DATA: CityData = {
         {
           id: "tkt_OSACASTLE",
           name: "入館券",
-          price: 600,
-          buyUrl: "https://www.osakacastle.net/english/",
-          provenance: src("大阪城天守閣 官方", "https://www.osakacastle.net/english/"),
+          // 2026-12-09 官網利用案內：大人 ¥1,200（2025-04-01 改價）。原本示範值 ¥600
+          price: 1200,
+          buyUrl: "https://www.osakacastle.net/guide/",
+          provenance: jp("大阪城天守閣 官方", "https://www.osakacastle.net/guide/"),
           flags: [],
         },
       ],
@@ -254,14 +277,11 @@ export const OSAKA_DATA: CityData = {
         {
           id: "tkt_UMEDA_SKY",
           name: "空中庭園展望台",
-          price: 1500,
+          // 2026-12-09 官網：大人 ¥2,000。原本示範值 ¥1,500。
+          // 原本故意放舊抓取時間測「資料可能過期」，那個測法留在驗收題的凍結示範資料（scripts/fixtures）
+          price: 2000,
           buyUrl: "https://www.skybldg.co.jp/en/observatory/",
-          // 故意放一筆抓取時間很舊的資料，讓「資料可能過期」這個機制有東西可驗。
-          provenance: src(
-            "梅田藍天大廈 官方",
-            "https://www.skybldg.co.jp/en/observatory/",
-            "2026-07-02T09:00:00Z"
-          ),
+          provenance: jp("梅田藍天大廈 官方", "https://www.skybldg.co.jp/en/observatory/"),
           flags: [],
         },
       ],
@@ -956,7 +976,8 @@ function countSources(data: CityData): number {
 // 澳門 2026-12-09 加入：Klook Pass 澳門 3 張讀 Klook 條款（港幣標價，比價前換澳門幣，決定 61）、6 個景點官網門票價、交通用 Google（同香港做法）
 const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA]);
 
-function withMeta(data: CityData): SearchResults {
+/** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
+export function toSearchResults(data: CityData): SearchResults {
   return {
     ...data,
     cities: data.cities ?? [],
@@ -975,5 +996,5 @@ function withMeta(data: CityData): SearchResults {
 
 export function getMockData(city: string): SearchResults {
   const normalizedCity = city.toLowerCase().trim();
-  return withMeta(MOCK_DB[normalizedCity] || TOKYO_DATA);
+  return toSearchResults(MOCK_DB[normalizedCity] || TOKYO_DATA);
 }
