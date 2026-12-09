@@ -15,6 +15,7 @@ import { DSP_120H } from "./extracted/dsp-120h";
 import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
 import { BUSAN_DATA } from "./busan";
 import { HONGKONG_DATA } from "./hongkong";
+import { FUKUOKA_DATA } from "./fukuoka";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -932,6 +933,9 @@ const MOCK_DB: Record<string, CityData> = {
   釜山: BUSAN_DATA,
   hongkong: HONGKONG_DATA,
   香港: HONGKONG_DATA,
+  // 福岡 2026-12-09 加入：通票讀條款暫停中，先帶示範資料警告（不在 REAL_DATA_REGIONS）
+  fukuoka: FUKUOKA_DATA,
+  福岡: FUKUOKA_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */

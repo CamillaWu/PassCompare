@@ -1,0 +1,105 @@
+import type { Provenance } from "../types/schema";
+import type { CityData } from "./data";
+import { KANMON_CLOVER } from "./fukuoka-kanmon";
+import { SSNK } from "./extracted/ssnk";
+
+// ==========================================
+// 福岡（含太宰府、柳川、北九州、由布院、別府）
+//
+// 2026-12-09 Camilla 開串「新增福岡」：範圍選乙＝福岡市＋太宰府＋柳川＋北九州（門司港、小倉）＋由布院、別府；
+//   City Pass 的景點小折扣選甲＝先記錄不算；時機照建議＝現在做（PRD 4.2「新增福岡」）。
+// 路線：日本只能用 NAVITIME（跟北海道一樣）。12 月額度用完，1 月重置前路段走每趟估算的退路。
+// 通票：福岡幾乎沒有景點通票，比的是交通票。Camilla 勾了 6 張要 AI 讀條款（City Pass 兩種、地鐵一日券、
+//   西鐵太宰府柳川套票、JR 九州北九州、SUNQ 北部），2026-12-09 她的 Gemini 額度快用完，讀條款暫停約一週。
+//   這一版先放：關門海峽幸運草車票（手寫，她選甲）、SSNK（PR 57 已讀好的大範圍通票，含 JR 九州北部）。
+//   讀完的票接進來之前，這個地區帶 MOCK_DATA（不在 REAL_DATA_REGIONS）。
+// 門票：只收對過各景點自己官網的價（vault《03 驗證/【對照表】比價王：福岡門票價格》）。
+//   福岡縣觀光網 crossroadfukuoka 常是舊價（柳川川下り 它寫 ¥1,900、官網 ¥2,200），只拿來找官網網址。
+// 座標：Claude 依地圖估的位置，接 NAVITIME 前要再用 Google 地點對一次。
+// ==========================================
+
+const CHECKED = "2026-12-09T10:00:00Z";
+
+function official(name: string, url: string): Provenance {
+  return { source_name: `${name} 官網`, source_url: url, fetched_at: CHECKED, is_official: true };
+}
+
+export const FUKUOKA_DATA: CityData = {
+  locationInfo: {
+    cityName: "福岡",
+    countryName: "日本",
+    countryCode: "JP",
+    currencyCode: "JPY",
+    currencySymbol: "¥",
+    utcOffsetMinutes: 540,
+    routeProvider: "navitime",
+  },
+  // 每趟估算用：福岡市地下鐵起跳 ¥210。其他城市沒有查官方起跳價，先用同一個數字。
+  // 估低只會讓交通票看起來比較不划算（保守，CLAUDE.md 規則 3），不會推薦錯
+  singleRideFare: 210,
+  cities: [
+    { cityName: "福岡", center: { lat: 33.5902, lng: 130.4017 }, hub: { name: "博多站", lat: 33.5897, lng: 130.4207 }, singleRideFare: 210 },
+    { cityName: "太宰府", center: { lat: 33.5196, lng: 130.5354 }, hub: { name: "西鐵太宰府站", lat: 33.5193, lng: 130.5348 }, singleRideFare: 210 },
+    { cityName: "柳川", center: { lat: 33.1631, lng: 130.4058 }, hub: { name: "西鐵柳川站", lat: 33.1665, lng: 130.4205 }, singleRideFare: 210 },
+    { cityName: "北九州", center: { lat: 33.9446, lng: 130.9617 }, hub: { name: "門司港站", lat: 33.9448, lng: 130.9611 }, singleRideFare: 210 },
+    { cityName: "由布院", center: { lat: 33.2650, lng: 131.3580 }, hub: { name: "由布院站", lat: 33.2632, lng: 131.3555 }, singleRideFare: 210 },
+    { cityName: "別府", center: { lat: 33.2846, lng: 131.4914 }, hub: { name: "別府站", lat: 33.2793, lng: 131.5004 }, singleRideFare: 210 },
+  ],
+  hubs: [
+    { id: "FUK", name: "福岡機場", lat: 33.5859, lng: 130.4510 },
+    { id: "HAKATA_STN", name: "博多站", lat: 33.5897, lng: 130.4207 },
+    { id: "TENJIN_STN", name: "西鐵福岡（天神）站", lat: 33.5884, lng: 130.3988 },
+    { id: "KOKURA_STN", name: "小倉站", lat: 33.8869, lng: 130.8826 },
+    { id: "MOJIKO_STN", name: "門司港站", lat: 33.9448, lng: 130.9611 },
+    { id: "YUFUIN_STN", name: "由布院站", lat: 33.2632, lng: 131.3555 },
+    { id: "BEPPU_STN", name: "別府站", lat: 33.2793, lng: 131.5004 },
+  ],
+  attractions: [
+    {
+      id: "attr_FUK_001", name: "福岡塔 (Fukuoka Tower)", aliases: ["Fukuoka Tower", "福岡タワー"], cityName: "福岡", isPopular: true,
+      description: "百道濱的海濱觀景塔，展望室 123 公尺。",
+      officialWebsite: "https://www.fukuokatower.co.jp/",
+      location: { lat: 33.5933, lng: 130.3515 },
+      // 官網一般價 ¥1,000。City Pass 頁寫「¥800→¥720」對不上官網，讀條款時要對；折扣先只記錄（Camilla 選甲）
+      ticketOptions: [{ id: "tkt_FUKUOKA_TOWER", name: "展望室 (成人)", price: 1000, provenance: official("福岡塔", "https://www.fukuokatower.co.jp/charge/"), flags: [] }],
+    },
+    {
+      id: "attr_FUK_002", name: "海之中道海洋世界 (Marine World Uminonakamichi)", aliases: ["Marine World Uminonakamichi", "マリンワールド海の中道", "海洋世界"], cityName: "福岡", isPopular: true,
+      description: "海之中道的水族館。",
+      officialWebsite: "https://marine-world.jp/",
+      location: { lat: 33.6610, lng: 130.3634 },
+      ticketOptions: [{ id: "tkt_MARINE_WORLD", name: "入館 (成人)", price: 2500, provenance: official("海之中道海洋世界", "https://marine-world.jp/general-guide/regular-fees/"), flags: [] }],
+    },
+    {
+      id: "attr_FUK_003", name: "九州國立博物館 (Kyushu National Museum)", aliases: ["Kyushu National Museum", "九州国立博物館", "九博"], cityName: "太宰府", isPopular: true,
+      description: "太宰府天滿宮旁的國立博物館。",
+      officialWebsite: "https://www.kyuhaku.jp/",
+      location: { lat: 33.5183, lng: 130.5385 },
+      // 常設的文化交流展；特展另收，放常設價（低的那種，保守）
+      ticketOptions: [{ id: "tkt_KYUHAKU", name: "文化交流展 (成人)", price: 700, description: "特展另外收費。", provenance: official("九州國立博物館", "https://www.kyuhaku.jp/visit/visit_top.html"), flags: [] }],
+    },
+    {
+      id: "attr_FUK_004", name: "柳川遊船 (Yanagawa River Cruise)", aliases: ["柳川川下り", "Yanagawa River Cruise", "川下り", "柳川観光開発"], cityName: "柳川", isPopular: true,
+      description: "柳川觀光開發的乘合船，松月乘船場出發約 60 分鐘。西鐵太宰府・柳川觀光套票含這家的船。",
+      officialWebsite: "https://www.yanagawakk.co.jp/",
+      location: { lat: 33.1661, lng: 130.4167 },
+      ticketOptions: [{ id: "tkt_YANAGAWA_CRUISE", name: "乘合船 (成人)", price: 2200, description: "賞櫻、連假等旺季可能另有價格。", provenance: official("柳川觀光開發", "https://www.yanagawakk.co.jp/"), flags: [] }],
+    },
+    {
+      id: "attr_FUK_005", name: "九州鐵道紀念館 (Kyushu Railway History Museum)", aliases: ["Kyushu Railway History Museum", "九州鉄道記念館"], cityName: "北九州",
+      description: "門司港的鐵道博物館，潮風號起點站旁。",
+      officialWebsite: "https://www.k-rhm.jp/",
+      location: { lat: 33.9446, lng: 130.9622 },
+      ticketOptions: [{ id: "tkt_KYUSHU_RAILWAY_MUSEUM", name: "入館 (成人)", price: 500, description: "用 SUGOCA 付 ¥400。", provenance: official("九州鐵道紀念館", "https://www.k-rhm.jp/guide/"), flags: [] }],
+    },
+    {
+      id: "attr_FUK_006", name: "別府血池地獄 (Chinoike Jigoku)", aliases: ["Chinoike Jigoku", "血の池地獄", "血池地獄"], cityName: "別府",
+      description: "別府地獄巡禮之一。官網寫每處地獄同價。",
+      officialWebsite: "https://chinoike.com/",
+      location: { lat: 33.3285, lng: 131.4794 },
+      // 地獄巡禮 7 處共通券 ¥2,400 只查到代理商價，官網價核對後再加
+      ticketOptions: [{ id: "tkt_CHINOIKE_JIGOKU", name: "入場 (成人)", price: 500, provenance: official("血池地獄", "https://chinoike.com/en/ticket"), flags: [] }],
+    },
+  ],
+  passes: [KANMON_CLOVER, SSNK],
+};
