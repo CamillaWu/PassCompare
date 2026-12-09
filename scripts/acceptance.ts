@@ -11,7 +11,7 @@ import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema } from "../lib/types/schema";
+import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
@@ -87,6 +87,30 @@ console.log("\n題目二：大阪一天（正確答案是都不要買）");
   check("最划算是全部單買 ¥1,230", best.planId === "baseline_pay_as_you_go" && best.price_total === 1230, `${best.planName} ${best.price_total}`);
   check("大阪周遊卡方案 ¥2,800", amazing?.price_total === 2800, `實際 ${amazing?.price_total}`);
   check("地鐵 1 日券方案 ¥1,420", metro?.price_total === 1420, `實際 ${metro?.price_total}`);
+}
+
+// ------------------------------------------------------------
+console.log("\n分組額度（v3.19 決定 54，2026-12-09 Camilla 選乙）");
+{
+  // 仿 Visit Busan Pass BIG3：把東京樂享改成「A 組（晴空塔、東京鐵塔）任選 1＋B 組（teamLab）任選 1」
+  const data = structuredClone(getMockData("tokyo"));
+  const pass = data.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  pass.coverage = pass.coverage.map(c => c.mode === "quota"
+    ? { ...c, quota: 1, quotaGroup: c.nameInTerms.startsWith("teamLab") ? "B" : "A" }
+    : c);
+  const days = [{ dayIndex: 1, items: [ticket("tkt_SKYTREE_02"), ticket("tkt_TOWER_01"), ticket("tkt_TEAMLAB_01")] }];
+  const out = run(data, days);
+  const price = (id: string) => data.attractions.flatMap(a => a.ticketOptions).find(t => t.id === id)!.price;
+  const plan = out.results.find(r => r.planName.includes("樂享") && !r.planName.includes("券"))
+    ?? out.results.find(r => r.planName.includes("樂享"))!;
+  const cheaperA = Math.min(price("tkt_SKYTREE_02"), price("tkt_TOWER_01"));
+  check("A 組只能選 1 個：晴空塔、東京鐵塔較便宜的那個自付", plan.price_total === pass.price + cheaperA, `實際 ${plan.price_total}，預期 ${pass.price + cheaperA}`);
+  // 同一份資料拿掉分組＝舊的「任選 3」，三個都涵蓋
+  const flat = structuredClone(data);
+  flat.passes.find(p => p.id === "pass_ATT_TYO_01")!.coverage = pass.coverage.map(c => c.mode === "quota" ? { ...c, quota: 3, quotaGroup: undefined } : c);
+  const flatPlan = run(flat, days).results.find(r => r.planName === plan.planName)!;
+  check("沒分組照舊共用一個額度（任選 3 全涵蓋）", flatPlan.price_total === pass.price, `實際 ${flatPlan?.price_total}`);
+  check("推薦文字寫「A 組任選 1」", quotaLabel({ quota: 1, quotaGroup: "A" }) === "A 組任選 1" && quotaLabel({ quota: 3 }) === "任選 3");
 }
 
 // ------------------------------------------------------------
@@ -1509,6 +1533,28 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("維也納 → 薩爾斯堡：用手寫火車（ÖBB €63.70、WESTbahn €68.90，官方全價），不是市內單程估算", !!train && train.dayIndex === 2, JSON.stringify(legReqs.map(r => `${r.dayIndex} ${r.fromName}→${r.toName}${r.manual ? "（手寫）" : ""}`)));
     check("薩爾斯堡 → 哈修塔特：火車＋渡輪一起算 €34.40（ÖBB 全價 €30.40＋渡輪 €4，不會被渡輪那條切走）", legReqs.some(r => r.dayIndex === 3 && r.manual?.options[0].fare === 34.4), JSON.stringify(legReqs.filter(r => r.dayIndex === 3).map(r => `${r.fromName}→${r.toName} ${JSON.stringify(r.manual?.options.map(o => o.fare))}`)));
     check("歐元小數：要塞 19.2＋纜車 34＋動物園 17＋3 趟薩爾斯堡單程 €2.5 ＝ €77.7，沒有浮點誤差", base.price_total === 77.7, String(base.price_total));
+  }
+
+  console.log("\n釜山（2026-12-09 新地區，Camilla 選甲）");
+  {
+    const d = getMockData("busan");
+    check("釜山是韓元、Google 路線、國家 KR、不帶 MOCK_DATA", d.locationInfo.currencyCode === "KRW" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "KR" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    check("4 張 Visit Busan Pass 都在、都是景點票（不含交通）", ["pass_ATT_PUS_VBP24", "pass_ATT_PUS_VBP48", "pass_ATT_PUS_BIG3", "pass_ATT_PUS_BIG5"].every(id => d.passes.some(p => p.id === id && p.category === "attraction" && !p.transportCoverage)));
+    // 9 個景點的條款原名都要對到門票，不然通票省的錢算不出來
+    const unmatched = d.passes.flatMap(p => d.attractions.flatMap(a => a.ticketOptions.map(t => t.id)).filter(id => !p.coverage.some(c => c.match?.ticketId === id)).map(id => `${p.id}:${id}`));
+    check("4 張通票都對得到 9 個景點的門票", unmatched.length === 0, JSON.stringify(unmatched));
+    // 「每處限免費入場一次」換成每處限一次，不能留成「其他條件」（留著引擎會整條不算）
+    check("24H、48H 沒有留下「其他條件」", d.passes.every(p => p.coverage.every(c => c.conditions.every(k => k.kind !== "other"))));
+    check("BIG3 分組：A 組任選 1、B 組任選 2", (() => { const b = d.passes.find(p => p.id === "pass_ATT_PUS_BIG3")!; return b.coverage.every(c => c.mode === "quota" && (c.quotaGroup === "A" ? c.quota === 1 : c.quotaGroup === "B" && c.quota === 2)); })());
+    check("釜山塔、海雲台、機張都歸到釜山地區", [{ lat: 35.1007733, lng: 129.032547 }, { lat: 35.1605444, lng: 129.169631 }, { lat: 35.1946426, lng: 129.214774 }].every(p => findRegion(p)?.key === "busan"));
+    // 一天去樂天世界、X the Sky、Luge（A 組 3 個）＋釜山塔（B）：門票 ₩124,000
+    const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_LOTTE_WORLD_BUSAN"), ticket("tkt_X_THE_SKY"), ticket("tkt_SKYLINE_LUGE"), ticket("tkt_BUSAN_TOWER")] }]);
+    const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id))!;
+    check("單買門票合計 ₩124,000", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 124000);
+    check("24H 全包：只付 ₩55,000", byPass("pass_ATT_PUS_VBP24")?.price_total === 55000, String(byPass("pass_ATT_PUS_VBP24")?.price_total));
+    // BIG3：A 組只能選 1 個（選最貴的樂天世界），X the Sky ₩29,000、Luge ₩34,000 自付；釜山塔用 B 組
+    check("BIG3：A 組只算 1 個，₩45,000＋29,000＋34,000＝₩108,000", byPass("pass_ATT_PUS_BIG3")?.price_total === 108000, String(byPass("pass_ATT_PUS_BIG3")?.price_total));
   }
 
   console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");

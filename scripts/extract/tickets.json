@@ -523,5 +523,145 @@
       }
     ],
     "fetched_at": "2026-12-08T19:40:00Z"
+  },
+  "busan_24h": {
+    "name": "Visit Busan Pass 24H",
+    "focus": "同一個網站有 24H、48H、BIG3、BIG5 四種，只填「24H」大人票。price 填 55000（官網價格要登入，用釜山市新聞的價格）。免費景點清單（34 個，每列「群組｜景點名」）每個設施都放 coverage（mode full），nameInTerms 照抄英文名、不要寫群組；條件寫每處限一次。A、B 組對 24H 沒有差別。城市觀光巴士、海雲台海岸列車、太宗台 Danubi 列車、松島海上纜車在免費清單裡，當景點放 coverage，不要填 transportCoverage。實體卡要自己儲值才能搭地鐵公車，票價不含任何車資：不要填 transportCoverage。開始時間：兌換第一個免費景點門票時開始，24 小時。手機票不能當交通卡、OTA 買的手機票不能在官網註冊、退款規則寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "vbp_free",
+        "tier": "terms",
+        "name": "Visit Busan Pass 免費景點清單（官網）",
+        "url": "https://www.visitbusanpass.com/attractions",
+        "file": "【F8 釜山】Visit Busan Pass 免費景點清單（官網原文）.html"
+      },
+      {
+        "id": "vbp_use",
+        "tier": "terms",
+        "name": "Visit Busan Pass 如何使用（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/use",
+        "file": "【F8 釜山】Visit Busan Pass 如何使用（官網原文）.html"
+      },
+      {
+        "id": "vbp_purchase",
+        "tier": "terms",
+        "name": "Visit Busan Pass 購買與退款（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/purchase",
+        "file": "【F8 釜山】Visit Busan Pass 購買與退款（官網原文）.html"
+      },
+      {
+        "id": "vbp_price",
+        "tier": "official_other",
+        "name": "釜山市 Visit Busan Pass 新聞（價格）",
+        "url": "https://www.busan.go.kr/eng/bsnews01/1610727",
+        "file": "【F8 釜山】Visit Busan Pass 價格（釜山市新聞摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "busan_48h": {
+    "name": "Visit Busan Pass 48H",
+    "focus": "同一個網站有 24H、48H、BIG3、BIG5 四種，只填「48H」大人票。price 填 85000（官網價格要登入，用釜山市新聞的價格）。免費景點清單（34 個，每列「群組｜景點名」）每個設施都放 coverage（mode full），nameInTerms 照抄英文名、不要寫群組；條件寫每處限一次。A、B 組對 48H 沒有差別。城市觀光巴士、海雲台海岸列車、太宗台 Danubi 列車、松島海上纜車在免費清單裡，當景點放 coverage，不要填 transportCoverage。實體卡要自己儲值才能搭地鐵公車，票價不含任何車資：不要填 transportCoverage。開始時間：兌換第一個免費景點門票時開始，48 小時。手機票不能當交通卡、OTA 買的手機票不能在官網註冊、退款規則寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "vbp_free",
+        "tier": "terms",
+        "name": "Visit Busan Pass 免費景點清單（官網）",
+        "url": "https://www.visitbusanpass.com/attractions",
+        "file": "【F8 釜山】Visit Busan Pass 免費景點清單（官網原文）.html"
+      },
+      {
+        "id": "vbp_use",
+        "tier": "terms",
+        "name": "Visit Busan Pass 如何使用（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/use",
+        "file": "【F8 釜山】Visit Busan Pass 如何使用（官網原文）.html"
+      },
+      {
+        "id": "vbp_purchase",
+        "tier": "terms",
+        "name": "Visit Busan Pass 購買與退款（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/purchase",
+        "file": "【F8 釜山】Visit Busan Pass 購買與退款（官網原文）.html"
+      },
+      {
+        "id": "vbp_price",
+        "tier": "official_other",
+        "name": "釜山市 Visit Busan Pass 新聞（價格）",
+        "url": "https://www.busan.go.kr/eng/bsnews01/1610727",
+        "file": "【F8 釜山】Visit Busan Pass 價格（釜山市新聞摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "busan_big3": {
+    "name": "Visit Busan Pass BIG3",
+    "focus": "同一個網站有 24H、48H、BIG3、BIG5 四種，只填「BIG3」大人票。price 填 45000（官網價格要登入，用釜山市新聞的價格）。BIG3 是 A 組任選 1 個＋B 組任選 2 個：免費景點清單（34 個，每列「群組｜景點名」，PURPLE＝A 組、BLUE＝B 組）每個設施都放 coverage，mode 填 quota；PURPLE 的 quotaGroup 填 \"A\"、quota 填 1，BLUE 的 quotaGroup 填 \"B\"、quota 填 2。nameInTerms 照抄英文名，不要寫群組。城市觀光巴士、海雲台海岸列車、太宗台 Danubi 列車、松島海上纜車在免費清單裡，當景點放 coverage，不要填 transportCoverage。實體卡要自己儲值才能搭地鐵公車，票價不含任何車資：不要填 transportCoverage。效期照價格來源寫的（首次使用起 180 天）。手機票不能當交通卡、OTA 買的手機票不能在官網註冊、退款規則寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "vbp_free",
+        "tier": "terms",
+        "name": "Visit Busan Pass 免費景點清單（官網）",
+        "url": "https://www.visitbusanpass.com/attractions",
+        "file": "【F8 釜山】Visit Busan Pass 免費景點清單（官網原文）.html"
+      },
+      {
+        "id": "vbp_use",
+        "tier": "terms",
+        "name": "Visit Busan Pass 如何使用（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/use",
+        "file": "【F8 釜山】Visit Busan Pass 如何使用（官網原文）.html"
+      },
+      {
+        "id": "vbp_purchase",
+        "tier": "terms",
+        "name": "Visit Busan Pass 購買與退款（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/purchase",
+        "file": "【F8 釜山】Visit Busan Pass 購買與退款（官網原文）.html"
+      },
+      {
+        "id": "vbp_price",
+        "tier": "official_other",
+        "name": "釜山市 Visit Busan Pass 新聞（價格）",
+        "url": "https://www.busan.go.kr/eng/bsnews01/1610727",
+        "file": "【F8 釜山】Visit Busan Pass 價格（釜山市新聞摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
+  },
+  "busan_big5": {
+    "name": "Visit Busan Pass BIG5",
+    "focus": "同一個網站有 24H、48H、BIG3、BIG5 四種，只填「BIG5」大人票。price 填 65000（官網價格要登入，用釜山市新聞的價格）。BIG5 是 A 組任選 2 個＋B 組任選 3 個：免費景點清單（34 個，每列「群組｜景點名」，PURPLE＝A 組、BLUE＝B 組）每個設施都放 coverage，mode 填 quota；PURPLE 的 quotaGroup 填 \"A\"、quota 填 2，BLUE 的 quotaGroup 填 \"B\"、quota 填 3。nameInTerms 照抄英文名，不要寫群組。城市觀光巴士、海雲台海岸列車、太宗台 Danubi 列車、松島海上纜車在免費清單裡，當景點放 coverage，不要填 transportCoverage。實體卡要自己儲值才能搭地鐵公車，票價不含任何車資：不要填 transportCoverage。效期照價格來源寫的（首次使用起 180 天）。手機票不能當交通卡、OTA 買的手機票不能在官網註冊、退款規則寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "vbp_free",
+        "tier": "terms",
+        "name": "Visit Busan Pass 免費景點清單（官網）",
+        "url": "https://www.visitbusanpass.com/attractions",
+        "file": "【F8 釜山】Visit Busan Pass 免費景點清單（官網原文）.html"
+      },
+      {
+        "id": "vbp_use",
+        "tier": "terms",
+        "name": "Visit Busan Pass 如何使用（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/use",
+        "file": "【F8 釜山】Visit Busan Pass 如何使用（官網原文）.html"
+      },
+      {
+        "id": "vbp_purchase",
+        "tier": "terms",
+        "name": "Visit Busan Pass 購買與退款（官網簡中）",
+        "url": "https://www.visitbusanpass.com/visitBusanPass/purchase",
+        "file": "【F8 釜山】Visit Busan Pass 購買與退款（官網原文）.html"
+      },
+      {
+        "id": "vbp_price",
+        "tier": "official_other",
+        "name": "釜山市 Visit Busan Pass 新聞（價格）",
+        "url": "https://www.busan.go.kr/eng/bsnews01/1610727",
+        "file": "【F8 釜山】Visit Busan Pass 價格（釜山市新聞摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-08T20:00:00Z"
   }
 }

@@ -1,5 +1,6 @@
 import type { Attraction, ItineraryDay, SearchResults, Ticket } from "../types/schema";
 import { distanceKm } from "../transport/legs";
+import { quotaLabel, quotaPools } from "../types/schema";
 
 /**
  * C 站 C3（2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）：
@@ -22,6 +23,14 @@ export interface PassPick {
   siblings?: PassPick[];
 }
 
+/**
+ * 任選制的票要寫到哪一張：同一系列裡任選個數常常不同（Visit Busan Pass BIG3 是 A 組任選 1、BIG5 是任選 2），
+ * 只寫系列名會變成「Visit Busan Pass 可選（A 組任選 1 個）・Visit Busan Pass 可選（A 組任選 2 個）」看不懂（2026-12-09）
+ */
+function quotaPassName(p: SearchResults["passes"][number]): string {
+  return p.groupName ? `${p.groupName} ${p.name}` : p.name;
+}
+
 /** 這個景點被哪些通票涵蓋，寫成一行：「Discover Seoul Pass 涵蓋」「東京樂享周遊券可選（任選 3 個）」。沒有就是空字串 */
 export function coverageLabel(data: SearchResults, a: Attraction): string {
   const ids = new Set(a.ticketOptions.map(t => t.id));
@@ -29,8 +38,7 @@ export function coverageLabel(data: SearchResults, a: Attraction): string {
   for (const p of data.passes) {
     const c = p.coverage.find(x => x.match?.ticketId && ids.has(x.match.ticketId));
     if (!c) continue;
-    const name = p.groupName ?? p.name;
-    const text = c.mode === "quota" ? `${name}可選（任選 ${c.quota} 個）` : `${name}涵蓋`;
+    const text = c.mode === "quota" ? `${quotaPassName(p)}可選（${quotaLabel(c)} 個）` : `${p.groupName ?? p.name}涵蓋`;
     if (!parts.includes(text)) parts.push(text);
   }
   return parts.join("・");
@@ -70,13 +78,17 @@ export type PassPickMode = "browse" | "related" | "none";
 function tripCoverage(data: SearchResults, p: SearchResults["passes"][number], tripTicketIds: Set<string>) {
   const ticketToAttr = new Map(data.attractions.flatMap(a => a.ticketOptions.map(t => [t.id, a] as const)));
   const full = new Set<Attraction>(), quota = new Set<Attraction>();
+  // 每組用掉幾個（分組額度 v3.19；沒分組＝""）
+  const used = new Map<string, Set<Attraction>>();
   for (const c of p.coverage) {
     const tid = c.match?.ticketId;
     if (!tid || !tripTicketIds.has(tid)) continue;
     const a = ticketToAttr.get(tid);
-    if (a) (c.mode === "quota" ? quota : full).add(a);
+    if (!a) continue;
+    (c.mode === "quota" ? quota : full).add(a);
+    if (c.mode === "quota") { const g = c.quotaGroup ?? ""; if (!used.has(g)) used.set(g, new Set()); used.get(g)!.add(a); }
   }
-  return { full, quota };
+  return { full, quota, used };
 }
 
 /**
@@ -98,13 +110,12 @@ export function passPicks(data: SearchResults, excludeIds: string[] = [], limit 
   const relatedPasses = new Map<string, Related>();
   if (trip) {
     for (const p of data.passes) {
-      const { full, quota } = tripCoverage(data, p, trip);
-      const quotaItems = p.coverage.filter(c => c.mode === "quota");
-      const quotaN = quotaItems.length ? (quotaItems[0] as { quota: number }).quota : 0;
-      const quotaLeft = quotaN - quota.size;
+      const { full, quota, used } = tripCoverage(data, p, trip);
       if (!full.size && !quota.size) continue;
-      // 任選名額用完時，同一張票 full 涵蓋的景點照樣推薦，只是 quota 的不推薦
-      relatedPasses.set(p.id, { names: [...full, ...quota].map(a => shortName(a.name)), quotaFull: quotaLeft <= 0 });
+      // 任選名額用完時，同一張票 full 涵蓋的景點照樣推薦，只是 quota 的不推薦。
+      // 分組額度（v3.19）一組一組看：2026-12-09 釜山 BIG3 行程放了 3 個 A 組，舊算法把三組加總當用完，B 組還有 2 個名額卻不推薦
+      const fullGroups = new Set([...quotaPools(p.coverage)].filter(([g, n]) => (used.get(g)?.size ?? 0) >= n).map(([g]) => g));
+      relatedPasses.set(p.id, { names: [...full, ...quota].map(a => shortName(a.name)), fullGroups });
     }
   }
   const all: PassPick[] = [];
@@ -130,7 +141,7 @@ export function passPicks(data: SearchResults, excludeIds: string[] = [], limit 
   const picks: PassPick[] = [];
   const groups = new Map<string, PassPick>();
   for (const x of sorted) {
-    const quotaOnly = /可選（任選 \d+ 個）/.test(x.label) && !/涵蓋(・|$)/.test(x.label);
+    const quotaOnly = /可選（(?:\S+ 組)?任選 \d+ 個）/.test(x.label) && !/涵蓋(・|$)/.test(x.label);
     const lead = quotaOnly ? groups.get(x.label) : undefined;
     if (lead) { (lead.siblings ??= []).push(x); continue; }
     const card = { ...x };
@@ -151,22 +162,25 @@ function shortName(name: string): string {
 interface Related {
   /** 行程裡用到這張票的景點（卡片上提前兩個） */
   names: string[];
-  /** 任選名額已被行程用完 */
-  quotaFull: boolean;
+  /** 任選名額已被行程用完的組（沒分組＝""） */
+  fullGroups: Set<string>;
 }
 
 function relatedLabel(data: SearchResults, a: Attraction, related: Map<string, Related>): string {
   const ids = new Set(a.ticketOptions.map(t => t.id));
-  const parts: string[] = [];
+  // 同一組「行程裡的…也用這張」只寫一次（2026-12-09 釜山：同系列 4 張票，同一句重複三次很難讀）
+  const byNames = new Map<string, string[]>();
   for (const p of data.passes) {
     const r = related.get(p.id);
     if (!r) continue;
     const c = p.coverage.find(x => x.match?.ticketId && ids.has(x.match.ticketId));
     if (!c) continue;
-    if (c.mode === "quota" && r.quotaFull) continue;
-    const name = p.groupName ?? p.name;
-    const text = (c.mode === "quota" ? `${name}可選（任選 ${c.quota} 個）` : `${name}涵蓋`) + `・行程裡的${r.names.slice(0, 2).join("、")}也用這張`;
-    if (!parts.includes(text)) parts.push(text);
+    if (c.mode === "quota" && r.fullGroups.has(c.quotaGroup ?? "")) continue;
+    const text = c.mode === "quota" ? `${quotaPassName(p)}可選（${quotaLabel(c)} 個）` : `${p.groupName ?? p.name}涵蓋`;
+    const tail = `行程裡的${r.names.slice(0, 2).join("、")}也用這張`;
+    const list = byNames.get(tail) ?? [];
+    if (!list.includes(text)) list.push(text);
+    byNames.set(tail, list);
   }
-  return parts.join("・");
+  return [...byNames].map(([tail, texts]) => [...texts, tail].join("・")).join("・");
 }
