@@ -26,12 +26,14 @@ import { z } from "zod";
  *  - v3.19（決定 54）：額度制可以分組（quotaGroup），例 BIG3＝A 組任選 1＋B 組任選 2
  *  - v3.20（決定 55、56）：效期多「M 天內任選 N 天」（flexible_days）；通票可以有門票原價合計上限（valueCap、capPrice）
  *  - v3.23（決定 59）：景點加選填 googlePlaceIds，Google 地點 ID 相同直接算同一個景點（v3.21 撤回、v3.22 在瑞士分支）
+ *  - v3.25（決定 61）：通票 currency 跟資料包不同時，金額照原文貨幣存，組比價段時照當天匯率換；查不到匯率先不比
+ *    （v3.24 交通涵蓋只算適用城市在另一條分支，這條先合的話版本號照文件取 3.25.0）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.23.0";
+export const CONTRACT_VERSION = "3.25.0";
 
 // ==========================================
 // 出處與旗標
@@ -119,7 +121,14 @@ export const MetaSchema = z.object({
     rates: z.record(z.string(), z.number().positive()),
     /** 金額被換算的地區 */
     regions: z.array(z.string()),
+    /** 用別的貨幣標價、換算過的通票（v3.25，決定 61）：「Klook Pass 澳門」 */
+    passes: z.array(z.string()).optional(),
   }).optional(),
+  /**
+   * 用別的貨幣標價、但查不到匯率而先不比的通票（v3.25，決定 61）。
+   * 為什麼不照原數字算：HK$957 當成 MOP 957 會讓通票看起來便宜約 3%，是過度樂觀的方向（CLAUDE.md 規則 3）
+   */
+  fxSkippedPasses: z.array(z.string()).optional(),
 });
 
 export const LocationInfoSchema = z.object({
@@ -537,8 +546,10 @@ export const PassSchema = z.object({
   /** 依日期的價格（v3.12，決定 46）：看開始用的那天。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
   /**
-   * 通票賣的貨幣（v3.17，決定 52）。沒填＝它所在資料包的貨幣。price 永遠是資料包的貨幣；
-   * 跨區通票連到不同貨幣時，用它決定這一段換成哪種貨幣比
+   * 通票賣的貨幣（v3.17，決定 52）。沒填＝它所在資料包的貨幣。
+   * 跨區通票連到不同貨幣時，用它決定這一段換成哪種貨幣比。
+   * 跟資料包貨幣不同時（v3.25，決定 61，例：澳門資料包裡港幣標價的 Klook Pass），price、priceByDate、valueCap
+   * 都是這個貨幣的金額，照條款原文；組比價段時（lib/multi-region.ts）才換成資料包的貨幣
    */
   currency: z.string().optional(),
   validity: ValiditySchema,

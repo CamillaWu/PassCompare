@@ -37,6 +37,8 @@ const GOCITY_HK_CAP_PRICES: Record<string, number> = {
   "Ink Painting": 588, "Legend Heroes Park": 430, "Lamma Island": 500, "Lion Rock": 500,
 };
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
+  /** 通票賣的貨幣，跟地區貨幣不同才填（v3.25，決定 61）：例 Klook Pass 澳門用港幣標價，澳門地區是澳門幣 */
+  currency?: string;
   /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
   category?: "transport" | "attraction";
   /** 依日期的價格（契約 v3.12）：AI 一次只讀一個價，另一季的價照官網價格頁寫在這裡，publish 時一起寫進去，不手改產生的檔案 */
@@ -185,11 +187,11 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Klook Pass 香港", passName: "選 4 個", summary: "21 個一般景點任選 4 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
   klook_hk_5: { file: "klook-pass-hk-5.ts", exportName: "KLOOK_PASS_HK_5", id: "pass_ATT_HKG_KLK5", cities: ["香港"], category: "attraction",
     groupName: "Klook Pass 香港", passName: "選 5 個", summary: "21 個一般景點任選 5 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
-  klook_mo_2: { file: "klook-pass-macau-2.ts", exportName: "KLOOK_PASS_MO_2", id: "pass_ATT_MFM_KLK2", cities: ["澳門"], category: "attraction",
+  klook_mo_2: { file: "klook-pass-macau-2.ts", exportName: "KLOOK_PASS_MO_2", id: "pass_ATT_MFM_KLK2", cities: ["澳門"], category: "attraction", currency: "HKD",
     groupName: "Klook Pass 澳門", passName: "選 2 個", summary: "14 個景點任選 2 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
-  klook_mo_3: { file: "klook-pass-macau-3.ts", exportName: "KLOOK_PASS_MO_3", id: "pass_ATT_MFM_KLK3", cities: ["澳門"], category: "attraction",
+  klook_mo_3: { file: "klook-pass-macau-3.ts", exportName: "KLOOK_PASS_MO_3", id: "pass_ATT_MFM_KLK3", cities: ["澳門"], category: "attraction", currency: "HKD",
     groupName: "Klook Pass 澳門", passName: "選 3 個", summary: "14 個景點任選 3 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
-  klook_mo_4: { file: "klook-pass-macau-4.ts", exportName: "KLOOK_PASS_MO_4", id: "pass_ATT_MFM_KLK4", cities: ["澳門"], category: "attraction",
+  klook_mo_4: { file: "klook-pass-macau-4.ts", exportName: "KLOOK_PASS_MO_4", id: "pass_ATT_MFM_KLK4", cities: ["澳門"], category: "attraction", currency: "HKD",
     groupName: "Klook Pass 澳門", passName: "選 4 個", summary: "14 個景點任選 4 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
   // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
   // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
@@ -696,9 +698,11 @@ function publish(key: string) {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     ...(cfg.priceByDate ? { priceByDate: cfg.priceByDate } : {}),
+    ...(cfg.currency ? { currency: cfg.currency } : {}),
     ...(cfg.valueCap ? { valueCap: cfg.valueCap } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
-    rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
+    // 模型名用讀條款那次記下的：publish 常在沒設 GEMINI_MODEL 的環境跑，用 MODEL 會寫成「（none）」顯示在畫面上
+    rawTerms: `由 AI 讀官方條款產生（${reads[0].modelVersion ?? MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
     purchaseChannels: pass.purchaseChannels?.length ? pass.purchaseChannels
       : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[key].files[0].url }],
@@ -809,7 +813,8 @@ function approve(key: string) {
     ...pass,
     id: cfg.id,
     applicableArea: { cities: cfg.cities },
-    rawTerms: `由 AI 讀官方條款產生（${MODEL}），影響金額的欄位已人工確認。${cfg.summary}`,
+    // 模型名用讀條款那次記下的：publish 常在沒設 GEMINI_MODEL 的環境跑，用 MODEL 會寫成「（none）」顯示在畫面上
+    rawTerms: `由 AI 讀官方條款產生（${reads[0].modelVersion ?? MODEL}），影響金額的欄位已人工確認。${cfg.summary}`,
     provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
     // 價格變動大時，人工找到的官方改正公告當依據（PRD 4.2）
     ...(announcement ? { sources: [...(pass.sources ?? []), { id: "price_announcement", tier: "official_other" as const, name: "官方改正公告（人工確認）", url: announcement, fetched_at: new Date().toISOString() }] } : {}),

@@ -297,7 +297,7 @@ export const GOCITY_HK_ES: Pass = PassSchema.parse({
       "香港"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（none），經程式檢查與 AI 核對，每條規則附原文。昂坪 360、觀光巴士二選一，加其他 7 個任選 2 個，第一次使用起 30 天內用完；不含大眾運輸。",
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。昂坪 360、觀光巴士二選一，加其他 7 個任選 2 個，第一次使用起 30 天內用完；不含大眾運輸。",
   "review": {
     "model": "gemini-3.8-flash",
     "checkedAt": "2026-12-09T10:08:54.927Z",

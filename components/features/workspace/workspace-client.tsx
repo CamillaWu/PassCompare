@@ -835,7 +835,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                     key={pass.id}
                                     data={{ kind: "pass", pass }}
                                     currencySymbol={currentData.locationInfo.currencySymbol}
-                            formatPrice={fmtFor(currentData.locationInfo.currencyCode)}
+                            // 通票用別的貨幣標價（v3.25，決定 61，例 Klook Pass 澳門標港幣）：清單照原文貨幣寫，比價時才換
+                            formatPrice={fmtFor(pass.currency ?? currentData.locationInfo.currencyCode)}
                                 />
                             ))}
                         </div>

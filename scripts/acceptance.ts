@@ -1731,6 +1731,42 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
   }
 
+  console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）");
+  {
+    const d = getMockData("macau");
+    check("澳門是澳門幣、Google 路線、國家 MO、不帶 MOCK_DATA", d.locationInfo.currencyCode === "MOP" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "MO" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.length === 6 && d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    check("Klook Pass 澳門 3 張都標港幣、原文零售價 HK$957／1,237／1,480", ["KLK2:957", "KLK3:1237", "KLK4:1480"].every(x => { const [id, pr] = x.split(":"); const p = d.passes.find(q => q.id === `pass_ATT_MFM_${id}`); return p?.price === Number(pr) && p.currency === "HKD"; }), JSON.stringify(d.passes.map(p => [p.id, p.price, p.currency])));
+    // Klook 條款寫中文商品名（「【澳門地標】澳門旅遊塔觀景門票」），別名照抄才對得到
+    const klTickets = d.passes.find(p => p.id === "pass_ATT_MFM_KLK2")!.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId).sort();
+    check("Klook 選 2 對到 6 個景點的門票", JSON.stringify(klTickets) === JSON.stringify(["tkt_EIFFEL_MACAO", "tkt_GOLDEN_REEL", "tkt_HOUSE_DANCING_WATER", "tkt_MACAU_TOWER", "tkt_TEAMLAB_MACAO", "tkt_VENETIAN_GONDOLA"]), JSON.stringify(klTickets));
+    check("旅遊塔、大三巴、威尼斯人都歸到澳門，尖沙咀還是香港", [{ lat: 22.1797, lng: 113.537 }, { lat: 22.1975, lng: 113.5408 }, { lat: 22.1475, lng: 113.5603 }].every(p => findRegion(p)?.key === "macau") && findRegion({ lat: 22.2946, lng: 114.1747 })?.key === "hongkong");
+    // 手算：1 港幣＝1.03 澳門幣（twdPer HKD 4、MOP 4/1.03）。HK$957 × 1.03 ＝ MOP 985.71；1,237 × 1.03 ＝ 1,274.11；1,480 × 1.03 ＝ 1,524.40
+    const fxm = { date: "2026-12-09", twdPer: { TWD: 1, HKD: 4, MOP: 4 / 1.03 } };
+    const days = [{ dayIndex: 1, items: [ticket("tkt_HOUSE_DANCING_WATER"), ticket("tkt_TEAMLAB_MACAO"), ticket("tkt_MACAU_TOWER"), ticket("tkt_GOLDEN_REEL")] }];
+    const seg = buildSegments(days, "macau", fxm);
+    const sd = seg[0].data;
+    check("有匯率：一段、澳門幣，Klook 換成 MOP 985.71／1,274.11／1,524.40，currency 留 HKD", seg.length === 1 && sd.locationInfo.currencyCode === "MOP"
+      && ["KLK2:985.71", "KLK3:1274.11", "KLK4:1524.4"].every(x => { const [id, pr] = x.split(":"); const p = sd.passes.find(q => q.id === `pass_ATT_MFM_${id}`); return p?.price === Number(pr) && p.currency === "HKD"; }), JSON.stringify(sd.passes.map(p => [p.id, p.price])));
+    check("meta.fx 記下：澳門幣比、HK$1＝MOP 1.03、換的是 Klook Pass 澳門、出處含 Frankfurter", sd.meta.fx?.currency === "MOP" && Math.abs((sd.meta.fx?.rates.HKD ?? 0) - 1.03) < 1e-9 && sd.meta.fx?.passes?.join() === "Klook Pass 澳門" && sd.meta.fx?.regions.length === 0 && sd.meta.fx?.source.includes("Frankfurter"), JSON.stringify(sd.meta.fx));
+    check("門票不動（本來就是澳門幣）", sd.attractions.flatMap(a => a.ticketOptions).every(t => !t.original));
+    const out = run(sd, seg[0].days);
+    const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id));
+    // 水舞間 698＋teamLab 288＋旅遊塔 208＋影滙之星 100 ＝ 1,294
+    check("單買門票合計 MOP 1,294", out.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 1294);
+    // 選 2 挑最貴的水舞間、teamLab：985.71＋208＋100 ＝ 1,293.71，只比單買少 0.29
+    check("Klook 選 2：MOP 985.71＋旅遊塔 208＋影滙之星 100＝MOP 1,293.71", Math.abs((byPass("pass_ATT_MFM_KLK2")?.price_total ?? 0) - 1293.71) < 0.005, String(byPass("pass_ATT_MFM_KLK2")?.price_total));
+    check("Klook 選 2 跟全部單買差不到 5%、金額有換匯：都不標最划算", !out.results.some(r => r.isBestValue && (r.planId === "baseline_pay_as_you_go" || r.components.some(c => c.id === "pass_ATT_MFM_KLK2"))), JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
+    const note = out.assumptions.find(a => a.key === "fx_converted")?.value ?? "";
+    check("計算前提寫「Klook Pass 澳門的價格用…12/09 匯率換成澳門幣才比」", note.includes("Klook Pass 澳門的價格用") && note.includes("12/09") && note.includes("換成澳門幣才比"), note);
+    check("收據寫原價：選 2 的小計反推回 HK$957", originalText({ type: "pass", id: "pass_ATT_MFM_KLK2", subtotal: 985.71 }, sd) === formatMoney(957, "HKD"), String(originalText({ type: "pass", id: "pass_ATT_MFM_KLK2", subtotal: 985.71 }, sd)));
+    // 查不到匯率：不能把 HK$957 當成 MOP 957（便宜約 3%，太樂觀），先不比並寫出來
+    const noFx = buildSegments(days, "macau", null)[0].data;
+    check("查不到匯率：Klook 先不比、計算前提寫出來", noFx.passes.every(p => p.currency !== "HKD") && noFx.meta.fxSkippedPasses?.join() === "Klook Pass 澳門"
+      && (run(noFx, days).assumptions.find(a => a.key === "fx_skipped_passes")?.value ?? "").includes("Klook Pass 澳門不是用澳門幣標價"), JSON.stringify(noFx.meta));
+    check("沒有別的貨幣通票的地區照舊：香港沒有 meta.fx", !buildSegments([{ dayIndex: 1, items: [ticket("tkt_OCEAN_PARK")] }], "hongkong", fxm)[0].data.meta.fx);
+  }
+
   console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
   {
     const d = getMockData("austria");

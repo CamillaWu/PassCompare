@@ -675,7 +675,7 @@ export const KLOOK_PASS_HK_2: Pass = PassSchema.parse({
       "香港"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（none），經程式檢查與 AI 核對，每條規則附原文。21 個一般景點任選 2 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。",
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。21 個一般景點任選 2 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。",
   "review": {
     "model": "gemini-3.8-flash",
     "checkedAt": "2026-12-09T13:52:31.124Z",
