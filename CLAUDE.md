@@ -24,7 +24,7 @@ PRD（175 KB）、資料契約（101 KB）、`評測/`【評測】F8 批改表�
 | 判斷算不算 MVP | `01 產品/`【範疇】MVP 完成定義 |
 | 寫介面文字 | `01 產品/`【詞彙表】 |
 
-做完照專案規則，更新表裡這次碰到的文件，並跑 `npm run check-docs` 對帳；碰過原文或 `scripts/private/` 的，再跑 `npm run check-sources`（沒在用的原文與 `tmp-` 暫存檔搬到 `scripts/private/_to_delete/`，只搬不刪；新地區原文要先把標籤加進 `scripts/sources-pending.json`）。`99 封存/` 與倉庫 `docs/archive/` 是舊文件，不要照它們寫程式。教學內容寫在 vault 的 `2 Areas/AI PM/` 概念卡，不寫進規格文件。
+做完照專案規則，更新表裡這次碰到的文件（看板卡片只留兩行：狀態一句＋剩一句，細節寫進文件），並跑 `npm run check-docs` 對帳；碰過原文或 `scripts/private/` 的，再跑 `npm run check-sources`（沒在用的原文與 `tmp-` 暫存檔搬到 `scripts/private/_to_delete/`，只搬不刪；新地區原文要先把標籤加進 `scripts/sources-pending.json`）。`99 封存/` 與倉庫 `docs/archive/` 是舊文件，不要照它們寫程式。教學內容寫在 vault 的 `2 Areas/AI PM/` 概念卡，不寫進規格文件。
 
 ## 規則
 
