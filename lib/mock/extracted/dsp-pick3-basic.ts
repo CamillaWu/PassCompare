@@ -4,9 +4,9 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Discover Seoul Pass Pick 3 Basic：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish dsp_pick3_basic 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-dsp_pick3_basic-2026-12-09T07-01-17；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-dsp_pick3_basic-2026-12-09T10-29-43；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
- *   - 拿掉：SKTelecom eSIM｜任選 3｜once_per_pass
+
  */
 export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
   "id": "pass_ATT_SEL_DSPP3",
@@ -14,7 +14,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
   "category": "attraction",
   "price": 49000,
   "validity": {
-    "type": "calendar_days",
+    "type": "consecutive_days",
     "days": 5
   },
   "startTrigger": "first_use",
@@ -29,7 +29,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "kind": "reservation_required",
-          "note": "須至售票處出示通行證兌換入場券，最後入場時間為閉館前 1 小時"
+          "note": "須於售票處出示 Discover Seoul Pass 換取入場券"
         }
       ],
       "evidence": [
@@ -39,7 +39,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_spots",
-          "quote": "DSP BENEFITS: Free admission\nPlease Note: Last admission 1 hour before closing (Present your Discover Seoul Pass at the ticket booth and receive an admission pass to visit the attraction.)"
+          "quote": "Present your Discover Seoul Pass at the ticket booth and receive an admission pass to visit the attraction."
         }
       ]
     },
@@ -53,7 +53,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "kind": "reservation_required",
-          "note": "須至換票處（exchange ticket office）出示通行證兌換入場券，勿使用卡片 T-money 感應扣款"
+          "note": "須於換票處（exchange ticket office）出示 Discover Seoul Pass 兌換入場券，不可於一般售票處兌換；使用實體卡時請注意勿感應 T-money 付款"
         }
       ],
       "evidence": [
@@ -63,7 +63,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_spots",
-          "quote": "DSP BENEFITS: Free admission\nPlease Note: Present your Discover Seoul Pass at the ticket booth and receive an admission ticket to visit the attraction.(Make sure not to pay with T-money when using your Card Pass.) You can claim the ticket with a DSP at the exchaneg ticket office, not at the ticket sales office."
+          "quote": "Present your Discover Seoul Pass at the ticket booth and receive an admission ticket to visit the attraction.(Make sure not to pay with T-money when using your Card Pass.) You can claim the ticket with a DSP at the exchaneg ticket office, not at the ticket sales office."
         }
       ]
     },
@@ -80,10 +80,6 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         {
           "sourceId": "dsp_free",
           "quote": "Deoksugung Palace"
-        },
-        {
-          "sourceId": "dsp_spots",
-          "quote": "DSP BENEFITS: Free admission"
         }
       ]
     },
@@ -100,10 +96,6 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         {
           "sourceId": "dsp_free",
           "quote": "Changgyeonggung Palace"
-        },
-        {
-          "sourceId": "dsp_spots",
-          "quote": "DSP BENEFITS: Free admission"
         }
       ]
     },
@@ -117,7 +109,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "kind": "reservation_required",
-          "note": "須至售票處換取入場券；平時參觀須跟隨導覽團，週末、公眾假期及每月最後一個週三才開放自由參觀"
+          "note": "須於售票處出示 Discover Seoul Pass 換取入場券；平時參觀必須參加導覽團（英語導覽：10:00、12:00、14:00、16:00），週末、國定假日及每月最後一個週三始開放自由參觀"
         }
       ],
       "evidence": [
@@ -127,7 +119,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_spots",
-          "quote": "Please Note: - Last admission 1 hour before closing.(Present your Discover Seoul Pass at the ticket booth and receive an admission pass to visit the attraction.)- Visitors must join a guided tour.- English tours: 10:00, 12:00, 14:00, 16:00 - Self-guided visits available on Weekend, Holidays and the last Wednesday of the month."
+          "quote": "Present your Discover Seoul Pass at the ticket booth and receive an admission pass to visit the attraction.- Visitors must join a guided tour.- English tours: 10:00, 12:00, 14:00, 16:00 - Self-guided visits available on Weekend, Holidays and the last Wednesday of the month."
         }
       ]
     },
@@ -144,10 +136,6 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         {
           "sourceId": "dsp_free",
           "quote": "Seodaemun Prison History Hall"
-        },
-        {
-          "sourceId": "dsp_spots",
-          "quote": "[view/14] Seodaemun Prison History Hall — Free / History\nDSP BENEFITS: Free"
         }
       ]
     },
@@ -449,7 +437,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "kind": "reservation_required",
-          "note": "須至溫室/主題花園售票處換取門票"
+          "note": "須於溫室／主題庭園售票處兌換門票"
         }
       ],
       "evidence": [
@@ -459,7 +447,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_spots",
-          "quote": "DSP BENEFITS: Free admission\nPlease Note: Exchange tickets at the ticket box of Greenhouse/Theme Garden"
+          "quote": "Exchange tickets at the ticket box of Greenhouse/Theme Garden"
         }
       ]
     },
@@ -584,8 +572,8 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
           "kind": "once_per_pass"
         },
         {
-          "kind": "other",
-          "text": "僅含觀景台免費入場一次，不含纜車搭乘"
+          "kind": "reservation_required",
+          "note": "僅限免費參觀觀景台一次，不包含纜車搭乘"
         }
       ],
       "evidence": [
@@ -595,7 +583,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_spots",
-          "quote": "DSP BENEFITS: Free(Observatory) ※ Discover Seoul Pass users can visit the Observatory Tower for free ONLY ONCE. The cable car ride is not included in the benefit. Thank you for your understanding."
+          "quote": "Free(Observatory) ※ Discover Seoul Pass users can visit the Observatory Tower for free ONLY ONCE. The cable car ride is not included in the benefit."
         }
       ]
     },
@@ -612,10 +600,6 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         {
           "sourceId": "dsp_free",
           "quote": "Sea Life Coex, Seoul Aquarium"
-        },
-        {
-          "sourceId": "dsp_spots",
-          "quote": "DSP BENEFITS: 1. Free facility: SEA LIFE COEX, Seoul Aquarium"
         }
       ]
     },
@@ -661,17 +645,13 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "kind": "other",
-          "text": "暫停開放期間：2026年3月起至2026年12月18日預定重新開放"
+          "text": "冬季限定營運設施，2026年3月起暫停開放（預定2026年12月18日重新開放）"
         }
       ],
       "evidence": [
         {
           "sourceId": "dsp_free",
-          "quote": "Seoul Plaza Ice Skating Rink"
-        },
-        {
-          "sourceId": "dsp_free",
-          "quote": "● Seoul Plaza Ice Skating Rink (Free) - Closure period: From March 2026 (scheduled to reopen on Friday, December 18, 2026) - Reason: Open only during the winter season; further operating details will be announced later"
+          "quote": "Seoul Plaza Ice Skating Rink (Free) - Closure period: From March 2026 (scheduled to reopen on Friday, December 18, 2026) - Reason: Open only during the winter season; further operating details will be announced later"
         }
       ]
     },
@@ -700,8 +680,8 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
           "kind": "once_per_pass"
         },
         {
-          "kind": "reservation_required",
-          "note": "無法事先預約或指定席次／時段，須於參觀當天至現場確認座位狀況，旺季或人潮眾多時若門票售罄可能無法登船"
+          "kind": "other",
+          "text": "現場劃位設施，須於當日至現場確認是否有席位；旺季或人潮眾多時若席次售罄可能無法入場"
         }
       ],
       "evidence": [
@@ -724,8 +704,8 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
           "kind": "once_per_pass"
         },
         {
-          "kind": "reservation_required",
-          "note": "無法事先預約或指定席次／時段，須於參觀當天至現場確認座位狀況，旺季或人潮眾多時若門票售罄可能無法登船"
+          "kind": "other",
+          "text": "現場劃位設施，須於當日至現場確認是否有席位；旺季或人潮眾多時若席次售罄可能無法入場"
         }
       ],
       "evidence": [
@@ -1085,17 +1065,13 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "kind": "other",
-          "text": "暫停開放期間：2026年11月22日至2027年3月（暫定，2026賽季已結束，預計於2027賽季開始時恢復）"
+          "text": "2026賽季已結束，暫停營運至2027賽季開始（暫定2026年11月22日至2027年3月）"
         }
       ],
       "evidence": [
         {
           "sourceId": "dsp_free",
-          "quote": "Seoul E-Land FC"
-        },
-        {
-          "sourceId": "dsp_free",
-          "quote": "● Seoul E-Land FC (Free) - Closure period: November 22, 2026 – March 2027 (tentative) - Reason: The 2026 season has ended. The service is expected to resume when the 2027 season begins. Further details will be announced later."
+          "quote": "Seoul E-Land FC (Free) - Closure period: November 22, 2026 – March 2027 (tentative) - Reason: The 2026 season has ended. The service is expected to resume when the 2027 season begins. Further details will be announced later."
         }
       ]
     },
@@ -1157,17 +1133,13 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "kind": "other",
-          "text": "暫停開放期間：2026年11月16日至2027年3月（冬季暫停營業）"
+          "text": "冬季暫停營運（2026年11月16日至2027年3月，確切重新開放日期另行公告）"
         }
       ],
       "evidence": [
         {
           "sourceId": "dsp_free",
-          "quote": "Some Sevit Tubester"
-        },
-        {
-          "sourceId": "dsp_free",
-          "quote": "● Some Sevit Tubester (Free) - Closure period: November 16, 2026 (Mon) – March 2027 (exact reopening date to be announced) - Reason: Winter closure"
+          "quote": "Some Sevit Tubester (Free) - Closure period: November 16, 2026 (Mon) – March 2027 (exact reopening date to be announced) - Reason: Winter closure"
         }
       ]
     },
@@ -1181,7 +1153,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "kind": "other",
-          "text": "領取代碼即會啟動通行證效期（即使尚未搭乘）；如若不搭乘請勿提早領取"
+          "text": "限搭乘直達列車單程一次；在 App 內領取代碼即會立即啟用票券效期，即使尚未搭車亦同"
         }
       ],
       "evidence": [
@@ -1191,7 +1163,11 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_faq",
-          "quote": "For Airport Railroad (AREX), the pass is activated as soon as you receive a code, even if you do not board the train.\nIf you do not plan to use AREX, please make sure not to issue the code until you are ready to activate the pass."
+          "quote": "For Airport Railroad (AREX), the pass is activated as soon as you receive a code, even if you do not board the train. If you do not plan to use AREX, please make sure not to issue the code until you are ready to activate the pass."
+        },
+        {
+          "sourceId": "dsp_faq",
+          "quote": "you can use the Airport Railroad Express (AREX) and the Airport Bus (K Limousine: 67XX buses) once each for a one-way trip"
         }
       ]
     },
@@ -1202,6 +1178,10 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
       "conditions": [
         {
           "kind": "once_per_pass"
+        },
+        {
+          "kind": "reservation_required",
+          "note": "限搭乘 67XX 路線機場巴士單程一次"
         }
       ],
       "evidence": [
@@ -1211,7 +1191,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_faq",
-          "quote": "For the Pick 3 Pass, transportation benefits are available only if they are selected as one of your benefits."
+          "quote": "you can use the Airport Railroad Express (AREX) and the Airport Bus (K Limousine: 67XX buses) once each for a one-way trip"
         }
       ]
     },
@@ -1224,8 +1204,8 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
           "kind": "once_per_pass"
         },
         {
-          "kind": "other",
-          "text": "日間路線與夜間路線僅能二選一使用一次"
+          "kind": "reservation_required",
+          "note": "提供一日路線乘車券，日間路線與夜間路線僅能擇一搭乘，不可兩者皆搭"
         }
       ],
       "evidence": [
@@ -1235,7 +1215,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_faq",
-          "quote": "The city tour buses available with the Discover Seoul Pass are the Tiger Bus and the Yellow Balloon City Bus. You may use each of the two tour buses once, selecting either the daytime or nighttime course offered by each.\n* Please note that you cannot use both the daytime and nighttime courses of the same city tour bus, so be sure to choose only one course."
+          "quote": "The city tour buses available with the Discover Seoul Pass are the Tiger Bus and the Yellow Balloon City Bus. You may use each of the two tour buses once, selecting either the daytime or nighttime course offered by each. * Please note that you cannot use both the daytime and nighttime courses of the same city tour bus, so be sure to choose only one course."
         }
       ]
     },
@@ -1248,8 +1228,8 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
           "kind": "once_per_pass"
         },
         {
-          "kind": "other",
-          "text": "日間路線與夜間路線僅能二選一使用一次"
+          "kind": "reservation_required",
+          "note": "提供一日路線乘車券，日間路線與夜間路線僅能擇一搭乘，不可兩者皆搭"
         }
       ],
       "evidence": [
@@ -1259,7 +1239,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_faq",
-          "quote": "The city tour buses available with the Discover Seoul Pass are the Tiger Bus and the Yellow Balloon City Bus. You may use each of the two tour buses once, selecting either the daytime or nighttime course offered by each.\n* Please note that you cannot use both the daytime and nighttime courses of the same city tour bus, so be sure to choose only one course."
+          "quote": "The city tour buses available with the Discover Seoul Pass are the Tiger Bus and the Yellow Balloon City Bus. You may use each of the two tour buses once, selecting either the daytime or nighttime course offered by each. * Please note that you cannot use both the daytime and nighttime courses of the same city tour bus, so be sure to choose only one course."
         }
       ]
     },
@@ -1298,6 +1278,34 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
     {
       "mode": "quota",
       "quota": 3,
+      "nameInTerms": "SKTelecom eSIM",
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        },
+        {
+          "kind": "reservation_required",
+          "note": "提供 5 天（120 小時）無限數據 eSIM；下載或使用 eSIM 不會啟用 Discover Seoul Pass 效期，但使用後票券無法申請退款"
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "dsp_free",
+          "quote": "SKTelecom eSIM"
+        },
+        {
+          "sourceId": "dsp_faq",
+          "quote": "Beginning July 1, 2026, all customers who purchase a Discover Seoul Pass will receive a free 5-day (120-hour) eSIM. ※ Downloading or using the eSIM does not activate the Discover Seoul Pass."
+        },
+        {
+          "sourceId": "dsp_faq",
+          "quote": "Once the eSIM benefit has been used, the Discover Seoul Pass cannot be refunded, even if the pass has not been activated."
+        }
+      ]
+    },
+    {
+      "mode": "quota",
+      "quota": 3,
       "nameInTerms": "Solhyangjae Culture House",
       "conditions": [
         {
@@ -1310,6 +1318,26 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
           "quote": "Solhyangjae Culture House"
         }
       ]
+    },
+    {
+      "mode": "quota",
+      "quota": 3,
+      "nameInTerms": "Gahoe Museum",
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        },
+        {
+          "kind": "other",
+          "text": "因博物館內部因素暫停開放使用（2026年9月1日起至另行通知）"
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "dsp_free",
+          "quote": "● Gahoe Museum (Free) - Closure period: 1 September 2026 ~ Until further notice - Reason: The Discover Seoul Pass cannot be used due to internal circumstances at the museum."
+        }
+      ]
     }
   ],
   "perks": [
@@ -1317,9 +1345,9 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
       "nameInTerms": "Discount Coupons",
       "offer": {
         "kind": "other",
-        "text": "提供 120 處以上（官網購買頁顯示 155 處）合作設施專屬折扣優惠券"
+        "text": "包含 120 種以上專屬折扣優惠券（購買頁標註為 155 種折扣）"
       },
-      "note": "部分優惠券可能須依各設施規定另行預約",
+      "note": "部分設施的優惠券優惠可能需要另行預約",
       "evidence": [
         {
           "sourceId": "dsp_home",
@@ -1327,22 +1355,18 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
         },
         {
           "sourceId": "dsp_home",
-          "quote": "Discount Coupons | Included"
-        },
-        {
-          "sourceId": "dsp_home",
-          "quote": "Discount 155"
+          "quote": "72h Pass (Card) — Free 73 / Discount 155 — KRW 90,000"
         },
         {
           "sourceId": "dsp_faq",
-          "quote": "However, some coupon benefits may require a separate reservation, depending on the facility. Please check the information provided on each partner attraction’s detail page."
+          "quote": "However, some coupon benefits may require a separate reservation, depending on the facility."
         }
       ]
     }
   ],
   "purchaseNotes": {
     "eligibility": {
-      "other": "僅限外國觀光客及居住在海外的韓國人（持有外國永久居留權或外國國籍者）使用；居住於韓國的韓國國民不得使用，僅能購票作為送給外國朋友的禮物"
+      "other": "僅限外國籍旅客及旅居海外之韓僑（具外國永久居留權或外籍身分者）使用，居住於韓國境內之韓國籍人士不得使用（韓國人僅能代購贈送外國友人，若持票進入景點會被拒絕入場）"
     },
     "paymentMethods": [
       "cash",
@@ -1350,52 +1374,48 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
       "mobile_pay"
     ],
     "refund": {
-      "kind": "not_after_activation",
-      "note": "購買日起 30 天內，且完全未使用任何設施、免費福利或 eSIM，方可全額退款。若單筆訂單購買多張通行證，不可申請部分退款，須全數未使用方可退款。經由第三方平台購買者依該平台退款政策辦理。實體卡退款須攜帶未使用的實體卡與憑證或收據至指定地點辦理",
+      "kind": "refundable",
+      "note": "購買後 30 天內且未使用的票券可申請全額退款。未使用係指未曾使用任何景點或免費福利；一旦使用過 eSIM 福利，即使票券尚未啟用亦不得退款。同筆訂單購買多張票券無法辦理部分退款，須全數未使用方可退款。經由第三方平台購票者，依該平台之退款規定辦理",
       "evidence": [
         {
           "sourceId": "dsp_home",
-          "quote": "Unused passes are eligible for a full refund within 30 days from the date of purchase.\nRefunds for purchases made via third-party vendors are subject to the seller's own refund policy."
+          "quote": "Unused passes are eligible for a full refund within 30 days from the date of purchase."
+        },
+        {
+          "sourceId": "dsp_home",
+          "quote": "Refunds for purchases made via third-party vendors are subject to the seller's own refund policy."
         },
         {
           "sourceId": "dsp_faq",
-          "quote": "■ Mobile Pass\n1. Purchased from the official website or app: Refunds can be requested within 30 days of purchase through “More → My Order → Refund” in the app, provided that no attractions or free benefits have been used."
+          "quote": "Once the eSIM benefit has been used, the Discover Seoul Pass cannot be refunded, even if the pass has not been activated."
         },
         {
           "sourceId": "dsp_faq",
-          "quote": "■ Card Pass\n1. Purchased from the official website: Within 30 days of purchase, please bring your unused Card Pass and purchase voucher to the Myeongdong Tourist Information Center or Seoul Tourism Plaza Tourist Information Center to request a refund.\n2. Purchased from an offline sales location: Please bring your unused Card Pass and purchase receipt to the sales location where you purchased the pass to request a refund."
-        },
-        {
-          "sourceId": "dsp_faq",
-          "quote": "※ “Unused” means that no attractions or free benefits have been used.\n※ If multiple passes were purchased in a single order or payment through an official sales channel, partial refunds are not available. A full refund is only possible if all passes and free benefits remain unused.\n※ Once the eSIM benefit has been used, the Discover Seoul Pass cannot be refunded, even if the pass has not been activated."
+          "quote": "If multiple passes were purchased in a single order or payment through an official sales channel, partial refunds are not available. A full refund is only possible if all passes and free benefits remain unused."
         }
       ]
     },
-    "note": "無論是手機通行證（Mobile Pass）或實體卡（Card Pass），Pick 3 票券皆必須先註冊至 Discover Seoul Pass App 內事先選擇 3 項設施以產生入場 QR Code，無法直接以實體卡後方 QR Code 或照片入場。一旦在任一設施開始使用或兌換，所選的設施即無法再更改",
+    "note": "Pick 3 票券（無論手機版或實體卡版）均必須於 Discover Seoul Pass App 註冊並預先選定設施以產生 QR code 才能入場使用；一旦在任一設施使用後即無法變更選定的設施。官網及 App 支援微信支付、支付寶、Alipay+ 及信用卡付款；韓國以外發行之信用卡請選「Overseas Card」（接受 Visa、Mastercard、JCB、Diners Club、AMEX），韓國境內發行之信用卡選「Korean Card」",
     "evidence": [
       {
-        "sourceId": "dsp_home",
-        "quote": "*The Pick 3 Pass can only be used with the QR code from the app."
+        "sourceId": "dsp_faq",
+        "quote": "Korean nationals can purchase the Discover Seoul Pass only as a gift for a foreign friend. The Discover Seoul Pass is intended for foreign tourists and people residing overseas. Korean nationals residing in Korea are not eligible to use the pass."
       },
       {
         "sourceId": "dsp_faq",
-        "quote": "Both the Mobile Pass and Card Pass must be registered in the Discover Seoul Pass app. You are required to select your desired benefits in advance, and a QR code will be issued thereafter."
+        "quote": "※ Koreans residing overseas who hold permanent resident status in another country or foreign citizenship are eligible to use the pass."
       },
       {
         "sourceId": "dsp_faq",
-        "quote": "However, the Pick 3 Pass must be registered in the Discover Seoul Pass app.\nWithout registration, you cannot select attractions or gain entry. Please make sure to complete app registration."
+        "quote": "You can use various mobile payment methods, including WeChat Pay, Alipay, and Alipay+."
       },
       {
         "sourceId": "dsp_faq",
-        "quote": "The Discover Seoul Pass is intended for foreign tourists and people residing overseas.\nKorean nationals residing in Korea are not eligible to use the pass.\nIf a Korean national residing in Korea uses the pass to visit attractions, admission will be denied regardless of whether they are accompanied by a foreign national.\n※ Koreans residing overseas who hold permanent resident status in another country or foreign citizenship are eligible to use the pass."
+        "quote": "• Cards issued outside Korea: Select “Overseas Card” ※ Accepted card brands under “Overseas Card”: Visa, Mastercard, JCB, Diners Club, and American Express (AMEX)"
       },
       {
-        "sourceId": "dsp_faq",
-        "quote": "As of September 14, 2026, the range of payment options available on the official Discover Seoul Pass website and app has expanded.\nYou can use various mobile payment methods, including WeChat Pay, Alipay, and Alipay+.\nWhen paying by credit card, please select a payment method based on the country where your card was issued.\n• Cards issued outside Korea: Select “Overseas Card”\n※ Accepted card brands under “Overseas Card”: Visa, Mastercard, JCB, Diners Club, and American Express (AMEX)\n• Cards issued in Korea: Select “Korean Card”"
-      },
-      {
-        "sourceId": "dsp_faq",
-        "quote": "Card payments are also the only option on the official Discover Seoul Pass website and app."
+        "sourceId": "dsp_pick3",
+        "quote": "Both mobile passes and physical card passes must be registered in the Discover Seoul Pass app. After registering your pass, select the attractions you wish to visit in advance. A QR code will then be generated in the app and can be used for admission at participating attractions."
       },
       {
         "sourceId": "dsp_pick3",
@@ -1406,14 +1426,14 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
   "purchaseChannels": [
     {
       "kind": "official_site",
-      "name": "official website",
+      "name": "Discover Seoul Pass official website",
       "url": "https://www.discoverseoulpass.com/",
       "obtain": "digital",
-      "note": "僅接受信用卡與行動支付（WeChat Pay、Alipay、Alipay+ 等），不收現金",
+      "note": "僅接受信用卡及行動支付（微信支付、支付寶、Alipay+），不收現金",
       "evidence": [
         {
           "sourceId": "dsp_home",
-          "quote": "來源網址：https://www.discoverseoulpass.com/"
+          "quote": "Card Pass: Doubles as a transit & prepaid card. ... Buy online for pickup or purchase directly at designated offline locations."
         },
         {
           "sourceId": "dsp_faq",
@@ -1429,15 +1449,15 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
       "kind": "official_app",
       "name": "Discover Seoul Pass app",
       "obtain": "digital",
-      "note": "僅接受信用卡與行動支付（WeChat Pay、Alipay、Alipay+ 等），不收現金",
+      "note": "僅接受信用卡及行動支付；購買後可直接於 App 內選取景點並產生 QR code 入場",
       "evidence": [
         {
           "sourceId": "dsp_faq",
           "quote": "Card payments are also the only option on the official Discover Seoul Pass website and app."
         },
         {
-          "sourceId": "dsp_faq",
-          "quote": "You can use various mobile payment methods, including WeChat Pay, Alipay, and Alipay+."
+          "sourceId": "dsp_pick3",
+          "quote": "Both mobile passes and physical card passes must be registered in the Discover Seoul Pass app. After registering your pass, select the attractions you wish to visit in advance. A QR code will then be generated in the app and can be used for admission at participating attractions."
         }
       ]
     },
@@ -1445,7 +1465,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
       "kind": "counter",
       "name": "Myeong-dong Tourist Information Center",
       "obtain": "physical",
-      "note": "接受信用卡及現金付款",
+      "note": "提供現金及信用卡付款販售實體卡",
       "evidence": [
         {
           "sourceId": "dsp_faq",
@@ -1455,25 +1475,29 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
     },
     {
       "kind": "counter",
-      "name": "bookstores and CU convenience stores in Incheon Airport Terminals 1 and 2",
+      "name": "Seoul Tourism Plaza Tourist Information Center",
       "obtain": "physical",
-      "note": "僅接受現金付款",
+      "note": "市區觀光案內所僅接受信用卡付款",
       "evidence": [
         {
           "sourceId": "dsp_faq",
-          "quote": "At bookstores and CU convenience stores in Incheon Airport Terminals 1 and 2, only cash payments are accepted."
+          "quote": "Only card payments are accepted at other offline sales points such as city tourist information centers."
+        },
+        {
+          "sourceId": "dsp_faq",
+          "quote": "Seoul Tourism Plaza Tourist Information Center to request a refund."
         }
       ]
     },
     {
       "kind": "counter",
-      "name": "city tourist information centers",
+      "name": "Bookstores and CU convenience stores in Incheon Airport Terminals 1 and 2",
       "obtain": "physical",
-      "note": "僅接受信用卡付款",
+      "note": "仁川國際機場第一及第二航廈內的書店與 CU 便利商店僅接受現金付款",
       "evidence": [
         {
           "sourceId": "dsp_faq",
-          "quote": "Only card payments are accepted at other offline sales points such as city tourist information centers."
+          "quote": "At bookstores and CU convenience stores in Incheon Airport Terminals 1 and 2, only cash payments are accepted."
         }
       ]
     }
@@ -1519,8 +1543,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
       "tier": "terms",
       "name": "Pick 3 Pass Update 公告（官網，2026-09-14）",
       "url": "https://www.discoverseoulpass.com/app/cs/index/notice/view/194",
-      "fetched_at": "2026-12-08T20:00:00Z",
-      "source_updated_at": "2026-09-14T00:00:00.000Z"
+      "fetched_at": "2026-12-08T20:00:00Z"
     }
   ],
   "flags": [],
@@ -1533,7 +1556,7 @@ export const DSP_PICK3_BASIC: Pass = PassSchema.parse({
   "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。任選 3 個合作設施（不含主題樂園），第一次使用起 5 天；限外國旅客。",
   "review": {
     "model": "gemini-3.8-flash",
-    "checkedAt": "2026-12-09T07:25:20.058Z",
+    "checkedAt": "2026-12-09T11:03:48.215Z",
     "method": "autocheck+ai_verify"
   }
 });
