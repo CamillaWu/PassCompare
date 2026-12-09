@@ -113,6 +113,41 @@ console.log("\n分組額度（v3.19 決定 54，2026-12-09 Camilla 選乙）");
   check("推薦文字寫「A 組任選 1」", quotaLabel({ quota: 1, quotaGroup: "A" }) === "A 組任選 1" && quotaLabel({ quota: 3 }) === "任選 3");
 }
 
+console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，2026-12-09 Camilla 選乙）");
+{
+  // 仿 Go City 香港全包票：晴空塔 ¥2,100、東京鐵塔 ¥1,200、teamLab ¥3,800 分在第 1、2、3 天
+  const base = getMockData("tokyo");
+  const src = base.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  const ids = ["tkt_SKYTREE_02", "tkt_TOWER_01", "tkt_TEAMLAB_01"];
+  const cov = (id: string, extra: object = {}) => ({ ...src.coverage[0], mode: "full" as const, nameInTerms: id, match: { ticketId: id, method: "exact" as const }, conditions: [], ...extra });
+  const make = (patch: Partial<Pass>): SearchResults => ({
+    ...base,
+    passes: [{ ...src, id: "pass_TEST_FLEX", name: "全包票（測試用）", groupName: undefined, price: 4000, priceByDate: undefined, coverage: ids.map(id => cov(id)), ...patch } as Pass],
+  });
+  const spread = [1, 2, 3].map((d, i) => ({ dayIndex: d, items: [ticket(ids[i])] }));
+  const planOf = (data: SearchResults, days: ItineraryDay[]) => run(data, days).results.find(r => r.planName.includes("全包票"))!;
+
+  const flex = planOf(make({ validity: { type: "flexible_days", days: 2, withinDays: 14 } }), spread);
+  check("14 天內任選 2 天：挑第 1、3 天（晴空塔＋teamLab），東京鐵塔自付", flex.price_total === 4000 + 1200, `實際 ${flex.price_total}`);
+  check("收據寫用在第 1、3 天", JSON.stringify(flex).includes("用在第 1、3 天"));
+  const consec = planOf(make({ validity: { type: "consecutive_days", days: 2 } }), spread);
+  check("同一張票當連續 2 天只能用第 2–3 天，比彈性貴", consec.price_total === 4000 + 2100, `實際 ${consec.price_total}`);
+  const narrow = planOf(make({ validity: { type: "flexible_days", days: 2, withinDays: 2 } }), spread);
+  check("2 天內任選 2 天＝連續，挑不到第 3 天以外", narrow.price_total === 4000 + 2100, `實際 ${narrow.price_total}`);
+  const flexOut = run(make({ validity: { type: "flexible_days", days: 2, withinDays: 14 } }), spread);
+  check("計算前提寫出怎麼挑日子", flexOut.assumptions.some(a => a.key === "flexible_days"));
+
+  const oneDay = [{ dayIndex: 1, items: ids.map(id => ticket(id)) }];
+  const capped = planOf(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 } }), oneDay);
+  check("上限 ¥6,000：teamLab、晴空塔扣完剩 ¥100，東京鐵塔自付", capped.price_total === 4000 + 1200, `實際 ${capped.price_total}`);
+  check("東京鐵塔寫金額上限用完", JSON.stringify(capped.components.find(c => c.id === "tkt_TOWER_01")).includes("金額上限用完"));
+  const withCapPrice = planOf(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 }, coverage: ids.map(id => cov(id, id === "tkt_SKYTREE_02" ? { capPrice: 2500 } : {})) }), oneDay);
+  check("業者價 ¥2,500 比本站貴就照業者價扣：晴空塔扣不下、東京鐵塔扣得下", withCapPrice.price_total === 4000 + 2100, `實際 ${withCapPrice.price_total}`);
+  const noCap = planOf(make({ validity: { type: "calendar_days", days: 1 } }), oneDay);
+  check("沒有上限就三個都涵蓋（舊資料不受影響）", noCap.price_total === 4000, `實際 ${noCap.price_total}`);
+  check("計算前提寫出上限怎麼扣", run(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 } }), oneDay).assumptions.some(a => a.key === "value_cap"));
+}
+
 // ------------------------------------------------------------
 console.log("\n5A 規則：限時段免費的設施以原價計入（空中庭園 15:00 前）");
 {
