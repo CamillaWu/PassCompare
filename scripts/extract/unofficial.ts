@@ -18,6 +18,7 @@
 import { writeFileSync, mkdirSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { ROOT, MODEL, RUNS, callGemini, requireEnv, htmlToText } from "./lib";
+import { safeFetch } from "../../lib/safe-fetch";
 
 
 type Stance = "yes" | "no" | "unclear";
@@ -65,13 +66,14 @@ const norm = (s: unknown) => String(s ?? "").normalize("NFKC").replace(/[\s\p{P}
 
 async function resolve(url: string) {
   if (!url.includes("vertexaisearch.cloud.google.com")) return url;
-  try { return (await fetch(url, { redirect: "manual", headers: { "User-Agent": UA } })).headers.get("location") ?? url; } catch { return url; }
+  try { return (await safeFetch(url, { followRedirects: false, headers: { "User-Agent": UA }, countToSiteLimit: false })).headers["location"] ?? url; } catch { return url; }
 }
 
 async function fetchText(url: string): Promise<{ ok: boolean; text: string; status: number; finalUrl: string; html?: string }> {
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA }, redirect: "follow", signal: AbortSignal.timeout(20000) });
-    const html = r.ok ? await r.text() : "";
+    // safeFetch：擋內部位址（含轉址落點）、限大小（SSRF，2026-12-09）
+    const r = await safeFetch(url, { headers: { "User-Agent": UA }, timeoutMs: 20000, countToSiteLimit: false });
+    const html = r.ok ? r.text() : "";
     // 網站改版後舊網址常回 200 但內容是「找不到頁面」（函館巴士），或轉到 404.html（定鐵）
     const soft404 = /404\.html?$/.test(r.url) || /<title>[^<]*(見つかりません|ページが存在しません|not found|找不到|찾을 수 없)/i.test(html);
     return { ok: r.ok && !soft404, text: r.ok && !soft404 ? norm(htmlToText(html)) : "", status: soft404 ? 404 : r.status, finalUrl: r.url, html };

@@ -34,6 +34,11 @@ export interface SavedTrip {
   /** 行程裡最早存下 Google 座標的時間；超過 30 天整份的座標一起丟掉 */
   coordsSince?: string;
   snapshot?: TripSnapshot;
+  /**
+   * 從分享連結打開的副本（2026-12-09，lib/share.ts）：連結內容的雜湊。
+   * 同一條連結再點一次就打開這份，不再多存一份（最多只存 5 份，重複的會擠掉別的行程）
+   */
+  sharedKey?: string;
 }
 
 // ---------- 存取（瀏覽器的 localStorage 可能被關掉，全部包 try/catch，失敗就當沒有） ----------
@@ -63,8 +68,11 @@ export function getTrip(id: string): SavedTrip | undefined {
 /** 存一份；超過 5 份刪掉最久沒動的 */
 export function saveTrip(trip: SavedTrip): void {
   try {
-    const others = listTrips().filter(t => t.id !== trip.id);
-    const next = [trip, ...others].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, MAX_TRIPS);
+    const list = listTrips();
+    const others = list.filter(t => t.id !== trip.id);
+    // 畫面存檔時不知道 sharedKey，沿用原本那份的，才不會存一次就忘了它是哪條連結來的
+    const prevKey = list.find(t => t.id === trip.id)?.sharedKey;
+    const next = [{ ...(prevKey ? { sharedKey: prevKey } : {}), ...trip }, ...others].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, MAX_TRIPS);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
     // 存不進去（無痕視窗、空間滿了）就算了，行程照樣能用
@@ -102,6 +110,16 @@ function stripEndpoint(e: ItineraryDay["startFrom"]): ItineraryDay["startFrom"] 
   return rest;
 }
 
+/**
+ * 有地點 ID 卻沒有座標的地點、住宿、起訖點：分享連結打開的副本、或上次重查到一半就關掉的行程。
+ * 打開時要用地點 ID 重查，不然路段算不出來
+ */
+export function missingCoords(days: ItineraryDay[]): boolean {
+  const endpointMissing = (e: ItineraryDay["startFrom"]) => !!e && typeof e !== "string" && !!e.placeId && e.lat === undefined;
+  return days.some(d => (!!d.lodging && d.lodging.lat === undefined) || endpointMissing(d.startFrom) || endpointMissing(d.endAt)
+    || d.items.some(i => i.type === "place" && !!i.placeId && i.lat === undefined));
+}
+
 /** 座標從什麼時候開始存：之前就有就沿用，這次才出現就從現在算，沒有座標就清掉 */
 export function nextCoordsSince(days: ItineraryDay[], prev: string | undefined, now: Date, unscheduled: ItineraryItem[] = []): string | undefined {
   if (!hasCoords(days, unscheduled)) return undefined;
@@ -135,10 +153,13 @@ export function currentPrices(datas: SearchResults[], days: ItineraryDay[]): Tri
   for (const data of datas) {
     const currency = data.locationInfo.currencyCode;
     for (const a of data.attractions) for (const t of a.ticketOptions) {
-      if (used.has(t.id)) out[t.id] = { name: `${a.name.replace(/\s*\(.*\)$/, "")} ${t.name}`, price: t.price, currency, dataDate: t.provenance?.fetched_at };
+      // 換匯合段的門票記原價（決定 52）：換算後的數字每天跟著匯率動，會被誤判成「價格有變」
+      if (used.has(t.id)) out[t.id] = { name: `${a.name.replace(/\s*\(.*\)$/, "")} ${t.name}`, price: t.original?.price ?? t.price, currency: t.original?.currency ?? currency, dataDate: t.provenance?.fetched_at };
     }
     for (const p of data.passes) {
-      out[p.id] = { name: p.groupName ? `${p.groupName} ${p.name}` : p.name, price: p.price, currency, dataDate: p.provenance?.fetched_at };
+      // 換算過的通票（賣的貨幣跟這一段不同）也記原價
+      const rate = p.currency && p.currency !== currency ? data.meta.fx?.rates[p.currency] : undefined;
+      out[p.id] = { name: p.groupName ? `${p.groupName} ${p.name}` : p.name, price: rate ? Math.round((p.price / rate) * 100) / 100 : p.price, currency: rate ? p.currency! : currency, dataDate: p.provenance?.fetched_at };
     }
   }
   return out;

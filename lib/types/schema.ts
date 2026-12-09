@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * 資料契約 v3（模組 5A 階段）
+ * 資料契約 v3（版本見下方 CONTRACT_VERSION）
  *
  * 規格見 vault：【資料契約】比價王：Schema v3。
  *
@@ -16,14 +16,19 @@ import { z } from "zod";
  *  - v3.4（決定 35～37）：通票的 buyUrl 改成購買管道清單、每個管道記取得方式、退票規則、只收當地發行的卡
  *  - v3.10（決定 44）：拿掉畫面上的「搭一趟車」，沒住宿的天查景點到景點的路段
  *  - v3.11（決定 45）：貼上行程的「先不算」：還沒排區、待確認、備選；自訂項目價格選填
+ *  - v3.12（決定 46）：門票、通票可加依日期的價格表 priceByDate；手寫路線可限定兩端都在範圍內（bothEndsOnly）
  *  - v3.13（決定 47）：交通規則加次數上限 maxRides（單程＝1、來回＝2）
  *  - v3.14（決定 49）：效期加最晚日期 lastDate（「首次使用起 2 個月，最晚 2027-03-31」）
+ *  - v3.15（決定 50）：小時票照推算時刻算（開卡可在一天中間、留 2 小時緩衝），路段加 departMinute
  *  - v3.16（決定 51）：每天可以標「這天自駕」，可選在哪取車、還車；開車的路段不查路線、不算車資
+ *  - v3.17（決定 52）：跨國通票遇到兩種貨幣，合併時換成通票賣的貨幣再比（通票 currency、門票 original、meta.fx）
+ *  - v3.18（決定 53）：路段加選填 fareNote（票價條件，例「網路預約價」），只顯示不影響計算
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
+ * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.16.0";
+export const CONTRACT_VERSION = "3.18.0";
 
 // ==========================================
 // 出處與旗標
@@ -97,6 +102,21 @@ export const MetaSchema = z.object({
   /** 引用了幾個不重複的來源。數出來的，不是手寫的 */
   source_count: z.number().int().nonnegative(),
   flags: z.array(DataFlagSchema).default([]),
+  /**
+   * 這一段的金額有換匯（v3.17，決定 52，2026-12-09 Camilla 選甲）。跨區通票連到不同貨幣的地區時，
+   * 合併地區那一步把其他貨幣的金額換成通票賣的貨幣，引擎才比得出排名。匯率寫在這裡，同樣輸入永遠同樣結果
+   */
+  fx: z.object({
+    /** 這一段比價用的貨幣 */
+    currency: z.string(),
+    /** 匯率日期 YYYY-MM-DD */
+    date: z.string(),
+    source: z.string(),
+    /** 1 單位外幣 ＝ 幾單位比價貨幣 */
+    rates: z.record(z.string(), z.number().positive()),
+    /** 金額被換算的地區 */
+    regions: z.array(z.string()),
+  }).optional(),
 });
 
 export const LocationInfoSchema = z.object({
@@ -425,6 +445,8 @@ export const TicketSchema = z.object({
   price: z.number().nonnegative(),
   /** 依日期的價格（v3.12，決定 46）。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
+  /** 換匯前的原價（v3.17，決定 52）。有這個欄位＝price 是換算過的，畫面寫「Ft 3,000 ≈ €7.50」 */
+  original: z.object({ price: z.number().nonnegative(), currency: z.string() }).optional(),
   description: z.string().optional(),
   rawTerms: z.string().optional(),
   buyUrl: httpsUrl.optional(),
@@ -469,6 +491,11 @@ export const PassSchema = z.object({
   price: z.number().nonnegative(),
   /** 依日期的價格（v3.12，決定 46）：看開始用的那天。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
+  /**
+   * 通票賣的貨幣（v3.17，決定 52）。沒填＝它所在資料包的貨幣。price 永遠是資料包的貨幣；
+   * 跨區通票連到不同貨幣時，用它決定這一段換成哪種貨幣比
+   */
+  currency: z.string().optional(),
   validity: ValiditySchema,
   usableOn: UsableOnSchema.optional(),
   /**
@@ -664,6 +691,11 @@ export const LegOptionSchema = z.object({
   minutes: z.number().nonnegative(),
   /** 這條走法的票價。Routes API 有回傳才有，沒有就用單程估算 */
   fare: z.number().nonnegative().optional(),
+  /**
+   * 票價的條件，一句話（v3.18，決定 53）。例：かっぱライナー ¥1,460 是網路預約價，現場 ¥1,700。
+   * 為什麼：門票都填線上價、說明寫現場價，手寫路段原本沒地方寫，使用者不知道要先預約。只顯示，不影響計算
+   */
+  fareNote: z.string().max(100).optional(),
   steps: z.array(z.object({
     mode: TransportModeSchema,
     /** 業者原名，不翻譯不改寫，比對交給 name-match */

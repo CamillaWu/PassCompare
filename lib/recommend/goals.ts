@@ -1,5 +1,5 @@
 import type { ComparisonResult, SearchResults } from "../types/schema";
-import { isCrownable } from "../algorithm/pricing-engine";
+import { bestPlan, isCrownable } from "../algorithm/pricing-engine";
 import { zhGroupName } from "./display-names";
 
 /**
@@ -39,7 +39,8 @@ export interface Goals {
 export function pickGoals(results: ComparisonResult[]): Goals | null {
   if (!results.length) return null;
   const byPrice = [...results].sort((a, b) => a.price_total - b.price_total);
-  const cheap = results.find(r => r.isBestValue) ?? byPrice[0];
+  // 換匯合段差不多時沒有最划算（決定 52），取能當最划算裡最便宜的
+  const cheap = bestPlan(results) ?? byPrice[0];
   // 有疑點的方案不推薦；萬一全部都有疑點（理論上全部單買不會），退回全部方案
   const ok = results.filter(isCrownable);
   const pool = ok.length ? ok : results;

@@ -15,6 +15,15 @@ const BodySchema = z.object({
 });
 
 /** 失敗記帳（lib/failure-log.ts，2026-12-07 Camilla 選乙）：回應送出後才記，不拖慢使用者 */
+// Google Places Autocomplete（New）回應裡這支會讀到的欄位。只描述用到的，Google 多給的不管；
+// 每個欄位都可能沒有（例如只回 queryPrediction），所以全部標成可有可無，跟原本 ?. 的讀法一致
+interface PlacePrediction {
+  placeId: string;
+  text?: { text?: string };
+  structuredFormat?: { mainText?: { text?: string }; secondaryText?: { text?: string } };
+}
+interface AutocompleteSuggestion { placePrediction?: PlacePrediction }
+
 const failLater = (service: FailureService) => (reason: FailureReason) => after(() => recordFailure(service, reason));
 
 export async function POST(request: Request) {
@@ -37,9 +46,9 @@ export async function POST(request: Request) {
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: DEGRADED }); }
     if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ suggestions: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
     const suggestions = (json.suggestions ?? [])
-      .map((s: any) => s.placePrediction)
-      .filter(Boolean)
-      .map((p: any) => ({
+      .map((s: AutocompleteSuggestion) => s.placePrediction)
+      .filter((p: PlacePrediction | undefined): p is PlacePrediction => Boolean(p))
+      .map((p: PlacePrediction) => ({
         placeId: p.placeId as string,
         mainText: (p.structuredFormat?.mainText?.text ?? p.text?.text ?? "") as string,
         secondaryText: (p.structuredFormat?.secondaryText?.text ?? "") as string,

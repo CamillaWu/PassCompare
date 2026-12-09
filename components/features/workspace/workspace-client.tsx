@@ -2,12 +2,12 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
-import { comparePlans } from "@/lib/algorithm/pricing-engine";
-import { AI_NOTE, ResourceCard } from "@/components/features/discovery/resource-card";
+import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
+import { AI_NOTE, ResourceCard, type ResourceData } from "@/components/features/discovery/resource-card";
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, Plus, X } from "lucide-react";
+import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, Plus, Share2, X } from "lucide-react";
 import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
@@ -21,7 +21,8 @@ import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
-import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { encodeShare } from "@/lib/share";
 import { formatTwd, toTwd } from "@/lib/fx";
 import { demoNotice } from "@/lib/demo-notice";
 import { useRouter } from "next/navigation";
@@ -50,6 +51,7 @@ import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 import { noteDegraded } from "@/lib/degraded";
 import { formatMoney } from "@/lib/money";
+import { FeedbackButton } from "@/components/features/feedback/feedback-button";
 
 /** 手機版（< lg，1024px）：一次只顯示一個分頁、加入時選第幾天（2026-11-27 Camilla 同意） */
 const MOBILE_QUERY = "(max-width: 1023px)";
@@ -156,9 +158,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 多地區（UJM B 站，2026-11-26）：行程照地區切段，各段各自比價；有跨區通票的地區合成一段
   const primaryKey = currentRegion?.key ?? currentCity.toLowerCase();
-  const segments = useMemo(() => buildSegments(itineraryDays, primaryKey), [itineraryDays, primaryKey]);
-  const legGroups = useMemo(() => segments.map(sg => ({ days: sg.days, data: sg.data })), [segments]);
-
   // 約略台幣（Camilla 選乙）：中央銀行匯率，抓不到就不顯示
   const [fx, setFx] = useState<FxRates | null>(null);
   // 抓不到要說出來（2026-12-07 失敗對照表缺口三）：不然台幣切換默默消失，使用者不知道為什麼變成日圓
@@ -166,6 +165,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   useEffect(() => {
     fetch("/api/fx").then(r => r.json()).then(j => { setFx(j.rates ?? null); setFxFailed(!j.rates); }).catch(() => { setFx(null); setFxFailed(true); });
   }, []);
+  // 匯率也是切段的輸入（決定 52）：跨區通票連到不同貨幣時，有匯率才合成一段換匯比，沒有就先分開比
+  const segments = useMemo(() => buildSegments(itineraryDays, primaryKey, fx), [itineraryDays, primaryKey, fx]);
+  const legGroups = useMemo(() => segments.map(sg => ({ days: sg.days, data: sg.data })), [segments]);
 
   // 地點的提示（v3.6，決定 40）：去這裡常用某張票，只提示、不自動加；同一天已經有那張票就不再提示
   const placeHint = useCallback((dayIndex: number, item: ItineraryItem) => {
@@ -191,10 +193,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 行程裡的門票：價格與連結（2026-12-07 Camilla：只寫「門票」摸不著頭緒；排進行程的也要有地圖、官網、來源，跟左欄一樣）
   const ticketInfo = useMemo(() => {
     const m: Record<string, TicketInfo> = {};
-    for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) {
+    // 用各地區沒換匯的原始資料包：行程裡的票顯示自己貨幣的原價（首爾的票寫 ₩，不寫換算後的 ¥，決定 52）
+    const packs = [currentData, ...[...new Set(segments.flatMap(sg => sg.regionKeys))].map(regionData)];
+    for (const d of packs) for (const a of d.attractions) {
       const official = attractionLink(a)?.url;
       for (const t of a.ticketOptions) {
-        m[t.id] = { price: t.price, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
+        if (m[t.id]) continue;
+        m[t.id] = { price: t.price, currency: d.locationInfo.currencyCode, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
       }
     }
     return m;
@@ -267,11 +272,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     if (!hasItems) return [];
     return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
       const i = segments.indexOf(sg);
+      // 換匯合段（決定 52）：資料包已換成比價貨幣，那幾天的路段車資、自訂項目價格是當地貨幣，這裡照同一份匯率換
+      const rate = (dayIndex: number) => sg.fx?.dayRate[dayIndex];
+      const days = sg.fx ? sg.days.map(d => (rate(d.dayIndex) === undefined ? d : {
+        ...d,
+        items: d.items.map(it => (it.type === "custom" && it.price !== undefined ? { ...it, price: Math.round(it.price * rate(d.dayIndex)! * 100) / 100 } : it)),
+      })) : sg.days;
+      const legs = (legsByGroup[i] ?? []).map(l => (rate(l.dayIndex) === undefined ? l : {
+        ...l,
+        options: l.options.map(o => (o.fare === undefined ? o : { ...o, fare: Math.round(o.fare * rate(l.dayIndex)! * 100) / 100 })),
+      }));
       const { results, assumptions, hints } = comparePlans({
         searchResults: sg.data,
         // 還沒排的不屬於任何一段，交給第一段寫進計算前提（v3.11）
-        itinerary: { days: sg.days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
-        legs: legsByGroup[i] ?? [],
+        itinerary: { days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
+        legs,
         userInfo: { language: "zh-TW" },
       });
       return {
@@ -294,6 +309,20 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       };
     });
   }, [paintedInput]);
+
+  // 回報問題要附的東西（2026-12-09 Camilla 選乙）。比價結果一律附：只有買法與金額，不是個資，
+  // 少了它收到「價格不對」也查不出是哪個結果。金額用當地貨幣，不跟著畫面切成台幣，查官網才對得上
+  const feedbackResult = useMemo(() => comparisons.map(c => {
+    const best = bestPlan(c.response.comparisonResults);
+    return `${c.name}（${c.days}）：最省錢＝${best?.planName ?? "算不出"} ${best ? formatMoney(best.price_total, c.currency) : ""}`;
+  }).join("\n"), [comparisons]);
+  // 行程只附名稱與順序（使用者勾了才送）：不附住宿、座標、時間，夠重現比價就好
+  const feedbackTrip = useMemo(() => itineraryDays.map(d => {
+    const names = d.items.flatMap(it => it.type === "ticket" ? [ticketNames[it.refId]?.split("　")[0] ?? "門票"]
+      : it.type === "place" || it.type === "custom" ? [it.name] : []);
+    return `第 ${d.dayIndex} 天：${names.join("、") || "（沒有地點）"}`;
+  }).join("\n"), [itineraryDays, ticketNames]);
+
 
   // ---------- 自動存在瀏覽器（UJM H 站，2026-11-26） ----------
   const router = useRouter();
@@ -340,7 +369,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   /** 座標過期後重查：地點用地點 ID（Place Details 基本欄位），住宿用名稱重新 Geocoding */
   const relocate = async (days: ItineraryDay[]) => {
     for (const d of days) {
-      if (d.lodging?.name) relocateLodging(d.dayIndex, d.lodging);
+      // 已經有座標的不重查：分享連結打開時只缺一部分，也可能是上次重查到一半
+      if (d.lodging?.name && d.lodging.lat === undefined) relocateLodging(d.dayIndex, d.lodging);
       // 搜尋到的起訖點（v3.9 決定 43）：用地點 ID 重查座標
       for (const which of ["startFrom", "endAt"] as const) {
         const e = d[which];
@@ -350,7 +380,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         if (res?.found) setEndpoint(d.dayIndex, which, { ...e, lat: res.lat, lng: res.lng });
       }
       for (const i of d.items) {
-        if (i.type !== "place" || !i.placeId) continue;
+        if (i.type !== "place" || !i.placeId || i.lat !== undefined) continue;
         const q = new URLSearchParams({ placeId: i.placeId, sessionToken: crypto.randomUUID() });
         const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => null);
         if (!res?.found) continue;
@@ -377,9 +407,43 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     setUnscheduled(later);
     setPrevious(trip.snapshot);
     setLoaded(true);
-    if (expired) relocate(days);
+    // 分享連結打開的副本沒有座標（網址不放座標，Google 條款），跟過期一樣用地點 ID 重查
+    if (expired || missingCoords(days)) relocate(days);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openTripId]);
+
+  // ---------- 分享連結（2026-12-09 Camilla 選甲：整份行程放在網址 # 後面，不上傳伺服器）----------
+  // 從分享連結打開的副本：上方說明一次「這是別人分享的副本」。記在這個分頁的 sessionStorage，關掉就不再出現
+  const [sharedNote, setSharedNote] = useState(false);
+  useEffect(() => {
+    if (!openTripId) return;
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (window.sessionStorage.getItem(`shared:${openTripId}`)) setSharedNote(true);
+    } catch { /* 讀不到就不顯示 */ }
+  }, [openTripId]);
+  const closeSharedNote = () => {
+    setSharedNote(false);
+    try { window.sessionStorage.removeItem(`shared:${tripId}`); } catch { /* 同上 */ }
+  };
+  // 按「分享」：手機叫出系統分享選單（LINE、訊息），桌機複製連結；複製不了就把網址秀出來讓人自己選
+  const [shareResult, setShareResult] = useState<{ url: string; copied: boolean } | null>(null);
+  const shareTrip = async () => {
+    const hash = await encodeShare({ q: primaryKey, days: itineraryDays, unscheduled });
+    const url = `${window.location.origin}/s#${hash}`;
+    if (isMobile && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: `${segments.map(sg => sg.name).join("・")} ${itineraryDays.length} 天行程`, url });
+        return;
+      } catch (e) {
+        // 使用者自己關掉分享選單：什麼都不做；其他錯誤（不支援、被擋）改用複製
+        if ((e as Error)?.name === "AbortError") return;
+      }
+    }
+    let copied = false;
+    try { await navigator.clipboard.writeText(url); copied = true; } catch { /* 下面秀網址 */ }
+    setShareResult({ url, copied });
+  };
 
   // 行程或比價結果變了就存（停 600 毫秒才存）。空的行程不存
   useEffect(() => {
@@ -396,7 +460,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       coordsSince.current = nextCoordsSince(itineraryDays, coordsSince.current, now, unscheduled);
       let tripTwd: number | undefined = 0;
       const segs = comparisons.map(c => {
-        const best = c.response.comparisonResults.find(r => r.isBestValue) ?? c.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go");
+        const best = bestPlan(c.response.comparisonResults);
         const twd = best ? toTwd(best.price_total, c.currency, fx) : undefined;
         tripTwd = tripTwd === undefined || twd === undefined ? undefined : tripTwd + twd;
         return { name: c.name, currency: c.currency, bestPlanName: best?.planName ?? "", bestTotal: best?.price_total ?? 0 };
@@ -632,7 +696,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 沒有方案被標最划算時退回「不買通票」，不拿最便宜的：那可能是規則沒算進去的方案（CLAUDE.md 規則 3）
   const desktopBest = (() => {
     const first = comparisons[0];
-    const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
+    const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
     if (!first || !best) return "";
     return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${fmtFor(first.currency)(best.price_total)}（${best.planName}）`;
   })();
@@ -801,6 +865,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">看比較<ChevronDown className="w-4 h-4" /></span>
                </button>
              )}
+             {sharedNote && (
+               <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                 <Share2 className="mt-0.5 h-4 w-4 shrink-0" />
+                 <p className="flex-1">這是別人分享給你的行程副本，已存在你的瀏覽器。你改了不會影響對方。</p>
+                 <button onClick={closeSharedNote} className="shrink-0 text-amber-700" aria-label="關掉這個說明"><X className="h-4 w-4" /></button>
+               </div>
+             )}
              {paste && (
                <PasteSummaryBar note={paste} pendingIds={pendingIds} unscheduledCount={unscheduled.length}
                  showTransport={showTransport} onToggleTransport={() => setShowTransport(s => !s)} onUndo={undoPaste} onClose={closePaste} />
@@ -813,6 +884,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   <Link href="/" className="lg:hidden -ml-1 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="回首頁"><Home className="w-4 h-4" /></Link>
                   我的行程
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{itineraryDays.length} 天</span>
+                  {hasAnything && (
+                    <button onClick={shareTrip} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm font-normal text-slate-600 hover:bg-slate-50" title="把這份行程變成一條連結，給旅伴或換裝置打開">
+                      <Share2 className="h-3.5 w-3.5" />分享
+                    </button>
+                  )}
                 </h2>
                 {/* 自動存在瀏覽器（UJM H 站） */}
                 {hasAnything && (
@@ -849,6 +925,18 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   <span className="hidden lg:inline text-xs text-slate-400 shrink-0">選填</span>
                 </label>
              </div>
+             {shareResult && (
+               <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+                 <div className="min-w-0 flex-1">
+                   <p>{shareResult.copied ? "✓ 已複製連結，貼給朋友就能打開這份行程的副本。" : "複製不了，請自己選取下面的連結複製："}
+                     <span className="text-slate-500">拿到連結的人都看得到這份行程；之後再改，對方那份不會跟著變。</span></p>
+                   {!shareResult.copied && (
+                     <input readOnly value={shareResult.url} onFocus={e => e.currentTarget.select()} className="mt-1 w-full rounded border border-slate-200 px-2 py-1 text-xs" aria-label="分享連結" />
+                   )}
+                 </div>
+                 <button onClick={() => setShareResult(null)} className="shrink-0 text-slate-400" aria-label="關掉"><X className="h-4 w-4" /></button>
+               </div>
+             )}
          </div>
          <div className="flex-1 lg:basis-0 lg:min-h-[600px] overflow-hidden lg:border lg:rounded-xl lg:shadow-inner lg:bg-slate-50/50">
             <ItineraryBoard
@@ -857,6 +945,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 startDate={startDate}
                 ticketNames={ticketNames}
                 ticketInfo={ticketInfo}
+                formatPriceIn={fmtFor}
                 legs={legsByGroup.flat()}
                 onSetLodging={handleSetLodging}
                 hubs={[...new Map([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.hubs).map(h => [h.id, h])).values()]}
@@ -912,6 +1001,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                {previous && changes.length > 0 && (
                  <PriceChangeBanner changes={changes} previous={previous} segments={comparisons} fx={fx} />
                )}
+               {/* 跨區通票連到不同貨幣、但查不到匯率（決定 52）：先分開比，說清楚通票合起來用可能更划算，不讓使用者以為通票不划算 */}
+               {(fx || fxFailed) && segments.some(sg => sg.splitByCurrency) && (
+                 <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                   {segments.filter(sg => sg.splitByCurrency).map(sg => sg.name).join("、")}有同一張通票都能用，但貨幣不同、{fx ? "其中有貨幣查不到匯率" : "暫時抓不到匯率"}，這裡先分開比。通票合起來用可能更划算，請自己把兩段加起來比。
+                 </p>
+               )}
                {/* 整趟總計（約 NT$）：跨好幾段時放最上面（Camilla 選乙） */}
                {comparisons.length > 1 && <TripTotal segments={comparisons} fx={fx} />}
                {comparisons.map(c => (
@@ -930,6 +1025,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                    </div>
                  </div>
                ))}
+               <FeedbackButton result={feedbackResult} trip={feedbackTrip} dayCount={itineraryDays.length} />
              </div>
          ) : (
              <div className="h-64 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-muted-foreground p-8 text-center bg-slate-50">
@@ -942,7 +1038,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 手機版底部：三個分頁（2026-11-27 Camilla 同意），比價結果分頁上寫最省錢金額 */}
       {(() => {
         const first = comparisons[0];
-        const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
+        const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
         const fmtBest = best && first ? fmtFor(first.currency)(comparisons.length > 1 ? best.price_total : best.price_total) : "";
         const tabs = [
           { k: "find" as const, label: "找地點", Icon: SearchIcon },
@@ -997,9 +1093,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             {activeDragItem ? (
                 <div className="w-[300px] cursor-grabbing">
                     <div className="shadow-2xl ring-2 ring-primary rounded-xl overflow-hidden bg-background scale-105">
+                         {/* 拖曳中的資源卡資料原樣就是 ResourceData（resource-card 放進 itemData 的那包）。
+                             以前多塞一個 type: "attraction"，但沒有任何地方讀它，型別收緊後拿掉 */}
                          {activeDragType === "resource" && activeDragItem.kind ? (
                              <ResourceCard 
-                             data={{...activeDragItem, type: "attraction"}} 
+                             data={activeDragItem as ResourceData} 
                              currencySymbol={currentData.locationInfo.currencySymbol}
                             formatPrice={fmtFor(currentData.locationInfo.currencyCode)} 
                           />

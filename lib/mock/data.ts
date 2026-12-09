@@ -17,7 +17,7 @@ import { AUSTRIA_DATA } from "./austria";
  * 東京、大阪、首爾是人工編造的。價格、來源網址、抓取時間都沒有經過查證，
  * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。
  * 北海道 2026-12-07 起全部是真資料，不帶這個旗標（REAL_DATA_REGIONS）。
- * 奧地利（2026-12-08 起，austria.ts）：景點門票是官網價，通票還沒讀條款，所以照舊帶旗標。
+ * 奧地利（2026-12-08 起，austria.ts）：門票官網價、6 張通票讀官方條款、長途火車換官方票價，也不帶這個旗標。
  */
 
 const FETCHED = "2026-09-10T22:00:00Z";
@@ -347,20 +347,26 @@ export const SEOUL_METRO_OPERATORS = [
 
 /**
  * 首爾市內車站清單（區域型，決定 18）。示範：只列行程常用的站，完整清單要等資料管線。
- * 座標用 Google Geocoding 查（2026-11-22，決定 23），不是官方資料；資料管線改用首爾開放資料。
+ * 座標來自 OpenStreetMap（© OpenStreetMap 貢獻者，ODbL；2026-12-09 從 api.openstreetmap.org 取）。
+ * 為什麼換掉：原本用 Google Geocoding 查（2026-11-22，決定 23），但 Google 條款不准長期存它的座標，公開前要換
+ * （2026-12-09 Camilla 選甲：OSM＋使用條款頁標示出處）。OSM 允許存與商用，10 個點屬少量擷取（<100 筆、一次性），
+ * 只要標示出處，不必把我們的資料也開放（osmfoundation.org 的 Substantial 準則）。
+ * 一站有好幾個點（不同路線、不同公司）時，取首爾交通公社（서울교통공사）的地鐵站點：氣候同行卡算的是地鐵；
+ * 它也有好幾個點時，取離舊座標最近的，讓比對結果跟以前一樣（新舊差 5～135 公尺，都在比對半徑內）。
+ * 後面的數字是 OSM 節點編號，日後要核對或更新時直接查 openstreetmap.org/node/編號。
  * 首爾站很大（多條線、月台出口分散），比對範圍個別加大到 400 公尺（決定 22）。
  */
 const SEOUL_STATIONS = [
-  { nameInTerms: "명동", aliases: ["明洞", "明洞站", "Myeong-dong"], lat: 37.56099, lng: 126.98619 },
-  { nameInTerms: "경복궁", aliases: ["景福宮", "景福宮站", "Gyeongbokgung"], lat: 37.57584, lng: 126.97358 },
-  { nameInTerms: "서울역", aliases: ["首爾站", "首尔站", "Seoul Station"], lat: 37.55595, lng: 126.97232, radiusM: 400 },
-  { nameInTerms: "시청", aliases: ["市廳", "市厅", "City Hall"], lat: 37.5657, lng: 126.97686 },
-  { nameInTerms: "종로3가", aliases: ["鍾路3街", "钟路3街"], lat: 37.57044, lng: 126.99215 },
-  { nameInTerms: "동대문역사문화공원", aliases: ["東大門歷史文化公園", "东大门历史文化公园"], lat: 37.56568, lng: 127.00895 },
-  { nameInTerms: "홍대입구", aliases: ["弘大入口", "Hongik University"], lat: 37.55753, lng: 126.92447 },
-  { nameInTerms: "이태원", aliases: ["梨泰院", "Itaewon"], lat: 37.53454, lng: 126.9946 },
-  { nameInTerms: "강남", aliases: ["江南", "Gangnam"], lat: 37.49795, lng: 127.02762 },
-  { nameInTerms: "잠실", aliases: ["蠶室", "蚕室", "Jamsil"], lat: 37.51326, lng: 127.10013 },
+  { nameInTerms: "명동", aliases: ["明洞", "明洞站", "Myeong-dong"], lat: 37.5609, lng: 126.98638 }, // OSM node 6036160341
+  { nameInTerms: "경복궁", aliases: ["景福宮", "景福宮站", "Gyeongbokgung"], lat: 37.57579, lng: 126.97353 }, // OSM node 6033544429
+  { nameInTerms: "서울역", aliases: ["首爾站", "首尔站", "Seoul Station"], lat: 37.55607, lng: 126.97236, radiusM: 400 }, // OSM node 8829280690
+  { nameInTerms: "시청", aliases: ["市廳", "市厅", "City Hall"], lat: 37.56548, lng: 126.97711 }, // OSM node 5935738063
+  { nameInTerms: "종로3가", aliases: ["鍾路3街", "钟路3街"], lat: 37.57044, lng: 126.99232 }, // OSM node 7207442616
+  { nameInTerms: "동대문역사문화공원", aliases: ["東大門歷史文化公園", "东大门历史文化公园"], lat: 37.56588, lng: 127.00816 }, // OSM node 13045404512
+  { nameInTerms: "홍대입구", aliases: ["弘大入口", "Hongik University"], lat: 37.55663, lng: 126.92345 }, // OSM node 13055976391
+  { nameInTerms: "이태원", aliases: ["梨泰院", "Itaewon"], lat: 37.5345, lng: 126.99437 }, // OSM node 6041673081
+  { nameInTerms: "강남", aliases: ["江南", "Gangnam"], lat: 37.49804, lng: 127.02798 }, // OSM node 5927529147
+  { nameInTerms: "잠실", aliases: ["蠶室", "蚕室", "Jamsil"], lat: 37.51322, lng: 127.10014 }, // OSM node 6033315017
 ];
 
 /** 氣候同行卡：首爾市內車站的地鐵（不限業者，코레일在首爾市內的站也算）＋首爾市內公車 */
@@ -680,11 +686,12 @@ export const HOKKAIDO_DATA: CityData = {
     { id: "TOYA_STN", name: "洞爺站", lat: 42.5506, lng: 140.7636 },
   ],
   // NAVITIME 免費版沒有巴士。這兩段是 Camilla 行程裡的觀光巴士，票價照她查的官方來源（2026-11-22 標準答案 B1、B3）。
+  // かっぱライナー照門票規則填網路預約價，現場價寫在 fareNote（2026-12-09 F1 抽驗發現畫面沒寫，Camilla 選甲，決定 53）
   manualRoutes: [
     {
       from: { name: "札幌站", lat: 43.0687, lng: 141.3508, radiusKm: 1.5 },
       to: { name: "定山溪溫泉", lat: 42.9669, lng: 141.1625, radiusKm: 2.5 },
-      options: [{ minutes: 70, fare: 1460, steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } }] }],
+      options: [{ minutes: 70, fare: 1460, fareNote: "網路預約價；現場買 ¥1,700", steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } }] }],
       provenance: src("じょうてつバス 官方", "https://www.jotetsu.co.jp/bus/global/qlqoi200000002wi-att/qlqoi20000000bd2.pdf"),
     },
     {

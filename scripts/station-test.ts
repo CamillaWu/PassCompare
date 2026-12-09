@@ -33,7 +33,8 @@ const LEGS: [string, string, string, string][] = [
   ["函館 → 新函館北斗", "41.7737,140.7264", "41.9048,140.6486", "JR はこだてライナー（不是新幹線）"],
 ];
 
-async function route(label: string, start: string, goal: string): Promise<any> {
+// 回應只用到 items，型別直接借轉換函式收的參數型別，兩邊不會各寫一套
+async function route(label: string, start: string, goal: string): Promise<{ items?: Parameters<typeof toLegOptionsNavitime>[0] }> {
   if (!KEY) throw new Error("找不到 RAPIDAPI");
   const url = `https://${HOST}/route_transit?start=${start}&goal=${goal}&start_time=2026-12-02T09:00:00&limit=3`;
   const res = await fetch(url, { headers: { "X-RapidAPI-Key": KEY, "X-RapidAPI-Host": HOST } });

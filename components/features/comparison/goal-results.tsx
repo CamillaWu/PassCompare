@@ -6,6 +6,7 @@ import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/typ
 import { cn } from "@/lib/utils";
 import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseText, type GoalKey } from "@/lib/recommend/goals";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
+import { originalForLine, originalText } from "@/lib/multi-region";
 import { demoNotice } from "@/lib/demo-notice";
 import { originalGroupName } from "@/lib/recommend/display-names";
 
@@ -381,7 +382,7 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                       <ul className="mt-0.5 space-y-0.5 text-xs">
                         {d.lines.map((l, i) => (
                           <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
-                            {l.name}：{l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${fmt(l.paid)}`}
+                            {l.name}：{l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
                           </li>
                         ))}
                       </ul>
@@ -405,7 +406,7 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
         <details className="rounded-xl border border-slate-200 bg-white">
           <summary className={cn("cursor-pointer py-3 text-base text-slate-700", flat ? "px-4" : "px-5")}>看收據、來源與計算前提</summary>
           <div className={flat ? "px-4 pb-4" : "px-5 pb-5"}>
-            <ComparisonTable fmt={fmt} flat={flat} results={[plan]} meta={segment.response.meta} assumptions={segment.response.assumptions} hints={segment.response.hints} demo={demoNotice(segment.data)} />
+            <ComparisonTable fmt={fmt} flat={flat} results={[plan]} meta={segment.response.meta} assumptions={segment.response.assumptions} hints={segment.response.hints} demo={demoNotice(segment.data)} originalOf={c => originalText(c, segment.data)} />
           </div>
         </details>
   );

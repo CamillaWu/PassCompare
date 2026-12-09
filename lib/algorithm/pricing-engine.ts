@@ -26,7 +26,7 @@ import type {
 import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
-import { amountText } from "../money";
+import { amountText, formatMoney } from "../money";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -183,6 +183,19 @@ export function isCrownable(r: ComparisonResult): boolean {
   return !r.flags.includes("RULE_NOT_MODELLED") && !r.flags.some(f => GUARD_FLAGS.includes(f));
 }
 
+/** 換匯合段時，差距小於這個比例當作差不多（決定 52） */
+export const FX_TIE_RATIO = 0.05;
+
+/**
+ * 畫面要用的「最省錢那一個」：有最划算就是它；換匯合段差不多時沒有最划算（決定 52），取能當最划算裡最便宜的，
+ * 不退回全部單買（全部單買可能根本不是那兩個差不多的之一）
+ */
+export function bestPlan(results: ComparisonResult[]): ComparisonResult | undefined {
+  return results.find(r => r.isBestValue)
+    ?? results.filter(isCrownable).sort((a, b) => a.price_total - b.price_total)[0]
+    ?? results.find(r => r.planId === "baseline_pay_as_you_go");
+}
+
 export function comparePlans(request: CompareRequest): PricingOutput {
   const { searchResults: data } = request;
   // 待確認的項目確認前不算（v3.11，決定 45）；還沒排的本來就不在 days 裡。原本的行程只拿來寫計算前提
@@ -287,6 +300,17 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   for (const r of results) {
     if (winner && suspicious(r) && r.price_total < winner.price_total) {
       r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${amountText(winner.price_total - r.price_total)}`);
+    }
+  }
+  // 換匯合段（v3.17，決定 52）：金額有換匯時，第一、二名差不到 5% 就都不標最划算（2026-11-26 UJM、2026-12-09 Camilla 確認 5%）。
+  // 中央銀行的日圓、韓元約晚一個月，刷卡另有手續費，差距在誤差內硬選一個，換個匯率日就可能翻盤
+  if (data.meta.fx && winner) {
+    const runnerUp = crownable.filter(r => r !== winner).sort((a, b) => a.price_total - b.price_total)[0];
+    const gap = runnerUp ? (runnerUp.price_total - winner.price_total) / Math.max(winner.price_total, 1) : Infinity;
+    if (runnerUp && gap < FX_TIE_RATIO) {
+      winner.isBestValue = false;
+      const pct = Math.max(1, Math.round(gap * 100));
+      for (const r of [winner, runnerUp]) r.warnings.push(`跟「${(r === winner ? runnerUp : winner).planName}」差不到 ${pct}%，金額有換匯，兩者差不多，看當天匯率`);
     }
   }
 
@@ -1111,7 +1135,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
         ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
-        : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : ""}`;
+        : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : c.option.fareNote ? `（${c.option.fareNote}）` : ""}`;
       const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
       return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}${maybe}`;
     });
@@ -1270,6 +1294,29 @@ function buildHints(
   return hints.sort((a, b) => b.potentialSavings - a.potentialSavings);
 }
 
+/**
+ * 換匯合段寫進計算前提（決定 52）：哪些地區換過、匯率日期、1 單位等於多少。
+ * 寫成大於 1 的那個方向（€1 ≈ Ft 400，不寫 Ft 1 ≈ €0.0025），比較好讀
+ */
+/** 「歐元」「日圓」：貨幣代碼給一般人看不懂 */
+function currencyName(code: string): string {
+  try { return new Intl.DisplayNames(["zh-TW"], { type: "currency" }).of(code) ?? code; } catch { return code; }
+}
+
+function fxNote(data: SearchResults): Assumption[] {
+  const fx = data.meta.fx;
+  if (!fx) return [];
+  const rates = Object.entries(fx.rates).map(([c, r]) => {
+    const round = (n: number) => Number(n.toPrecision(4));
+    return r >= 1 ? `${formatMoney(1, c)} ≈ ${formatMoney(round(r), fx.currency)}` : `${formatMoney(1, fx.currency)} ≈ ${formatMoney(round(1 / r), c)}`;
+  });
+  return [{
+    key: "fx_converted",
+    label: "換匯",
+    value: `${fx.regions.join("、")}的金額用${fx.source} ${fx.date.slice(5).replace("-", "/")} 匯率換成${currencyName(fx.currency)}才比（${rates.join("、")}），實際依刷卡匯率；兩個方案差不到 ${FX_TIE_RATIO * 100}% 不分高下`,
+  }];
+}
+
 function buildAssumptions(
   data: SearchResults,
   startDate: string | undefined,
@@ -1315,6 +1362,7 @@ function buildAssumptions(
       value: "以原價計入，不判斷通票涵不涵蓋，因為我們不知道那是什麼",
     },
     { key: "tax", label: "稅金", value: "所有金額視為含稅" },
+    ...fxNote(data),
   ];
 
   // 沒有住宿也沒選起訖點的天（決定 44）：路段只有景點之間，往返飯店兩段沒算。

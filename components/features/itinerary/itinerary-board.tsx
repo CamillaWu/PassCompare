@@ -48,11 +48,14 @@ interface ItineraryBoardProps {
   ticketInfo?: Record<string, TicketInfo>;
   /** 金額格式：跟「台幣／當地」切換同一套 */
   formatPrice?: (n: number) => string;
+  /** 照門票自己的貨幣格式化（多地區：首爾的門票在東京頁也要顯示 ₩，不是 ¥） */
+  formatPriceIn?: (currency: string) => (n: number) => string;
 }
 
-export interface TicketInfo { price: number; mapsUrl: string; officialUrl?: string; sourceUrl?: string }
+/** price 是門票所在地區的貨幣（currency），沒換匯過的原價 */
+export interface TicketInfo { price: number; currency?: string; mapsUrl: string; officialUrl?: string; sourceUrl?: string }
 /** 門票價格、連結、金額格式往下傳到每個項目 */
-const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; fmt: (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
+const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
 
 /** 項目的 Google Maps 連結：門票用景點，地點用名稱＋地點 ID */
 function useMapsUrl(item: ItineraryItem): string | undefined {
@@ -596,7 +599,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
           {/* 自訂項目只留價格框，不再寫「自己輸入」；門票寫出價格（2026-12-07 Camilla 同意建議） */}
           {item.type === 'transport' ? '交通（以趟數估算）'
             : item.type === 'custom' ? (ia ? <CustomPrice key={ia.money.symbol} item={item} /> : null)
-            : item.type === 'ticket' ? <span>門票 {tinfo.info[item.refId] ? tinfo.fmt(tinfo.info[item.refId].price) : ""}</span>
+            : item.type === 'ticket' ? <span>門票 {tinfo.info[item.refId] ? (tinfo.fmtIn && tinfo.info[item.refId].currency ? tinfo.fmtIn(tinfo.info[item.refId].currency!) : tinfo.fmt)(tinfo.info[item.refId].price) : ""}</span>
             : item.reason === 'area' ? '區域，沒有門票'
             : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`
             // 沒有門票資料的地點：以前每個都寫一整行「價格未查，不影響比價結果」，又煩又佔空間（2026-12-07 Camilla），改成小標籤，滑過看原因
@@ -762,7 +765,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     const insertAt = useContext(InsertAtContext);
     const [adding, setAdding] = useState(false);
     // 整天可以拖曳排序（2026-12-01 Camilla 選乙），抓的是天數標題左邊的把手
-    const sortable = useSortable({ id: `daysort-${day.dayIndex}`, data: { type: "day", dayIndex: day.dayIndex } });
+    // 拆開取用而不是 sortable.xxx（setNodeRef 改名 setSortRef，跟上面放下區的 setNodeRef 分開）：整包物件裡有 setNodeRef，lint（React Compiler 規則）會把整包當成 ref，
+    // 在畫面上讀 transform、attributes 就報「render 時讀 ref」。拆開後每個值各自判斷，跟原本讀的是同樣的東西，行為不變
+    const { setNodeRef: setSortRef, transform, transition, isDragging, attributes, listeners } = useSortable({ id: `daysort-${day.dayIndex}`, data: { type: "day", dayIndex: day.dayIndex } });
     const isTarget = actions?.targetDay === day.dayIndex;
     // 每天可以收合（2026-12-02 Camilla）；拖整天時全部暫時收起
     const fold = useContext(FoldContext);
@@ -781,11 +786,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     };
 
     return (
-        <div ref={sortable.setNodeRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
+        <div ref={setSortRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
              {/* Day Header */}
             <div className={`group/day flex items-center gap-2 py-2 pl-2 pr-0 lg:p-2 rounded-t transition-colors ${isOver ? "bg-orange-50/50" : ""}`}>
                 {actions && (
-                  <span {...sortable.attributes} {...sortable.listeners} className="hidden lg:inline-flex cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500" aria-label={`拖曳第 ${day.dayIndex} 天調整順序`}>
+                  <span {...attributes} {...listeners} className="hidden lg:inline-flex cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500" aria-label={`拖曳第 ${day.dayIndex} 天調整順序`}>
                     <GripVertical className="w-4 h-4" />
                   </span>
                 )}
@@ -1110,7 +1115,7 @@ export function UnpricedNote({ days, className = "" }: { days: ItineraryDay[]; c
   );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice, formatPriceIn }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const scrollRoot = useRef<HTMLDivElement>(null);
   // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
@@ -1163,6 +1168,9 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
   const firstSwipeable = days.flatMap(d => d.items).find(i => i.type !== "transport" && !i.pending)?.instanceId;
   useEffect(() => {
     if (demoId || !narrow || !dayActions || !firstSwipeable || localStorage.getItem(GESTURE_DEMO_KEY) === "1") return;
+    // lint 建議別在 effect 裡設狀態，但這裡要讀 localStorage（瀏覽器才有，伺服器算畫面時讀不到），
+    // 只能等掛到瀏覽器後在 effect 裡判斷；而且只會設一次（設了 demoId 就不再進來），不會連鎖重畫
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDemoId(firstSwipeable);
   }, [demoId, narrow, dayActions, firstSwipeable]);
   const onDemoDone = useCallback(() => { localStorage.setItem(GESTURE_DEMO_KEY, "1"); }, []);
@@ -1191,7 +1199,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <FoldContext.Provider value={fold}>
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
     <ItemActionsContext.Provider value={itemActions ? { ...itemActions, money: customMoney ?? { symbol: currencySymbol, ...SAME } } : undefined}>
-    <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${amountText(n)}`) }}>
+    <TicketInfoContext.Provider value={{ info: ticketInfo, fmt: formatPrice ?? (n => `${currencySymbol}${amountText(n)}`), fmtIn: formatPriceIn }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     {/* 手機不用卡片框（2026-12-07 Camilla：桌機用框分左右兩欄；手機一次只看一個分頁，框只是佔空間、把字擠窄） */}
     <Card className="h-full flex flex-col gap-0 py-0 shadow-none rounded-none border-0 bg-transparent lg:rounded-xl lg:border lg:bg-white/50 lg:backdrop-blur-sm lg:border-slate-200/60">

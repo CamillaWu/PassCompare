@@ -15,6 +15,7 @@
 import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { ROOT, MODEL, RUNS, callGemini, requireEnv } from "./lib";
+import { safeFetch } from "../../lib/safe-fetch";
 
 export interface Family {
   id: number;
@@ -203,8 +204,8 @@ const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 /** Google 搜尋回的來源是轉址連結，拿到真正的網址（同 search.ts） */
 async function resolveRedirect(uri: string): Promise<string> {
   try {
-    const r = await fetch(uri, { redirect: "manual", headers: { "User-Agent": UA } });
-    return r.headers.get("location") ?? uri;
+    const r = await safeFetch(uri, { followRedirects: false, headers: { "User-Agent": UA }, countToSiteLimit: false });
+    return r.headers["location"] ?? uri;
   } catch { return uri; }
 }
 
@@ -248,7 +249,7 @@ async function main() {
     const prompts = [...focuses.map(f => prompt(region.query, f)), ...(withPlatforms ? PLATFORMS.map(pl => prompt(region.query, "all", platformScope(pl))) : [])];
     const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
       : await Promise.all(prompts.map(t => callGemini([{ role: "user", parts: [{ text: t }] }], { search: true })));
-    let passes: any[] = [];
+    const passes: any[] = [];
     let parseError = "";
     for (const c of calls) {
       try { passes.push(...(JSON.parse(c.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).passes ?? [])); } catch (e: any) { parseError = String(e.message ?? e); }
