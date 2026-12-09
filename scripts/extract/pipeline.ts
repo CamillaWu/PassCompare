@@ -15,7 +15,7 @@
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join, resolve } from "path";
-import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callGemini, checkChannelUrls } from "./lib";
+import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
 import { checkUnits, sourceTexts } from "./autocheck";
 import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
@@ -458,7 +458,7 @@ ${list}
     console.log(`沿用上次的 AI 核對（${units.length} 條）`);
   } else {
     console.log(`核對 ${units.length} 條…`);
-    const g = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+    const g = await callAI([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
     r = g; res = JSON.parse(g.text).results as any[];
     writeFileSync(saved, JSON.stringify({ model: MODEL, usage: g.usage, keyTier: g.keyTier, count: units.length, results: res }, null, 2));
   }
@@ -531,7 +531,7 @@ ${list}
 
 只輸出 JSON：{"rules":[{"id":編號,"action":"…","set":{…},"stations":[…],"aliases":{…},"why":"一句繁體中文理由"}]}（用不到的欄位省略）`;
   console.log(`依回答提出修改：${answered.length} 條…`);
-  const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+  const r = await callAI([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
   const res = JSON.parse(r.text).rules as any[];
   const ALLOWED = new Set(["keep", "drop", "unclear", "replace", "addStations"]);
   const rules = res.filter(x => answered[x.id] && ALLOWED.has(x.action)).map(x => {

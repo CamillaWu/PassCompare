@@ -114,6 +114,8 @@ npm run acceptance           # 驗收題
 |---|---|
 | `GEMINI_API_KEY` | 讀行程、讀條款 |
 | `GEMINI_MODEL` | 讀行程用的模型 |
+| `AI_PROVIDER` | 讀條款腳本用哪家 AI：`gemini`（預設）或 `claude`；只影響 `scripts/extract/`，網站本身不用 |
+| `ANTHROPIC_API_KEY`／`CLAUDE_MODEL`／`CLAUDE_EFFORT`／`CLAUDE_MAX_USD` | 讀條款改用 Claude 時的金鑰、模型（預設 Sonnet 5.5）、思考深度（預設 high）、每次執行花費上限（預設 US$2） |
 | `GOOGLE_MAPS_API_KEY` | 地點搜尋、路線 |
 | `RAPIDAPI` | NAVITIME（日本大眾運輸） |
 | `UPSTASH_REDIS_REST_URL`／`UPSTASH_REDIS_REST_TOKEN` | 用量計數與煞車（也接受 Vercel 的 `KV_REST_API_*`） |
