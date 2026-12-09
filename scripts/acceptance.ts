@@ -862,6 +862,20 @@ console.log("\nG 站 怎麼買：須知附官方原文（2026-11-26 Camilla 選�
   check("購買須知不再放收據的 details（只留折扣與優惠）", !cc.details.some(d => d.startsWith("付款") || d.startsWith("購買須知")), JSON.stringify(cc.details));
 }
 
+console.log("\n名稱比對不把地名算進去（2026-12-09，洞爺湖溫泉被換成遊覽船）");
+{
+  const data = getMockData("hokkaido");
+  // 洞爺湖溫泉巴士總站一帶，離遊覽船碼頭約 100 公尺
+  const at = { lat: 42.5655, lng: 140.8196 };
+  for (const name of ["洞爺湖温泉", "洞爺湖溫泉", "洞爺湖"]) {
+    const it = placeToItem(data, { name, ...at });
+    check(`「${name}」不會變成中島遊覽船門票（只共用地名）`, it.type === "place" && it.reason === "unpriced", JSON.stringify(it));
+  }
+  const cruise = placeToItem(data, { name: "洞爺湖汽船", ...at });
+  check("真的搜遊覽船（洞爺湖汽船）還是對到遊覽船門票", cruise.type === "ticket" && cruise.refId === "tkt_TOYACRUISE");
+  check("熱門景點也一樣：Google「洞爺湖温泉」對不到遊覽船", !matchAttraction({ id: "x", name: "洞爺湖温泉", ...at }, data.attractions));
+}
+
 console.log("\nv3.6 去這個地點常用哪張票（決定 40）");
 {
   const data = getMockData("hokkaido");
