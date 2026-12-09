@@ -150,6 +150,67 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 37, name: "東京BRT 一日乗車券", main: false, match: [/brt/i] },
     ],
   },
+  /**
+   * 奧地利：F4 第三個地區（2026-12-09 Camilla 定）。標準答案見 vault《評測：給地區找出有哪些票（奧地利）》，
+   * 範圍選乙（產品現有的奧地利地區：維也納＋薩爾斯堡＋哈修塔特一帶＋德國貝希特斯加登・國王湖，鷹巢不算），
+   * 兩輪 43 張候選 Camilla 勾完、併成 29 個系列（主要 10 個）。
+   *
+   * query 只寫地區，不提機場、火車通票：跟沖繩、東京一樣，提了等於提示答案（CAT、Einfach-Raus 是主要系列）。
+   *
+   * 順序有意義（先對到的算數；比對字串含發行單位）：
+   * - 名字裡帶「Wien／Vienna」的卡（Vienna City Card、Vienna PASS、EasyCityPass、Best of Vienna）要在 Wiener Linien 時間票之前，
+   *   不然 Vienna City Card 48h 會被當成停售的 48 Stunden WIEN
+   * - Haus der Musik＋Mozarthaus（算）、猶太博物館＋Mozarthaus（算錯）要在薩爾斯堡莫札特組合票（不算）之前
+   * - Salzburg Card 要在薩爾斯堡 24 小時票之前（Salzburg Card 也有 24h）
+   * - 三種 Freizeit 票先比邦名（上奧地利、VOR），剩下的才算薩爾斯堡
+   * - Interrail Austria 在 Global 之前；只寫「Eurail Pass」看不出是哪種，留給人判斷
+   */
+  austria: {
+    query: "奧地利維也納、薩爾斯堡、哈修塔特一帶，以及德國貝希特斯加登（國王湖）",
+    families: [
+      // 範圍外（12-09 範圍乙）：鷹巢 Camilla 說忽略；其他城市、邦的票
+      { id: 0, name: "範圍外：鷹巢、其他城市與地區的票（不計分）", main: false, score: "none", match: [/kehlstein|eagle'?s nest|鷹巢|12 ?peaks|innsbruck|tirol|tyrol|graz|kärnten|carinthia|zell am see|kaprun|gro(ß|ss)glockner|wachau|budapest|münchen|munich|mvv|steiermark|styria|vorarlberg/i] },
+      { id: 4, name: "Vienna City Card", main: true, match: [/vienna city ?card|wien.?karte|wien ?card|維也納(城市)?卡/i] },
+      { id: 26, name: "Big Bus Best of Vienna Pass", main: false, match: [/best of vienna/i] },
+      { id: 3, name: "EasyCityPass（含 QueerCityPass）", main: true, match: [/easy ?city ?pass|queer ?city ?pass/i] },
+      { id: 5, name: "Vienna PASS（含 FLEXI Pass）", main: true, match: [/vienna ?pass|flexi ?pass|wien ?pass|維也納通票/i] },
+      { id: 0, name: "Go City Vienna（2024 停售，算錯）", main: false, score: "wrong", match: [/go ?city/i] },
+      { id: 25, name: "Haus der Musik＋Mozarthaus 組合票", main: false, match: [/haus der musik|house of music|音樂之家/i] },
+      { id: 0, name: "猶太博物館＋Mozarthaus 組合票（官網找不到，算錯）", main: false, score: "wrong", match: [/jüdisch|judisch|juedisch|jewish|猶太/i, /mozart/i] },
+      { id: 0, name: "莫札特出生地＋故居組合票（Camilla 勾不算，不計分）", main: false, score: "none", match: [/mozart/i] },
+      { id: 6, name: "Sisi Pass", main: false, match: [/sisi|茜茜|西西/i] },
+      { id: 7, name: "KHM「Schätze der Habsburger」組合票", main: false, match: [/sch(ä|ae)tze der habsburger|treasures of the habsburg|哈布斯堡.*(珍寶|寶藏)|masterticket|(khm|kunsthistorisch).*(schatzkammer|treasury|珍寶)/i] },
+      { id: 0, name: "美泉宮園區、同館分館組合票、聯邦博物館年票（Camilla 勾不算，不計分）", main: false, score: "none", match: [/classic pass|gold pass|sch(ö|oe)nbrunn|美泉宮|bundesmuseen|belvedere|albertina|otto wagner|美景宮/i] },
+      { id: 8, name: "CAT 來回票", main: true, match: [/city airport train|\bcat\b|機場快線/i] },
+      { id: 9, name: "Vienna Airport Bus 來回票", main: false, match: [/airport ?(bus|lines)|機場巴士/i] },
+      { id: 24, name: "Guest Mobility Ticket（薩爾斯堡邦住宿客）", main: false, match: [/guest ?mobility|g(ä|ae)ste ?mobil|住宿.*交通票/i] },
+      { id: 0, name: "Gästekarte、Vorteilscard、Klimaticket、Deutschlandticket、早鳥票、月票年票（不計分）", main: false, score: "none", match: [/g(ä|ae)ste ?karte|guest ?card|vorteilscard|klima ?ticket|deutschland ?ticket|sparschiene|superpreis|jahreskarte|annual|monats|31 ?(tage|days)/i] },
+      { id: 10, name: "Salzburg Card", main: true, match: [/salzburg ?card|薩爾斯堡卡/i] },
+      { id: 20, name: "See-Gipfel-Ticket", main: false, match: [/see.?gipfel|lake.?to.?summit|湖到山頂|jenner/i] },
+      { id: 27, name: "Dachstein Salzkammergut Ticket", main: false, match: [/dachstein/i, /salzkammergut.{0,5}ticket|gipfel ?ticket|peaks|gipfel|山頭|座山/i] },
+      { id: 22, name: "Freizeit-Ticket OÖ", main: false, match: [/freizeit/i, /o(ö|oe)|oberösterreich|upper austria|上奧/i] },
+      { id: 21, name: "VOR Freizeitticket／Plus", main: false, match: [/freizeit/i, /\bvor\b|ostregion|nieder(ö|oe)sterreich|burgenland|下奧/i] },
+      { id: 13, name: "Freizeit-Ticket Salzburg", main: false, match: [/freizeit/i] },
+      { id: 23, name: "OÖVV 區間一日票", main: false, match: [/o(ö|oe)vv|oberösterreich|upper austria|上奧/i, /tages|day|一日/i] },
+      { id: 14, name: "myRegio 週票", main: false, match: [/myregio|(wochen|week).{0,25}salzburg|salzburg.{0,30}(wochen|week)/i] },
+      { id: 15, name: "ÖBB Plus Salzerlebnis Tour Hallstatt", main: false, match: [/salzerlebnis|salt experience|(ö|oe)bb ?plus.{0,30}hallstatt/i] },
+      { id: 16, name: "Salzkammergut SommerCard／WinterCard", main: false, match: [/salzkammergut.{0,10}(card|karte)|sommer ?card|winter ?card|erlebnis.?card/i] },
+      { id: 0, name: "哈修塔特鹽礦組合票（Camilla 勾不算，不計分）", main: false, score: "none", match: [/salzwelten|salt ?mine|salzbergwerk|鹽礦/i] },
+      { id: 0, name: "觀光巴士（不計分）", main: false, score: "none", match: [/hop.?on|big bus|sightseeing|觀光巴士/i] },
+      { id: 17, name: "ÖBB Einfach-Raus-Ticket", main: true, match: [/einfach.?raus/i] },
+      { id: 29, name: "ÖBB Sommer-Ticket", main: false, match: [/sommer.?ticket|summer ?ticket/i] },
+      { id: 18, name: "Interrail Austria Pass（舊名 Eurail）", main: true, match: [/interrail|eurail/i, /austria|(ö|oe)sterreich|one ?country|奧地利|單國/i] },
+      { id: 28, name: "Interrail Global Pass", main: false, match: [/interrail|eurail/i, /global|全歐/i] },
+      { id: 19, name: "Bayern-Ticket", main: false, match: [/bayern.?ticket|bavaria(n)? ?ticket|巴伐利亞/i] },
+      // 840 往國王湖的一日票：從薩爾斯堡出發用 SVV 票價（12-09 查證），RVO 德國段一日票 Camilla 勾併進來
+      { id: 12, name: "Salzburg Verkehr 區域一日票（含 840 跨境、RVO 一日票）", main: false, match: [/\b840\b|\brvo\b|regionalverkehr oberbayern|(berchtesgaden|bgl).{0,30}(tages|day|一日)|(tages|day|一日).{0,30}(region|zone|區域|berchtesgaden)/i] },
+      { id: 11, name: "Salzburg Verkehr 24 小時票", main: true, match: [/salzburg|svv|薩爾斯堡/i, /24/] },
+      // 停售（2026-01-01）：放在其他「Wien／Vienna」票之後，Vienna City Card 48h 才不會被分進來
+      { id: 0, name: "48／72 Stunden WIEN（2026-01 停售，算錯）", main: false, score: "wrong", match: [/(48|72).{0,6}(stunden|std|hours?|h\b|小時)/i, /wien|vienna|維也納|wiener linien/i] },
+      { id: 2, name: "7 Tage WIEN", main: true, match: [/(7|sieben|seven).{0,4}(tage|days?|天|日)/i, /wien|vienna|維也納|wiener linien/i] },
+      { id: 1, name: "24 Stunden WIEN", main: true, match: [/24.{0,6}(stunden|std|hours?|h\b|小時)/i, /wien|vienna|維也納|wiener linien/i] },
+    ],
+  },
 };
 
 /**

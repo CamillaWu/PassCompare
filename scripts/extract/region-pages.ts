@@ -35,11 +35,13 @@ const PLATFORM_DOMAINS = ["klook.com", "kkday.com", "jorudan.co.jp", "activityja
 /** 不採用：個人部落格平台（評測文件 12-01 決定的「不採用」名單） */
 const BLOG_DOMAINS = ["ameblo.jp", "note.com", "hatenablog.com", "hatena.ne.jp", "fc2.com", "livedoor.blog", "blogspot.com", "pixnet.net", "medium.com", "tabirai.net"];
 
-/** 找不到頁面（網站改版後舊網址常回 200，要看內容；跟 search.ts 同一個想法） */
-const NOT_FOUND = /ページが見つかりません|お探しのページ|404 Not Found|Page not found|找不到頁面|頁面不存在|该页面不存在|ページは存在しません/i;
+/** 找不到頁面（網站改版後舊網址常回 200，要看內容；跟 search.ts 同一個想法）
+ * 2026-12-09 奧地利 F4 前補德文、歐元：原本只認日文、中文、日圓台幣，歐洲的頁面「有價格」永遠判不出來。
+ * 這是語言規則（所有德語區、歐元區都受益），不是只為奧地利設定，照 F4 ⑤ 不算插手 */
+const NOT_FOUND = /ページが見つかりません|お探しのページ|404 Not Found|Page not found|找不到頁面|頁面不存在|该页面不存在|ページは存在しません|Seite nicht gefunden|Seite existiert nicht/i;
 /** 停售的字樣：只看頁面前段（後段常是別的商品或新聞列表，容易誤判） */
-const ENDED = /販売(を)?終了|販売(を)?停止|販売中止|受付(を)?終了|取り扱い(を)?終了|取扱終了|サービス(を)?終了|停止販售|停售|已停止販售|已下架|no longer (available|sold)|discontinued/i;
-const PRICE = /[¥￥]\s?\d|\d[\d,]*\s?円|NT\$\s?\d|HK\$\s?\d|US\$\s?\d|\d[\d,]*\s?(日圓|日元)/;
+const ENDED = /販売(を)?終了|販売(を)?停止|販売中止|受付(を)?終了|取り扱い(を)?終了|取扱終了|サービス(を)?終了|停止販售|停售|已停止販售|已下架|no longer (available|sold)|discontinued|nicht mehr erhältlich|nicht mehr verfügbar|Verkauf eingestellt/i;
+const PRICE = /[¥￥]\s?\d|\d[\d,]*\s?円|NT\$\s?\d|HK\$\s?\d|US\$\s?\d|\d[\d,]*\s?(日圓|日元)|€\s?\d|\d[\d.,]*\s?(€|EUR\b|歐元)/;
 
 type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean; rendered?: boolean; oldNews?: string; noPrice?: boolean;
   ai?: { same_ticket: boolean; name_quote: string; price_quote: string; status: string; status_quote: string; verified: { name: boolean; price: boolean; status: boolean } }; aiUsage?: any; _text?: string };
