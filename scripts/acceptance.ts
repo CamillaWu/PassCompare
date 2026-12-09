@@ -32,7 +32,7 @@ import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
-import { funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
+import { dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 
 let failed = 0;
@@ -1830,6 +1830,11 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const nt = pageToText(newPage, "text/html", "funliday");
     check("Funliday 新版頁：讀出天、地點、原文名稱", nt === "北海道\n\nDay 1\n- Mako and Yasube（馬子とやすべ）\n- 金森紅磚倉庫（金森赤レンガ倉庫）\n\nDay 2\n- 函館朝市 & 駅二市場", JSON.stringify(nt));
     check("Funliday 新版頁：不帶時間、地址、電話", !/05:00|Wakamatsucho|\+81/.test(nt) && funlidayDomText("<html><p>沒有行程</p></html>") === null);
+    // 部落格行程文（2026-12-09 listentolu.com 整頁 8,045 字）：整頁太長才改送每天的小標
+    const blog = `<html><head><title>北海道秋季8天7夜</title></head><body><h2>北海道秋季8天7夜每日行程</h2><h2>Day1：新千歲機場 / 札幌薄野</h2><p>${"心得很長。".repeat(50)}</p><h3>Day2：余市海鮮工房 &amp; 小樽堺町通</h3><p>照片說明</p><h2>熱門文章與頁面︰</h2><aside><h3>沖繩自駕5天4夜行程表</h3></aside></body></html>`;
+    check("部落格：整頁沒超過就照整頁讀", pageToText(blog, "text/html", "other", 5000).includes("心得很長"));
+    check("部落格：整頁太長改送每天的小標，側欄文章不算", pageToText(blog, "text/html", "other", 100) === "北海道秋季8天7夜\nDay1：新千歲機場 / 札幌薄野\nDay2：余市海鮮工房 & 小樽堺町通", JSON.stringify(pageToText(blog, "text/html", "other", 100)));
+    check("沒有分天的小標就不改（回 null）", dayHeadings("<h2>札幌美食</h2><h2>函館夜景</h2><h2>Day 1 只有一個</h2>") === null);
     const plain = htmlToText(`<html><head><style>.a{}</style><script>alert(1)</script></head><body><header>選單</header><p>Day 1&nbsp;函館</p><p>函館山&#x3001;朝市</p><footer>©</footer></body></html>`);
     check("一般網頁：拿掉程式、樣式、選單、頁尾，段落換行", plain === "Day 1 函館\n函館山、朝市", JSON.stringify(plain));
     const kml = `<?xml version="1.0"?><kml><Document><name>我的北海道</name><Folder><name>Day 1</name><Placemark><name><![CDATA[函館山]]></name><description>x</description></Placemark><Placemark><name>金森赤レンガ倉庫</name></Placemark></Folder><Folder><name>Day 2</name><Placemark><name>大沼公園</name></Placemark></Folder></Document></kml>`;

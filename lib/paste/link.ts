@@ -77,7 +77,7 @@ function unescapeHtml(s: string): string {
 /** HTML 變成一行一行的文字：拿掉程式、樣式、選單與頁尾，區塊標籤換行 */
 export function htmlToText(html: string): string {
   const body = html
-    .replace(/<(script|style|noscript|svg|template|nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(script|style|noscript|svg|template|nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, " ")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, "\n")
     .replace(/<[^>]+>/g, " ");
@@ -151,10 +151,34 @@ export function kmlToText(kml: string): string {
   return lines.join("\n").trim();
 }
 
-/** 抓回來的內容 → 要給 AI 讀的文字 */
-export function pageToText(body: string, contentType: string, site: LinkSite): string {
+/** 標題像「Day1」「第 2 天」「10/24」「D3」：部落格行程文常把每天寫成小標 */
+const DAY_HEADING = /day\s*\d|第\s*[一二三四五六七八九十\d]{1,3}\s*[天日]|\b\d{1,2}\s*[\/.月]\s*\d{1,2}|\bD\d{1,2}\b/i;
+
+/**
+ * 只取每天的小標（2026-12-09 Camilla 貼部落格行程文 listentolu.com，整頁 8,045 字超過上限）。
+ * 部落格常把「Day1：A / B / C」寫成小標，下面才是心得與照片；整頁太長時改送小標，地點多半都在裡面。
+ * 少於 2 個像天的小標就不算（不是分天的行程文），回 null
+ */
+export function dayHeadings(html: string): string | null {
+  const heads = [...html.matchAll(/<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1>/gi)]
+    .map(m => unescapeHtml(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim()).filter(Boolean);
+  const days = heads.filter(h => DAY_HEADING.test(h));
+  if (days.length < 2) return null;
+  const title = unescapeHtml(html.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "").trim();
+  return [title, ...days].filter(Boolean).join("\n");
+}
+
+/**
+ * 抓回來的內容 → 要給 AI 讀的文字。
+ * maxChars：一般網頁整頁文字超過這個字數時，改用每天的小標（dayHeadings）；小標也沒有就照整頁回，由呼叫端擋字數
+ */
+export function pageToText(body: string, contentType: string, site: LinkSite, maxChars = Infinity): string {
   const type = contentType.toLowerCase();
   if (site === "google_mymaps" || type.includes("kml") || /^\s*<\?xml[\s\S]{0,200}<kml/i.test(body)) return kmlToText(body);
   if (type.includes("text/plain") || type.includes("text/csv")) return body.replace(/^﻿/, "").trim();
-  return touristTripText(body) ?? (site === "funliday" ? funlidayDomText(body) : null) ?? htmlToText(body);
+  const structured = touristTripText(body) ?? (site === "funliday" ? funlidayDomText(body) : null);
+  if (structured) return structured;
+  const whole = htmlToText(body);
+  if ([...whole].length <= maxChars) return whole;
+  return dayHeadings(body) ?? whole;
 }

@@ -181,7 +181,7 @@ async function readLink(url: URL): Promise<LinkResult> {
   if (!res.ok) return { ok: false, kind: `http_${res.status}`, site: plan.site, message: `讀不到這個網頁${COPY_HINT}` };
   const type = res.headers["content-type"] ?? "";
   if (type && !READABLE.test(type)) return { ok: false, kind: "type", site: plan.site, message: "這個連結不是網頁（可能是 PDF 或圖片），請複製裡面的文字貼上" };
-  const text = pageToText(res.text(), type, plan.site);
+  const text = pageToText(res.text(), type, plan.site, MAX_CHARS);
   // 拿掉網址後幾乎沒字＝讀到的是轉址頁、空殼，不是行程。不送 AI、不扣次數
   // （2026-12-09 正式站：讀回來只有網址本身，AI 把整串網址當成一個地點放進「還沒排」）
   if ([...text.replace(/https?:\/\/\S+/gi, "").replace(/\s+/g, "")].length < 10) {
