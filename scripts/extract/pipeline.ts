@@ -153,6 +153,21 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Go City 香港", passName: "Essentials", summary: "昂坪 360、觀光巴士二選一，加其他 7 個任選 2 個，第一次使用起 30 天內用完；不含大眾運輸。" },
   mtr_tourist_day: { file: "mtr-tourist-day-pass.ts", exportName: "MTR_TOURIST_DAY_PASS", id: "pass_TRN_HKG_MTRDAY", cities: ["香港"], category: "transport",
     groupName: "港鐵", passName: "遊客一日通", summary: "港鐵、輕鐵、港鐵巴士第一次進站起 24 小時任搭；不含機場快線、東鐵綫頭等、羅湖／落馬洲。限來港 14 天內旅客。" },
+  // 2026-12-09 Klook Pass 香港、澳門（Camilla 選乙＝全部票種一次讀）。價格用零售價不用折扣價（Camilla 選甲：折扣常變，用原價寧可低估）
+  klook_hk_2: { file: "klook-pass-hk-2.ts", exportName: "KLOOK_PASS_HK_2", id: "pass_ATT_HKG_KLK2", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 2 個", summary: "21 個一般景點任選 2 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_hk_3: { file: "klook-pass-hk-3.ts", exportName: "KLOOK_PASS_HK_3", id: "pass_ATT_HKG_KLK3", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 3 個", summary: "21 個一般景點任選 3 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_hk_4: { file: "klook-pass-hk-4.ts", exportName: "KLOOK_PASS_HK_4", id: "pass_ATT_HKG_KLK4", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 4 個", summary: "21 個一般景點任選 4 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_hk_5: { file: "klook-pass-hk-5.ts", exportName: "KLOOK_PASS_HK_5", id: "pass_ATT_HKG_KLK5", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 5 個", summary: "21 個一般景點任選 5 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_mo_2: { file: "klook-pass-macau-2.ts", exportName: "KLOOK_PASS_MO_2", id: "pass_ATT_MFM_KLK2", cities: ["澳門"], category: "attraction",
+    groupName: "Klook Pass 澳門", passName: "選 2 個", summary: "14 個景點任選 2 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
+  klook_mo_3: { file: "klook-pass-macau-3.ts", exportName: "KLOOK_PASS_MO_3", id: "pass_ATT_MFM_KLK3", cities: ["澳門"], category: "attraction",
+    groupName: "Klook Pass 澳門", passName: "選 3 個", summary: "14 個景點任選 3 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
+  klook_mo_4: { file: "klook-pass-macau-4.ts", exportName: "KLOOK_PASS_MO_4", id: "pass_ATT_MFM_KLK4", cities: ["澳門"], category: "attraction",
+    groupName: "Klook Pass 澳門", passName: "選 4 個", summary: "14 個景點任選 4 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
   // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
   // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
   // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上
