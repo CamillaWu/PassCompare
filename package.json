@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "check-docs": "node scripts/check-docs.mjs",
+    "check-sources": "node scripts/check-sources.mjs",
     "acceptance": "rm -rf .acceptance-build && tsc scripts/acceptance.ts $(ls scripts/private/*.ts 2>/dev/null) --outDir .acceptance-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict && node .acceptance-build/scripts/acceptance.js && for f in .acceptance-build/scripts/private/*.js; do [ ! -e \"$f\" ] || node \"$f\" || exit 1; done",
     "extract": "npm run -s extract:build && node .extract-build/scripts/extract/run.js",
     "extract:grade": "npm run -s extract:build && node .extract-build/scripts/extract/grade.js",
