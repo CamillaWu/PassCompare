@@ -27,6 +27,7 @@ import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
 import { amountText, formatMoney } from "../money";
+import { quotaPools } from "../types/schema";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -113,7 +114,8 @@ interface Window {
 }
 
 /** 一張通票對一個景點的判斷結果 */
-type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[] };
+/** group：額度制的組名（v3.19，決定 54），沒分組是 "" */
+type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[]; group?: string };
 type CoverDecision = Covers | { kind: "none"; reason?: string; flag?: DataFlag };
 
 interface PreparedPass {
@@ -124,7 +126,8 @@ interface PreparedPass {
   usable: Map<number, boolean | null>;
   /** 候選的使用區間 */
   windows: Window[];
-  quota: number | null;
+  /** 額度池：組名 → 能選幾個（v3.19 分組；沒分組只有一個 "" 池）。沒有額度制是空的 */
+  quota: Map<string, number>;
   decide: (visit: Visit) => CoverDecision;
 }
 
@@ -422,8 +425,7 @@ function preparePass(
       ? [{ from: dayIndices[0] ?? 1, to: dayIndices[dayIndices.length - 1] ?? 1 }]
       : dayIndices.map(s => ({ from: s, to: s + length - 1 }));
 
-  const quotaEntry = pass.coverage.find(c => c.mode === "quota");
-  const quota = quotaEntry && quotaEntry.mode === "quota" ? quotaEntry.quota : null;
+  const quota = quotaPools(pass.coverage);
 
   // 先把每筆涵蓋對到的票券找出來；對不上的留著做「看起來像」的檢查。
   const matched = pass.coverage
@@ -483,7 +485,7 @@ function preparePass(
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
-      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details };
+      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details, group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined };
     }
     return fallback;
   };
@@ -619,7 +621,10 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   const unverified = new Set<string>();
   const quotaLeft = new Map<string, number>();
   const usedOnce = new Set<string>();
-  for (const p of subset) if (p.quota !== null) quotaLeft.set(p.pass.id, p.quota);
+  // 額度用「票:組」當 key，每組各算各的（v3.19，決定 54）。景點照單買價由貴到便宜處理，
+  // 每個設施只屬於一組，所以每組都是挑最貴的 N 個，單張票照樣保證最省
+  const poolKey = (p: PreparedPass, d: Covers) => `${p.pass.id}:${d.group ?? ""}`;
+  for (const p of subset) for (const [g, n] of p.quota) quotaLeft.set(`${p.pass.id}:${g}`, n);
 
   // at：景點到達、車段出發的推算時刻；不知道幾點就是整天（小時票才看，v3.15）
   const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => {
@@ -654,8 +659,8 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         note ??= { note: `「${displayName(p.pass)}」每處限用一次，已經用過` };
         continue;
       }
-      if (d.kind === "quota" && (quotaLeft.get(p.pass.id) ?? 0) <= 0) {
-        note ??= { note: `「${displayName(p.pass)}」的額度已經用完` };
+      if (d.kind === "quota" && (quotaLeft.get(poolKey(p, d)) ?? 0) <= 0) {
+        note ??= { note: `「${displayName(p.pass)}」${d.group ? `${d.group} 組` : ""}的額度已經用完` };
         continue;
       }
       options.push({ p, d });
@@ -669,7 +674,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       coveredBy.set(visit.instanceId, pick.p.pass.id);
       credit(pick.p, visit.dayIndex, 1);
       if (pick.d.onceOnly) usedOnce.add(`${pick.p.pass.id}:${visit.attraction.id}`);
-      if (pick.d.kind === "quota") quotaLeft.set(pick.p.pass.id, (quotaLeft.get(pick.p.pass.id) ?? 0) - 1);
+      if (pick.d.kind === "quota") quotaLeft.set(poolKey(pick.p, pick.d), (quotaLeft.get(poolKey(pick.p, pick.d)) ?? 0) - 1);
     } else {
       cost += visit.ticket.price;
       if (note) uncoveredNotes.set(visit.instanceId, note);
@@ -1421,7 +1426,7 @@ function buildAssumptions(
       value: "每天用你設定的出發時間（預設 9:00）查班表。有填停留時間才一路推算每段幾點出發",
     });
   }
-  if (prepared.some(p => p.quota !== null)) {
+  if (prepared.some(p => p.quota.size > 0)) {
     list.push({
       key: "quota",
       label: "任選 N 個的通票",

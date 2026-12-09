@@ -1,4 +1,5 @@
 import type { DataFlag, Pass, SearchResults, Ticket } from "../types/schema";
+import { quotaPools } from "../types/schema";
 
 /**
  * 資料守門（PRD 2.3、4.2 2026-11-26）。純規則，不呼叫 AI，同樣的輸入永遠得到同樣的輸出。
@@ -37,15 +38,17 @@ export const GUARD_FLAGS: DataFlag[] = ["PRICE_OUTLIER", "PASS_COSTS_MORE", "SOU
  */
 export function coveredTicketTotal(pass: Pass, tickets: Map<string, Ticket>): number | null {
   if (pass.transportCoverage || !pass.coverage.length) return null;
-  const prices: number[] = [];
+  // 全額的都算；額度制每組各取最貴的 N 個（v3.19 分組，決定 54）
+  let total = 0;
+  const byGroup = new Map<string, number[]>();
   for (const c of pass.coverage) {
     const t = c.match?.ticketId ? tickets.get(c.match.ticketId) : undefined;
     if (!t) return null;
-    prices.push(t.price);
+    if (c.mode === "quota") byGroup.set(c.quotaGroup ?? "", [...(byGroup.get(c.quotaGroup ?? "") ?? []), t.price]);
+    else total += t.price;
   }
-  const quota = pass.coverage.find(c => c.mode === "quota");
-  const used = quota && quota.mode === "quota" ? [...prices].sort((a, b) => b - a).slice(0, quota.quota) : prices;
-  const total = used.reduce((s, p) => s + p, 0);
+  const pools = quotaPools(pass.coverage);
+  for (const [g, prices] of byGroup) total += [...prices].sort((a, b) => b - a).slice(0, pools.get(g) ?? 0).reduce((s, p) => s + p, 0);
   return total > 0 ? total : null;
 }
 

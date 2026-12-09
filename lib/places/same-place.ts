@@ -42,11 +42,30 @@ export function samePlace(a: GooglePlace, b: GooglePlace): boolean {
   return a.id === b.id || (compatible(a.primaryType, b.primaryType) && distM(a, b) <= NEAR_M && similar(a.name, b.name) >= SIMILAR);
 }
 
+/**
+ * 比之前先把兩邊名稱裡的景點所在地名拿掉（2026-12-09，洞爺湖）：
+ * 「洞爺湖温泉」跟遊覽船別名「洞爺湖汽船」只共用地名「洞爺湖」，兩字一組重疊剛好一半（0.5）、又在 100 公尺內，
+ * 溫泉街就被換成遊覽船門票，多算 ¥1,600，她行程另外排的中島也重複了。地名只說明在哪裡，不說明是哪個設施，
+ * 不該算進「名稱像」。拿掉後剩不到兩個字（例如只搜「洞爺湖」）就當不像：湖本身不是遊覽船（CLAUDE.md 規則 3：對不準寧可當價格未查）
+ */
+function withoutCity(name: string, city?: string): string {
+  const c = city ? norm(city) : "";
+  const n = norm(name);
+  return c && c.length >= 2 ? n.split(c).join("") : n;
+}
+
+/** 名稱像不像，但不把景點所在地名算進去 */
+export function similarToAttraction(name: string, attractionName: string, city?: string): number {
+  const x = withoutCity(name, city), y = withoutCity(attractionName, city);
+  if (x.length < 2 || y.length < 2) return 0;
+  return similar(x, y);
+}
+
 /** Google 的地點對到我們的景點（我們的景點沒有地點 ID，用距離＋名稱或別名；我們沒存類型，所以不比類型） */
 export function matchAttraction(place: GooglePlace, attractions: Attraction[]): Attraction | undefined {
   const near = attractions
     .filter(a => a.location && distM(place, a.location) <= NEAR_M)
-    .find(a => [a.name, ...attractionAliases(a)].some(n => similar(place.name, n) >= SIMILAR));
+    .find(a => [a.name, ...attractionAliases(a)].some(n => similarToAttraction(place.name, n, a.cityName) >= SIMILAR));
   if (near) return near;
   return matchAttractionByName(place.name, attractions.filter(a => !a.location));
 }
@@ -57,7 +76,7 @@ export function matchAttraction(place: GooglePlace, attractions: Attraction[]): 
  */
 export function matchAttractionByName(name: string, attractions: Attraction[]): Attraction | undefined {
   const byName = attractions.filter(a => [a.name, ...attractionAliases(a)]
-    .some(n => Math.min(norm(n).length, norm(name).length) >= 3 && similar(name, n) === 1));
+    .some(n => Math.min(norm(n).length, norm(name).length) >= 3 && similarToAttraction(name, n, a.cityName) === 1));
   return byName.length === 1 ? byName[0] : undefined;
 }
 
