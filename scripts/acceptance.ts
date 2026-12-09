@@ -12,7 +12,7 @@ import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
 import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
+import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
@@ -231,6 +231,51 @@ console.log("\n5A 規則：限時段免費的設施以原價計入（空中庭�
   check("空中庭園在周遊卡方案裡以原價 ¥1,500 計", umeda.subtotal === 1500, `實際 ${umeda.subtotal}`);
   check("空中庭園標 RULE_NOT_MODELLED", umeda.flags.includes("RULE_NOT_MODELLED"));
   check("大阪城由周遊卡涵蓋", amazing.components.find(c => c.id === "tkt_OSACASTLE")?.subtotal === 0);
+}
+
+// ------------------------------------------------------------
+// 休館與限期的日期（v3.28，決定 64，2026-12-10 Camilla 選乙）：以前有日期的休館只能寫 other，整年都當不涵蓋。
+// 現在行程那天落在區間內才擋，區間外照常涵蓋；沒填日期時退回 other 的做法
+console.log("\n休館與限期的日期（v3.28 決定 64）");
+{
+  const base = getMockData("osaka");
+  const withClosure = (conditions: Pass["coverage"][number]["conditions"]) => ({
+    ...base,
+    passes: base.passes.map(p => p.id !== "pass_ATT_OSA_AMAZING" ? p : {
+      ...p,
+      coverage: p.coverage.map(c => c.nameInTerms === "大阪城天守閣" ? { ...c, conditions: [{ kind: "once_per_pass" as const }, ...conditions] } : c),
+    }),
+  });
+  // 仿聖瑪麗亞日間：12/31 與 1/12～2/5 休航（每年）
+  const data = withClosure([{ kind: "unavailable_dates", ranges: [{ start: "12-31", end: "12-31" }, { start: "01-12", end: "02-05" }], text: "12/31 與 1/12～2/5 休航" }]);
+  const days = [{ dayIndex: 1, items: [ticket("tkt_OSACASTLE"), ...rides(6)] }];
+  const castle = (start?: string) => {
+    const out = run(data, days, start);
+    const plan = out.results.find(r => r.planName.includes("大阪周遊卡"))!;
+    return { out, plan, c: plan.components.find(c => c.id === "tkt_OSACASTLE")! };
+  };
+
+  const inside = castle("2027-01-20");
+  check("休館期間內（2027-01-20）：大阪城以原價 ¥600 計", inside.c.subtotal === 600, `實際 ${inside.c.subtotal}`);
+  check("休館期間內：收據寫「這天不能用」與原因", (inside.c.notes ?? "").includes("這天不能用") && (inside.c.notes ?? "").includes("休航"), inside.c.notes ?? "");
+  check("休館期間內：算得出來，不標 RULE_NOT_MODELLED", !inside.c.flags.includes("RULE_NOT_MODELLED"), inside.c.flags.join(","));
+
+  const outside = castle("2027-03-01");
+  check("休館期間外（2027-03-01）：大阪城由周遊卡涵蓋", outside.c.subtotal === 0, `實際 ${outside.c.subtotal}`);
+  check("休館期間外：12/31 那一天也擋（單日區間）", castle("2027-12-31").c.subtotal === 600);
+
+  const noDate = castle();
+  check("沒填日期：當沒涵蓋、標 RULE_NOT_MODELLED", noDate.c.subtotal === 600 && noDate.c.flags.includes("RULE_NOT_MODELLED"), `${noDate.c.subtotal} ${noDate.c.flags}`);
+  check("沒填日期：計算前提的「出發日期」有列出", noDate.out.assumptions.some(a => a.key === "no_start_date"));
+
+  // 仿夕暮れ遊船：9、10 月只開週五六 ＝ 9/1～10/31 的週日到週四不能用。2027-10-29 是週五
+  const weekly = withClosure([{ kind: "unavailable_dates", ranges: [{ start: "09-01", end: "10-31", weekdays: [0, 1, 2, 3, 4] }], text: "9、10 月只有週五、週六營運" }]);
+  const wk = (start: string) => run(weekly, days, start).results.find(r => r.planName.includes("大阪周遊卡"))!.components.find(c => c.id === "tkt_OSACASTLE")!.subtotal;
+  check("限星期：10 月的週五能用、週四不能用、11 月的週四能用", wk("2027-10-29") === 0 && wk("2027-10-28") === 600 && wk("2027-11-04") === 0, `${wk("2027-10-29")} ${wk("2027-10-28")} ${wk("2027-11-04")}`);
+
+  const cond = (r: object) => CoverageSchema.safeParse({ mode: "full", nameInTerms: "x", conditions: [{ kind: "unavailable_dates", ranges: [r], text: "t" }] }).success;
+  check("格式：MM-DD 跨年（12-29～01-03）可以", cond({ start: "12-29", end: "01-03" }));
+  check("格式：一邊有年份一邊沒有、有年份卻倒過來、13 月都擋下", !cond({ start: "2026-09-01", end: "01-05" }) && !cond({ start: "2027-01-05", end: "2026-09-01" }) && !cond({ start: "13-01", end: "13-02" }));
 }
 
 // ------------------------------------------------------------

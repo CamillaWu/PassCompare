@@ -478,6 +478,7 @@ function preparePass(
     .filter((x): x is { k: Perk; target: { ticket: Ticket; attraction: Attraction } } => !!x.target);
 
   const area = pass.applicableArea?.cities;
+  const dateOf = new Map(days.map(d => [d.dayIndex, d.date]));
   const decide = (visit: Visit): CoverDecision => {
     // 通票只在適用的城市有效（5C）
     if (area && visit.attraction.cityName && !area.includes(visit.attraction.cityName)) return { kind: "none" };
@@ -523,6 +524,12 @@ function preparePass(
           reason: `「${displayName(pass)}」限${what}。行程沒有幾點到，未計入`,
           flag: "RULE_NOT_MODELLED",
         };
+        continue;
+      }
+      // 休館與限期的日期（v3.28，決定 64）：只有行程那天落在區間內才擋，區間外照常涵蓋
+      const closed = dateBlock(c.conditions, dateOf.get(visit.dayIndex), displayName(pass));
+      if (closed) {
+        fallback = closed;
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
@@ -632,6 +639,27 @@ function legTime(leg: LegInput, ctx: EvalContext): number | [number, number] {
 /** 一天的時段 */
 function daySpanOf(dayIndex: number, ctx: EvalContext): [number, number] {
   return ctx.days.find(d => d.dayIndex === dayIndex)?.span ?? [absMinute(dayIndex, 0), absMinute(dayIndex, DAY_MINUTES - 1)];
+}
+
+/**
+ * 涵蓋的「不能用的日期」（v3.28，決定 64）。那天不能用就回不涵蓋的原因；能用或沒有這種條件回 null。
+ * 沒有日期時不知道會不會碰到休館，退回 other 的做法：當沒涵蓋並標 RULE_NOT_MODELLED（規則 3：算不準就保守，
+ * 而且帶這個旗標的方案不會被標成最划算）。有日期時是算得出來的規則，不標旗標
+ */
+function dateBlock(conditions: Coverage["conditions"], date: Date | undefined, passName: string): CoverDecision | null {
+  const dated = conditions.flatMap(k => (k.kind === "unavailable_dates" ? [k] : []));
+  if (!dated.length) return null;
+  if (!date) {
+    return {
+      kind: "none",
+      reason: `「${passName}」${dated.map(k => k.text).join("；")}。行程沒有填日期，未計入`,
+      flag: "RULE_NOT_MODELLED",
+    };
+  }
+  const hit = dated.find(k =>
+    k.ranges.some(r => inRange(date, r.start, r.end) && (!r.weekdays || r.weekdays.includes(date.getUTCDay())))
+  );
+  return hit ? { kind: "none", reason: `「${passName}」這天不能用：${hit.text}` } : null;
 }
 
 /** 這張票在這一天能不能用。沒有日期就回 null（不知道） */
@@ -1586,11 +1614,13 @@ function buildAssumptions(
       value: "額度用在單買最貴的幾個景點。同一個方案有兩張這種票時，不幫你最佳化怎麼分配",
     });
   }
-  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range" || ("lastDate" in p.pass.validity && p.pass.validity.lastDate))) {
+  // 設施有休館、限期日期的（v3.28）也要日期才算得出來
+  const hasClosureDates = (p: PreparedPass) => p.pass.coverage.some(c => c.conditions.some(k => k.kind === "unavailable_dates"));
+  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range" || ("lastDate" in p.pass.validity && p.pass.validity.lastDate) || hasClosureDates(p))) {
     list.push({
       key: "no_start_date",
       label: "出發日期",
-      value: "沒有填，所以只限特定日子使用的票無法確認能不能用，含這種票的方案不列為最划算",
+      value: "沒有填，所以只限特定日子使用的票、設施有休館或限期日期的票無法確認能不能用，那些設施以原價計，含這種票的方案不列為最划算",
     });
   }
   if (prepared.some(p => p.pass.usableOn?.holidays)) {
