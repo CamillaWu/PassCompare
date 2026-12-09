@@ -189,6 +189,9 @@ export function checkUnits(
       const monthsOk = !!el?.days && months > 0 && qs.some(q => new RegExp(`${months}\\s*(ヶ月|か月|カ月|ヵ月|個月|个月|month)`, "i").test(String(q).normalize("NFKC")));
       if (field === "validity" && el && n && !hasNumber(qs, n) && !monthsOk)
         reasons.push(`原文裡找不到天數或時數 ${n}`);
+      // 幾天內任選幾天（v3.20）：「幾天內」的數字也要在原文找得到
+      if (field === "validity" && el?.withinDays && !hasNumber(qs, el.withinDays) && !(el.withinDays === 14 && qs.some(q => /two weeks|兩週|两周|2 週/i.test(String(q)))))
+        reasons.push(`原文裡找不到「幾天內」的天數 ${el.withinDays}`);
       if (field === "validity" && el?.lastDate && !qs.some(q => norm(q).includes(String(el.lastDate).slice(0, 4))))
         reasons.push(`原文裡找不到最晚日期 ${el.lastDate}`);
       // ④ 寫清楚

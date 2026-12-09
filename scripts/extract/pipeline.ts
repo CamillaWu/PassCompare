@@ -36,6 +36,16 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    */
   oncePerPassTexts?: string[];
   /**
+   * 金額上限（契約 v3.20，決定 56）：照官網 FAQ 寫在這裡，publish 時寫進去。
+   * 為什麼不讓 AI 讀：一個數字影響整張票能省多少，官網只有一張表，手抄一次比每張票都花錢讀再核對可靠
+   */
+  valueCap?: { amount: number; note?: string };
+  /**
+   * 業者扣上限用的單買價（契約 v3.20，capPrice）：key 是景點名的一段（不分大小寫），對到 nameInTerms 就填。
+   * 例 Go City 景點頁「Without a pass: up to HK$395」。對不到的不填，引擎用本站單買價並寫進計算前提
+   */
+  capPrices?: Record<string, number>;
+  /**
    * 這些業者的「依路線圖（map_area）」規則改成全線（2026-12-08 Camilla 選甲）。
    * 為什麼：維也納三張票都寫「核心區內有效」，引擎看不懂路線圖，每趟都當不確定，7 日券永遠不會被推薦。
    * Wiener Linien 官網寫核心區涵蓋「維也納所有大眾運輸」，Wiener Linien 只在市內營運，Camilla 在當地搭過也確認不用另付。
@@ -154,7 +164,7 @@ export const ITEMS: Item[] = [
     get: r => r.price, set: (r, v) => { r.price = v; }, canon: v => JSON.stringify(v), show: v => [String(v ?? "（沒填）")] },
   { key: "validity", label: "效期", hint: "票可以用多久。注意「當天到末班車」和「24 小時」不一樣。", money: true, alwaysReview: false,
     get: r => r.validity, set: (r, v) => { r.validity = v; }, canon: v => JSON.stringify(v),
-    show: v => [(v?.type === "continuous_hours" ? `啟用後 ${v.hours} 小時` : v?.type === "calendar_days" ? `${v.days} 個日曆日` : v?.type === "consecutive_days" ? `連續 ${v.days} 天` : JSON.stringify(v))
+    show: v => [(v?.type === "continuous_hours" ? `啟用後 ${v.hours} 小時` : v?.type === "calendar_days" ? `${v.days} 個日曆日` : v?.type === "consecutive_days" ? `連續 ${v.days} 天` : v?.type === "flexible_days" ? `${v.withinDays} 天內任選 ${v.days} 天` : JSON.stringify(v))
       + (v?.lastDate ? `，最晚到 ${v.lastDate}` : "")] },
   { key: "startTrigger", label: "起算方式", hint: "從哪一天開始算效期。", money: true, alwaysReview: false,
     get: r => r.startTrigger, set: (r, v) => { r.startTrigger = v; }, canon: v => String(v),
@@ -567,6 +577,15 @@ function publish(key: string) {
     }
     if (n) log.push(`「${cfg.oncePerPassTexts.join("／")}」${n} 條換成每處限一次（pipeline 設定，原文一字不差才換）`);
   }
+  if (cfg.capPrices) {
+    const keys = Object.entries(cfg.capPrices);
+    let n = 0;
+    for (const c of result.coverage ?? []) {
+      const hit = keys.find(([k]) => String(c.nameInTerms).toLowerCase().includes(k.toLowerCase()));
+      if (hit) { c.capPrice = hit[1]; n++; }
+    }
+    log.push(`業者單買價（扣金額上限用）對到 ${n}／${(result.coverage ?? []).length} 個設施（pipeline 設定，官網景點頁）`);
+  }
   // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
   // 例外：起算方式第 1 次讀取是空的（條款沒寫）就留空上線（2026-12-09 Camilla 選甲）。
   // 為什麼：引擎算錢不看起算方式（連續 N 天從哪天開始都一樣算），只是顯示用；touristpass.jp 4 張官網頁都沒寫，
@@ -586,6 +605,7 @@ function publish(key: string) {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     ...(cfg.priceByDate ? { priceByDate: cfg.priceByDate } : {}),
+    ...(cfg.valueCap ? { valueCap: cfg.valueCap } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
     rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
