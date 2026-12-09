@@ -60,6 +60,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    */
   variantOf?: { key: string; price: number; validity: { type: string; days: number; withinDays?: number } };
   /**
+   * 條款沒寫清楚效期、由 Camilla 決定怎麼算（2026-12-09，少女峰區域票選甲：當連續 N 天）。
+   * 為什麼：官網只寫「3 to 8 days」，沒寫連續或任選；連續比任選限制多，猜錯只會低估這張票，不會推薦錯。
+   * 有這個設定，效期沒通過檢查也放行，效期改用這裡的值
+   */
+  validityDecided?: { value: { type: string; days: number }; note: string };
+  /**
    * 這些業者的「依路線圖（map_area）」規則改成全線（2026-12-08 Camilla 選甲）。
    * 為什麼：維也納三張票都寫「核心區內有效」，引擎看不懂路線圖，每趟都當不確定，7 日券永遠不會被推薦。
    * Wiener Linien 官網寫核心區涵蓋「維也納所有大眾運輸」，Wiener Linien 只在市內營運，Camilla 在當地搭過也確認不用另付。
@@ -183,6 +189,7 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   swiss_half_fare: { file: "swiss-half-fare-card.ts", exportName: "SWISS_HALF_FARE_CARD", id: "pass_TRN_CHE_HFC", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
     groupName: "Swiss Half Fare Card", passName: "1 個月", summary: "本身不包任何東西：1 個月內火車、公車、船與多數登山鐵道半價。限瑞士以外的居民。" },
   jtp_3: { file: "jungfrau-travel-pass-3.ts", exportName: "JUNGFRAU_TRAVEL_PASS_3", id: "pass_TRN_CHE_JTP3", cities: ["因特拉肯"], category: "transport",
+    validityDecided: { value: { type: "consecutive_days", days: 3 }, note: "官網沒寫連續或任選，2026-12-09 Camilla 選甲：當連續 3 天（保守）" },
     groupName: "Jungfrau Travel Pass", passName: "3 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 3 天任搭；少女峰頂要另買特價連接票。" },
   jtp_4: { file: "jungfrau-travel-pass-4.ts", exportName: "JUNGFRAU_TRAVEL_PASS_4", id: "pass_TRN_CHE_JTP4", cities: ["因特拉肯"], category: "transport",
     groupName: "Jungfrau Travel Pass", passName: "4 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 4 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 235, validity: { type: "consecutive_days", days: 4 } } },
@@ -711,7 +718,11 @@ function publish(key: string) {
     return !!m && (m === 12 ? /1 year|one year|12 months/.test(quotes) : new RegExp(`(${m}|${["", "one", "two", "three", "four", "five", "six"][m]}) months?`).test(quotes));
   };
   if (units.some(u => monthRule(u) && u.final !== "算進排名")) log.push("效期：條款寫「N 個月」，照讀條款規則取最短天數（1 個月＝28 天）");
-  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !startUnverified(u) && !monthRule(u) && !confirmed(u));
+  // 效期由 Camilla 決定（validityDecided）：放行，效期換成她決定的值。同系列的變體看代表那張的設定
+  const decided = OUTPUT[src]?.validityDecided;
+  const decidedRule = (u: any) => !!decided && u.field === "validity";
+  if (decided) { result.validity = decided.value; if (!cfg.variantOf) log.push(`效期：${decided.note}`); }
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !startUnverified(u) && !monthRule(u) && !decidedRule(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(src, result);

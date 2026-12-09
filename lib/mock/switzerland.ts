@@ -11,6 +11,12 @@ import { SWISS_TRAVEL_PASS_FLEX_6 } from "./extracted/swiss-travel-pass-flex-6";
 import { SWISS_TRAVEL_PASS_FLEX_8 } from "./extracted/swiss-travel-pass-flex-8";
 import { SWISS_TRAVEL_PASS_FLEX_15 } from "./extracted/swiss-travel-pass-flex-15";
 import { SWISS_HALF_FARE_CARD } from "./extracted/swiss-half-fare-card";
+import { JUNGFRAU_TRAVEL_PASS_3 } from "./extracted/jungfrau-travel-pass-3";
+import { JUNGFRAU_TRAVEL_PASS_4 } from "./extracted/jungfrau-travel-pass-4";
+import { JUNGFRAU_TRAVEL_PASS_5 } from "./extracted/jungfrau-travel-pass-5";
+import { JUNGFRAU_TRAVEL_PASS_6 } from "./extracted/jungfrau-travel-pass-6";
+import { JUNGFRAU_TRAVEL_PASS_7 } from "./extracted/jungfrau-travel-pass-7";
+import { JUNGFRAU_TRAVEL_PASS_8 } from "./extracted/jungfrau-travel-pass-8";
 import { BERNER_OBERLAND_PASS_3 } from "./extracted/berner-oberland-pass-3";
 import { BERNER_OBERLAND_PASS_4 } from "./extracted/berner-oberland-pass-4";
 import { BERNER_OBERLAND_PASS_6 } from "./extracted/berner-oberland-pass-6";
@@ -178,6 +184,8 @@ export const SWITZERLAND_DATA: CityData = {
     SWISS_TRAVEL_PASS_3, SWISS_TRAVEL_PASS_4, SWISS_TRAVEL_PASS_6, SWISS_TRAVEL_PASS_8, SWISS_TRAVEL_PASS_15,
     SWISS_TRAVEL_PASS_FLEX_3, SWISS_TRAVEL_PASS_FLEX_4, SWISS_TRAVEL_PASS_FLEX_6, SWISS_TRAVEL_PASS_FLEX_8, SWISS_TRAVEL_PASS_FLEX_15,
     SWISS_HALF_FARE_CARD,
+    // 少女峰區域票：官網沒寫連續或任選，2026-12-09 Camilla 選甲＝當連續 N 天（保守）
+    JUNGFRAU_TRAVEL_PASS_3, JUNGFRAU_TRAVEL_PASS_4, JUNGFRAU_TRAVEL_PASS_5, JUNGFRAU_TRAVEL_PASS_6, JUNGFRAU_TRAVEL_PASS_7, JUNGFRAU_TRAVEL_PASS_8,
     BERNER_OBERLAND_PASS_3, BERNER_OBERLAND_PASS_4, BERNER_OBERLAND_PASS_6, BERNER_OBERLAND_PASS_8, BERNER_OBERLAND_PASS_10,
   ],
 };

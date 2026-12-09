@@ -1702,7 +1702,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
     // 門票都是官網價：警告要點名長途火車，不能說門票沒對過（照奧地利 2026-12-08 Camilla 選甲）
     check("警告點名火車、不說門票沒對過", (() => { const n = demoNotice(d); return !!n && n.title.includes("火車") && !n.title.includes("門票"); })(), JSON.stringify(demoNotice(d)));
-    check("16 張通票：STP 5、Flex 5、半價卡 1、BOP 5", d.passes.length === 16);
+    check("22 張通票：STP 5、Flex 5、半價卡 1、少女峰區域票 6、BOP 5", d.passes.length === 22);
+    check("少女峰區域票當連續天數（官網沒寫，Camilla 選甲）、First 全包", (() => { const j = d.passes.find(p => p.id === "pass_TRN_CHE_JTP3")!; return j.validity.type === "consecutive_days" && j.validity.days === 3 && j.coverage.some(c => c.match?.ticketId === "tkt_GRINDELWALD_FIRST" && c.mode === "full"); })());
     const hfc = d.passes.find(p => p.id === "pass_TRN_CHE_HFC")!;
     check("半價卡對到少女峰、葛內拉特、瑞吉山，都是打 5 折", ["tkt_JUNGFRAUJOCH", "tkt_GORNERGRAT", "tkt_RIGI"].every(id => hfc.coverage.some(c => c.match?.ticketId === id && c.mode === "discount" && c.discount.kind === "percent" && c.discount.value === 50)));
     const stp = d.passes.find(p => p.id === "pass_TRN_CHE_STP3")!;
