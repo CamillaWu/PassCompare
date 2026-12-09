@@ -84,7 +84,8 @@ console.log("\n文件地圖（Summary）");
 {
   const index = read("_index：票券通卡比價王.md");
   if (!/## 🧭 文件地圖[\s\S]*?```dataviewjs/.test(index)) fail("_index 的「🧭 文件地圖」不是自動產生的 dataviewjs（被改回手寫了？）");
-  const dirs = ["01 產品", "02 規格", "03 驗證", "03 驗證/評測"];
+  // 2026-12-09 Camilla：對照表越來越多，從 03 驗證 根目錄搬進 03 驗證/對照表/，這裡跟著加，否則漏查 Summary
+  const dirs = ["01 產品", "02 規格", "03 驗證", "03 驗證/評測", "03 驗證/對照表"];
   const docs = dirs.flatMap(dir => readdirSync(join(VAULT, dir)).filter(f => f.endsWith(".md")).map(f => join(dir, f)));
   const noSummary = docs.filter(f => {
     const fm = read(f).match(/^---\n([\s\S]*?)\n---/);
