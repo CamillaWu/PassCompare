@@ -3,7 +3,7 @@
 > 貼上你的旅遊行程，算出「買通票」還是「單買」比較省，並把每一筆錢怎麼算的攤開給你看。
 > Paste your itinerary, find out whether a travel pass actually saves money — with every assumption shown.
 
-**正式網站：** https://pass-compare-cache.vercel.app
+**正式網站：** https://passcompare.vercel.app
 
 <!-- 截圖：1 月 NAVITIME 額度恢復後補上正式網站北海道 8 天範例的電腦版與手機版 -->
 <!-- ![北海道 8 天範例：比價結果](docs/images/result-desktop.png) -->
@@ -27,13 +27,21 @@
 |---|---|---|---|
 | 北海道（札幌、函館、洞爺湖） | 8 張，AI 讀官方條款 | 官網價 | NAVITIME（日本大眾運輸） |
 | 奧地利（維也納、薩爾斯堡、哈修塔特，含德國國王湖一日遊） | 6 張，AI 讀官方條款 | 官網價，分季節 | Google Maps＋ÖBB／WESTbahn 官方票價 |
+| 釜山 | Visit Busan Pass 4 張，AI 讀官方條款 | 官網價 | Google Maps |
+| 香港 | Go City 13 張、Klook Pass 4 張、港鐵遊客一日通，共 18 張，AI 讀條款 | 官網價 | Google Maps |
+| 澳門 | Klook Pass 3 張，AI 讀條款（港幣標價，比價前換成澳門幣） | 官網價 | Google Maps |
 
-東京、大阪、首爾目前是示範資料，畫面上會標明。
+還在換成真資料的地區，畫面上會標明哪一部分還沒查證：
+
+- **首爾**：Discover Seoul Pass 3 張是 AI 讀官方條款、景點門票大多是官網價；交通卡還是人工整理
+- **東京、大阪**：景點門票是官網價；通票還是示範資料
+
+行程跨好幾個地區時（例如香港加澳門），每個地區各自比價；有通票同時能用在兩個地區，就合成一段、換成通票的貨幣再比。
 
 ## 怎麼運作 · How it works
 
 ```
- 使用者貼上行程文字
+ 使用者貼上行程文字或行程網址
         │
         ▼
  ① AI 讀行程（Gemini）────────── 只負責把文字整理成「第幾天去哪裡」
