@@ -510,7 +510,10 @@ function publish(key: string) {
   const stationDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/station-aliases.json"), "utf8"));
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
-  result.transportCoverage = tc;
+  // 純景點票（釜山 Visit Busan Pass，2026-12-09）沒有任何交通規則：不放 transportCoverage。
+  // 為什麼：契約規定有 transportCoverage 就至少一條規則；空的放進去會被當成格式錯，而且會被誤認成交通票
+  if ((tc.rules ?? []).length || (tc.exclusions ?? []).length) result.transportCoverage = tc;
+  else delete result.transportCoverage;
   // 路線清單寫成範圍（「lines 1-14」「lines 20-28, 31, 151」）時拆成一條一條（2026-12-08）。
   // 為什麼：同一份條款，Salzburg Card 24h 讀成 1、2、3…，48h 讀成「lines 1-14」，名稱比對對不到「25」，48h 卡的公車就全部不算。
   // 只拆「整段都是數字、範圍、逗號」的寫法；「120/121 as far as Elixhausen」這種帶條件的不動
