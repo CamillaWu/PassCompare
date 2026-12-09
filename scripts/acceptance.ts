@@ -17,7 +17,7 @@ import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
-import { parseCbcRates, toTwd } from "../lib/fx";
+import { addExtraRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
@@ -111,6 +111,41 @@ console.log("\n分組額度（v3.19 決定 54，2026-12-09 Camilla 選乙）");
   const flatPlan = run(flat, days).results.find(r => r.planName === plan.planName)!;
   check("沒分組照舊共用一個額度（任選 3 全涵蓋）", flatPlan.price_total === pass.price, `實際 ${flatPlan?.price_total}`);
   check("推薦文字寫「A 組任選 1」", quotaLabel({ quota: 1, quotaGroup: "A" }) === "A 組任選 1" && quotaLabel({ quota: 3 }) === "任選 3");
+}
+
+console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，2026-12-09 Camilla 選乙）");
+{
+  // 仿 Go City 香港全包票：晴空塔 ¥2,100、東京鐵塔 ¥1,200、teamLab ¥3,800 分在第 1、2、3 天
+  const base = getMockData("tokyo");
+  const src = base.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  const ids = ["tkt_SKYTREE_02", "tkt_TOWER_01", "tkt_TEAMLAB_01"];
+  const cov = (id: string, extra: object = {}) => ({ ...src.coverage[0], mode: "full" as const, nameInTerms: id, match: { ticketId: id, method: "exact" as const }, conditions: [], ...extra });
+  const make = (patch: Partial<Pass>): SearchResults => ({
+    ...base,
+    passes: [{ ...src, id: "pass_TEST_FLEX", name: "全包票（測試用）", groupName: undefined, price: 4000, priceByDate: undefined, coverage: ids.map(id => cov(id)), ...patch } as Pass],
+  });
+  const spread = [1, 2, 3].map((d, i) => ({ dayIndex: d, items: [ticket(ids[i])] }));
+  const planOf = (data: SearchResults, days: ItineraryDay[]) => run(data, days).results.find(r => r.planName.includes("全包票"))!;
+
+  const flex = planOf(make({ validity: { type: "flexible_days", days: 2, withinDays: 14 } }), spread);
+  check("14 天內任選 2 天：挑第 1、3 天（晴空塔＋teamLab），東京鐵塔自付", flex.price_total === 4000 + 1200, `實際 ${flex.price_total}`);
+  check("收據寫用在第 1、3 天", JSON.stringify(flex).includes("用在第 1、3 天"));
+  const consec = planOf(make({ validity: { type: "consecutive_days", days: 2 } }), spread);
+  check("同一張票當連續 2 天只能用第 2–3 天，比彈性貴", consec.price_total === 4000 + 2100, `實際 ${consec.price_total}`);
+  const narrow = planOf(make({ validity: { type: "flexible_days", days: 2, withinDays: 2 } }), spread);
+  check("2 天內任選 2 天＝連續，挑不到第 3 天以外", narrow.price_total === 4000 + 2100, `實際 ${narrow.price_total}`);
+  const flexOut = run(make({ validity: { type: "flexible_days", days: 2, withinDays: 14 } }), spread);
+  check("計算前提寫出怎麼挑日子", flexOut.assumptions.some(a => a.key === "flexible_days"));
+
+  const oneDay = [{ dayIndex: 1, items: ids.map(id => ticket(id)) }];
+  const capped = planOf(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 } }), oneDay);
+  check("上限 ¥6,000：teamLab、晴空塔扣完剩 ¥100，東京鐵塔自付", capped.price_total === 4000 + 1200, `實際 ${capped.price_total}`);
+  check("東京鐵塔寫金額上限用完", JSON.stringify(capped.components.find(c => c.id === "tkt_TOWER_01")).includes("金額上限用完"));
+  const withCapPrice = planOf(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 }, coverage: ids.map(id => cov(id, id === "tkt_SKYTREE_02" ? { capPrice: 2500 } : {})) }), oneDay);
+  check("業者價 ¥2,500 比本站貴就照業者價扣：晴空塔扣不下、東京鐵塔扣得下", withCapPrice.price_total === 4000 + 2100, `實際 ${withCapPrice.price_total}`);
+  const noCap = planOf(make({ validity: { type: "calendar_days", days: 1 } }), oneDay);
+  check("沒有上限就三個都涵蓋（舊資料不受影響）", noCap.price_total === 4000, `實際 ${noCap.price_total}`);
+  check("計算前提寫出上限怎麼扣", run(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 } }), oneDay).assumptions.some(a => a.key === "value_cap"));
 }
 
 // ------------------------------------------------------------
@@ -1053,6 +1088,11 @@ console.log("\nB 站 約略台幣（中央銀行匯率）");
   check("交叉換算：₩1,000 = NT$22.86；寫成 USD/GBP 的反過來算：£1 = NT$40", Math.abs(fx!.twdPer.KRW * 1000 - 22.857) < 0.01 && Math.abs(fx!.twdPer.GBP - 40) < 1e-9);
   check("換成台幣取整數；沒有匯率就不給", toTwd(4600, "JPY", fx) === 920 && toTwd(100, "XYZ", fx) === undefined && toTwd(100, "JPY", null) === undefined);
   check("格式不對回 null", parseCbcRates({}) === null && parseCbcRates({ data: { dataSets: [["20261030", "-"]] } }) === null);
+  // 澳門幣（2026-12-09 選乙）：Frankfurter 給 1 港幣 = 1.03 澳門幣，乘央行港幣匯率；港幣 = 32/7.8 台幣
+  const mop = addExtraRates(fx!, [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }, { date: "2026-10-29", base: "HKD", quote: "JPY", rate: 99 }]);
+  check("澳門幣經港幣換算：MOP 100 = NT$398", toTwd(100, "MOP", mop) === Math.round(100 * (32 / 7.8) / 1.03) && toTwd(100, "MOP", mop) === 398, String(toTwd(100, "MOP", mop)));
+  check("只補央行沒有的貨幣，不覆蓋日圓；記下補了哪些", mop.twdPer.JPY === fx!.twdPer.JPY && mop.extra?.codes.join() === "MOP");
+  check("Frankfurter 格式不對就原樣回傳，沒有澳門幣", addExtraRates(fx!, { x: 1 }) === fx && toTwd(100, "MOP", fx) === undefined);
 }
 
 console.log("\nv3.7 AI 讀的通票記檢查方式（決定 41）");
@@ -1569,6 +1609,41 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("24H 全包：只付 ₩55,000", byPass("pass_ATT_PUS_VBP24")?.price_total === 55000, String(byPass("pass_ATT_PUS_VBP24")?.price_total));
     // BIG3：A 組只能選 1 個（選最貴的樂天世界），X the Sky ₩29,000、Luge ₩34,000 自付；釜山塔用 B 組
     check("BIG3：A 組只算 1 個，₩45,000＋29,000＋34,000＝₩108,000", byPass("pass_ATT_PUS_BIG3")?.price_total === 108000, String(byPass("pass_ATT_PUS_BIG3")?.price_total));
+  }
+
+  console.log("\n香港（2026-12-09 新地區，Camilla 選乙＝港澳一起做；澳門之後接）");
+  {
+    const d = getMockData("hongkong");
+    check("香港是港幣、Google 路線、國家 HK、不帶 MOCK_DATA", d.locationInfo.currencyCode === "HKD" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "HK" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    check("14 張通票都在：Go City 全包 7、Explorer 5、Essentials 1、港鐵遊客一日通 1", d.passes.length === 14 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(d.passes.map(p => p.id)));
+    // Go City 三種都涵蓋這 6 個景點裡的一部分；條款原名要對到門票，不然省的錢算不出來
+    const ai = d.passes.find(p => p.id === "pass_ATT_HKG_GCAI1")!;
+    const aiTickets = ai.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId).sort();
+    check("全包票對到 6 個景點的門票", aiTickets.length === 6, JSON.stringify(aiTickets));
+    check("全包 1～7 天都是「14 天內任選 N 天」、都有 purse 金額上限", d.passes.filter(p => p.id.startsWith("pass_ATT_HKG_GCAI")).every((p, i) => p.validity.type === "flexible_days" && p.validity.days === i + 1 && p.validity.withinDays === 14 && !!p.valueCap));
+    check("Essentials 分組：必去 A 組任選 1、B 組任選 2", (() => { const e = d.passes.find(p => p.id === "pass_ATT_HKG_GCES")!; return e.coverage.every(c => c.mode === "quota" && (c.quotaGroup === "A" ? c.quota === 1 : c.quotaGroup === "B" && c.quota === 2)); })());
+    check("港鐵遊客一日通是交通票、24 小時", (() => { const m = d.passes.find(p => p.id === "pass_TRN_HKG_MTRDAY")!; return m.category === "transport" && m.validity.type === "continuous_hours" && m.validity.hours === 24; })());
+    check("尖沙咀、山頂、昂坪都歸到香港地區", [{ lat: 22.2946, lng: 114.1747 }, { lat: 22.2711, lng: 114.1497 }, { lat: 22.2564, lng: 113.9017 }].every(p => findRegion(p)?.key === "hongkong"));
+    // 一天去昂坪 360、海洋公園、山頂纜車、杜莎：門票 HK$1,315
+    const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_NP360_STANDARD"), ticket("tkt_OCEAN_PARK"), ticket("tkt_PEAK_TRAM_COMBO"), ticket("tkt_MADAME_TUSSAUDS_HK")] }]);
+    const byPass = (o: typeof out, id: string) => o.results.find(r => r.components.some(c => c.id === id))!;
+    check("單買門票合計 HK$1,315", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 1315);
+    // 視窗長 14 天，但畫面要寫用在哪天：一天的行程不能寫成「第 1～3 天」
+    check("全包 1 天的用在哪天寫第 1 天，不是整個 14 天", (() => { const w = byPass(out, "pass_ATT_HKG_GCAI1")?.passWindows[0]; return w?.fromDay === 1 && w?.toDay === 1; })(), JSON.stringify(byPass(out, "pass_ATT_HKG_GCAI1")?.passWindows));
+    check("全包 1 天：只付 HK$799，是最划算", byPass(out, "pass_ATT_HKG_GCAI1")?.price_total === 799 && byPass(out, "pass_ATT_HKG_GCAI1").isBestValue, String(byPass(out, "pass_ATT_HKG_GCAI1")?.price_total));
+    // Explorer 選 3：引擎挑最貴的 3 個（海洋公園 538、杜莎 300、昂坪 295），山頂纜車 182 自付
+    check("Explorer 選 3：HK$899＋山頂纜車 182＝HK$1,081", byPass(out, "pass_ATT_HKG_GCEX3")?.price_total === 1081, String(byPass(out, "pass_ATT_HKG_GCEX3")?.price_total));
+    // Essentials：A 組選昂坪、B 組選杜莎＋山頂；海洋公園不在 Essentials，自付 538
+    // 畫面只列前幾名，Essentials 排不進去：只留它一張單獨算
+    const esOut = run({ ...d, passes: d.passes.filter(p => p.id === "pass_ATT_HKG_GCES") }, [{ dayIndex: 1, items: [ticket("tkt_NP360_STANDARD"), ticket("tkt_OCEAN_PARK"), ticket("tkt_PEAK_TRAM_COMBO"), ticket("tkt_MADAME_TUSSAUDS_HK")] }]);
+    check("Essentials：HK$749＋海洋公園 538＝HK$1,287", byPass(esOut, "pass_ATT_HKG_GCES")?.price_total === 1287, String(byPass(esOut, "pass_ATT_HKG_GCES")?.price_total));
+    // 14 天內任選：第 1 天海洋公園＋杜莎、第 9 天昂坪＋山頂。全包 2 天兩天都包；全包 1 天只包較貴那天
+    const two = run(d, [{ dayIndex: 1, items: [ticket("tkt_OCEAN_PARK"), ticket("tkt_MADAME_TUSSAUDS_HK")] }, { dayIndex: 9, items: [ticket("tkt_NP360_STANDARD"), ticket("tkt_PEAK_TRAM_COMBO")] }]);
+    check("隔 8 天的兩天：全包 2 天 HK$1,249 兩天都包（14 天內任選）", byPass(two, "pass_ATT_HKG_GCAI2")?.price_total === 1249, String(byPass(two, "pass_ATT_HKG_GCAI2")?.price_total));
+    check("全包 1 天只包第 1 天：HK$799＋第 9 天 477＝HK$1,276", byPass(two, "pass_ATT_HKG_GCAI1")?.price_total === 1276, String(byPass(two, "pass_ATT_HKG_GCAI1")?.price_total));
+    // Explorer 首次使用起 30 天、不限哪幾天：挑最貴的 3 個（海洋公園、杜莎、昂坪），山頂 182 自付，比全包 2 天便宜
+    check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
   }
 
   console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
