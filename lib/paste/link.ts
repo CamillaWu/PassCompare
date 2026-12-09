@@ -165,7 +165,8 @@ export function kmlToText(kml: string): string {
 }
 
 /** 標題像「Day1」「第 2 天」「10/24」「D3」：部落格行程文常把每天寫成小標 */
-const DAY_HEADING = /day\s*\d|第\s*[一二三四五六七八九十\d]{1,3}\s*[天日]|\b\d{1,2}\s*[\/.月]\s*\d{1,2}|\bD\d{1,2}\b/i;
+// 日文部落格寫「１日目」（全形數字也算，2026-12-09 sonmarin.com 那篇）
+const DAY_HEADING = /day\s*[\d０-９]|第\s*[一二三四五六七八九十\d０-９]{1,3}\s*[天日]|[\d０-９一二三四五六七八九十]{1,3}\s*日目|\b\d{1,2}\s*[\/.月]\s*\d{1,2}|\bD\d{1,2}\b/i;
 
 /**
  * 只取每天的小標（2026-12-09 Camilla 貼部落格行程文 listentolu.com，整頁 8,045 字超過上限）。

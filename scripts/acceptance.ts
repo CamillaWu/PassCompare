@@ -1834,6 +1834,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const blog = `<html><head><title>北海道秋季8天7夜</title></head><body><h2>北海道秋季8天7夜每日行程</h2><h2>Day1：新千歲機場 / 札幌薄野</h2><p>${"心得很長。".repeat(50)}</p><h3>Day2：余市海鮮工房 &amp; 小樽堺町通</h3><p>照片說明</p><h2>熱門文章與頁面︰</h2><aside><h3>沖繩自駕5天4夜行程表</h3></aside></body></html>`;
     check("部落格：整頁沒超過就照整頁讀", pageToText(blog, "text/html", "other", 5000).includes("心得很長"));
     check("部落格：整頁太長改送每天的小標，側欄文章不算", pageToText(blog, "text/html", "other", 100) === "北海道秋季8天7夜\nDay1：新千歲機場 / 札幌薄野\nDay2：余市海鮮工房 & 小樽堺町通", JSON.stringify(pageToText(blog, "text/html", "other", 100)));
+    check("日文「１日目」「2日目」也算分天的小標", dayHeadings("<h2>北海道ドライブ１日目 千歳から稚内へ</h2><h2>2日目 稚内から網走</h2>")?.split("\n").length === 2);
     check("沒有分天的小標就不改（回 null）", dayHeadings("<h2>札幌美食</h2><h2>函館夜景</h2><h2>Day 1 只有一個</h2>") === null);
     // 2026-12-09 Camilla 給的測試連結：App 分享的 Funliday 地圖版（帶登入憑證）、發布到網路的試算表、欄位很多的試算表
     const flMap = planLink(new URL("https://maps.funliday.com/p/someone/trips/638c01668cda920033fda238?member_id=abc&token=SECRET&hl=zh_tw"));
