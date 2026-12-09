@@ -15,6 +15,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 | 文件正本 | Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`，起點 `_index`，**全部文件的地圖在 `_index` 的「🧭 文件地圖」，dataview 依每份文件的 `Summary` 自動產生**，不用手改；進度看 `_🪧【Kanban】票券通卡比價王.md`。倉庫 `docs/` 只是封存。vault 不在工作資料夾內，Bash 寫入要 `dangerouslyDisableSandbox: true`；Write／Edit 可直接用 |
 | AI PM 觀念卡 | vault `2 Areas/AI PM/`，一個觀念一張，標題不用【】；`Source_Type: 🤖 AI`、`Source: Claude` |
 | 私人資料 | `scripts/private/`（gitignored，Camilla 的北海道行程），不能 commit、不能貼到外部 |
+| 通票官網原文 | `scripts/private/sources/`（gitignored，平放，檔名【F8 地區】前綴）。2026-12-09 從 vault `04 原文` 搬出（vault 走 iCloud，她不要原文進 iCloud；評測她直接 Google 查，不對原文）。倉庫公開，**絕不能 commit**。`F8_DOCS_DIR` 指這裡；worktree 寫主資料夾絕對路徑。**超過 5 MB 的 PDF 不存**，網址記在同資料夾 `_網址清單.md`。確認清單還在 vault `03 驗證/確認清單/` |
 | 金鑰 | 只在 `.env.local`，不印出值 |
 
 ## 分支、commit、push

@@ -9,6 +9,7 @@
  */
 import { readFileSync, existsSync, appendFileSync, mkdirSync } from "fs";
 import { join, extname, basename } from "path";
+import { homedir } from "os";
 import { PassSchema, type Pass } from "../../lib/types/schema";
 import { callClaude, claudeCostUsd, type Part, type Content, type CallOptions, type Grounding, type ClaudeUsage } from "./claude";
 
@@ -48,7 +49,18 @@ export const DEV = process.argv.includes("--dev");
 export const MODEL = arg("model") ?? (PROVIDER === "claude"
   ? (DEV ? (get("CLAUDE_MODEL_DEV") ?? "claude-haiku-5-5") : (get("CLAUDE_MODEL") ?? "claude-sonnet-5-5"))
   : (DEV ? (get("GEMINI_MODEL_DEV") ?? "gemini-3.5-flash-lite") : (get("GEMINI_MODEL") ?? "")));
-export const DOCS = get("F8_DOCS_DIR") ?? "";
+/**
+ * 官網原文資料夾。2026-12-09 Camilla 決定：原文搬出 Obsidian vault（vault 走 iCloud 同步，她不想讓官網原文進 iCloud），
+ * 改放 Mac 本機 scripts/private/sources/（gitignored；倉庫公開、原文有版權，絕不能 commit）。
+ * worktree 裡的 scripts/private 是空的，所以各 worktree 的 .env.local 要寫主資料夾的絕對路徑；沒寫才用本資料夾的。
+ */
+export const DOCS = get("F8_DOCS_DIR") ?? join(ROOT, "scripts/private/sources");
+/**
+ * vault 的專案資料夾（確認清單、成本模型在這裡）。以前從 DOCS 往上一層推算，原文搬出 vault 後就推不到了，
+ * 所以跟 check-docs、log-cost 一樣：先看環境變數／.env.local 的 VAULT_PROJECT_DIR，沒有就用 Camilla Mac 的預設位置。
+ */
+export const VAULT = process.env.VAULT_PROJECT_DIR ?? get("VAULT_PROJECT_DIR")
+  ?? join(homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王");
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 type Effort = typeof EFFORTS[number];

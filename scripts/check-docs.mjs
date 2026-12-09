@@ -95,5 +95,16 @@ console.log("\n文件地圖（Summary）");
   else ok(`${docs.length} 份文件都有 Summary`);
 }
 
+// 2026-12-09 Camilla 決定：官網原文搬出 vault（vault 走 iCloud），改放 Mac 本機 scripts/private/sources/（gitignored）。
+// 為什麼要查：倉庫是公開的，原文有版權，一不小心 git add -f 就會推上 GitHub；04 原文 再出現代表有串照舊路徑存檔。
+console.log("\n官網原文位置");
+{
+  const tracked = execFileSync("git", ["ls-files", "scripts/private"], { cwd: ROOT, encoding: "utf8" }).trim();
+  if (tracked) fail(`scripts/private/ 有檔案進了 git（倉庫公開，原文與私人資料不能 commit）：${tracked.split("\n").slice(0, 5).join("、")}`);
+  else ok("scripts/private/ 沒有檔案進 git");
+  if (existsSync(join(VAULT, "04 原文"))) fail("vault 又出現「04 原文」：原文要存 scripts/private/sources/，不要放 iCloud 的 vault");
+  else ok("vault 沒有 04 原文（原文在本機 scripts/private/sources/）");
+}
+
 console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");
 process.exit(bad ? 1 : 0);

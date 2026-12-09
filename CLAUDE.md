@@ -8,6 +8,8 @@
 
 正本在 Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`。**全部文件的地圖在 `_index：票券通卡比價王` 的「🧭 文件地圖」，由 dataview 自動產生**（讀每份文件開頭的 `Summary`）。新文件放進 `01 產品`／`02 規格`／`03 驗證`（評測放 `03 驗證/評測/`，門票價格對照表放 `03 驗證/對照表/`）、寫好 `Summary` 就會出現，不用手改地圖；等 Camilla 勾或選的，開頭加 `待Camilla: 要她做什麼`，會自動列到 `_index` 最上面。這裡只放照任務分的短表。
 
+**通票官網原文不在 vault**：放 Mac 本機 `scripts/private/sources/`（gitignored，倉庫公開、原文有版權，絕不能 commit）。2026-12-09 Camilla 決定搬出 vault，因為 vault 走 iCloud 同步。`.env.local` 的 `F8_DOCS_DIR` 指這裡（worktree 寫主資料夾的絕對路徑）；確認清單仍在 vault `03 驗證/確認清單/`（`VAULT_PROJECT_DIR` 或預設 vault 路徑）。超過 5 MB 的 PDF 不存，網址記在 `scripts/private/sources/_網址清單.md`。
+
 PRD（175 KB）、資料契約（101 KB）、`評測/`【評測】F8 批改表（209 KB）很大：先 `grep -n '^## '` 找章節，只讀需要的那段。
 
 | 要做什麼 | 先讀 |
