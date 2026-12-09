@@ -827,7 +827,7 @@
   },
   "omnia_72h": {
     "name": "OMNIA Card 72H",
-    "focus": "大人（+18）價 149，用原價、不要用 9 折促銷價。72 小時，從第一次使用起算（first_use）；最晚 2027-06-30 用完（lastDate）。OMNIA 服務（梵蒂岡博物館＋西斯汀禮拜堂、拉特朗聖若望大殿迴廊、馬梅爾定監獄、觀光巴士）各放 coverage（mode full）；觀光巴士 2027-01-01 起不含，寫進 purchaseNotes 並放 usableOn 不用，條件寫 other「2027-01-01 起使用不含」。另含 Roma Pass 72h：Roma Pass 博物館清單每個設施放 coverage（mode quota、quota 2），規則照 Roma Pass（任選、不要填 quotaOrder）；ATAC 市區公車地鐵 72 小時填 transportCoverage。要先到 ORP 辦公室取卡，寫進 purchaseNotes。",
+    "focus": "大人（+18）價 149，用原價、不要用 9 折促銷價。72 小時，從第一次使用起算（first_use）；最晚 2027-06-30 用完（lastDate）。OMNIA 服務（梵蒂岡博物館＋西斯汀禮拜堂、拉特朗聖若望大殿迴廊、馬梅爾定監獄、觀光巴士）各放 coverage（mode full）；觀光巴士 2027-01-01 起使用的卡不含：寫進 purchaseNotes，觀光巴士那筆 coverage 的條件寫 other「2027-01-01 起使用不含」。另含 Roma Pass 72h：Roma Pass 博物館清單每個設施放 coverage（mode quota、quota 2），規則照 Roma Pass（任選、不要填 quotaOrder）；ATAC 市區公車地鐵 72 小時填 transportCoverage。要先到 ORP 辦公室取卡，寫進 purchaseNotes。",
     "files": [
       {
         "id": "omnia",
@@ -848,7 +848,7 @@
   },
   "gocity_rome_explorer_2": {
     "name": "Go City Rome Explorer Pass 2 choice",
-    "focus": "只填「2 choice」，price 填 89。34 個景點每個放 coverage（mode quota、quota 2），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」填 capPrice 不用（沒有金額上限），不要填 valueCap。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「2 choice」，price 填 89。34 個景點每個放 coverage（mode quota、quota 2），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -862,7 +862,7 @@
   },
   "gocity_rome_explorer_3": {
     "name": "Go City Rome Explorer Pass 3 choice",
-    "focus": "只填「3 choice」，price 填 119。34 個景點每個放 coverage（mode quota、quota 3），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」填 capPrice 不用（沒有金額上限），不要填 valueCap。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「3 choice」，price 填 119。34 個景點每個放 coverage（mode quota、quota 3），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -876,7 +876,7 @@
   },
   "gocity_rome_explorer_4": {
     "name": "Go City Rome Explorer Pass 4 choice",
-    "focus": "只填「4 choice」，price 填 144。34 個景點每個放 coverage（mode quota、quota 4），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」填 capPrice 不用（沒有金額上限），不要填 valueCap。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「4 choice」，price 填 144。34 個景點每個放 coverage（mode quota、quota 4），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -890,7 +890,7 @@
   },
   "gocity_rome_explorer_5": {
     "name": "Go City Rome Explorer Pass 5 choice",
-    "focus": "只填「5 choice」，price 填 164。34 個景點每個放 coverage（mode quota、quota 5），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」填 capPrice 不用（沒有金額上限），不要填 valueCap。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「5 choice」，price 填 164。34 個景點每個放 coverage（mode quota、quota 5），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -904,7 +904,7 @@
   },
   "gocity_rome_explorer_6": {
     "name": "Go City Rome Explorer Pass 6 choice",
-    "focus": "只填「6 choice」，price 填 184。34 個景點每個放 coverage（mode quota、quota 6），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」填 capPrice 不用（沒有金額上限），不要填 valueCap。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「6 choice」，price 填 184。34 個景點每個放 coverage（mode quota、quota 6），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
@@ -918,7 +918,7 @@
   },
   "gocity_rome_explorer_7": {
     "name": "Go City Rome Explorer Pass 7 choice",
-    "focus": "只填「7 choice」，price 填 204。34 個景點每個放 coverage（mode quota、quota 7），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」填 capPrice 不用（沒有金額上限），不要填 valueCap。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
+    "focus": "只填「7 choice」，price 填 204。34 個景點每個放 coverage（mode quota、quota 7），nameInTerms 照抄；每處限一次（once_per_pass）；「Booking required」寫 reservation_required；「Currently unavailable」的不放。「Without a pass: up to €X」只是參考價：這張票沒有金額上限，不要填 valueCap，也不要填 capPrice。效期：第一次使用起 30 天（continuous_days 30，first_use）。沒啟用的 90 天內可退，寫進 purchaseNotes。不含大眾運輸。",
     "files": [
       {
         "id": "gc_rome",
