@@ -84,9 +84,15 @@ console.log("\n文件地圖（Summary）");
 {
   const index = read("_index：票券通卡比價王.md");
   if (!/## 🧭 文件地圖[\s\S]*?```dataviewjs/.test(index)) fail("_index 的「🧭 文件地圖」不是自動產生的 dataviewjs（被改回手寫了？）");
-  // 2026-12-09 Camilla：對照表越來越多，從 03 驗證 根目錄搬進 03 驗證/對照表/，這裡跟著加，否則漏查 Summary
-  const dirs = ["01 產品", "02 規格", "03 驗證", "03 驗證/評測", "03 驗證/對照表"];
-  const docs = dirs.flatMap(dir => readdirSync(join(VAULT, dir)).filter(f => f.endsWith(".md")).map(f => join(dir, f)));
+  // 2026-12-10 Camilla 選丙：01／02／03 底下的子資料夾自動往下找，跟 _index 地圖同一套規則。
+  // 為什麼：以前資料夾寫死在這裡和地圖兩處，每開一個子資料夾（對照表/、通票清單/、策略/）都要兩邊手加，忘一邊就漏。
+  // 確認清單/ 由程式寫入、地圖也不列，所以不查。
+  const walk = dir => readdirSync(join(VAULT, dir), { withFileTypes: true }).flatMap(e => {
+    const rel = join(dir, e.name);
+    if (e.isDirectory()) return e.name === "確認清單" ? [] : walk(rel);
+    return e.name.endsWith(".md") ? [rel] : [];
+  });
+  const docs = ["01 產品", "02 規格", "03 驗證"].flatMap(walk);
   const noSummary = docs.filter(f => {
     const fm = read(f).match(/^---\n([\s\S]*?)\n---/);
     return !fm || !/^Summary: *\S/m.test(fm[1]);
