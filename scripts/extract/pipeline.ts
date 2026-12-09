@@ -89,9 +89,11 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   // BIG3／BIG5 是「A 組選幾個＋B 組選幾個」，用契約 v3.19 的分組額度（決定 54，Camilla 選乙）。
   // 實體卡要自己儲值才能搭車，票價不含車資，所以這兩張沒有交通涵蓋（城市觀光巴士、海岸列車在免費景點清單裡，當景點算）
   busan_24h: { file: "visit-busan-pass-24h.ts", exportName: "VISIT_BUSAN_PASS_24H", id: "pass_ATT_PUS_VBP24", cities: ["釜山"], category: "attraction",
-    groupName: "Visit Busan Pass", passName: "24H", summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 24 小時；不含地鐵公車車資。" },
+    groupName: "Visit Busan Pass", passName: "24H",
+    // 「每處限免費入場一次」是 AI 把每個景點的固定說明寫成條件；換成每處限一次，不然引擎會把整張當「有條件、不算」
+    oncePerPassTexts: ["每處限免費入場一次"], summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 24 小時；不含地鐵公車車資。" },
   busan_48h: { file: "visit-busan-pass-48h.ts", exportName: "VISIT_BUSAN_PASS_48H", id: "pass_ATT_PUS_VBP48", cities: ["釜山"], category: "attraction",
-    groupName: "Visit Busan Pass", passName: "48H", summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 48 小時；不含地鐵公車車資。" },
+    groupName: "Visit Busan Pass", passName: "48H", oncePerPassTexts: ["每處限免費入場或兌換一次"], summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 48 小時；不含地鐵公車車資。" },
   busan_big3: { file: "visit-busan-pass-big3.ts", exportName: "VISIT_BUSAN_PASS_BIG3", id: "pass_ATT_PUS_BIG3", cities: ["釜山"], category: "attraction",
     groupName: "Visit Busan Pass", passName: "BIG3", summary: "A 組任選 1 個＋B 組任選 2 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
   busan_big5: { file: "visit-busan-pass-big5.ts", exportName: "VISIT_BUSAN_PASS_BIG5", id: "pass_ATT_PUS_BIG5", cities: ["釜山"], category: "attraction",

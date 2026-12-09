@@ -1535,6 +1535,28 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("歐元小數：要塞 19.2＋纜車 34＋動物園 17＋3 趟薩爾斯堡單程 €2.5 ＝ €77.7，沒有浮點誤差", base.price_total === 77.7, String(base.price_total));
   }
 
+  console.log("\n釜山（2026-12-09 新地區，Camilla 選甲）");
+  {
+    const d = getMockData("busan");
+    check("釜山是韓元、Google 路線、國家 KR、不帶 MOCK_DATA", d.locationInfo.currencyCode === "KRW" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "KR" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    check("4 張 Visit Busan Pass 都在、都是景點票（不含交通）", ["pass_ATT_PUS_VBP24", "pass_ATT_PUS_VBP48", "pass_ATT_PUS_BIG3", "pass_ATT_PUS_BIG5"].every(id => d.passes.some(p => p.id === id && p.category === "attraction" && !p.transportCoverage)));
+    // 9 個景點的條款原名都要對到門票，不然通票省的錢算不出來
+    const unmatched = d.passes.flatMap(p => d.attractions.flatMap(a => a.ticketOptions.map(t => t.id)).filter(id => !p.coverage.some(c => c.match?.ticketId === id)).map(id => `${p.id}:${id}`));
+    check("4 張通票都對得到 9 個景點的門票", unmatched.length === 0, JSON.stringify(unmatched));
+    // 「每處限免費入場一次」換成每處限一次，不能留成「其他條件」（留著引擎會整條不算）
+    check("24H、48H 沒有留下「其他條件」", d.passes.every(p => p.coverage.every(c => c.conditions.every(k => k.kind !== "other"))));
+    check("BIG3 分組：A 組任選 1、B 組任選 2", (() => { const b = d.passes.find(p => p.id === "pass_ATT_PUS_BIG3")!; return b.coverage.every(c => c.mode === "quota" && (c.quotaGroup === "A" ? c.quota === 1 : c.quotaGroup === "B" && c.quota === 2)); })());
+    check("釜山塔、海雲台、機張都歸到釜山地區", [{ lat: 35.1007733, lng: 129.032547 }, { lat: 35.1605444, lng: 129.169631 }, { lat: 35.1946426, lng: 129.214774 }].every(p => findRegion(p)?.key === "busan"));
+    // 一天去樂天世界、X the Sky、Luge（A 組 3 個）＋釜山塔（B）：門票 ₩124,000
+    const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_LOTTE_WORLD_BUSAN"), ticket("tkt_X_THE_SKY"), ticket("tkt_SKYLINE_LUGE"), ticket("tkt_BUSAN_TOWER")] }]);
+    const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id))!;
+    check("單買門票合計 ₩124,000", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 124000);
+    check("24H 全包：只付 ₩55,000", byPass("pass_ATT_PUS_VBP24")?.price_total === 55000, String(byPass("pass_ATT_PUS_VBP24")?.price_total));
+    // BIG3：A 組只能選 1 個（選最貴的樂天世界），X the Sky ₩29,000、Luge ₩34,000 自付；釜山塔用 B 組
+    check("BIG3：A 組只算 1 個，₩45,000＋29,000＋34,000＝₩108,000", byPass("pass_ATT_PUS_BIG3")?.price_total === 108000, String(byPass("pass_ATT_PUS_BIG3")?.price_total));
+  }
+
   console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
   {
     const d = getMockData("austria");
