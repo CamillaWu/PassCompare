@@ -1611,6 +1611,41 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("BIG3：A 組只算 1 個，₩45,000＋29,000＋34,000＝₩108,000", byPass("pass_ATT_PUS_BIG3")?.price_total === 108000, String(byPass("pass_ATT_PUS_BIG3")?.price_total));
   }
 
+  console.log("\n香港（2026-12-09 新地區，Camilla 選乙＝港澳一起做；澳門之後接）");
+  {
+    const d = getMockData("hongkong");
+    check("香港是港幣、Google 路線、國家 HK、不帶 MOCK_DATA", d.locationInfo.currencyCode === "HKD" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "HK" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    check("14 張通票都在：Go City 全包 7、Explorer 5、Essentials 1、港鐵遊客一日通 1", d.passes.length === 14 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(d.passes.map(p => p.id)));
+    // Go City 三種都涵蓋這 6 個景點裡的一部分；條款原名要對到門票，不然省的錢算不出來
+    const ai = d.passes.find(p => p.id === "pass_ATT_HKG_GCAI1")!;
+    const aiTickets = ai.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId).sort();
+    check("全包票對到 6 個景點的門票", aiTickets.length === 6, JSON.stringify(aiTickets));
+    check("全包 1～7 天都是「14 天內任選 N 天」、都有 purse 金額上限", d.passes.filter(p => p.id.startsWith("pass_ATT_HKG_GCAI")).every((p, i) => p.validity.type === "flexible_days" && p.validity.days === i + 1 && p.validity.withinDays === 14 && !!p.valueCap));
+    check("Essentials 分組：必去 A 組任選 1、B 組任選 2", (() => { const e = d.passes.find(p => p.id === "pass_ATT_HKG_GCES")!; return e.coverage.every(c => c.mode === "quota" && (c.quotaGroup === "A" ? c.quota === 1 : c.quotaGroup === "B" && c.quota === 2)); })());
+    check("港鐵遊客一日通是交通票、24 小時", (() => { const m = d.passes.find(p => p.id === "pass_TRN_HKG_MTRDAY")!; return m.category === "transport" && m.validity.type === "continuous_hours" && m.validity.hours === 24; })());
+    check("尖沙咀、山頂、昂坪都歸到香港地區", [{ lat: 22.2946, lng: 114.1747 }, { lat: 22.2711, lng: 114.1497 }, { lat: 22.2564, lng: 113.9017 }].every(p => findRegion(p)?.key === "hongkong"));
+    // 一天去昂坪 360、海洋公園、山頂纜車、杜莎：門票 HK$1,315
+    const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_NP360_STANDARD"), ticket("tkt_OCEAN_PARK"), ticket("tkt_PEAK_TRAM_COMBO"), ticket("tkt_MADAME_TUSSAUDS_HK")] }]);
+    const byPass = (o: typeof out, id: string) => o.results.find(r => r.components.some(c => c.id === id))!;
+    check("單買門票合計 HK$1,315", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 1315);
+    // 視窗長 14 天，但畫面要寫用在哪天：一天的行程不能寫成「第 1～3 天」
+    check("全包 1 天的用在哪天寫第 1 天，不是整個 14 天", (() => { const w = byPass(out, "pass_ATT_HKG_GCAI1")?.passWindows[0]; return w?.fromDay === 1 && w?.toDay === 1; })(), JSON.stringify(byPass(out, "pass_ATT_HKG_GCAI1")?.passWindows));
+    check("全包 1 天：只付 HK$799，是最划算", byPass(out, "pass_ATT_HKG_GCAI1")?.price_total === 799 && byPass(out, "pass_ATT_HKG_GCAI1").isBestValue, String(byPass(out, "pass_ATT_HKG_GCAI1")?.price_total));
+    // Explorer 選 3：引擎挑最貴的 3 個（海洋公園 538、杜莎 300、昂坪 295），山頂纜車 182 自付
+    check("Explorer 選 3：HK$899＋山頂纜車 182＝HK$1,081", byPass(out, "pass_ATT_HKG_GCEX3")?.price_total === 1081, String(byPass(out, "pass_ATT_HKG_GCEX3")?.price_total));
+    // Essentials：A 組選昂坪、B 組選杜莎＋山頂；海洋公園不在 Essentials，自付 538
+    // 畫面只列前幾名，Essentials 排不進去：只留它一張單獨算
+    const esOut = run({ ...d, passes: d.passes.filter(p => p.id === "pass_ATT_HKG_GCES") }, [{ dayIndex: 1, items: [ticket("tkt_NP360_STANDARD"), ticket("tkt_OCEAN_PARK"), ticket("tkt_PEAK_TRAM_COMBO"), ticket("tkt_MADAME_TUSSAUDS_HK")] }]);
+    check("Essentials：HK$749＋海洋公園 538＝HK$1,287", byPass(esOut, "pass_ATT_HKG_GCES")?.price_total === 1287, String(byPass(esOut, "pass_ATT_HKG_GCES")?.price_total));
+    // 14 天內任選：第 1 天海洋公園＋杜莎、第 9 天昂坪＋山頂。全包 2 天兩天都包；全包 1 天只包較貴那天
+    const two = run(d, [{ dayIndex: 1, items: [ticket("tkt_OCEAN_PARK"), ticket("tkt_MADAME_TUSSAUDS_HK")] }, { dayIndex: 9, items: [ticket("tkt_NP360_STANDARD"), ticket("tkt_PEAK_TRAM_COMBO")] }]);
+    check("隔 8 天的兩天：全包 2 天 HK$1,249 兩天都包（14 天內任選）", byPass(two, "pass_ATT_HKG_GCAI2")?.price_total === 1249, String(byPass(two, "pass_ATT_HKG_GCAI2")?.price_total));
+    check("全包 1 天只包第 1 天：HK$799＋第 9 天 477＝HK$1,276", byPass(two, "pass_ATT_HKG_GCAI1")?.price_total === 1276, String(byPass(two, "pass_ATT_HKG_GCAI1")?.price_total));
+    // Explorer 首次使用起 30 天、不限哪幾天：挑最貴的 3 個（海洋公園、杜莎、昂坪），山頂 182 自付，比全包 2 天便宜
+    check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
+  }
+
   console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
   {
     const d = getMockData("austria");

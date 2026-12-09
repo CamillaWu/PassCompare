@@ -1,5 +1,19 @@
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
+import { GOCITY_HK_AI1 } from "./extracted/gocity-hk-all-inclusive-1";
+import { GOCITY_HK_AI2 } from "./extracted/gocity-hk-all-inclusive-2";
+import { GOCITY_HK_AI3 } from "./extracted/gocity-hk-all-inclusive-3";
+import { GOCITY_HK_AI4 } from "./extracted/gocity-hk-all-inclusive-4";
+import { GOCITY_HK_AI5 } from "./extracted/gocity-hk-all-inclusive-5";
+import { GOCITY_HK_AI6 } from "./extracted/gocity-hk-all-inclusive-6";
+import { GOCITY_HK_AI7 } from "./extracted/gocity-hk-all-inclusive-7";
+import { GOCITY_HK_EX3 } from "./extracted/gocity-hk-explorer-3";
+import { GOCITY_HK_EX4 } from "./extracted/gocity-hk-explorer-4";
+import { GOCITY_HK_EX5 } from "./extracted/gocity-hk-explorer-5";
+import { GOCITY_HK_EX6 } from "./extracted/gocity-hk-explorer-6";
+import { GOCITY_HK_EX7 } from "./extracted/gocity-hk-explorer-7";
+import { GOCITY_HK_ES } from "./extracted/gocity-hk-essentials";
+import { MTR_TOURIST_DAY_PASS } from "./extracted/mtr-tourist-day-pass";
 
 // ==========================================
 // 香港
@@ -87,5 +101,9 @@ export const HONGKONG_DATA: CityData = {
       ticketOptions: [{ id: "tkt_LEGOLAND_DC_HK", name: "一般入場 (每人)", price: 199, description: "事先訂票起價；當天現場 HK$240。", provenance: official("LEGOLAND Discovery Centre 香港官網票價", "https://www.legolanddiscoverycentre.com/hong-kong/en/tickets-passes"), flags: [] }],
     },
   ],
-  passes: [],
+  passes: [
+    GOCITY_HK_AI1, GOCITY_HK_AI2, GOCITY_HK_AI3, GOCITY_HK_AI4, GOCITY_HK_AI5, GOCITY_HK_AI6, GOCITY_HK_AI7,
+    GOCITY_HK_EX3, GOCITY_HK_EX4, GOCITY_HK_EX5, GOCITY_HK_EX6, GOCITY_HK_EX7,
+    GOCITY_HK_ES, MTR_TOURIST_DAY_PASS,
+  ],
 };
