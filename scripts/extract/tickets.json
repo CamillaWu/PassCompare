@@ -1202,5 +1202,817 @@
       }
     ],
     "fetched_at": "2026-12-09T11:20:00Z"
+  },
+  "ldn_pass_1d": {
+    "name": "The London Pass 1 day（consecutive）",
+    "focus": "同一頁有 1～10 天，且每個天數有連續（CONSECUTIVE）與非連續（NON_CONSECUTIVE，14 天內）兩種價，只填「1 day」連續版成人票（validity 填 consecutive_days 1，第一次入場起算，每天到午夜）。這是 credits 制：FAQ「credits package maximum credit values」表連續版成人 1 日的最高額度寫進 purchaseNotes.note（1 credit＝£1，扣景點單買成人價）。景點清單 115 項全部放 coverage（mode full）。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_pass_2d": {
+    "name": "The London Pass 2 days（consecutive）",
+    "focus": "同一頁有 1～10 天，且每個天數有連續（CONSECUTIVE）與非連續（NON_CONSECUTIVE，14 天內）兩種價，只填「2 days」連續版成人票（validity 填 consecutive_days 2，第一次入場起算，每天到午夜）。這是 credits 制：FAQ「credits package maximum credit values」表連續版成人 2 日的最高額度寫進 purchaseNotes.note（1 credit＝£1，扣景點單買成人價）。景點清單 115 項全部放 coverage（mode full）。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_pass_3d": {
+    "name": "The London Pass 3 days（consecutive）",
+    "focus": "同一頁有 1～10 天，且每個天數有連續（CONSECUTIVE）與非連續（NON_CONSECUTIVE，14 天內）兩種價，只填「3 days」連續版成人票（validity 填 consecutive_days 3，第一次入場起算，每天到午夜）。這是 credits 制：FAQ「credits package maximum credit values」表連續版成人 3 日的最高額度寫進 purchaseNotes.note（1 credit＝£1，扣景點單買成人價）。景點清單 115 項全部放 coverage（mode full）。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_pass_4d": {
+    "name": "The London Pass 4 days（consecutive）",
+    "focus": "同一頁有 1～10 天，且每個天數有連續（CONSECUTIVE）與非連續（NON_CONSECUTIVE，14 天內）兩種價，只填「4 days」連續版成人票（validity 填 consecutive_days 4，第一次入場起算，每天到午夜）。這是 credits 制：FAQ「credits package maximum credit values」表連續版成人 4 日的最高額度寫進 purchaseNotes.note（1 credit＝£1，扣景點單買成人價）。景點清單 115 項全部放 coverage（mode full）。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_pass_5d": {
+    "name": "The London Pass 5 days（consecutive）",
+    "focus": "同一頁有 1～10 天，且每個天數有連續（CONSECUTIVE）與非連續（NON_CONSECUTIVE，14 天內）兩種價，只填「5 days」連續版成人票（validity 填 consecutive_days 5，第一次入場起算，每天到午夜）。這是 credits 制：FAQ「credits package maximum credit values」表連續版成人 5 日的最高額度寫進 purchaseNotes.note（1 credit＝£1，扣景點單買成人價）。景點清單 115 項全部放 coverage（mode full）。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_pass_6d": {
+    "name": "The London Pass 6 days（consecutive）",
+    "focus": "同一頁有 1～10 天，且每個天數有連續（CONSECUTIVE）與非連續（NON_CONSECUTIVE，14 天內）兩種價，只填「6 days」連續版成人票（validity 填 consecutive_days 6，第一次入場起算，每天到午夜）。這是 credits 制：FAQ「credits package maximum credit values」表連續版成人 6 日的最高額度寫進 purchaseNotes.note（1 credit＝£1，扣景點單買成人價）。景點清單 115 項全部放 coverage（mode full）。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_pass_7d": {
+    "name": "The London Pass 7 days（consecutive）",
+    "focus": "同一頁有 1～10 天，且每個天數有連續（CONSECUTIVE）與非連續（NON_CONSECUTIVE，14 天內）兩種價，只填「7 days」連續版成人票（validity 填 consecutive_days 7，第一次入場起算，每天到午夜）。這是 credits 制：FAQ「credits package maximum credit values」表連續版成人 7 日的最高額度寫進 purchaseNotes.note（1 credit＝£1，扣景點單買成人價）。景點清單 115 項全部放 coverage（mode full）。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_pass_10d": {
+    "name": "The London Pass 10 days（consecutive）",
+    "focus": "同一頁有 1～10 天，且每個天數有連續（CONSECUTIVE）與非連續（NON_CONSECUTIVE，14 天內）兩種價，只填「10 days」連續版成人票（validity 填 consecutive_days 10，第一次入場起算，每天到午夜）。這是 credits 制：FAQ「credits package maximum credit values」表連續版成人 10 日的最高額度寫進 purchaseNotes.note（1 credit＝£1，扣景點單買成人價）。景點清單 115 項全部放 coverage（mode full）。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_explorer_2": {
+    "name": "The London Pass Explorer 2 choices",
+    "focus": "同一頁有 Explorer 2～7 choices，只填「2 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 80 項放 coverage（mode quota、quota 2），只標「London Pass」的不放。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_explorer_3": {
+    "name": "The London Pass Explorer 3 choices",
+    "focus": "同一頁有 Explorer 2～7 choices，只填「3 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 80 項放 coverage（mode quota、quota 3），只標「London Pass」的不放。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_explorer_4": {
+    "name": "The London Pass Explorer 4 choices",
+    "focus": "同一頁有 Explorer 2～7 choices，只填「4 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 80 項放 coverage（mode quota、quota 4），只標「London Pass」的不放。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_explorer_5": {
+    "name": "The London Pass Explorer 5 choices",
+    "focus": "同一頁有 Explorer 2～7 choices，只填「5 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 80 項放 coverage（mode quota、quota 5），只標「London Pass」的不放。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_explorer_6": {
+    "name": "The London Pass Explorer 6 choices",
+    "focus": "同一頁有 Explorer 2～7 choices，只填「6 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 80 項放 coverage（mode quota、quota 6），只標「London Pass」的不放。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "ldn_explorer_7": {
+    "name": "The London Pass Explorer 7 choices",
+    "focus": "同一頁有 Explorer 2～7 choices，只填「7 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 80 項放 coverage（mode quota、quota 7），只標「London Pass」的不放。景點清單（lp_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Back in」「Unavailable」「Available until」「Seasonal」「Weekends only」的寫 other（用不了或只限某些時段）；London Eye 標「Closed Jan 11–24, 2027」是營業資訊，只寫進 purchaseNotes.note，不放 conditions。標籤上的折扣（10% off…、Shop discount、Free gift!）寫 perks，不算涵蓋。「單買價」只是官網標的參考價：不要填 capPrice，也不要填 valueCap（金額上限由程式的 OUTPUT 設定填，這裡只在 purchaseNotes.note 寫出數字）。價格只填大人。不含大眾運輸，不要填 transportCoverage。交通說明頁寫「Uberboat on all pass types」但景點清單沒有 Uber Boat（只有 City Cruises 24 Hour Thames River Pass），兩處說法不同，不要把 Uber Boat 放進涵蓋，在 note 寫出矛盾。FAQ 沒寫「每處限一次」就不要填 once_per_pass。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "lp_price",
+        "tier": "terms",
+        "name": "The London Pass 與 London Pass Explorer 票種、價格（官網）",
+        "url": "https://londonpass.com/en/passes/the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 票種、價格（英文官網原文）.html"
+      },
+      {
+        "id": "lp_sites",
+        "tier": "terms",
+        "name": "The London Pass 與 Explorer 景點清單（官網）",
+        "url": "https://londonpass.com/en/london-attractions?productType=the-london-pass",
+        "file": "【F8 倫敦】The London Pass 與 Explorer 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "lp_faq",
+        "tier": "terms",
+        "name": "The London Pass FAQ 與交通說明（官網）",
+        "url": "https://londonpass.com/en/faqs",
+        "file": "【F8 倫敦】The London Pass FAQ 與交通說明（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_1d": {
+    "name": "Go City New York All-Inclusive Pass 1 day",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 1 day」成人票（validity 填 consecutive_days 1，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_2d": {
+    "name": "Go City New York All-Inclusive Pass 2 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 2 days」成人票（validity 填 consecutive_days 2，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_3d": {
+    "name": "Go City New York All-Inclusive Pass 3 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 3 days」成人票（validity 填 consecutive_days 3，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_4d": {
+    "name": "Go City New York All-Inclusive Pass 4 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 4 days」成人票（validity 填 consecutive_days 4，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_5d": {
+    "name": "Go City New York All-Inclusive Pass 5 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 5 days」成人票（validity 填 consecutive_days 5，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_6d": {
+    "name": "Go City New York All-Inclusive Pass 6 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 6 days」成人票（validity 填 consecutive_days 6，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_7d": {
+    "name": "Go City New York All-Inclusive Pass 7 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 7 days」成人票（validity 填 consecutive_days 7，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_8d": {
+    "name": "Go City New York All-Inclusive Pass 8 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 8 days」成人票（validity 填 consecutive_days 8，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_9d": {
+    "name": "Go City New York All-Inclusive Pass 9 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 9 days」成人票（validity 填 consecutive_days 9，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_ai_10d": {
+    "name": "Go City New York All-Inclusive Pass 10 days",
+    "focus": "同一頁有 All-Inclusive 1～10 天、Explorer、Essentials，只填「All-Inclusive 10 days」成人票（validity 填 consecutive_days 10，第一次入場起算，每天到午夜）。景點清單 109 項全部放 coverage（mode full）。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_explorer_2": {
+    "name": "Go City New York Explorer Pass 2 choices",
+    "focus": "只填 Explorer「2 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 105 項放 coverage（mode quota、quota 2），只標 All-Inclusive 的不放。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_explorer_3": {
+    "name": "Go City New York Explorer Pass 3 choices",
+    "focus": "只填 Explorer「3 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 105 項放 coverage（mode quota、quota 3），只標 All-Inclusive 的不放。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_explorer_4": {
+    "name": "Go City New York Explorer Pass 4 choices",
+    "focus": "只填 Explorer「4 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 105 項放 coverage（mode quota、quota 4），只標 All-Inclusive 的不放。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_explorer_5": {
+    "name": "Go City New York Explorer Pass 5 choices",
+    "focus": "只填 Explorer「5 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 105 項放 coverage（mode quota、quota 5），只標 All-Inclusive 的不放。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_explorer_6": {
+    "name": "Go City New York Explorer Pass 6 choices",
+    "focus": "只填 Explorer「6 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 105 項放 coverage（mode quota、quota 6），只標 All-Inclusive 的不放。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_explorer_7": {
+    "name": "Go City New York Explorer Pass 7 choices",
+    "focus": "只填 Explorer「7 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 105 項放 coverage（mode quota、quota 7），只標 All-Inclusive 的不放。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_explorer_10": {
+    "name": "Go City New York Explorer Pass 10 choices",
+    "focus": "只填 Explorer「10 choices」成人票。validity 填 consecutive_days 30（第一次入場起算 30 天）。景點清單裡「哪些票」欄含 Explorer 的 105 項放 coverage（mode quota、quota 10），只標 All-Inclusive 的不放。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_gc_essentials": {
+    "name": "Go City New York Essentials Pass 3 choices",
+    "focus": "只填 Essentials 3 choices 成人票（validity 填 consecutive_days 30）。條款說分 2 組、每組有固定選幾個；比較表寫「1 viewing deck + 2 top attractions」。景點清單裡「哪些票」欄含 Essentials 的 15 項放 coverage（mode quota）：觀景台 4 項（Empire State、Edge、Top of the Rock、One World）quotaGroup「觀景台」quota 1，其他 11 項 quotaGroup「其他景點」quota 2。哪 4 項算觀景台是依名稱判斷，原文沒逐項列，寫進 purchaseNotes.note。景點清單（gc_sites）每一行是「名稱｜單買價｜哪些票｜預約｜標籤」。nameInTerms 照抄名稱。FAQ 寫「you can only visit each attraction once per life of your pass」，每個涵蓋都寫 once_per_pass。預約欄 REQUIRED 的寫 reservation_required；標籤是「Closed」「Seasonal」「Weekends only」「Available until」的寫 other；標籤上的折扣（15% off、50% off、Free gift!、Special discounts…）寫 perks。「單買價」只是參考：不要填 capPrice 或 valueCap（FAQ 與條款節錄沒寫金額上限）。價格只填大人。不含大眾運輸，不要填 transportCoverage。買後一年內要啟用、沒啟用 90 天內可退寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "gc_price",
+        "tier": "terms",
+        "name": "Go City New York 票種、價格與 FAQ（官網）",
+        "url": "https://gocity.com/en/new-york/passes/all-inclusive",
+        "file": "【F8 紐約】Go City New York 票種、價格與 FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "gc_sites",
+        "tier": "terms",
+        "name": "Go City New York 景點清單（官網）",
+        "url": "https://gocity.com/en/new-york/attractions?productType=all-inclusive",
+        "file": "【F8 紐約】Go City New York 景點清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_citypass": {
+    "name": "New York CityPASS",
+    "focus": "只填「New York CityPASS」成人（18 歲以上）票，price 填 149（每張訂單另加 US$2 手續費寫進 purchaseNotes.note，不加進 price）。「Admission to Your Choice of 5 Attractions」下面 10 個景點每個放 coverage（mode quota、quota 5，同一組），nameInTerms 取「 — 」前面的名稱；標「Reservations Required」的寫 reservation_required，括號內容物（含哪些、不含哪些）用中文寫進 note。效期：9 個連續日，從第一個參觀日起算（consecutive_days 9、first_use）；買後一年內要開始使用。365 天無風險退款寫 refund。原文沒寫每處限一次，不要填 once_per_pass。不含交通。",
+    "files": [
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "New York CityPASS、C3、C-All（CityPASS 官網）",
+        "url": "https://www.citypass.com/new-york",
+        "file": "【F8 紐約】New York CityPASS、C3、C-All 內容與價格（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_c3": {
+    "name": "New York C3",
+    "focus": "只填「New York C3」成人（13 歲以上）票，price 填 109（折後價；$187.27 是原價，不是售價；每張訂單另加 US$2 手續費寫進 purchaseNotes.note）。「One-Time Admission to Your Choice of 3 Attractions」那一行用「 / 」分開的 11 個景點每個放 coverage（mode quota、quota 3，同一組），每處限一次寫 once_per_pass。頁面只寫「Valid 9 Days」，沒寫起算方式：validity 填 consecutive_days 9，但不要填 startTrigger，在 note 說明這是照 CityPASS 頁類推。不含交通。",
+    "files": [
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "New York CityPASS、C3、C-All（CityPASS 官網）",
+        "url": "https://www.citypass.com/new-york",
+        "file": "【F8 紐約】New York CityPASS、C3、C-All 內容與價格（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "nyc_call": {
+    "name": "New York C-All",
+    "focus": "只填「New York C-All」成人（13 歲以上）票，price 填 259（折後價；$454.27 是原價，不是售價；每張訂單另加 US$2 手續費寫進 purchaseNotes.note）。「One-Time Admission to 11 Attractions」那一行用「 / 」分開的 11 個景點每個放 coverage（mode full），每處限一次寫 once_per_pass。頁面只寫「Valid 9 Days」，沒寫起算方式：validity 填 consecutive_days 9，但不要填 startTrigger，在 note 說明這是照 CityPASS 頁類推。MoMA 那條原文被省略號截斷，寫進該條 reservation_required 的 note 即可，不要憑空新增 MoMA PS1 景點。不含交通。",
+    "files": [
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "New York CityPASS、C3、C-All（CityPASS 官網）",
+        "url": "https://www.citypass.com/new-york",
+        "file": "【F8 紐約】New York CityPASS、C3、C-All 內容與價格（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T03:00:00Z"
   }
 }
