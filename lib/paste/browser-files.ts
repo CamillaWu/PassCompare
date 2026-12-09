@@ -2,13 +2,15 @@
  * 行程匯入的檔案在瀏覽器裡先處理（2026-12-09 Camilla 選甲）。只能在瀏覽器跑（用到 canvas）。
  *
  * - 截圖、照片 → 縮小、切段、存成 JPEG（見 toJpegs）
- * - PDF → 原檔轉 base64
+ * - PDF → 有文字的取出文字（pdf.js，Mozilla 做的、Firefox 內建的那套）；掃描檔原檔轉 base64
  *
  * 不收 Excel、CSV（2026-12-09 Camilla：大家多用雲端試算表，改走貼連結匯入；上傳只到 PDF）
  */
 import type { PasteFile } from "./read";
+import { DOC_MAX_CHARS } from "./files";
 
 export type Picked =
+  | { kind: "doc"; name: string; text: string }
   | { kind: "files"; name: string; files: PasteFile[] }
   | { kind: "error"; name: string; message: string };
 
@@ -17,7 +19,16 @@ export async function pickFile(file: File): Promise<Picked> {
   const name = file.name;
   const ext = name.toLowerCase().split(".").pop() ?? "";
   try {
-    if (ext === "pdf" || file.type === "application/pdf") return { kind: "files", name, files: [{ mime: "application/pdf", data: await toBase64(file) }] };
+    if (ext === "pdf" || file.type === "application/pdf") {
+      const got = await pdfText(file);
+      if (got) {
+        const n = [...got].length;
+        if (n > DOC_MAX_CHARS) return { kind: "error", name, message: `${name}：文字太多（${n.toLocaleString()} 字，最多 ${DOC_MAX_CHARS.toLocaleString()} 字），請刪掉不需要的頁再傳` };
+        return { kind: "doc", name, text: got };
+      }
+      // 掃描檔：沒有文字可取，送原檔給 Gemini 看（大小由畫面與伺服器的 3.2MB 上限擋）
+      return { kind: "files", name, files: [{ mime: "application/pdf", data: await toBase64(file) }] };
+    }
     if (file.type.startsWith("image/") || ["heic", "heif", "jpg", "jpeg", "png", "webp"].includes(ext)) return { kind: "files", name, files: await toJpegs(file) };
     if (["xlsx", "xls", "csv", "numbers"].includes(ext)) return { kind: "error", name, message: `${name}：試算表請把雲端連結（設成公開）貼進框裡，或直接複製表格文字貼上` };
     if (ext === "doc" || ext === "docx") return { kind: "error", name, message: `${name}：Word 檔請直接複製裡面的文字貼上` };
@@ -79,4 +90,29 @@ function loadImage(file: File): Promise<HTMLImageElement> {
     img.onerror = () => { URL.revokeObjectURL(url); fail(new Error("image")); };
     img.src = url;
   });
+}
+
+/**
+ * 取出 PDF 的文字。每頁平均不到 30 個字當作掃描檔，回 null。
+ * pdf.js 很大（約 1MB），只在使用者真的選了 PDF 時才載入，不拖慢首頁
+ */
+async function pdfText(file: File): Promise<string | null> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pages: string[] = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const content = await (await doc.getPage(i)).getTextContent();
+    let page = "";
+    for (const item of content.items) {
+      if (!("str" in item)) continue;
+      page += item.str + (item.hasEOL ? "\n" : " ");
+    }
+    pages.push(page);
+  }
+  await doc.cleanup();
+  // 多餘的空白、空行壓掉：版面排版留下的大量空白會吃掉字數上限
+  const text = pages.join("\n").replace(/[ \t\u3000]+/g, " ").replace(/ *\n[\s]*/g, "\n").trim();
+  const solid = text.replace(/\s/g, "").length;
+  return solid >= 30 * doc.numPages ? text : null;
 }

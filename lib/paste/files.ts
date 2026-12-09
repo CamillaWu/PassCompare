@@ -5,7 +5,8 @@
  * 分工：
  * - 截圖、照片：瀏覽器縮小、重新存成 JPEG 才送。理由：Vercel 一次請求最多 4.5MB，iPhone 一張照片就 3～5MB；
  *   重新存檔也順便去掉照片裡的拍攝地點（EXIF GPS），伺服器因此只需要收 JPEG
- * - PDF：原檔交給 Gemini 讀（它會連頁面上的文字一起讀）
+ * - PDF：有文字的（旅行社、Funliday 匯出的多半是）在瀏覽器用 pdf.js 取出文字再送（2026-12-09 Camilla 選甲：
+ *   旅行社 PDF 3.4MB 超過上傳上限，取文字後只剩幾 KB，也比讓 Gemini 看整份 PDF 便宜）；掃描檔沒有文字，才送原檔給 Gemini 看
  * - Excel／CSV 不收（2026-12-09 Camilla：大家多用雲端試算表，走貼連結匯入）
  */
 
@@ -31,3 +32,12 @@ export function looksLike(mime: "image/jpeg" | "application/pdf", b64: string): 
   if (mime === "image/jpeg") return head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8 && head.charCodeAt(2) === 0xff;
   return head.startsWith("%PDF");
 }
+
+/**
+ * 從 PDF 取出的文字最多幾個字（所有 PDF 加起來）。比貼上框的 5,000 字寬：旅行社 PDF 有大量說明文字，
+ * 樣本兩份取出來約 8,500～12,500 字。3 萬字約 2 萬 tokens，Gemini 3.8 Flash 約 US$0.015
+ */
+export const DOC_MAX_CHARS = 30_000;
+
+/** 從 PDF 取出的文字 */
+export interface PasteDoc { name: string; text: string }

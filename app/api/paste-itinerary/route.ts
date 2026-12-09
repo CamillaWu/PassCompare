@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { MAX_CHARS, GeminiError, readItinerary, usd } from "@/lib/paste/read";
 import { redact, redactText } from "@/lib/paste/redact";
-import { MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
+import { DOC_MAX_CHARS, MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
 import { linkOnly, looksPrivate, pageToText, planLink, type LinkSite } from "@/lib/paste/link";
@@ -25,6 +25,8 @@ export const maxDuration = 60;
 const BodySchema = z.object({
   text: z.string(),
   files: z.array(z.object({ mime: z.enum(["image/jpeg", "application/pdf"]), data: z.string().min(1) })).max(MAX_FILES).optional(),
+  // 有文字的 PDF 在瀏覽器取出的文字（12-09 Camilla 選甲：大 PDF 先取文字）
+  docs: z.array(z.object({ name: z.string().max(200), text: z.string().min(1) })).max(10).optional(),
 });
 
 /** 每次呼叫記用量與費用（CLAUDE.md、pass-compare skill：網站每次呼叫在伺服器記 token 用量）。不記行程內容 */
@@ -47,9 +49,11 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ status: "error", message: "格式不對" }, { status: 400 });
   const raw = parsed.data.text.trim();
   const files = parsed.data.files ?? [];
-  if (!raw && !files.length) return NextResponse.json({ status: "error", message: "還沒有貼上行程或上傳檔案" }, { status: 400 });
+  const docs = parsed.data.docs ?? [];
+  if (docs.reduce((n, d) => n + [...d.text].length, 0) > DOC_MAX_CHARS) return NextResponse.json({ status: "error", message: "PDF 的文字加起來太多了，請刪掉不需要的頁" }, { status: 400 });
+  if (!raw && !files.length && !docs.length) return NextResponse.json({ status: "error", message: "還沒有貼上行程或上傳檔案" }, { status: 400 });
   // 有附檔時不當成貼連結（截圖＋一句說明的情況，說明裡剛好有網址也照文字讀）
-  const link = files.length ? null : linkOnly(raw);
+  const link = files.length || docs.length ? null : linkOnly(raw);
   // 伺服器再遮一次個資（畫面已經遮過，這裡防繞過畫面直接打 API），遮完才交給 Gemini。網址不遮，遮了會抓不到頁面
   const pasted = link ? raw : redact(raw).text;
   // 貼的是網址就先不檢查字數，抓完網頁再檢查讀到的文字
@@ -59,7 +63,7 @@ export async function POST(request: Request) {
   if (fileBytes > MAX_FILE_BYTES) return NextResponse.json({ status: "error", message: "檔案加起來太大了，請少傳幾張或把 PDF 刪掉不需要的頁" }, { status: 400 });
   if (files.some(f => !looksLike(f.mime, f.data))) return NextResponse.json({ status: "error", message: "有檔案讀不出來，請改傳截圖、JPG 或 PDF" }, { status: 400 });
   // log 只記檔案數量與大小，不記內容（資安第 7 條）
-  const fileLog = files.length ? { images: files.filter(f => f.mime === "image/jpeg").length, pdfs: files.filter(f => f.mime === "application/pdf").length, fileBytes } : {};
+  const fileLog = files.length || docs.length ? { docs: docs.length, docChars: docs.reduce((n, d) => n + [...d.text].length, 0), images: files.filter(f => f.mime === "image/jpeg").length, pdfs: files.filter(f => f.mime === "application/pdf").length, fileBytes } : {};
 
   const admin = isAdmin((await cookies()).get(ADMIN_COOKIE)?.value);
   const person = personKey(request.headers);
@@ -90,6 +94,8 @@ export async function POST(request: Request) {
   const length = [...text].length;
   // 超過不截斷，告訴使用者字數（資安第 6 條：截斷會默默少掉後面幾天）
   if (length > MAX_CHARS) return NextResponse.json({ status: "too_long", length, max: MAX_CHARS, ...linkText });
+  // PDF 取出的文字接在後面一起讀（上限另算，DOC_MAX_CHARS）。伺服器再遮一次個資；標出檔名，AI 分得出哪段來自哪份
+  if (docs.length) text = [text, ...docs.map(d => `（檔案：${d.name}）\n${redact(d.text).text}`)].filter(Boolean).join("\n\n");
 
   let read;
   try {

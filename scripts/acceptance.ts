@@ -1765,6 +1765,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       ["地名全大寫", "NISEKO、HOKKAIDO、SAPPORO"],
       ["郵遞區號", "〒060-0001"],
       ["營業時間", "09:00-17:00"],
+      ["幣別＋金額", "服務費用 NT3000/人、USD1500、JPY12000"],
       ["Day 標記", "Day 1 札幌 → 小樽、Day12"],
     ];
     for (const [name, s] of keep) check(`不遮：${name}（${s}）`, !masked(s), redact(s).text);

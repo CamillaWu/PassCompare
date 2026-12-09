@@ -6,7 +6,7 @@ import { FileText, Image as ImageIcon, Loader2, Paperclip, X } from "lucide-reac
 import { pickFile } from "@/lib/paste/browser-files";
 import { redact } from "@/lib/paste/redact";
 import Link from "next/link";
-import { MAX_FILES, MAX_FILE_BYTES, base64Bytes } from "@/lib/paste/files";
+import { DOC_MAX_CHARS, MAX_FILES, MAX_FILE_BYTES, base64Bytes } from "@/lib/paste/files";
 import type { PasteFile } from "@/lib/paste/read";
 import { saveTrip } from "@/lib/saved-trips";
 import type { ItineraryDay, ItineraryItem } from "@/lib/types/schema";
@@ -48,7 +48,8 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
   const [result, setResult] = useState<Result | null>(null);
   const [showAllLines, setShowAllLines] = useState(false);
   // 附檔（2026-12-09 Camilla 選甲：框下加上傳按鈕，文字和檔案可以一起送；只收截圖、照片、PDF，試算表走貼連結）。一個檔案一個標籤，長截圖切成的好幾段算同一個標籤
-  const [attached, setAttached] = useState<{ id: string; name: string; files: PasteFile[] }[]>([]);
+  // doc：有文字的 PDF 在瀏覽器取出的文字（12-09 Camilla 選甲），files 是空的
+  const [attached, setAttached] = useState<{ id: string; name: string; files: PasteFile[]; doc?: string }[]>([]);
   const [fileMessage, setFileMessage] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   // 自動遮掉幾處個資（電話、email、護照號、訂位代號），顯示在字數旁邊
@@ -57,8 +58,9 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
   const length = [...text].length;
   const parts = attached.flatMap(a => a.files);
   const imageCount = parts.filter(f => f.mime === "image/jpeg").length;
-  const pdfCount = attached.filter(a => a.files[0]?.mime === "application/pdf").length;
-  const hasInput = !!text.trim() || parts.length > 0;
+  const docs = attached.flatMap(a => a.doc ? [{ name: a.name, text: a.doc }] : []);
+  const pdfCount = attached.filter(a => a.doc || a.files[0]?.mime === "application/pdf").length;
+  const hasInput = !!text.trim() || parts.length > 0 || docs.length > 0;
 
   /** 選了檔案：截圖、PDF 變成標籤，按「讀成行程」時跟文字一起送 */
   const addFiles = async (list: FileList | null) => {
@@ -67,9 +69,19 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
     setResult(null);
     const errors: string[] = [];
     let next = [...attached];
+    let masked = 0;
     for (const file of Array.from(list)) {
       const r = await pickFile(file);
       if (r.kind === "error") { errors.push(r.message); continue; }
+      if (r.kind === "doc") {
+        // 取出的文字一進來就遮個資，跟貼上的文字一樣
+        const m = redact(r.text);
+        masked += m.count;
+        const total = [...next.flatMap(a => a.doc ? [a.doc] : []), m.text].reduce((n, t) => n + [...t].length, 0);
+        if (total > DOC_MAX_CHARS) { errors.push(`${r.name}：PDF 的文字加起來太多（最多 ${DOC_MAX_CHARS.toLocaleString()} 字），請刪掉不需要的頁或少傳一份`); continue; }
+        next = [...next, { id: crypto.randomUUID(), name: r.name, files: [], doc: m.text }];
+        continue;
+      }
       const count = next.reduce((n, a) => n + a.files.length, 0) + r.files.length;
       const bytes = [...next.flatMap(a => a.files), ...r.files].reduce((n, f) => n + base64Bytes(f.data), 0);
       if (count > MAX_FILES) { errors.push(`${r.name}：一次最多 ${MAX_FILES} 張圖（很長的截圖會切成好幾張），請分開讀或少傳幾張`); continue; }
@@ -78,6 +90,7 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
     }
     setAttached(next);
     setFileMessage(errors.length ? errors.join("\n") : null);
+    if (masked) setMaskNote(n => n + masked);
     setReading(false);
   };
 
@@ -95,7 +108,7 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
     const res: Result = await fetch("/api/paste-itinerary", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: safe.text, ...(parts.length ? { files: parts } : {}) }),
+      body: JSON.stringify({ text: safe.text, ...(parts.length ? { files: parts } : {}), ...(docs.length ? { docs } : {}) }),
     }).then(r => r.json()).catch(() => ({ status: "error", message: "連線失敗，請稍後再試" }));
     setLoading(false);
     if ("remaining" in res && typeof res.remaining === "number") setRemaining(res.remaining);
@@ -148,8 +161,8 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
         </button>
         {attached.map(a => (
           <span key={a.id} className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-sm text-slate-700">
-            {a.files[0]?.mime === "application/pdf" ? <FileText className="w-3.5 h-3.5 shrink-0" /> : <ImageIcon className="w-3.5 h-3.5 shrink-0" />}
-            <span className="truncate">{a.name}{a.files.length > 1 ? `（切成 ${a.files.length} 張）` : ""}</span>
+            {a.doc || a.files[0]?.mime === "application/pdf" ? <FileText className="w-3.5 h-3.5 shrink-0" /> : <ImageIcon className="w-3.5 h-3.5 shrink-0" />}
+            <span className="truncate">{a.name}{a.doc ? `（取出 ${[...a.doc].length.toLocaleString()} 字）` : a.files.length > 1 ? `（切成 ${a.files.length} 張）` : ""}</span>
             <button onClick={() => { setAttached(attached.filter(x => x.id !== a.id)); setResult(null); }} aria-label={`移除 ${a.name}`} className="text-slate-400 hover:text-slate-700">
               <X className="w-3.5 h-3.5" />
             </button>
