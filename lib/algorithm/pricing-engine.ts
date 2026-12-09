@@ -26,7 +26,8 @@ import type {
 import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
-import { amountText } from "../money";
+import { amountText, formatMoney } from "../money";
+import { quotaPools } from "../types/schema";
 
 /**
  * 比價引擎（契約 v3，模組 5A）
@@ -110,10 +111,21 @@ interface Window {
    */
   startAt?: number;
   endAt?: number;
+  /**
+   * 彈性天數票才有（v3.20，決定 55）：from～to 之間真正拿來用的那幾天。沒有就是 from～to 每天都能用
+   */
+  days?: number[];
+}
+
+/** 這天在不在使用區間裡（彈性天數票只算挑中的日子） */
+function dayIn(w: Window, dayIndex: number): boolean {
+  return dayIndex >= w.from && dayIndex <= w.to && (!w.days || w.days.includes(dayIndex));
 }
 
 /** 一張通票對一個景點的判斷結果 */
-type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[] };
+/** group：額度制的組名（v3.19，決定 54），沒分組是 "" */
+/** capPrice：業者扣金額上限用的單買價（v3.20，決定 56） */
+type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[]; group?: string; capPrice?: number };
 type CoverDecision = Covers | { kind: "none"; reason?: string; flag?: DataFlag };
 
 interface PreparedPass {
@@ -124,7 +136,8 @@ interface PreparedPass {
   usable: Map<number, boolean | null>;
   /** 候選的使用區間 */
   windows: Window[];
-  quota: number | null;
+  /** 額度池：組名 → 能選幾個（v3.19 分組；沒分組只有一個 "" 池）。沒有額度制是空的 */
+  quota: Map<string, number>;
   decide: (visit: Visit) => CoverDecision;
 }
 
@@ -181,6 +194,19 @@ interface EvalContext {
  */
 export function isCrownable(r: ComparisonResult): boolean {
   return !r.flags.includes("RULE_NOT_MODELLED") && !r.flags.some(f => GUARD_FLAGS.includes(f));
+}
+
+/** 換匯合段時，差距小於這個比例當作差不多（決定 52） */
+export const FX_TIE_RATIO = 0.05;
+
+/**
+ * 畫面要用的「最省錢那一個」：有最划算就是它；換匯合段差不多時沒有最划算（決定 52），取能當最划算裡最便宜的，
+ * 不退回全部單買（全部單買可能根本不是那兩個差不多的之一）
+ */
+export function bestPlan(results: ComparisonResult[]): ComparisonResult | undefined {
+  return results.find(r => r.isBestValue)
+    ?? results.filter(isCrownable).sort((a, b) => a.price_total - b.price_total)[0]
+    ?? results.find(r => r.planId === "baseline_pay_as_you_go");
 }
 
 export function comparePlans(request: CompareRequest): PricingOutput {
@@ -289,6 +315,17 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       r.warnings.push(`資料有疑點，不列為最划算；如果資料正確，比最划算的方案再省 ${data.locationInfo.currencySymbol}${amountText(winner.price_total - r.price_total)}`);
     }
   }
+  // 換匯合段（v3.17，決定 52）：金額有換匯時，第一、二名差不到 5% 就都不標最划算（2026-11-26 UJM、2026-12-09 Camilla 確認 5%）。
+  // 中央銀行的日圓、韓元約晚一個月，刷卡另有手續費，差距在誤差內硬選一個，換個匯率日就可能翻盤
+  if (data.meta.fx && winner) {
+    const runnerUp = crownable.filter(r => r !== winner).sort((a, b) => a.price_total - b.price_total)[0];
+    const gap = runnerUp ? (runnerUp.price_total - winner.price_total) / Math.max(winner.price_total, 1) : Infinity;
+    if (runnerUp && gap < FX_TIE_RATIO) {
+      winner.isBestValue = false;
+      const pct = Math.max(1, Math.round(gap * 100));
+      for (const r of [winner, runnerUp]) r.warnings.push(`跟「${(r === winner ? runnerUp : winner).planName}」差不到 ${pct}%，金額有換匯，兩者差不多，看當天匯率`);
+    }
+  }
 
   return {
     results,
@@ -387,6 +424,7 @@ function preparePass(
   const length =
     v.type === "continuous_hours" ? Math.ceil(v.hours / 24)
     : v.type === "date_range" ? null
+    : v.type === "flexible_days" ? v.withinDays
     : v.days;
 
   const usable = new Map<number, boolean | null>();
@@ -398,8 +436,7 @@ function preparePass(
       ? [{ from: dayIndices[0] ?? 1, to: dayIndices[dayIndices.length - 1] ?? 1 }]
       : dayIndices.map(s => ({ from: s, to: s + length - 1 }));
 
-  const quotaEntry = pass.coverage.find(c => c.mode === "quota");
-  const quota = quotaEntry && quotaEntry.mode === "quota" ? quotaEntry.quota : null;
+  const quota = quotaPools(pass.coverage);
 
   // 先把每筆涵蓋對到的票券找出來；對不上的留著做「看起來像」的檢查。
   const matched = pass.coverage
@@ -459,7 +496,7 @@ function preparePass(
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
-      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details };
+      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details, group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined, capPrice: c.capPrice };
     }
     return fallback;
   };
@@ -487,6 +524,21 @@ function preparePass(
       .slice(0, MAX_EXTRA_STARTS)
       .map(x => x.w);
     windows = [...morning, ...extras];
+  }
+
+  // 彈性天數票（v3.20，決定 55）：每個可能的開始日，在 withinDays 天內挑這張票最值錢的 N 天（開始日一定算第 1 天）。
+  // 只看這張票自己能省多少，不跟其他票一起挑；寫進計算前提
+  if (v.type === "flexible_days") {
+    const prepared: PreparedPass = { pass, length, usable, windows: [], quota, decide };
+    const dayValue = new Map(dayIndices.map(d => [d, usable.get(d) === false ? 0 : windowValue(prepared, { from: d, to: d }, ctx)]));
+    windows = dayIndices.map(start => {
+      const to = start + v.withinDays - 1;
+      const rest = dayIndices
+        .filter(d => d > start && d <= to && usable.get(d) !== false && (dayValue.get(d) ?? 0) > 0)
+        .sort((a, b) => (dayValue.get(b) ?? 0) - (dayValue.get(a) ?? 0) || a - b)
+        .slice(0, v.days - 1);
+      return { from: start, to, days: [start, ...rest].sort((a, b) => a - b) };
+    });
   }
 
   return { pass, length, usable, windows, quota, decide };
@@ -519,7 +571,7 @@ function legsValue(pass: Pass, w: Window, ctx: EvalContext): number {
   if (!pass.transportCoverage) return 0;
   let v = 0;
   for (const leg of ctx.legs) {
-    if (leg.dayIndex < w.from || leg.dayIndex > w.to || !inTime(w, legTime(leg, ctx)) || !legCoverable(pass, leg)) continue;
+    if (!dayIn(w, leg.dayIndex) || !inTime(w, legTime(leg, ctx)) || !legCoverable(pass, leg)) continue;
     v += Math.min(...leg.options.map(o => o.fare ?? ctx.fare));
   }
   return v;
@@ -595,12 +647,20 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   const unverified = new Set<string>();
   const quotaLeft = new Map<string, number>();
   const usedOnce = new Set<string>();
-  for (const p of subset) if (p.quota !== null) quotaLeft.set(p.pass.id, p.quota);
+  // 額度用「票:組」當 key，每組各算各的（v3.19，決定 54）。景點照單買價由貴到便宜處理，
+  // 每個設施只屬於一組，所以每組都是挑最貴的 N 個，單張票照樣保證最省
+  const poolKey = (p: PreparedPass, d: Covers) => `${p.pass.id}:${d.group ?? ""}`;
+  for (const p of subset) for (const [g, n] of p.quota) quotaLeft.set(`${p.pass.id}:${g}`, n);
+  // 金額上限（v3.20，決定 56）：每用一個景點扣 max(業者單買價, 本站單買價)，扣不夠就自己付。
+  // 跟額度一樣從最貴的景點開始扣，寧可少算
+  const valueLeft = new Map<string, number>();
+  for (const p of subset) if (p.pass.valueCap) valueLeft.set(p.pass.id, p.pass.valueCap.amount);
+  const capCost = (d: Covers, visit: Visit) => Math.max(d.capPrice ?? 0, visit.ticket.price);
 
   // at：景點到達、車段出發的推算時刻；不知道幾點就是整天（小時票才看，v3.15）
   const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => {
     const w = windows.get(p.pass.id);
-    return !!w && dayIndex >= w.from && dayIndex <= w.to && p.usable.get(dayIndex) !== false && inTime(w, at);
+    return !!w && dayIn(w, dayIndex) && p.usable.get(dayIndex) !== false && inTime(w, at);
   };
   const credit = (p: PreparedPass, dayIndex: number, amount: number) => {
     usefulness.set(p.pass.id, (usefulness.get(p.pass.id) ?? 0) + amount);
@@ -630,8 +690,12 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         note ??= { note: `「${displayName(p.pass)}」每處限用一次，已經用過` };
         continue;
       }
-      if (d.kind === "quota" && (quotaLeft.get(p.pass.id) ?? 0) <= 0) {
-        note ??= { note: `「${displayName(p.pass)}」的額度已經用完` };
+      if (d.kind === "quota" && (quotaLeft.get(poolKey(p, d)) ?? 0) <= 0) {
+        note ??= { note: `「${displayName(p.pass)}」${d.group ? `${d.group} 組` : ""}的額度已經用完` };
+        continue;
+      }
+      if (valueLeft.has(p.pass.id) && capCost(d, visit) > valueLeft.get(p.pass.id)!) {
+        note ??= { note: `「${displayName(p.pass)}」的金額上限用完了` };
         continue;
       }
       options.push({ p, d });
@@ -645,7 +709,8 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       coveredBy.set(visit.instanceId, pick.p.pass.id);
       credit(pick.p, visit.dayIndex, 1);
       if (pick.d.onceOnly) usedOnce.add(`${pick.p.pass.id}:${visit.attraction.id}`);
-      if (pick.d.kind === "quota") quotaLeft.set(pick.p.pass.id, (quotaLeft.get(pick.p.pass.id) ?? 0) - 1);
+      if (pick.d.kind === "quota") quotaLeft.set(poolKey(pick.p, pick.d), (quotaLeft.get(poolKey(pick.p, pick.d)) ?? 0) - 1);
+      if (valueLeft.has(pick.p.pass.id)) valueLeft.set(pick.p.pass.id, valueLeft.get(pick.p.pass.id)! - capCost(pick.d, visit));
     } else {
       cost += visit.ticket.price;
       if (note) uncoveredNotes.set(visit.instanceId, note);
@@ -971,7 +1036,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       qty: 1,
       unit_price: passPrice(p, w, ctx).price,
       subtotal: passPrice(p, w, ctx).price,
-      notes: [describeValidity(p.pass), w ? `用在${dayRange(w.from, Math.min(w.to, lastDay(ctx)))}${startClock(w, ctx, p.pass.validity.type === "continuous_hours" ? p.pass.validity.hours : undefined)}` : ""]
+      notes: [describeValidity(p.pass), w ? `用在${w.days ? dayList(w.days) : dayRange(w.from, Math.min(w.to, lastDay(ctx)))}${startClock(w, ctx, p.pass.validity.type === "continuous_hours" ? p.pass.validity.hours : undefined)}` : ""]
         .filter(Boolean)
         .join("・"),
       // 購買須知改到「怎麼買」裡（UJM G 站，2026-11-26），收據只留折扣與優惠
@@ -1111,7 +1176,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
         ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
-        : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : ""}`;
+        : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : c.option.fareNote ? `（${c.option.fareNote}）` : ""}`;
       const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
       return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}${maybe}`;
     });
@@ -1148,8 +1213,8 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const w = ev.windows.get(p.pass.id);
     if (!w || p.windows.length < 2) return [];
     const valueOf = (x: Window) => windowValue(p, x, ctx);
-    const chosen = { fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)), value: valueOf(w) };
-    const others = p.windows.filter(x => x.from !== w.from).map(x => ({ fromDay: x.from, toDay: Math.min(x.to, lastDay(ctx)), value: valueOf(x) }))
+    const chosen = { ...shownDays(w, ctx), value: valueOf(w) };
+    const others = p.windows.filter(x => x.from !== w.from).map(x => ({ ...shownDays(x, ctx), value: valueOf(x) }))
       .sort((x, y) => y.value - x.value);
     return [{ passId: p.pass.id, chosen, ...(others[0] ? { nextBest: others[0] } : {}) }];
   });
@@ -1171,7 +1236,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
     uncertainSavings: uncertainSavings > 0 ? uncertainSavings : undefined,
     passWindows: subset.flatMap(p => {
       const w = ev.windows.get(p.pass.id);
-      return w ? [{ passId: p.pass.id, fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)) }] : [];
+      return w ? [{ passId: p.pass.id, ...shownDays(w, ctx) }] : [];
     }),
     flags: [...new Set(flags)],
     warnings,
@@ -1215,12 +1280,12 @@ function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): C
 function windowValue(p: PreparedPass, w: Window, ctx: EvalContext): number {
   let v = 0;
   for (const visit of ctx.visits) {
-    if (visit.dayIndex < w.from || visit.dayIndex > w.to || p.usable.get(visit.dayIndex) === false || !inTime(w, visit.at)) continue;
+    if (!dayIn(w, visit.dayIndex) || p.usable.get(visit.dayIndex) === false || !inTime(w, visit.at)) continue;
     if (p.decide(visit).kind !== "none") v += visit.ticket.price;
   }
   if (p.pass.transportCoverage) {
     for (const d of ctx.days) {
-      if (d.dayIndex < w.from || d.dayIndex > w.to || !d.rides || !inTime(w, d.span)) continue;
+      if (!dayIn(w, d.dayIndex) || !d.rides || !inTime(w, d.span)) continue;
       if (p.pass.applicableArea && d.cityName && !p.pass.applicableArea.cities.includes(d.cityName)) continue;
       v += d.rides * (d.fare ?? ctx.fare);
     }
@@ -1246,6 +1311,8 @@ function buildHints(
 
   for (const p of prepared) {
     if (p.length === null || p.length >= allDays.to - allDays.from + 1) continue;
+    // 彈性天數票本來就能跳著用，「排進連續幾天」的提示不適用；整趟當區間也會算得太樂觀（v3.20）
+    if (p.pass.validity.type === "flexible_days") continue;
     const ideal = evaluate([p], new Map([[p.pass.id, allDays]]), ctx);
     const actual = bestEvaluation([p], ctx);
     if (!actual || ideal.cost >= actual.cost || ideal.cost >= bestTotal) continue;
@@ -1268,6 +1335,29 @@ function buildHints(
     });
   }
   return hints.sort((a, b) => b.potentialSavings - a.potentialSavings);
+}
+
+/**
+ * 換匯合段寫進計算前提（決定 52）：哪些地區換過、匯率日期、1 單位等於多少。
+ * 寫成大於 1 的那個方向（€1 ≈ Ft 400，不寫 Ft 1 ≈ €0.0025），比較好讀
+ */
+/** 「歐元」「日圓」：貨幣代碼給一般人看不懂 */
+function currencyName(code: string): string {
+  try { return new Intl.DisplayNames(["zh-TW"], { type: "currency" }).of(code) ?? code; } catch { return code; }
+}
+
+function fxNote(data: SearchResults): Assumption[] {
+  const fx = data.meta.fx;
+  if (!fx) return [];
+  const rates = Object.entries(fx.rates).map(([c, r]) => {
+    const round = (n: number) => Number(n.toPrecision(4));
+    return r >= 1 ? `${formatMoney(1, c)} ≈ ${formatMoney(round(r), fx.currency)}` : `${formatMoney(1, fx.currency)} ≈ ${formatMoney(round(1 / r), c)}`;
+  });
+  return [{
+    key: "fx_converted",
+    label: "換匯",
+    value: `${fx.regions.join("、")}的金額用${fx.source} ${fx.date.slice(5).replace("-", "/")} 匯率換成${currencyName(fx.currency)}才比（${rates.join("、")}），實際依刷卡匯率；兩個方案差不到 ${FX_TIE_RATIO * 100}% 不分高下`,
+  }];
 }
 
 function buildAssumptions(
@@ -1315,7 +1405,24 @@ function buildAssumptions(
       value: "以原價計入，不判斷通票涵不涵蓋，因為我們不知道那是什麼",
     },
     { key: "tax", label: "稅金", value: "所有金額視為含稅" },
+    ...fxNote(data),
   ];
+
+  // 彈性天數、金額上限（v3.20，決定 55、56）：有這種票才寫，讓使用者知道是怎麼挑、怎麼扣的
+  if (prepared.some(p => p.pass.validity.type === "flexible_days")) {
+    list.push({
+      key: "flexible_days",
+      label: "幾天內任選幾天的通票",
+      value: "一天以日曆日算（不是 24 小時），第一次使用那天一定算第 1 天；其他日子挑這張票能省最多的幾天，只看這張票自己，沒有跟其他通票一起挑",
+    });
+  }
+  if (prepared.some(p => p.pass.valueCap)) {
+    list.push({
+      key: "value_cap",
+      label: "有金額上限的通票",
+      value: "用掉的景點照單買價從最貴的開始扣，扣到不夠的景點自己付。業者有寫自己的定價就用比較高的那個扣；沒寫就用本站單買價，實際可用額度可能較少",
+    });
+  }
 
   // 沒有住宿也沒選起訖點的天（決定 44）：路段只有景點之間，往返飯店兩段沒算。
   // 每個方案都少算一樣的段，不影響排名，所以不加旗標（比照決定 39a、43）；少算交通只會讓通票看起來比較不划算，是保守的方向
@@ -1373,7 +1480,7 @@ function buildAssumptions(
       value: "每天用你設定的出發時間（預設 9:00）查班表。有填停留時間才一路推算每段幾點出發",
     });
   }
-  if (prepared.some(p => p.quota !== null)) {
+  if (prepared.some(p => p.quota.size > 0)) {
     list.push({
       key: "quota",
       label: "任選 N 個的通票",
@@ -1425,6 +1532,7 @@ function describeValidity(pass: Pass): string {
     (v.type === "continuous_hours" ? `啟用後 ${v.hours} 小時內`
     : v.type === "consecutive_days" ? `啟用後連續 ${v.days} 天`
     : v.type === "calendar_days" ? `${v.days} 個日曆日`
+    : v.type === "flexible_days" ? `第一次使用起 ${v.withinDays} 天內任選 ${v.days} 天（日曆日）`
     : `${v.start} 至 ${v.end}`)
     // 最晚日期（決定 49）跟效期一起寫，使用者才知道為什麼後面幾天沒算
     + (v.type !== "date_range" && v.lastDate ? `，最晚到 ${v.lastDate}` : "");
@@ -1536,8 +1644,23 @@ function startClock(w: Window, ctx: EvalContext, hours?: number): string {
   return `（第 ${w.from} 天約 ${minutesToHhmm(w.startAt)} 開始用）`;
 }
 
+/** 彈性天數票挑中的日子（v3.20），例「第 1、3、4 天」 */
+function dayList(days: number[]): string {
+  return `第 ${days.join("、")} 天`;
+}
+
 function dayRange(from: number, to: number): string {
   return from === to ? `第 ${from} 天` : `第 ${from}–${to} 天`;
+}
+
+/**
+ * 畫面上寫「第幾天到第幾天」用的範圍。
+ * 14 天內任選 N 天（v3.20）的視窗長 14 天，但只用在挑到的那幾天；寫成整個視窗的話，
+ * 一天的行程會顯示「第 1～3 天的…」（2026-12-09 香港瀏覽器檢查發現），所以改寫挑到的第一天到最後一天
+ */
+function shownDays(w: Window, ctx: EvalContext): { fromDay: number; toDay: number } {
+  if (w.days?.length) return { fromDay: Math.min(...w.days), toDay: Math.max(...w.days) };
+  return { fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)) };
 }
 
 function lastDay(ctx: EvalContext): number {

@@ -30,6 +30,8 @@ interface ComparisonTableProps {
   fmt?: (n: number) => string;
   /** 平鋪：拿掉卡片外框與每層左右留白，只用細線分段。手機完整比較用（2026-12-07 Camilla 選甲：框套框，字越擠越窄） */
   flat?: boolean;
+  /** 換匯合段（決定 52）：換算過的一筆的原價，例如「Ft 3,000」。沒換算過回 undefined */
+  originalOf?: (comp: ComparisonComponent) => string | undefined;
 }
 
 /** 收據上要顯示的旗標。MOCK_DATA 已經在最上方整體警告，不在每一列重複 */
@@ -47,7 +49,7 @@ function formatDate(iso: string) {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, fmt: fmtOverride, flat }: ComparisonTableProps) {
+export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, fmt: fmtOverride, flat, originalOf }: ComparisonTableProps) {
   // 抓取日期的範圍：取這些方案裡每一筆金額的來源時間。
   // 原本顯示 meta.generated_at，那是「這次算出結果」的時間（永遠是現在），看起來像資料剛查過，會誤導
   const fetched = results.flatMap(r => r.components.map(c => c.provenance?.fetched_at)).filter((t): t is string => !!t).sort();
@@ -113,7 +115,7 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, f
           {[...results]
             .sort((a, b) => Number(b.isBestValue) - Number(a.isBestValue) || a.price_total - b.price_total)
             .map(plan => (
-              <PlanCard key={plan.planId} plan={plan} fmt={fmt} twd={twd} defaultOpen={plan.isBestValue} flat={flat} />
+              <PlanCard key={plan.planId} plan={plan} fmt={fmt} twd={twd} defaultOpen={plan.isBestValue} flat={flat} originalOf={originalOf} />
             ))}
         </div>
 
@@ -140,7 +142,7 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, f
 }
 
 /** 一個方案：標題列（名稱、總價、省多少、警告）＋可展開的收據 */
-function PlanCard({ plan, fmt, twd, defaultOpen, flat }: { plan: ComparisonResult; fmt: (n: number) => string; twd: (n: number) => string | undefined; defaultOpen: boolean; flat?: boolean }) {
+function PlanCard({ plan, fmt, twd, defaultOpen, flat, originalOf }: { plan: ComparisonResult; fmt: (n: number) => string; twd: (n: number) => string | undefined; defaultOpen: boolean; flat?: boolean; originalOf?: (comp: ComparisonComponent) => string | undefined }) {
   const [open, setOpen] = useState(defaultOpen);
   // 平鋪時左右不留白：外面已經有一層框的邊距
   const px = flat ? "px-0" : "px-4";
@@ -260,7 +262,11 @@ function PlanCard({ plan, fmt, twd, defaultOpen, flat }: { plan: ComparisonResul
                     </div>
                   )}
                 </div>
-                <div className="text-slate-600 font-mono text-sm shrink-0" suppressHydrationWarning>{fmt(comp.subtotal)}</div>
+                <div className="text-slate-600 font-mono text-sm shrink-0 text-right" suppressHydrationWarning>
+                  {/* 換算過的寫原價在前（Camilla 選甲：看得到哪裡是換算的，也對得上官網） */}
+                  {originalOf?.(comp) && <span className="text-slate-500">{originalOf(comp)} <span className="text-teal-700">≈ </span></span>}
+                  {fmt(comp.subtotal)}
+                </div>
               </div>
             );
           })}

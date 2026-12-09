@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+/**
+ * 文件對帳（2026-12-09 Camilla 同意）：程式與 vault 文件有沒有說法不一致
+ *
+ * 用法（在倉庫根目錄；要讀得到 vault，通常是她的 Mac）：
+ *   npm run acceptance && npm run check-docs
+ *   VAULT_PROJECT_DIR=/某處/票券通卡比價王 npm run check-docs   vault 在別的路徑時
+ *
+ * 為什麼要有這支：專案規則「每串做完順手更新碰到的文件」原本只靠 AI 記得。
+ * 12-09 核對一次就抓到十幾處落後（技術規格停在舊契約版本、README 驗收題數不對、文件地圖沒列新文件）。
+ * 靠記性的規則會慢慢鬆掉，能用程式比對的就交給程式；比不了的（例如 PRD 敘述對不對）還是要人看。
+ *
+ * 只讀不寫。✗ 是一定要修的，△ 是提醒（可能有分支還沒合併）。有 ✗ 時結束碼為 1。
+ */
+import { readFileSync, readdirSync, existsSync, statSync } from "fs";
+import { join, basename, extname } from "path";
+import { homedir } from "os";
+import { execFileSync } from "child_process";
+
+const ROOT = process.cwd();
+const VAULT = process.env.VAULT_PROJECT_DIR
+  ?? join(homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王");
+
+let bad = 0;
+const fail = m => { bad++; console.log(`  ✗ ${m}`); };
+const warn = m => console.log(`  △ ${m}`);
+const ok = m => console.log(`  ✓ ${m}`);
+
+if (!existsSync(VAULT)) {
+  console.error(`找不到 vault：${VAULT}\n不在 Camilla 的 Mac 上時，先把 vault 專案資料夾拷過來，再設 VAULT_PROJECT_DIR。`);
+  process.exit(2);
+}
+const read = rel => readFileSync(join(VAULT, rel), "utf8");
+
+// ── 1. 契約版本：程式不能比文件新（專案規則 2：改契約要先有文件） ──
+console.log("\n契約版本");
+{
+  const code = readFileSync(join(ROOT, "lib/types/schema.ts"), "utf8").match(/CONTRACT_VERSION = "(\d+)\.(\d+)/);
+  const doc = read("02 規格/【資料契約】比價王：Schema v3.md").match(/^Version: v(\d+)\.(\d+)/m);
+  if (!code || !doc) fail("讀不到版本號（schema.ts 的 CONTRACT_VERSION 或契約文件的 Version）");
+  else {
+    const c = Number(code[1]) * 1000 + Number(code[2]), d = Number(doc[1]) * 1000 + Number(doc[2]);
+    const label = `程式 ${code[1]}.${code[2]}、文件 v${doc[1]}.${doc[2]}`;
+    if (c > d) fail(`${label}：程式比文件新，先補契約文件`);
+    // 文件比較新通常是別條分支已寫好契約、還沒合併，不算錯
+    else if (c < d) warn(`${label}：文件比 main 新，可能有分支還沒合併`);
+    else ok(label);
+  }
+}
+
+// ── 2. README 的驗收題數跟實際一致 ──
+console.log("\nREADME 驗收題數");
+{
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8").match(/(\d[\d,]*) 項檢查/);
+  const built = join(ROOT, ".acceptance-build/scripts/acceptance.js");
+  if (!readme) warn("README 找不到「N 項檢查」");
+  else if (!existsSync(built)) warn("還沒跑過 npm run acceptance，略過（先跑驗收再對帳）");
+  else {
+    let out = "";
+    try { out = execFileSync("node", [built], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); }
+    catch (e) { out = e.stdout ?? ""; }
+    const n = (out.match(/^\s*[✓✗] /gm) ?? []).length;
+    const said = Number(readme[1].replace(/,/g, ""));
+    if (n === said) ok(`${n} 項`);
+    else fail(`README 寫 ${said} 項，公開驗收實際 ${n} 項`);
+  }
+}
+
+// ── 3. 每支 API 都寫進技術規格 ──
+console.log("\nAPI 與技術規格");
+{
+  const spec = read("02 規格/【技術規格】比價王：系統架構與現況.md");
+  const apis = readdirSync(join(ROOT, "app/api")).filter(d => statSync(join(ROOT, "app/api", d)).isDirectory());
+  const missing = apis.filter(a => !spec.includes(`/api/${a}`));
+  if (missing.length) fail(`技術規格沒寫到：${missing.map(a => `/api/${a}`).join("、")}`);
+  else ok(`${apis.length} 支 API 都有寫`);
+}
+
+// ── 4. 文件地圖（自動產生）：每份文件都要有 Summary ──
+// 2026-12-09 Camilla 選甲：_index 的地圖改成 dataview 讀每份文件的 Summary 自動列出，不再手寫。
+// 為什麼：手寫清單靠每串記得去改，改了規則還是會漏（釜山門票對照表就漏過）。
+// 自動產生後唯一會壞的是「文件沒寫 Summary」（地圖上會變成警告字），所以這裡只檢查這件事。
+console.log("\n文件地圖（Summary）");
+{
+  const index = read("_index：票券通卡比價王.md");
+  if (!/## 🧭 文件地圖[\s\S]*?```dataviewjs/.test(index)) fail("_index 的「🧭 文件地圖」不是自動產生的 dataviewjs（被改回手寫了？）");
+  const dirs = ["01 產品", "02 規格", "03 驗證", "03 驗證/評測"];
+  const docs = dirs.flatMap(dir => readdirSync(join(VAULT, dir)).filter(f => f.endsWith(".md")).map(f => join(dir, f)));
+  const noSummary = docs.filter(f => {
+    const fm = read(f).match(/^---\n([\s\S]*?)\n---/);
+    return !fm || !/^Summary: *\S/m.test(fm[1]);
+  });
+  if (noSummary.length) fail(`沒寫 Summary（地圖上會顯示警告）：${noSummary.map(f => basename(f, ".md")).join("、")}`);
+  else ok(`${docs.length} 份文件都有 Summary`);
+}
+
+console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");
+process.exit(bad ? 1 : 0);

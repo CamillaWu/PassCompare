@@ -24,6 +24,14 @@ const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗�
 const runsDir = join(ROOT, ".extract-runs");
 
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
+// Go City 香港景點頁「Without a pass: up to HK$…」（2026-12-09 官網），扣全包票金額上限用（契約 v3.20 capPrice）
+const GOCITY_HK_CAP_PRICES: Record<string, number> = {
+  "Ngong Ping 360": 395, "Hop-On Hop-Off": 425, "Peak Tram": 182, "Ocean Park": 538, "Dim Sum": 300,
+  "Peking Duck Lunch": 610, "Cantonese Cuisine": 468, "Madame Tussauds": 300, "Monopoly Dreams": 260, "Big Bus Night Tour": 350,
+  "8-course Peking Duck": 610, "Yacht Night Cruise": 128, "Maritime Museum": 30, "Aberdeen 1773": 175, "Noah's Ark": 198,
+  "LEGOLAND": 250, "Candle Workshop": 480, "Heritage and History Tour": 450, "World War 2": 500, "Dark Side of Hong Kong": 250,
+  "Ink Painting": 588, "Legend Heroes Park": 430, "Lamma Island": 500, "Lion Rock": 500,
+};
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
   /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
   category?: "transport" | "attraction";
@@ -35,6 +43,16 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 只換一字不差的原文，多了別的限制（例如溫特山纜車「下山要在卡到期前」）照舊當沒涵蓋，寧可低估。
    */
   oncePerPassTexts?: string[];
+  /**
+   * 金額上限（契約 v3.20，決定 56）：照官網 FAQ 寫在這裡，publish 時寫進去。
+   * 為什麼不讓 AI 讀：一個數字影響整張票能省多少，官網只有一張表，手抄一次比每張票都花錢讀再核對可靠
+   */
+  valueCap?: { amount: number; note?: string };
+  /**
+   * 業者扣上限用的單買價（契約 v3.20，capPrice）：key 是景點名的一段（不分大小寫），對到 nameInTerms 就填。
+   * 例 Go City 景點頁「Without a pass: up to HK$395」。對不到的不填，引擎用本站單買價並寫進計算前提
+   */
+  capPrices?: Record<string, number>;
   /**
    * 這些業者的「依路線圖（map_area）」規則改成全線（2026-12-08 Camilla 選甲）。
    * 為什麼：維也納三張票都寫「核心區內有效」，引擎看不懂路線圖，每趟都當不確定，7 日券永遠不會被推薦。
@@ -97,6 +115,70 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Discover Seoul Pass", passName: "Pick 3 Basic", summary: "任選 3 個合作設施（不含主題樂園），第一次使用起 5 天；限外國旅客。" },
   dsp_pick3_theme: { file: "dsp-pick3-theme.ts", exportName: "DSP_PICK3_THEME", id: "pass_ATT_SEL_DSPP3T", cities: ["首爾"], category: "attraction",
     groupName: "Discover Seoul Pass", passName: "Pick 3 主題樂園", summary: "三個主題樂園選一個＋另外兩個合作設施，第一次使用起 5 天；限外國旅客。" },
+  // 2026-12-09：釜山（Camilla 選甲＝新地區先做釜山）。官方通票 Visit Busan Pass 四種；
+  // BIG3／BIG5 是「A 組選幾個＋B 組選幾個」，用契約 v3.19 的分組額度（決定 54，Camilla 選乙）。
+  // 實體卡要自己儲值才能搭車，票價不含車資，所以這兩張沒有交通涵蓋（城市觀光巴士、海岸列車在免費景點清單裡，當景點算）
+  busan_24h: { file: "visit-busan-pass-24h.ts", exportName: "VISIT_BUSAN_PASS_24H", id: "pass_ATT_PUS_VBP24", cities: ["釜山"], category: "attraction",
+    groupName: "Visit Busan Pass", passName: "24H",
+    // 「每處限免費入場一次」是 AI 把每個景點的固定說明寫成條件；換成每處限一次，不然引擎會把整張當「有條件、不算」
+    oncePerPassTexts: ["每處限免費入場一次"], summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 24 小時；不含地鐵公車車資。" },
+  busan_48h: { file: "visit-busan-pass-48h.ts", exportName: "VISIT_BUSAN_PASS_48H", id: "pass_ATT_PUS_VBP48", cities: ["釜山"], category: "attraction",
+    groupName: "Visit Busan Pass", passName: "48H", oncePerPassTexts: ["每處限免費入場或兌換一次"], summary: "釜山 34 個合作景點各免費一次，從兌換第一個景點門票起 48 小時；不含地鐵公車車資。" },
+  busan_big3: { file: "visit-busan-pass-big3.ts", exportName: "VISIT_BUSAN_PASS_BIG3", id: "pass_ATT_PUS_BIG3", cities: ["釜山"], category: "attraction",
+    groupName: "Visit Busan Pass", passName: "BIG3", summary: "A 組任選 1 個＋B 組任選 2 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
+  busan_big5: { file: "visit-busan-pass-big5.ts", exportName: "VISIT_BUSAN_PASS_BIG5", id: "pass_ATT_PUS_BIG5", cities: ["釜山"], category: "attraction",
+    groupName: "Visit Busan Pass", passName: "BIG5", summary: "A 組任選 2 個＋B 組任選 3 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
+  // 2026-12-09：香港（Camilla 選乙＝港澳一起、全部票種一次讀）。Go City 三種，加港鐵遊客一日券。
+  // 全包票 14 天內任選 N 天（flexible_days）、purse value 照官網 FAQ 寫在這裡（契約 v3.20，決定 55、56）
+  gocity_hk_ai1: { file: "gocity-hk-all-inclusive-1.ts", exportName: "GOCITY_HK_AI1", id: "pass_ATT_HKG_GCAI1", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 1 天", valueCap: { amount: 2200, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 1 天用（日曆日），用掉的門票原價合計最多 HK$2,200；不含大眾運輸。" },
+  gocity_hk_ai2: { file: "gocity-hk-all-inclusive-2.ts", exportName: "GOCITY_HK_AI2", id: "pass_ATT_HKG_GCAI2", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 2 天", valueCap: { amount: 3200, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 2 天用（日曆日），用掉的門票原價合計最多 HK$3,200；不含大眾運輸。" },
+  gocity_hk_ai3: { file: "gocity-hk-all-inclusive-3.ts", exportName: "GOCITY_HK_AI3", id: "pass_ATT_HKG_GCAI3", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 3 天", valueCap: { amount: 4130, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 3 天用（日曆日），用掉的門票原價合計最多 HK$4,130；不含大眾運輸。" },
+  gocity_hk_ai4: { file: "gocity-hk-all-inclusive-4.ts", exportName: "GOCITY_HK_AI4", id: "pass_ATT_HKG_GCAI4", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 4 天", valueCap: { amount: 5405, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 4 天用（日曆日），用掉的門票原價合計最多 HK$5,405；不含大眾運輸。" },
+  gocity_hk_ai5: { file: "gocity-hk-all-inclusive-5.ts", exportName: "GOCITY_HK_AI5", id: "pass_ATT_HKG_GCAI5", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 5 天", valueCap: { amount: 6400, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 5 天用（日曆日），用掉的門票原價合計最多 HK$6,400；不含大眾運輸。" },
+  gocity_hk_ai6: { file: "gocity-hk-all-inclusive-6.ts", exportName: "GOCITY_HK_AI6", id: "pass_ATT_HKG_GCAI6", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 6 天", valueCap: { amount: 7170, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 6 天用（日曆日），用掉的門票原價合計最多 HK$7,170；不含大眾運輸。" },
+  gocity_hk_ai7: { file: "gocity-hk-all-inclusive-7.ts", exportName: "GOCITY_HK_AI7", id: "pass_ATT_HKG_GCAI7", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "全包 7 天", valueCap: { amount: 7750, note: "官網 FAQ purse value（大人）" }, capPrices: GOCITY_HK_CAP_PRICES,
+    summary: "21 個景點任去，每處一次；14 天內任選 7 天用（日曆日），用掉的門票原價合計最多 HK$7,750；不含大眾運輸。" },
+  gocity_hk_ex3: { file: "gocity-hk-explorer-3.ts", exportName: "GOCITY_HK_EX3", id: "pass_ATT_HKG_GCEX3", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 3 個", summary: "24 個景點任選 3 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_ex4: { file: "gocity-hk-explorer-4.ts", exportName: "GOCITY_HK_EX4", id: "pass_ATT_HKG_GCEX4", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 4 個", summary: "24 個景點任選 4 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_ex5: { file: "gocity-hk-explorer-5.ts", exportName: "GOCITY_HK_EX5", id: "pass_ATT_HKG_GCEX5", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 5 個", summary: "24 個景點任選 5 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_ex6: { file: "gocity-hk-explorer-6.ts", exportName: "GOCITY_HK_EX6", id: "pass_ATT_HKG_GCEX6", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 6 個", summary: "24 個景點任選 6 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_ex7: { file: "gocity-hk-explorer-7.ts", exportName: "GOCITY_HK_EX7", id: "pass_ATT_HKG_GCEX7", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Explorer 選 7 個", summary: "24 個景點任選 7 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  gocity_hk_es: { file: "gocity-hk-essentials.ts", exportName: "GOCITY_HK_ES", id: "pass_ATT_HKG_GCES", cities: ["香港"], category: "attraction",
+    groupName: "Go City 香港", passName: "Essentials", summary: "昂坪 360、觀光巴士二選一，加其他 7 個任選 2 個，第一次使用起 30 天內用完；不含大眾運輸。" },
+  mtr_tourist_day: { file: "mtr-tourist-day-pass.ts", exportName: "MTR_TOURIST_DAY_PASS", id: "pass_TRN_HKG_MTRDAY", cities: ["香港"], category: "transport",
+    groupName: "港鐵", passName: "遊客一日通", summary: "港鐵、輕鐵、港鐵巴士第一次進站起 24 小時任搭；不含機場快線、東鐵綫頭等、羅湖／落馬洲。限來港 14 天內旅客。" },
+  // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
+  // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
+  // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上
+  takayama_hokuriku: { file: "takayama-hokuriku.ts", exportName: "TAKAYAMA_HOKURIKU", id: "pass_RAIL_TAKAYAMA_HOKURIKU", cities: ["大阪", "京都", "名古屋", "高山", "金澤", "富山"], region: "中部＋北陸＋關西",
+    groupName: "Takayama-Hokuriku Area Tourist Pass", passName: "5日", summary: "名古屋－高山－富山、敦賀－京都－大阪的 JR，北陸新幹線富山－敦賀自由席，白川鄉一帶巴士，連續 5 天。" },
+  ise_kumano: { file: "ise-kumano.ts", exportName: "ISE_KUMANO", id: "pass_RAIL_ISE_KUMANO", cities: ["大阪", "名古屋", "伊勢", "和歌山"], region: "關西＋三重＋和歌山",
+    groupName: "Ise-Kumano-Wakayama Area Tourist Pass", passName: "5日", summary: "名古屋、大阪到伊勢、熊野、和歌山的 JR 與伊勢鐵道，加上指定巴士，連續 5 天。" },
+  // 只有春到秋能用（2026 年 4/15～11/10）：可用期間要讀進合約，不然冬天的行程會被誤推薦
+  alpine_takayama: { file: "alpine-takayama.ts", exportName: "ALPINE_TAKAYAMA", id: "pass_RAIL_ALPINE_TAKAYAMA", cities: ["名古屋", "高山", "富山", "松本"], region: "中部＋立山黑部",
+    groupName: "Alpine-Takayama-Matsumoto Area Tourist Pass", passName: "5日", summary: "名古屋、富山、信濃大町之間的 JR，加上立山黑部阿爾卑斯路線，連續 5 天（只在春到秋能用）。" },
+  fuji_shizuoka_mini: { file: "fuji-shizuoka-mini.ts", exportName: "FUJI_SHIZUOKA_MINI", id: "pass_RAIL_FUJI_SHIZUOKA", cities: ["靜岡", "濱松"], region: "靜岡",
+    groupName: "Mt. Fuji-Shizuoka Area Tourist Pass Mini", passName: "3日", summary: "東海道本線熱海－豐橋等 JR 自由席、伊豆箱根鐵道、指定巴士與渡輪，連續 3 天（不含東海道新幹線）。" },
+  ssnk: { file: "ssnk.ts", exportName: "SSNK", id: "pass_RAIL_SSNK", cities: ["大阪", "廣島", "福岡"], region: "關西＋山陽山陰＋北九州",
+    groupName: "Sanyo-San'in Northern Kyushu Pass", passName: "7日", summary: "關西到北九州的 JR 西日本、JR 九州，山陽新幹線新大阪－博多、九州新幹線博多－熊本，連續 7 天。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -139,11 +221,11 @@ export const ITEMS: Item[] = [
     get: r => r.price, set: (r, v) => { r.price = v; }, canon: v => JSON.stringify(v), show: v => [String(v ?? "（沒填）")] },
   { key: "validity", label: "效期", hint: "票可以用多久。注意「當天到末班車」和「24 小時」不一樣。", money: true, alwaysReview: false,
     get: r => r.validity, set: (r, v) => { r.validity = v; }, canon: v => JSON.stringify(v),
-    show: v => [(v?.type === "continuous_hours" ? `啟用後 ${v.hours} 小時` : v?.type === "calendar_days" ? `${v.days} 個日曆日` : v?.type === "consecutive_days" ? `連續 ${v.days} 天` : JSON.stringify(v))
+    show: v => [(v?.type === "continuous_hours" ? `啟用後 ${v.hours} 小時` : v?.type === "calendar_days" ? `${v.days} 個日曆日` : v?.type === "consecutive_days" ? `連續 ${v.days} 天` : v?.type === "flexible_days" ? `${v.withinDays} 天內任選 ${v.days} 天` : JSON.stringify(v))
       + (v?.lastDate ? `，最晚到 ${v.lastDate}` : "")] },
   { key: "startTrigger", label: "起算方式", hint: "從哪一天開始算效期。", money: true, alwaysReview: false,
     get: r => r.startTrigger, set: (r, v) => { r.startTrigger = v; }, canon: v => String(v),
-    show: v => [({ first_use: "開始使用那天", specified_date: "買的時候指定日期", purchase: "購買或儲值那天" } as Record<string, string>)[v] ?? "（沒填）"] },
+    show: v => [({ first_use: "第一次使用時開始算", specified_date: "買的時候指定日期", purchase: "購買或儲值那天" } as Record<string, string>)[v] ?? "（沒填）"] },
   // 2026-11-30（Camilla 選甲）：讀條款也讀「哪幾天能用」。ドニチカキップ 只限週末假日，沒讀到的話引擎會當成每天能用（過度樂觀）
   { key: "usableOn", label: "可用日", hint: "只有特定日子才能用（例：只限週末、假日）。沒填代表每天都能用。", money: true, alwaysReview: false,
     get: r => r.usableOn, set: (r, v) => { if (v === undefined) delete r.usableOn; else r.usableOn = v; }, canon: v => JSON.stringify(v ?? null),
@@ -154,8 +236,8 @@ export const ITEMS: Item[] = [
     ].filter(Boolean).join("、") : "每天"] },
   { key: "coverage", label: "涵蓋設施（票價已包含）", hint: "買了票就能免費進去的設施。只是出示票券打折、送東西的不算，那些在第二段的「折扣與優惠」。", money: true, alwaysReview: false,
     get: r => r.coverage ?? [], set: (r, v) => { r.coverage = v; },
-    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.nameInTerms)}`))),
-    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `任選 ${c.quota}` : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.note ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
+    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${norm(c.nameInTerms)}`))),
+    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}` : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.note ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
   { key: "rules", label: "交通規則", hint: "這張票可以搭哪些交通工具、哪些範圍。", money: true, alwaysReview: false,
     get: r => r.transportCoverage?.rules ?? [], set: (r, v) => { r.transportCoverage = { ...(r.transportCoverage ?? {}), rules: v }; },
     canon: v => JSON.stringify(sorted((v ?? []).map((x: any) => JSON.stringify({
@@ -511,8 +593,9 @@ function publish(key: string) {
   const stationDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/station-aliases.json"), "utf8"));
   for (const r of tc.rules ?? []) for (const st of r.scope?.stations ?? [])
     if (stationDict[st.nameInTerms]) st.aliases = [...new Set([...(st.aliases ?? []), ...stationDict[st.nameInTerms]])];
-  // 純景點票（Discover Seoul Pass，2026-12-09）沒有任何交通規則：契約要 rules 至少一條，所以整個不填，不要留空殼
-  if ((tc.rules ?? []).length) result.transportCoverage = tc;
+  // 純景點票（釜山 Visit Busan Pass，2026-12-09）沒有任何交通規則：不放 transportCoverage。
+  // 為什麼：契約規定有 transportCoverage 就至少一條規則；空的放進去會被當成格式錯，而且會被誤認成交通票
+  if ((tc.rules ?? []).length || (tc.exclusions ?? []).length) result.transportCoverage = tc;
   else delete result.transportCoverage;
   // 路線清單寫成範圍（「lines 1-14」「lines 20-28, 31, 151」）時拆成一條一條（2026-12-08）。
   // 為什麼：同一份條款，Salzburg Card 24h 讀成 1、2、3…，48h 讀成「lines 1-14」，名稱比對對不到「25」，48h 卡的公車就全部不算。
@@ -559,8 +642,26 @@ function publish(key: string) {
     }
     if (n) log.push(`${n} 個設施補上每處限一次（官網：One admission per attraction）`);
   }
+  if (cfg.capPrices) {
+    const keys = Object.entries(cfg.capPrices);
+    let n = 0;
+    for (const c of result.coverage ?? []) {
+      const hit = keys.find(([k]) => String(c.nameInTerms).toLowerCase().includes(k.toLowerCase()));
+      if (hit) { c.capPrice = hit[1]; n++; }
+    }
+    log.push(`業者單買價（扣金額上限用）對到 ${n}／${(result.coverage ?? []).length} 個設施（pipeline 設定，官網景點頁）`);
+  }
   // 售價、效期、起算、可用日：沒通過就不能上線（這幾個沒有「不確定」可以退）
-  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名");
+  // 例外：起算方式第 1 次讀取是空的（條款沒寫）就留空上線（2026-12-09 Camilla 選甲）。
+  // 為什麼：引擎算錢不看起算方式（連續 N 天從哪天開始都一樣算），只是顯示用；touristpass.jp 4 張官網頁都沒寫，
+  // 為了這一欄擋住整張票、或多花錢補讀不划算。AI 有填值但沒通過的照舊擋，免得把讀錯的值放上去
+  const startUnknown = (u: any) => u.field === "startTrigger" && u.value == null;
+  if (units.some(startUnknown)) { delete result.startTrigger; log.push("起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）"); }
+  // 售價等欄位沒通過、但 Camilla 在確認清單勾了「不用另外付錢」（＝她看過官網確認讀對了）也放行（2026-12-09）。
+  // 為什麼：SSNK 效期讀對了（官網寫 7-day），只是 AI 附的原文是另一句，程式找不到數字 7；人看過確認，比程式比對字串可靠
+  // 釜山 24H／48H 的起算也是這樣過的：值 first_use 讀對了，是 AI 核對把舊標籤「開始使用那天」當成自然日
+  const confirmed = (u: any) => POSITIVE.includes(u.answer);
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(key, result);
@@ -569,6 +670,7 @@ function publish(key: string) {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     ...(cfg.priceByDate ? { priceByDate: cfg.priceByDate } : {}),
+    ...(cfg.valueCap ? { valueCap: cfg.valueCap } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
     rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）

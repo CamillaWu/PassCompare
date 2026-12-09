@@ -1,3 +1,4 @@
+import { bestPlan } from "@/lib/algorithm/pricing-engine";
 import { AlertTriangle } from "lucide-react";
 import type { CompareResponse } from "@/lib/types/schema";
 import { formatTwd, toTwd, type FxRates } from "@/lib/fx";
@@ -23,7 +24,7 @@ export function PriceChangeBanner({ changes, previous, segments, fx }: Props) {
   const lines: string[] = [];
   let diffTwd: number | undefined = 0;
   for (const s of segments) {
-    const best = s.response.comparisonResults.find(r => r.isBestValue) ?? s.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go");
+    const best = bestPlan(s.response.comparisonResults);
     const before = previous.segments.find(p => p.name === s.name && p.currency === s.currency);
     if (!best || !before) { diffTwd = undefined; continue; }
     const same = before.bestPlanName === best.planName;

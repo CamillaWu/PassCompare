@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
-import { comparePlans } from "@/lib/algorithm/pricing-engine";
+import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
 import { AI_NOTE, ResourceCard, type ResourceData } from "@/components/features/discovery/resource-card";
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
@@ -158,9 +158,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 多地區（UJM B 站，2026-11-26）：行程照地區切段，各段各自比價；有跨區通票的地區合成一段
   const primaryKey = currentRegion?.key ?? currentCity.toLowerCase();
-  const segments = useMemo(() => buildSegments(itineraryDays, primaryKey), [itineraryDays, primaryKey]);
-  const legGroups = useMemo(() => segments.map(sg => ({ days: sg.days, data: sg.data })), [segments]);
-
   // 約略台幣（Camilla 選乙）：中央銀行匯率，抓不到就不顯示
   const [fx, setFx] = useState<FxRates | null>(null);
   // 抓不到要說出來（2026-12-07 失敗對照表缺口三）：不然台幣切換默默消失，使用者不知道為什麼變成日圓
@@ -168,6 +165,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   useEffect(() => {
     fetch("/api/fx").then(r => r.json()).then(j => { setFx(j.rates ?? null); setFxFailed(!j.rates); }).catch(() => { setFx(null); setFxFailed(true); });
   }, []);
+  // 匯率也是切段的輸入（決定 52）：跨區通票連到不同貨幣時，有匯率才合成一段換匯比，沒有就先分開比
+  const segments = useMemo(() => buildSegments(itineraryDays, primaryKey, fx), [itineraryDays, primaryKey, fx]);
+  const legGroups = useMemo(() => segments.map(sg => ({ days: sg.days, data: sg.data })), [segments]);
 
   // 地點的提示（v3.6，決定 40）：去這裡常用某張票，只提示、不自動加；同一天已經有那張票就不再提示
   const placeHint = useCallback((dayIndex: number, item: ItineraryItem) => {
@@ -193,10 +193,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 行程裡的門票：價格與連結（2026-12-07 Camilla：只寫「門票」摸不著頭緒；排進行程的也要有地圖、官網、來源，跟左欄一樣）
   const ticketInfo = useMemo(() => {
     const m: Record<string, TicketInfo> = {};
-    for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) {
+    // 用各地區沒換匯的原始資料包：行程裡的票顯示自己貨幣的原價（首爾的票寫 ₩，不寫換算後的 ¥，決定 52）
+    const packs = [currentData, ...[...new Set(segments.flatMap(sg => sg.regionKeys))].map(regionData)];
+    for (const d of packs) for (const a of d.attractions) {
       const official = attractionLink(a)?.url;
       for (const t of a.ticketOptions) {
-        m[t.id] = { price: t.price, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
+        if (m[t.id]) continue;
+        m[t.id] = { price: t.price, currency: d.locationInfo.currencyCode, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
       }
     }
     return m;
@@ -269,11 +272,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     if (!hasItems) return [];
     return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
       const i = segments.indexOf(sg);
+      // 換匯合段（決定 52）：資料包已換成比價貨幣，那幾天的路段車資、自訂項目價格是當地貨幣，這裡照同一份匯率換
+      const rate = (dayIndex: number) => sg.fx?.dayRate[dayIndex];
+      const days = sg.fx ? sg.days.map(d => (rate(d.dayIndex) === undefined ? d : {
+        ...d,
+        items: d.items.map(it => (it.type === "custom" && it.price !== undefined ? { ...it, price: Math.round(it.price * rate(d.dayIndex)! * 100) / 100 } : it)),
+      })) : sg.days;
+      const legs = (legsByGroup[i] ?? []).map(l => (rate(l.dayIndex) === undefined ? l : {
+        ...l,
+        options: l.options.map(o => (o.fare === undefined ? o : { ...o, fare: Math.round(o.fare * rate(l.dayIndex)! * 100) / 100 })),
+      }));
       const { results, assumptions, hints } = comparePlans({
         searchResults: sg.data,
         // 還沒排的不屬於任何一段，交給第一段寫進計算前提（v3.11）
-        itinerary: { days: sg.days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
-        legs: legsByGroup[i] ?? [],
+        itinerary: { days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
+        legs,
         userInfo: { language: "zh-TW" },
       });
       return {
@@ -300,7 +313,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 回報問題要附的東西（2026-12-09 Camilla 選乙）。比價結果一律附：只有買法與金額，不是個資，
   // 少了它收到「價格不對」也查不出是哪個結果。金額用當地貨幣，不跟著畫面切成台幣，查官網才對得上
   const feedbackResult = useMemo(() => comparisons.map(c => {
-    const best = c.response.comparisonResults.find(r => r.isBestValue) ?? c.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go");
+    const best = bestPlan(c.response.comparisonResults);
     return `${c.name}（${c.days}）：最省錢＝${best?.planName ?? "算不出"} ${best ? formatMoney(best.price_total, c.currency) : ""}`;
   }).join("\n"), [comparisons]);
   // 行程只附名稱與順序（使用者勾了才送）：不附住宿、座標、時間，夠重現比價就好
@@ -447,7 +460,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       coordsSince.current = nextCoordsSince(itineraryDays, coordsSince.current, now, unscheduled);
       let tripTwd: number | undefined = 0;
       const segs = comparisons.map(c => {
-        const best = c.response.comparisonResults.find(r => r.isBestValue) ?? c.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go");
+        const best = bestPlan(c.response.comparisonResults);
         const twd = best ? toTwd(best.price_total, c.currency, fx) : undefined;
         tripTwd = tripTwd === undefined || twd === undefined ? undefined : tripTwd + twd;
         return { name: c.name, currency: c.currency, bestPlanName: best?.planName ?? "", bestTotal: best?.price_total ?? 0 };
@@ -683,7 +696,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 沒有方案被標最划算時退回「不買通票」，不拿最便宜的：那可能是規則沒算進去的方案（CLAUDE.md 規則 3）
   const desktopBest = (() => {
     const first = comparisons[0];
-    const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
+    const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
     if (!first || !best) return "";
     return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${fmtFor(first.currency)(best.price_total)}（${best.planName}）`;
   })();
@@ -932,6 +945,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 startDate={startDate}
                 ticketNames={ticketNames}
                 ticketInfo={ticketInfo}
+                formatPriceIn={fmtFor}
                 legs={legsByGroup.flat()}
                 onSetLodging={handleSetLodging}
                 hubs={[...new Map([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.hubs).map(h => [h.id, h])).values()]}
@@ -987,6 +1001,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                {previous && changes.length > 0 && (
                  <PriceChangeBanner changes={changes} previous={previous} segments={comparisons} fx={fx} />
                )}
+               {/* 跨區通票連到不同貨幣、但查不到匯率（決定 52）：先分開比，說清楚通票合起來用可能更划算，不讓使用者以為通票不划算 */}
+               {(fx || fxFailed) && segments.some(sg => sg.splitByCurrency) && (
+                 <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                   {segments.filter(sg => sg.splitByCurrency).map(sg => sg.name).join("、")}有同一張通票都能用，但貨幣不同、{fx ? "其中有貨幣查不到匯率" : "暫時抓不到匯率"}，這裡先分開比。通票合起來用可能更划算，請自己把兩段加起來比。
+                 </p>
+               )}
                {/* 整趟總計（約 NT$）：跨好幾段時放最上面（Camilla 選乙） */}
                {comparisons.length > 1 && <TripTotal segments={comparisons} fx={fx} />}
                {comparisons.map(c => (
@@ -1018,7 +1038,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 手機版底部：三個分頁（2026-11-27 Camilla 同意），比價結果分頁上寫最省錢金額 */}
       {(() => {
         const first = comparisons[0];
-        const best = first ? (first.response.comparisonResults.find(r => r.isBestValue) ?? first.response.comparisonResults.find(r => r.planId === "baseline_pay_as_you_go")) : undefined;
+        const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
         const fmtBest = best && first ? fmtFor(first.currency)(comparisons.length > 1 ? best.price_total : best.price_total) : "";
         const tabs = [
           { k: "find" as const, label: "找地點", Icon: SearchIcon },

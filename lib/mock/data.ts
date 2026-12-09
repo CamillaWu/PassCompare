@@ -13,6 +13,8 @@ import { AUSTRIA_DATA } from "./austria";
 import { DSP_72H } from "./extracted/dsp-72h";
 import { DSP_120H } from "./extracted/dsp-120h";
 import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
+import { BUSAN_DATA } from "./busan";
+import { HONGKONG_DATA } from "./hongkong";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -20,7 +22,7 @@ import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
  * 東京、大阪、首爾是人工編造的。價格、來源網址、抓取時間都沒有經過查證，
  * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。
  * 北海道 2026-12-07 起全部是真資料，不帶這個旗標（REAL_DATA_REGIONS）。
- * 奧地利（2026-12-08 起，austria.ts）：景點門票是官網價，通票還沒讀條款，所以照舊帶旗標。
+ * 奧地利（2026-12-08 起，austria.ts）：門票官網價、6 張通票讀官方條款、長途火車換官方票價，也不帶這個旗標。
  */
 
 const FETCHED = "2026-09-10T22:00:00Z";
@@ -695,11 +697,12 @@ export const HOKKAIDO_DATA: CityData = {
     { id: "TOYA_STN", name: "洞爺站", lat: 42.5506, lng: 140.7636 },
   ],
   // NAVITIME 免費版沒有巴士。這兩段是 Camilla 行程裡的觀光巴士，票價照她查的官方來源（2026-11-22 標準答案 B1、B3）。
+  // かっぱライナー照門票規則填網路預約價，現場價寫在 fareNote（2026-12-09 F1 抽驗發現畫面沒寫，Camilla 選甲，決定 53）
   manualRoutes: [
     {
       from: { name: "札幌站", lat: 43.0687, lng: 141.3508, radiusKm: 1.5 },
       to: { name: "定山溪溫泉", lat: 42.9669, lng: 141.1625, radiusKm: 2.5 },
-      options: [{ minutes: 70, fare: 1460, steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } }] }],
+      options: [{ minutes: 70, fare: 1460, fareNote: "網路預約價；現場買 ¥1,700", steps: [{ mode: "bus", operatorName: "じょうてつバス", lineName: "かっぱライナー号", minutes: 60, fromStop: { name: "札幌駅前" }, toStop: { name: "定山渓" } }] }],
       provenance: src("じょうてつバス 官方", "https://www.jotetsu.co.jp/bus/global/qlqoi200000002wi-att/qlqoi20000000bd2.pdf"),
     },
     {
@@ -925,6 +928,10 @@ const MOCK_DB: Record<string, CityData> = {
   北海道: HOKKAIDO_DATA,
   austria: AUSTRIA_DATA,
   奧地利: AUSTRIA_DATA,
+  busan: BUSAN_DATA,
+  釜山: BUSAN_DATA,
+  hongkong: HONGKONG_DATA,
+  香港: HONGKONG_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */
@@ -941,7 +948,9 @@ function countSources(data: CityData): number {
  * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）；東京、大阪、首爾照舊是示範資料
  */
 // 奧地利 2026-12-08 加入：門票官網價、通票讀官方條款、三段長途火車換成 ÖBB、WESTbahn 官方全價（Camilla 選甲：全部官方才拿掉）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA]);
+// 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
+// 香港 2026-12-09 加入：Go City 13 張＋港鐵遊客一日通讀官方條款、6 個景點官網門票價、交通用 Google（同釜山做法）
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA]);
 
 function withMeta(data: CityData): SearchResults {
   return {
