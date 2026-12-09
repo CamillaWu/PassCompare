@@ -1343,21 +1343,37 @@ function buildHints(
  */
 /** 「歐元」「日圓」：貨幣代碼給一般人看不懂 */
 function currencyName(code: string): string {
+  // Intl 叫「澳門元」，台灣旅客與 PRD 都說「澳門幣」（2026-12-09 澳門地區）
+  if (code === "MOP") return "澳門幣";
   try { return new Intl.DisplayNames(["zh-TW"], { type: "currency" }).of(code) ?? code; } catch { return code; }
 }
 
 function fxNote(data: SearchResults): Assumption[] {
   const fx = data.meta.fx;
-  if (!fx) return [];
-  const rates = Object.entries(fx.rates).map(([c, r]) => {
-    const round = (n: number) => Number(n.toPrecision(4));
-    return r >= 1 ? `${formatMoney(1, c)} ≈ ${formatMoney(round(r), fx.currency)}` : `${formatMoney(1, fx.currency)} ≈ ${formatMoney(round(1 / r), c)}`;
-  });
-  return [{
-    key: "fx_converted",
-    label: "換匯",
-    value: `${fx.regions.join("、")}的金額用${fx.source} ${fx.date.slice(5).replace("-", "/")} 匯率換成${currencyName(fx.currency)}才比（${rates.join("、")}），實際依刷卡匯率；兩個方案差不到 ${FX_TIE_RATIO * 100}% 不分高下`,
-  }];
+  const out: Assumption[] = [];
+  if (fx) {
+    const rates = Object.entries(fx.rates).map(([c, r]) => {
+      const round = (n: number) => Number(n.toPrecision(4));
+      return r >= 1 ? `${formatMoney(1, c)} ≈ ${formatMoney(round(r), fx.currency)}` : `${formatMoney(1, fx.currency)} ≈ ${formatMoney(round(1 / r), c)}`;
+    });
+    // 換的是地區（v3.17）還是單張通票（v3.25，決定 61：例「Klook Pass 澳門」標港幣），兩種都可能有
+    const what = [...fx.regions.map(r => `${r}的金額`), ...(fx.passes ?? []).map(n => `${n}的價格`)].join("、");
+    out.push({
+      key: "fx_converted",
+      label: "換匯",
+      value: `${what}用${fx.source} ${fx.date.slice(5).replace("-", "/")} 匯率換成${currencyName(fx.currency)}才比（${rates.join("、")}），實際依刷卡匯率；兩個方案差不到 ${FX_TIE_RATIO * 100}% 不分高下`,
+    });
+  }
+  // 別的貨幣標價、查不到匯率的通票先不比（v3.25）：照原數字算會太樂觀，使用者要知道少了哪張
+  const skipped = data.meta.fxSkippedPasses ?? [];
+  if (skipped.length) {
+    out.push({
+      key: "fx_skipped_passes",
+      label: "換匯",
+      value: `${skipped.join("、")}不是用${currencyName(data.locationInfo.currencyCode)}標價，今天的匯率還沒抓到，先不比`,
+    });
+  }
+  return out;
 }
 
 function buildAssumptions(

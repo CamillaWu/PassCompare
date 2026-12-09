@@ -13,6 +13,7 @@ export const KLOOK_PASS_MO_3: Pass = PassSchema.parse({
   "name": "選 3 個",
   "category": "attraction",
   "price": 1237,
+  "currency": "HKD",
   "validity": {
     "type": "consecutive_days",
     "days": 30
@@ -436,7 +437,7 @@ export const KLOOK_PASS_MO_3: Pass = PassSchema.parse({
       "澳門"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（none），經程式檢查與 AI 核對，每條規則附原文。14 個景點任選 3 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。",
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。14 個景點任選 3 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。",
   "review": {
     "model": "gemini-3.8-flash",
     "checkedAt": "2026-12-09T13:52:31.125Z",

@@ -98,7 +98,8 @@ export const MACAU_DATA: CityData = {
     },
   ],
   passes: [
-    // Klook Pass 澳門：價格是港幣零售價（Camilla 12-09 選甲：折扣常變，用原價寧可低估）
+    // Klook Pass 澳門：價格是港幣零售價（Camilla 12-09 選甲：折扣常變，用原價寧可低估）。
+    // 通票 currency 是 HKD（pipeline 設定），組比價段時照當天匯率換成澳門幣（v3.25，決定 61）
     KLOOK_PASS_MO_2, KLOOK_PASS_MO_3, KLOOK_PASS_MO_4,
   ],
 };
