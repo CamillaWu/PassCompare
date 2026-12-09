@@ -7,6 +7,7 @@
 - [ ] `npm run acceptance` 全過（含私人驗收）
 - [ ] 改到畫面的，瀏覽器看過（手機＋桌機）
 - [ ] `npm run check-docs` 通過（要讀得到 vault）
+- [ ] 新增的 vault 文件放對資料夾、有 `Summary`；要 Camilla 處理的加了 `待Camilla:`
 
 ## 這次碰到的文件
 

@@ -1255,8 +1255,8 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const w = ev.windows.get(p.pass.id);
     if (!w || p.windows.length < 2) return [];
     const valueOf = (x: Window) => windowValue(p, x, ctx);
-    const chosen = { fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)), value: valueOf(w) };
-    const others = p.windows.filter(x => x.from !== w.from).map(x => ({ fromDay: x.from, toDay: Math.min(x.to, lastDay(ctx)), value: valueOf(x) }))
+    const chosen = { ...shownDays(w, ctx), value: valueOf(w) };
+    const others = p.windows.filter(x => x.from !== w.from).map(x => ({ ...shownDays(x, ctx), value: valueOf(x) }))
       .sort((x, y) => y.value - x.value);
     return [{ passId: p.pass.id, chosen, ...(others[0] ? { nextBest: others[0] } : {}) }];
   });
@@ -1278,7 +1278,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
     uncertainSavings: uncertainSavings > 0 ? uncertainSavings : undefined,
     passWindows: subset.flatMap(p => {
       const w = ev.windows.get(p.pass.id);
-      return w ? [{ passId: p.pass.id, fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)) }] : [];
+      return w ? [{ passId: p.pass.id, ...shownDays(w, ctx) }] : [];
     }),
     flags: [...new Set(flags)],
     warnings,
@@ -1703,6 +1703,16 @@ function dayList(days: number[]): string {
 
 function dayRange(from: number, to: number): string {
   return from === to ? `第 ${from} 天` : `第 ${from}–${to} 天`;
+}
+
+/**
+ * 畫面上寫「第幾天到第幾天」用的範圍。
+ * 14 天內任選 N 天（v3.20）的視窗長 14 天，但只用在挑到的那幾天；寫成整個視窗的話，
+ * 一天的行程會顯示「第 1～3 天的…」（2026-12-09 香港瀏覽器檢查發現），所以改寫挑到的第一天到最後一天
+ */
+function shownDays(w: Window, ctx: EvalContext): { fromDay: number; toDay: number } {
+  if (w.days?.length) return { fromDay: Math.min(...w.days), toDay: Math.max(...w.days) };
+  return { fromDay: w.from, toDay: Math.min(w.to, lastDay(ctx)) };
 }
 
 function lastDay(ctx: EvalContext): number {

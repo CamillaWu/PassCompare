@@ -11,6 +11,7 @@ import { DONICHIKA } from "./extracted/donichika";
 import { JOZANKEI_ONSEN_PACK } from "./extracted/jozankei-onsen-pack";
 import { AUSTRIA_DATA } from "./austria";
 import { BUSAN_DATA } from "./busan";
+import { HONGKONG_DATA } from "./hongkong";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -920,6 +921,8 @@ const MOCK_DB: Record<string, CityData> = {
   奧地利: AUSTRIA_DATA,
   busan: BUSAN_DATA,
   釜山: BUSAN_DATA,
+  hongkong: HONGKONG_DATA,
+  香港: HONGKONG_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */
@@ -937,7 +940,8 @@ function countSources(data: CityData): number {
  */
 // 奧地利 2026-12-08 加入：門票官網價、通票讀官方條款、三段長途火車換成 ÖBB、WESTbahn 官方全價（Camilla 選甲：全部官方才拿掉）
 // 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA]);
+// 香港 2026-12-09 加入：Go City 13 張＋港鐵遊客一日通讀官方條款、6 個景點官網門票價、交通用 Google（同釜山做法）
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA]);
 
 function withMeta(data: CityData): SearchResults {
   return {

@@ -12,7 +12,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 | 東西 | 位置 |
 |---|---|
 | 程式 | `~/my_projects/pass_compare`（GitHub `CamillaWu/PassCompare`）。比價王的對話從這個資料夾開（2026-11-30 起），worktree `pass_compare-<名稱>` 共用同一份記憶 |
-| 文件正本 | Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`，起點 `_index`，**全部文件的地圖只在 `_index` 的「🧭 文件地圖」**（每份一行放什麼、何時讀），這裡與 `CLAUDE.md` 不另列清單；進度看 `_🪧【Kanban】票券通卡比價王.md`。倉庫 `docs/` 只是封存。vault 不在工作資料夾內，Bash 寫入要 `dangerouslyDisableSandbox: true`；Write／Edit 可直接用 |
+| 文件正本 | Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`，起點 `_index`，**全部文件的地圖在 `_index` 的「🧭 文件地圖」，dataview 依每份文件的 `Summary` 自動產生**，不用手改；進度看 `_🪧【Kanban】票券通卡比價王.md`。倉庫 `docs/` 只是封存。vault 不在工作資料夾內，Bash 寫入要 `dangerouslyDisableSandbox: true`；Write／Edit 可直接用 |
 | AI PM 觀念卡 | vault `2 Areas/AI PM/`，一個觀念一張，標題不用【】；`Source_Type: 🤖 AI`、`Source: Claude` |
 | 私人資料 | `scripts/private/`（gitignored，Camilla 的北海道行程），不能 commit、不能貼到外部 |
 | 金鑰 | 只在 `.env.local`，不印出值 |
@@ -49,7 +49,21 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 - `【UJM】比價王：旅程總覽.canvas` 她親手調過版面：只改節點文字，不重新產生
 - **不再用「模組 N」編號**，用白話名稱（比價引擎、真實資料、成本、埋點……）與 UJM A～H 站
 - 決定一做就同步進 vault（PRD 4.2 決策紀錄、資料契約決定、看板）
-- 新增、改名、封存文件時，順手改 `_index` 的「🧭 文件地圖」；做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、地圖有沒有漏列或死連結）
+- **做了什麼事 → 改哪些文件**（2026-12-09 加。起因：過程紀錄兩週沒人更新，因為規則只列文件名，沒列「什麼事該改哪份」）。每串做完照這張對一次，只改有變的段落：
+
+  | 這次發生的事 | 要改的文件 |
+  |---|---|
+  | 跑了評測、假設有新結果 | 該假設的【評測】文件「紀錄」段寫過程、發現、學到的事；【假設台帳】狀態格只改一句結論加連結（過程不寫進台帳） |
+  | 結果還在雲端專案檔案 | 搬進 vault 對應的【評測】／【對照表】（專案指示第 9 條） |
+  | 花了 Gemini | 【成本】紀錄（`log-cost.mjs` 自動；沒經過 `scripts/extract/` 的手記） |
+  | 產品決定 | PRD 4.2 決策紀錄；動到契約就改【資料契約】 |
+  | PR 合併、功能上線或改成不做 | 【範疇】MVP 完成定義、【UJM】對應的站、看板卡；新環境變數、配額寫【清單】上線檢查清單；新 API 寫【技術規格】 |
+  | 抓外部網頁、上傳、個資、分享 | 【資安】對應那條的「現在做到哪」 |
+  | 跟真人有關（測試、埋點） | 【計畫】真人測試與埋點 |
+
+  《【台帳紀錄】假設驗證過程紀錄》2026-12-09 已凍結封存（Camilla 選甲），不要再寫
+- 新文件一定要放進 vault 對的資料夾（評測、標準答案放 `03 驗證/評測/`），frontmatter 寫 `Summary`（一句話：這份是什麼、什麼時候讀），地圖就自動列出；要她勾或選的加 `待Camilla: 要她做什麼`，她處理完就刪掉這行。只放雲端 project-files 她看不到
+- 做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、每份文件有沒有 Summary）
 
 ## 怎麼跟她做決定
 
