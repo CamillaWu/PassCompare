@@ -51,8 +51,10 @@ export function placeToItem(data: SearchResults, place: { name: string; lat?: nu
   const pid = place.placeId ? { placeId: place.placeId } : {};
   // 餐飲、商店不對門票（2026-12-02 Camilla 選「要擋」）：「札幌電視塔禮品店」名稱包含景點名，不能變成電視塔門票
   if (place.foodShop) return { instanceId: crypto.randomUUID(), type: "place", name: place.name, reason: "unpriced", ...coords, ...pid };
+  // 地點 ID 相同最可靠，先比（v3.23，決定 59）：Google 回的名稱是日文、英文或加了分店名時，名稱比對會漏
+  const byId = place.placeId ? data.attractions.find(a => a.googlePlaceIds?.includes(place.placeId!)) : undefined;
   const byName = matchName(place.name, data.attractions);
-  let attractionId = byName.ticketId ? data.attractions.find(a => a.ticketOptions.some(t => t.id === byName.ticketId))?.id : undefined;
+  let attractionId = byId?.id ?? (byName.ticketId ? data.attractions.find(a => a.ticketOptions.some(t => t.id === byName.ticketId))?.id : undefined);
   // 區域沒有票種，名稱比對對不到票：另外比區域的名稱與別名
   if (!attractionId) {
     const target = normalizeName(place.name);
