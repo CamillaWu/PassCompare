@@ -43,6 +43,12 @@ export function planLink(url: URL): LinkPlan {
   if (host === "docs.google.com") {
     const doc = url.pathname.match(/^\/document\/d\/([\w-]+)/);
     if (doc) return { ok: true, site: "google_doc", fetchUrl: `https://docs.google.com/document/d/${doc[1]}/export?format=txt` };
+    // 「發布到網路」的試算表：/spreadsheets/d/e/<發布 ID>/pubhtml。要先比對，不然下面會把 "e" 當成試算表 ID
+    const pub = url.pathname.match(/^\/spreadsheets\/d\/e\/([\w-]+)\/pub/);
+    if (pub) {
+      const gid = (url.hash.match(/gid=(\d+)/) ?? url.search.match(/gid=(\d+)/))?.[1];
+      return { ok: true, site: "google_sheet", fetchUrl: `https://docs.google.com/spreadsheets/d/e/${pub[1]}/pub?output=csv${gid ? `&gid=${gid}` : ""}` };
+    }
     const sheet = url.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/);
     if (sheet) {
       // 分頁編號在 #gid=… 或 ?gid=…；沒寫就是第一個分頁
@@ -54,7 +60,14 @@ export function planLink(url: URL): LinkPlan {
     const mid = url.searchParams.get("mid");
     if (mid && /^[\w-]+$/.test(mid)) return { ok: true, site: "google_mymaps", fetchUrl: `https://www.google.com/maps/d/kml?mid=${mid}&forcekml=1` };
   }
-  if (host === "funliday.com" || host.endsWith(".funliday.com")) return { ok: true, site: "funliday", fetchUrl: url.toString() };
+  if (host === "funliday.com" || host.endsWith(".funliday.com")) {
+    // App 分享的地圖版網址 maps.funliday.com/p/<作者>/trips/<ID>?token=…：換成公開網頁版，並丟掉網址參數。
+    // 參數裡有登入憑證（token、member_id），不能轉送出去，也不需要：公開行程的網頁版不用登入就看得到。
+    // /overview 這類子頁也換回行程頁
+    const m = url.pathname.match(/^\/(?:p\/)?([\w-]+)\/trips\/([0-9a-f]{24})/i);
+    if (m) return { ok: true, site: "funliday", fetchUrl: `https://www.funliday.com/${m[1]}/trips/${m[2]}` };
+    return { ok: true, site: "funliday", fetchUrl: `https://${host}${url.pathname}` };
+  }
   return { ok: true, site: "other", fetchUrl: url.toString() };
 }
 
@@ -168,6 +181,63 @@ export function dayHeadings(html: string): string | null {
   return [title, ...days].filter(Boolean).join("\n");
 }
 
+/** 解 CSV（RFC 4180：引號包住的格子可以有逗號、換行，"" 是一個引號） */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+/** 表頭像這些的欄位要留：時間、天、地點、行程、住宿。說明、交通、備註、費用這類長欄位，太長時先拿掉 */
+const KEEP_HEADER = /時間|日期|天|day|date|time|地點|景點|活動|行程|地方|place|spot|itinerary|activity|schedule|住宿|hotel|stay/i;
+/** 這些欄就算表頭有「時間」也不留：例「交通方式與預估時間」是長說明，不是行程本身 */
+const DROP_HEADER = /交通|備註|說明|詳細|費用|價格|預算|note|remark|memo|transport|cost|price|budget/i;
+const keepHeader = (c: string) => !!c && KEEP_HEADER.test(c) && !DROP_HEADER.test(c);
+
+/**
+ * 試算表 → 文字：空格子拿掉，一列一行、格子用｜隔開。
+ * 太長時（2026-12-09 Camilla 的櫻花季試算表約 5,900 字：每列有長長的說明、交通、備註），只留表頭像時間、地點、行程的欄位；
+ * 認不出表頭就從左邊留欄位，留到不超過上限為止。地點和天數通常在左邊幾欄，說明在右邊
+ */
+export function csvToText(csv: string, maxChars = Infinity): string {
+  const rows = parseCsv(csv.replace(/^﻿/, "")).map(r => r.map(c => c.replace(/\s+/g, " ").trim()));
+  const render = (keep: (i: number) => boolean) => rows
+    .map(r => r.filter((c, i) => c && keep(i)).join("｜")).filter(Boolean).join("\n");
+  const whole = render(() => true);
+  if ([...whole].length <= maxChars) return whole;
+  // 表頭：前 5 列裡，第一個有 2 格以上符合 KEEP_HEADER 的列
+  const header = rows.slice(0, 5).find(r => r.filter(keepHeader).length >= 2);
+  if (header) {
+    const keepCols = new Set(header.map((c, i) => (keepHeader(c) ? i : -1)).filter(i => i >= 0));
+    // 只有一格有字的列（例：「Day 1｜04/29 抵達函館」整列只寫在第一格）是每天的標題，整列留
+    const byHeader = rows.map(r => {
+      const filled = r.filter(Boolean);
+      return (filled.length === 1 ? filled : r.filter((c, i) => c && keepCols.has(i))).join("｜");
+    }).filter(Boolean).join("\n");
+    if ([...byHeader].length <= maxChars) return byHeader;
+  }
+  const width = Math.max(...rows.map(r => r.length));
+  for (let n = width - 1; n >= 1; n--) {
+    const t = render(i => i < n);
+    if ([...t].length <= maxChars) return t;
+  }
+  return whole;
+}
+
 /**
  * 抓回來的內容 → 要給 AI 讀的文字。
  * maxChars：一般網頁整頁文字超過這個字數時，改用每天的小標（dayHeadings）；小標也沒有就照整頁回，由呼叫端擋字數
@@ -175,7 +245,8 @@ export function dayHeadings(html: string): string | null {
 export function pageToText(body: string, contentType: string, site: LinkSite, maxChars = Infinity): string {
   const type = contentType.toLowerCase();
   if (site === "google_mymaps" || type.includes("kml") || /^\s*<\?xml[\s\S]{0,200}<kml/i.test(body)) return kmlToText(body);
-  if (type.includes("text/plain") || type.includes("text/csv")) return body.replace(/^﻿/, "").trim();
+  if (type.includes("text/csv") || site === "google_sheet") return csvToText(body, maxChars);
+  if (type.includes("text/plain")) return body.replace(/^﻿/, "").trim();
   const structured = touristTripText(body) ?? (site === "funliday" ? funlidayDomText(body) : null);
   if (structured) return structured;
   const whole = htmlToText(body);

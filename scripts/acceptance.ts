@@ -32,7 +32,7 @@ import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
-import { dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
+import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 
 let failed = 0;
@@ -1835,6 +1835,16 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("部落格：整頁沒超過就照整頁讀", pageToText(blog, "text/html", "other", 5000).includes("心得很長"));
     check("部落格：整頁太長改送每天的小標，側欄文章不算", pageToText(blog, "text/html", "other", 100) === "北海道秋季8天7夜\nDay1：新千歲機場 / 札幌薄野\nDay2：余市海鮮工房 & 小樽堺町通", JSON.stringify(pageToText(blog, "text/html", "other", 100)));
     check("沒有分天的小標就不改（回 null）", dayHeadings("<h2>札幌美食</h2><h2>函館夜景</h2><h2>Day 1 只有一個</h2>") === null);
+    // 2026-12-09 Camilla 給的測試連結：App 分享的 Funliday 地圖版（帶登入憑證）、發布到網路的試算表、欄位很多的試算表
+    const flMap = planLink(new URL("https://maps.funliday.com/p/someone/trips/638c01668cda920033fda238?member_id=abc&token=SECRET&hl=zh_tw"));
+    check("Funliday 地圖版換成公開網頁版，丟掉網址參數（不轉送登入憑證）", flMap.ok && flMap.fetchUrl === "https://www.funliday.com/someone/trips/638c01668cda920033fda238", JSON.stringify(flMap));
+    const flOverview = planLink(new URL("https://www.funliday.com/someone/trips/6b18f98d364d612532bd8bf8/overview"));
+    check("Funliday /overview 換成行程頁", flOverview.ok && flOverview.fetchUrl === "https://www.funliday.com/someone/trips/6b18f98d364d612532bd8bf8");
+    const pubSheet = planLink(new URL("https://docs.google.com/spreadsheets/d/e/2PACX-1vABC_x/pubhtml?gid=15&single=true&widget=true"));
+    check("發布到網路的試算表換成 CSV（不把 e 當 ID）", pubSheet.ok && pubSheet.fetchUrl === "https://docs.google.com/spreadsheets/d/e/2PACX-1vABC_x/pub?output=csv&gid=15", JSON.stringify(pubSheet));
+    const sheetCsv = `2026 北海道 6天5夜,,,,\n時間,地點/活動,詳細內容,交通方式與預估時間,備註\n"Day 1｜04/29 抵達函館",,,,\n06:30-07:30,桃園機場,"建議提早到，人潮多, 要排隊",自行前往,${"很長的備註".repeat(10)}\n,,,,\n15:00,函館朝市,早餐,步行 5 分,`;
+    check("試算表：空格子拿掉、引號裡的逗號不切開", csvToText(sheetCsv).includes("建議提早到，人潮多, 要排隊") && !csvToText(sheetCsv).includes("｜｜"));
+    check("試算表太長：只留時間、地點欄（交通、備註不留），每天的標題列整列留", csvToText(sheetCsv, 120) === "2026 北海道 6天5夜\n時間｜地點/活動\nDay 1｜04/29 抵達函館\n06:30-07:30｜桃園機場\n15:00｜函館朝市", JSON.stringify(csvToText(sheetCsv, 120)));
     const plain = htmlToText(`<html><head><style>.a{}</style><script>alert(1)</script></head><body><header>選單</header><p>Day 1&nbsp;函館</p><p>函館山&#x3001;朝市</p><footer>©</footer></body></html>`);
     check("一般網頁：拿掉程式、樣式、選單、頁尾，段落換行", plain === "Day 1 函館\n函館山、朝市", JSON.stringify(plain));
     const kml = `<?xml version="1.0"?><kml><Document><name>我的北海道</name><Folder><name>Day 1</name><Placemark><name><![CDATA[函館山]]></name><description>x</description></Placemark><Placemark><name>金森赤レンガ倉庫</name></Placemark></Folder><Folder><name>Day 2</name><Placemark><name>大沼公園</name></Placemark></Folder></Document></kml>`;
