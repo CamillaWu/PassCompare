@@ -20,6 +20,7 @@
  *   node scripts/paste-itinerary-eval.mjs --dev            用 Flash-Lite 確認流程（分數不能拿來比）
  *   node scripts/paste-itinerary-eval.mjs --read-only      只叫 Gemini、存 AI 輸出，不搜 Google（Google 每日配額不夠時，先讀、改天再算分）
  *   node scripts/paste-itinerary-eval.mjs --rescore=<檔>   不叫 Gemini，用存好的 AI 輸出重新算分
+ *   node scripts/paste-itinerary-eval.mjs --free-only      只用免費 key；要付費的題目跳過、免費失敗不改付費（付費凍結期間用）
  *   node scripts/paste-itinerary-eval.mjs --set=f12        F12：上傳截圖／PDF（vault《【評測】比價王：截圖與 PDF 匯入（F12）》）。
  *     題目在 scripts/private/file-import/：cases.json、golden.json、已照網站瀏覽器的做法處理好的 JPEG（寬 1080、白底、品質 0.75）
  *     與 PDF 取出的文字（pdf.js，同 lib/paste/browser-files.ts）。其他參數照用
@@ -141,8 +142,11 @@ const buildPrompt = (text, withFiles = false) => `${PROMPT_HEAD}${withFiles ? FI
 const FREE_THEN_PAID = process.argv.includes("--free-then-paid");
 // --paid：公開題目也直接用付費 key（Camilla 明說才用；2026-12-07 題目 7 免費 key 兩次連線失敗，她說用付費跑）
 const PAID = process.argv.includes("--paid");
+const FREE_ONLY = process.argv.includes("--free-only");
 async function callGemini(text, priv, files = []) {
   const paid = priv || PAID || !get("GEMINI_API_KEY_FREE");
+  // --free-only：付費凍結期間（2026-12-09 Camilla）一律不碰付費 key，要用付費的題目直接跳過
+  if (paid && FREE_ONLY) throw new Error("這題要用付費 key，--free-only 下跳過");
   let key = paid ? get("GEMINI_API_KEY") : get("GEMINI_API_KEY_FREE");
   let tier = paid ? "paid" : "free";
   for (let i = 0; ; i++) {
