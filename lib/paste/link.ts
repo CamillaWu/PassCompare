@@ -118,6 +118,28 @@ export function touristTripText(html: string): string | null {
   return null;
 }
 
+/**
+ * Funliday 2026-12 起的新版頁面（React Router）沒有 schema.org 清單（2026-12-09 Camilla 貼的新行程整頁讀成 7,914 字，超過上限）。
+ * 改從頁面標記讀：每天的標題（class 含 day-tag）、每個地點的名稱（poi-name）與原文名稱（_originalName，常是日文，
+ * 給 AI 的 searchName 用，比中文譯名好搜）。不取時間、地址、電話，理由同 touristTripText
+ */
+export function funlidayDomText(html: string): string | null {
+  const firstText = (s: string) => unescapeHtml(s.split(/<[^>]+>/).map(x => x.trim()).filter(Boolean)[0] ?? "").trim();
+  const lines: string[] = [];
+  for (const m of html.matchAll(/class="([^"]*)"[^>]*>(?=([\s\S]{0,400}))/g)) {
+    const cls = ` ${m[1]} `;
+    if (cls.includes(" day-tag ")) { const t = firstText(m[2]); if (t) lines.push("", t); }
+    else if (cls.includes(" poi-name ")) { const t = firstText(m[2]); if (t) lines.push(`- ${t}`); }
+    else if (/ _originalName_/.test(cls) && lines.length && lines[lines.length - 1].startsWith("- ")) {
+      const t = firstText(m[2]);
+      if (t && !lines[lines.length - 1].includes(t)) lines[lines.length - 1] += `（${t}）`;
+    }
+  }
+  if (!lines.some(l => l.startsWith("- "))) return null;
+  const title = (html.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "").split("｜")[0].trim();
+  return [unescapeHtml(title), ...lines].join("\n").trim();
+}
+
 /** KML（我的地圖）→ 圖層名稱當標題、地點名稱一行一個 */
 export function kmlToText(kml: string): string {
   const lines: string[] = [];
@@ -134,5 +156,5 @@ export function pageToText(body: string, contentType: string, site: LinkSite): s
   const type = contentType.toLowerCase();
   if (site === "google_mymaps" || type.includes("kml") || /^\s*<\?xml[\s\S]{0,200}<kml/i.test(body)) return kmlToText(body);
   if (type.includes("text/plain") || type.includes("text/csv")) return body.replace(/^﻿/, "").trim();
-  return touristTripText(body) ?? htmlToText(body);
+  return touristTripText(body) ?? (site === "funliday" ? funlidayDomText(body) : null) ?? htmlToText(body);
 }

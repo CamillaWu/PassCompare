@@ -32,7 +32,7 @@ import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
-import { htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
+import { funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 
 let failed = 0;
@@ -1823,6 +1823,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Funliday：從 TouristTrip 讀出天與地點", t === "函館三日\n\nDay 1\n- 函館朝市\n- 五稜郭タワー & 公園\n\nDay 2\n- 大沼公園", JSON.stringify(t));
     check("Funliday：不帶地址、電話、座標（只給 AI 需要的）", !/若松町|\+81|41\.77/.test(t));
     check("pageToText 用 TouristTrip，不用整頁文字", pageToText(page, "text/html; charset=utf-8", "funliday") === t);
+    // Funliday 新版頁面（2026-12-09）：沒有 TouristTrip，從 day-tag／poi-name／原文名稱讀
+    const newPage = `<html><head><title>北海道｜桃園市 6 天行程｜Funliday 規劃 • 旅遊 • 分享</title></head><body><div class="day _day_x"><span class="day-tag _chipDay_y">Day 1</span></div>`
+      + `<div class="_time_r">05:00 – 06:00<span> · Stay for 1 小時</span></div><div class="_nameLine_r"><h3 class="poi-name _name_r"><img src="x.svg" alt=""/><a href="https://www.funliday.com/pois/1">Mako and Yasube</a></h3><div class="_originalName_r2975_208">馬子とやすべ</div></div><ul><li class="_metaAddress_r">9-15 Wakamatsucho, Hakodate</li><li class="_metaPhone_r">+81138264404</li></ul>`
+      + `<h3 class="poi-name _name_r"><a>金森紅磚倉庫</a></h3><div class="_originalName_r">金森赤レンガ倉庫</div><span class="day-tag">Day 2</span><h3 class="poi-name"><a>函館朝市 &amp; 駅二市場</a></h3></body></html>`;
+    const nt = pageToText(newPage, "text/html", "funliday");
+    check("Funliday 新版頁：讀出天、地點、原文名稱", nt === "北海道\n\nDay 1\n- Mako and Yasube（馬子とやすべ）\n- 金森紅磚倉庫（金森赤レンガ倉庫）\n\nDay 2\n- 函館朝市 & 駅二市場", JSON.stringify(nt));
+    check("Funliday 新版頁：不帶時間、地址、電話", !/05:00|Wakamatsucho|\+81/.test(nt) && funlidayDomText("<html><p>沒有行程</p></html>") === null);
     const plain = htmlToText(`<html><head><style>.a{}</style><script>alert(1)</script></head><body><header>選單</header><p>Day 1&nbsp;函館</p><p>函館山&#x3001;朝市</p><footer>©</footer></body></html>`);
     check("一般網頁：拿掉程式、樣式、選單、頁尾，段落換行", plain === "Day 1 函館\n函館山、朝市", JSON.stringify(plain));
     const kml = `<?xml version="1.0"?><kml><Document><name>我的北海道</name><Folder><name>Day 1</name><Placemark><name><![CDATA[函館山]]></name><description>x</description></Placemark><Placemark><name>金森赤レンガ倉庫</name></Placemark></Folder><Folder><name>Day 2</name><Placemark><name>大沼公園</name></Placemark></Folder></Document></kml>`;
