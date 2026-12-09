@@ -30,7 +30,7 @@ import { z } from "zod";
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.21.0";
+export const CONTRACT_VERSION = "3.22.0";
 
 // ==========================================
 // 出處與旗標
@@ -273,14 +273,14 @@ export const CoverageSchema = z.discriminatedUnion("mode", [
     ...coverageBase,
   }),
   /**
-   * 打折（v3.21，決定 57，2026-12-09 Camilla 選乙）：持票買這個門票打折，自付打折後的價。
+   * 打折（v3.22，決定 58，2026-12-09 Camilla 選乙）：持票買這個門票打折，自付打折後的價。
    * 為什麼從 perks 搬回來算錢：瑞士的半價卡本身什麼都不包、只打折，Swiss Travel Pass 的登山鐵道也多是 5 折；
    * 只顯示不算，「通票、半價卡、還是單買」這題就答不出來。有條件、對不到價格的折扣照舊放 perks
    */
   z.object({ mode: z.literal("discount"), discount: DiscountSchema, ...coverageBase }),
 ]);
 
-/** 打折後的價（v3.21）。固定金額減到 0 為止 */
+/** 打折後的價（v3.22）。固定金額減到 0 為止 */
 export function discountedPrice(price: number, d: Discount): number {
   return d.kind === "percent" ? price * (100 - d.value) / 100 : Math.max(0, price - d.value);
 }
@@ -388,7 +388,7 @@ export const TransportRuleSchema = z.object({
    */
   maxRides: z.number().int().positive().optional(),
   /**
-   * 搭符合這條規則的車段打掉幾 %（v3.21，決定 57）。沒填＝免費。例：Swiss Travel Pass 的登山鐵道 50、Half Fare Card 全部 50。
+   * 搭符合這條規則的車段打掉幾 %（v3.22，決定 58）。沒填＝免費。例：Swiss Travel Pass 的登山鐵道 50、Half Fare Card 全部 50。
    * 只收 percent：路段票價是整段一個數字，固定金額不知道套在哪一小段
    */
   discount: z.object({ kind: z.literal("percent"), value: z.number().min(0).max(100) }).optional(),

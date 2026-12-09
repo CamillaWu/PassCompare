@@ -126,7 +126,7 @@ function dayIn(w: Window, dayIndex: number): boolean {
 /** 一張通票對一個景點的判斷結果 */
 /** group：額度制的組名（v3.19，決定 54），沒分組是 "" */
 /** capPrice：業者扣金額上限用的單買價（v3.20，決定 56） */
-/** discount：打折模式才有（v3.21，決定 57） */
+/** discount：打折模式才有（v3.22，決定 58） */
 type Covers = { kind: "full" | "quota" | "discount"; onceOnly: boolean; details: string[]; group?: string; capPrice?: number; discount?: Discount };
 type CoverDecision = Covers | { kind: "none"; reason?: string; flag?: DataFlag };
 
@@ -148,7 +148,7 @@ interface Evaluation {
   windows: Map<string, Window>;
   /** instanceId → 哪張票涵蓋了它 */
   coveredBy: Map<string, string>;
-  /** instanceId → 打折後自付多少（v3.21，決定 57）。全額、額度涵蓋的不在這裡（自付 0） */
+  /** instanceId → 打折後自付多少（v3.22，決定 58）。全額、額度涵蓋的不在這裡（自付 0） */
   discountedPaid: Map<string, number>;
   /** instanceId → 沒涵蓋的原因 */
   uncoveredNotes: Map<string, { note: string; flag?: DataFlag }>;
@@ -712,7 +712,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
 
     if (options.filter(o => o.d.kind === "quota").length >= 2) quotaContention = true;
 
-    // 全額涵蓋優先（不消耗額度），其次額度制，最後打折（v3.21）。打折的好幾張取自付最少的一張，不疊加（決定 57）
+    // 全額涵蓋優先（不消耗額度），其次額度制，最後打折（v3.22）。打折的好幾張取自付最少的一張，不疊加（決定 58）
     const paidWith = (o: { d: Covers }) => o.d.kind === "discount" ? discountedPrice(visit.ticket.price, o.d.discount!) : 0;
     const pick = options.find(o => o.d.kind === "full") ?? options.find(o => o.d.kind === "quota")
       ?? [...options].sort((a, b) => paidWith(a) - paidWith(b))[0];
@@ -791,12 +791,12 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       const notes = new Set<string>();
       // 這個走法自己用掉的次數：同一走法兩段都靠同一條單程規則，第二段就不算涵蓋
       const pending = new Map<string, number>();
-      // ratio：這一小段要付票價的幾成（免費 0、5 折 0.5），v3.21
+      // ratio：這一小段要付票價的幾成（免費 0、5 折 0.5），v3.22
       const steps = option.steps.map((step): { state: StepState; by?: PreparedPass; ratio?: number } => {
         let state: StepState = "no";
         let by: PreparedPass | undefined;
         let capped: { p: PreparedPass; key: string } | undefined;
-        // 只打折的票先記著，看有沒有別張免費或折更多；折扣不疊加，取最便宜的一張（決定 57）
+        // 只打折的票先記著，看有沒有別張免費或折更多；折扣不疊加，取最便宜的一張（決定 58）
         let cheapest: { p: PreparedPass; ratio: number } | undefined;
         for (const p of usable) {
           const rules = p.pass.transportCoverage!.rules;
@@ -832,7 +832,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       const noneMissing = steps.every(s => s.state !== "no");
       const fare = option.fare ?? ctx.fare;
       // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）。
-      // 有打折的小段：票價只有整段一個數字，整段照折最少的那段算（v3.21，決定 57，寧可少算）
+      // 有打折的小段：票價只有整段一個數字，整段照折最少的那段算（v3.22，決定 58，寧可少算）
       const ratio = Math.max(0, ...steps.map(st => st.ratio ?? 0));
       const optionCost = option.steps.length === 0 ? 0 : allCovered ? fare * ratio : fare;
       const optimisticCost = option.steps.length === 0 ? 0 : noneMissing ? fare * ratio : fare;
@@ -971,7 +971,7 @@ function coversStep(
   let uncertain = false;
   const segment = step.lineName || step.operatorName;
   const name = displayName(pass);
-  // 只打折的規則先記著，繼續找免費的（v3.21：Swiss Travel Pass 同一段可能同時符合「火車免費」與「登山鐵道 5 折」）
+  // 只打折的規則先記著，繼續找免費的（v3.22：Swiss Travel Pass 同一段可能同時符合「火車免費」與「登山鐵道 5 折」）
   let discounted: number | undefined;
   for (const [ruleIndex, rule] of tc.rules.entries()) {
     if (exhausted.has(ruleIndex)) continue;
@@ -1103,7 +1103,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const unc = ev.uncoveredNotes.get(visit.instanceId);
     const byPass = by ? subset.find(p => p.pass.id === by) : undefined;
     const key = `${visit.ticket.id}|${by ?? ""}|${unc?.note ?? ""}`;
-    // 打折的自付折後價（v3.21），其他被涵蓋的是 0
+    // 打折的自付折後價（v3.22），其他被涵蓋的是 0
     const paid = by ? ev.discountedPaid.get(visit.instanceId) ?? 0 : visit.ticket.price;
     const existing = groups.get(key);
     if (existing) {
@@ -1665,7 +1665,7 @@ function describeOffer(o: Perk["offer"]): string {
   return `「${o.text}」的優惠`;
 }
 
-/** 涵蓋的打折怎麼寫（v3.21）：percent 50 → 打 5 折 */
+/** 涵蓋的打折怎麼寫（v3.22）：percent 50 → 打 5 折 */
 function describeDiscount(d: Discount): string {
   if (d.kind === "amount") return `折抵 ${d.value.toLocaleString()}`;
   const zhe = (100 - d.value) / 10;

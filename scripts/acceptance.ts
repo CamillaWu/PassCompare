@@ -148,7 +148,7 @@ console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，202
   check("計算前提寫出上限怎麼扣", run(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 } }), oneDay).assumptions.some(a => a.key === "value_cap"));
 }
 
-console.log("\n折扣算進價格（v3.21 決定 57，2026-12-09 Camilla 選乙：為了瑞士半價卡）");
+console.log("\n折扣算進價格（v3.22 決定 58，2026-12-09 Camilla 選乙：為了瑞士半價卡）");
 {
   // 仿 Swiss Half Fare Card：晴空塔 ¥2,100、東京鐵塔 ¥1,200、teamLab ¥3,800 都打 5 折
   const base = getMockData("tokyo");
@@ -1137,6 +1137,8 @@ console.log("\nB 站 約略台幣（中央銀行匯率）");
   const mop = addExtraRates(fx!, [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }, { date: "2026-10-29", base: "HKD", quote: "JPY", rate: 99 }]);
   check("澳門幣經港幣換算：MOP 100 = NT$398", toTwd(100, "MOP", mop) === Math.round(100 * (32 / 7.8) / 1.03) && toTwd(100, "MOP", mop) === 398, String(toTwd(100, "MOP", mop)));
   check("只補央行沒有的貨幣，不覆蓋日圓；記下補了哪些", mop.twdPer.JPY === fx!.twdPer.JPY && mop.extra?.codes.join() === "MOP");
+  const chf = addExtraRates(fx!, [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }, { date: "2026-10-29", base: "HKD", quote: "CHF", rate: 0.1 }]);
+  check("瑞士法郎也經港幣換算（新增瑞士）：CHF 100 = NT$4,103", toTwd(100, "CHF", chf) === Math.round(100 * (32 / 7.8) / 0.1) && chf.extra?.codes.join() === "MOP,CHF", String(toTwd(100, "CHF", chf)));
   check("Frankfurter 格式不對就原樣回傳，沒有澳門幣", addExtraRates(fx!, { x: 1 }) === fx && toTwd(100, "MOP", fx) === undefined);
 }
 

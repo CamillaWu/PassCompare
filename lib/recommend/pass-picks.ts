@@ -31,7 +31,7 @@ function quotaPassName(p: SearchResults["passes"][number]): string {
   return p.groupName ? `${p.groupName} ${p.name}` : p.name;
 }
 
-/** 一筆涵蓋寫成一句。打折的（v3.21）寫「打 5 折」，不能說涵蓋 */
+/** 一筆涵蓋寫成一句。打折的（v3.22）寫「打 5 折」，不能說涵蓋 */
 function coverText(p: SearchResults["passes"][number], c: SearchResults["passes"][number]["coverage"][number]): string {
   if (c.mode === "quota") return `${quotaPassName(p)}可選（${quotaLabel(c)} 個）`;
   if (c.mode === "discount") {

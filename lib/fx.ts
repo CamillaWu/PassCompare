@@ -50,9 +50,12 @@ export function parseCbcRates(json: unknown, need: string[] = ["JPY", "KRW"]): F
  * Frankfurter 免金鑰、免費、可商用，資料來自各國央行。只拿「1 港幣 = 幾單位」這個比值，
  * 再乘央行同一天的港幣匯率：這樣台幣的錨仍是中央銀行，已上線地區的數字完全不變，
  * 而且澳門幣跟港幣掛鉤（約 1.03），比值很穩，兩邊日期差一天也幾乎沒影響。
+ *
+ * 瑞士法郎（2026-12-09 新增瑞士，PRD 4.2）用同一個來源、同一種算法：央行也沒有 CHF。
+ * 一樣經港幣換算，不另外拿歐元當錨：只要一個錨（央行的港幣），所有補的貨幣跟央行數字同一套
  */
-export const FX_EXTRA_SOURCE = { name: "Frankfurter", url: "https://api.frankfurter.dev/v2/rates?base=HKD&quotes=MOP" };
-export const EXTRA_VIA_HKD = ["MOP"];
+export const FX_EXTRA_SOURCE = { name: "Frankfurter", url: "https://api.frankfurter.dev/v2/rates?base=HKD&quotes=MOP,CHF" };
+export const EXTRA_VIA_HKD = ["MOP", "CHF"];
 
 /** 把 Frankfurter 的回應（[{date, base:"HKD", quote, rate}]）補進央行匯率；格式不對或沒有港幣就原樣回傳 */
 export function addExtraRates(fx: FxRates, json: unknown): FxRates {
