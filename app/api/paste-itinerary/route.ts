@@ -3,6 +3,8 @@ import { recordFailure, type FailureReason } from "@/lib/failure-log";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { MAX_CHARS, GeminiError, readItinerary, usd } from "@/lib/paste/read";
+import { redact, redactText } from "@/lib/paste/redact";
+import { DOC_MAX_CHARS, MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
 import { linkOnly, looksPrivate, pageToText, planLink, type LinkSite } from "@/lib/paste/link";
@@ -12,14 +14,20 @@ import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personK
 /**
  * 貼上行程（UJM 入口二，看板 MVP 第 2 張）。網站上唯一呼叫 AI 的地方（PRD 2.3）。
  *
- * 流程：長度檢查 → 次數檢查 → Gemini 只讀 → 記次數 → 程式搜 Google 對地點 → 回傳行程。
+ * 流程：長度、檔案檢查 → 次數檢查 → Gemini 只讀（文字、截圖、PDF 同一次送，算一次） → 記次數 → 程式搜 Google 對地點 → 回傳行程。
  * 行程內容不記在伺服器（資安第 7 條）：log 只記字數、token 用量、費用、結果類型
  */
 
 // Gemini 約 10～30 秒＋地點搜尋，Vercel 預設的時間不夠
 export const maxDuration = 60;
 
-const BodySchema = z.object({ text: z.string() });
+// files：截圖、照片（瀏覽器已轉 JPEG）、PDF，2026-12-09 Camilla 選甲。舊版畫面不送 files，當作沒有
+const BodySchema = z.object({
+  text: z.string(),
+  files: z.array(z.object({ mime: z.enum(["image/jpeg", "application/pdf"]), data: z.string().min(1) })).max(MAX_FILES).optional(),
+  // 有文字的 PDF 在瀏覽器取出的文字（12-09 Camilla 選甲：大 PDF 先取文字）
+  docs: z.array(z.object({ name: z.string().max(200), text: z.string().min(1) })).max(10).optional(),
+});
 
 /** 每次呼叫記用量與費用（CLAUDE.md、pass-compare skill：網站每次呼叫在伺服器記 token 用量）。不記行程內容 */
 function logUsage(fields: Record<string, unknown>) {
@@ -39,11 +47,23 @@ export async function POST(request: Request) {
   const started = Date.now();
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ status: "error", message: "格式不對" }, { status: 400 });
-  const pasted = parsed.data.text.trim();
-  if (!pasted) return NextResponse.json({ status: "error", message: "還沒有貼上行程" }, { status: 400 });
-  const link = linkOnly(pasted);
+  const raw = parsed.data.text.trim();
+  const files = parsed.data.files ?? [];
+  const docs = parsed.data.docs ?? [];
+  if (docs.reduce((n, d) => n + [...d.text].length, 0) > DOC_MAX_CHARS) return NextResponse.json({ status: "error", message: "PDF 的文字加起來太多了，請刪掉不需要的頁" }, { status: 400 });
+  if (!raw && !files.length && !docs.length) return NextResponse.json({ status: "error", message: "還沒有貼上行程或上傳檔案" }, { status: 400 });
+  // 有附檔時不當成貼連結（截圖＋一句說明的情況，說明裡剛好有網址也照文字讀）
+  const link = files.length || docs.length ? null : linkOnly(raw);
+  // 伺服器再遮一次個資（畫面已經遮過，這裡防繞過畫面直接打 API），遮完才交給 Gemini。網址不遮，遮了會抓不到頁面
+  const pasted = link ? raw : redact(raw).text;
   // 貼的是網址就先不檢查字數，抓完網頁再檢查讀到的文字
   if (!link && [...pasted].length > MAX_CHARS) return NextResponse.json({ status: "too_long", length: [...pasted].length, max: MAX_CHARS });
+  // 檔案大小、檔頭在花次數、花 AI 之前先擋（畫面也擋過，這裡防繞過畫面直接打 API）
+  const fileBytes = files.reduce((n, f) => n + base64Bytes(f.data), 0);
+  if (fileBytes > MAX_FILE_BYTES) return NextResponse.json({ status: "error", message: "檔案加起來太大了，請少傳幾張或把 PDF 刪掉不需要的頁" }, { status: 400 });
+  if (files.some(f => !looksLike(f.mime, f.data))) return NextResponse.json({ status: "error", message: "有檔案讀不出來，請改傳截圖、JPG 或 PDF" }, { status: 400 });
+  // log 只記檔案數量與大小，不記內容（資安第 7 條）
+  const fileLog = files.length || docs.length ? { docs: docs.length, docChars: docs.reduce((n, d) => n + [...d.text].length, 0), images: files.filter(f => f.mime === "image/jpeg").length, pdfs: files.filter(f => f.mime === "application/pdf").length, fileBytes } : {};
 
   const admin = isAdmin((await cookies()).get(ADMIN_COOKIE)?.value);
   const person = personKey(request.headers);
@@ -51,7 +71,7 @@ export async function POST(request: Request) {
   try { limit = await checkPaste(person, admin); }
   catch { fail("store_unavailable"); return NextResponse.json({ status: "error", message: "暫時不能讀行程，請稍後再試" }); }
   if (!limit.ok) {
-    logUsage({ status: `limit_${limit.which}`, chars: [...pasted].length, link: !!link });
+    logUsage({ status: `limit_${limit.which}`, chars: [...pasted].length, link: !!link, ...fileLog });
     return NextResponse.json({ status: "limit", which: limit.which });
   }
 
@@ -64,7 +84,8 @@ export async function POST(request: Request) {
       logUsage({ status: `link_${got.kind}`, site: got.site });
       return NextResponse.json({ status: "error", message: got.message });
     }
-    text = got.text;
+    // 抓到的頁面也遮個資（作者的電話、email 這類）
+    text = redact(got.text).text;
     // 讀到的文字放回框裡：使用者看得到我們讀了什麼，讀不懂或太長時可以直接改
     linkText = { linkText: text };
     logUsage({ status: "link_fetched", site: got.site, chars: [...text].length });
@@ -73,14 +94,16 @@ export async function POST(request: Request) {
   const length = [...text].length;
   // 超過不截斷，告訴使用者字數（資安第 6 條：截斷會默默少掉後面幾天）
   if (length > MAX_CHARS) return NextResponse.json({ status: "too_long", length, max: MAX_CHARS, ...linkText });
+  // PDF 取出的文字接在後面一起讀（上限另算，DOC_MAX_CHARS）。伺服器再遮一次個資；標出檔名，AI 分得出哪段來自哪份
+  if (docs.length) text = [text, ...docs.map(d => `（檔案：${d.name}）\n${redact(d.text).text}`)].filter(Boolean).join("\n\n");
 
   let read;
   try {
-    read = await readItinerary(text);
+    read = await readItinerary(text, files);
   } catch (e) {
     // Gemini 出錯不算次數
     fail("gemini_error");
-    logUsage({ status: "gemini_error", chars: length, error: e instanceof GeminiError ? e.message : "unknown" });
+    logUsage({ status: "gemini_error", chars: length, ...fileLog, error: e instanceof GeminiError ? e.message : "unknown" });
     return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試", ...linkText });
   }
   // 記次數失敗（Upstash 出錯）就當作沒記，後面也不退
@@ -94,18 +117,26 @@ export async function POST(request: Request) {
   };
   const cost = { promptTokens: read.usage.promptTokens, outputTokens: read.usage.outputTokens, model: read.usage.model, usd: Number(usd(read.usage).toFixed(5)) };
 
-  const out = read.output;
+  // AI 讀完再過濾一次（2026-12-09 Camilla 選甲）：截圖、PDF 裡的電話、代號如果被抄進項目文字，遮掉才回給使用者存
+  const out = read.output && {
+    ...read.output,
+    days: read.output.days.map(d => ({
+      ...d,
+      stay: d.stay && redactText(d.stay),
+      items: d.items.map(it => ({ ...it, text: redactText(it.text), searchName: it.searchName && redactText(it.searchName) })),
+    })),
+  };
   const itemCount = out?.days.reduce((n, d) => n + d.items.length, 0) ?? 0;
   // 情況 ④ 完全不像行程：沒讀到任何項目。原文留在輸入框，每一行列成草稿卡片（畫面做）
   if (!out || itemCount === 0) {
-    logUsage({ status: "unreadable", chars: length, admin, ...cost });
+    logUsage({ status: "unreadable", chars: length, ...fileLog, admin, ...cost });
     return NextResponse.json({ status: "unreadable", reason: out ? "沒找到地點或行程項目" : "讀出來的格式不對", remaining, ...linkText });
   }
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) {
     fail("no_maps_key");
-    logUsage({ status: "no_maps_key", chars: length, ...cost, refunded: true });
+    logUsage({ status: "no_maps_key", chars: length, ...fileLog, ...cost, refunded: true });
     return NextResponse.json({ status: "error", message: "伺服器沒有設定地圖金鑰，這次不算次數", remaining: await refund() });
   }
   // 對地點要在 Vercel 中斷之前結束，才來得及退次數、回訊息。被 Vercel 直接中斷的話，使用者只看到「連線失敗」、次數也退不回來
@@ -118,13 +149,13 @@ export async function POST(request: Request) {
   try {
     // MVP 只做北海道（MVP 完成定義）；搜尋也限北海道範圍
     const result = await Promise.race([toItinerary(out, regionData("hokkaido"), searcher), timeout]);
-    logUsage({ status: "ok", chars: length, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
+    logUsage({ status: "ok", chars: length, ...fileLog, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
     return NextResponse.json({ status: "ok", region: "hokkaido", undated: !!out.undated, ...result, remaining, ...linkText });
   } catch (e) {
     stopped = true;
     const slow = e instanceof PlaceTimeout;
     fail(slow ? "place_timeout" : "place_error");
-    logUsage({ status: slow ? "place_timeout" : "place_error", chars: length, ...cost, googleCalls: searcher.calls, ms: Date.now() - started, refunded: true, ...(slow ? {} : { error: String(e).slice(0, 100) }) });
+    logUsage({ status: slow ? "place_timeout" : "place_error", chars: length, ...fileLog, ...cost, googleCalls: searcher.calls, ms: Date.now() - started, refunded: true, ...(slow ? {} : { error: String(e).slice(0, 100) }) });
     const message = slow
       // 不建議「分成兩段貼」：每貼一次都開一份新的行程，不會接在一起（2026-12-07 Camilla 指出）
       ? "這份行程的地點比較多，對地點花太久了，這次不算次數。請稍後再試，或用搜尋框一個一個加地點"

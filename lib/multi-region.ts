@@ -1,8 +1,8 @@
-import { crossRate, FX_SOURCE, type FxRates } from "./fx";
+import { crossRate, EXTRA_VIA_HKD, FX_EXTRA_SOURCE, FX_SOURCE, type FxRates } from "./fx";
 import { getMockData } from "./mock/data";
 import { formatMoney } from "./money";
 import { findRegion, REGIONS } from "./regions";
-import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
+import type { ItineraryDay, ItineraryItem, Pass, SearchResults } from "./types/schema";
 
 /**
  * 一份行程跨好幾個地區（UJM B 站第一步，2026-11-26 Camilla）。
@@ -136,6 +136,48 @@ function convertPack(data: SearchResults, rate: number, to: string): SearchResul
   };
 }
 
+/** 畫面與計算前提用的通票名：「Klook Pass 澳門」；沒有分組名就用票名 */
+function passLabel(p: Pass): string {
+  return p.groupName ?? p.name;
+}
+
+/** 匯率出處：用到澳門幣這類央行沒有、另外向 Frankfurter 補的貨幣，兩個都寫 */
+function fxSourceName(currencies: string[]): string {
+  return currencies.some(c => EXTRA_VIA_HKD.includes(c)) ? `${FX_SOURCE.name}、${FX_EXTRA_SOURCE.name}` : FX_SOURCE.name;
+}
+
+/**
+ * 同一個地區裡用別的貨幣標價的通票，換成資料包的貨幣（v3.25，決定 61，2026-12-09 Camilla 選甲）。
+ * 起因：澳門資料包是澳門幣，Klook Pass 澳門照條款原文用港幣標價。不換的話 HK$957 會被當成 MOP 957，通票看起來便宜約 3%。
+ * 金額照原文存在資料裡，到這一步才照當天匯率換，價格永遠對得上原文；currency 留著，畫面才寫得出原價。
+ * 查不到匯率：這張先不比（skipped），不照原數字算（過度樂觀），也不猜匯率（沒有出處）
+ */
+export function localizePasses(data: SearchResults, fx: FxRates | null | undefined): { data: SearchResults; rates: Record<string, number>; names: string[]; skipped: string[] } {
+  const to = data.locationInfo.currencyCode;
+  if (!data.passes.some(p => p.currency && p.currency !== to)) return { data, rates: {}, names: [], skipped: [] };
+  const round = roundFor(to);
+  const rates: Record<string, number> = {};
+  const names = new Set<string>();
+  const skipped = new Set<string>();
+  const passes = data.passes.flatMap(p => {
+    if (!p.currency || p.currency === to) return [p];
+    const r = crossRate(p.currency, to, fx);
+    if (!r) { skipped.add(passLabel(p)); return []; }
+    rates[p.currency] = r;
+    names.add(passLabel(p));
+    const conv = (n: number) => round(n * r);
+    return [{
+      ...p,
+      price: conv(p.price),
+      ...(p.priceByDate ? { priceByDate: p.priceByDate.map(e => (e.price === undefined ? e : { ...e, price: conv(e.price) })) } : {}),
+      // 金額上限與業者的單買價（v3.20）也是通票那個貨幣寫的
+      ...(p.valueCap ? { valueCap: { ...p.valueCap, amount: conv(p.valueCap.amount) } } : {}),
+      coverage: p.coverage.map(c => (c.capPrice === undefined ? c : { ...c, capPrice: conv(c.capPrice) })),
+    }];
+  });
+  return { data: { ...data, passes }, rates, names: [...names], skipped: [...skipped] };
+}
+
 /**
  * 不同貨幣的地區合成一段時，換成哪種貨幣比：跨區通票賣的貨幣。
  * 幾張跨區通票貨幣不同、或資料沒寫通票賣什麼貨幣，用這一段第一天所在地區的貨幣
@@ -197,11 +239,34 @@ export function buildSegments(days: ItineraryDay[], primaryKey: string, fx?: FxR
       .filter(d => d.items.length > 0 || inPart.has(dayKey.get(d.dayIndex)!));
   };
   const nameOf = (part: string[]) => part.map(k => REGIONS.find(r => r.key === k)?.name ?? k).join("・");
+  // 先把每個地區裡別的貨幣標價的通票換成那個地區的貨幣（v3.25，決定 61），再照 v3.17 合段
+  const local = new Map(keys.map(k => [k, localizePasses(regionData(k), fx)]));
+  const pack = (k: string) => local.get(k)!.data;
+  /** 這幾個地區換過的通票、匯率、查不到匯率先不比的通票，寫進 meta 給計算前提用 */
+  const passFx = (part: string[]) => ({
+    rates: Object.assign({}, ...part.map(k => local.get(k)!.rates)) as Record<string, number>,
+    names: part.flatMap(k => local.get(k)!.names),
+    skipped: [...new Set(part.flatMap(k => local.get(k)!.skipped))],
+  });
+  /** 同一種貨幣的一段：有換過通票才寫 meta.fx */
+  const sameCurrency = (part: string[]): SearchResults => {
+    const merged = mergeData(part.map(pack));
+    const { rates, names, skipped } = passFx(part);
+    const currency = merged.locationInfo.currencyCode;
+    return {
+      ...merged,
+      meta: {
+        ...merged.meta,
+        ...(names.length && fx ? { fx: { currency, date: fx.date, source: fxSourceName([currency, ...Object.keys(rates)]), rates, regions: [], passes: [...new Set(names)] } } : {}),
+        ...(skipped.length ? { fxSkippedPasses: skipped } : {}),
+      },
+    };
+  };
   for (const group of groupBySpanningPasses(keys)) {
     const cur = (k: string) => regionData(k).locationInfo.currencyCode;
     const currencies = new Set(group.map(cur));
     if (currencies.size === 1) {
-      segments.push({ regionKeys: group, name: nameOf(group), data: mergePacks(group), days: daysOf(group) });
+      segments.push({ regionKeys: group, name: nameOf(group), data: sameCurrency(group), days: daysOf(group) });
       continue;
     }
     // 不同貨幣被跨區通票連起來（決定 52）：換成通票賣的貨幣，合成一段比
@@ -212,11 +277,14 @@ export function buildSegments(days: ItineraryDay[], primaryKey: string, fx?: FxR
     if (fx && [...rate.values()].every(r => r !== undefined)) {
       // 比價貨幣的地區排前面：合併後的地區資訊（貨幣）取第一包，跨區通票也留不用換算的那份
       const ordered = [...group.filter(k => cur(k) === target), ...group.filter(k => cur(k) !== target)];
-      const converted = ordered.map(k => (cur(k) === target ? regionData(k) : convertPack(regionData(k), rate.get(k)!, target)));
+      const converted = ordered.map(k => (cur(k) === target ? pack(k) : convertPack(pack(k), rate.get(k)!, target)));
       const merged = mergeData(converted);
       const others = group.filter(k => cur(k) !== target);
       const rates: Record<string, number> = {};
       for (const k of others) rates[cur(k)] = rate.get(k)!;
+      // 別的貨幣標價的通票（v3.25）：畫面反推原價要用「1 單位通票貨幣 ＝ 幾單位比價貨幣」
+      const pf = passFx(group);
+      for (const c of Object.keys(pf.rates)) if (c !== target) { const r = crossRate(c, target, fx); if (r) rates[c] = r; }
       const segDays = daysOf(group);
       const dayRate: Record<number, number> = {};
       for (const d of segDays) {
@@ -226,7 +294,7 @@ export function buildSegments(days: ItineraryDay[], primaryKey: string, fx?: FxR
       segments.push({
         regionKeys: group,
         name: nameOf(group),
-        data: { ...merged, meta: { ...merged.meta, fx: { currency: target, date: fx.date, source: FX_SOURCE.name, rates, regions: others.map(k => REGIONS.find(r => r.key === k)?.name ?? k) } } },
+        data: { ...merged, meta: { ...merged.meta, fx: { currency: target, date: fx.date, source: fxSourceName([target, ...Object.keys(rates)]), rates, regions: others.map(k => REGIONS.find(r => r.key === k)?.name ?? k), ...(pf.names.length ? { passes: [...new Set(pf.names)] } : {}) }, ...(pf.skipped.length ? { fxSkippedPasses: pf.skipped } : {}) } },
         days: segDays,
         fx: { currency: target, dayRate },
       });
@@ -235,7 +303,7 @@ export function buildSegments(days: ItineraryDay[], primaryKey: string, fx?: FxR
     // 查不到匯率：照貨幣分開比，畫面說明通票可能更划算
     for (const c of currencies) {
       const part = group.filter(k => cur(k) === c);
-      segments.push({ regionKeys: part, name: nameOf(part), data: mergePacks(part), days: daysOf(part), splitByCurrency: true });
+      segments.push({ regionKeys: part, name: nameOf(part), data: sameCurrency(part), days: daysOf(part), splitByCurrency: true });
     }
   }
   // 沒有項目的段拿掉；整份行程都空時只留主要地區

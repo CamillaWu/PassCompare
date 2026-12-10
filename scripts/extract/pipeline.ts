@@ -14,13 +14,16 @@
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
-import { join, resolve } from "path";
-import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callGemini, checkChannelUrls } from "./lib";
+import { join } from "path";
+import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
 import { checkUnits, sourceTexts } from "./autocheck";
 import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
-/** 確認清單放在 vault（F8_DOCS_DIR 是 vault 的 3 Resources/PDFs） */
-const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗證/確認清單");
+/**
+ * 確認清單放在 vault 的 03 驗證/確認清單/（要給 Camilla 看）。
+ * 2026-12-09 原文搬出 vault 到 scripts/private/sources/，不能再從原文資料夾往上推，改成直接指向 vault（VAULT，見 lib.ts）。
+ */
+const REVIEW_DIR = join(VAULT, "03 驗證/確認清單");
 const runsDir = join(ROOT, ".extract-runs");
 
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
@@ -33,6 +36,8 @@ const GOCITY_HK_CAP_PRICES: Record<string, number> = {
   "Ink Painting": 588, "Legend Heroes Park": 430, "Lamma Island": 500, "Lion Rock": 500,
 };
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
+  /** 通票賣的貨幣，跟地區貨幣不同才填（v3.25，決定 61）：例 Klook Pass 澳門用港幣標價，澳門地區是澳門幣 */
+  currency?: string;
   /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
   category?: "transport" | "attraction";
   /** 依日期的價格（契約 v3.12）：AI 一次只讀一個價，另一季的價照官網價格頁寫在這裡，publish 時一起寫進去，不手改產生的檔案 */
@@ -60,6 +65,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 只改列出的業者；ÖBB 火車跨出市界（機場、郊區）照舊依路線圖＝不確定
    */
   allLinesOperators?: string[];
+  /**
+   * 人看過確認的金額欄位（price、validity…），publish 放行（2026-12-09 加）。
+   * 為什麼：是非題有時問「超出範圍」的例子（第 35 天能不能用），答「不包含」才是確認讀對了，
+   * 但程式只認「包含／不用另外付錢」。題目沒記預期答案，只好照 Camilla 的實際回答手寫在這裡，寫明哪一題
+   */
+  humanConfirmed?: string[];
   /** 官網寫「每個設施限一次」但 AI 沒寫成條件的，全部補上 once_per_pass（保守：同一處去第二次照原價） */
   addOncePerPass?: boolean }> = {
   hakodate: {
@@ -106,7 +117,7 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
   // 2026-12-09 首爾換真資料（Camilla 選甲＝AI 讀官方條款，跟奧地利同一套）。原本的「24小時券 ₩50,000」是示範資料編的，
-  // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（vault 3 Resources/PDFs/【F8 首爾】Discover Seoul Pass *）
+  // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（scripts/private/sources/【F8 首爾】Discover Seoul Pass *）
   dsp_72h: { file: "dsp-72h.ts", exportName: "DSP_72H", id: "pass_ATT_SEL_DSP72", cities: ["首爾"], category: "attraction", addOncePerPass: true,
     groupName: "Discover Seoul Pass", passName: "72 小時", summary: "70 多個合作設施各免費一次（含樂天世界、N首爾塔、四大宮），第一次使用起 72 小時；限外國旅客。" },
   dsp_120h: { file: "dsp-120h.ts", exportName: "DSP_120H", id: "pass_ATT_SEL_DSP120", cities: ["首爾"], category: "attraction", addOncePerPass: true,
@@ -165,6 +176,22 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Go City 香港", passName: "Essentials", summary: "昂坪 360、觀光巴士二選一，加其他 7 個任選 2 個，第一次使用起 30 天內用完；不含大眾運輸。" },
   mtr_tourist_day: { file: "mtr-tourist-day-pass.ts", exportName: "MTR_TOURIST_DAY_PASS", id: "pass_TRN_HKG_MTRDAY", cities: ["香港"], category: "transport",
     groupName: "港鐵", passName: "遊客一日通", summary: "港鐵、輕鐵、港鐵巴士第一次進站起 24 小時任搭；不含機場快線、東鐵綫頭等、羅湖／落馬洲。限來港 14 天內旅客。" },
+  // 2026-12-09 Klook Pass 香港、澳門（Camilla 選乙＝全部票種一次讀）。價格用零售價不用折扣價（Camilla 選甲：折扣常變，用原價寧可低估）
+  klook_hk_2: { file: "klook-pass-hk-2.ts", exportName: "KLOOK_PASS_HK_2", id: "pass_ATT_HKG_KLK2", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 2 個", summary: "21 個一般景點任選 2 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  // 效期題問「第 35 天去杜莎包不包含」，Camilla 12-09 勾「不包含」＝確認 30 天效期讀對了
+  klook_hk_3: { file: "klook-pass-hk-3.ts", exportName: "KLOOK_PASS_HK_3", id: "pass_ATT_HKG_KLK3", cities: ["香港"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Klook Pass 香港", passName: "選 3 個", summary: "21 個一般景點任選 3 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_hk_4: { file: "klook-pass-hk-4.ts", exportName: "KLOOK_PASS_HK_4", id: "pass_ATT_HKG_KLK4", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 4 個", summary: "21 個一般景點任選 4 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_hk_5: { file: "klook-pass-hk-5.ts", exportName: "KLOOK_PASS_HK_5", id: "pass_ATT_HKG_KLK5", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 5 個", summary: "21 個一般景點任選 5 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_mo_2: { file: "klook-pass-macau-2.ts", exportName: "KLOOK_PASS_MO_2", id: "pass_ATT_MFM_KLK2", cities: ["澳門"], category: "attraction", currency: "HKD",
+    groupName: "Klook Pass 澳門", passName: "選 2 個", summary: "14 個景點任選 2 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
+  klook_mo_3: { file: "klook-pass-macau-3.ts", exportName: "KLOOK_PASS_MO_3", id: "pass_ATT_MFM_KLK3", cities: ["澳門"], category: "attraction", currency: "HKD",
+    groupName: "Klook Pass 澳門", passName: "選 3 個", summary: "14 個景點任選 3 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
+  klook_mo_4: { file: "klook-pass-macau-4.ts", exportName: "KLOOK_PASS_MO_4", id: "pass_ATT_MFM_KLK4", cities: ["澳門"], category: "attraction", currency: "HKD",
+    groupName: "Klook Pass 澳門", passName: "選 4 個", summary: "14 個景點任選 4 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
   // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
   // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
   // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上
@@ -236,8 +263,8 @@ export const ITEMS: Item[] = [
     ].filter(Boolean).join("、") : "每天"] },
   { key: "coverage", label: "涵蓋設施（票價已包含）", hint: "買了票就能免費進去的設施。只是出示票券打折、送東西的不算，那些在第二段的「折扣與優惠」。", money: true, alwaysReview: false,
     get: r => r.coverage ?? [], set: (r, v) => { r.coverage = v; },
-    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${norm(c.nameInTerms)}`))),
-    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}` : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.note ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
+    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${norm(c.quotaSlot)}|${norm(c.nameInTerms)}`))),
+    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}${c.quotaSlot ? `（第 ${c.quotaSlot} 項，多選一）` : ""}` : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.note ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
   { key: "rules", label: "交通規則", hint: "這張票可以搭哪些交通工具、哪些範圍。", money: true, alwaysReview: false,
     get: r => r.transportCoverage?.rules ?? [], set: (r, v) => { r.transportCoverage = { ...(r.transportCoverage ?? {}), rules: v }; },
     canon: v => JSON.stringify(sorted((v ?? []).map((x: any) => JSON.stringify({
@@ -430,7 +457,7 @@ ${list}
     console.log(`沿用上次的 AI 核對（${units.length} 條）`);
   } else {
     console.log(`核對 ${units.length} 條…`);
-    const g = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+    const g = await callAI([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
     r = g; res = JSON.parse(g.text).results as any[];
     writeFileSync(saved, JSON.stringify({ model: MODEL, usage: g.usage, keyTier: g.keyTier, count: units.length, results: res }, null, 2));
   }
@@ -503,7 +530,7 @@ ${list}
 
 只輸出 JSON：{"rules":[{"id":編號,"action":"…","set":{…},"stations":[…],"aliases":{…},"why":"一句繁體中文理由"}]}（用不到的欄位省略）`;
   console.log(`依回答提出修改：${answered.length} 條…`);
-  const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+  const r = await callAI([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
   const res = JSON.parse(r.text).rules as any[];
   const ALLOWED = new Set(["keep", "drop", "unclear", "replace", "addStations"]);
   const rules = res.filter(x => answered[x.id] && ALLOWED.has(x.action)).map(x => {
@@ -660,7 +687,7 @@ function publish(key: string) {
   // 售價等欄位沒通過、但 Camilla 在確認清單勾了「不用另外付錢」（＝她看過官網確認讀對了）也放行（2026-12-09）。
   // 為什麼：SSNK 效期讀對了（官網寫 7-day），只是 AI 附的原文是另一句，程式找不到數字 7；人看過確認，比程式比對字串可靠
   // 釜山 24H／48H 的起算也是這樣過的：值 first_use 讀對了，是 AI 核對把舊標籤「開始使用那天」當成自然日
-  const confirmed = (u: any) => POSITIVE.includes(u.answer);
+  const confirmed = (u: any) => POSITIVE.includes(u.answer) || !!cfg.humanConfirmed?.includes(u.field);
   const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
@@ -670,9 +697,11 @@ function publish(key: string) {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     ...(cfg.priceByDate ? { priceByDate: cfg.priceByDate } : {}),
+    ...(cfg.currency ? { currency: cfg.currency } : {}),
     ...(cfg.valueCap ? { valueCap: cfg.valueCap } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
-    rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
+    // 模型名用讀條款那次記下的：publish 常在沒設 GEMINI_MODEL 的環境跑，用 MODEL 會寫成「（none）」顯示在畫面上
+    rawTerms: `由 AI 讀官方條款產生（${reads[0].modelVersion ?? MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
     purchaseChannels: pass.purchaseChannels?.length ? pass.purchaseChannels
       : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[key].files[0].url }],
@@ -783,7 +812,8 @@ function approve(key: string) {
     ...pass,
     id: cfg.id,
     applicableArea: { cities: cfg.cities },
-    rawTerms: `由 AI 讀官方條款產生（${MODEL}），影響金額的欄位已人工確認。${cfg.summary}`,
+    // 模型名用讀條款那次記下的：publish 常在沒設 GEMINI_MODEL 的環境跑，用 MODEL 會寫成「（none）」顯示在畫面上
+    rawTerms: `由 AI 讀官方條款產生（${reads[0].modelVersion ?? MODEL}），影響金額的欄位已人工確認。${cfg.summary}`,
     provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
     // 價格變動大時，人工找到的官方改正公告當依據（PRD 4.2）
     ...(announcement ? { sources: [...(pass.sources ?? []), { id: "price_announcement", tier: "official_other" as const, name: "官方改正公告（人工確認）", url: announcement, fetched_at: new Date().toISOString() }] } : {}),

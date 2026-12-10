@@ -125,7 +125,7 @@ function dayIn(w: Window, dayIndex: number): boolean {
 /** 一張通票對一個景點的判斷結果 */
 /** group：額度制的組名（v3.19，決定 54），沒分組是 "" */
 /** capPrice：業者扣金額上限用的單買價（v3.20，決定 56） */
-type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[]; group?: string; capPrice?: number };
+type Covers = { kind: "full" | "quota"; onceOnly: boolean; details: string[]; group?: string; slot?: string; capPrice?: number };
 type CoverDecision = Covers | { kind: "none"; reason?: string; flag?: DataFlag };
 
 interface PreparedPass {
@@ -496,7 +496,7 @@ function preparePass(
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
-      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details, group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined, capPrice: c.capPrice };
+      return { kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details, group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined, slot: c.mode === "quota" ? c.quotaSlot : undefined, capPrice: c.capPrice };
     }
     return fallback;
   };
@@ -651,6 +651,10 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   // 每個設施只屬於一組，所以每組都是挑最貴的 N 個，單張票照樣保證最省
   const poolKey = (p: PreparedPass, d: Covers) => `${p.pass.id}:${d.group ?? ""}`;
   for (const p of subset) for (const [g, n] of p.quota) quotaLeft.set(`${p.pass.id}:${g}`, n);
+  // 選項裡再選一（v3.26，決定 62）：同一個選項已經用在哪個景點。景點照樣由貴到便宜處理，
+  // 每個選項的價值就是行程裡它最貴的那一項，所以先遇到的就是該用的，單張票照樣保證最省
+  const slotUsedBy = new Map<string, string>();
+  const slotKey = (p: PreparedPass, d: Covers) => d.slot !== undefined ? `${p.pass.id}:${d.group ?? ""}:${d.slot}` : undefined;
   // 金額上限（v3.20，決定 56）：每用一個景點扣 max(業者單買價, 本站單買價)，扣不夠就自己付。
   // 跟額度一樣從最貴的景點開始扣，寧可少算
   const valueLeft = new Map<string, number>();
@@ -690,6 +694,11 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         note ??= { note: `「${displayName(p.pass)}」每處限用一次，已經用過` };
         continue;
       }
+      const sk = d.kind === "quota" ? slotKey(p, d) : undefined;
+      if (sk && slotUsedBy.has(sk)) {
+        note ??= { note: `「${displayName(p.pass)}」這幾個只能選一個，已經用在「${slotUsedBy.get(sk)}」` };
+        continue;
+      }
       if (d.kind === "quota" && (quotaLeft.get(poolKey(p, d)) ?? 0) <= 0) {
         note ??= { note: `「${displayName(p.pass)}」${d.group ? `${d.group} 組` : ""}的額度已經用完` };
         continue;
@@ -710,6 +719,8 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       credit(pick.p, visit.dayIndex, 1);
       if (pick.d.onceOnly) usedOnce.add(`${pick.p.pass.id}:${visit.attraction.id}`);
       if (pick.d.kind === "quota") quotaLeft.set(poolKey(pick.p, pick.d), (quotaLeft.get(poolKey(pick.p, pick.d)) ?? 0) - 1);
+      const pickSlot = pick.d.kind === "quota" ? slotKey(pick.p, pick.d) : undefined;
+      if (pickSlot) slotUsedBy.set(pickSlot, visit.attraction.name);
       if (valueLeft.has(pick.p.pass.id)) valueLeft.set(pick.p.pass.id, valueLeft.get(pick.p.pass.id)! - capCost(pick.d, visit));
     } else {
       cost += visit.ticket.price;
@@ -1343,21 +1354,37 @@ function buildHints(
  */
 /** 「歐元」「日圓」：貨幣代碼給一般人看不懂 */
 function currencyName(code: string): string {
+  // Intl 叫「澳門元」，台灣旅客與 PRD 都說「澳門幣」（2026-12-09 澳門地區）
+  if (code === "MOP") return "澳門幣";
   try { return new Intl.DisplayNames(["zh-TW"], { type: "currency" }).of(code) ?? code; } catch { return code; }
 }
 
 function fxNote(data: SearchResults): Assumption[] {
   const fx = data.meta.fx;
-  if (!fx) return [];
-  const rates = Object.entries(fx.rates).map(([c, r]) => {
-    const round = (n: number) => Number(n.toPrecision(4));
-    return r >= 1 ? `${formatMoney(1, c)} ≈ ${formatMoney(round(r), fx.currency)}` : `${formatMoney(1, fx.currency)} ≈ ${formatMoney(round(1 / r), c)}`;
-  });
-  return [{
-    key: "fx_converted",
-    label: "換匯",
-    value: `${fx.regions.join("、")}的金額用${fx.source} ${fx.date.slice(5).replace("-", "/")} 匯率換成${currencyName(fx.currency)}才比（${rates.join("、")}），實際依刷卡匯率；兩個方案差不到 ${FX_TIE_RATIO * 100}% 不分高下`,
-  }];
+  const out: Assumption[] = [];
+  if (fx) {
+    const rates = Object.entries(fx.rates).map(([c, r]) => {
+      const round = (n: number) => Number(n.toPrecision(4));
+      return r >= 1 ? `${formatMoney(1, c)} ≈ ${formatMoney(round(r), fx.currency)}` : `${formatMoney(1, fx.currency)} ≈ ${formatMoney(round(1 / r), c)}`;
+    });
+    // 換的是地區（v3.17）還是單張通票（v3.25，決定 61：例「Klook Pass 澳門」標港幣），兩種都可能有
+    const what = [...fx.regions.map(r => `${r}的金額`), ...(fx.passes ?? []).map(n => `${n}的價格`)].join("、");
+    out.push({
+      key: "fx_converted",
+      label: "換匯",
+      value: `${what}用${fx.source} ${fx.date.slice(5).replace("-", "/")} 匯率換成${currencyName(fx.currency)}才比（${rates.join("、")}），實際依刷卡匯率；兩個方案差不到 ${FX_TIE_RATIO * 100}% 不分高下`,
+    });
+  }
+  // 別的貨幣標價、查不到匯率的通票先不比（v3.25）：照原數字算會太樂觀，使用者要知道少了哪張
+  const skipped = data.meta.fxSkippedPasses ?? [];
+  if (skipped.length) {
+    out.push({
+      key: "fx_skipped_passes",
+      label: "換匯",
+      value: `${skipped.join("、")}不是用${currencyName(data.locationInfo.currencyCode)}標價，今天的匯率還沒抓到，先不比`,
+    });
+  }
+  return out;
 }
 
 function buildAssumptions(

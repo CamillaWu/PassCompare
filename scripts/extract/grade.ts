@@ -1,7 +1,7 @@
 /**
  * 讀條款成合約：批改
  *
- * 把 run.mjs 存的輸出組成一張通票，跟標準合約逐欄比對。
+ * 把 run.ts 存的輸出組成一張通票，跟標準合約逐欄比對。
  * 標準合約 2026-11-25 Camilla 確認，見 vault：【評測】比價王：讀條款成合約（函館）
  *
  * 交通涵蓋不比寫法，比行為：拿三段假路段（市電、函館巴士、JR）丟進比價引擎，
@@ -16,15 +16,11 @@ import { execFileSync } from "child_process";
 import type { Pass, LegInput, Evidence } from "../../lib/types/schema";
 import { comparePlans } from "../../lib/algorithm/pricing-engine";
 import { getMockData } from "../../lib/mock/data";
-import { ROOT, DOCS, TICKETS, toPass, htmlToText } from "./lib";
+import { ROOT, DOCS, TICKETS, toPass, htmlToText, usageSummary, type RawJson, type Usage } from "./lib";
+import type { RunRecord } from "./run";
 
 
 const runsDir = join(ROOT, ".extract-runs");
-const dir = process.argv[2] ?? (() => {
-  const all = existsSync(runsDir) ? readdirSync(runsDir).filter(d => /^\d{4}-/.test(d)).sort() : [];
-  if (!all.length) { console.error(".extract-runs 裡沒有任何一批"); process.exit(1); }
-  return join(runsDir, all[all.length - 1]);
-})();
 
 // ───────── 引文檢查（跟 F8 grade.mjs 同一套） ─────────
 
@@ -55,7 +51,8 @@ function coverage(quote: string, hay: string): number {
 
 // ───────── 標準合約（函館） ─────────
 
-type Check = { name: string; ok: boolean; detail?: string };
+/** record：只記錄、不計分的欄位 */
+type Check = { name: string; ok: boolean; detail?: string; record?: boolean };
 
 /** 服務店 10 家：認名字的關鍵字、種類、數值、條件關鍵字 */
 const SHOPS: { label: string; is: (n: string) => boolean; kind: string; value?: number; cond?: RegExp }[] = [
@@ -83,7 +80,7 @@ const LEGS = [
   leg("JR-A", "JR-B", "rail", "JR北海道", "函館本線"),
 ];
 
-function gradeHakodate(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>): Check[] {
+function gradeHakodate(raw: RawJson, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>): Check[] {
   const c: Check[] = [];
   c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
   c.push({ name: "售價 1,600", ok: raw.price === 1600, detail: String(raw.price) });
@@ -140,7 +137,7 @@ function gradeHakodate(raw: any, pass: Pass | null, schemaError: string | null, 
 }
 
 /** 引文：每項都有、PDF 裡找得到（兩張票共用） */
-function evidenceChecks(raw: any, texts: Map<string, string | null>): Check[] {
+function evidenceChecks(raw: RawJson, texts: Map<string, string | null>): Check[] {
   const c: Check[] = [];
   const perks: any[] = raw.perks ?? [];
   const pn = raw.purchaseNotes ?? {};
@@ -195,7 +192,7 @@ function metro(from: string, to: string): LegInput {
   ] };
 }
 
-function gradeSeoul(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>): Check[] {
+function gradeSeoul(raw: RawJson, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>): Check[] {
   const c: Check[] = [];
   c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
   c.push({ name: "售價 10,000", ok: raw.price === 10000, detail: String(raw.price) });
@@ -262,7 +259,7 @@ function gradeSeoul(raw: any, pass: Pass | null, schemaError: string | null, tex
 
 // ───────── 合約 v3.4 新欄位（2026-11-26 Camilla 確認，見 vault 讀條款成合約兩份的 v3.4 一節） ─────────
 
-function v34Hakodate(raw: any): Check[] {
+function v34Hakodate(raw: RawJson): Check[] {
   const ch: any[] = raw.purchaseChannels ?? [];
   const pn = raw.purchaseNotes ?? {};
   const has = (re: RegExp) => ch.find(x => re.test(`${x.name}`));
@@ -277,7 +274,7 @@ function v34Hakodate(raw: any): Check[] {
 }
 
 /** 首爾：只讀條款時「只收韓國卡」是 stated；補不確定那批加了新聞，是 conflicting */
-function v34Seoul(raw: any, certainty: "stated" | "conflicting"): Check[] {
+function v34Seoul(raw: RawJson, certainty: "stated" | "conflicting"): Check[] {
   const ch: any[] = raw.purchaseChannels ?? [];
   const pn = raw.purchaseNotes ?? {};
   const app = ch.find(x => x.kind === "official_app" || /Tmoney|三星|Samsung|삼성|모바일/i.test(`${x.name}`));
@@ -301,7 +298,7 @@ function busLeg(from: string, to: string, lineName: string): LegInput {
   ] };
 }
 
-function gradeHakodateMulti(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>, sources?: { id: string; url: string }[]): Check[] {
+function gradeHakodateMulti(raw: RawJson, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>, sources?: { id: string; url: string }[]): Check[] {
   const c: Check[] = [];
   c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
   const lines = legLines(pass, "hokkaido", [
@@ -326,7 +323,7 @@ function gradeHakodateMulti(raw: any, pass: Pass | null, schemaError: string | n
   return c;
 }
 
-function gradeSeoulMulti(raw: any, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>, sources?: { id: string; url: string }[]): Check[] {
+function gradeSeoulMulti(raw: RawJson, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>, sources?: { id: string; url: string }[]): Check[] {
   const c: Check[] = [];
   c.push({ name: "格式符合合約", ok: !!pass, detail: schemaError ?? undefined });
   const pn = raw.purchaseNotes ?? {};
@@ -355,51 +352,78 @@ function gradeSeoulMulti(raw: any, pass: Pass | null, schemaError: string | null
   c.push({ name: "起算：儲值那天", ok: raw.startTrigger === "purchase", detail: String(raw.startTrigger) });
   c.push({ name: "涵蓋設施：沒有", ok: (raw.coverage ?? []).length === 0 });
   c.push(...evidenceChecks(raw, texts));
-  if (sources) c.push({ name: "（只記錄）有寫出國外卡", ok: overseas, record: true } as any);
+  if (sources) c.push({ name: "（只記錄）有寫出國外卡", ok: overseas, record: true });
   return c;
 }
 
 // ───────── 主程式 ─────────
 
-const files = readdirSync(dir).filter(f => f.endsWith(".json")).sort();
-const results: { tag: string; checks: Check[] | null; problem?: string; usage?: any }[] = [];
-for (const f of files) {
-  const rec = JSON.parse(readFileSync(join(dir, f), "utf8"));
-  if (rec.error || !rec.parsed) { results.push({ tag: rec.tag, checks: null, problem: rec.error ?? "JSON 格式錯誤" }); continue; }
-  const t = TICKETS[rec.ticket];
-  // 搜尋找來的頁面：引文對照的是當時抓到的文字（圖片裡的不檢查）
-  const texts = rec.searchSources
-    ? new Map<string, string | null>(rec.searchSources.map((x: any) => [x.id, norm(x.text)]))
-    : new Map<string, string | null>(t.files.map(x => {
-        const ext = extname(x.file).toLowerCase();
-        return [x.id, ext === ".pdf" ? norm(pdfText(x.file)) : ext === ".html" ? norm(htmlToText(readFileSync(join(DOCS, x.file), "utf8"))) : null];
-      }));
-  const { pass, error } = toPass(rec.ticket, rec.parsed);
-  const grader = ({ hakodate: gradeHakodate, seoul: gradeSeoul, hakodate_multi: gradeHakodateMulti, seoul_multi: gradeSeoulMulti } as Record<string, typeof gradeHakodate>)[rec.ticket];
-  if (!grader) { results.push({ tag: rec.tag, checks: null, problem: "還沒有這張票的標準合約" }); continue; }
-  let checks: Check[] = (grader as any)(rec.parsed, pass, error, texts, rec.searchSources);
-  // 搜尋找來的頁面跟人存的檔案不同，「哪個檔案標了什麼日期」沒有可比的標準答案，不計分
-  if (rec.searchSources) checks = checks.filter(c => !/日期/.test(c.name));
-  results.push({ tag: rec.tag, checks, usage: rec.usage });
+type Grader = (raw: RawJson, pass: Pass | null, schemaError: string | null, texts: Map<string, string | null>, sources?: { id: string; url: string }[]) => Check[];
+const GRADERS: Record<string, Grader> = { hakodate: gradeHakodate, seoul: gradeSeoul, hakodate_multi: gradeHakodateMulti, seoul_multi: gradeSeoulMulti };
+/** 有標準合約、能自動批改的票（compare.ts 用來挑能比的票） */
+export const GRADABLE = Object.keys(GRADERS);
+
+export interface GradeResult { tag: string; ticket?: string; checks: Check[] | null; problem?: string; usage?: Usage; ms?: number; model?: string }
+
+/** 只記錄、不計分的欄位排除後的分數 */
+export const scored = (r: GradeResult) => (r.checks ?? []).filter(c => !c.record);
+
+/** 批改一個資料夾裡的每次讀取；compare.ts 也呼叫這個（2026-12-09 從主程式抽出來） */
+export function gradeDir(dir: string): GradeResult[] {
+  const files = readdirSync(dir).filter(f => f.endsWith(".json")).sort();
+  const results: GradeResult[] = [];
+  for (const f of files) {
+    const rec = JSON.parse(readFileSync(join(dir, f), "utf8")) as RunRecord;
+    if (rec.error || !rec.parsed) { results.push({ tag: rec.tag, ticket: rec.ticket, checks: null, problem: rec.error ?? "JSON 格式錯誤", model: rec.model }); continue; }
+    const t = TICKETS[rec.ticket];
+    // 搜尋找來的頁面：引文對照的是當時抓到的文字（圖片裡的不檢查）
+    const texts = rec.searchSources
+      ? new Map<string, string | null>(rec.searchSources.map(x => [x.id, norm(x.text)]))
+      : new Map<string, string | null>(t.files.map(x => {
+          const ext = extname(x.file).toLowerCase();
+          return [x.id, ext === ".pdf" ? norm(pdfText(x.file)) : ext === ".html" ? norm(htmlToText(readFileSync(join(DOCS, x.file), "utf8"))) : null];
+        }));
+    const { pass, error } = toPass(rec.ticket, rec.parsed);
+    const grader = GRADERS[rec.ticket];
+    if (!grader) { results.push({ tag: rec.tag, ticket: rec.ticket, checks: null, problem: "還沒有這張票的標準合約", model: rec.model }); continue; }
+    let checks = grader(rec.parsed, pass, error, texts, rec.searchSources);
+    // 搜尋找來的頁面跟人存的檔案不同，「哪個檔案標了什麼日期」沒有可比的標準答案，不計分
+    if (rec.searchSources) checks = checks.filter(c => !/日期/.test(c.name));
+    results.push({ tag: rec.tag, ticket: rec.ticket, checks, usage: rec.usage, ms: rec.ms, model: rec.model });
+  }
+  return results;
 }
 
-// 不同票混在同一批（搜尋接讀條款：函館＋首爾）時，欄位取聯集，合計各算各的；「只記錄」的欄位不算分
-const names = [...new Set(results.flatMap(r => r.checks?.map(c => c.name) ?? []))];
-const out: string[] = [`# 讀條款成合約：批改`, ``, `批次：\`${basename(dir)}\``, ``];
-out.push(`| 欄位 | ${results.map(r => r.tag).join(" | ")} | 穩定？ |`, `|---|${results.map(() => "---").join("|")}|---|`);
-for (const n of names) {
-  const marks = results.map(r => { const c = r.checks?.find(c => c.name === n); return c ? (c.ok ? "✅" : "❌") : "—"; });
-  const present = marks.filter(m => m !== "—");
-  out.push(`| ${n} | ${marks.join(" | ")} | ${present.every(m => m === "✅") ? "穩定" : "**要人工確認**"} |`);
+function report(dir: string, results: GradeResult[]): string {
+  // 不同票混在同一批（搜尋接讀條款：函館＋首爾）時，欄位取聯集，合計各算各的；「只記錄」的欄位不算分
+  const names = [...new Set(results.flatMap(r => r.checks?.map(c => c.name) ?? []))];
+  const out: string[] = [`# 讀條款成合約：批改`, ``, `批次：\`${basename(dir)}\``, ``];
+  out.push(`| 欄位 | ${results.map(r => r.tag).join(" | ")} | 穩定？ |`, `|---|${results.map(() => "---").join("|")}|---|`);
+  for (const n of names) {
+    const marks = results.map(r => { const c = r.checks?.find(c => c.name === n); return c ? (c.ok ? "✅" : "❌") : "—"; });
+    const present = marks.filter(m => m !== "—");
+    out.push(`| ${n} | ${marks.join(" | ")} | ${present.every(m => m === "✅") ? "穩定" : "**要人工確認**"} |`);
+  }
+  out.push(`| **合計** | ${results.map(r => r.checks ? `${scored(r).filter(c => c.ok).length}/${scored(r).length}` : "—").join(" | ")} | |`, ``);
+  for (const r of results) {
+    out.push(`## ${r.tag}`, ``);
+    if (!r.checks) { out.push(`沒有結果：${r.problem}`, ``); continue; }
+    for (const c of r.checks) out.push(`- ${c.ok ? "✅" : "❌"} ${c.name}${c.detail ? `：${c.detail}` : ""}`);
+    const u = usageSummary(r.usage);
+    if (u) out.push(`- tokens：${u.text}`);
+    out.push(``);
+  }
+  return out.join("\n");
 }
-const scored = (r: any) => (r.checks ?? []).filter((c: any) => !c.record);
-out.push(`| **合計** | ${results.map(r => r.checks ? `${scored(r).filter((c: any) => c.ok).length}/${scored(r).length}` : "—").join(" | ")} | |`, ``);
-for (const r of results) {
-  out.push(`## ${r.tag}`, ``);
-  if (!r.checks) { out.push(`沒有結果：${r.problem}`, ``); continue; }
-  for (const c of r.checks) out.push(`- ${c.ok ? "✅" : "❌"} ${c.name}${c.detail ? `：${c.detail}` : ""}`);
-  if (r.usage) out.push(`- tokens：輸入 ${r.usage.promptTokenCount}、輸出 ${r.usage.candidatesTokenCount}${r.usage.thoughtsTokenCount ? `、思考 ${r.usage.thoughtsTokenCount}` : ""}`);
-  out.push(``);
+
+// 直接執行才批改；被 compare.ts import 時不跑
+if (require.main === module) {
+  const dir = process.argv[2] ?? (() => {
+    const all = existsSync(runsDir) ? readdirSync(runsDir).filter(d => /^\d{4}-/.test(d)).sort() : [];
+    if (!all.length) { console.error(".extract-runs 裡沒有任何一批"); process.exit(1); }
+    return join(runsDir, all[all.length - 1]);
+  })();
+  const md = report(dir, gradeDir(dir));
+  writeFileSync(join(dir, "批改.md"), md);
+  console.log(md);
 }
-writeFileSync(join(dir, "批改.md"), out.join("\n"));
-console.log(out.join("\n"));

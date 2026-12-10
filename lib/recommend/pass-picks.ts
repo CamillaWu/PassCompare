@@ -1,6 +1,6 @@
 import type { Attraction, ItineraryDay, SearchResults, Ticket } from "../types/schema";
 import { distanceKm } from "../transport/legs";
-import { quotaLabel, quotaPools } from "../types/schema";
+import { quotaLabel, quotaPools, quotaSlotKey } from "../types/schema";
 
 /**
  * C 站 C3（2026-11-26 Camilla 選丙：先做門票涵蓋，交通涵蓋之後做）：
@@ -79,14 +79,15 @@ function tripCoverage(data: SearchResults, p: SearchResults["passes"][number], t
   const ticketToAttr = new Map(data.attractions.flatMap(a => a.ticketOptions.map(t => [t.id, a] as const)));
   const full = new Set<Attraction>(), quota = new Set<Attraction>();
   // 每組用掉幾個（分組額度 v3.19；沒分組＝""）
-  const used = new Map<string, Set<Attraction>>();
+  // 存的是名額 key：同一個選項（v3.26 quotaSlot，決定 62）裡的景點只佔 1 個名額
+  const used = new Map<string, Set<string>>();
   for (const c of p.coverage) {
     const tid = c.match?.ticketId;
     if (!tid || !tripTicketIds.has(tid)) continue;
     const a = ticketToAttr.get(tid);
     if (!a) continue;
     (c.mode === "quota" ? quota : full).add(a);
-    if (c.mode === "quota") { const g = c.quotaGroup ?? ""; if (!used.has(g)) used.set(g, new Set()); used.get(g)!.add(a); }
+    if (c.mode === "quota") { const g = c.quotaGroup ?? ""; if (!used.has(g)) used.set(g, new Set()); used.get(g)!.add(quotaSlotKey(c, a.id)); }
   }
   return { full, quota, used };
 }
@@ -115,7 +116,9 @@ export function passPicks(data: SearchResults, excludeIds: string[] = [], limit 
       // 任選名額用完時，同一張票 full 涵蓋的景點照樣推薦，只是 quota 的不推薦。
       // 分組額度（v3.19）一組一組看：2026-12-09 釜山 BIG3 行程放了 3 個 A 組，舊算法把三組加總當用完，B 組還有 2 個名額卻不推薦
       const fullGroups = new Set([...quotaPools(p.coverage)].filter(([g, n]) => (used.get(g)?.size ?? 0) >= n).map(([g]) => g));
-      relatedPasses.set(p.id, { names: [...full, ...quota].map(a => shortName(a.name)), fullGroups });
+      // 同一個選項已經被行程用掉的話，選項裡其他景點加進來也不會涵蓋，不推薦（v3.26）
+      const usedSlots = new Set([...used.values()].flatMap(set => [...set]).filter(k => k.includes("|slot:")));
+      relatedPasses.set(p.id, { names: [...full, ...quota].map(a => shortName(a.name)), fullGroups, usedSlots });
     }
   }
   const all: PassPick[] = [];
@@ -164,6 +167,8 @@ interface Related {
   names: string[];
   /** 任選名額已被行程用完的組（沒分組＝""） */
   fullGroups: Set<string>;
+  /** 已被行程用掉的選項（v3.26 quotaSlot），key 同 quotaSlotKey */
+  usedSlots: Set<string>;
 }
 
 function relatedLabel(data: SearchResults, a: Attraction, related: Map<string, Related>): string {
@@ -176,6 +181,7 @@ function relatedLabel(data: SearchResults, a: Attraction, related: Map<string, R
     const c = p.coverage.find(x => x.match?.ticketId && ids.has(x.match.ticketId));
     if (!c) continue;
     if (c.mode === "quota" && r.fullGroups.has(c.quotaGroup ?? "")) continue;
+    if (c.mode === "quota" && c.quotaSlot !== undefined && r.usedSlots.has(quotaSlotKey(c, a.id))) continue;
     const text = c.mode === "quota" ? `${quotaPassName(p)}可選（${quotaLabel(c)} 個）` : `${p.groupName ?? p.name}涵蓋`;
     const tail = `行程裡的${r.names.slice(0, 2).join("、")}也用這張`;
     const list = byNames.get(tail) ?? [];

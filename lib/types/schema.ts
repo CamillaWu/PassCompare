@@ -25,12 +25,16 @@ import { z } from "zod";
  *  - v3.18（決定 53）：路段加選填 fareNote（票價條件，例「網路預約價」），只顯示不影響計算
  *  - v3.19（決定 54）：額度制可以分組（quotaGroup），例 BIG3＝A 組任選 1＋B 組任選 2
  *  - v3.20（決定 55、56）：效期多「M 天內任選 N 天」（flexible_days）；通票可以有門票原價合計上限（valueCap、capPrice）
+ *  - v3.23（決定 59）：景點加選填 googlePlaceIds，Google 地點 ID 相同直接算同一個景點（v3.21 撤回、v3.22 在瑞士分支）
+ *  - v3.25（決定 61）：通票 currency 跟資料包不同時，金額照原文貨幣存，組比價段時照當天匯率換；查不到匯率先不比
+ *    （v3.24 交通涵蓋只算適用城市在另一條分支，這條先合的話版本號照文件取 3.25.0）
+ *  - v3.26（決定 62）：額度項目加 quotaSlot＝「選項裡再選一」，例 Budapest Card FLEXI 第 7 項「4 處景點選 1」
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.20.0";
+export const CONTRACT_VERSION = "3.26.0";
 
 // ==========================================
 // 出處與旗標
@@ -118,7 +122,14 @@ export const MetaSchema = z.object({
     rates: z.record(z.string(), z.number().positive()),
     /** 金額被換算的地區 */
     regions: z.array(z.string()),
+    /** 用別的貨幣標價、換算過的通票（v3.25，決定 61）：「Klook Pass 澳門」 */
+    passes: z.array(z.string()).optional(),
   }).optional(),
+  /**
+   * 用別的貨幣標價、但查不到匯率而先不比的通票（v3.25，決定 61）。
+   * 為什麼不照原數字算：HK$957 當成 MOP 957 會讓通票看起來便宜約 3%，是過度樂觀的方向（CLAUDE.md 規則 3）
+   */
+  fxSkippedPasses: z.array(z.string()).optional(),
 });
 
 export const LocationInfoSchema = z.object({
@@ -270,6 +281,13 @@ export const CoverageSchema = z.discriminatedUnion("mode", [
      * 不填＝整張票一個額度（舊資料不用改）。只有一個共用額度時硬套「任選 3」，名額會全用在 A 組貴的景點，算得太樂觀
      */
     quotaGroup: z.string().optional(),
+    /**
+     * 選項裡再選一（v3.26，決定 62，2026-12-10 Camilla 選乙）：同一張票、同一組、同一個 quotaSlot 的項目
+     * 合起來是一個選項，最多用其中一個、用了扣 1 個名額。例 Budapest Card 72h FLEXI「7 個活動選 5 個」，
+     * 第 7 項是「4 處景點選 1 處」，那 4 處都寫 "7"。不填＝每一項自己是一個選項（舊資料不用改）。
+     * 為什麼要收：不收的話只能整張不讀，或拆成兩組保守地少算一項；任選 N 個本來就能算，補這層就能算準
+     */
+    quotaSlot: z.string().optional(),
     ...coverageBase,
   }),
 ]);
@@ -283,6 +301,14 @@ export function quotaPools(coverage: Coverage[]): Map<string, number> {
     pools.set(g, Math.min(pools.get(g) ?? Infinity, c.quota));
   }
   return pools;
+}
+
+/**
+ * 額度項目佔哪個名額（v3.26，決定 62）：同一個選項的項目回傳同一個 key。
+ * 沒填 quotaSlot 時每一項自己是一個選項，用 fallback（呼叫端傳設施或票券 id）區分
+ */
+export function quotaSlotKey(c: { quotaGroup?: string; quotaSlot?: string }, fallback: string): string {
+  return `${c.quotaGroup ?? ""}|${c.quotaSlot !== undefined ? `slot:${c.quotaSlot}` : `item:${fallback}`}`;
 }
 
 /** 畫面用：「A 組任選 1」，沒分組「任選 3」 */
@@ -505,6 +531,13 @@ export const AttractionSchema = z.object({
   officialWebsite: z.string().url().optional(),
   /** 查路線用。沒有位置的景點不產生路段 */
   location: z.object({ lat: z.number(), lng: z.number() }).optional(),
+  /**
+   * 這個景點在 Google 地圖上的地點 ID（v3.23，決定 59，2026-12-09 Camilla 選甲）。
+   * 為什麼是陣列：同一個景點常有好幾個 ID（售票處、入口、設施本身分開登記，F10 第一輪就碰過）。
+   * 為什麼只存 ID：Google 條款只准永久存 place_id，名稱、座標、營業時間都不能抄進來（PRD 4.2 2026-11-25），
+   * 所以 location、name 照舊是我們自己從官網讀到的。由 scripts/places-ids.mjs 找，報告請 Camilla 挑
+   */
+  googlePlaceIds: z.array(z.string().min(1)).optional(),
   /** 屬於地區裡的哪個城市（5C）。單一城市的資料可以不填 */
   cityName: z.string().optional(),
   /** 區域（溫泉街、老街）沒有門票，只用來排行程、算交通（v3.5，決定 39）。沒填＝attraction */
@@ -529,8 +562,10 @@ export const PassSchema = z.object({
   /** 依日期的價格（v3.12，決定 46）：看開始用的那天。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
   /**
-   * 通票賣的貨幣（v3.17，決定 52）。沒填＝它所在資料包的貨幣。price 永遠是資料包的貨幣；
-   * 跨區通票連到不同貨幣時，用它決定這一段換成哪種貨幣比
+   * 通票賣的貨幣（v3.17，決定 52）。沒填＝它所在資料包的貨幣。
+   * 跨區通票連到不同貨幣時，用它決定這一段換成哪種貨幣比。
+   * 跟資料包貨幣不同時（v3.25，決定 61，例：澳門資料包裡港幣標價的 Klook Pass），price、priceByDate、valueCap
+   * 都是這個貨幣的金額，照條款原文；組比價段時（lib/multi-region.ts）才換成資料包的貨幣
    */
   currency: z.string().optional(),
   validity: ValiditySchema,

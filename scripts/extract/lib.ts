@@ -1,37 +1,96 @@
 /**
- * 讀條款成合約：共用的部分（prompt、呼叫 Gemini、組成通票）
+ * 讀條款成合約：共用的部分（prompt、呼叫 AI、組成通票）
  *
  * run.ts（實驗：跑 3 次對答案）與 pipeline.ts（上線流程：讀兩次、比對、人工確認）共用，
  * 兩邊用的 prompt 一字不差。
+ *
+ * 讀條款的 AI 可以換（2026-12-09 加）：.env.local 的 AI_PROVIDER=gemini（預設）或 claude，
+ * 或指令加 --provider=claude。Claude 的接法在 claude.ts，這裡只決定走哪條路。
  */
 import { readFileSync, existsSync, appendFileSync, mkdirSync } from "fs";
 import { join, extname, basename } from "path";
+import { homedir } from "os";
 import { PassSchema, type Pass } from "../../lib/types/schema";
+import { callClaude, claudeCostUsd, type Part, type Content, type CallOptions, type Grounding, type ClaudeUsage } from "./claude";
+
+export type { Part, Content, CallOptions, Grounding, ClaudeUsage } from "./claude";
 
 export const ROOT = process.cwd();
-const env = readFileSync(join(ROOT, ".env.local"), "utf8");
+// .env.local 不存在時當作空的：比較表、--dry、批改不需要金鑰，不該因為沒有這個檔就整支停掉
+const envPath = join(ROOT, ".env.local");
+const env = existsSync(envPath) ? readFileSync(envPath, "utf8") : "";
 const get = (k: string) => env.match(new RegExp(`^${k}=(.+)$`, "m"))?.[1]?.trim();
+const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=").slice(1).join("=");
+
+/** 讀條款用哪家 AI：指令 --provider= 優先，其次 .env.local 的 AI_PROVIDER，都沒有就是 Gemini（維持原本行為） */
+export const PROVIDER: "gemini" | "claude" = (arg("provider") ?? get("AI_PROVIDER") ?? "gemini") === "claude" ? "claude" : "gemini";
+
 const KEY = get("GEMINI_API_KEY");
 /** 免費專案的 key（2026-11-25）：先用免費的，次數用完或免費方案不支援時自動換付費的。只送公開的官方條款與網頁 */
 const FREE_KEY = get("GEMINI_API_KEY_FREE");
-let useFree = !!FREE_KEY && !process.argv.includes("--paid");
+let useFree = PROVIDER === "gemini" && !!FREE_KEY && !process.argv.includes("--paid");
 const FREE_THEN_PAID = process.argv.includes("--free-then-paid");
+const CLAUDE_KEY = get("ANTHROPIC_API_KEY");
+/** compare.ts 用：沒有免費 Gemini key 時不能讓它重跑 Gemini（會直接走付費 key） */
+export const HAS_FREE_GEMINI_KEY = !!FREE_KEY;
 /** 每個測試跑幾次：預設 1 次（省錢），要看穩定度再加 --runs=3 */
-export const RUNS = Number(process.argv.find(a => a.startsWith("--runs="))?.split("=")[1] ?? 1);
+export const RUNS = Number(arg("runs") ?? 1);
 /**
- * 模型（2026-11-26 Camilla 選乙：只用免費額度）：
+ * 模型：
+ * Gemini（2026-11-26 Camilla 選乙：只用免費額度）
  * - 預設 GEMINI_MODEL（gemini-3.8-flash）：正式量分數用，免費每天 20 次，跟之前的結果才能比
  * - --dev：開發用 Flash-Lite（GEMINI_MODEL_DEV，預設 gemini-3.5-flash-lite），只用來確認程式、格式、流程，**分數不能拿來比**
+ * Claude（2026-12-09 Camilla 選甲：評測比 Sonnet 5.5 與 Haiku 5.5，不比 Opus）
+ * - 預設 CLAUDE_MODEL，沒設就是 claude-sonnet-5-5
+ * - --dev：CLAUDE_MODEL_DEV，預設 claude-haiku-5-5（便宜約 20 倍，確認流程用）
+ * - 指令加 --model=… 可以臨時換（比較腳本用這個一次跑兩個模型）
  */
 export const DEV = process.argv.includes("--dev");
-export const MODEL = DEV ? (get("GEMINI_MODEL_DEV") ?? "gemini-3.5-flash-lite") : (get("GEMINI_MODEL") ?? "");
-export const DOCS = get("F8_DOCS_DIR") ?? "";
+export const MODEL = arg("model") ?? (PROVIDER === "claude"
+  ? (DEV ? (get("CLAUDE_MODEL_DEV") ?? "claude-haiku-5-5") : (get("CLAUDE_MODEL") ?? "claude-sonnet-5-5"))
+  : (DEV ? (get("GEMINI_MODEL_DEV") ?? "gemini-3.5-flash-lite") : (get("GEMINI_MODEL") ?? "")));
+/**
+ * 官網原文資料夾。2026-12-09 Camilla 決定：原文搬出 Obsidian vault（vault 走 iCloud 同步，她不想讓官網原文進 iCloud），
+ * 改放 Mac 本機 scripts/private/sources/（gitignored；倉庫公開、原文有版權，絕不能 commit）。
+ * worktree 裡的 scripts/private 是空的，所以各 worktree 的 .env.local 要寫主資料夾的絕對路徑；沒寫才用本資料夾的。
+ */
+export const DOCS = get("F8_DOCS_DIR") ?? join(ROOT, "scripts/private/sources");
+/**
+ * vault 的專案資料夾（確認清單、成本模型在這裡）。以前從 DOCS 往上一層推算，原文搬出 vault 後就推不到了，
+ * 所以跟 check-docs、log-cost 一樣：先看環境變數／.env.local 的 VAULT_PROJECT_DIR，沒有就用 Camilla Mac 的預設位置。
+ */
+export const VAULT = process.env.VAULT_PROJECT_DIR ?? get("VAULT_PROJECT_DIR")
+  ?? join(homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王");
+
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+type Effort = typeof EFFORTS[number];
+const effortRaw = arg("effort") ?? get("CLAUDE_EFFORT") ?? "high";
+/** Claude 思考深度，預設 high（理由見 claude.ts 的 ClaudeConfig） */
+export const CLAUDE_EFFORT: Effort = (EFFORTS as readonly string[]).includes(effortRaw) ? effortRaw as Effort : "high";
+
+/**
+ * Claude 每次執行最多花多少美元（預設 2）。為什麼要有：Gemini 有免費 key 擋在前面，Claude 沒有，
+ * 每一次都直接扣那 US$100 額度；迴圈寫錯或條款很長時，一次執行就可能燒掉不少。
+ * 超過就停，已經讀完的結果照樣存著。要提高就加 --max-usd=5 或在 .env.local 設 CLAUDE_MAX_USD。
+ */
+export const MAX_USD = Number(arg("max-usd") ?? get("CLAUDE_MAX_USD") ?? 2);
+let spentUsd = 0;
+/** 這次執行到目前估計花了多少（只算 Claude；Gemini 照舊以成本模型為準） */
+export const spent = () => spentUsd;
 
 export interface TicketFile { id: string; tier: "terms" | "official_other" | "unofficial"; name: string; url: string; file: string }
 export interface TicketConfig { name: string; focus: string; files: TicketFile[]; fetched_at: string }
 export const TICKETS: Record<string, TicketConfig> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/tickets.json"), "utf8"));
 
 export function requireEnv() {
+  if (PROVIDER === "claude") {
+    if (!CLAUDE_KEY || !DOCS) {
+      console.error("請確認 .env.local 有 ANTHROPIC_API_KEY、F8_DOCS_DIR（讀條款設成用 Claude）");
+      process.exit(1);
+    }
+    console.log(`讀條款用 Claude（${MODEL}，effort ${CLAUDE_EFFORT}），這次最多花 US$${MAX_USD}`);
+    return;
+  }
   if (!KEY || !MODEL || !DOCS) {
     console.error("請確認 .env.local 有 GEMINI_API_KEY、GEMINI_MODEL、F8_DOCS_DIR");
     process.exit(1);
@@ -60,7 +119,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
   "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},
   "coverage": [票價已經包含的設施（免費入場，或任選 N 個）。出示票券才打折或送東西的不放這裡
-    {"mode":"full"|"quota", "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "nameInTerms":"設施名，照抄原文",
+    {"mode":"full"|"quota", "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "quotaSlot":"選項編號"（quota 才有，而且條款的某一個選項本身又是「幾個裡選一個」時才填，例：7 個活動任選 5 個、第 7 項是 4 處景點選 1 處，那 4 處都寫 "7"；選中其中一處佔 1 個名額）, "nameInTerms":"設施名，照抄原文",
      "conditions":[使用這個設施的限制，下列其中一種；沒有限制就省略
         {"kind":"once_per_pass"}（效期內每處限用一次）
         | {"kind":"reservation_required","note":"…"}（照做就能用、只是提醒：要先預約、到指定窗口換票、出示護照、要跟導覽團參觀；
@@ -148,62 +207,114 @@ export function htmlToText(html: string) {
 
 // ───────── 檔案：PDF、圖片直接附 ─────────
 
-export type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
-
 export function fileParts(ticket: TicketConfig): Part[] {
-  return ticket.files.flatMap(f => {
+  return ticket.files.flatMap((f): Part[] => {
     const path = join(DOCS, f.file);
     if (!existsSync(path)) throw new Error(`找不到條款檔案：${f.file}`);
     if (extname(f.file).toLowerCase() === ".html") return [{ text: `【檔案代號：${f.id}】\n${htmlToText(readFileSync(path, "utf8"))}` }];
     const mime = ({ ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png" } as Record<string, string>)[extname(f.file).toLowerCase()];
+    // 不認得的副檔名以前會送出 mime 為 undefined 的請求、拿到難懂的 400；改成當場說清楚
+    if (!mime) throw new Error(`不支援這種條款檔案：${f.file}`);
     return [{ text: `【檔案代號：${f.id}】` }, { inline_data: { mime_type: mime, data: readFileSync(path).toString("base64") } }];
   });
 }
 
-// ───────── 呼叫 Gemini（503、429 等一下再試，跟 F8 同一套） ─────────
+// ───────── 呼叫 AI（503、429 等一下再試，跟 F8 同一套） ─────────
 
-export type Content = { role: "user" | "model"; parts: Part[] };
-export interface GeminiResult { text: string; usage?: any; modelVersion?: string; grounding?: any; keyTier?: "free" | "paid" }
+/** Gemini 回傳的用量（照 API 原樣存，舊的紀錄 JSON 都是這個形狀） */
+export interface GeminiUsage { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number }
+export type Usage = GeminiUsage | ClaudeUsage;
+export interface AIResult { text: string; usage?: Usage; modelVersion?: string; grounding?: Grounding; keyTier?: "free" | "paid" }
 
-/** json：要求輸出 JSON（搭 Google 搜尋時不能同時用，改成在 prompt 裡要求）；search：開 Google 搜尋 */
-export interface CallOptions { json?: boolean; search?: boolean }
+/** 兩家的用量欄位名不同；報表統一用這個印（輸出含思考） */
+export function usageSummary(u?: Usage): { input: number; output: number; text: string } | null {
+  if (!u) return null;
+  if ("provider" in u) {
+    const input = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens;
+    return { input, output: u.output_tokens, text: `輸入 ${input}、輸出（含思考）${u.output_tokens}${u.web_search_requests ? `、搜尋 ${u.web_search_requests} 次` : ""}` };
+  }
+  const output = (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0);
+  return { input: u.promptTokenCount ?? 0, output, text: `輸入 ${u.promptTokenCount}、輸出 ${u.candidatesTokenCount}${u.thoughtsTokenCount ? `、思考 ${u.thoughtsTokenCount}` : ""}` };
+}
 
-export async function callGemini(contents: Content[], opts: CallOptions = { json: true }): Promise<GeminiResult> {
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** 讀條款、找票的腳本都經過這裡；依 PROVIDER 接到 Gemini 或 Claude */
+export async function callAI(contents: Content[], opts: CallOptions = { json: true }): Promise<AIResult> {
+  return PROVIDER === "claude" ? callClaudeGuarded(contents, opts) : callGemini(contents, opts);
+}
+
+async function callClaudeGuarded(contents: Content[], opts: CallOptions): Promise<AIResult> {
+  if (spentUsd >= MAX_USD) throw new Error(`已達這次的花費上限 US$${MAX_USD}（估計已花 US$${spentUsd.toFixed(3)}），停止。要繼續請加 --max-usd=更高的數字`);
+  try {
+    const r = await callClaude({ apiKey: CLAUDE_KEY ?? "", model: MODEL, effort: CLAUDE_EFFORT }, contents, opts);
+    chargeClaude(r.usage, !!opts.search);
+    return { text: r.text, usage: r.usage, modelVersion: r.modelVersion, grounding: r.grounding, keyTier: "paid" };
+  } catch (e) {
+    // 被截斷、拒答也已經花了錢：claude.ts 把用量掛在錯誤上，照樣記帳
+    const usage = (e as { usage?: ClaudeUsage }).usage;
+    if (usage) chargeClaude(usage, !!opts.search);
+    throw e;
+  }
+}
+
+function chargeClaude(u: ClaudeUsage, search: boolean) {
+  spentUsd += claudeCostUsd(MODEL, u);
+  recordPaidUsage({
+    provider: "claude",
+    // cache 讀寫也算進輸入；log-cost.mjs 照輸入價算會略為高估（cache 讀比較便宜），寧可高估
+    input: u.input_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens,
+    // Claude 的 output_tokens 已含思考
+    output: u.output_tokens,
+    search,
+    searches: u.web_search_requests,
+  });
+}
+
+export async function callGemini(contents: Content[], opts: CallOptions = { json: true }): Promise<AIResult> {
   const waits = [20, 40, 60, 90, 120];
   for (let i = 0; ; i++) {
     try {
       const r = await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!);
-      if (!useFree) recordPaidUsage(r.usage, !!opts.search);
+      if (!useFree) recordPaidUsage({
+        provider: "gemini",
+        input: r.usage?.promptTokenCount ?? 0,
+        // 思考 token 跟輸出同價，合在一起記（成本模型的價目表也是這樣寫）
+        output: (r.usage?.candidatesTokenCount ?? 0) + (r.usage?.thoughtsTokenCount ?? 0),
+        search: !!opts.search,
+      });
       return { ...r, keyTier: useFree ? "free" : "paid" };
-    } catch (e: any) {
+    } catch (e) {
+      const msg = errMsg(e);
       // 只用免費額度（2026-11-26 Camilla 選乙）：免費 key 失敗就停，不自動改用付費 key；要用付費請明確加 --paid
       // --free-then-paid（2026-11-26 Camilla：先用免費的，免費的不行再用付費）：免費 key 額度用完、不能用、或重試 2 次還失敗，就改用付費 key 繼續
-      const freeDead = useFree && (/per day|PerDay|quota|HTTP (400|403|402)/i.test(e.message) || i >= 2);
+      const freeDead = useFree && (/per day|PerDay|quota|HTTP (400|403|402)/i.test(msg) || i >= 2);
       if (freeDead && FREE_THEN_PAID && KEY) {
-        console.log(`  免費 key 不行（${e.message.slice(0, 40)}…），改用付費 key`);
+        console.log(`  免費 key 不行（${msg.slice(0, 40)}…），改用付費 key`);
         useFree = false; i = -1; continue;
       }
-      if (useFree && /per day|PerDay|quota|HTTP (400|403|402)/i.test(e.message)) throw new Error(`免費額度用完或不能用，停止（不自動改用付費）：${e.message.slice(0, 80)}`);
+      if (useFree && /per day|PerDay|quota|HTTP (400|403|402)/i.test(msg)) throw new Error(`免費額度用完或不能用，停止（不自動改用付費）：${msg.slice(0, 80)}`);
       // 免費 key 的重試最多 2 次：失敗的請求也算進每天的次數（2026-11-25 一次 503 重試 5 次就吃掉一大塊）
       if (useFree && i >= 2) throw e;
       // --no-retry：一失敗就停（2026-11-26，伺服器常 503 時，重試也會吃掉免費額度）
       if (process.argv.includes("--no-retry")) throw e;
-      const retryable = /HTTP (503|429|500)|fetch failed|ECONNRESET|ETIMEDOUT/.test(e.message) && !/per day/i.test(e.message);
+      const retryable = /HTTP (503|429|500)|fetch failed|ECONNRESET|ETIMEDOUT/.test(msg) && !/per day/i.test(msg);
       if (!retryable || i >= waits.length) throw e;
-      console.log(`  ${e.message.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
+      console.log(`  ${msg.slice(0, 40)}… ${waits[i]} 秒後重試（第 ${i + 1} 次）`);
       await new Promise(r => setTimeout(r, waits[i] * 1000));
     }
   }
 }
 
 /**
- * 付費 key 每成功一次，就記一行到 scripts/private/cost-pending.jsonl（2026-12-09 Camilla 同意「付費跑完自動記帳」）。
- * 為什麼記在這裡：所有讀條款、找票的腳本都經過 callGemini，記在這一個地方最不會漏；
+ * 付費請求每成功一次，就記一行到 scripts/private/cost-pending.jsonl（2026-12-09 Camilla 同意「付費跑完自動記帳」）。
+ * 為什麼記在這裡：所有讀條款、找票的腳本都經過 callAI，記在這一個地方最不會漏；
  * 以前靠 AI 事後補進成本模型，12 月累計就漏過 F6 那筆。
  * 這裡只記 token，不算錢、不寫 vault：跑完由 scripts/log-cost.mjs 把整批合成成本模型的一列。
- * 免費 key 不記（不花錢）。失敗的付費請求拿不到用量，照樣漏記，所以金額仍以 AI Studio 為準。
+ * Gemini 免費 key 不記（不花錢）；Claude 每次都記（沒有免費 key，每次都扣 US$100 額度）。
+ * 失敗的 Gemini 付費請求拿不到用量，照樣漏記，所以金額仍以 AI Studio／Claude Console 為準。
  */
-function recordPaidUsage(usage: any, search: boolean) {
+function recordPaidUsage(r: { provider: "gemini" | "claude"; input: number; output: number; search: boolean; searches?: number }) {
   try {
     const dir = join(ROOT, "scripts/private");
     mkdirSync(dir, { recursive: true });
@@ -211,18 +322,23 @@ function recordPaidUsage(usage: any, search: boolean) {
       at: new Date().toISOString(),
       cmd: [basename(process.argv[1] ?? "", ".js"), ...process.argv.slice(2)].join(" "),
       model: MODEL,
-      input: usage?.promptTokenCount ?? 0,
-      // 思考 token 跟輸出同價，合在一起記（成本模型的價目表也是這樣寫）
-      output: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
-      search,
+      ...r,
     }) + "\n");
-  } catch (e: any) {
+  } catch (e) {
     // 記帳失敗不能讓整批讀條款停下來；印出來，事後手補
-    console.log(`  記帳失敗（要手補成本模型）：${String(e?.message ?? e).slice(0, 80)}`);
+    console.log(`  記帳失敗（要手補成本模型）：${errMsg(e).slice(0, 80)}`);
   }
 }
 
-async function callOnce(contents: Content[], opts: CallOptions, key: string): Promise<GeminiResult> {
+/** Gemini generateContent 回應裡我們用到的欄位 */
+interface GeminiResponse {
+  error?: { message?: string };
+  candidates?: { content?: { parts?: { text?: string }[] }; groundingMetadata?: Grounding }[];
+  usageMetadata?: GeminiUsage;
+  modelVersion?: string;
+}
+
+async function callOnce(contents: Content[], opts: CallOptions, key: string): Promise<AIResult & { usage?: GeminiUsage }> {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -232,9 +348,9 @@ async function callOnce(contents: Content[], opts: CallOptions, key: string): Pr
       ...(opts.search ? { tools: [{ google_search: {} }] } : {}),
     }),
   });
-  const body: any = await res.json();
+  const body = await res.json() as GeminiResponse;
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.error?.message ?? "未知錯誤"}`);
-  const text = body.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+  const text = body.candidates?.[0]?.content?.parts?.map(p => p.text ?? "").join("") ?? "";
   return { text, usage: body.usageMetadata, modelVersion: body.modelVersion, grounding: body.candidates?.[0]?.groundingMetadata };
 }
 
@@ -245,10 +361,20 @@ async function callOnce(contents: Content[], opts: CallOptions, key: string): Pr
  * 購買管道的連結檢查（v3.4，決定 37）：只收 https，而且網域跟某個官方來源相同，
  * 或某個官方來源的檔案裡真的出現這個網址。通不過的拿掉連結、保留管道名稱。
  */
-export function checkChannelUrls(key: string, raw: any): { raw: any; removed: string[] } {
+/**
+ * AI 輸出的 JSON：還沒經過合約檢查，形狀不保證，所以不假裝它是 Pass，交給 PassSchema 驗。
+ * 欄位值用 any 而不是 unknown：下游（pipeline、grade）逐欄讀 AI 輸出做比對，全改成 unknown 要大改；
+ * 先把「這是沒驗過的 AI 輸出」這件事寫進型別名稱，之後改到哪支再收緊。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type RawJson = Record<string, any>;
+const asObj = (v: unknown): RawJson => (v && typeof v === "object" && !Array.isArray(v) ? v as RawJson : {});
+
+export function checkChannelUrls(key: string, rawIn: unknown): { raw: RawJson; removed: string[] } {
+  const raw = asObj(rawIn);
   const t = TICKETS[key];
   const removed: string[] = [];
-  const channels = raw?.purchaseChannels;
+  const channels: unknown = raw.purchaseChannels;
   if (!Array.isArray(channels)) return { raw, removed };
   // www. 拿掉再比，官方的子網域也算
   const hosts = new Set(t.files.map(f => { try { return new URL(f.url).hostname.replace(/^www\./, ""); } catch { return ""; } }).filter(Boolean));
@@ -257,33 +383,35 @@ export function checkChannelUrls(key: string, raw: any): { raw: any; removed: st
     corpus ??= t.files.map(f => { const p = join(DOCS, f.file); return existsSync(p) ? readFileSync(p, "latin1") : ""; }).join("\n");
     return corpus.includes(url) || corpus.includes(Buffer.from(url, "utf8").toString("latin1"));
   };
-  const out = channels.map((c: any) => {
-    if (!c?.url) return c;
+  const out = channels.map((item: unknown) => {
+    const c = asObj(item);
+    if (typeof c.url !== "string" || !c.url) return item;
     let ok = false;
     try {
       const u = new URL(c.url);
       ok = u.protocol === "https:" && ([...hosts].some(h => u.hostname === h || u.hostname.endsWith(`.${h}`)) || inSources(c.url));
     } catch { ok = false; }
-    if (ok) return c;
-    removed.push(`${c.name}：${c.url}`);
+    if (ok) return item;
+    removed.push(`${String(c.name)}：${c.url}`);
     const { url: _u, ...rest } = c;
     return rest;
   });
   return { raw: { ...raw, purchaseChannels: out }, removed };
 }
 
-export function toPass(key: string, raw: any): { pass: Pass | null; error: string | null } {
+export function toPass(key: string, raw: unknown): { pass: Pass | null; error: string | null } {
   const t = TICKETS[key];
   const first = t.files[0];
-  const { fieldEvidence: _fe, sources: aiSources, ...rest } = checkChannelUrls(key, raw ?? {}).raw;
+  const { fieldEvidence: _fe, sources: aiSourcesRaw, ...rest } = checkChannelUrls(key, raw).raw;
+  const aiSources: unknown[] = Array.isArray(aiSourcesRaw) ? aiSourcesRaw : [];
   const candidate = {
     ...rest,
     id: `pass_EXTRACT_${key}`,
-    category: raw?.transportCoverage ? "transport" : "attraction",
+    category: asObj(raw).transportCoverage ? "transport" : "attraction",
     provenance: { source_name: first.name, source_url: first.url, fetched_at: t.fetched_at, is_official: true },
     sources: t.files.map(f => {
-      const date = (aiSources ?? []).find((s: any) => s.id === f.id)?.source_updated_at;
-      const iso = date && /^\d{4}-\d{2}(-\d{2})?$/.test(date) ? new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00Z`).toISOString() : undefined;
+      const date: unknown = aiSources.map(asObj).find(s => s.id === f.id)?.source_updated_at;
+      const iso = typeof date === "string" && /^\d{4}-\d{2}(-\d{2})?$/.test(date) ? new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00Z`).toISOString() : undefined;
       return { id: f.id, tier: f.tier, name: f.name, url: f.url, fetched_at: t.fetched_at, ...(iso ? { source_updated_at: iso } : {}) };
     }),
     flags: [],
@@ -302,14 +430,18 @@ export async function readTicket(key: string, maxFixes: number, custom?: { parts
   // custom：搜尋找來的頁面（不是人存的檔案）
   const prompt = buildPrompt(ticket, custom?.fileList, custom?.multi);
   const contents: Content[] = [{ role: "user", parts: [...(custom?.parts ?? fileParts(ticket)), { text: prompt }] }];
-  const attempts: { raw: string; error: string | null; usage?: any }[] = [];
+  const attempts: { raw: string; error: string | null; usage?: Usage }[] = [];
   let modelVersion: string | undefined;
   for (let i = 0; ; i++) {
-    const r = await callGemini(contents);
+    const r = await callAI(contents);
     modelVersion = r.modelVersion;
-    let parsed: any = null;
+    let parsed: RawJson | null = null;
     let error: string | null = null;
-    try { parsed = JSON.parse(r.text); } catch { error = "輸出不是合法的 JSON"; }
+    try {
+      const j: unknown = JSON.parse(r.text);
+      // 合法 JSON 但不是物件（例如陣列）也算格式錯，丟回去重寫
+      if (j && typeof j === "object" && !Array.isArray(j)) parsed = j as RawJson; else error = "輸出不是一個 JSON 物件";
+    } catch { error = "輸出不是合法的 JSON"; }
     if (parsed) error = toPass(key, parsed).error;
     attempts.push({ raw: r.text, error, usage: r.usage });
     if (!error || i >= maxFixes) return { prompt, parsed, error, attempts, modelVersion };
