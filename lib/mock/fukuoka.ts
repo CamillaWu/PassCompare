@@ -2,6 +2,14 @@ import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { KANMON_CLOVER } from "./fukuoka-kanmon";
 import { SSNK } from "./extracted/ssnk";
+import { FUKUOKA_CITYPASS_CITY } from "./extracted/fukuoka-citypass-city";
+import { FUKUOKA_CITYPASS_DAZAIFU } from "./extracted/fukuoka-citypass-dazaifu";
+import { FUKUOKA_SUBWAY_1DAY } from "./extracted/fukuoka-subway-1day";
+import { FUKUOKA_NISHITETSU_DAZAIFU_YANAGAWA } from "./extracted/fukuoka-nishitetsu-dazaifu-yanagawa";
+import { FUKUOKA_NISHITETSU_1DAY } from "./extracted/fukuoka-nishitetsu-1day";
+import { FUKUOKA_JR_KYUSHU_NORTH_3 } from "./extracted/fukuoka-jr-kyushu-north-3";
+import { FUKUOKA_JR_KYUSHU_NORTH_5 } from "./extracted/fukuoka-jr-kyushu-north-5";
+import { FUKUOKA_SUNQ_NORTH_3 } from "./extracted/fukuoka-sunq-north-3";
 
 // ==========================================
 // 福岡（含太宰府、柳川、北九州、由布院、別府）
@@ -11,8 +19,12 @@ import { SSNK } from "./extracted/ssnk";
 // 路線：日本只能用 NAVITIME（跟北海道一樣）。12 月額度用完，1 月重置前路段走每趟估算的退路。
 // 通票：福岡幾乎沒有景點通票，比的是交通票。Camilla 勾了 6 張要 AI 讀條款（City Pass 兩種、地鐵一日券、
 //   西鐵太宰府柳川套票、JR 九州北九州、SUNQ 北部），2026-12-09 她的 Gemini 額度快用完，讀條款暫停約一週。
-//   這一版先放：關門海峽幸運草車票（手寫，她選甲）、SSNK（PR 57 已讀好的大範圍通票，含 JR 九州北部）。
-//   讀完的票接進來之前，這個地區帶 MOCK_DATA（不在 REAL_DATA_REGIONS）。
+// 2026-12-10：付費凍結期間，這 8 種票（City Pass 兩種、地鐵一日券、西鐵太宰府柳川數位券、西鐵 1DAY、
+//   JR 北九州 3／5 日、SUNQ 北部 3 日數位）由對話中的 Claude（Sonnet 5.5）讀原文並核對後 publish
+//   （vault《【評測】比價王：對話中讀條款（福岡）》）。City Pass、SUNQ、JR 的涵蓋範圍原文沒列，規則標「沒寫清楚」，
+//   引擎當不確定。額度入帳後建議用 API 獨立重讀。
+//   另有：關門海峽幸運草車票（手寫，她選甲）、SSNK（PR 57 已讀好的大範圍通票，含 JR 九州北部）。
+//   景點座標還沒對 Google，通過前這個地區帶 MOCK_DATA（不在 REAL_DATA_REGIONS）。
 // 門票：只收對過各景點自己官網的價（vault《03 驗證/【對照表】比價王：福岡門票價格》）。
 //   福岡縣觀光網 crossroadfukuoka 常是舊價（柳川川下り 它寫 ¥1,900、官網 ¥2,200），只拿來找官網網址。
 // 座標：Claude 依地圖估的位置，接 NAVITIME 前要再用 Google 地點對一次。
@@ -100,6 +112,18 @@ export const FUKUOKA_DATA: CityData = {
       // 地獄巡禮 7 處共通券 ¥2,400 只查到代理商價，官網價核對後再加
       ticketOptions: [{ id: "tkt_CHINOIKE_JIGOKU", name: "入場 (成人)", price: 500, provenance: official("血池地獄", "https://chinoike.com/en/ticket"), flags: [] }],
     },
+    {
+      // 2026-12-10 加：小倉城官網「ご利用案内」寫 一般 ¥500（城＋庭園同價，兩館聯票 ¥700），沒寫改價日期。座標跟其他景點一樣是估的
+      id: "attr_FUK_007", name: "小倉城 (Kokura Castle)", aliases: ["Kokura Castle", "小倉城"], cityName: "北九州",
+      description: "北九州小倉的天守閣，旁邊有小倉城庭園。",
+      officialWebsite: "https://kokura-castle.jp/",
+      location: { lat: 33.8864, lng: 130.8730 },
+      ticketOptions: [{ id: "tkt_KOKURA_CASTLE", name: "天守閣 (成人)", price: 500, description: "城與庭園同價；兩館聯票 ¥700。", provenance: official("小倉城", "https://kokura-castle.jp/information/"), flags: [] }],
+    },
   ],
-  passes: [KANMON_CLOVER, SSNK],
+  passes: [
+    KANMON_CLOVER, SSNK,
+    FUKUOKA_CITYPASS_CITY, FUKUOKA_CITYPASS_DAZAIFU, FUKUOKA_SUBWAY_1DAY, FUKUOKA_NISHITETSU_DAZAIFU_YANAGAWA, FUKUOKA_NISHITETSU_1DAY,
+    FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_3,
+  ],
 };
