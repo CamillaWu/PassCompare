@@ -11,7 +11,7 @@ import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/d
 import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
-import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
+import type { Access, CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
@@ -22,7 +22,8 @@ import { addExtraRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
+import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
+import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
 import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
@@ -2323,6 +2324,77 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     })));
     const b14 = r14.results.find(r => r.planId === "baseline_pay_as_you_go")!;
     check("首爾（沒設封頂）：6 段 ₩1,500 照加 ₩9,000，沒有封頂說明", b14.price_total === 9000 && !r14.assumptions.some(a => a.key.startsWith("fare_cap")), String(b14.price_total));
+  }
+
+  console.log("\nv3.29 NAVITIME 額度用完：用景點的到達路線估算走法（決定 65）");
+  {
+    const prov = { source_name: "驗收測資", source_url: "https://www.tokyo-skytree.jp/access/", fetched_at: "2026-12-10T00:00:00Z", is_official: true };
+    const acc = (mode: Access["mode"], operatorName: string, lineName: string, station: string): Access =>
+      ({ mode, operatorName, lineName, station: { name: station }, provenance: prov });
+    const skytree = [acc("subway", "東京メトロ", "半蔵門線", "押上"), acc("subway", "都営地下鉄", "浅草線", "押上")];
+    const tower = [acc("subway", "都営地下鉄", "大江戸線", "赤羽橋"), acc("subway", "東京メトロ", "日比谷線", "神谷町")];
+    const asakusa = [acc("subway", "都営地下鉄", "浅草線", "浅草")];
+    const hub = [acc("rail", "JR東日本", "山手線", "東京"), acc("subway", "東京メトロ", "丸ノ内線", "東京")];
+
+    // 拼法（純函式）
+    const two = estimateFromAccess(skytree, tower);
+    check("沒有同一條線：起點主要線＋終點主要線兩段，沒有上下車站（轉乘站不知道）",
+      two?.steps.length === 2 && two.steps[0].lineName === "半蔵門線" && two.steps[1].lineName === "大江戸線" && !two.steps[0].fromStop && two.fare === undefined,
+      JSON.stringify(two?.steps.map(s => s.lineName)));
+    const one = estimateFromAccess(skytree, asakusa);
+    check("有同一條線（都営浅草線）：一段，押上→浅草，有上下車站",
+      one?.steps.length === 1 && one.steps[0].lineName === "浅草線" && one.steps[0].fromStop?.name === "押上" && one.steps[0].toStop?.name === "浅草",
+      JSON.stringify(one?.steps));
+    check("任一端沒有到達路線：不拼（照舊當查不到）", estimateFromAccess(skytree, undefined) === undefined && estimateFromAccess([], tower) === undefined);
+    const walk = estimateFromAccess([acc("subway", "東京メトロ", "半蔵門線", "押上")], [acc("subway", "東京メトロ", "半蔵門線", "押上")]);
+    check("兩端同一站：走路、不用錢", walk?.steps.length === 0);
+    check("同業者但沒寫路線名：不當同一條線（中間可能要轉車）",
+      estimateFromAccess([{ ...acc("rail", "JR東日本", "", "A"), lineName: undefined }], [{ ...acc("rail", "JR東日本", "", "B"), lineName: undefined }])?.steps.length === 2);
+    check("大站先挑跟景點同一條線的", preferSharedLine([acc("rail", "JR東日本", "山手線", "東京"), acc("subway", "都営地下鉄", "浅草線", "日本橋")], skytree)?.[0].lineName === "浅草線");
+    check("大站沒有同一條線：照第一條", preferSharedLine(hub, skytree)?.[0].lineName === "山手線");
+
+    // 路段產生 → 給引擎的路段
+    const base = getMockData("tokyo");
+    const sky = base.attractions.find(a => a.id === "attr_TYO_001")!;
+    const tow = base.attractions.find(a => a.id === "attr_TYO_002")!;
+    const data: SearchResults = {
+      ...base,
+      cities: [{ cityName: "東京", center: { lat: 35.6812, lng: 139.7671 }, hub: { name: "東京駅", lat: 35.6812, lng: 139.7671, access: hub }, singleRideFare: base.singleRideFare }],
+      attractions: base.attractions.map(a => a.id === sky.id ? { ...a, access: skytree } : a.id === tow.id ? { ...a, access: tower } : a),
+    };
+    const now = new Date("2026-12-10T00:00:00Z");
+    const days: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "東京某飯店", lat: 35.6800, lng: 139.7650, cityName: "東京" }, items: [ticket(sky.ticketOptions[0].id), ticket(tow.ticketOptions[0].id)] }];
+    const reqs = buildLegRequests(days, data, "2027-05-01", now).filter(r => !r.manual);
+    check("住宿→晴空塔→東京鐵塔→住宿：3 段都帶到達路線（住宿用東京駅的線）",
+      reqs.length === 3 && reqs.every(r => r.fromAccess && r.toAccess) && reqs[0].fromAccess![0].lineName === "山手線",
+      `${reqs.length} 段`);
+    const quota = { status: "unavailable" as const, options: [], reason: "quota" };
+    const legs = reqs.map(r => toLegInput(r, quota));
+    check("額度用完：改用估算走法，標 estimatedFrom", legs.every(l => l.status === "ok" && l.estimatedFrom === "access" && l.options.length === 1));
+    const noRoute = toLegInput(reqs[1], { status: "unavailable", options: [], reason: "NAVITIME 連線失敗" });
+    check("不是額度（真的查不到）：照舊當查不到，不估算", noRoute.status === "unavailable" && !noRoute.estimatedFrom);
+    const real = toLegInput(reqs[1], { status: "ok", options: [{ minutes: 25, fare: 280, steps: [{ mode: "subway", operatorName: "都営地下鉄", lineName: "浅草線", minutes: 20 }] }] });
+    check("NAVITIME 有回：照舊用 NAVITIME，不看到達路線", real.options[0].fare === 280 && !real.estimatedFrom);
+    const google = toLegInput({ ...reqs[1], provider: "google" }, quota);
+    check("非日本（Google）額度用完：不估算", google.status === "unavailable");
+
+    // 引擎：地鐵 24 小時券只涵蓋景點之間那段（兩段都是地鐵）；住宿兩端是 JR 山手線，付整趟
+    const out = run(data, days, "2027-05-01", legs);
+    const baseline = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    const p24 = out.results.find(r => r.planName.includes("24小時券"));
+    const fare = data.singleRideFare;
+    const tickets = sky.ticketOptions[0].price + tow.ticketOptions[0].price;
+    check(`全部單買：門票＋3 段各一趟 ¥${fare} 估算`, baseline.price_total === tickets + 3 * fare, `實際 ${baseline.price_total}`);
+    check("24 小時券：晴空塔→東京鐵塔（半蔵門線→大江戸線）被涵蓋，住宿兩段（山手線）自付",
+      !!p24 && p24.price_total === 800 + tickets + 2 * fare, p24 ? `實際 ${p24.price_total}` : "沒列 24 小時券方案");
+    const legComp = baseline.components.find(c => c.name.startsWith("交通路段"))!;
+    check("估算的路段標 ROUTE_ESTIMATED（方案與交通明細）", baseline.flags.includes("ROUTE_ESTIMATED") && legComp.flags.includes("ROUTE_ESTIMATED"));
+    check("交通明細寫「依景點到達路線估算」、不寫假的分鐘數", legComp.details.some(d => d.includes("依景點到達路線估算") && d.includes("時間不準") && !/\d+ 分/.test(d)), legComp.details.join(" / "));
+    const note = out.assumptions.find(a => a.key === "route_estimated");
+    check("計算前提列出估算的段", !!note && note.value.includes("3 段") && note.value.includes("東京某飯店→東京晴空塔"), note?.value ?? "沒有");
+    check("估算不擋最划算（涵蓋照規則算）", out.results.some(r => r.isBestValue));
+    const without = run(data, days, "2027-05-01", reqs.map(r => toLegInput(r, { status: "ok", options: [{ minutes: 20, fare, steps: [{ mode: "rail", operatorName: "JR東日本", lineName: "山手線", minutes: 15 }] }] })));
+    check("沒有估算的段：沒有這條前提、沒有旗標", !without.assumptions.some(a => a.key === "route_estimated") && !without.results.some(r => r.flags.includes("ROUTE_ESTIMATED")));
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
