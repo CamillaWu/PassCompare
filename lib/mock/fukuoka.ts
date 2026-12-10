@@ -11,6 +11,8 @@ import { FUKUOKA_JR_KYUSHU_NORTH_3 } from "./extracted/fukuoka-jr-kyushu-north-3
 import { FUKUOKA_JR_KYUSHU_NORTH_5 } from "./extracted/fukuoka-jr-kyushu-north-5";
 import { FUKUOKA_SUNQ_NORTH_3 } from "./extracted/fukuoka-sunq-north-3";
 import { FUKUOKA_SUNQ_NORTH_2 } from "./extracted/fukuoka-sunq-north-2";
+import { FUKUOKA_JR_MOBILE_WIDE } from "./extracted/fukuoka-jr-mobile-wide";
+import { FUKUOKA_NISHITETSU_BUS_CITY } from "./extracted/fukuoka-nishitetsu-bus-city";
 
 // ==========================================
 // 福岡（含太宰府、柳川、北九州、由布院、別府）
@@ -20,8 +22,8 @@ import { FUKUOKA_SUNQ_NORTH_2 } from "./extracted/fukuoka-sunq-north-2";
 // 路線：日本只能用 NAVITIME（跟北海道一樣）。12 月額度用完，1 月重置前路段走每趟估算的退路。
 // 通票：福岡幾乎沒有景點通票，比的是交通票。Camilla 勾了 6 張要 AI 讀條款（City Pass 兩種、地鐵一日券、
 //   西鐵太宰府柳川套票、JR 九州北九州、SUNQ 北部），2026-12-09 她的 Gemini 額度快用完，讀條款暫停約一週。
-// 2026-12-10：付費凍結期間，這 9 種票（City Pass 兩種、地鐵一日券、西鐵太宰府柳川數位券、西鐵 1DAY、
-//   JR 北九州 3／5 日、SUNQ 北部 2 日電子票與 3 日數位）由對話中的 Claude（Sonnet 5.5）讀原文並核對後 publish
+// 2026-12-10：付費凍結期間，這 11 種票（City Pass 兩種、地鐵一日券、西鐵太宰府柳川數位券、西鐵 1DAY、
+//   JR 北九州 3／5 日、SUNQ 北部 2 日電子票與 3 日數位、JR Mobile Pass FUKUOKA WIDE、西鐵巴士福岡市內一日券）由對話中的 Claude（Sonnet 5.5）讀原文並核對後 publish
 //   （vault《【評測】比價王：對話中讀條款（福岡）》）。City Pass、SUNQ、JR 的涵蓋範圍原文沒列，規則標「沒寫清楚」，
 //   引擎當不確定。額度入帳後建議用 API 獨立重讀。
 //   另有：關門海峽幸運草車票（手寫，她選甲）、SSNK（PR 57 已讀好的大範圍通票，含 JR 九州北部）。
@@ -125,6 +127,6 @@ export const FUKUOKA_DATA: CityData = {
   passes: [
     KANMON_CLOVER, SSNK,
     FUKUOKA_CITYPASS_CITY, FUKUOKA_CITYPASS_DAZAIFU, FUKUOKA_SUBWAY_1DAY, FUKUOKA_NISHITETSU_DAZAIFU_YANAGAWA, FUKUOKA_NISHITETSU_1DAY,
-    FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_2, FUKUOKA_SUNQ_NORTH_3,
+    FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_2, FUKUOKA_SUNQ_NORTH_3, FUKUOKA_JR_MOBILE_WIDE, FUKUOKA_NISHITETSU_BUS_CITY,
   ],
 };

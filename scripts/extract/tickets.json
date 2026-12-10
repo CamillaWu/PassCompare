@@ -1335,5 +1335,33 @@
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "fk_jr_mobile_wide": {
+    "name": "JR KYUSHU MOBILE PASS FUKUOKA WIDE 2 日",
+    "focus": "只填「FUKUOKA WIDE Area」2 日大人這一張。",
+    "files": [
+      {
+        "id": "jrmobile",
+        "tier": "terms",
+        "name": "JR KYUSHU MOBILE PASS｜JR 九州",
+        "url": "https://www.jrkyushu.co.jp/english/railpass/mobilepass.html",
+        "file": "【F8 福岡】JR KYUSHU MOBILE PASS FUKUOKA WIDE（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "fk_nishitetsu_bus_city": {
+    "name": "西鉄バス 福岡市内1日フリー乗車券",
+    "focus": "只填紙券「大人券」這一張（數位券 6 小時／24 小時是另一頁，不讀）。",
+    "files": [
+      {
+        "id": "ntbus",
+        "tier": "terms",
+        "name": "福岡市内1日フリー乗車券｜西鉄バス",
+        "url": "https://www.nishitetsu.jp/bus/jyousha/cityfree/",
+        "file": "【F8 福岡】西鉄バス 福岡市内1日フリー乗車券（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
   }
 }

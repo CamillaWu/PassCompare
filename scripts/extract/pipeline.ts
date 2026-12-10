@@ -224,6 +224,10 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "SUNQ PASS 北部九州", passName: "3日（數位）", summary: "北部九州（下關、福岡、佐賀、長崎、大分、熊本）的高速巴士、市區巴士與部分渡輪，第一次使用起 5 天內任選 3 天；數位券。不含夜行巴士。" },
   fk_sunq_north_2: { file: "fukuoka-sunq-north-2.ts", exportName: "FUKUOKA_SUNQ_NORTH_2", id: "pass_TRN_FUK_SUNQN2", cities: ["福岡", "太宰府", "柳川", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
     groupName: "SUNQ PASS 北部九州", passName: "2日（電子票）", summary: "北部九州（福岡、佐賀、長崎、大分、熊本＋下關、長門）的高速巴士、市內路線巴士與部分輪船，連續 3 日內任選 2 日；電子票，成人兒童同價。不含福岡～長門湯本溫泉、福岡～鹿兒島夜行巴士。" },
+  fk_jr_mobile_wide: { file: "fukuoka-jr-mobile-wide.ts", exportName: "FUKUOKA_JR_MOBILE_WIDE", id: "pass_RAIL_JRKYUSHU_MOBILE_FUKUOKA2", cities: ["福岡", "太宰府", "北九州"], region: "北部九州", category: "transport",
+    groupName: "JR 九州 Mobile Pass FUKUOKA WIDE", passName: "2日", summary: "福岡近郊（含門司港）的 JR 九州普通、快速列車與特急自由席，連續 2 天；手機電子票，限外國短期旅客。不含九州新幹線博多～久留米、山陽新幹線、綠色車廂、地下鐵與巴士。" },
+  fk_nishitetsu_bus_city: { file: "fukuoka-nishitetsu-bus-city.ts", exportName: "FUKUOKA_NISHITETSU_BUS_CITY", id: "pass_TRN_FUK_NTBUSCITY", cities: ["福岡"], category: "transport",
+    groupName: "西鐵巴士 福岡市內 1 日自由乘車券", passName: "1日（紙券）", summary: "福岡市內的西鐵路線巴士一日無限搭；刮刮卡式紙券，窗口購買。數位 6／24 小時券是另一種票，這裡沒讀。" },
   fk_nishitetsu_1day: { file: "fukuoka-nishitetsu-1day.ts", exportName: "FUKUOKA_NISHITETSU_1DAY", id: "pass_TRN_FUK_NT1DAY", cities: ["福岡", "太宰府", "柳川"], category: "transport",
     groupName: "西鐵 FUKUOKA 1DAY PASS", passName: "1日", summary: "西鐵天神大牟田線福岡（天神）～柳川、太宰府線、甘木線，加福岡、久留米、佐賀、筑豐的西鐵路線巴士一日無限搭；不含柳川遊船。" },
 };
