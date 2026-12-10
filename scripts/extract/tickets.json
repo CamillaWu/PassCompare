@@ -1321,5 +1321,19 @@
       }
     ],
     "fetched_at": "2026-12-09T11:20:00Z"
+  },
+  "fk_sunq_north_2": {
+    "name": "SUNQ PASS 北部九州 2 日（電子票）",
+    "focus": "只填「九州北部+下關、長門2日票」成人這一張（成人兒童同價）。價格是點選方案後才出現的，已逐一記在檔案開頭。",
+    "files": [
+      {
+        "id": "sunq2",
+        "tier": "terms",
+        "name": "SUNQ PASS 北部2日｜西鐵 LINKTIVITY 電子票頁",
+        "url": "https://ars-nishitetsu.linktivity.jp/activity/zt/LINKTIVITY-0CYYT/?affiliateId=web-official-tc",
+        "file": "【F8 福岡】SUNQ PASS 北部2日（西鐵 LINKTIVITY 電子票頁，繁中）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
   }
 }

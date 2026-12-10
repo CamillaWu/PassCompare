@@ -10,6 +10,7 @@ import { FUKUOKA_NISHITETSU_1DAY } from "./extracted/fukuoka-nishitetsu-1day";
 import { FUKUOKA_JR_KYUSHU_NORTH_3 } from "./extracted/fukuoka-jr-kyushu-north-3";
 import { FUKUOKA_JR_KYUSHU_NORTH_5 } from "./extracted/fukuoka-jr-kyushu-north-5";
 import { FUKUOKA_SUNQ_NORTH_3 } from "./extracted/fukuoka-sunq-north-3";
+import { FUKUOKA_SUNQ_NORTH_2 } from "./extracted/fukuoka-sunq-north-2";
 
 // ==========================================
 // 福岡（含太宰府、柳川、北九州、由布院、別府）
@@ -124,6 +125,6 @@ export const FUKUOKA_DATA: CityData = {
   passes: [
     KANMON_CLOVER, SSNK,
     FUKUOKA_CITYPASS_CITY, FUKUOKA_CITYPASS_DAZAIFU, FUKUOKA_SUBWAY_1DAY, FUKUOKA_NISHITETSU_DAZAIFU_YANAGAWA, FUKUOKA_NISHITETSU_1DAY,
-    FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_3,
+    FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_2, FUKUOKA_SUNQ_NORTH_3,
   ],
 };
