@@ -90,3 +90,67 @@ export function crossRate(from: string, to: string, fx: FxRates | null | undefin
   const b = fx?.twdPer[to];
   return a && b ? a / b : undefined;
 }
+
+/**
+ * 伺服器抓匯率（/api/fx 用；放 lib 是為了驗收題能用假的 fetch 測重試）。2026-12-10 Camilla 選乙：
+ * 起因：/admin 出現一筆「匯率／連線失敗或逾時」，但央行和 Frankfurter 失敗都記成同一行，分不出是誰。
+ * - 記帳拆成兩個服務：fx＝央行（日圓、韓元、歐元都靠它，失敗使用者就看不到約 NT$）、fx_extra＝補澳門幣（失敗只影響澳門）
+ * - 央行失敗自動重試一次：Vercel 主機在美國，連台灣央行偶爾慢一下，重試通常就好。
+ *   重試成功也記一筆 retried，才看得出「其實常常第一次失敗」，不會被重試蓋掉
+ * - 每次最多等 10 秒，兩次加起來 20 秒（原本只試一次、等 15 秒），使用者最多多等 5 秒
+ */
+export type FxFailService = "fx" | "fx_extra";
+export type FxFailReason = "network" | "bad_data" | "retried" | `http_${number}`;
+
+/** 抓成功的 12 小時內直接用；澳門幣沒補到的只留 10 分鐘，之後重抓一次（不然澳門頁 12 小時都沒有約 NT$） */
+export const FX_KEEP_MS = 12 * 60 * 60 * 1000;
+export const FX_KEEP_NO_EXTRA_MS = 10 * 60 * 1000;
+export const fxKeepMs = (rates: FxRates) => (rates.extra ? FX_KEEP_MS : FX_KEEP_NO_EXTRA_MS);
+
+class FxFetchError extends Error {
+  constructor(public reason: FxFailReason) { super(reason); }
+}
+
+async function getJson(fetchFn: typeof fetch, url: string, ms: number): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetchFn(url, { signal: AbortSignal.timeout(ms) });
+  } catch {
+    throw new FxFetchError("network");
+  }
+  if (!res.ok) throw new FxFetchError(`http_${res.status}`);
+  try {
+    return await res.json();
+  } catch {
+    throw new FxFetchError("bad_data");
+  }
+}
+const reasonOf = (e: unknown): FxFailReason => (e instanceof FxFetchError ? e.reason : "network");
+
+/** 抓央行（失敗重試一次）＋補澳門幣。央行兩次都失敗回 null；補澳門幣失敗照樣回央行的匯率 */
+export async function loadFxRates(
+  fetchFn: typeof fetch,
+  fail: (service: FxFailService, reason: FxFailReason) => void,
+  timeoutMs = 10000,
+): Promise<FxRates | null> {
+  let cbc: FxRates | null = null;
+  for (let attempt = 1; attempt <= 2 && !cbc; attempt++) {
+    try {
+      cbc = parseCbcRates(await getJson(fetchFn, FX_SOURCE.url, timeoutMs));
+      if (!cbc) throw new FxFetchError("bad_data");
+      if (attempt === 2) fail("fx", "retried");
+    } catch (e) {
+      // 第一次失敗不記，等重試結果：重試成功記 retried，也失敗才記真正的原因
+      if (attempt === 2) fail("fx", reasonOf(e));
+    }
+  }
+  if (!cbc) return null;
+  try {
+    const rates = addExtraRates(cbc, await getJson(fetchFn, FX_EXTRA_SOURCE.url, timeoutMs));
+    if (!rates.extra) throw new FxFetchError("bad_data");
+    return rates;
+  } catch (e) {
+    fail("fx_extra", reasonOf(e));
+    return cbc;
+  }
+}

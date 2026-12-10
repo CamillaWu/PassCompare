@@ -2,7 +2,7 @@ import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, demoSuggestions, isQuotaError } from "@/lib/quota";
-import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 搜尋框的自動建議（PRD 4.2，2026-11-26 Camilla 選甲）。
@@ -40,8 +40,9 @@ export async function POST(request: Request) {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
       body: JSON.stringify({ input: parsed.data.input, sessionToken: parsed.data.sessionToken, languageCode: "zh-TW" }),
+      signal: externalSignal(),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     // 配額用完：改找示範地點（PRD 4.2 降級）
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: DEGRADED }); }
     if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ suggestions: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
@@ -54,8 +55,8 @@ export async function POST(request: Request) {
         secondaryText: (p.structuredFormat?.secondaryText?.text ?? "") as string,
       }));
     return NextResponse.json({ suggestions });
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return NextResponse.json({ suggestions: [], error: "連線失敗" });
   }
 }

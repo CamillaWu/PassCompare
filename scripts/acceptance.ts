@@ -10,7 +10,7 @@ import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
-import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
+import { failureSummary, netReason, recordFailure, reasonLabel, FAILURE_SERVICES } from "../lib/failure-log";
 import type { Access, CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
@@ -18,7 +18,7 @@ import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
-import { addExtraRates, parseCbcRates, toTwd } from "../lib/fx";
+import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
@@ -2027,6 +2027,42 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("日圓維持整數、有千分位", formatMoney(48200, "JPY") === "¥48,200" && amountText(9.7) === "9.70" && amountText(1230) === "1,230", formatMoney(48200, "JPY"));
   }
 
+  console.log("\n抓匯率：央行重試、記帳分開（2026-12-10 Camilla 選乙）");
+  {
+    // 抓匯率的重試與分開記帳（2026-12-10 Camilla 選乙）：用假的 fetch，照順序回應
+    const row = (d: string, twd: string, jpy: string, gbp: string, krw: string) => [d, twd, jpy, gbp, "7.8", krw, "1.3", "1.3", "7.1", "0.65", "16000", "35", "4.4", "58", "1.05", "-", "-", "-", "25000"];
+    const cbcJson = { data: { dataSets: [row("20261029", "32.0", "160", "1.25", "1400")] } };
+    const mopJson = [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }];
+    const fake = (steps: (unknown | "throw" | number)[]) => {
+      const urls: string[] = [];
+      const fn = (async (url: string) => {
+        urls.push(url);
+        const s = steps.shift();
+        if (s === "throw") throw new Error("timeout");
+        if (typeof s === "number") return new Response("err", { status: s });
+        return new Response(JSON.stringify(s), { status: 200 });
+      }) as unknown as typeof fetch;
+      return { fn, urls };
+    };
+    const fails: string[] = [];
+    const log = (sv: string, r: string) => { fails.push(`${sv}:${r}`); };
+    let f = fake([cbcJson, mopJson]);
+    let got = await loadFxRates(f.fn, log);
+    check("匯率：兩邊都成功不記失敗，有澳門幣", got?.extra?.codes.join() === "MOP" && fails.length === 0 && f.urls.length === 2);
+    f = fake(["throw", cbcJson, mopJson]);
+    got = await loadFxRates(f.fn, log);
+    check("匯率：央行第一次逾時、重試成功 → 有匯率，記一筆「重試成功」", !!got && fails.join() === "fx:retried" && f.urls.filter(u => u === FX_SOURCE.url).length === 2, fails.join());
+    fails.length = 0;
+    f = fake([503, "throw"]);
+    got = await loadFxRates(f.fn, log);
+    check("匯率：央行兩次都失敗 → null，只記最後一次原因，不去抓澳門幣", got === null && fails.join() === "fx:network" && f.urls.length === 2, fails.join());
+    fails.length = 0;
+    f = fake([cbcJson, 500]);
+    got = await loadFxRates(f.fn, log);
+    check("匯率：補澳門幣失敗記在 fx_extra，日圓韓元照常有", got?.twdPer.JPY !== undefined && got.extra === undefined && fails.join() === "fx_extra:http_500", fails.join());
+    check("匯率：沒補到澳門幣的只留 10 分鐘就重抓；補到的留 12 小時", fxKeepMs(got!) === FX_KEEP_NO_EXTRA_MS && fxKeepMs(addExtraRates(got!, mopJson)) === 12 * 3600 * 1000);
+  }
+
   console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");
   {
     // 本機沒有 Upstash：用記憶體記，跟本機開發同一條路
@@ -2042,6 +2078,11 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("原因說明：固定原因用中文、HTTP 狀態碼寫成 HTTP 403", reasonLabel("no_key") === "沒設金鑰" && reasonLabel("http_403") === "HTTP 403");
     process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
     process.env.UPSTASH_REDIS_REST_TOKEN = "x";
+    // 2026-12-10：外部服務加逾時，逾時跟連不上分開記；讀行程對地點另立一行
+    // AbortSignal.timeout 到時 fetch 丟的就是這個錯誤
+    const timedOut = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    check("逾時記成「逾時」，其他連線錯誤記成「連線失敗」", netReason(timedOut) === "timeout" && netReason(new TypeError("fetch failed")) === "network" && reasonLabel("timeout").includes("逾時"), String(timedOut));
+    check("/admin 匯率分成央行與澳門幣補充，讀行程對地點另一行", FAILURE_SERVICES.fx.includes("央行") && FAILURE_SERVICES.fx_extra.includes("澳門") && !!FAILURE_SERVICES.paste_place);
     check("Upstash 連不上：記帳不丟錯誤（不能拖垮正常回應）", await recordFailure("fx", "network").then(() => true, () => false));
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
