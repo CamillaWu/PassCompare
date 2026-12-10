@@ -81,6 +81,7 @@ export async function POST(request: Request) {
         departureTime: parsed.data.departureTime,
         languageCode: "zh-TW",
       }),
+      signal: externalSignal(),
     });
     const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     // 配額用完：引擎改用每趟估算（PRD 4.2 降級），多回 degraded 讓畫面說明原因
@@ -125,6 +126,7 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
     after(() => recordCall("navitime"));
     const res = await fetch(`https://${NAVITIME_HOST}/route_transit?${params}`, {
       headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": NAVITIME_HOST },
+      signal: externalSignal(),
     });
     // 每月 500 次用完會回錯誤，硬上限不會多收錢。交給引擎以一趟估算並標示
     // RapidAPI 免費方案每月 500 次硬上限，用完回 429：一樣降級成每趟估算

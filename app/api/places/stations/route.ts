@@ -60,6 +60,7 @@ export async function GET(request: Request) {
         languageCode: "zh-TW",
         locationRestriction: { circle: { center: { latitude: parsed.data.lat, longitude: parsed.data.lng }, radius: RADIUS_M } },
       }),
+      signal: externalSignal(),
     });
     const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ stations: [], degraded: DEGRADED }); }

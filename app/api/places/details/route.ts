@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     after(() => recordCall("place_details"));
     const res = await fetch(
       `https://places.googleapis.com/v1/places/${parsed.data.placeId}?sessionToken=${parsed.data.sessionToken}&languageCode=zh-TW`,
-      { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,types,addressComponents" } },
+      { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,types,addressComponents" }, signal: externalSignal() },
     );
     const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ found: false, error: "quota", degraded: DEGRADED }); }

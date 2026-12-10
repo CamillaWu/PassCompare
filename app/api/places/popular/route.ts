@@ -52,6 +52,7 @@ export async function GET(request: Request) {
         pageSize: 20,
         locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 30000 } },
       }),
+      signal: externalSignal(),
     });
     const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ places: demoPopular({ lat, lng }), degraded: DEGRADED }); }

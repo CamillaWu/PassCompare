@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   try {
     // 埋點：真的打出去一次就記一次（成本模型、F3）
     after(() => recordCall("geocode"));
-    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);
+    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`, { signal: externalSignal() });
     const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED }); }
     const first = json.results?.[0];
