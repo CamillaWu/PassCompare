@@ -15,6 +15,8 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 | 文件正本 | Obsidian vault `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王/`，起點 `_index`，**全部文件的地圖在 `_index` 的「🧭 文件地圖」，dataview 依每份文件的 `Summary` 自動產生**，不用手改；進度看 `_🪧【Kanban】票券通卡比價王.md`。倉庫 `docs/` 只是封存。vault 不在工作資料夾內，Bash 寫入要 `dangerouslyDisableSandbox: true`；Write／Edit 可直接用 |
 | AI PM 觀念卡 | vault `2 Areas/AI PM/`，一個觀念一張，標題不用【】；`Source_Type: 🤖 AI`、`Source: Claude` |
 | 私人資料 | `scripts/private/`（gitignored，Camilla 的北海道行程），不能 commit、不能貼到外部 |
+| 通票官網原文 | `scripts/private/sources/`（gitignored，平放，檔名【F8 地區】前綴）。2026-12-09 從 vault `04 原文` 搬出（vault 走 iCloud，她不要原文進 iCloud；評測她直接 Google 查，不對原文）。倉庫公開，**絕不能 commit**。`F8_DOCS_DIR` 指這裡；worktree 寫主資料夾絕對路徑。**超過 5 MB 的 PDF 不存**，網址記在同資料夾 `_網址清單.md`。確認清單還在 vault `03 驗證/確認清單/`。**存新地區原文時，把地區標籤加進 `scripts/sources-pending.json`**；讀完條款、tickets.json 寫好後拿掉，不然 check-sources 會把沒用到的舊檔一直留著（2026-12-09） |
+| 暫存檔 | 各串的暫存檔（中間稿、快照、給她貼的一次性腳本）放 `scripts/private/_to_delete/`，或在 `scripts/private/` 取名 `tmp-` 開頭，check-sources 會一起搬走。`_to_delete/` 由她看過再整個刪（2026-12-09） |
 | 金鑰 | 只在 `.env.local`，不印出值 |
 
 ## 分支、commit、push
@@ -44,7 +46,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 - **Doc_Status 只能用這四個值**：`⚪ 靈感/草稿 (Draft)`、`🟡 發展中 (Developing)`、`🟢 已定稿 (Finalized)`、`🔴 封存/觀察 (Pending)`
 - **看板文件欄的欄名不能改**：MetaEdit 會把欄名寫回每份文件的 Doc_Status
 - **工作卡片裡不要放 `[[文件連結]]`**：MetaEdit 會把那份文件的狀態改成工作欄名。用《文件名》文字代替
-- 卡片格式：`【標籤】標題：做了什麼｜剩：下一步`，短。做完移到「✅ 完成」
+- **看板卡片只留兩行**（2026-12-10 Camilla 同意。起因：卡片寫滿選了哪些票、價格、坑、做法，跟 PRD 4.2 與評測文件重複，文件改了卡片就對不上）：格式 `【標籤】標題：狀態一句｜剩：下一步一句（等誰）`。收尾更新看板時，細節（挑的票、價格、坑、做法）一律寫進對應文件；卡片上只有的細節先搬進文件再刪。做完移到「✅ 完成」，只留結果與 PR 編號
 - 新文件要掛進看板的文件欄；封存的搬到 `99 封存`
 - `【UJM】比價王：旅程總覽.canvas` 她親手調過版面：只改節點文字，不重新產生
 - **不再用「模組 N」編號**，用白話名稱（比價引擎、真實資料、成本、埋點……）與 UJM A～H 站
@@ -62,8 +64,9 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
   | 跟真人有關（測試、埋點） | 【計畫】真人測試與埋點 |
 
   《【台帳紀錄】假設驗證過程紀錄》2026-12-09 已凍結封存（Camilla 選甲），不要再寫
-- 新文件一定要放進 vault 對的資料夾（評測、標準答案放 `03 驗證/評測/`），frontmatter 寫 `Summary`（一句話：這份是什麼、什麼時候讀），地圖就自動列出；要她勾或選的加 `待Camilla: 要她做什麼`，她處理完就刪掉這行。只放雲端 project-files 她看不到
+- 新文件一定要放進 vault 對的資料夾（評測、標準答案放 `03 驗證/評測/`，門票價格對照表放 `03 驗證/對照表/`，各地區【清單】通票清單放 `02 規格/通票清單/`），frontmatter 寫 `Summary`（一句話：這份是什麼、什麼時候讀），地圖就自動列出；要她勾或選的加 `待Camilla: 要她做什麼`，她處理完就刪掉這行。只放雲端 project-files 她看不到
 - 做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、每份文件有沒有 Summary）
+- 碰過原文或 `scripts/private/` 的串，收尾再跑 `npm run check-sources`（要在 Mac 主資料夾或設好 `F8_DOCS_DIR`）：沒被 tickets.json、各分支程式、`scripts/private` 文字檔、vault 引用，也不在待讀清單的原文，和 `tmp-` 暫存檔，搬到 `scripts/private/_to_delete/<日期>/`，只搬不刪。`--dry` 先看。回報時把搬走的檔名列給她
 
 ## 怎麼跟她做決定
 

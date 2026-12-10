@@ -1,5 +1,5 @@
 import type { DataFlag, Pass, SearchResults, Ticket } from "../types/schema";
-import { quotaPools } from "../types/schema";
+import { quotaPools, quotaSlotKey } from "../types/schema";
 
 /**
  * 資料守門（PRD 2.3、4.2 2026-11-26）。純規則，不呼叫 AI，同樣的輸入永遠得到同樣的輸出。
@@ -38,15 +38,21 @@ export const GUARD_FLAGS: DataFlag[] = ["PRICE_OUTLIER", "PASS_COSTS_MORE", "SOU
  */
 export function coveredTicketTotal(pass: Pass, tickets: Map<string, Ticket>): number | null {
   if (pass.transportCoverage || !pass.coverage.length) return null;
-  // 全額的都算；額度制每組各取最貴的 N 個（v3.19 分組，決定 54）
+  // 全額的都算；額度制每組各取最貴的 N 個（v3.19 分組，決定 54）。
+  // 同一個選項（v3.26 quotaSlot，決定 62）只算最貴的那一項，再跟別的選項比
   let total = 0;
-  const byGroup = new Map<string, number[]>();
-  for (const c of pass.coverage) {
+  const bySlot = new Map<string, { group: string; price: number }>();
+  for (const [i, c] of pass.coverage.entries()) {
     const t = c.match?.ticketId ? tickets.get(c.match.ticketId) : undefined;
     if (!t) return null;
-    if (c.mode === "quota") byGroup.set(c.quotaGroup ?? "", [...(byGroup.get(c.quotaGroup ?? "") ?? []), t.price]);
-    else total += t.price;
+    if (c.mode === "quota") {
+      const k = quotaSlotKey(c, String(i));
+      const prev = bySlot.get(k);
+      if (!prev || t.price > prev.price) bySlot.set(k, { group: c.quotaGroup ?? "", price: t.price });
+    } else total += t.price;
   }
+  const byGroup = new Map<string, number[]>();
+  for (const { group, price } of bySlot.values()) byGroup.set(group, [...(byGroup.get(group) ?? []), price]);
   const pools = quotaPools(pass.coverage);
   for (const [g, prices] of byGroup) total += [...prices].sort((a, b) => b - a).slice(0, pools.get(g) ?? 0).reduce((s, p) => s + p, 0);
   return total > 0 ? total : null;

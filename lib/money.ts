@@ -20,5 +20,8 @@ export function amountText(n: number): string {
 
 /** 帶幣別符號（€、¥、₩），畫面上的金額都用這個 */
 export function formatMoney(n: number, currency: string): string {
-  return new Intl.NumberFormat("zh-TW", { style: "currency", currency, currencyDisplay: "narrowSymbol", ...digits(n) }).format(cents(n));
+  // 港幣用「HK$」（2026-12-09 澳門地區）：narrowSymbol 會寫成「$957」，跟台幣、美金分不出來，
+  // 澳門頁同時有港幣標價的通票與澳門幣門票時更容易看錯
+  const display = currency === "HKD" ? "symbol" : "narrowSymbol";
+  return new Intl.NumberFormat("zh-TW", { style: "currency", currency, currencyDisplay: display, ...digits(n) }).format(cents(n));
 }

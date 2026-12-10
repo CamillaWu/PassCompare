@@ -201,7 +201,7 @@ export const MTR_TOURIST_DAY_PASS: Pass = PassSchema.parse({
       "香港"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（none），經程式檢查與 AI 核對，每條規則附原文。港鐵、輕鐵、港鐵巴士第一次進站起 24 小時任搭；不含機場快線、東鐵綫頭等、羅湖／落馬洲。限來港 14 天內旅客。",
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。港鐵、輕鐵、港鐵巴士第一次進站起 24 小時任搭；不含機場快線、東鐵綫頭等、羅湖／落馬洲。限來港 14 天內旅客。",
   "review": {
     "model": "gemini-3.8-flash",
     "checkedAt": "2026-12-09T10:08:54.929Z",

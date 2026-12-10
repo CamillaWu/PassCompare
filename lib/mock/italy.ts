@@ -1,5 +1,21 @@
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
+import { ACTV_1D } from "./extracted/actv-1d";
+import { ACTV_2D } from "./extracted/actv-2d";
+import { ACTV_3D } from "./extracted/actv-3d";
+import { ACTV_7D } from "./extracted/actv-7d";
+import { FIRENZECARD } from "./extracted/firenzecard";
+import { ITALIA_IN_TOUR_3 } from "./extracted/italia-in-tour-3";
+import { MUVE_MUSEUM_PASS } from "./extracted/muve-museum-pass";
+import { OMNIA_72H } from "./extracted/omnia-72h";
+import { ROMA_PASS_48 } from "./extracted/roma-pass-48";
+import { ROMA_PASS_72 } from "./extracted/roma-pass-72";
+import { GOCITY_ROME_EXPLORER_2 } from "./extracted/gocity-rome-explorer-2";
+import { GOCITY_ROME_EXPLORER_3 } from "./extracted/gocity-rome-explorer-3";
+import { GOCITY_ROME_EXPLORER_4 } from "./extracted/gocity-rome-explorer-4";
+import { GOCITY_ROME_EXPLORER_5 } from "./extracted/gocity-rome-explorer-5";
+import { GOCITY_ROME_EXPLORER_6 } from "./extracted/gocity-rome-explorer-6";
+import { GOCITY_ROME_EXPLORER_7 } from "./extracted/gocity-rome-explorer-7";
 import { ATAC_24H, ATAC_48H, ATAC_72H, ATAC_CIS } from "./italy-atac";
 
 // ==========================================
@@ -7,10 +23,9 @@ import { ATAC_24H, ATAC_48H, ATAC_72H, ATAC_CIS } from "./italy-atac";
 //
 // 2026-12-09 Camilla 選 1甲：三城一起做（PRD 4.2）。路線用 Google（跟奧地利同一套）。
 // 景點門票由 Claude 查官網成人全價，整理在 vault《【對照表】比價王：義大利門票價格》，每筆出處寫在 provenance。
-// 通票：9 張官方通票、7 張商業卡由 AI 讀官方條款（等 Camilla 跑完再接進 passes），ATAC 4 張手寫（italy-atac.ts）。
+// 通票：9 張官方通票、7 張商業卡由對話中的 Claude 讀官方條款（程式檢查通過、尚無 AI 獨立核對，契約 v3.30 決定 66），ATAC 4 張手寫（italy-atac.ts）。
 //
-// 為什麼還帶 MOCK_DATA（不放進 REAL_DATA_REGIONS）：通票還沒讀完（12-09 Camilla 暫停付費，約一週後改用 Claude 讀）。
-// 照奧地利「全部官方才拿掉」的做法，全部接好、核對完才拿掉。
+// 通票 2026-12-10 接好，不帶 MOCK_DATA（放進 REAL_DATA_REGIONS）。API 額度入帳後會再獨立重讀＋核對。
 //
 // 已知的限制：
 //  - 時區只能填一個固定值：填夏令時間 +2（旅遊旺季），冬天 +1 查班表會差一小時（跟奧地利一樣）
@@ -249,6 +264,6 @@ export const ITALY_DATA: CityData = {
       ticketOptions: [{ id: "tkt_ACCADEMIA_VE", name: "入館 (成人)", price: 15, provenance: off("Gallerie dell'Accademia 官方", "https://www.gallerieaccademia.it/en/admission-information"), flags: [] }],
     },
   ],
-  // 讀條款的 16 張跑完 publish 後加進來
-  passes: [ATAC_24H, ATAC_48H, ATAC_72H, ATAC_CIS],
+  passes: [ATAC_24H, ATAC_48H, ATAC_72H, ATAC_CIS,
+    ACTV_1D, ACTV_2D, ACTV_3D, ACTV_7D, FIRENZECARD, ITALIA_IN_TOUR_3, MUVE_MUSEUM_PASS, OMNIA_72H, ROMA_PASS_48, ROMA_PASS_72, GOCITY_ROME_EXPLORER_2, GOCITY_ROME_EXPLORER_3, GOCITY_ROME_EXPLORER_4, GOCITY_ROME_EXPLORER_5, GOCITY_ROME_EXPLORER_6, GOCITY_ROME_EXPLORER_7],
 };

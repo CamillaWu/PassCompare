@@ -7,11 +7,12 @@
  * 執行：npm run acceptance
  */
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
-import { getMockData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
+import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
+import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
-import type { CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { AttractionSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
+import type { Access, CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
+import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
@@ -20,8 +21,9 @@ import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegio
 import { addExtraRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
-import { guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
+import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
+import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
+import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
 import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
@@ -29,11 +31,21 @@ import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, refundPaste } from "../lib/limits";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
+import { redact, MASK } from "../lib/paste/redact";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
+
+/**
+ * 東京、大阪讀凍結的舊示範資料（2026-12-09）：這兩地門票換成官網價後，
+ * 拿它們當題目的引擎規則題標準答案不該跟著官網改價變動。其他地區照讀即時資料。
+ * 東京、大阪的真資料另外用 getLiveData 驗（見「東京、大阪門票換官網價」那段）。
+ */
+function getMockData(city: string): SearchResults {
+  return DEMO_FIXTURES[city.toLowerCase().trim()] ?? getLiveData(city);
+}
 
 /**
  * 首爾的舊示範通票「Discover Seoul Pass 24小時券」（固定測資）。
@@ -142,6 +154,38 @@ console.log("\n分組額度（v3.19 決定 54，2026-12-09 Camilla 選乙）");
   check("推薦文字寫「A 組任選 1」", quotaLabel({ quota: 1, quotaGroup: "A" }) === "A 組任選 1" && quotaLabel({ quota: 3 }) === "任選 3");
 }
 
+console.log("\n選項裡再選一（v3.26 決定 62，2026-12-10 Camilla 選乙）");
+{
+  // 仿 Budapest Card 72h FLEXI「7 個活動選 5 個，第 7 項是 4 處景點選 1 處」：
+  // 東京樂享改成任選 2，晴空塔與 teamLab 是同一個選項（slot "7"），東京鐵塔自己一個選項
+  const data = structuredClone(getMockData("tokyo"));
+  const pass = data.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  pass.coverage = pass.coverage.map(c => c.mode === "quota"
+    ? { ...c, quota: 2, quotaGroup: undefined, quotaSlot: c.nameInTerms.startsWith("東京鐵塔") ? undefined : "7" }
+    : c);
+  const days = [{ dayIndex: 1, items: [ticket("tkt_SKYTREE_02"), ticket("tkt_TOWER_01"), ticket("tkt_TEAMLAB_01")] }];
+  const price = (id: string) => data.attractions.flatMap(a => a.ticketOptions).find(t => t.id === id)!.price;
+  const slotted = pass.coverage.filter(c => c.mode === "quota" && c.quotaSlot === "7").map(c => c.match?.ticketId);
+  check("測試資料：晴空塔、teamLab 同一個選項，東京鐵塔不是", slotted.some(id => id?.startsWith("tkt_SKYTREE")) && slotted.includes("tkt_TEAMLAB_01") && !slotted.some(id => id?.startsWith("tkt_TOWER")), slotted.join(","));
+  const out = run(data, days);
+  const plan = out.results.find(r => r.planName.includes("樂享") && !r.planName.includes("券"))
+    ?? out.results.find(r => r.planName.includes("樂享"))!;
+  // 同一個選項只能用一個：用在較貴的 teamLab，晴空塔自付；東京鐵塔用第 2 個名額
+  check("同一個選項只用一個，另一個自付（晴空塔自付）", plan.price_total === pass.price + price("tkt_SKYTREE_02"), `實際 ${plan.price_total}，預期 ${pass.price + price("tkt_SKYTREE_02")}`);
+  const sky = plan.components.find(c => c.id === "tkt_SKYTREE_02");
+  check("收據寫「只能選一個，已經用在…」", JSON.stringify(sky ?? {}).includes("只能選一個"), JSON.stringify(sky ?? {}));
+  // 拿掉 quotaSlot＝舊的任選 2：挑最貴的 teamLab、晴空塔，東京鐵塔自付
+  const flat = structuredClone(data);
+  flat.passes.find(p => p.id === "pass_ATT_TYO_01")!.coverage = pass.coverage.map(c => c.mode === "quota" ? { ...c, quotaSlot: undefined } : c);
+  const flatPlan = run(flat, days).results.find(r => r.planName === plan.planName)!;
+  check("沒填 quotaSlot 照舊（任選 2 挑最貴的兩個）", flatPlan.price_total === pass.price + price("tkt_TOWER_01"), `實際 ${flatPlan?.price_total}`);
+  const tickets = new Map(data.attractions.flatMap(a => a.ticketOptions).map(t => [t.id, t] as const));
+  const total = coveredTicketTotal(pass, tickets);
+  const fullTotal = pass.coverage.filter(c => c.mode === "full").reduce((s, c) => s + (tickets.get(c.match!.ticketId!)?.price ?? 0), 0);
+  check("資料守門：同一個選項只算最貴那項", total === null || total === fullTotal + price("tkt_TEAMLAB_01") + price("tkt_TOWER_01"), `實際 ${total}`);
+  check("PassSchema 收得下 quotaSlot", PassSchema.safeParse(pass).success);
+}
+
 console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，2026-12-09 Camilla 選乙）");
 {
   // 仿 Go City 香港全包票：晴空塔 ¥2,100、東京鐵塔 ¥1,200、teamLab ¥3,800 分在第 1、2、3 天
@@ -188,6 +232,51 @@ console.log("\n5A 規則：限時段免費的設施以原價計入（空中庭�
   check("空中庭園在周遊卡方案裡以原價 ¥1,500 計", umeda.subtotal === 1500, `實際 ${umeda.subtotal}`);
   check("空中庭園標 RULE_NOT_MODELLED", umeda.flags.includes("RULE_NOT_MODELLED"));
   check("大阪城由周遊卡涵蓋", amazing.components.find(c => c.id === "tkt_OSACASTLE")?.subtotal === 0);
+}
+
+// ------------------------------------------------------------
+// 休館與限期的日期（v3.28，決定 64，2026-12-10 Camilla 選乙）：以前有日期的休館只能寫 other，整年都當不涵蓋。
+// 現在行程那天落在區間內才擋，區間外照常涵蓋；沒填日期時退回 other 的做法
+console.log("\n休館與限期的日期（v3.28 決定 64）");
+{
+  const base = getMockData("osaka");
+  const withClosure = (conditions: Pass["coverage"][number]["conditions"]) => ({
+    ...base,
+    passes: base.passes.map(p => p.id !== "pass_ATT_OSA_AMAZING" ? p : {
+      ...p,
+      coverage: p.coverage.map(c => c.nameInTerms === "大阪城天守閣" ? { ...c, conditions: [{ kind: "once_per_pass" as const }, ...conditions] } : c),
+    }),
+  });
+  // 仿聖瑪麗亞日間：12/31 與 1/12～2/5 休航（每年）
+  const data = withClosure([{ kind: "unavailable_dates", ranges: [{ start: "12-31", end: "12-31" }, { start: "01-12", end: "02-05" }], text: "12/31 與 1/12～2/5 休航" }]);
+  const days = [{ dayIndex: 1, items: [ticket("tkt_OSACASTLE"), ...rides(6)] }];
+  const castle = (start?: string) => {
+    const out = run(data, days, start);
+    const plan = out.results.find(r => r.planName.includes("大阪周遊卡"))!;
+    return { out, plan, c: plan.components.find(c => c.id === "tkt_OSACASTLE")! };
+  };
+
+  const inside = castle("2027-01-20");
+  check("休館期間內（2027-01-20）：大阪城以原價 ¥600 計", inside.c.subtotal === 600, `實際 ${inside.c.subtotal}`);
+  check("休館期間內：收據寫「這天不能用」與原因", (inside.c.notes ?? "").includes("這天不能用") && (inside.c.notes ?? "").includes("休航"), inside.c.notes ?? "");
+  check("休館期間內：算得出來，不標 RULE_NOT_MODELLED", !inside.c.flags.includes("RULE_NOT_MODELLED"), inside.c.flags.join(","));
+
+  const outside = castle("2027-03-01");
+  check("休館期間外（2027-03-01）：大阪城由周遊卡涵蓋", outside.c.subtotal === 0, `實際 ${outside.c.subtotal}`);
+  check("休館期間外：12/31 那一天也擋（單日區間）", castle("2027-12-31").c.subtotal === 600);
+
+  const noDate = castle();
+  check("沒填日期：當沒涵蓋、標 RULE_NOT_MODELLED", noDate.c.subtotal === 600 && noDate.c.flags.includes("RULE_NOT_MODELLED"), `${noDate.c.subtotal} ${noDate.c.flags}`);
+  check("沒填日期：計算前提的「出發日期」有列出", noDate.out.assumptions.some(a => a.key === "no_start_date"));
+
+  // 仿夕暮れ遊船：9、10 月只開週五六 ＝ 9/1～10/31 的週日到週四不能用。2027-10-29 是週五
+  const weekly = withClosure([{ kind: "unavailable_dates", ranges: [{ start: "09-01", end: "10-31", weekdays: [0, 1, 2, 3, 4] }], text: "9、10 月只有週五、週六營運" }]);
+  const wk = (start: string) => run(weekly, days, start).results.find(r => r.planName.includes("大阪周遊卡"))!.components.find(c => c.id === "tkt_OSACASTLE")!.subtotal;
+  check("限星期：10 月的週五能用、週四不能用、11 月的週四能用", wk("2027-10-29") === 0 && wk("2027-10-28") === 600 && wk("2027-11-04") === 0, `${wk("2027-10-29")} ${wk("2027-10-28")} ${wk("2027-11-04")}`);
+
+  const cond = (r: object) => CoverageSchema.safeParse({ mode: "full", nameInTerms: "x", conditions: [{ kind: "unavailable_dates", ranges: [r], text: "t" }] }).success;
+  check("格式：MM-DD 跨年（12-29～01-03）可以", cond({ start: "12-29", end: "01-03" }));
+  check("格式：一邊有年份一邊沒有、有年份卻倒過來、13 月都擋下", !cond({ start: "2026-09-01", end: "01-05" }) && !cond({ start: "2027-01-05", end: "2026-09-01" }) && !cond({ start: "13-01", end: "13-02" }));
 }
 
 // ------------------------------------------------------------
@@ -986,6 +1075,31 @@ console.log("\n名稱比對不把地名算進去（2026-12-09，洞爺湖溫泉�
   check("熱門景點也一樣：Google「洞爺湖温泉」對不到遊覽船", !matchAttraction({ id: "x", name: "洞爺湖温泉", ...at }, data.attractions));
 }
 
+console.log("\nv3.23 景點的 Google 地點 ID（決定 59，2026-12-09）");
+{
+  const base = getMockData("hokkaido");
+  // 假 ID：測規則本身，不靠真的資料裡有沒有填
+  const CRUISE = "test_cruise_id", ONSEN = "test_onsen_id";
+  const data = { ...base, attractions: base.attractions.map(a => a.id === "attr_TOY_001" ? { ...a, googlePlaceIds: ["test_cruise_other", CRUISE] } : a) };
+  const at = { lat: 42.5655, lng: 140.8196 };
+  const far = { lat: 35.0, lng: 135.0 };
+  const byId = placeToItem(data, { name: "Toyako Kisen Co., Ltd.", ...far, placeId: CRUISE });
+  check("ID 相同：名稱是英文、座標不近也對到遊覽船門票", byId.type === "ticket" && byId.refId === "tkt_TOYACRUISE", JSON.stringify(byId));
+  check("ID 相同：同一景點的第二個 ID 也算", matchAttraction({ id: CRUISE, name: "完全不像的名字", ...far }, data.attractions)?.id === "attr_TOY_001");
+  const onsen = placeToItem(data, { name: "洞爺湖温泉", ...at, placeId: ONSEN });
+  check("回歸：洞爺湖溫泉（不同 ID）照樣不會變成中島遊覽船", onsen.type === "place" && onsen.reason === "unpriced", JSON.stringify(onsen));
+  check("回歸：熱門景點的洞爺湖溫泉（不同 ID）也對不到遊覽船", !matchAttraction({ id: ONSEN, name: "洞爺湖温泉", ...at }, data.attractions));
+  const fallback = placeToItem(data, { name: "洞爺湖汽船", ...at, placeId: "test_unknown_id" });
+  check("ID 沒登記：照舊用名稱對到遊覽船（ID 不同不否決）", fallback.type === "ticket" && fallback.refId === "tkt_TOYACRUISE");
+  // 真的資料（2026-12-09 Camilla 在《景點 Google 地點 ID》勾的）：遊覽船只收她勾的 ID；
+  // 碼頭旁另一個「近但名稱不像」的候選她沒勾，這個 ID 來的地點不能變成遊覽船
+  const realCruise = base.attractions.find(a => a.id === "attr_TOY_001")?.googlePlaceIds?.[0];
+  check("真資料：遊覽船有 Camilla 確認的地點 ID", realCruise === "ChIJBWHLUL3in18RLwQRTMlOq1U", realCruise);
+  check("真資料：她沒勾的碼頭旁候選（洞爺湖溫泉一帶）不會變成遊覽船", !matchAttraction({ id: "ChIJ8yF8s73in18RzfiK1QC8ttQ", name: "洞爺湖温泉", ...at }, base.attractions));
+  check("真資料：每個景點都有地點 ID（72 個，2026-12-09）", ["hokkaido", "austria", "busan", "hongkong", "seoul", "tokyo", "osaka"].every(k => getMockData(k).attractions.every(a => (a.googlePlaceIds?.length ?? 0) > 0)));
+  check("沒填 googlePlaceIds 的舊資料照常通過契約檢查", base.attractions.every(a => a.googlePlaceIds === undefined || a.googlePlaceIds.length > 0));
+}
+
 console.log("\nv3.6 去這個地點常用哪張票（決定 40）");
 {
   const data = getMockData("hokkaido");
@@ -1604,6 +1718,27 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("東京、大阪、首爾照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
   }
 
+  console.log("\n東京、大阪門票換官網價（2026-12-09 看板「示範資料換成真的」）");
+  {
+    // 這段讀即時資料（getLiveData），上面的規則題讀凍結的舊示範資料
+    const live = [getLiveData("tokyo"), getLiveData("osaka")];
+    const tickets = live.flatMap(d => d.attractions.flatMap(a => a.ticketOptions));
+    const price = (id: string) => tickets.find(t => t.id === id)?.price;
+    // USJ 官網價格日曆 Claude 讀不到，Camilla 12-10 核對過 ¥8,400 起
+    const checked = tickets;
+    check("東京、大阪 7 張門票都有官方出處與 2026-12-09 的查詢時間", checked.length === 7 && checked.every(t => t.provenance.is_official && t.provenance.fetched_at.startsWith("2026-12-09")), JSON.stringify(checked.filter(t => !t.provenance.fetched_at.startsWith("2026-12-09")).map(t => t.id)));
+    check("官網價：晴空塔 ¥1,800／¥3,000 起、東京鐵塔 ¥1,500、大阪城 ¥1,200、空中庭園 ¥2,000、USJ ¥8,400 起",
+      price("tkt_SKYTREE_02") === 1800 && price("tkt_SKYTREE_01") === 3000 && price("tkt_TOWER_01") === 1500 && price("tkt_OSACASTLE") === 1200 && price("tkt_UMEDA_SKY") === 2000 && price("tkt_USJ_1DAY") === 8400,
+      JSON.stringify(checked.map(t => [t.id, t.price])));
+    check("通票還是示範資料：東京、大阪照舊帶 MOCK_DATA", live.every(d => d.meta.flags.includes("MOCK_DATA")));
+    // 警告說清楚假的是通票（Camilla 選甲）；還沒查證的門票才列例外（現在沒有）
+    const [tn, on] = live.map(d => demoNotice(d));
+    check("東京警告：通票是示範資料、門票是官網價", !!tn && tn.title === "通票是示範資料，請勿依此購票。" && tn.body.startsWith("景點門票是官網價；"), JSON.stringify(tn));
+    check("大阪警告：門票全對過官網，不列例外", !!on && on.body.startsWith("景點門票是官網價；"), JSON.stringify(on));
+    check("有還沒查證的門票時，警告把它列為例外", (demoNotice({ ...live[1], attractions: live[1].attractions.map(a => a.ticketOptions.some(t => t.id === "tkt_USJ_1DAY") ? { ...a, ticketOptions: a.ticketOptions.map(t => ({ ...t, provenance: { ...t.provenance, is_official: false } })) } : a) })?.body ?? "").includes("（日本環球影城除外）"));
+    check("規則題讀的凍結資料還是舊示範價（晴空塔天望甲板 ¥2,100）", getMockData("tokyo").attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_SKYTREE_02")?.price === 2100);
+  }
+
   console.log("\n奧地利景點門票（2026-12-08 新地區，Camilla 定）");
   {
     const d = getMockData("austria");
@@ -1667,11 +1802,20 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const d = getMockData("hongkong");
     check("香港是港幣、Google 路線、國家 HK、不帶 MOCK_DATA", d.locationInfo.currencyCode === "HKD" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "HK" && !d.meta.flags.includes("MOCK_DATA"));
     check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
-    check("14 張通票都在：Go City 全包 7、Explorer 5、Essentials 1、港鐵遊客一日通 1", d.passes.length === 14 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(d.passes.map(p => p.id)));
+    check("18 張通票都在：Go City 全包 7、Explorer 5、Essentials 1、港鐵遊客一日通 1、Klook 4", d.passes.length === 18 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(d.passes.map(p => p.id)));
     // Go City 三種都涵蓋這 6 個景點裡的一部分；條款原名要對到門票，不然省的錢算不出來
     const ai = d.passes.find(p => p.id === "pass_ATT_HKG_GCAI1")!;
     const aiTickets = ai.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId).sort();
     check("全包票對到 6 個景點的門票", aiTickets.length === 6, JSON.stringify(aiTickets));
+    // Klook 條款寫中文商品名；海洋公園是「精選」要加購，不算涵蓋（Camilla 12-09 選原價比）
+    const klk = d.passes.find(p => p.id === "pass_ATT_HKG_KLK2")!;
+    const klkTickets = klk.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId).sort();
+    check("Klook 選 2 對到昂坪、山頂、杜莎、LEGOLAND 4 張門票，沒有海洋公園", JSON.stringify(klkTickets) === JSON.stringify(["tkt_LEGOLAND_DC_HK", "tkt_MADAME_TUSSAUDS_HK", "tkt_NP360_STANDARD", "tkt_PEAK_TRAM_COMBO"]), JSON.stringify(klkTickets));
+    check("Klook 4 張用零售價：HK$580／875／1,115／1,413", ["KLK2:580", "KLK3:875", "KLK4:1115", "KLK5:1413"].every(x => { const [id, pr] = x.split(":"); return d.passes.find(p => p.id === `pass_ATT_HKG_${id}`)?.price === Number(pr); }));
+    // 杜莎 300＋昂坪 295＋LEGOLAND 199＋山頂 182＝976；Klook 選 2 挑最貴的杜莎、昂坪，另付 381
+    const klOut = run({ ...d, passes: d.passes.filter(p => p.id === "pass_ATT_HKG_KLK2") }, [{ dayIndex: 1, items: [ticket("tkt_MADAME_TUSSAUDS_HK"), ticket("tkt_NP360_STANDARD"), ticket("tkt_LEGOLAND_DC_HK"), ticket("tkt_PEAK_TRAM_COMBO")] }]);
+    const klPlan = klOut.results.find(r => r.components.some(c => c.id === "pass_ATT_HKG_KLK2"));
+    check("Klook 選 2：HK$580＋LEGOLAND 199＋山頂 182＝HK$961", klPlan?.price_total === 961, String(klPlan?.price_total));
     check("全包 1～7 天都是「14 天內任選 N 天」、都有 purse 金額上限", d.passes.filter(p => p.id.startsWith("pass_ATT_HKG_GCAI")).every((p, i) => p.validity.type === "flexible_days" && p.validity.days === i + 1 && p.validity.withinDays === 14 && !!p.valueCap));
     check("Essentials 分組：必去 A 組任選 1、B 組任選 2", (() => { const e = d.passes.find(p => p.id === "pass_ATT_HKG_GCES")!; return e.coverage.every(c => c.mode === "quota" && (c.quotaGroup === "A" ? c.quota === 1 : c.quotaGroup === "B" && c.quota === 2)); })());
     check("港鐵遊客一日通是交通票、24 小時", (() => { const m = d.passes.find(p => p.id === "pass_TRN_HKG_MTRDAY")!; return m.category === "transport" && m.validity.type === "continuous_hours" && m.validity.hours === 24; })());
@@ -1700,8 +1844,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   console.log("\n義大利（2026-12-09 新地區，Camilla 選 1甲＝羅馬＋佛羅倫斯＋威尼斯）");
   {
     const d = getMockData("italy");
-    // 通票還沒讀完、幾筆門票待核對：先帶 MOCK_DATA，全部接好才拿掉（照奧地利的做法）
-    check("義大利是歐元、Google 路線、國家 IT、通票接完前帶 MOCK_DATA", d.locationInfo.currencyCode === "EUR" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "IT" && d.meta.flags.includes("MOCK_DATA"));
+    // 通票 12-10 接好（對話讀、程式檢查通過），不再帶 MOCK_DATA
+    check("義大利是歐元、Google 路線、國家 IT、不帶 MOCK_DATA", d.locationInfo.currencyCode === "EUR" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "IT" && !d.meta.flags.includes("MOCK_DATA"));
     check("每個景點都通過契約格式檢查、有座標、有官網", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite));
     check("競技場、烏菲茲、總督宮都歸到義大利地區", [{ lat: 41.8902, lng: 12.4922 }, { lat: 43.7678, lng: 11.2553 }, { lat: 45.4336, lng: 12.3404 }].every(p => findRegion(p)?.key === "italy"));
     // 通票條款原名（Roma Pass 清單、Firenzecard 清單）要對得到門票，讀完條款才算得出省多少
@@ -1720,6 +1864,45 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("羅馬 → 佛羅倫斯：用手寫火車（高鐵 €55、區域車 €25.75）", legReqs.some(r => r.dayIndex === 2 && r.manual?.options.some(o => o.fare === 55) && r.manual?.options.some(o => o.fare === 25.75)), JSON.stringify(legReqs.map(r => `${r.dayIndex} ${r.fromName}→${r.toName}${r.manual ? "（手寫）" : ""}`)));
     check("佛羅倫斯 → 威尼斯：用手寫火車（高鐵 €59、區域車 €22.65）", legReqs.some(r => r.dayIndex === 3 && r.manual?.options.some(o => o.fare === 59) && r.manual?.options.some(o => o.fare === 22.65)));
     check("城際火車都有官方出處", (d.manualRoutes ?? []).every(r => r.provenance.is_official));
+    // 對話讀的 16 張（契約 v3.30，決定 66）：檢查方式要誠實標「程式檢查+對話讀」，不能冒充 AI 核對過
+    const read16 = d.passes.filter(p => p.review?.method === "autocheck+session_read");
+    check("義大利對話讀的通票 16 張都標 autocheck+session_read", read16.length === 16, String(read16.length));
+    check("Roma Pass 48H €38、72H €62.90；Firenzecard €85；MUVE €50；OMNIA €149", [["_RP48", 38], ["_RP72", 62.9], ["_FC72", 85], ["_MUVE", 50], ["_OMNIA72", 149]].every(([k, pr]) => d.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(d.passes.map(p => [p.id, p.price])));
+  }
+  console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）");
+  {
+    const d = getMockData("macau");
+    check("澳門是澳門幣、Google 路線、國家 MO、不帶 MOCK_DATA", d.locationInfo.currencyCode === "MOP" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "MO" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.length === 6 && d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    check("Klook Pass 澳門 3 張都標港幣、原文零售價 HK$957／1,237／1,480", ["KLK2:957", "KLK3:1237", "KLK4:1480"].every(x => { const [id, pr] = x.split(":"); const p = d.passes.find(q => q.id === `pass_ATT_MFM_${id}`); return p?.price === Number(pr) && p.currency === "HKD"; }), JSON.stringify(d.passes.map(p => [p.id, p.price, p.currency])));
+    // Klook 條款寫中文商品名（「【澳門地標】澳門旅遊塔觀景門票」），別名照抄才對得到
+    const klTickets = d.passes.find(p => p.id === "pass_ATT_MFM_KLK2")!.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId).sort();
+    check("Klook 選 2 對到 6 個景點的門票", JSON.stringify(klTickets) === JSON.stringify(["tkt_EIFFEL_MACAO", "tkt_GOLDEN_REEL", "tkt_HOUSE_DANCING_WATER", "tkt_MACAU_TOWER", "tkt_TEAMLAB_MACAO", "tkt_VENETIAN_GONDOLA"]), JSON.stringify(klTickets));
+    check("旅遊塔、大三巴、威尼斯人都歸到澳門，尖沙咀還是香港", [{ lat: 22.1797, lng: 113.537 }, { lat: 22.1975, lng: 113.5408 }, { lat: 22.1475, lng: 113.5603 }].every(p => findRegion(p)?.key === "macau") && findRegion({ lat: 22.2946, lng: 114.1747 })?.key === "hongkong");
+    // 手算：1 港幣＝1.03 澳門幣（twdPer HKD 4、MOP 4/1.03）。HK$957 × 1.03 ＝ MOP 985.71；1,237 × 1.03 ＝ 1,274.11；1,480 × 1.03 ＝ 1,524.40
+    const fxm = { date: "2026-12-09", twdPer: { TWD: 1, HKD: 4, MOP: 4 / 1.03 } };
+    const days = [{ dayIndex: 1, items: [ticket("tkt_HOUSE_DANCING_WATER"), ticket("tkt_TEAMLAB_MACAO"), ticket("tkt_MACAU_TOWER"), ticket("tkt_GOLDEN_REEL")] }];
+    const seg = buildSegments(days, "macau", fxm);
+    const sd = seg[0].data;
+    check("有匯率：一段、澳門幣，Klook 換成 MOP 985.71／1,274.11／1,524.40，currency 留 HKD", seg.length === 1 && sd.locationInfo.currencyCode === "MOP"
+      && ["KLK2:985.71", "KLK3:1274.11", "KLK4:1524.4"].every(x => { const [id, pr] = x.split(":"); const p = sd.passes.find(q => q.id === `pass_ATT_MFM_${id}`); return p?.price === Number(pr) && p.currency === "HKD"; }), JSON.stringify(sd.passes.map(p => [p.id, p.price])));
+    check("meta.fx 記下：澳門幣比、HK$1＝MOP 1.03、換的是 Klook Pass 澳門、出處含 Frankfurter", sd.meta.fx?.currency === "MOP" && Math.abs((sd.meta.fx?.rates.HKD ?? 0) - 1.03) < 1e-9 && sd.meta.fx?.passes?.join() === "Klook Pass 澳門" && sd.meta.fx?.regions.length === 0 && sd.meta.fx?.source.includes("Frankfurter"), JSON.stringify(sd.meta.fx));
+    check("門票不動（本來就是澳門幣）", sd.attractions.flatMap(a => a.ticketOptions).every(t => !t.original));
+    const out = run(sd, seg[0].days);
+    const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id));
+    // 水舞間 698＋teamLab 288＋旅遊塔 208＋影滙之星 100 ＝ 1,294
+    check("單買門票合計 MOP 1,294", out.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 1294);
+    // 選 2 挑最貴的水舞間、teamLab：985.71＋208＋100 ＝ 1,293.71，只比單買少 0.29
+    check("Klook 選 2：MOP 985.71＋旅遊塔 208＋影滙之星 100＝MOP 1,293.71", Math.abs((byPass("pass_ATT_MFM_KLK2")?.price_total ?? 0) - 1293.71) < 0.005, String(byPass("pass_ATT_MFM_KLK2")?.price_total));
+    check("Klook 選 2 跟全部單買差不到 5%、金額有換匯：都不標最划算", !out.results.some(r => r.isBestValue && (r.planId === "baseline_pay_as_you_go" || r.components.some(c => c.id === "pass_ATT_MFM_KLK2"))), JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
+    const note = out.assumptions.find(a => a.key === "fx_converted")?.value ?? "";
+    check("計算前提寫「Klook Pass 澳門的價格用…12/09 匯率換成澳門幣才比」", note.includes("Klook Pass 澳門的價格用") && note.includes("12/09") && note.includes("換成澳門幣才比"), note);
+    check("收據寫原價：選 2 的小計反推回 HK$957", originalText({ type: "pass", id: "pass_ATT_MFM_KLK2", subtotal: 985.71 }, sd) === formatMoney(957, "HKD"), String(originalText({ type: "pass", id: "pass_ATT_MFM_KLK2", subtotal: 985.71 }, sd)));
+    // 查不到匯率：不能把 HK$957 當成 MOP 957（便宜約 3%，太樂觀），先不比並寫出來
+    const noFx = buildSegments(days, "macau", null)[0].data;
+    check("查不到匯率：Klook 先不比、計算前提寫出來", noFx.passes.every(p => p.currency !== "HKD") && noFx.meta.fxSkippedPasses?.join() === "Klook Pass 澳門"
+      && (run(noFx, days).assumptions.find(a => a.key === "fx_skipped_passes")?.value ?? "").includes("Klook Pass 澳門不是用澳門幣標價"), JSON.stringify(noFx.meta));
+    check("沒有別的貨幣通票的地區照舊：香港沒有 meta.fx", !buildSegments([{ dayIndex: 1, items: [ticket("tkt_OCEAN_PARK")] }], "hongkong", fxm)[0].data.meta.fx);
   }
 
   console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
@@ -1889,6 +2072,40 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
   }
 
+  console.log("\n個資遮蔽（2026-12-09 Camilla 選甲：文字先遮、AI 讀完再濾）");
+  {
+    const masked = (s: string) => redact(s).text.includes(MASK);
+    const cases: [string, string][] = [
+      ["email", "聯絡 amy.chen+trip@gmail.com"],
+      ["台灣手機", "電話 0912-345-678"],
+      ["國際電話", "飯店 +81 11-222-3333"],
+      ["日本手機", "090-1234-5678"],
+      ["台灣護照（9 碼數字）", "護照 312345678"],
+      ["身分證", "A123456789"],
+      ["外國護照", "Passport TK1234567"],
+      ["卡號", "4111 1111 1111 1111"],
+      ["訂位代號（有關鍵字）", "訂位代號：ABCDEF"],
+      ["Booking ref", "Booking Ref: hx93kd"],
+      ["予約番号", "予約番号 12345"],
+      ["沒關鍵字的英數代號", "X7K9QZ"],
+    ];
+    for (const [name, s] of cases) check(`會遮：${name}（${s}）`, masked(s), redact(s).text);
+    const keep: [string, string][] = [
+      ["日期", "2027-05-22 10:30 出發"],
+      ["日期斜線", "05/22～05/24"],
+      ["價格", "¥12,000、€9.70、NT$3,500"],
+      ["車次航班", "N700S、BR108、JR 函館本線"],
+      ["地名全大寫", "NISEKO、HOKKAIDO、SAPPORO"],
+      ["郵遞區號", "〒060-0001"],
+      ["營業時間", "09:00-17:00"],
+      ["幣別＋金額", "服務費用 NT3000/人、USD1500、JPY12000"],
+      ["Day 標記", "Day 1 札幌 → 小樽、Day12"],
+    ];
+    for (const [name, s] of keep) check(`不遮：${name}（${s}）`, !masked(s), redact(s).text);
+    const url = "https://maps.funliday.com/p/abc/trips/638c01668cda920033fda238?member_id=5ddbd5a93585&token=eyJhbGciOiJIUzI1NiJ9.X7K9QZ.0912345678";
+    check("網址不遮（貼連結要用原網址抓頁面），網址外的電話照遮", redact(`看這個 ${url} 電話 0912-345-678`).text === `看這個 ${url} 電話 ${MASK}`, redact(`看這個 ${url} 電話 0912-345-678`).text);
+  }
+
   console.log("\n抓外部網頁擋內部位址（看板資安第 4 條 SSRF，2026-12-09）");
   {
     const priv = ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254"];
@@ -2002,6 +2219,210 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const kml = `<?xml version="1.0"?><kml><Document><name>我的北海道</name><Folder><name>Day 1</name><Placemark><name><![CDATA[函館山]]></name><description>x</description></Placemark><Placemark><name>金森赤レンガ倉庫</name></Placemark></Folder><Folder><name>Day 2</name><Placemark><name>大沼公園</name></Placemark></Folder></Document></kml>`;
     check("我的地圖：圖層當天、地點一行一個", pageToText(kml, "application/vnd.google-earth.kml+xml", "google_mymaps") === "Day 1\n- 函館山\n- 金森赤レンガ倉庫\n\nDay 2\n- 大沼公園", JSON.stringify(kmlToText(kml)));
     check("Google 文件純文字：去掉 BOM 照原文", pageToText("\uFEFFDay 1\n函館山\n", "text/plain; charset=utf-8", "google_doc") === "Day 1\n函館山");
+  }
+
+  // ------------------------------------------------------------
+  // 交通封頂（契約 v3.27，決定 63，2026-12-10 Camilla 選乙＝封頂＋倫敦分區）。
+  // 數字照 TfL、MTA 官網 2026 票價；車站與分區是測資，不是正式資料
+  console.log("\n交通封頂：倫敦每日／每週、紐約首刷起 7 天");
+  {
+    const TFL = { nameInTerms: "Transport for London", aliases: ["London Underground", "London Overground", "Elizabeth line", "DLR", "London Buses"] };
+    const BUS = { nameInTerms: "London Buses" };
+    const ev = { sourceId: "tfl", quote: "測資" };
+    const zoneTiers = (amounts: number[]) => amounts.map((amount, i) => ({ maxZone: i + 2, amount }));
+    const seoul = getMockData("seoul");
+    const london: SearchResults = {
+      ...seoul,
+      locationInfo: { ...seoul.locationInfo, cityName: "倫敦", countryName: "英國", countryCode: "GB", currencyCode: "GBP", currencySymbol: "£", utcOffsetMinutes: 0 },
+      passes: [], attractions: [], singleRideFare: 2.9, hubs: [], manualRoutes: [],
+      cities: [{
+        cityName: "倫敦", center: { lat: 51.5074, lng: -0.1278 }, hub: { name: "King's Cross", lat: 51.5308, lng: -0.1238 }, singleRideFare: 2.9,
+        fareCaps: [
+          { id: "tfl_bus_day", name: "公車每日上限", operators: [BUS], modes: ["bus", "tram"], period: "day", dayStartsAt: "04:30", tiers: [{ amount: 5.55 }], evidence: [ev] },
+          { id: "tfl_day", name: "每日上限", operators: [TFL], period: "day", dayStartsAt: "04:30", tiers: zoneTiers([8.9, 10.5, 12.8, 15.3, 16.3]), evidence: [ev] },
+          { id: "tfl_bus_week", name: "公車每週上限", operators: [BUS], modes: ["bus", "tram"], period: "calendar_week", tiers: [{ amount: 26.1 }], evidence: [ev] },
+          { id: "tfl_week", name: "每週上限", operators: [TFL], period: "calendar_week", tiers: zoneTiers([44.7, 52.5, 64.2, 76.4, 81.6]), evidence: [ev] },
+        ],
+        fareZones: [
+          { name: "Oxford Circus", lat: 51.5152, lng: -0.1418, zone: 1, source: "manual" },
+          { name: "King's Cross St. Pancras", aliases: ["King's Cross"], lat: 51.5308, lng: -0.1238, zone: 1, source: "manual" },
+          { name: "Stratford", lat: 51.5416, lng: -0.0042, zone: 3, alsoZone: 2, source: "manual" },
+          { name: "Wimbledon", lat: 51.4214, lng: -0.2064, zone: 3, source: "manual" },
+          { name: "Heathrow Terminals 2 & 3", lat: 51.4713, lng: -0.4524, zone: 6, source: "manual" },
+        ],
+      }],
+    } as SearchResults;
+    const STOP: Record<string, { name: string; lat: number; lng: number }> = {
+      oxf: { name: "Oxford Circus", lat: 51.5152, lng: -0.1418 },
+      kx: { name: "King's Cross St. Pancras", lat: 51.5308, lng: -0.1238 },
+      str: { name: "Stratford", lat: 51.5416, lng: -0.0042 },
+      wim: { name: "Wimbledon", lat: 51.4214, lng: -0.2064 },
+      lhr: { name: "Heathrow Terminals 2 & 3", lat: 51.4713, lng: -0.4524 },
+      // 不在分區表裡的站：要當最高一級
+      odd: { name: "Somewhere Halt", lat: 51.52, lng: -0.1 },
+    };
+    const tube = (day: number, a: string, b: string, fare: number, departMinute?: number): LegInput => ({
+      dayIndex: day, fromName: STOP[a].name, toName: STOP[b].name, status: "ok", ...(departMinute !== undefined ? { departMinute } : {}),
+      options: [{ minutes: 20, fare, steps: [{ mode: "subway", operatorName: "London Underground", lineName: "Victoria", minutes: 15, fromStop: STOP[a], toStop: STOP[b] }] }],
+    });
+    const bus = (day: number): LegInput => ({
+      dayIndex: day, fromName: "A", toName: "B", status: "ok",
+      options: [{ minutes: 20, fare: 1.85, steps: [{ mode: "bus", operatorName: "London Buses", lineName: "73", minutes: 15, fromStop: { name: "Oxford Street", lat: 51.515, lng: -0.14 }, toStop: { name: "Euston", lat: 51.528, lng: -0.133 } }] }],
+    });
+    const hex = (day: number): LegInput => ({
+      dayIndex: day, fromName: "Paddington", toName: "Heathrow", status: "ok",
+      options: [{ minutes: 20, fare: 25, steps: [{ mode: "rail", operatorName: "Heathrow Express", lineName: "Heathrow Express", minutes: 15, fromStop: { name: "Paddington", lat: 51.5154, lng: -0.1755 }, toStop: STOP.lhr }] }],
+    });
+    const days = (n: number): ItineraryDay[] => Array.from({ length: n }, (_, i) => ({ dayIndex: i + 1, items: [] }));
+    const times = <T,>(n: number, f: () => T) => Array.from({ length: n }, f);
+    const base = (data: SearchResults, d: number, legs: LegInput[], startDate?: string) => {
+      const out = run(data, days(d), startDate, legs);
+      return { out, plan: out.results.find(r => r.planId === "baseline_pay_as_you_go")! };
+    };
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+
+    const r1 = base(london, 1, times(6, () => tube(1, "oxf", "kx", 2.9)));
+    check("倫敦 1 區一天搭 6 趟（£17.40）→ 每日上限 £8.90", near(r1.plan.price_total, 8.9), String(r1.plan.price_total));
+    const lines = r1.plan.daily.flatMap(d => d.lines);
+    check("收據有「封頂折回」一行，每天加起來等於總價", lines.some(l => l.kind === "fare_cap" && near(l.paid, -8.5)) && near(lines.reduce((s, l) => s + l.paid, 0), r1.plan.price_total), JSON.stringify(lines.filter(l => l.kind === "fare_cap")));
+    check("計算前提寫出用了哪些上限", r1.out.assumptions.some(a => a.key === "fare_cap" && a.value.includes("£8.9")), JSON.stringify(r1.out.assumptions.find(a => a.key === "fare_cap")));
+
+    const r2 = base(london, 1, times(4, () => tube(1, "oxf", "wim", 3.5)));
+    check("坐到 3 區（£14）→ 用 1～3 區上限 £10.50", near(r2.plan.price_total, 10.5), String(r2.plan.price_total));
+    const r3 = base(london, 1, times(4, () => tube(1, "oxf", "str", 3.3)));
+    check("交界站 Stratford（2／3 區）算便宜的 2 區 → £8.90", near(r3.plan.price_total, 8.9), String(r3.plan.price_total));
+    const r4 = base(london, 1, times(6, () => tube(1, "oxf", "odd", 3)));
+    check("對不到分區的站（£18）→ 保守用最高一級 £16.30，並寫進計算前提", near(r4.plan.price_total, 16.3) && r4.out.assumptions.some(a => a.key === "fare_cap_note" && a.value.includes("對不到分區")), String(r4.plan.price_total));
+
+    const r5 = base(london, 1, times(5, () => bus(1)));
+    check("只搭公車 5 趟（£9.25）→ 公車每日上限 £5.55", near(r5.plan.price_total, 5.55), String(r5.plan.price_total));
+    const r6 = base(london, 1, [...times(3, () => bus(1)), ...times(3, () => tube(1, "oxf", "kx", 2.9))]);
+    check("公車加地鐵混搭（£14.25）→ 公車也算進每日上限，合計 £8.90", near(r6.plan.price_total, 8.9), String(r6.plan.price_total));
+    const r7 = base(london, 1, [hex(1), ...times(4, () => tube(1, "oxf", "kx", 2.9))]);
+    check("Heathrow Express 不封頂：£25 照付＋地鐵 £8.90＝£33.90", near(r7.plan.price_total, 33.9), String(r7.plan.price_total));
+    const r8 = base(london, 2, [...times(3, () => tube(1, "oxf", "kx", 2.9)), tube(2, "oxf", "kx", 2.9, 120)]);
+    check("凌晨 2 點那段算前一個交通日（04:30 才換日）→ 4 趟併一天 £8.90", near(r8.plan.price_total, 8.9), String(r8.plan.price_total));
+
+    const week = Array.from({ length: 7 }, (_, i) => times(6, () => tube(i + 1, "oxf", "kx", 2.9))).flat();
+    const r9 = base(london, 7, week, "2027-05-03");
+    check("週一出發連搭 7 天（每天 £8.90，共 £62.30）→ 每週上限 £44.70", near(r9.plan.price_total, 44.7), String(r9.plan.price_total));
+    const r10 = base(london, 7, week, "2027-05-06");
+    check("週四出發：週四～週日、週一～週三分兩週，都沒到週上限 → £62.30", near(r10.plan.price_total, 62.3), String(r10.plan.price_total));
+    const r11 = base(london, 7, week);
+    check("沒填日期：週上限照最省的對齊算 £44.70，計算前提有說", near(r11.plan.price_total, 44.7) && r11.out.assumptions.some(a => a.value.includes("不知道哪天是週一")), String(r11.plan.price_total));
+
+    // 通票涵蓋的段沒刷卡，不進封頂（測資：只含公車的一日券 £3）
+    const busPass = {
+      id: "pass_TRN_LDN_BUSDAY", name: "公車一日券（測資）", groupName: "倫敦測資", category: "transport", price: 3,
+      validity: { type: "calendar_days", days: 1 }, startTrigger: "purchase", coverage: [],
+      transportCoverage: { rules: [{ operators: [BUS], modes: ["bus"], scope: { kind: "all_lines" } }], exclusions: [] },
+      purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] }, rawTerms: "測資",
+      purchaseChannels: [{ kind: "official_info", name: "測資", url: "https://tfl.gov.uk/" }],
+      provenance: { source_name: "驗收測資", source_url: "https://tfl.gov.uk/", fetched_at: "2026-12-10T00:00:00Z", is_official: true },
+      flags: [],
+    } as unknown as Pass;
+    const mixed = [...times(5, () => bus(1)), ...times(4, () => tube(1, "oxf", "kx", 2.9))];
+    const r12 = run({ ...london, passes: [busPass] }, days(1), undefined, mixed);
+    const withPass = r12.results.find(r => r.planName.includes("公車一日券"));
+    const baseline12 = r12.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("全部單買：公車 £5.55 併進每日上限 → £8.90", near(baseline12.price_total, 8.9), String(baseline12.price_total));
+    check("用公車券：公車不刷卡，地鐵 £11.60 自己封頂 £8.90＋券 £3＝£11.90（不會比單買划算）", !!withPass && near(withPass.price_total, 11.9) && !withPass.isBestValue, withPass ? String(withPass.price_total) : "公車券沒列成方案");
+
+    // 紐約 OMNY：首刷起 7 天 $35
+    const nyc: SearchResults = {
+      ...london,
+      locationInfo: { ...london.locationInfo, cityName: "紐約", countryName: "美國", countryCode: "US", currencyCode: "USD", currencySymbol: "$", utcOffsetMinutes: -300 },
+      singleRideFare: 3,
+      cities: [{
+        cityName: "紐約", center: { lat: 40.758, lng: -73.9855 }, hub: { name: "Times Sq", lat: 40.7553, lng: -73.9869 }, singleRideFare: 3,
+        fareCaps: [{ id: "omny_7d", name: "OMNY 7 天上限", operators: [{ nameInTerms: "MTA", aliases: ["MTA New York City Transit"] }], modes: ["subway", "bus"], period: "rolling_7_days", tiers: [{ amount: 35 }], evidence: [ev] }],
+      }],
+    } as SearchResults;
+    const sub = (day: number): LegInput => ({
+      dayIndex: day, fromName: "Times Sq", toName: "Wall St", status: "ok",
+      options: [{ minutes: 20, fare: 3, steps: [{ mode: "subway", operatorName: "MTA New York City Transit", lineName: "2", minutes: 15, fromStop: { name: "Times Sq-42 St", lat: 40.7553, lng: -73.9869 }, toStop: { name: "Wall St", lat: 40.7068, lng: -74.0090 } }] }],
+    });
+    const r13 = base(nyc, 10, Array.from({ length: 10 }, (_, i) => times(4, () => sub(i + 1))).flat());
+    check("紐約 10 天每天 4 趟（$120）：第 1～7 天 $35＋第 8～10 天 $35＝$70", near(r13.plan.price_total, 70), String(r13.plan.price_total));
+
+    // 沒設封頂的地區完全不受影響
+    const r14 = run(getMockData("seoul"), [{ dayIndex: 1, items: [] }], undefined, times(6, () => ({
+      dayIndex: 1, fromName: "A", toName: "B", status: "ok" as const,
+      options: [{ minutes: 20, fare: 1500, steps: [{ mode: "bus" as const, operatorName: "서울특별시버스운송사업조합", lineName: "서울 간선버스 151", minutes: 15 }] }],
+    })));
+    const b14 = r14.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("首爾（沒設封頂）：6 段 ₩1,500 照加 ₩9,000，沒有封頂說明", b14.price_total === 9000 && !r14.assumptions.some(a => a.key.startsWith("fare_cap")), String(b14.price_total));
+  }
+
+  console.log("\nv3.29 NAVITIME 額度用完：用景點的到達路線估算走法（決定 65）");
+  {
+    const prov = { source_name: "驗收測資", source_url: "https://www.tokyo-skytree.jp/access/", fetched_at: "2026-12-10T00:00:00Z", is_official: true };
+    const acc = (mode: Access["mode"], operatorName: string, lineName: string, station: string): Access =>
+      ({ mode, operatorName, lineName, station: { name: station }, provenance: prov });
+    const skytree = [acc("subway", "東京メトロ", "半蔵門線", "押上"), acc("subway", "都営地下鉄", "浅草線", "押上")];
+    const tower = [acc("subway", "都営地下鉄", "大江戸線", "赤羽橋"), acc("subway", "東京メトロ", "日比谷線", "神谷町")];
+    const asakusa = [acc("subway", "都営地下鉄", "浅草線", "浅草")];
+    const hub = [acc("rail", "JR東日本", "山手線", "東京"), acc("subway", "東京メトロ", "丸ノ内線", "東京")];
+
+    // 拼法（純函式）
+    const two = estimateFromAccess(skytree, tower);
+    check("沒有同一條線：起點主要線＋終點主要線兩段，沒有上下車站（轉乘站不知道）",
+      two?.steps.length === 2 && two.steps[0].lineName === "半蔵門線" && two.steps[1].lineName === "大江戸線" && !two.steps[0].fromStop && two.fare === undefined,
+      JSON.stringify(two?.steps.map(s => s.lineName)));
+    const one = estimateFromAccess(skytree, asakusa);
+    check("有同一條線（都営浅草線）：一段，押上→浅草，有上下車站",
+      one?.steps.length === 1 && one.steps[0].lineName === "浅草線" && one.steps[0].fromStop?.name === "押上" && one.steps[0].toStop?.name === "浅草",
+      JSON.stringify(one?.steps));
+    check("任一端沒有到達路線：不拼（照舊當查不到）", estimateFromAccess(skytree, undefined) === undefined && estimateFromAccess([], tower) === undefined);
+    const walk = estimateFromAccess([acc("subway", "東京メトロ", "半蔵門線", "押上")], [acc("subway", "東京メトロ", "半蔵門線", "押上")]);
+    check("兩端同一站：走路、不用錢", walk?.steps.length === 0);
+    check("同業者但沒寫路線名：不當同一條線（中間可能要轉車）",
+      estimateFromAccess([{ ...acc("rail", "JR東日本", "", "A"), lineName: undefined }], [{ ...acc("rail", "JR東日本", "", "B"), lineName: undefined }])?.steps.length === 2);
+    check("大站先挑跟景點同一條線的", preferSharedLine([acc("rail", "JR東日本", "山手線", "東京"), acc("subway", "都営地下鉄", "浅草線", "日本橋")], skytree)?.[0].lineName === "浅草線");
+    check("大站沒有同一條線：照第一條", preferSharedLine(hub, skytree)?.[0].lineName === "山手線");
+
+    // 路段產生 → 給引擎的路段
+    const base = getMockData("tokyo");
+    const sky = base.attractions.find(a => a.id === "attr_TYO_001")!;
+    const tow = base.attractions.find(a => a.id === "attr_TYO_002")!;
+    const data: SearchResults = {
+      ...base,
+      cities: [{ cityName: "東京", center: { lat: 35.6812, lng: 139.7671 }, hub: { name: "東京駅", lat: 35.6812, lng: 139.7671, access: hub }, singleRideFare: base.singleRideFare }],
+      attractions: base.attractions.map(a => a.id === sky.id ? { ...a, access: skytree } : a.id === tow.id ? { ...a, access: tower } : a),
+    };
+    const now = new Date("2026-12-10T00:00:00Z");
+    const days: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "東京某飯店", lat: 35.6800, lng: 139.7650, cityName: "東京" }, items: [ticket(sky.ticketOptions[0].id), ticket(tow.ticketOptions[0].id)] }];
+    const reqs = buildLegRequests(days, data, "2027-05-01", now).filter(r => !r.manual);
+    check("住宿→晴空塔→東京鐵塔→住宿：3 段都帶到達路線（住宿用東京駅的線）",
+      reqs.length === 3 && reqs.every(r => r.fromAccess && r.toAccess) && reqs[0].fromAccess![0].lineName === "山手線",
+      `${reqs.length} 段`);
+    const quota = { status: "unavailable" as const, options: [], reason: "quota" };
+    const legs = reqs.map(r => toLegInput(r, quota));
+    check("額度用完：改用估算走法，標 estimatedFrom", legs.every(l => l.status === "ok" && l.estimatedFrom === "access" && l.options.length === 1));
+    const noRoute = toLegInput(reqs[1], { status: "unavailable", options: [], reason: "NAVITIME 連線失敗" });
+    check("不是額度（真的查不到）：照舊當查不到，不估算", noRoute.status === "unavailable" && !noRoute.estimatedFrom);
+    const real = toLegInput(reqs[1], { status: "ok", options: [{ minutes: 25, fare: 280, steps: [{ mode: "subway", operatorName: "都営地下鉄", lineName: "浅草線", minutes: 20 }] }] });
+    check("NAVITIME 有回：照舊用 NAVITIME，不看到達路線", real.options[0].fare === 280 && !real.estimatedFrom);
+    const google = toLegInput({ ...reqs[1], provider: "google" }, quota);
+    check("非日本（Google）額度用完：不估算", google.status === "unavailable");
+
+    // 引擎：地鐵 24 小時券只涵蓋景點之間那段（兩段都是地鐵）；住宿兩端是 JR 山手線，付整趟
+    const out = run(data, days, "2027-05-01", legs);
+    const baseline = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    const p24 = out.results.find(r => r.planName.includes("24小時券"));
+    const fare = data.singleRideFare;
+    const tickets = sky.ticketOptions[0].price + tow.ticketOptions[0].price;
+    check(`全部單買：門票＋3 段各一趟 ¥${fare} 估算`, baseline.price_total === tickets + 3 * fare, `實際 ${baseline.price_total}`);
+    check("24 小時券：晴空塔→東京鐵塔（半蔵門線→大江戸線）被涵蓋，住宿兩段（山手線）自付",
+      !!p24 && p24.price_total === 800 + tickets + 2 * fare, p24 ? `實際 ${p24.price_total}` : "沒列 24 小時券方案");
+    const legComp = baseline.components.find(c => c.name.startsWith("交通路段"))!;
+    check("估算的路段標 ROUTE_ESTIMATED（方案與交通明細）", baseline.flags.includes("ROUTE_ESTIMATED") && legComp.flags.includes("ROUTE_ESTIMATED"));
+    check("交通明細寫「依景點到達路線估算」、不寫假的分鐘數", legComp.details.some(d => d.includes("依景點到達路線估算") && d.includes("時間不準") && !/\d+ 分/.test(d)), legComp.details.join(" / "));
+    const note = out.assumptions.find(a => a.key === "route_estimated");
+    check("計算前提列出估算的段", !!note && note.value.includes("3 段") && note.value.includes("東京某飯店→東京晴空塔"), note?.value ?? "沒有");
+    check("估算不擋最划算（涵蓋照規則算）", out.results.some(r => r.isBestValue));
+    const without = run(data, days, "2027-05-01", reqs.map(r => toLegInput(r, { status: "ok", options: [{ minutes: 20, fare, steps: [{ mode: "rail", operatorName: "JR東日本", lineName: "山手線", minutes: 15 }] }] })));
+    check("沒有估算的段：沒有這條前提、沒有旗標", !without.assumptions.some(a => a.key === "route_estimated") && !without.results.some(r => r.flags.includes("ROUTE_ESTIMATED")));
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

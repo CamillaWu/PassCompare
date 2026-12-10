@@ -28,3 +28,15 @@ export function dropLatinParen(name: string): string {
   // 括號可能在中間（「藻岩山纜車 (Mt. Moiwa Ropeway)　纜車來回 (成人)」），不只結尾
   return name.replace(/\s*\([A-Za-z0-9 .,'&\-]+\)/g, "").trim() || name;
 }
+
+/**
+ * 代理商自己的通票（Klook Pass）用零售價比，卡片下面提醒一句（2026-12-09 Camilla 選甲：通票卡片下面一行小字）。
+ * 為什麼：零售價是 Camilla 選的保守算法（折扣常變，寧可少算省下的錢），但 Klook 平常就在打折，使用者要知道實際可能更便宜。
+ * 用官網網址認：契約沒有「賣家是代理商」這個欄位，目前只有 Klook 一家，之後有第二家再進契約
+ */
+const AGENCY_HOSTS = ["klook.com"];
+export function agencyRetailNote(pass: { provenance: { source_url: string } }): string | undefined {
+  let host = "";
+  try { host = new URL(pass.provenance.source_url).hostname; } catch { return undefined; }
+  return AGENCY_HOSTS.some(h => host === h || host.endsWith(`.${h}`)) ? "零售價；Klook 常有折扣，實際可能更便宜" : undefined;
+}

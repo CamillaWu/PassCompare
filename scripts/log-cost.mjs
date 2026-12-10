@@ -33,6 +33,13 @@ const COST_DOC = join(VAULT, "03 驗證/【成本】比價王：成本模型.md"
  * 不認得的模型（例如 --dev 的 Flash-Lite）照 Flash 價算：寧可高估，不要少記（跟引擎「保守」同一個原則）。
  */
 function price(model, at) {
+  // Claude（2026-12-09 加，讀條款可切換 Claude）：價目跟 scripts/extract/claude.ts 同一份，
+  // 不認得的 Claude 模型照 Opus 價算（寧可高估）。Claude 不會在 2027 加倍，那是 Gemini 的價目
+  if (/^claude-/.test(model)) {
+    const CLAUDE = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5] };
+    const [input, output] = CLAUDE[model] ?? CLAUDE["claude-opus-5-5"];
+    return { input, output, known: model in CLAUDE };
+  }
   const doubled = new Date(at) >= new Date("2027-01-01T00:00:00+08:00");
   const base = { input: 0.75, output: 3.75 };
   const known = /gemini-3\.8-flash$/.test(model);
@@ -54,12 +61,18 @@ if (!what) {
 }
 
 const rows = readFileSync(PENDING, "utf8").trim().split("\n").map(l => JSON.parse(l));
-let input = 0, output = 0, usd = 0, search = 0, guessed = false;
+let input = 0, output = 0, usd = 0, search = 0, claudeSearches = 0, guessed = false;
+// 舊的 pending 沒有 provider 欄位，都是 Gemini
+const isClaude = r => r.provider === "claude";
+const anyClaude = rows.some(isClaude);
+const allClaude = rows.every(isClaude);
 for (const r of rows) {
   const p = price(r.model, r.at);
   input += r.input; output += r.output;
   usd += (r.input * p.input + r.output * p.output) / 1e6;
-  if (r.search) search++;
+  // Claude 的 web search 沒有免費額度，每 1,000 次 US$10；Gemini 每月 5,000 次免費
+  if (isClaude(r)) { claudeSearches += r.searches ?? 0; usd += (r.searches ?? 0) * 0.01; }
+  else if (r.search) search++;
   if (!p.known) guessed = true;
 }
 
@@ -71,10 +84,13 @@ const models = [...new Set(rows.map(r => r.model))].join("、");
 const cmds = [...new Set(rows.map(r => r.cmd.split(" ").slice(0, 3).join(" ")))].slice(0, 3).join("；");
 const amount = usd < 0.1 ? usd.toFixed(3) : usd.toFixed(2);
 const note = [
-  `估計，腳本自動記：輸入 ${input.toLocaleString("en")}、輸出含思考 ${output.toLocaleString("en")} tokens；${models}${guessed ? "，不認得的模型照 Flash 價算" : ""}`,
+  `估計，腳本自動記：輸入 ${input.toLocaleString("en")}、輸出含思考 ${output.toLocaleString("en")} tokens；${models}${guessed ? "，不認得的模型照較貴的價算" : ""}`,
   search ? `搜尋 ${search} 次在每月 5,000 次免費內` : "",
+  claudeSearches ? `Claude 搜尋 ${claudeSearches} 次（每次 US$0.01，已算進金額）` : "",
 ].filter(Boolean).join("。");
-const row = `| ${date} | ${what}（指令：${cmds}；到 ${last.slice(11, 16)}） | ${rows.length} | 約 ${amount}（${note}） | 每月額度（以 AI Studio 為準） |`;
+// 付款來源欄：Claude 扣 Max 方案送的 API 額度，跟 Gemini 的 AI Studio 帳是兩本帳
+const payer = allClaude ? "Claude API 額度（以 Claude Console 為準）" : anyClaude ? "Gemini 每月額度＋Claude API 額度（各以 AI Studio／Claude Console 為準）" : "每月額度（以 AI Studio 為準）";
+const row = `| ${date} | ${what}（指令：${cmds}；到 ${last.slice(11, 16)}） | ${rows.length} | 約 ${amount}（${note}） | ${payer} |`;
 
 console.log("要加進成本模型的一列：\n" + row);
 if (dry) process.exit(0);
@@ -102,7 +118,7 @@ const month = first.slice(0, 7);
 const sumStart = doc.indexOf("### 每月累計");
 const sumLines = doc.slice(sumStart).split("\n");
 const mi = sumLines.findIndex(l => l.startsWith(`| ${month}`));
-const label = `${first.slice(5, 10)} ${what.slice(0, 20)} ${amount}（自動）`;
+const label = `${first.slice(5, 10)} ${anyClaude ? "Claude " : ""}${what.slice(0, 20)} ${amount}（自動）`;
 if (mi >= 0) {
   const cells = sumLines[mi].split("|");
   const total = cells[cells.length - 2];
