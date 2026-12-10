@@ -27,6 +27,7 @@ import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
 import { amountText, formatMoney } from "../money";
+import { applyFareCaps, legUnit, type CapResult, type CapUnit } from "./fare-cap";
 import { quotaPools } from "../types/schema";
 
 /**
@@ -158,6 +159,8 @@ interface Evaluation {
   legChoices: LegChoice[];
   /** 對不上條款的業者名（只記同交通方式、有交通涵蓋的票卻對不上的情況） */
   unmatchedOperators: Set<string>;
+  /** 交通封頂折回多少（v3.27，決定 63）。已經從 cost 扣掉 */
+  fareCap: CapResult;
 }
 
 interface LegChoice {
@@ -179,8 +182,10 @@ interface EvalContext {
   fare: number;
   customTotal: number;
   legs: LegInput[];
-  /** 城市中心點：通票的公車範圍沒有站點座標時，用來判斷「可能涵蓋」 */
-  cities?: { cityName: string; center: { lat: number; lng: number } }[];
+  /** 城市中心點：通票的公車範圍沒有站點座標時，用來判斷「可能涵蓋」。v3.27 起也帶封頂與分區 */
+  cities?: SearchResults["cities"];
+  /** 貨幣符號，封頂收據用 */
+  sym?: string;
 }
 
 // ==========================================
@@ -250,7 +255,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
   // 開車的路段（決定 51）不算車資、不算通票涵蓋：直接不放進比價。上面 legDays 照樣算它，那天才不會退回「搭 N 趟」
   const legs = (request.legs ?? []).filter(l => !l.drive);
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities };
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol };
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
   // ---- 全部單買 ----
@@ -333,6 +338,8 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       ...buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! })), itinerary.days),
       ...notCountedNotes(request.itinerary),
       ...datePriceNotes(itinerary.startDate, seasonalNoDate, prepared, closedVisits),
+      ...fareCapNotes(data, baselineEval),
+      ...estimatedLegNotes(ctx.legs),
     ],
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
@@ -359,6 +366,30 @@ function indexTickets(data: SearchResults) {
 function passPrice(p: PreparedPass, w: Window | undefined, ctx: EvalContext) {
   const date = w ? ctx.days.find(d => d.dayIndex === w.from)?.date : undefined;
   return priceOn(p.pass, date, "high");
+}
+
+/**
+ * 交通封頂寫進計算前提（v3.27，決定 63）：用了哪些上限、算不準的地方。
+ * 用「全部單買」的結果：每段都自付，封頂碰到的情況最完整
+ */
+function fareCapNotes(data: SearchResults, baseline: Evaluation): Assumption[] {
+  const sym = data.locationInfo.currencySymbol;
+  const cities = data.cities.filter(c => c.fareCaps?.length);
+  if (cities.length === 0) return [];
+  const period = { day: "每天", calendar_week: "每週（週一到週日）", rolling_7_days: "第一次刷卡起 7 天" } as const;
+  const caps = cities.flatMap(c => c.fareCaps!.map(cap => {
+    const tiers = cap.tiers.map(t => `${t.maxZone ? `1～${t.maxZone} 區 ` : ""}${sym}${amountText(t.amount)}`).join("、");
+    return `${c.cityName}${cap.name}：${period[cap.period]}最多 ${tiers}`;
+  }));
+  const list: Assumption[] = [{
+    key: "fare_cap",
+    label: "交通封頂",
+    value: `刷感應卡（同一張卡）自動封頂，自付的車錢超過上限就不再扣；被通票涵蓋的段不算進去。${caps.join("；")}。` +
+      "分區看當天最遠坐到第幾區（交界站算便宜的那區）；一段車裡有不封頂的業者（例：Heathrow Express、河船）就整段照付；" +
+      "公車 1 小時內轉乘免費、紐約 2 小時內免費轉乘沒另外算，照查到的每段票價",
+  }];
+  for (const n of baseline.fareCap.notes) list.push({ key: "fare_cap_note", label: "交通封頂", value: n });
+  return list;
 }
 
 /** 依日期的價格寫進計算前提：沒填日期時用了保守值、排到休館的日子 */
@@ -448,6 +479,7 @@ function preparePass(
     .filter((x): x is { k: Perk; target: { ticket: Ticket; attraction: Attraction } } => !!x.target);
 
   const area = pass.applicableArea?.cities;
+  const dateOf = new Map(days.map(d => [d.dayIndex, d.date]));
   const decide = (visit: Visit): CoverDecision => {
     // 通票只在適用的城市有效（5C）
     if (area && visit.attraction.cityName && !area.includes(visit.attraction.cityName)) return { kind: "none" };
@@ -493,6 +525,12 @@ function preparePass(
           reason: `「${displayName(pass)}」限${what}。行程沒有幾點到，未計入`,
           flag: "RULE_NOT_MODELLED",
         };
+        continue;
+      }
+      // 休館與限期的日期（v3.28，決定 64）：只有行程那天落在區間內才擋，區間外照常涵蓋
+      const closed = dateBlock(c.conditions, dateOf.get(visit.dayIndex), displayName(pass));
+      if (closed) {
+        fallback = closed;
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
@@ -602,6 +640,27 @@ function legTime(leg: LegInput, ctx: EvalContext): number | [number, number] {
 /** 一天的時段 */
 function daySpanOf(dayIndex: number, ctx: EvalContext): [number, number] {
   return ctx.days.find(d => d.dayIndex === dayIndex)?.span ?? [absMinute(dayIndex, 0), absMinute(dayIndex, DAY_MINUTES - 1)];
+}
+
+/**
+ * 涵蓋的「不能用的日期」（v3.28，決定 64）。那天不能用就回不涵蓋的原因；能用或沒有這種條件回 null。
+ * 沒有日期時不知道會不會碰到休館，退回 other 的做法：當沒涵蓋並標 RULE_NOT_MODELLED（規則 3：算不準就保守，
+ * 而且帶這個旗標的方案不會被標成最划算）。有日期時是算得出來的規則，不標旗標
+ */
+function dateBlock(conditions: Coverage["conditions"], date: Date | undefined, passName: string): CoverDecision | null {
+  const dated = conditions.flatMap(k => (k.kind === "unavailable_dates" ? [k] : []));
+  if (!dated.length) return null;
+  if (!date) {
+    return {
+      kind: "none",
+      reason: `「${passName}」${dated.map(k => k.text).join("；")}。行程沒有填日期，未計入`,
+      flag: "RULE_NOT_MODELLED",
+    };
+  }
+  const hit = dated.find(k =>
+    k.ranges.some(r => inRange(date, r.start, r.end) && (!r.weekdays || r.weekdays.includes(date.getUTCDay())))
+  );
+  return hit ? { kind: "none", reason: `「${passName}」這天不能用：${hit.text}` } : null;
 }
 
 /** 這張票在這一天能不能用。沒有日期就回 null（不知道） */
@@ -851,11 +910,35 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     legChoices.push(best!);
   }
 
+  // 交通封頂（v3.27，決定 63）：自付的段套每日／每週上限。被通票涵蓋的段沒刷卡，不算進去
+  const fareCap = capSelfPaid(legChoices, ridesCoveredBy, ctx);
+  cost -= fareCap.rebates.reduce((s, r) => s + r.amount, 0);
+
   cost += ctx.customTotal;
   return {
     cost, windows, coveredBy, uncoveredNotes, ridesCoveredBy, usefulness, unverified, quotaContention,
-    legChoices, unmatchedOperators,
+    legChoices, unmatchedOperators, fareCap,
   };
+}
+
+const NO_CAP: CapResult = { rebates: [], notes: [] };
+
+/** 把這個方案自付的段與「搭 N 趟」交給封頂（v3.27）。沒有城市設封頂就直接跳過，其他地區完全不受影響 */
+function capSelfPaid(legChoices: LegChoice[], ridesCoveredBy: Map<number, string>, ctx: EvalContext): CapResult {
+  if (!ctx.cities?.some(c => c.fareCaps?.length)) return NO_CAP;
+  const dayCity = new Map(ctx.days.map(d => [d.dayIndex, d.cityName]));
+  const units: CapUnit[] = [];
+  for (const c of legChoices) {
+    // 查不到路線的段不知道搭誰的車，不進封頂（照一趟估算付）
+    if (!c.option || c.coveredBy || c.cost <= 0) continue;
+    units.push(legUnit(c.leg, c.option, c.cost, dayCity.get(c.leg.dayIndex)));
+  }
+  for (const d of ctx.days) {
+    if (!d.rides || ridesCoveredBy.has(d.dayIndex)) continue;
+    units.push({ dayIndex: d.dayIndex, cityName: d.cityName, cost: d.rides * (d.fare ?? ctx.fare), rides: true });
+  }
+  const dates = new Map(ctx.days.filter(d => d.date).map(d => [d.dayIndex, d.date!]));
+  return applyFareCaps(units, ctx.cities, dates, ctx.sym);
 }
 
 /** 一段搭車對一張票的判斷：涵蓋、不確定（v3.3，決定 26）、不涵蓋 */
@@ -1183,6 +1266,14 @@ function buildResult(a: BuildArgs): ComparisonResult {
           : `${label}：查不到大眾運輸，以一趟 ${sym}${amountText(ctx.fare)} 估算`;
       }
       const how = c.option.steps.length ? c.option.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
+      // 估算走法（v3.29，決定 65）：線是從景點的到達路線拼的，分鐘數是預設值，不能寫成像查到的一樣
+      if (c.leg.estimatedFrom === "access") {
+        const paidEst = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
+          ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
+          : `自付 ${sym}${amountText(c.cost)}（估算）`;
+        const maybeEst = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
+        return `${label}：依景點到達路線估算 ${how}，時間不準，${paidEst}${maybeEst}`;
+      }
       const slower = c.fastestMinutes !== undefined && c.option.minutes > c.fastestMinutes
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
@@ -1194,6 +1285,12 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const total = ev.legChoices.reduce((s, c) => s + c.cost, 0);
     const legFlags: DataFlag[] = [];
     if (ev.legChoices.some(c => !c.option)) legFlags.push("ROUTE_UNAVAILABLE");
+    // 估算走法（v3.29）：涵蓋照規則算，所以不擋最划算（同 COVERAGE_UNCERTAIN 只提醒），但方案與收據都要看得到
+    const estimated = ev.legChoices.filter(c => c.leg.estimatedFrom === "access").length;
+    if (estimated > 0) {
+      legFlags.push("ROUTE_ESTIMATED");
+      flags.push("ROUTE_ESTIMATED");
+    }
     if (ev.unmatchedOperators.size > 0 && ev.legChoices.some(c => !c.coveredBy)) legFlags.push("NAME_UNMATCHED");
     // 不確定的路段（v3.3，決定 26、28）：已保守算成自付，所以不影響最划算資格，只另列「可能再省」
     const uncertainNotes = [...new Set(ev.legChoices.flatMap(c => c.uncertainNotes ?? []))];
@@ -1215,6 +1312,20 @@ function buildResult(a: BuildArgs): ComparisonResult {
         ...scopeNotes,
       ],
       flags: legFlags,
+    });
+  }
+
+  // 交通封頂（v3.27，決定 63）：已經從總價扣掉，這裡列出每次折回多少
+  const capTotal = ev.fareCap.rebates.reduce((s, r) => s + r.amount, 0);
+  if (capTotal > 0) {
+    components.push({
+      type: "transport",
+      name: "交通封頂折回",
+      qty: 1,
+      subtotal: -capTotal,
+      notes: "刷感應卡自動封頂，超過上限的車錢不扣",
+      details: ev.fareCap.rebates.map(r => `${r.detail}，折回 ${sym}${amountText(r.amount)}`),
+      flags: [],
     });
   }
 
@@ -1283,6 +1394,10 @@ function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): C
       kind: "leg", name: `${c.leg.fromName}→${c.leg.toName}`, single: Math.max(single, c.cost), paid: c.cost,
       ...(c.coveredBy ? { coveredBy: c.coveredBy.join("、") } : {}),
     });
+  }
+  // 封頂折回（v3.27）：記成負的一行，每天加起來才會等於總價
+  for (const r of ev.fareCap.rebates) {
+    push(r.dayIndex, { kind: "fare_cap", name: r.capName, single: 0, paid: -r.amount, note: r.detail });
   }
   return [...days.entries()].sort((a, b) => a[0] - b[0]).map(([dayIndex, lines]) => ({ dayIndex, lines }));
 }
@@ -1385,6 +1500,22 @@ function fxNote(data: SearchResults): Assumption[] {
     });
   }
   return out;
+}
+
+/**
+ * 估算走法的計算前提（v3.29，決定 65）：NAVITIME 額度用完，改用景點的到達路線拼的段。
+ * 規則 3：算了但算不準的，要讓使用者看得到是哪幾段、哪裡不準
+ */
+function estimatedLegNotes(legs: LegInput[]): Assumption[] {
+  const est = legs.filter(l => l.estimatedFrom === "access");
+  if (est.length === 0) return [];
+  const names = est.map(l => `第 ${l.dayIndex} 天 ${l.fromName}→${l.toName}`);
+  return [{
+    key: "route_estimated",
+    label: "交通估算",
+    value: `本月路線查詢（NAVITIME）額度用完，這 ${est.length} 段以景點官網寫的到達路線估算：${names.join("、")}。` +
+      "通票涵蓋照估算的路線判斷；轉車、時間與票價不準，票價以單程估算",
+  }];
 }
 
 function buildAssumptions(
@@ -1514,11 +1645,13 @@ function buildAssumptions(
       value: "額度用在單買最貴的幾個景點。同一個方案有兩張這種票時，不幫你最佳化怎麼分配",
     });
   }
-  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range" || ("lastDate" in p.pass.validity && p.pass.validity.lastDate))) {
+  // 設施有休館、限期日期的（v3.28）也要日期才算得出來
+  const hasClosureDates = (p: PreparedPass) => p.pass.coverage.some(c => c.conditions.some(k => k.kind === "unavailable_dates"));
+  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range" || ("lastDate" in p.pass.validity && p.pass.validity.lastDate) || hasClosureDates(p))) {
     list.push({
       key: "no_start_date",
       label: "出發日期",
-      value: "沒有填，所以只限特定日子使用的票無法確認能不能用，含這種票的方案不列為最划算",
+      value: "沒有填，所以只限特定日子使用的票、設施有休館或限期日期的票無法確認能不能用，那些設施以原價計，含這種票的方案不列為最划算",
     });
   }
   if (prepared.some(p => p.pass.usableOn?.holidays)) {

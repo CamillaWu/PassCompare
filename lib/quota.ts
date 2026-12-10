@@ -26,7 +26,7 @@ export const DEGRADED = {
  */
 export const DEGRADED_NAVITIME = {
   reason: "quota" as const,
-  message: "本月的路線查詢量用完了，先用每趟車資估算",
+  message: "本月的路線查詢量用完了，先用景點官網寫的到達路線與每趟車資估算",
 };
 
 /** Google 各 API 表示「配額用完」的方式不同：Places、Routes 用 HTTP 429／RESOURCE_EXHAUSTED，Geocoding 用 status 字串 */
