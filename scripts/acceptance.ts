@@ -222,16 +222,25 @@ console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，202
 }
 
 // ------------------------------------------------------------
-console.log("\n5A 規則：限時段免費的設施以原價計入（空中庭園 15:00 前）");
+// v3.31（決定 67）改了答案，看過結果才改：以前行程沒有時刻，「15:00 前入場免費」一律當不涵蓋、標 RULE_NOT_MODELLED。
+// 現在照推算到達時刻算：早上到算涵蓋，下午晚到自己付（不標旗標，因為算得出來）
+console.log("\n5A 規則：限時段免費的設施照推算到達時刻算（空中庭園 15:00 前，v3.31 決定 67）");
 {
-  const out = run(getMockData("osaka"), [
-    { dayIndex: 1, items: [ticket("tkt_UMEDA_SKY"), ticket("tkt_OSACASTLE"), ...rides(6)] },
-  ]);
-  const amazing = out.results.find(r => r.planName.includes("大阪周遊卡"))!;
-  const umeda = amazing.components.find(c => c.id === "tkt_UMEDA_SKY")!;
-  check("空中庭園在周遊卡方案裡以原價 ¥1,500 計", umeda.subtotal === 1500, `實際 ${umeda.subtotal}`);
-  check("空中庭園標 RULE_NOT_MODELLED", umeda.flags.includes("RULE_NOT_MODELLED"));
-  check("大阪城由周遊卡涵蓋", amazing.components.find(c => c.id === "tkt_OSACASTLE")?.subtotal === 0);
+  const amazingOf = (startTime?: string) => run(getMockData("osaka"), [
+    { dayIndex: 1, ...(startTime ? { startTime } : {}), items: [ticket("tkt_UMEDA_SKY"), ticket("tkt_OSACASTLE"), ...rides(6)] },
+  ]).results.find(r => r.planName.includes("大阪周遊卡"))!;
+  const morning = amazingOf();
+  const umeda = morning.components.find(c => c.id === "tkt_UMEDA_SKY")!;
+  check("早上 9 點出發、約 09:30 到空中庭園：周遊卡涵蓋（¥0）", umeda.subtotal === 0, `實際 ${umeda.subtotal}`);
+  check("算得出來就不標 RULE_NOT_MODELLED", !umeda.flags.includes("RULE_NOT_MODELLED"), umeda.flags.join(","));
+  check("大阪城由周遊卡涵蓋", morning.components.find(c => c.id === "tkt_OSACASTLE")?.subtotal === 0);
+  const late = amazingOf("14:45");
+  const lateUmeda = late.components.find(c => c.id === "tkt_UMEDA_SKY")!;
+  check("14:45 出發、約 15:15 到：過了 15:00，以原價 ¥1,500 計", lateUmeda.subtotal === 1500, `實際 ${lateUmeda.subtotal}`);
+  check("收據寫「15:00 前入場才免費，推算約 15:15 到」，不標 RULE_NOT_MODELLED",
+    JSON.stringify(lateUmeda).includes("15:00 前入場才免費，推算約 15:15 到") && !lateUmeda.flags.includes("RULE_NOT_MODELLED"), JSON.stringify(lateUmeda));
+  const edge = amazingOf("14:10").components.find(c => c.id === "tkt_UMEDA_SKY")!;
+  check("約 14:40 到（15:00 前，但在 30 分緩衝裡）：不算，收據講明是緩衝", edge.subtotal === 1500 && JSON.stringify(edge).includes("離 15:00 不到 30 分"), JSON.stringify(edge.notes));
 }
 
 // ------------------------------------------------------------
@@ -2464,6 +2473,67 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("估算不擋最划算（涵蓋照規則算）", out.results.some(r => r.isBestValue));
     const without = run(data, days, "2027-05-01", reqs.map(r => toLegInput(r, { status: "ok", options: [{ minutes: 20, fare, steps: [{ mode: "rail", operatorName: "JR東日本", lineName: "山手線", minutes: 15 }] }] })));
     check("沒有估算的段：沒有這條前提、沒有旗標", !without.assumptions.some(a => a.key === "route_estimated") && !without.results.some(r => r.flags.includes("ROUTE_ESTIMATED")));
+  }
+
+  // ------------------------------------------------------------
+  // 可用時段與換日時間（契約 v3.31，決定 67）。仿沖繩オフ・ピーク券（9:00～16:00 乘車）與 Bayern-Ticket
+  // （平日 9:00 起、週末全天，到隔天 03:00）。票價、業者是測資
+  console.log("\n可用時段與換日時間（v3.31 決定 67）");
+  {
+    const seoul = getMockData("seoul");
+    const BUS = { nameInTerms: "琉球バス" };
+    const data: SearchResults = {
+      ...seoul,
+      locationInfo: { ...seoul.locationInfo, cityName: "那覇", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥", utcOffsetMinutes: 540 },
+      passes: [], attractions: [], singleRideFare: 800, hubs: [], manualRoutes: [], cities: [],
+    } as SearchResults;
+    const makePass = (extra: Partial<Pass>): Pass => ({
+      id: "pass_TRN_TEST_HOURS", name: "時段測試券", groupName: "測資", category: "transport", price: 2000,
+      validity: { type: "calendar_days", days: 1 }, startTrigger: "first_use", coverage: [],
+      transportCoverage: { rules: [{ operators: [BUS], modes: ["bus"], scope: { kind: "all_lines" } }], exclusions: [] },
+      purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] }, rawTerms: "測資",
+      purchaseChannels: [{ kind: "official_info", name: "測資", url: "https://example.com/" }],
+      provenance: { source_name: "驗收測資", source_url: "https://example.com/", fetched_at: "2026-12-11T00:00:00Z", is_official: true },
+      flags: [],
+      ...extra,
+    } as unknown as Pass);
+    const bus = (day: number, departMinute: number): LegInput => ({
+      dayIndex: day, fromName: "A", toName: "B", status: "ok", departMinute,
+      options: [{ minutes: 20, fare: 800, steps: [{ mode: "bus", operatorName: "琉球バス", lineName: "20", minutes: 20 }] }],
+    });
+    const days = (n: number): ItineraryDay[] => Array.from({ length: n }, (_, i) => ({ dayIndex: i + 1, items: [] }));
+    const planOf = (pass: Pass, legs: LegInput[], startDate?: string, n = 1) =>
+      run({ ...data, passes: [pass] }, days(n), startDate, legs).results.find(r => r.planName.includes("時段測試券"));
+    const hhmm = (h: number, m = 0) => h * 60 + m;
+
+    const offPeak = makePass({ hoursOfUse: [{ from: "09:00", until: "16:00" }] });
+    check("PassSchema 收得下 hoursOfUse、dayBoundary", PassSchema.safeParse(offPeak).success && PassSchema.safeParse(makePass({ dayBoundary: "03:00" })).success);
+    check("hoursOfUse 時刻格式錯誤會擋", !PassSchema.safeParse(makePass({ hoursOfUse: [{ from: "9點" }] })).success);
+    const legs = [bus(1, hhmm(9)), bus(1, hhmm(12)), bus(1, hhmm(15, 30)), bus(1, hhmm(15, 40)), bus(1, hhmm(17))];
+    const p1 = planOf(offPeak, legs);
+    // 9:00、12:00、15:30 在時段內（16:00 留 30 分緩衝）；15:40、17:00 自付 ¥800×2
+    check("9:00～16:00 的票：15:30 以前上車的 3 段涵蓋，15:40、17:00 自付 → ¥2,000＋¥1,600", p1?.price_total === 3600, JSON.stringify(p1 && p1.price_total));
+    check("沒有時段的同一張票：5 段都涵蓋 → ¥2,000", planOf(makePass({}), legs)?.price_total === 2000);
+    check("算得出來：不標 RULE_NOT_MODELLED", !!p1 && !p1.flags.includes("RULE_NOT_MODELLED"), p1?.flags.join(","));
+    const comp = p1?.components.find(c => c.id === "pass_TRN_TEST_HOURS");
+    check("通票說明寫「限 09:00～16:00 上車或入場」", !!comp?.notes?.includes("限 09:00～16:00 上車或入場"), comp?.notes);
+    const out1 = run({ ...data, passes: [offPeak] }, days(1), undefined, legs);
+    check("計算前提寫時刻是推算的、留 30 分", out1.assumptions.some(a => a.key === "hours_of_use" && a.value.includes("30 分")), JSON.stringify(out1.assumptions.find(a => a.key === "hours_of_use")));
+    check("沒有時段的票不寫這條前提", !run({ ...data, passes: [makePass({})] }, days(1), undefined, legs).assumptions.some(a => a.key === "hours_of_use"));
+
+    const bayern = makePass({ dayBoundary: "03:00", hoursOfUse: [{ from: "09:00", weekdays: [1, 2, 3, 4, 5] }, {}] });
+    const early = [bus(1, hhmm(8)), bus(1, hhmm(10)), bus(1, hhmm(25, 30))];
+    // 2027-05-03 是週一、05-08 是週六
+    const weekday = planOf(bayern, early, "2027-05-03");
+    check("平日 9:00 起：08:00 那段自付；隔天凌晨 01:30 還沒到 03:00 換日，算這天的票 → ¥2,000＋¥800", weekday?.price_total === 2800, JSON.stringify(weekday && weekday.price_total));
+    check("週六全天：三段都涵蓋 → ¥2,000", planOf(bayern, early, "2027-05-08")?.price_total === 2000);
+    check("沒填出發日期：取比較嚴的平日時段 → ¥2,800", planOf(bayern, early)?.price_total === 2800);
+    const past = planOf(bayern, [bus(1, hhmm(10)), bus(1, hhmm(27, 30))], "2027-05-08");
+    check("凌晨 03:30 過了換日：1 日券不涵蓋 → ¥2,000＋¥800", past?.price_total === 2800, JSON.stringify(past && past.price_total));
+    const noBoundary = planOf(makePass({}), [bus(1, hhmm(10)), bus(1, hhmm(27, 30))], "2027-05-08");
+    check("沒填換日時間：照舊看行程的第幾天（舊資料結果不變）→ ¥2,000", noBoundary?.price_total === 2000, JSON.stringify(noBoundary && noBoundary.price_total));
+    const bComp = weekday?.components.find(c => c.id === "pass_TRN_TEST_HOURS");
+    check("通票說明寫平日、週末時段與換日時間", !!bComp?.notes?.includes("週一二三四五 09:00 起（到隔天 03:00）") && !!bComp?.notes?.includes("每天 03:00 換日"), bComp?.notes);
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
