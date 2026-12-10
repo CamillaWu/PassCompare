@@ -18,7 +18,7 @@ import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
 import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
-import { addExtraRates, parseCbcRates, toTwd } from "../lib/fx";
+import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
@@ -2025,6 +2025,42 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("€16.50 不再顯示成 €17；整數不補 .00", formatMoney(16.5, "EUR") === "€16.50" && formatMoney(38, "EUR") === "€38", `${formatMoney(16.5, "EUR")} ${formatMoney(38, "EUR")}`);
     check("浮點誤差先四捨五入到分：0.1＋0.2 顯示 €0.30", formatMoney(0.1 + 0.2, "EUR") === "€0.30", formatMoney(0.1 + 0.2, "EUR"));
     check("日圓維持整數、有千分位", formatMoney(48200, "JPY") === "¥48,200" && amountText(9.7) === "9.70" && amountText(1230) === "1,230", formatMoney(48200, "JPY"));
+  }
+
+  console.log("\n抓匯率：央行重試、記帳分開（2026-12-10 Camilla 選乙）");
+  {
+    // 抓匯率的重試與分開記帳（2026-12-10 Camilla 選乙）：用假的 fetch，照順序回應
+    const row = (d: string, twd: string, jpy: string, gbp: string, krw: string) => [d, twd, jpy, gbp, "7.8", krw, "1.3", "1.3", "7.1", "0.65", "16000", "35", "4.4", "58", "1.05", "-", "-", "-", "25000"];
+    const cbcJson = { data: { dataSets: [row("20261029", "32.0", "160", "1.25", "1400")] } };
+    const mopJson = [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }];
+    const fake = (steps: (unknown | "throw" | number)[]) => {
+      const urls: string[] = [];
+      const fn = (async (url: string) => {
+        urls.push(url);
+        const s = steps.shift();
+        if (s === "throw") throw new Error("timeout");
+        if (typeof s === "number") return new Response("err", { status: s });
+        return new Response(JSON.stringify(s), { status: 200 });
+      }) as unknown as typeof fetch;
+      return { fn, urls };
+    };
+    const fails: string[] = [];
+    const log = (sv: string, r: string) => { fails.push(`${sv}:${r}`); };
+    let f = fake([cbcJson, mopJson]);
+    let got = await loadFxRates(f.fn, log);
+    check("匯率：兩邊都成功不記失敗，有澳門幣", got?.extra?.codes.join() === "MOP" && fails.length === 0 && f.urls.length === 2);
+    f = fake(["throw", cbcJson, mopJson]);
+    got = await loadFxRates(f.fn, log);
+    check("匯率：央行第一次逾時、重試成功 → 有匯率，記一筆「重試成功」", !!got && fails.join() === "fx:retried" && f.urls.filter(u => u === FX_SOURCE.url).length === 2, fails.join());
+    fails.length = 0;
+    f = fake([503, "throw"]);
+    got = await loadFxRates(f.fn, log);
+    check("匯率：央行兩次都失敗 → null，只記最後一次原因，不去抓澳門幣", got === null && fails.join() === "fx:network" && f.urls.length === 2, fails.join());
+    fails.length = 0;
+    f = fake([cbcJson, 500]);
+    got = await loadFxRates(f.fn, log);
+    check("匯率：補澳門幣失敗記在 fx_extra，日圓韓元照常有", got?.twdPer.JPY !== undefined && got.extra === undefined && fails.join() === "fx_extra:http_500", fails.join());
+    check("匯率：沒補到澳門幣的只留 10 分鐘就重抓；補到的留 12 小時", fxKeepMs(got!) === FX_KEEP_NO_EXTRA_MS && fxKeepMs(addExtraRates(got!, mopJson)) === 12 * 3600 * 1000);
   }
 
   console.log("\n外部服務失敗記帳（2026-12-07 Camilla 選乙）");
