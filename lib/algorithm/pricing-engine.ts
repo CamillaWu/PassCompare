@@ -339,6 +339,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       ...notCountedNotes(request.itinerary),
       ...datePriceNotes(itinerary.startDate, seasonalNoDate, prepared, closedVisits),
       ...fareCapNotes(data, baselineEval),
+      ...estimatedLegNotes(ctx.legs),
     ],
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
@@ -1265,6 +1266,14 @@ function buildResult(a: BuildArgs): ComparisonResult {
           : `${label}：查不到大眾運輸，以一趟 ${sym}${amountText(ctx.fare)} 估算`;
       }
       const how = c.option.steps.length ? c.option.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
+      // 估算走法（v3.29，決定 65）：線是從景點的到達路線拼的，分鐘數是預設值，不能寫成像查到的一樣
+      if (c.leg.estimatedFrom === "access") {
+        const paidEst = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
+          ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
+          : `自付 ${sym}${amountText(c.cost)}（估算）`;
+        const maybeEst = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
+        return `${label}：依景點到達路線估算 ${how}，時間不準，${paidEst}${maybeEst}`;
+      }
       const slower = c.fastestMinutes !== undefined && c.option.minutes > c.fastestMinutes
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
@@ -1276,6 +1285,12 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const total = ev.legChoices.reduce((s, c) => s + c.cost, 0);
     const legFlags: DataFlag[] = [];
     if (ev.legChoices.some(c => !c.option)) legFlags.push("ROUTE_UNAVAILABLE");
+    // 估算走法（v3.29）：涵蓋照規則算，所以不擋最划算（同 COVERAGE_UNCERTAIN 只提醒），但方案與收據都要看得到
+    const estimated = ev.legChoices.filter(c => c.leg.estimatedFrom === "access").length;
+    if (estimated > 0) {
+      legFlags.push("ROUTE_ESTIMATED");
+      flags.push("ROUTE_ESTIMATED");
+    }
     if (ev.unmatchedOperators.size > 0 && ev.legChoices.some(c => !c.coveredBy)) legFlags.push("NAME_UNMATCHED");
     // 不確定的路段（v3.3，決定 26、28）：已保守算成自付，所以不影響最划算資格，只另列「可能再省」
     const uncertainNotes = [...new Set(ev.legChoices.flatMap(c => c.uncertainNotes ?? []))];
@@ -1485,6 +1500,22 @@ function fxNote(data: SearchResults): Assumption[] {
     });
   }
   return out;
+}
+
+/**
+ * 估算走法的計算前提（v3.29，決定 65）：NAVITIME 額度用完，改用景點的到達路線拼的段。
+ * 規則 3：算了但算不準的，要讓使用者看得到是哪幾段、哪裡不準
+ */
+function estimatedLegNotes(legs: LegInput[]): Assumption[] {
+  const est = legs.filter(l => l.estimatedFrom === "access");
+  if (est.length === 0) return [];
+  const names = est.map(l => `第 ${l.dayIndex} 天 ${l.fromName}→${l.toName}`);
+  return [{
+    key: "route_estimated",
+    label: "交通估算",
+    value: `本月路線查詢（NAVITIME）額度用完，這 ${est.length} 段以景點官網寫的到達路線估算：${names.join("、")}。` +
+      "通票涵蓋照估算的路線判斷；轉車、時間與票價不準，票價以單程估算",
+  }];
 }
 
 function buildAssumptions(
