@@ -1335,5 +1335,26 @@
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "nk_sunq_south_3": {
+    "name": "SUNQ PASS 南部九州 3 日（數位券）",
+    "focus": "同一組檔案有 5 種票（北部 2 日、3 日、南部 3 日、全九州 3 日、4 日）。只填「南部九州 3 日票」的「數位券」大人這一張。價格在 LINKTIVITY 購買頁（官方其他頁面），其餘規則在 SUNQ 官網英文介紹頁。",
+    "files": [
+      {
+        "id": "sunq",
+        "tier": "terms",
+        "name": "About SUNQ PASS｜SUNQ PASS Official(EN)",
+        "url": "https://www.sunqpass.jp/en/about/",
+        "file": "【F8 熊本】SUNQ PASS 介紹與效期 含南九州（英文官網原文）.html"
+      },
+      {
+        "id": "lt",
+        "tier": "official_other",
+        "name": "【行動電子票】SUNQ PASS 九州+下關巴士周遊券（LINKTIVITY 購買頁）",
+        "url": "https://ars-nishitetsu.linktivity.jp/activity/zt/LINKTIVITY-0CYYT/?affiliateId=web-official-tc",
+        "file": "【F8 熊本】SUNQ PASS 九州南部3日票 LINKTIVITY 官方購買頁（繁中頁面原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
   }
 }
