@@ -4,7 +4,7 @@ import { z } from "zod";
 import { samePlace, type GooglePlace } from "@/lib/places/same-place";
 import { DEGRADED, demoPopular, isQuotaError } from "@/lib/quota";
 import { gsearchTry } from "@/lib/limits";
-import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 熱門 10 個景點（C 站 C2，PRD 4.2 2026-11-26）：打開一個地區查一次 Google，依評論數排序
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
         locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 30000 } },
       }),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ places: demoPopular({ lat, lng }), degraded: DEGRADED }); }
     if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ places: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
 
@@ -67,8 +67,8 @@ export async function GET(request: Request) {
       if (!places.some(q => samePlace(p, q))) places.push(p); // 五稜郭公園、五稜郭跡是同一個地方
     }
     return NextResponse.json({ places });
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return NextResponse.json({ places: [], error: "連線失敗" });
   }
 }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, MapPin, Search } from "lucide-react";
-import { noteDegraded } from "@/lib/degraded";
+import { noteDegraded, PLACE_SERVICE_DOWN } from "@/lib/degraded";
 import { searchNotice } from "@/lib/places/search-notice";
 import { PasteItinerary, looksLikeItinerary } from "./paste-itinerary";
 
@@ -66,11 +66,12 @@ export function PlaceSearch({ onPicked, compact = false }: {
     setLoading(true);
     setMessage(null);
     const q = new URLSearchParams({ placeId: s.placeId, sessionToken: session.current });
-    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ found: false }));
+    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ found: false, error: "連線失敗" }));
     newSession(); // session 結束，下一次搜尋用新的
     setLoading(false);
     setSuggestions([]);
-    if (!res.found) { setMessage("查不到這個地點的位置，請換個寫法再試一次"); return; }
+    // 服務出錯（連不上、逾時、HTTP 錯誤、配額）跟真的查不到座標分開說（2026-12-10 Camilla 選甲）：原本都說「換個寫法」，使用者會以為自己打錯
+    if (!res.found) { setMessage(res.error ? PLACE_SERVICE_DOWN : "查不到這個地點的位置，請換個寫法再試一次"); return; }
     if (!res.region) {
       // 冷門地區的背景讀取還沒做（UJM A 站第一步決定 2）。做好就拿掉這段
       // 地區清單手寫：從 lib/regions 拿會把所有示範資料打包進首頁。新增地區要記得補（2026-12-08 加奧地利、12-09 加釜山、香港、澳門、義大利）

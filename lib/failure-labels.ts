@@ -15,6 +15,8 @@ export const FAILURE_SERVICES = {
   fx: "匯率（央行）",
   fx_extra: "匯率（澳門幣補充）",
   paste: "貼上行程",
+  // 2026-12-10：讀行程時對地點打 Google 出錯，原本默默當成「沒搜到」，/admin 看不到
+  paste_place: "貼上行程：對地點（Google）",
 } as const;
 export type FailureService = keyof typeof FAILURE_SERVICES;
 
@@ -26,7 +28,9 @@ export type FailureReason =
   // 貼連結：抓網頁逾時、連不上、太大。沒公開、Notion 這類是使用者那邊的事，不記
   | "link_fetch"
   // 匯率：回應格式不對或缺資料；央行第一次失敗、重試成功（使用者沒感覺，但要看得出常不常發生）
-  | "bad_data" | "retried";
+  | "bad_data" | "retried"
+  // 2026-12-10 外部服務加了逾時（lib/failure-log.ts EXTERNAL_TIMEOUT_MS），逾時跟連不上分開記
+  | "timeout";
 
 export const REASON_LABEL: Record<string, string> = {
   quota: "配額用完",
@@ -41,6 +45,7 @@ export const REASON_LABEL: Record<string, string> = {
   no_maps_key: "沒設地圖金鑰（已退次數）",
   link_fetch: "貼連結：網頁抓不到（沒扣次數）",
   bad_data: "回應格式不對或缺資料",
+  timeout: "逾時（等超過 10 秒）",
   retried: "第一次失敗、重試成功（使用者沒感覺）",
 };
 /** 畫面用的原因說明；http_403 這種寫成「HTTP 403」 */

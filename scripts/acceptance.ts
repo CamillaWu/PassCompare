@@ -10,7 +10,7 @@ import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
-import { failureSummary, recordFailure, reasonLabel } from "../lib/failure-log";
+import { failureSummary, netReason, recordFailure, reasonLabel, FAILURE_SERVICES } from "../lib/failure-log";
 import type { Access, CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
@@ -2078,6 +2078,11 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("原因說明：固定原因用中文、HTTP 狀態碼寫成 HTTP 403", reasonLabel("no_key") === "沒設金鑰" && reasonLabel("http_403") === "HTTP 403");
     process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
     process.env.UPSTASH_REDIS_REST_TOKEN = "x";
+    // 2026-12-10：外部服務加逾時，逾時跟連不上分開記；讀行程對地點另立一行
+    // AbortSignal.timeout 到時 fetch 丟的就是這個錯誤
+    const timedOut = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    check("逾時記成「逾時」，其他連線錯誤記成「連線失敗」", netReason(timedOut) === "timeout" && netReason(new TypeError("fetch failed")) === "network" && reasonLabel("timeout").includes("逾時"), String(timedOut));
+    check("/admin 匯率分成央行與澳門幣補充，讀行程對地點另一行", FAILURE_SERVICES.fx.includes("央行") && FAILURE_SERVICES.fx_extra.includes("澳門") && !!FAILURE_SERVICES.paste_place);
     check("Upstash 連不上：記帳不丟錯誤（不能拖垮正常回應）", await recordFailure("fx", "network").then(() => true, () => false));
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;

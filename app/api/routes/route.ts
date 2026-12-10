@@ -3,7 +3,7 @@ import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, DEGRADED_NAVITIME, isQuotaError } from "@/lib/quota";
 import { toLegOptions, toLegOptionsNavitime, utcToLocalString } from "@/lib/transport/legs";
-import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 import { navitimePaused, pauseNavitime } from "@/lib/navitime-pause";
 
 /**
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
         languageCode: "zh-TW",
       }),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     // 配額用完：引擎改用每趟估算（PRD 4.2 降級），多回 degraded 讓畫面說明原因
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ status: "unavailable", options: [], reason: "quota", degraded: DEGRADED }); }
     if (!res.ok) {
@@ -93,8 +93,8 @@ export async function POST(request: Request) {
     const options = toLegOptions(json.routes ?? []);
     const body = { status: options.length ? "ok" : "unavailable", options };
     return NextResponse.json(body);
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return NextResponse.json({ status: "unavailable", options: [], reason: "Routes API 連線失敗" });
   }
 }
@@ -130,11 +130,11 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
     // RapidAPI 免費方案每月 500 次硬上限，用完回 429：一樣降級成每趟估算
     if (res.status === 429) { fail("quota"); after(pauseNavitime); return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME }; }
     if (!res.ok) { fail(`http_${res.status}`); return { status: "unavailable", options: [], reason: `NAVITIME ${res.status}` }; }
-    const json = await res.json();
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     const options = toLegOptionsNavitime(json.items ?? []);
     return { status: options.length ? "ok" : "unavailable", options };
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return { status: "unavailable", options: [], reason: "NAVITIME 連線失敗" };
   }
 }
