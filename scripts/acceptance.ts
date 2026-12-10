@@ -1841,6 +1841,34 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
   }
 
+  console.log("\n義大利（2026-12-09 新地區，Camilla 選 1甲＝羅馬＋佛羅倫斯＋威尼斯）");
+  {
+    const d = getMockData("italy");
+    // 通票 12-10 接好（對話讀、程式檢查通過），不再帶 MOCK_DATA
+    check("義大利是歐元、Google 路線、國家 IT、不帶 MOCK_DATA", d.locationInfo.currencyCode === "EUR" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "IT" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標、有官網", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite));
+    check("競技場、烏菲茲、總督宮都歸到義大利地區", [{ lat: 41.8902, lng: 12.4922 }, { lat: 43.7678, lng: 11.2553 }, { lat: 45.4336, lng: 12.3404 }].every(p => findRegion(p)?.key === "italy"));
+    // 通票條款原名（Roma Pass 清單、Firenzecard 清單）要對得到門票，讀完條款才算得出省多少
+    const terms: [string, string][] = [["Parco archeologico del Colosseo, Foro Romano & Palatino", "tkt_COLOSSEO_24H"], ["Museo Nazionale di Castel Sant’Angelo", "tkt_CASTEL_SANTANGELO"], ["Galleria Borghese", "tkt_BORGHESE"], ["Gallerie degli Uffizi", "tkt_UFFIZI"], ["Gallery of the Academy", "tkt_ACCADEMIA_FI"], ["Palazzo Vecchio Museum", "tkt_PALAZZO_VECCHIO"]];
+    const misses = terms.filter(([n, id]) => matchName(n, d.attractions).ticketId !== id);
+    check("Roma Pass、Firenzecard 條款原名對得到門票（競技場、聖天使堡、博格賽、烏菲茲、學院、舊宮）", misses.length === 0, JSON.stringify(misses.map(([n]) => [n, matchName(n, d.attractions)])));
+    // ATAC 手寫 4 張：只含 ATAC 的地鐵、電車、公車
+    check("ATAC 24H／48H／72H／CIS 都在、都是交通票", ["24H", "48H", "72H", "CIS"].every(k => d.passes.some(p => p.category === "transport" && p.groupName === "ATAC 羅馬交通票" && p.id.includes(k))), JSON.stringify(d.passes.map(p => p.id)));
+    // 城際火車手寫（Trenitalia Base 全價）：羅馬飯店 → 佛羅倫斯飯店 → 威尼斯飯店
+    const trip: ItineraryDay[] = [
+      { dayIndex: 1, lodging: { name: "羅馬的飯店", lat: 41.9, lng: 12.49 }, items: [ticket("tkt_COLOSSEO_24H")] },
+      { dayIndex: 2, lodging: { name: "佛羅倫斯的飯店", lat: 43.772, lng: 11.254 }, items: [ticket("tkt_UFFIZI")] },
+      { dayIndex: 3, lodging: { name: "威尼斯的飯店", lat: 45.437, lng: 12.336 }, items: [ticket("tkt_SAN_MARCO_MUSEUMS")] },
+    ];
+    const legReqs = buildLegRequests(trip, d, "2027-05-25", new Date("2026-12-09T00:00:00Z"));
+    check("羅馬 → 佛羅倫斯：用手寫火車（高鐵 €55、區域車 €25.75）", legReqs.some(r => r.dayIndex === 2 && r.manual?.options.some(o => o.fare === 55) && r.manual?.options.some(o => o.fare === 25.75)), JSON.stringify(legReqs.map(r => `${r.dayIndex} ${r.fromName}→${r.toName}${r.manual ? "（手寫）" : ""}`)));
+    check("佛羅倫斯 → 威尼斯：用手寫火車（高鐵 €59、區域車 €22.65）", legReqs.some(r => r.dayIndex === 3 && r.manual?.options.some(o => o.fare === 59) && r.manual?.options.some(o => o.fare === 22.65)));
+    check("城際火車都有官方出處", (d.manualRoutes ?? []).every(r => r.provenance.is_official));
+    // 對話讀的 16 張（契約 v3.30，決定 66）：檢查方式要誠實標「程式檢查+對話讀」，不能冒充 AI 核對過
+    const read16 = d.passes.filter(p => p.review?.method === "autocheck+session_read");
+    check("義大利對話讀的通票 16 張都標 autocheck+session_read", read16.length === 16, String(read16.length));
+    check("Roma Pass 48H €38、72H €62.90；Firenzecard €85；MUVE €50；OMNIA €149", [["_RP48", 38], ["_RP72", 62.9], ["_FC72", 85], ["_MUVE", 50], ["_OMNIA72", 149]].every(([k, pr]) => d.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(d.passes.map(p => [p.id, p.price])));
+  }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）");
   {
     const d = getMockData("macau");

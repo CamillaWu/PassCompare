@@ -35,7 +35,7 @@ import { z } from "zod";
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.29.0";
+export const CONTRACT_VERSION = "3.30.0";
 
 // ==========================================
 // 出處與旗標
@@ -704,12 +704,14 @@ export const PassSchema = z.object({
    * AI 讀條款產生的資料是怎麼檢查的（v3.7，決定 41，2026-11-26 Camilla 選甲＋乙，PRD 4.2）。人手寫的資料沒有這個欄位。
    * 可靠度靠程式檢查＋另一個 AI 核對＋附原文，判斷單位是每一條規則：沒通過的規則標 certainty: "unclear"（引擎當不確定），
    * 不再標整張票「未經人工確認」。
-   * method：autocheck+ai_verify＝程式檢查＋AI 核對；manual＝舊流程人工勾確認清單（函館一日券）
+   * method：autocheck+ai_verify＝程式檢查＋AI 核對；manual＝舊流程人工勾確認清單（函館一日券）；
+   * autocheck+session_read＝程式檢查通過、由對話中的 Claude 讀，沒有 AI 核對也沒有獨立讀第二次（v3.30，決定 66，2026-12-10 Camilla 選甲。
+   * 為什麼不標 autocheck+ai_verify：沒做 AI 核對，標了會誤導；有 API 重讀與 verify 後重新 publish 才改回去）
    */
   review: z.object({
     model: z.string(),
     checkedAt: z.string().datetime(),
-    method: z.enum(["autocheck+ai_verify", "manual"]),
+    method: z.enum(["autocheck+ai_verify", "manual", "autocheck+session_read"]),
   }).optional(),
   flags: z.array(DataFlagSchema).default([]),
 });
