@@ -30,12 +30,13 @@ import { z } from "zod";
  *    （v3.24 交通涵蓋只算適用城市在另一條分支，這條先合的話版本號照文件取 3.25.0）
  *  - v3.26（決定 62）：額度項目加 quotaSlot＝「選項裡再選一」，例 Budapest Card FLEXI 第 7 項「4 處景點選 1」
  *  - v3.27（決定 63）：城市加 fareCaps（感應卡每日／每週封頂）與 fareZones（倫敦車站分區），自付車錢套上限
+ *  - v3.31（決定 67）：通票加每天可用時段 hoursOfUse；換日時間 dayBoundary 從只記改成會算；景點的 time_window 照推算時刻算
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.30.0";
+export const CONTRACT_VERSION = "3.31.0";
 
 // ==========================================
 // 出處與旗標
@@ -261,7 +262,10 @@ export const UnavailableRangeSchema = z
   .refine(r => r.start.length === 5 || r.start <= r.end, { message: "有年份的區間 start 不能比 end 晚" });
 
 export const CoverageConditionSchema = z.discriminatedUnion("kind", [
-  /** 只在某段時間內有效。行程沒有幾點到，所以引擎不算，當作沒涵蓋並揭露 */
+  /**
+   * 只在某段時間內有效（「15:00 前入場免費」）。v3.31（決定 67）起照推算到達時刻算：在時段內＝涵蓋，時段外＝自己付。
+   * otherwise 的折扣照舊只顯示不算錢。時刻是推算的，寫進計算前提
+   */
   z.object({
     kind: z.literal("time_window"),
     until: z.string().optional(),
@@ -654,6 +658,21 @@ export const AttractionSchema = z.object({
   ticketOptions: z.array(TicketSchema),
 }).refine(a => a.kind === "area" || a.ticketOptions.length > 0, { message: "景點至少要有一個票種（區域除外）", path: ["ticketOptions"] });
 
+const HHMM = /^\d{2}:\d{2}$/;
+
+/**
+ * 一段可用時段（v3.31，決定 67）。from、until 是時鐘時刻，都含當下那一分（「16:00 乘車分まで有效」寫 until "16:00"）。
+ * 早於 dayBoundary 的時刻算隔天凌晨（Bayern-Ticket：dayBoundary "03:00"、from "09:00"，until 不填＝用到隔天 03:00）。
+ * from 不填＝從換日起，until 不填＝到換日前
+ */
+export const HoursOfUseSchema = z.object({
+  from: z.string().regex(HHMM).optional(),
+  until: z.string().regex(HHMM).optional(),
+  /** 0 = 週日 … 6 = 週六。沒填＝其他日子 */
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1).optional(),
+  evidence,
+});
+
 /** 通票。景點通票與交通通票共用同一個型別，用 category 區分顯示分組。 */
 export const PassSchema = z.object({
   id: z.string(),
@@ -678,8 +697,23 @@ export const PassSchema = z.object({
    * purchase 包含「儲值」（決定 30）：氣候同行卡短期券從儲值那天起算
    */
   startTrigger: z.enum(["first_use", "specified_date", "purchase"]).optional(),
-  /** 記：換日時間，例如大阪 1 日券是 03:00 */
-  dayBoundary: z.string().optional(),
+  /**
+   * 換日時間 HH:MM（v3.31 起會算，決定 67；以前只記）。票的「一天」從這個時刻到隔天這個時刻。
+   * 例：大阪周遊卡、Greater Tokyo Pass 03:00；Bayern-Ticket 用到隔天 03:00；Munich City Pass 到期隔天 06:00。
+   * 為什麼要算：行程一天可以排到過午夜，半夜的末班車算不算在這張票裡，看的是這個時刻。
+   * 只用在「連續 N 天、N 個日曆日、任選 N 天」；小時票照開卡時刻算，不看這欄。
+   * 沒填＝照行程的第幾天算（v3.30 以前的做法，不改舊資料的結果）。
+   * Munich City Pass 從第一天 0:00 起算，只有結尾延到 06:00；一律寫成 06:00 會讓第一天 0:00～6:00 不算，那段很少有行程，是保守的方向
+   */
+  dayBoundary: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  /**
+   * 每天可用的時段（v3.31，決定 67）。為什麼要有：沖繩路線バス周遊パス オフ・ピーク券只能 9:00～16:00 上車、
+   * Bayern-Ticket 平日 9:00 起，契約以前裝不下，只能標「沒寫清楚」，交通整段不算錢（4 張票、3 個地區，達到 F13 門檻）。
+   * 引擎看景點的推算到達時刻、路段的推算出發時刻（＝上車時刻）有沒有在時段內；「搭 N 趟」的日子要整天都在時段內才算。
+   * 有好幾筆時，照行程那天的星期幾挑第一筆 weekdays 包含它的（沒填 weekdays 的那筆當其他日子）；
+   * 沒有出發日期、或那天是國定假日（沒有假日曆）時，取最嚴的一筆（保守）
+   */
+  hoursOfUse: z.array(HoursOfUseSchema).min(1).optional(),
   coverage: z.array(CoverageSchema).default([]),
   /**
    * 用掉的門票原價合計上限（v3.20，決定 56），跟 price 同一種貨幣。例 Go City 香港全包票 1 日 HK$2,200（purse value）。
@@ -1051,6 +1085,7 @@ export type Provenance = z.infer<typeof ProvenanceSchema>;
 export type DataFlag = z.infer<typeof DataFlagSchema>;
 export type Validity = z.infer<typeof ValiditySchema>;
 export type UsableOn = z.infer<typeof UsableOnSchema>;
+export type HoursOfUse = z.infer<typeof HoursOfUseSchema>;
 export type Discount = z.infer<typeof DiscountSchema>;
 export type CoverageCondition = z.infer<typeof CoverageConditionSchema>;
 export type CoverageMatch = z.infer<typeof CoverageMatchSchema>;
