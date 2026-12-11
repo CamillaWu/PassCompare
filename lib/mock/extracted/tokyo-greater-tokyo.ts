@@ -222,7 +222,7 @@ export const TOKYO_GREATER_TOKYO: Pass = PassSchema.parse({
     ],
     "region": "東京近郊"
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。東京近郊 13 家私鐵、地鐵與都營巴士連續 5 天無限搭（不含 JR、箱根）；限訪日旅客。各家可搭範圍只在地圖，標不確定。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。東京近郊 13 家私鐵、地鐵與都營巴士連續 5 天無限搭（不含 JR、箱根）；限訪日旅客。各家可搭範圍只在地圖，標不確定。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-09T19:29:41.000Z",

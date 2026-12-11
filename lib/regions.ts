@@ -12,12 +12,11 @@ export const REGION_RADIUS_KM = 30;
 
 interface Region { key: string; name: string; centers: { lat: number; lng: number }[] }
 
-/** 城市資料有中心點就用它；大阪的示範資料沒有，補車站座標（東京 2026-12-11 有了城市清單，不用再補） */
+/** 城市資料有中心點就用它；資料沒有城市清單的地區在這裡補車站座標（東京 2026-12-11 有了城市清單，不用再補，目前沒有要補的） */
 const EXTRA_CENTERS: Record<string, { lat: number; lng: number }[]> = {
-  osaka: [{ lat: 34.7025, lng: 135.4959 }],
 };
 
-export const REGIONS: Region[] = ["tokyo", "osaka", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy"].map(key => {
+export const REGIONS: Region[] = ["tokyo", "kansai", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy", "fukuoka", "london", "newyork", "germany", "paris"].map(key => {
   const data = getMockData(key);
   const centers = [...data.cities.map(c => c.center), ...(EXTRA_CENTERS[key] ?? [])];
   return { key, name: data.locationInfo.cityName, centers };

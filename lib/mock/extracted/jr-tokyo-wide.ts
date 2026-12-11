@@ -333,7 +333,7 @@ export const JR_TOKYO_WIDE: Pass = PassSchema.parse({
     ],
     "region": "關東"
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。關東 JR 東日本（含新幹線指定區間）、東京單軌、富士急、伊豆急等，連續 3 天；不含東海道新幹線；綠色車廂要另付。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。關東 JR 東日本（含新幹線指定區間）、東京單軌、富士急、伊豆急等，連續 3 天；不含東海道新幹線；綠色車廂要另付。",
   "purchaseChannels": [
     {
       "kind": "official_info",

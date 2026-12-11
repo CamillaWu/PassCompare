@@ -1097,7 +1097,7 @@ export const HAKONE_FREEPASS_ODAWARA_3D: Pass = PassSchema.parse({
       "箱根"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。只含箱根區：箱根登山電車、纜車、空中纜車、海賊船，連續 3 天；新宿到小田原要另買；箱根巴士只寫指定區域。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。只含箱根區：箱根登山電車、纜車、空中纜車、海賊船，連續 3 天；新宿到小田原要另買；箱根巴士只寫指定區域。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:15:15.030Z",

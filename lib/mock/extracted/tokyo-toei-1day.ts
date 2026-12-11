@@ -147,7 +147,7 @@ export const TOKYO_TOEI_1DAY: Pass = PassSchema.parse({
       "東京"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。都營地下鐵、都營巴士、都電荒川線、日暮里舍人線，使用當天無限搭；不含東京 Metro。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。都營地下鐵、都營巴士、都電荒川線、日暮里舍人線，使用當天無限搭；不含東京 Metro。",
   "purchaseChannels": [
     {
       "kind": "official_info",

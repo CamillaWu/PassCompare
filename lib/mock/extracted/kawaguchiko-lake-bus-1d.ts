@@ -127,7 +127,7 @@ export const KAWAGUCHIKO_LAKE_BUS_1D: Pass = PassSchema.parse({
       "河口湖"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士 1 天；手機票。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士 1 天；手機票。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-09T19:02:39.000Z",

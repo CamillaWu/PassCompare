@@ -180,7 +180,7 @@ export const TOKYO_JR_TOKYO_FREE: Pass = PassSchema.parse({
       "東京"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。東京 23 區內 JR 普通快速自由席、東京 Metro、都營地下鐵、都營巴士、都電、日暮里舍人線，當天無限搭；JR 範圍原文沒列站。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。東京 23 區內 JR 普通快速自由席、東京 Metro、都營地下鐵、都營巴士、都電、日暮里舍人線，當天無限搭；JR 範圍原文沒列站。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-09T19:02:37.000Z",

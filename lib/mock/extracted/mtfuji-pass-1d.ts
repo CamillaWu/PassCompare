@@ -103,7 +103,7 @@ export const MTFUJI_PASS_1D: Pass = PassSchema.parse({
       "河口湖"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。富士山周邊巴士與電車 1 天，含熱門遊樂設施入場；原文沒列業者與路線，交通標不確定。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。富士山周邊巴士與電車 1 天，含熱門遊樂設施入場；原文沒列業者與路線，交通標不確定。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-09T19:02:38.000Z",

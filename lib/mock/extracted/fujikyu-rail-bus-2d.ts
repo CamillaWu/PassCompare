@@ -174,7 +174,7 @@ export const FUJIKYU_RAIL_BUS_2D: Pass = PassSchema.parse({
       "河口湖"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。富士急電車全線、指定路線巴士與富士五湖一般路線巴士，連續 2 天；不含高速巴士、登山巴士；手機票。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。富士急電車全線、指定路線巴士與富士五湖一般路線巴士，連續 2 天；不含高速巴士、登山巴士；手機票。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-09T19:02:38.000Z",

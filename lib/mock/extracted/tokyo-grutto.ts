@@ -2581,7 +2581,7 @@ export const TOKYO_GRUTTO: Pass = PassSchema.parse({
       "東京"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。東京都內外 94 處博物館、美術館、動物園、庭園各免費一次，另 14 處打折；第一次使用起 2 個月，最晚 2027-03-31。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。東京都內外 94 處博物館、美術館、動物園、庭園各免費一次，另 14 處打折；第一次使用起 2 個月，最晚 2027-03-31。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:15:15.750Z",

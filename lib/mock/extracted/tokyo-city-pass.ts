@@ -261,7 +261,7 @@ export const TOKYO_CITY_PASS: Pass = PassSchema.parse({
       "東京"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。東京 Metro 與都營地下鐵 24 小時，加 6 項體驗（淺草寺、築地玉子燒等，多為體驗不是入場）；比價用平常價 ¥2,400，官網常有限時價。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。東京 Metro 與都營地下鐵 24 小時，加 6 項體驗（淺草寺、築地玉子燒等，多為體驗不是入場）；比價用平常價 ¥2,400，官網常有限時價。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:26:00.634Z",

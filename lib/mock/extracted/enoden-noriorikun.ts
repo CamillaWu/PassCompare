@@ -135,7 +135,7 @@ export const ENODEN_NORIORIKUN: Pass = PassSchema.parse({
       "鎌倉"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查，每條規則附原文；還沒有獨立 AI 核對。江之電全線當天無限搭，沿線設施有優惠。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。江之電全線當天無限搭，沿線設施有優惠。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-09T19:02:38.000Z",
