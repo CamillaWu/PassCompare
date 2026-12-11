@@ -2428,6 +2428,335 @@
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
   },
+  "osk_amazing_1": {
+    "name": "OSAKA AMAZING PASS 1day",
+    "focus": "同一組檔案有好幾種票（1 日、2 日、關西機場版 28 小時、伊丹機場版）。只填「OSAKA AMAZING PASS」（不是機場版）的 1day 大人這一張。伊丹機場版不讀。",
+    "files": [
+      {
+        "id": "osk_info",
+        "tier": "terms",
+        "name": "INFORMATION｜OSAKA AMAZING PASS",
+        "url": "https://osaka-amazing-pass.com/en/info.html",
+        "file": "【F8 大阪】OSAKA AMAZING PASS 票種、價格與注意事項（英文官網原文）.html"
+      },
+      {
+        "id": "osk_free",
+        "tier": "terms",
+        "name": "Participating attractions with the OSAKA AMAZING PASS",
+        "url": "https://osaka-amazing-pass.com/en/service_free.html",
+        "file": "【F8 大阪】OSAKA AMAZING PASS 免費入場設施清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "osk_amazing_2": {
+    "name": "OSAKA AMAZING PASS 2day",
+    "focus": "同一組檔案有好幾種票。只填「OSAKA AMAZING PASS」（不是機場版）的 2day 這一張。伊丹機場版不讀。",
+    "files": [
+      {
+        "id": "osk_info",
+        "tier": "terms",
+        "name": "INFORMATION｜OSAKA AMAZING PASS",
+        "url": "https://osaka-amazing-pass.com/en/info.html",
+        "file": "【F8 大阪】OSAKA AMAZING PASS 票種、價格與注意事項（英文官網原文）.html"
+      },
+      {
+        "id": "osk_free",
+        "tier": "terms",
+        "name": "Participating attractions with the OSAKA AMAZING PASS",
+        "url": "https://osaka-amazing-pass.com/en/service_free.html",
+        "file": "【F8 大阪】OSAKA AMAZING PASS 免費入場設施清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "osk_amazing_kix28": {
+    "name": "OSAKA AMAZING PASS 關西機場版 28 小時券",
+    "focus": "同一組檔案有好幾種票。只填「Kansai International Airport (KIX) ver.」的 28-hour Ticket 這一張。設施清單的第 40、41 項是伊丹機場版專用，不要放進來。",
+    "files": [
+      {
+        "id": "osk_info",
+        "tier": "terms",
+        "name": "INFORMATION｜OSAKA AMAZING PASS",
+        "url": "https://osaka-amazing-pass.com/en/info.html",
+        "file": "【F8 大阪】OSAKA AMAZING PASS 票種、價格與注意事項（英文官網原文）.html"
+      },
+      {
+        "id": "osk_free",
+        "tier": "terms",
+        "name": "Participating attractions with the OSAKA AMAZING PASS",
+        "url": "https://osaka-amazing-pass.com/en/service_free.html",
+        "file": "【F8 大阪】OSAKA AMAZING PASS 免費入場設施清單（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "jr_kansai_mini": {
+    "name": "JR 西日本 Kansai Mini Pass 3 日",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "jrmini",
+        "tier": "terms",
+        "name": "Kansai Mini Pass｜JR-WEST RAIL PASS",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansaimini/",
+        "file": "【F8 關西】JR西日本 Kansai Mini Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "jr_kansai_wide": {
+    "name": "JR 西日本 Kansai WIDE Area Pass 5 日",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "jrwide",
+        "tier": "terms",
+        "name": "Kansai WIDE Area Pass｜JR-WEST RAIL PASS",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansai_wide/",
+        "file": "【F8 關西】JR西日本 Kansai WIDE Area Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kansai_lite_2": {
+    "name": "KANSAI RAILWAY PASS LITE 2 日",
+    "focus": "同一頁有 2 日、3 日兩種，只填 2DAY PASS 大人這一張。範圍圖是官方其他頁面。",
+    "files": [
+      {
+        "id": "lite",
+        "tier": "terms",
+        "name": "KANSAI RAILWAY PASS LITE (English)｜SURUTTO KANSAI",
+        "url": "https://www.surutto.com/kansai_rwpl/en/krp.html",
+        "file": "【F8 關西】KANSAI RAILWAY PASS LITE（英文官網原文）.html"
+      },
+      {
+        "id": "litemap",
+        "tier": "official_other",
+        "name": "KANSAI RAILWAY PASS LITE Available Area MAP（2026-04）",
+        "url": "https://www.surutto.com/kansai_rwpl/en/krp.html",
+        "file": "【F8 關西】KANSAI RAILWAY PASS LITE 範圍圖 2026（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kansai_lite_3": {
+    "name": "KANSAI RAILWAY PASS LITE 3 日",
+    "focus": "同一頁有 2 日、3 日兩種，只填 3DAY PASS 大人這一張。範圍圖是官方其他頁面。",
+    "files": [
+      {
+        "id": "lite",
+        "tier": "terms",
+        "name": "KANSAI RAILWAY PASS LITE (English)｜SURUTTO KANSAI",
+        "url": "https://www.surutto.com/kansai_rwpl/en/krp.html",
+        "file": "【F8 關西】KANSAI RAILWAY PASS LITE（英文官網原文）.html"
+      },
+      {
+        "id": "litemap",
+        "tier": "official_other",
+        "name": "KANSAI RAILWAY PASS LITE Available Area MAP（2026-04）",
+        "url": "https://www.surutto.com/kansai_rwpl/en/krp.html",
+        "file": "【F8 關西】KANSAI RAILWAY PASS LITE 範圍圖 2026（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "one_kansai_kyoto": {
+    "name": "ONE KANSAI 京都満喫3wayパス",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "onekansai",
+        "tier": "terms",
+        "name": "〈デジタル企画券〉ONE KANSAI 京都満喫3wayパス｜阪急電鉄",
+        "url": "https://www.hankyu.co.jp/ticket/otoku/013943.html",
+        "file": "【F8 關西】ONE KANSAI 京都満喫3wayパス（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kh_ko_1day": {
+    "name": "京阪 KYOTO-OSAKA SIGHTSEEING PASS 1day",
+    "focus": "同一頁有 4 種票（京都大阪、京都，各有 1 日與 24 小時），只填「KYOTO-OSAKA SIGHTSEEING PASS」的 1 DAY 這一張。範圍圖是官方其他頁面。",
+    "files": [
+      {
+        "id": "kh",
+        "tier": "terms",
+        "name": "Special Sightseeing Pass｜Keihan Electric Railway",
+        "url": "https://www.keihan.co.jp/travel/en/trains/passes-for-visitors-to-japan/kyoto-osaka.html",
+        "file": "【F8 關西】京阪 KYOTO-OSAKA／KYOTO SIGHTSEEING PASS（英文官網原文）.html"
+      },
+      {
+        "id": "khmap_ko",
+        "tier": "official_other",
+        "name": "KYOTO-OSAKA SIGHTSEEING PASS Valid area（2026-04）",
+        "url": "https://www.keihan.co.jp/travel/en/pdf/trains/passes-for-visitors-to-japan/Kyoto_Osaka_Validarea.pdf",
+        "file": "【F8 關西】京阪 KYOTO-OSAKA SIGHTSEEING PASS 範圍圖（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kh_ko_24h": {
+    "name": "京阪 KYOTO-OSAKA SIGHTSEEING PASS 24hours",
+    "focus": "同一頁有 4 種票，只填「KYOTO-OSAKA SIGHTSEEING PASS」的 24 HOURS 這一張。範圍圖是官方其他頁面。",
+    "files": [
+      {
+        "id": "kh",
+        "tier": "terms",
+        "name": "Special Sightseeing Pass｜Keihan Electric Railway",
+        "url": "https://www.keihan.co.jp/travel/en/trains/passes-for-visitors-to-japan/kyoto-osaka.html",
+        "file": "【F8 關西】京阪 KYOTO-OSAKA／KYOTO SIGHTSEEING PASS（英文官網原文）.html"
+      },
+      {
+        "id": "khmap_ko",
+        "tier": "official_other",
+        "name": "KYOTO-OSAKA SIGHTSEEING PASS Valid area（2026-04）",
+        "url": "https://www.keihan.co.jp/travel/en/pdf/trains/passes-for-visitors-to-japan/Kyoto_Osaka_Validarea.pdf",
+        "file": "【F8 關西】京阪 KYOTO-OSAKA SIGHTSEEING PASS 範圍圖（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kh_k_1day": {
+    "name": "京阪 KYOTO SIGHTSEEING PASS 1day",
+    "focus": "同一頁有 4 種票，只填「KYOTO SIGHTSEEING PASS」（不是京都大阪）的 1 DAY 這一張。範圍圖是官方其他頁面。",
+    "files": [
+      {
+        "id": "kh",
+        "tier": "terms",
+        "name": "Special Sightseeing Pass｜Keihan Electric Railway",
+        "url": "https://www.keihan.co.jp/travel/en/trains/passes-for-visitors-to-japan/kyoto-osaka.html",
+        "file": "【F8 關西】京阪 KYOTO-OSAKA／KYOTO SIGHTSEEING PASS（英文官網原文）.html"
+      },
+      {
+        "id": "khmap_k",
+        "tier": "official_other",
+        "name": "KYOTO SIGHTSEEING PASS Valid area（2026-04）",
+        "url": "https://www.keihan.co.jp/travel/en/pdf/trains/passes-for-visitors-to-japan/Kyoto_Validarea.pdf",
+        "file": "【F8 京都】京阪 KYOTO SIGHTSEEING PASS 範圍圖（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kh_k_24h": {
+    "name": "京阪 KYOTO SIGHTSEEING PASS 24hours",
+    "focus": "同一頁有 4 種票，只填「KYOTO SIGHTSEEING PASS」（不是京都大阪）的 24 HOURS 這一張。範圍圖是官方其他頁面。",
+    "files": [
+      {
+        "id": "kh",
+        "tier": "terms",
+        "name": "Special Sightseeing Pass｜Keihan Electric Railway",
+        "url": "https://www.keihan.co.jp/travel/en/trains/passes-for-visitors-to-japan/kyoto-osaka.html",
+        "file": "【F8 關西】京阪 KYOTO-OSAKA／KYOTO SIGHTSEEING PASS（英文官網原文）.html"
+      },
+      {
+        "id": "khmap_k",
+        "tier": "official_other",
+        "name": "KYOTO SIGHTSEEING PASS Valid area（2026-04）",
+        "url": "https://www.keihan.co.jp/travel/en/pdf/trains/passes-for-visitors-to-japan/Kyoto_Validarea.pdf",
+        "file": "【F8 京都】京阪 KYOTO SIGHTSEEING PASS 範圍圖（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kh_osaka_metro": {
+    "name": "京阪 KYOTO-OSAKA SIGHTSEEING PASS 1day（Osaka Metro 版）",
+    "focus": "只填大人 1 DAY 這一張。",
+    "files": [
+      {
+        "id": "khosaka",
+        "tier": "terms",
+        "name": "KYOTO-OSAKA SIGHTSEEING PASS 1day (Osaka Metro)｜Keihan Electric Railway",
+        "url": "https://www.keihan.co.jp/travel/en/trains/passes-for-visitors-to-japan/osaka-subway.html",
+        "file": "【F8 關西】京阪 KYOTO-OSAKA SIGHTSEEING PASS Osaka Metro 版（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kintetsu_1day": {
+    "name": "近鐵 KINTETSU RAIL PASS 1day",
+    "focus": "同一組檔案有 4 頁（1day、2day、5day、5day plus），只填「KINTETSU RAIL PASS 1day」大人這一張。",
+    "files": [
+      {
+        "id": "kintetsu",
+        "tier": "terms",
+        "name": "KINTETSU RAIL PASS｜Kintetsu Railway",
+        "url": "https://www.kintetsu.co.jp/foreign/english/ticket/krp_1day.html",
+        "file": "【F8 奈良】KINTETSU RAIL PASS 1day／2day／5day／5day plus（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kintetsu_2day": {
+    "name": "近鐵 KINTETSU RAIL PASS 2day",
+    "focus": "同一組檔案有 4 頁，只填「KINTETSU RAIL PASS 2day」大人這一張。",
+    "files": [
+      {
+        "id": "kintetsu",
+        "tier": "terms",
+        "name": "KINTETSU RAIL PASS｜Kintetsu Railway",
+        "url": "https://www.kintetsu.co.jp/foreign/english/ticket/krp_1day.html",
+        "file": "【F8 奈良】KINTETSU RAIL PASS 1day／2day／5day／5day plus（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kintetsu_5day": {
+    "name": "近鐵 KINTETSU RAIL PASS 5day",
+    "focus": "同一組檔案有 4 頁，只填「KINTETSU RAIL PASS 5day」（不是 5day plus）大人這一張。",
+    "files": [
+      {
+        "id": "kintetsu",
+        "tier": "terms",
+        "name": "KINTETSU RAIL PASS｜Kintetsu Railway",
+        "url": "https://www.kintetsu.co.jp/foreign/english/ticket/krp_1day.html",
+        "file": "【F8 奈良】KINTETSU RAIL PASS 1day／2day／5day／5day plus（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kintetsu_5dayplus": {
+    "name": "近鐵 KINTETSU RAIL PASS 5day plus",
+    "focus": "同一組檔案有 4 頁，只填「KINTETSU RAIL PASS 5day plus」大人這一張。",
+    "files": [
+      {
+        "id": "kintetsu",
+        "tier": "terms",
+        "name": "KINTETSU RAIL PASS｜Kintetsu Railway",
+        "url": "https://www.kintetsu.co.jp/foreign/english/ticket/krp_1day.html",
+        "file": "【F8 奈良】KINTETSU RAIL PASS 1day／2day／5day／5day plus（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kobe_machimeguri_area": {
+    "name": "神戶街めぐり1dayクーポン 神戸エリア版",
+    "focus": "同一頁有兩種票（神戸エリア版、阪急拡大版），只填「神戸エリア版」大人這一張。",
+    "files": [
+      {
+        "id": "kobe",
+        "tier": "terms",
+        "name": "〈デジタル企画券〉神戸街めぐり１dayクーポン 2026年度｜阪急電鉄",
+        "url": "https://www.hankyu.co.jp/ticket/otoku/014065.html",
+        "file": "【F8 神戶】神戸街めぐり1dayクーポン 2026年度（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "kobe_machimeguri_hankyu": {
+    "name": "神戶街めぐり1dayクーポン 阪急拡大版",
+    "focus": "同一頁有兩種票（神戸エリア版、阪急拡大版），只填「阪急拡大版」大人這一張。",
+    "files": [
+      {
+        "id": "kobe",
+        "tier": "terms",
+        "name": "〈デジタル企画券〉神戸街めぐり１dayクーポン 2026年度｜阪急電鉄",
+        "url": "https://www.hankyu.co.jp/ticket/otoku/014065.html",
+        "file": "【F8 神戶】神戸街めぐり1dayクーポン 2026年度（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
   "oki_jtb_tokutoku3": {
     "name": "JTB 沖縄とくとく3パス",
     "focus": "只填大人一張（下期＝2026-10-01～2027-04-04 使用）。16 處設施任選 3 處、各 1 次，不含美ら海水族館。",
