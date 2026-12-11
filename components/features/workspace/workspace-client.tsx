@@ -626,6 +626,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 金額只顯示一種幣別，可以切換（E、F 站，2026-11-26 Camilla）：預設台幣（熟悉的貨幣才知道價值），沒有匯率就用當地貨幣
   const [money, setMoney] = useState<"twd" | "local">("twd");
+  const [fxInfoOpen, setFxInfoOpen] = useState(false);
   const fmtFor = useCallback((currency: string) => (n: number) => {
     if (money === "twd" && currency !== "TWD") {
       const t = toTwd(n, currency, fx);
@@ -642,36 +643,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     return { symbol: sym, toShown: n => n, fromShown: n => n };
   }, [money, fx, currentData.locationInfo]);
   const localSymbols = [...new Set(comparisons.map(c => c.data.locationInfo.currencySymbol))].join("／") || currentData.locationInfo.currencySymbol;
-  const currencyToggle = fx ? (
-    <span className="inline-flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-sm text-slate-500">
-      {/* 匯率說明放在左邊：切到當地貨幣時只隱藏、不拿掉，切換按鈕才不會跳（2026-12-01 Camilla）。
-          以前放在按鈕右邊，隱藏後右邊空一塊，按鈕對不齊右邊（2026-12-07 Camilla） */}
-      <span className={`text-xs text-slate-400 ${money === "twd" ? "" : "invisible"}`} aria-hidden={money !== "twd"}>約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>
-      <span className="whitespace-nowrap">金額顯示</span>
-      <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
-        {(["twd", "local"] as const).map(m => (
-          <button key={m} onClick={() => setMoney(m)} className={`whitespace-nowrap px-2.5 py-1 ${money === m ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
-            {m === "twd" ? "台幣" : `當地（${localSymbols}）`}
-          </button>
-        ))}
-      </span>
-    </span>
-  ) : fxFailed ? (
-    <span className="text-sm text-slate-500">暫時抓不到匯率，金額用當地貨幣（{localSymbols}）顯示</span>
-  ) : null;
-  // 手機（2026-12-07 Camilla 選乙）：標題區只留一行說明，幣別改成一顆小按鈕，點了整頁一起換。
-  // 原本標題在左、匯率說明與切換在右、「以官網為準」又回左邊，忽左忽右用掉四五行。
-  // 按鈕後來從金額句尾搬到標題右邊（2026-12-07 Camilla）：句尾會隨字數換行跑版；放標題旁位置固定，手指也好按
-  const moneySwitch = fx ? (
-    <button onClick={() => setMoney(m => (m === "twd" ? "local" : "twd"))}
-      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-500"
-      aria-label={money === "twd" ? `改用當地貨幣（${localSymbols}）顯示` : "改用台幣顯示"}>
-      <span className={money === "twd" ? "font-semibold text-slate-900" : ""}>NT$</span>⇄<span className={money === "local" ? "font-semibold text-slate-900" : ""}>{localSymbols}</span>
-    </button>
-  ) : null;
-  const moneyNote = fx
-    ? (money === "twd" ? `・台幣為中央銀行 ${fx.date.slice(5).replace("-", "/")} 匯率約略換算` : "")
-    : fxFailed ? `・暫時抓不到匯率，金額用當地貨幣（${localSymbols}）顯示` : "";
   // 居民價開關（決定 69）：這個地區的資料裡有分價門票就一直顯示，沒有的地區看不到。
   // 不看行程裡有沒有那張票（2026-12-11 Camilla 選乙）：以前跟著行程判斷，加入或拿掉羅浮宮時開關忽然出現、消失，
   // 下面的分頁被推來推去
@@ -689,6 +660,45 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </span>
     </span>
   ) : null;
+  // 匯率出處收進 ⓘ（2026-12-11 Camilla）：以前是一行灰字，切到當地貨幣時隱藏，開關中間空一塊、看起來很怪。
+  // 改成點了才展開，跟完整比較畫面同一種做法。切當地貨幣時 ⓘ 照樣在，位置不動
+  const currencyToggle = fx ? (
+    <span className="relative inline-flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-sm text-slate-500">
+      {residencySwitch && <span className="mr-2.5">{residencySwitch}</span>}
+      <span className="whitespace-nowrap">金額顯示</span>
+      <button onClick={() => setFxInfoOpen(o => !o)} className="p-1 -m-1 text-slate-400 hover:text-slate-600" aria-label="台幣怎麼換算的" aria-expanded={fxInfoOpen}>
+        <Info className="w-3.5 h-3.5" />
+      </button>
+      <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
+        {(["twd", "local"] as const).map(m => (
+          <button key={m} onClick={() => setMoney(m)} className={`whitespace-nowrap px-2.5 py-1 ${money === m ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
+            {m === "twd" ? "台幣" : `當地（${localSymbols}）`}
+          </button>
+        ))}
+      </span>
+      {/* 浮在下面，不推動下面的內容 */}
+      {fxInfoOpen && (
+        <span className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 shadow-sm">
+          台幣是用中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率約略換算
+        </span>
+      )}
+    </span>
+  ) : fxFailed ? (
+    <span className="text-sm text-slate-500">暫時抓不到匯率，金額用當地貨幣（{localSymbols}）顯示</span>
+  ) : null;
+  // 手機（2026-12-07 Camilla 選乙）：標題區只留一行說明，幣別改成一顆小按鈕，點了整頁一起換。
+  // 原本標題在左、匯率說明與切換在右、「以官網為準」又回左邊，忽左忽右用掉四五行。
+  // 按鈕後來從金額句尾搬到標題右邊（2026-12-07 Camilla）：句尾會隨字數換行跑版；放標題旁位置固定，手指也好按
+  const moneySwitch = fx ? (
+    <button onClick={() => setMoney(m => (m === "twd" ? "local" : "twd"))}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-500"
+      aria-label={money === "twd" ? `改用當地貨幣（${localSymbols}）顯示` : "改用台幣顯示"}>
+      <span className={money === "twd" ? "font-semibold text-slate-900" : ""}>NT$</span>⇄<span className={money === "local" ? "font-semibold text-slate-900" : ""}>{localSymbols}</span>
+    </button>
+  ) : null;
+  const moneyNote = fx
+    ? (money === "twd" ? `・台幣為中央銀行 ${fx.date.slice(5).replace("-", "/")} 匯率約略換算` : "")
+    : fxFailed ? `・暫時抓不到匯率，金額用當地貨幣（${localSymbols}）顯示` : "";
   // 手機版（2026-12-11 Camilla 選乙）：跟 NT$⇄€ 一樣是一顆小按鈕放標題列，不多佔一行，下面的分頁位置跟其他地區一樣
   const residencyButton = hasResidentPrice ? (
     <button onClick={() => setResidency(residency ? undefined : "EEA")}
@@ -1108,9 +1118,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          </div>
          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
-           {comparisons.length > 0 && (residencySwitch ? (
+           {/* 抓不到匯率時沒有幣別切換，門票價開關自己放右邊 */}
+           {comparisons.length > 0 && (fx ? currencyToggle : (
              <span className="inline-flex flex-wrap items-center justify-end gap-x-4 gap-y-1">{residencySwitch}{currencyToggle}</span>
-           ) : currencyToggle)}
+           ))}
            {/* 以官網為準（2026-12-07 Camilla 選甲：放在結果標題下一行灰字）。整頁只說一次：
                每張方案都放會重複到沒人看；放頁尾等於沒放。佔滿一整列，才會換行到標題下方 */}
            {comparisons.length > 0 && (
