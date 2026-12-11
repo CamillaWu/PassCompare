@@ -74,8 +74,8 @@ export function PlaceSearch({ onPicked, compact = false }: {
     if (!res.found) { setMessage(res.error ? PLACE_SERVICE_DOWN : "查不到這個地點的位置，請換個寫法再試一次"); return; }
     if (!res.region) {
       // 冷門地區的背景讀取還沒做（UJM A 站第一步決定 2）。做好就拿掉這段
-      // 地區清單手寫：從 lib/regions 拿會把所有示範資料打包進首頁。新增地區要記得補（2026-12-08 加奧地利、12-09 加釜山、香港、澳門、義大利、福岡，12-11 加德國）
-      setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京、大阪、首爾、北海道、奧地利（維也納、哈修塔特、薩爾斯堡）、釜山、香港、澳門、義大利（羅馬、佛羅倫斯、威尼斯）、福岡（含太宰府、柳川、北九州、由布院、別府）、德國（慕尼黑、新天鵝堡、柏林）；其他地區之後會自動在背景查。`);
+      // 地區清單手寫：從 lib/regions 拿會把所有示範資料打包進首頁。新增地區要記得補（2026-12-08 加奧地利、12-09 加釜山、香港、澳門、義大利、福岡、12-11 加倫敦、紐約、德國）
+      setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京、大阪、首爾、北海道、奧地利（維也納、哈修塔特、薩爾斯堡）、釜山、香港、澳門、義大利（羅馬、佛羅倫斯、威尼斯）、福岡（含太宰府、柳川、北九州、由布院、別府）、倫敦、紐約、德國（慕尼黑、新天鵝堡、柏林）；其他地區之後會自動在背景查。`);
       return;
     }
     const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region, isArea: res.kind === "area", foodShop: !!res.foodShop };

@@ -2637,6 +2637,48 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("通票說明寫平日、週末時段與換日時間", !!bComp?.notes?.includes("週一二三四五 09:00 起（到隔天 03:00）") && !!bComp?.notes?.includes("每天 03:00 換日"), bComp?.notes);
   }
 
+  console.log("\n倫敦、紐約地區資料（2026-12-11 接上網站）");
+  {
+    const ldn = getMockData("london"), ny = getMockData("newyork");
+    check("倫敦、紐約是真資料：不帶 MOCK_DATA", !ldn.meta.flags.includes("MOCK_DATA") && !ny.meta.flags.includes("MOCK_DATA"));
+    check("倫敦 16 張通票（London Pass 8、Explorer 6、Uber Boat 2）、紐約 21 張", ldn.passes.length === 16 && ny.passes.length === 21, `${ldn.passes.length}/${ny.passes.length}`);
+    const price = (id: string) => ny.passes.find(p => p.id === id)?.price;
+    check("CityPASS 系列售價含每張 US$2 手續費：149→151、109→111、259→261", price("pass_ATT_NYC_CP") === 151 && price("pass_ATT_NYC_C3") === 111 && price("pass_ATT_NYC_CALL") === 261, `${price("pass_ATT_NYC_CP")}/${price("pass_ATT_NYC_C3")}/${price("pass_ATT_NYC_CALL")}`);
+    check("Go City 紐約沒有手續費：全包 1 天照官網價", ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price === 169, String(ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price));
+    const lp3 = ldn.passes.find(p => p.id === "pass_ATT_LON_LP3")!;
+    check("London Pass 3 天有 credits 上限 £670，每個景點有業者單買價", lp3.valueCap?.amount === 670 && lp3.coverage.every(c => typeof c.capPrice === "number"), String(lp3.valueCap?.amount));
+    const matched = (passId: string, attrId: string) => {
+      const p = [...ldn.passes, ...ny.passes].find(x => x.id === passId)!;
+      const a = [...ldn.attractions, ...ny.attractions].find(x => x.id === attrId)!;
+      return p.coverage.some(c => c.match?.ticketId && a.ticketOptions.some(t => t.id === c.match!.ticketId));
+    };
+    check("名稱比對：London Pass 對到倫敦塔、聖保羅（條款寫彎引號 St Paul’s）", matched("pass_ATT_LON_LP3", "attr_LON_001") && matched("pass_ATT_LON_LP3", "attr_LON_003"));
+    check("名稱比對：Go City 與 CityPASS 兩種寫法都對到峭石之巔、帝國大廈", matched("pass_ATT_NYC_GCAI3", "attr_NYC_002") && matched("pass_ATT_NYC_CP", "attr_NYC_002") && matched("pass_ATT_NYC_CP", "attr_NYC_001"));
+
+    const zones = ldn.cities[0].fareZones ?? [];
+    const st = (n: string) => zones.find(z => z.name === n)!;
+    check("倫敦分區來自 TfL 開放資料，超過 400 站", zones.length > 400 && zones.every(z => z.source === "tfl_open_data"), String(zones.length));
+    check("Oxford Circus 在 1 區；Stratford 是 2／3 交界", st("Oxford Circus Underground Station")?.zone === 1 && st("Stratford Underground Station")?.alsoZone === 2, JSON.stringify([st("Oxford Circus Underground Station"), st("Stratford Underground Station")]));
+
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+    const stop = (n: string) => ({ name: n.replace(/ Underground Station$/, ""), lat: st(n).lat!, lng: st(n).lng! });
+    const ride = (a: string, b: string, fare: number, mode: "subway" | "ferry" = "subway", op = "London Underground"): LegInput => ({
+      dayIndex: 1, fromName: a, toName: b, status: "ok",
+      options: [{ minutes: 20, fare, steps: [{ mode, operatorName: op, lineName: "x", minutes: 15, fromStop: stop(a), toStop: stop(b) }] }],
+    });
+    const baseline = (legs: LegInput[]) => run(ldn, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    const z1 = baseline(Array.from({ length: 6 }, () => ride("Oxford Circus Underground Station", "Bank Underground Station", 3)));
+    check("真資料：1 區搭 6 趟 £18 → 每日上限 £8.90", near(z1.price_total, 8.9), String(z1.price_total));
+    const z3 = baseline(Array.from({ length: 4 }, () => ride("Oxford Circus Underground Station", "Wimbledon Underground Station", 3.8)));
+    check("真資料：坐到 Wimbledon（3 區）£15.20 → £10.50", near(z3.price_total, 10.5), String(z3.price_total));
+    const boat = baseline(Array.from({ length: 3 }, () => ride("Oxford Circus Underground Station", "Bank Underground Station", 6.5, "ferry", "Uber Boat by Thames Clippers")));
+    check("河船不進 TfL 封頂（官網原文）：3 趟 £19.50 照付", near(boat.price_total, 19.5), String(boat.price_total));
+
+    const nyCap = ny.cities[0].fareCaps?.[0];
+    check("紐約 OMNY 首刷起 7 天 $35，地鐵＋公車", nyCap?.period === "rolling_7_days" && nyCap.tiers[0].amount === 35 && nyCap.modes?.join() === "subway,bus");
+    check("美金顯示成 US$（跟台幣分得出來）", formatMoney(46, "USD").startsWith("US$"), formatMoney(46, "USD"));
+  }
+
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
   process.exit(failed === 0 ? 0 : 1);
 })();
