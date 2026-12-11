@@ -142,14 +142,14 @@ export const LONDON_DATA: CityData = {
   // 別名：條款原名（The London Pass 景點清單）一定要放，名稱比對要正規化後完全相同才算
   attractions: [
     {
-      id: "attr_LON_001", name: "倫敦塔 (Tower of London)", aliases: ["Tower of London", "倫敦塔"], cityName: "倫敦", isPopular: true,
+      id: "attr_LON_001", googlePlaceIds: ["ChIJ3TgfM0kDdkgRZ2TV4d1Jv6g"], name: "倫敦塔 (Tower of London)", aliases: ["Tower of London", "倫敦塔"], cityName: "倫敦", isPopular: true,
       description: "皇冠珠寶、白塔、守衛導覽。",
       officialWebsite: "https://www.hrp.org.uk/tower-of-london/",
       location: { lat: 51.5081, lng: -0.0759 },
       ticketOptions: [{ id: "tkt_TOWER_OF_LONDON", name: "標準入場 (成人 18–64)", price: 38, description: "不含捐款；含捐款 £41.80。", buyUrl: "https://www.hrp.org.uk/tower-of-london/visit/tickets-and-prices/", provenance: off("Historic Royal Palaces 倫敦塔票價", "https://www.hrp.org.uk/tower-of-london/visit/tickets-and-prices/"), flags: [] }],
     },
     {
-      id: "attr_LON_002", name: "倫敦眼 (London Eye)", aliases: ["The London Eye", "London Eye", "倫敦眼"], cityName: "倫敦", isPopular: true,
+      id: "attr_LON_002", googlePlaceIds: ["ChIJc2nSALkEdkgRkuoJJBfzkUI"], name: "倫敦眼 (London Eye)", aliases: ["The London Eye", "London Eye", "倫敦眼"], cityName: "倫敦", isPopular: true,
       description: "泰晤士河畔的摩天輪，一圈約 30 分鐘。",
       officialWebsite: "https://www.londoneye.com/",
       location: { lat: 51.5033, lng: -0.1196 },
@@ -157,21 +157,21 @@ export const LONDON_DATA: CityData = {
       ticketOptions: [{ id: "tkt_LONDON_EYE", name: "標準票 (成人，線上起價)", price: 29, description: "線上價隨日期時段浮動，從 £29 起；現場買 £39。", buyUrl: "https://www.londoneye.com/tickets-and-prices/", provenance: off("London Eye 官網票價", "https://www.londoneye.com/tickets-and-prices/"), flags: [] }],
     },
     {
-      id: "attr_LON_003", name: "聖保羅大教堂 (St Paul's Cathedral)", aliases: ["St Paul’s Cathedral", "St Paul's Cathedral", "St. Paul's Cathedral", "聖保羅大教堂"], cityName: "倫敦", isPopular: true,
+      id: "attr_LON_003", googlePlaceIds: ["ChIJh7wHoqwEdkgR3l-vqQE1HTo"], name: "聖保羅大教堂 (St Paul's Cathedral)", aliases: ["St Paul’s Cathedral", "St Paul's Cathedral", "St. Paul's Cathedral", "聖保羅大教堂"], cityName: "倫敦", isPopular: true,
       description: "雷恩設計的圓頂大教堂，可以爬上圓頂。週一到週六開放參觀。",
       officialWebsite: "https://www.stpauls.co.uk/",
       location: { lat: 51.5138, lng: -0.0984 },
       ticketOptions: [{ id: "tkt_ST_PAULS", name: "參觀票 (成人)", price: 27, priceByDate: [{ from: "2026-06-25", to: "2026-09-01", price: 24, note: "官網 2026 夏季價" }], description: "不含捐款；含捐款 £29.70。2026-06-25～09-01 是 £24。", provenance: off("St Paul's Cathedral 官網參觀票價", "https://www.stpauls.co.uk/visit"), flags: [] }],
     },
     {
-      id: "attr_LON_004", name: "溫莎城堡 (Windsor Castle)", aliases: ["Windsor Castle", "溫莎城堡"], cityName: "倫敦", isPopular: true,
+      id: "attr_LON_004", googlePlaceIds: ["ChIJm-i1NjsRdkgR5eH3xUZIL84"], name: "溫莎城堡 (Windsor Castle)", aliases: ["Windsor Castle", "溫莎城堡"], cityName: "倫敦", isPopular: true,
       description: "倫敦西邊的王室城堡，火車約 1 小時。",
       officialWebsite: "https://www.rct.uk/visit/windsor-castle",
       location: { lat: 51.4839, lng: -0.6044 },
       ticketOptions: [{ id: "tkt_WINDSOR_CASTLE", name: "標準入場 (成人，事先買)", price: 32, priceByDate: [{ from: "2027-01-01", to: "2027-12-31", price: 33, note: "2027 事先買價" }], description: "事先買價；當天買 £36（2027 年 £37）。", buyUrl: "https://www.rct.uk/visit/windsor-castle", provenance: off("Royal Collection Trust 溫莎城堡票價", "https://www.rct.uk/visit/windsor-castle"), flags: [] }],
     },
     {
-      id: "attr_LON_005", name: "肯辛頓宮 (Kensington Palace)", aliases: ["Kensington Palace", "肯辛頓宮"], cityName: "倫敦",
+      id: "attr_LON_005", googlePlaceIds: ["ChIJ7w-V58oNdkgRhz8svCpc5ok"], name: "肯辛頓宮 (Kensington Palace)", aliases: ["Kensington Palace", "肯辛頓宮"], cityName: "倫敦",
       description: "海德公園西邊的王室宮殿。",
       officialWebsite: "https://www.hrp.org.uk/kensington-palace/",
       location: { lat: 51.5058, lng: -0.1877 },
@@ -182,7 +182,7 @@ export const LONDON_DATA: CityData = {
       ], description: "不含捐款。2026-11-25～2027-01-03 £16；2027-01-06～03-24 £13；03-25 起 £24.70。", buyUrl: "https://www.hrp.org.uk/kensington-palace/visit/tickets-and-prices/", provenance: off("Historic Royal Palaces 肯辛頓宮票價", "https://www.hrp.org.uk/kensington-palace/visit/tickets-and-prices/"), flags: [] }],
     },
     {
-      id: "attr_LON_006", name: "漢普頓宮 (Hampton Court Palace)", aliases: ["Hampton Court Palace", "漢普頓宮"], cityName: "倫敦",
+      id: "attr_LON_006", googlePlaceIds: ["ChIJR4IwDg4LdkgRNVpLiUw0UQ4"], name: "漢普頓宮 (Hampton Court Palace)", aliases: ["Hampton Court Palace", "漢普頓宮"], cityName: "倫敦",
       description: "亨利八世的宮殿與花園迷宮，在倫敦西南郊。",
       officialWebsite: "https://www.hrp.org.uk/hampton-court-palace/",
       location: { lat: 51.4036, lng: -0.3378 },
@@ -190,14 +190,14 @@ export const LONDON_DATA: CityData = {
       ticketOptions: [{ id: "tkt_HAMPTON_COURT", name: "入場 (成人 18–64，平日)", price: 30, priceByDate: [{ from: "2026-11-28", to: "2027-01-03", price: 33, note: "官網冬季平日價" }], description: "平日價；週末與國定假日 £33（冬季 £36）。", buyUrl: "https://www.hrp.org.uk/hampton-court-palace/visit/tickets-and-prices/", provenance: off("Historic Royal Palaces 漢普頓宮票價", "https://www.hrp.org.uk/hampton-court-palace/visit/tickets-and-prices/"), flags: [] }],
     },
     {
-      id: "attr_LON_007", name: "貝爾法斯特號 (HMS Belfast)", aliases: ["HMS Belfast"], cityName: "倫敦",
+      id: "attr_LON_007", googlePlaceIds: ["ChIJ53DRz08DdkgRrg8CSNPPXws"], name: "貝爾法斯特號 (HMS Belfast)", aliases: ["HMS Belfast"], cityName: "倫敦",
       description: "停在倫敦塔橋旁的二戰巡洋艦博物館。",
       officialWebsite: "https://www.iwm.org.uk/visits/hms-belfast",
       location: { lat: 51.5066, lng: -0.0813 },
       ticketOptions: [{ id: "tkt_HMS_BELFAST", name: "入場 (成人)", price: 26.8, description: "官網寫「Adults from £26.80」。", provenance: off("Imperial War Museums HMS Belfast", "https://www.iwm.org.uk/visits/hms-belfast"), flags: [] }],
     },
     {
-      id: "attr_LON_008", name: "邱園 (Kew Gardens)", aliases: ["Royal Botanic Gardens, Kew", "Kew Gardens", "邱園"], cityName: "倫敦",
+      id: "attr_LON_008", googlePlaceIds: ["ChIJQzRbYMUNdkgRfvuRYk-Rb9E"], name: "邱園 (Kew Gardens)", aliases: ["Royal Botanic Gardens, Kew", "Kew Gardens", "邱園"], cityName: "倫敦",
       description: "世界遺產植物園，在倫敦西南。",
       officialWebsite: "https://www.kew.org/kew-gardens",
       location: { lat: 51.4787, lng: -0.2956 },

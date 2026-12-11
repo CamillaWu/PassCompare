@@ -71,7 +71,7 @@ export const FUKUOKA_DATA: CityData = {
   ],
   attractions: [
     {
-      id: "attr_FUK_001", name: "福岡塔 (Fukuoka Tower)", aliases: ["Fukuoka Tower", "福岡タワー"], cityName: "福岡", isPopular: true,
+      id: "attr_FUK_001", googlePlaceIds: ["ChIJAQAEI6qTQTURLZF6YTY7dPk"], name: "福岡塔 (Fukuoka Tower)", aliases: ["Fukuoka Tower", "福岡タワー"], cityName: "福岡", isPopular: true,
       description: "百道濱的海濱觀景塔，展望室 123 公尺。",
       officialWebsite: "https://www.fukuokatower.co.jp/",
       location: { lat: 33.5933, lng: 130.3515 },
@@ -79,14 +79,14 @@ export const FUKUOKA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_FUKUOKA_TOWER", name: "展望室 (成人)", price: 1000, provenance: official("福岡塔", "https://www.fukuokatower.co.jp/charge/"), flags: [] }],
     },
     {
-      id: "attr_FUK_002", name: "海之中道海洋世界 (Marine World Uminonakamichi)", aliases: ["Marine World Uminonakamichi", "マリンワールド海の中道", "海洋世界"], cityName: "福岡", isPopular: true,
+      id: "attr_FUK_002", googlePlaceIds: ["ChIJR4tIGrGNQTURRMLEZ9kNOr8"], name: "海之中道海洋世界 (Marine World Uminonakamichi)", aliases: ["Marine World Uminonakamichi", "マリンワールド海の中道", "海洋世界"], cityName: "福岡", isPopular: true,
       description: "海之中道的水族館。",
       officialWebsite: "https://marine-world.jp/",
       location: { lat: 33.6610, lng: 130.3634 },
       ticketOptions: [{ id: "tkt_MARINE_WORLD", name: "入館 (成人)", price: 2500, provenance: official("海之中道海洋世界", "https://marine-world.jp/general-guide/regular-fees/"), flags: [] }],
     },
     {
-      id: "attr_FUK_003", name: "九州國立博物館 (Kyushu National Museum)", aliases: ["Kyushu National Museum", "九州国立博物館", "九博"], cityName: "太宰府", isPopular: true,
+      id: "attr_FUK_003", googlePlaceIds: ["ChIJK4ld4qiTQTURnIfmKzchJLs"], name: "九州國立博物館 (Kyushu National Museum)", aliases: ["Kyushu National Museum", "九州国立博物館", "九博"], cityName: "太宰府", isPopular: true,
       description: "太宰府天滿宮旁的國立博物館。",
       officialWebsite: "https://www.kyuhaku.jp/",
       location: { lat: 33.5183, lng: 130.5385 },
@@ -94,21 +94,21 @@ export const FUKUOKA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KYUHAKU", name: "文化交流展 (成人)", price: 700, description: "特展另外收費。", provenance: official("九州國立博物館", "https://www.kyuhaku.jp/visit/visit_top.html"), flags: [] }],
     },
     {
-      id: "attr_FUK_004", name: "柳川遊船 (Yanagawa River Cruise)", aliases: ["柳川川下り", "Yanagawa River Cruise", "川下り", "柳川観光開発"], cityName: "柳川", isPopular: true,
+      id: "attr_FUK_004", googlePlaceIds: ["ChIJocPJMDezQTURdgidcRRzCuo"], name: "柳川遊船 (Yanagawa River Cruise)", aliases: ["柳川川下り", "Yanagawa River Cruise", "川下り", "柳川観光開発"], cityName: "柳川", isPopular: true,
       description: "柳川觀光開發的乘合船，松月乘船場出發約 60 分鐘。西鐵太宰府・柳川觀光套票含這家的船。",
       officialWebsite: "https://www.yanagawakk.co.jp/",
       location: { lat: 33.1661, lng: 130.4167 },
       ticketOptions: [{ id: "tkt_YANAGAWA_CRUISE", name: "乘合船 (成人)", price: 2200, description: "賞櫻、連假等旺季可能另有價格。", provenance: official("柳川觀光開發", "https://www.yanagawakk.co.jp/"), flags: [] }],
     },
     {
-      id: "attr_FUK_005", name: "九州鐵道紀念館 (Kyushu Railway History Museum)", aliases: ["Kyushu Railway History Museum", "九州鉄道記念館"], cityName: "北九州",
+      id: "attr_FUK_005", googlePlaceIds: ["ChIJwy70KCaWQzUR7rQRIOE5DYc"], name: "九州鐵道紀念館 (Kyushu Railway History Museum)", aliases: ["Kyushu Railway History Museum", "九州鉄道記念館"], cityName: "北九州",
       description: "門司港的鐵道博物館，潮風號起點站旁。",
       officialWebsite: "https://www.k-rhm.jp/",
       location: { lat: 33.9446, lng: 130.9622 },
       ticketOptions: [{ id: "tkt_KYUSHU_RAILWAY_MUSEUM", name: "入館 (成人)", price: 500, description: "用 SUGOCA 付 ¥400。", provenance: official("九州鐵道紀念館", "https://www.k-rhm.jp/guide/"), flags: [] }],
     },
     {
-      id: "attr_FUK_006", name: "別府血池地獄 (Chinoike Jigoku)", aliases: ["Chinoike Jigoku", "血の池地獄", "血池地獄"], cityName: "別府",
+      id: "attr_FUK_006", googlePlaceIds: ["ChIJJYAEBIOnRjUR9AeooEwd1ck"], name: "別府血池地獄 (Chinoike Jigoku)", aliases: ["Chinoike Jigoku", "血の池地獄", "血池地獄"], cityName: "別府",
       description: "別府地獄巡禮之一。官網寫每處地獄同價。",
       officialWebsite: "https://chinoike.com/",
       location: { lat: 33.3285, lng: 131.4794 },
@@ -117,7 +117,7 @@ export const FUKUOKA_DATA: CityData = {
     },
     {
       // 2026-12-10 加：小倉城官網「ご利用案内」寫 一般 ¥500（城＋庭園同價，兩館聯票 ¥700），沒寫改價日期。座標跟其他景點一樣是估的
-      id: "attr_FUK_007", name: "小倉城 (Kokura Castle)", aliases: ["Kokura Castle", "小倉城"], cityName: "北九州",
+      id: "attr_FUK_007", googlePlaceIds: ["ChIJIwxQlK24QzURaG19997uBxM"], name: "小倉城 (Kokura Castle)", aliases: ["Kokura Castle", "小倉城"], cityName: "北九州",
       description: "北九州小倉的天守閣，旁邊有小倉城庭園。",
       officialWebsite: "https://kokura-castle.jp/",
       location: { lat: 33.8864, lng: 130.8730 },

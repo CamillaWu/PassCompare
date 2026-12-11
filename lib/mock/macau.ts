@@ -52,21 +52,21 @@ export const MACAU_DATA: CityData = {
   // 別名：Klook 條款寫中文商品名（「【澳門地標】澳門旅遊塔觀景門票」），名稱比對要正規化後完全相同才算，所以條款原名一定要放
   attractions: [
     {
-      id: "attr_MFM_001", name: "澳門旅遊塔觀光層", aliases: ["【澳門地標】澳門旅遊塔觀景門票", "Macau Tower Observation Deck", "澳門旅遊塔", "Macau Tower"], cityName: "澳門", isPopular: true,
+      id: "attr_MFM_001", googlePlaceIds: ["ChIJmw1KeZJ6ATQRsBx1g6xZCjQ"], name: "澳門旅遊塔觀光層", aliases: ["【澳門地標】澳門旅遊塔觀景門票", "Macau Tower Observation Deck", "澳門旅遊塔", "Macau Tower"], cityName: "澳門", isPopular: true,
       description: "南灣的旅遊塔，58、61 樓觀光層。",
       officialWebsite: "https://www.macautower.com.mo/",
       location: { lat: 22.1797, lng: 113.537 },
       ticketOptions: [{ id: "tkt_MACAU_TOWER", name: "觀光層 (成人)", price: 208, description: "3～11 歲、65 歲以上 MOP 138；2 歲以下免費。", provenance: official("澳門旅遊塔官網觀光層票價", "https://www.macautower.com.mo/observation-deck/"), flags: [] }],
     },
     {
-      id: "attr_MFM_002", name: "teamLab 超自然空間", aliases: ["澳門 teamLab 超自然空間門票 - 澳門威尼斯人", "teamLab SuperNature Macao", "teamLab SuperNature"], cityName: "澳門", isPopular: true,
+      id: "attr_MFM_002", googlePlaceIds: ["ChIJAwQGq6lxATQRtqaT84NoBMQ"], name: "teamLab 超自然空間", aliases: ["澳門 teamLab 超自然空間門票 - 澳門威尼斯人", "teamLab SuperNature Macao", "teamLab SuperNature"], cityName: "澳門", isPopular: true,
       description: "路氹威尼斯人裡的 teamLab 數位藝術館。",
       officialWebsite: "https://venetianmacao.com/entertainment/teamlab.html",
       location: { lat: 22.1475, lng: 113.5603 },
       ticketOptions: [{ id: "tkt_TEAMLAB_MACAO", name: "一般入場 (成人)", price: 288, description: "官網寫 MOP/HKD 288；3～12 歲 208。", provenance: official("澳門威尼斯人官網 teamLab 票價", "https://venetianmacao.com/entertainment/teamlab.html"), flags: [] }],
     },
     {
-      id: "attr_MFM_003", name: "巴黎人巴黎鐵塔觀景台", aliases: ["澳門巴黎人酒店巴黎鐵塔門票", "Eiffel Tower Macao", "巴黎鐵塔"], cityName: "澳門", isPopular: true,
+      id: "attr_MFM_003", googlePlaceIds: ["ChIJQ2eMjBpwATQRGd4O0nWx6eI"], name: "巴黎人巴黎鐵塔觀景台", aliases: ["澳門巴黎人酒店巴黎鐵塔門票", "Eiffel Tower Macao", "巴黎鐵塔"], cityName: "澳門", isPopular: true,
       description: "澳門巴黎人的半比例巴黎鐵塔，7 樓與 37 樓觀景台。",
       officialWebsite: "https://www.parisianmacao.com/amenities/eiffel-tower.html",
       location: { lat: 22.1433, lng: 113.5627 },
@@ -74,7 +74,7 @@ export const MACAU_DATA: CityData = {
       ticketOptions: [{ id: "tkt_EIFFEL_MACAO", name: "6、7、37 樓觀景台 (每人)", price: 98, description: "只上 6、7 樓 MOP 20；身高 1.2 公尺以下免費。", provenance: official("澳門巴黎人官網巴黎鐵塔票價", "https://www.parisianmacao.com/amenities/eiffel-tower.html"), flags: [] }],
     },
     {
-      id: "attr_MFM_004", name: "新濠影滙之星 8 字摩天輪", aliases: ["【俯瞰澳門美景】新濠影滙之星8字形摩天輪門票", "Golden Reel", "影滙之星"], cityName: "澳門",
+      id: "attr_MFM_004", googlePlaceIds: ["ChIJMwL_PBpwATQRjb2G16_Y5zg"], name: "新濠影滙之星 8 字摩天輪", aliases: ["【俯瞰澳門美景】新濠影滙之星8字形摩天輪門票", "Golden Reel", "影滙之星"], cityName: "澳門",
       description: "新濠影滙兩棟樓中間的 8 字形摩天輪。",
       officialWebsite: "https://www.studiocity-macau.com/en/attractions/golden-reel",
       location: { lat: 22.1414, lng: 113.564 },
@@ -89,7 +89,7 @@ export const MACAU_DATA: CityData = {
       ticketOptions: [{ id: "tkt_VENETIAN_GONDOLA", name: "室內運河 (成人 12 歲以上，平日)", price: 165, description: "週末與暑假 MOP 175、公眾假期 MOP 195；12 歲以下平日 MOP 130。", provenance: official("澳門威尼斯人官網貢多拉票價", "https://venetianmacao.com/hotel/amenities/gondola-rides.html"), flags: [] }],
     },
     {
-      id: "attr_MFM_006", name: "水舞間", aliases: ["澳門水舞間水上匯演門票 House of Dancing Water", "House of Dancing Water", "The House of Dancing Water"], cityName: "澳門", isPopular: true,
+      id: "attr_MFM_006", googlePlaceIds: ["ChIJ6fiPZgRwATQRHjnhBEeJf4g"], name: "水舞間", aliases: ["澳門水舞間水上匯演門票 House of Dancing Water", "House of Dancing Water", "The House of Dancing Water"], cityName: "澳門", isPopular: true,
       description: "新濠天地的水上表演秀。",
       officialWebsite: "https://www.cityofdreamsmacau.com/en/house-of-dancing-water",
       location: { lat: 22.149, lng: 113.5636 },

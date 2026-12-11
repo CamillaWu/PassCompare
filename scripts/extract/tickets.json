@@ -5010,5 +5010,432 @@
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_subway_24h": {
+    "name": "Tokyo Subway Ticket 24-hour",
+    "focus": "同一頁有 24、48、72 小時三種票，只填「Tokyo Subway 24-hour Ticket」大人這一張。",
+    "files": [
+      {
+        "id": "subway",
+        "tier": "terms",
+        "name": "Tokyo Subway Ticket｜Tokyo Metro",
+        "url": "https://www.tokyometro.jp/en/ticket/travel/index.html",
+        "file": "【F8 東京】Tokyo Subway Ticket 24・48・72 小時（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_subway_48h": {
+    "name": "Tokyo Subway Ticket 48-hour",
+    "focus": "同一頁有 24、48、72 小時三種票，只填「Tokyo Subway 48-hour Ticket」大人這一張。",
+    "files": [
+      {
+        "id": "subway",
+        "tier": "terms",
+        "name": "Tokyo Subway Ticket｜Tokyo Metro",
+        "url": "https://www.tokyometro.jp/en/ticket/travel/index.html",
+        "file": "【F8 東京】Tokyo Subway Ticket 24・48・72 小時（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_subway_72h": {
+    "name": "Tokyo Subway Ticket 72-hour",
+    "focus": "同一頁有 24、48、72 小時三種票，只填「Tokyo Subway 72-hour Ticket」大人這一張。",
+    "files": [
+      {
+        "id": "subway",
+        "tier": "terms",
+        "name": "Tokyo Subway Ticket｜Tokyo Metro",
+        "url": "https://www.tokyometro.jp/en/ticket/travel/index.html",
+        "file": "【F8 東京】Tokyo Subway Ticket 24・48・72 小時（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_metro_24h": {
+    "name": "Tokyo Metro 24-hour Ticket",
+    "focus": "同一頁有好幾種票（Metro 24 小時券的 IC 版、QR 版，Metro・都營共通一日券，東京共通券），只填「Tokyo Metro 24-hour Ticket」（第一個，事先買或當天買的那種）大人這一張。",
+    "files": [
+      {
+        "id": "metro",
+        "tier": "terms",
+        "name": "1-Day Open Tickets｜Tokyo Metro",
+        "url": "https://www.tokyometro.jp/en/ticket/1day/index.html",
+        "file": "【F8 東京】東京 Metro 24 小時券與 Metro・都營共通一日券（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_metro_toei_1day": {
+    "name": "Common One-day Ticket for Tokyo Metro & Toei Subway",
+    "focus": "同一頁有好幾種票，只填「Common One-day Ticket for Tokyo Metro & Toei Subway」（第一個，事先買或當天買的那種）大人這一張。",
+    "files": [
+      {
+        "id": "metro",
+        "tier": "terms",
+        "name": "1-Day Open Tickets｜Tokyo Metro",
+        "url": "https://www.tokyometro.jp/en/ticket/1day/index.html",
+        "file": "【F8 東京】東京 Metro 24 小時券與 Metro・都營共通一日券（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_toei_1day": {
+    "name": "Toei 1Day Pass（都營一日乗車券）",
+    "focus": "同一頁有好幾種票，只填「Toei 1Day Pass」大人這一張。",
+    "files": [
+      {
+        "id": "toei",
+        "tier": "terms",
+        "name": "Tickets｜TOEI TRANSPORTATION",
+        "url": "https://www.kotsu.metro.tokyo.jp/eng/tickets/",
+        "file": "【F8 東京】都營一日券等優惠票（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_jr_tokyo_free": {
+    "name": "Tokyo 1-Day Ticket（東京フリーきっぷ）",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "jrfree",
+        "tier": "terms",
+        "name": "Tokyo 1-Day Ticket（東京フリーきっぷ）｜JR-EAST",
+        "url": "https://www.jreast.co.jp/en/multi/pass/tokyo_free.html",
+        "file": "【F8 東京】JR 東京一日券 Tokyo Free Kippu（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_jr_tokunai": {
+    "name": "Tokyo Metropolitan District Pass (Tokunai Pass)",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tokunai",
+        "tier": "terms",
+        "name": "Tokyo Metropolitan District Pass (Tokunai Pass)｜JR-EAST",
+        "url": "https://www.jreast.co.jp/en/multi/pass/tokunai_pass.html",
+        "file": "【F8 東京】JR 都區內 Pass Tokunai Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_grutto": {
+    "name": "Tokyo Museum Grutto Pass 2026",
+    "focus": "只填大人一張。107 處設施的免費入場與折扣清單在「Participating Facilities & Fees」PDF：寫成免費的放 coverage、只有折扣的放 perks。",
+    "files": [
+      {
+        "id": "grutto",
+        "tier": "terms",
+        "name": "Tokyo Museum Grutto Pass 2026",
+        "url": "https://www.rekibun.or.jp/en/grutto/",
+        "file": "【F8 東京】GRUTTO Pass 2026（英文官網原文）.html"
+      },
+      {
+        "id": "gruttofree",
+        "tier": "terms",
+        "name": "Grutto Pass 2026 Participating Facilities & Fees（免費與折扣設施清單）",
+        "url": "https://www.rekibun.or.jp/pdf/grutto/free-discounted_%20Admission_2026_en.pdf",
+        "file": "【F8 東京】GRUTTO Pass 免費與折扣設施清單（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_city_pass": {
+    "name": "Tokyo City Pass（1 日基本版）",
+    "focus": "只填 1 日基本版（不含另外加購的景點）。價格用「Usually ¥2,400」的平常價；「¥ 1,900 /1day Limited」是限時價，寫進購買說明（2026-12-11 Camilla 選甲：促銷價一律用原價）。",
+    "files": [
+      {
+        "id": "citypass",
+        "tier": "terms",
+        "name": "Tokyo City Pass｜Official Site",
+        "url": "https://tokyocitypass.com/en/",
+        "file": "【F8 東京】Tokyo City Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "tk_greater_tokyo": {
+    "name": "Greater Tokyo Pass",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "greater",
+        "tier": "terms",
+        "name": "Greater Tokyo Pass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/greater-tokyo-pass/",
+        "file": "【F8 東京】Greater Tokyo Pass（英文官網原文）.html"
+      },
+      {
+        "id": "gtp",
+        "tier": "terms",
+        "name": "Greater Tokyo Pass 購票須知｜官網繁中",
+        "url": "https://greater-tokyo-pass.jp/tch/ticket/",
+        "file": "【F8 東京】Greater Tokyo Pass 購票須知（繁中官網原文）.html"
+      },
+      {
+        "id": "gtrosen",
+        "tier": "terms",
+        "name": "Greater Tokyo Pass 適用路線｜官網繁中",
+        "url": "https://greater-tokyo-pass.jp/tch/rosen/",
+        "file": "【F8 東京】Greater Tokyo Pass 適用路線（繁中官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "hk_freepass_shinjuku_2d": {
+    "name": "Hakone Freepass（新宿出發 2 日）",
+    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Shinjuku」「Valid for 2 days」大人這一張。 優惠設施清單 PDF 寫成 perks（只顯示、不算錢）。",
+    "files": [
+      {
+        "id": "hakone",
+        "tier": "terms",
+        "name": "Hakone Freepass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/hakone-freepass/",
+        "file": "【F8 箱根】Hakone Freepass（英文官網原文）.html"
+      },
+      {
+        "id": "hakonedisc",
+        "tier": "terms",
+        "name": "Hakone Freepass Discounts and Perks List（優惠設施清單 PDF）",
+        "url": "https://odakyu-global.com/_wp/wp-content/uploads/2026/11/d4fecb11681c77ac8aea6a21cbbc9cbb.pdf",
+        "file": "【F8 箱根】Hakone Freepass 優惠設施清單（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "hk_freepass_shinjuku_3d": {
+    "name": "Hakone Freepass（新宿出發 3 日）",
+    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Shinjuku」「Valid for 3 days」大人這一張。 優惠設施清單 PDF 寫成 perks（只顯示、不算錢）。",
+    "files": [
+      {
+        "id": "hakone",
+        "tier": "terms",
+        "name": "Hakone Freepass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/hakone-freepass/",
+        "file": "【F8 箱根】Hakone Freepass（英文官網原文）.html"
+      },
+      {
+        "id": "hakonedisc",
+        "tier": "terms",
+        "name": "Hakone Freepass Discounts and Perks List（優惠設施清單 PDF）",
+        "url": "https://odakyu-global.com/_wp/wp-content/uploads/2026/11/d4fecb11681c77ac8aea6a21cbbc9cbb.pdf",
+        "file": "【F8 箱根】Hakone Freepass 優惠設施清單（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "hk_freepass_odawara_2d": {
+    "name": "Hakone Freepass（小田原出發 2 日，只含箱根區）",
+    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Odawara (Hakone Area Only)」「Valid for 2 days」大人這一張。 優惠設施清單 PDF 寫成 perks（只顯示、不算錢）。",
+    "files": [
+      {
+        "id": "hakone",
+        "tier": "terms",
+        "name": "Hakone Freepass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/hakone-freepass/",
+        "file": "【F8 箱根】Hakone Freepass（英文官網原文）.html"
+      },
+      {
+        "id": "hakonedisc",
+        "tier": "terms",
+        "name": "Hakone Freepass Discounts and Perks List（優惠設施清單 PDF）",
+        "url": "https://odakyu-global.com/_wp/wp-content/uploads/2026/11/d4fecb11681c77ac8aea6a21cbbc9cbb.pdf",
+        "file": "【F8 箱根】Hakone Freepass 優惠設施清單（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "hk_freepass_odawara_3d": {
+    "name": "Hakone Freepass（小田原出發 3 日，只含箱根區）",
+    "focus": "同一頁有新宿、小田原兩個出發站，各有 2 日、3 日，只填「From Odawara (Hakone Area Only)」「Valid for 3 days」大人這一張。 優惠設施清單 PDF 寫成 perks（只顯示、不算錢）。",
+    "files": [
+      {
+        "id": "hakone",
+        "tier": "terms",
+        "name": "Hakone Freepass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/hakone-freepass/",
+        "file": "【F8 箱根】Hakone Freepass（英文官網原文）.html"
+      },
+      {
+        "id": "hakonedisc",
+        "tier": "terms",
+        "name": "Hakone Freepass Discounts and Perks List（優惠設施清單 PDF）",
+        "url": "https://odakyu-global.com/_wp/wp-content/uploads/2026/11/d4fecb11681c77ac8aea6a21cbbc9cbb.pdf",
+        "file": "【F8 箱根】Hakone Freepass 優惠設施清單（英文官網原文）.pdf"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "hk_kamakura_pass": {
+    "name": "Hakone Kamakura Pass",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "hkkama",
+        "tier": "terms",
+        "name": "Hakone Kamakura Pass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/hakone-kamakura-pass/",
+        "file": "【F8 箱根】Hakone Kamakura Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "km_enoshima_shinjuku": {
+    "name": "Enoshima-Kamakura Freepass（新宿出發）",
+    "focus": "同一頁有新宿、藤澤兩個出發站，只填「From Shinjuku」大人這一張。",
+    "files": [
+      {
+        "id": "enoshima",
+        "tier": "terms",
+        "name": "Enoshima-Kamakura Freepass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/enoshima-kamakura-freepass/",
+        "file": "【F8 鎌倉】Enoshima-Kamakura Freepass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "km_enoshima_fujisawa": {
+    "name": "Enoshima-Kamakura Freepass（藤澤出發）",
+    "focus": "同一頁有新宿、藤澤兩個出發站，只填「From Fujisawa」大人這一張。",
+    "files": [
+      {
+        "id": "enoshima",
+        "tier": "terms",
+        "name": "Enoshima-Kamakura Freepass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/enoshima-kamakura-freepass/",
+        "file": "【F8 鎌倉】Enoshima-Kamakura Freepass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "km_noriorikun": {
+    "name": "江ノ電１日乗車券「のりおりくん」",
+    "focus": "只填「おとな」一張。",
+    "files": [
+      {
+        "id": "noriori",
+        "tier": "terms",
+        "name": "江ノ電１日乗車券のりおりくん｜江の島・鎌倉ナビ",
+        "url": "https://enokama.jp/tickets/noriorikun/",
+        "file": "【F8 鎌倉】江ノ電 1 日乗車券のりおりくん（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "kg_fuji_hakone": {
+    "name": "Fuji Hakone Pass",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "fujihakone",
+        "tier": "terms",
+        "name": "Fuji Hakone Pass｜Odakyu Railway",
+        "url": "https://odakyu-global.com/passes/fuji-hakone-pass/",
+        "file": "【F8 河口湖】Fuji Hakone Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "kg_jr_tokyo_wide": {
+    "name": "JR TOKYO Wide Pass",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "jrwide",
+        "tier": "terms",
+        "name": "JR TOKYO Wide Pass｜JR-EAST",
+        "url": "https://www.jreast.co.jp/en/multi/pass/tokyowidepass.html",
+        "file": "【F8 河口湖】JR TOKYO Wide Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "kg_mtfuji_1d": {
+    "name": "Mt.Fuji Pass 1 日",
+    "focus": "同一頁有 1、2、3 日三種，只填「1 Day Pass」大人這一張。",
+    "files": [
+      {
+        "id": "mtfuji",
+        "tier": "terms",
+        "name": "Mt.Fuji Pass｜富士急バス",
+        "url": "https://bus.fujikyu.co.jp/otoku/mtpass/",
+        "file": "【F8 河口湖】Mt. Fuji Pass（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "kg_mtfuji_2d": {
+    "name": "Mt.Fuji Pass 2 日",
+    "focus": "同一頁有 1、2、3 日三種，只填「2 Day Pass」大人這一張。",
+    "files": [
+      {
+        "id": "mtfuji",
+        "tier": "terms",
+        "name": "Mt.Fuji Pass｜富士急バス",
+        "url": "https://bus.fujikyu.co.jp/otoku/mtpass/",
+        "file": "【F8 河口湖】Mt. Fuji Pass（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "kg_mtfuji_3d": {
+    "name": "Mt.Fuji Pass 3 日",
+    "focus": "同一頁有 1、2、3 日三種，只填「3 Day Pass」大人這一張。",
+    "files": [
+      {
+        "id": "mtfuji",
+        "tier": "terms",
+        "name": "Mt.Fuji Pass｜富士急バス",
+        "url": "https://bus.fujikyu.co.jp/otoku/mtpass/",
+        "file": "【F8 河口湖】Mt. Fuji Pass（官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "kg_fujikyu_rail_bus_2d": {
+    "name": "Fujikyu Rail & Bus Pass 2 日",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "fujikyurb",
+        "tier": "terms",
+        "name": "Fujikyu Rail & Bus Pass｜Jorudan Mobile Tickets",
+        "url": "https://ticket.jorudan.co.jp/fujikyu-railway/rbp-2d/en/",
+        "file": "【F8 河口湖】富士急 Rail ＆ Bus Pass 2 日（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "kg_lake_bus_1d": {
+    "name": "河口湖・西湖・本栖湖周遊巴士 1 日（Mt. Fuji North Area 1Day Pass）",
+    "focus": "同一頁有 1 日、2 日兩種，只填「Mt. Fuji North Area 1Day Pass」大人這一張。",
+    "files": [
+      {
+        "id": "fujibus",
+        "tier": "terms",
+        "name": "Fujikyu Bus Kawaguchiko･Saiko･Motosuko area PASS｜Jorudan Mobile Tickets",
+        "url": "https://ticket.jorudan.co.jp/fujikyubus/ksm-2d/en",
+        "file": "【F8 河口湖】河口湖・西湖・本栖湖周遊巴士 Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "kg_lake_bus_2d": {
+    "name": "河口湖・西湖・本栖湖周遊巴士 2 日（Kawaguchiko･Saiko･Motosuko area 2DAYPASS）",
+    "focus": "同一頁有 1 日、2 日兩種，只填「Kawaguchiko･Saiko･Motosuko area 2DAYPASS」大人這一張。",
+    "files": [
+      {
+        "id": "fujibus",
+        "tier": "terms",
+        "name": "Fujikyu Bus Kawaguchiko･Saiko･Motosuko area PASS｜Jorudan Mobile Tickets",
+        "url": "https://ticket.jorudan.co.jp/fujikyubus/ksm-2d/en",
+        "file": "【F8 河口湖】河口湖・西湖・本栖湖周遊巴士 Pass（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
   }
 }

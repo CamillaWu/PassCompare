@@ -169,6 +169,23 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "威尼斯市立博物館", passName: "Museum Pass", summary: "總督宮、柯雷爾等 12 處市立博物館各一次，6 個月內，不用預約。" },
   italia_in_tour_3: { file: "italia-in-tour-3.ts", exportName: "ITALIA_IN_TOUR_3", id: "pass_RAIL_ITA_IIT3", cities: ["羅馬", "佛羅倫斯", "威尼斯"], region: "義大利",
     groupName: "Italia in Tour", passName: "3 天", summary: "指定日起連續 3 天，義大利國鐵區域車、快速區域車無限搭（二等座）；不含高鐵、五漁村、機場快線。" },
+  // 2026-12-10 名古屋高山奧飛驒＋熊本阿蘇（下一批熱門地區 #5 #6）：8 張由對話中的 Claude 讀（決定 66），12-11 接進網站
+  nk_nagoya_sightseeing: { file: "nagoya-sightseeing-pass.ts", exportName: "NAGOYA_SIGHTSEEING_PASS", id: "pass_ATT_NGO_NSS2", cities: ["名古屋"], category: "attraction",
+    groupName: "NAGOYA Sightseeing Pass", passName: "2 日", summary: "名古屋城、MIRAI TOWER、名古屋港水族館、磁浮鐵道館等 14 處各入場一次，12 家餐廳任選 1 家，連續 2 天；不含交通。" },
+  nk_hida_area_free_bus: { file: "hida-area-free-bus.ts", exportName: "HIDA_AREA_FREE_BUS", id: "pass_RAIL_NGO_HIDA3", cities: ["名古屋", "高山"], region: "名古屋＋飛驒",
+    groupName: "JR 東海 飛驒區域自由券", passName: "巴士路線（名古屋市內發）", summary: "名古屋來回特急「ひだ」指定席各一趟，飛驒金山～飛驒古川 3 天自由上下車，加濃飛巴士白川鄉來回或高山＆新穗高 2 日券二選一；黃金週、盂蘭盆、年末年初不能用。" },
+  nk_nohi_takayama_shinhotaka_2day: { file: "nohi-takayama-shinhotaka-2day.ts", exportName: "NOHI_TAKAYAMA_SHINHOTAKA_2DAY", id: "pass_TRN_TKY_NOHI_SH2", cities: ["高山", "奧飛驒"],
+    groupName: "濃飛巴士", passName: "高山＆新穗高 2 日", summary: "JR 高山站～平湯溫泉～新穗高溫泉的濃飛巴士，連續 2 天無限搭。" },
+  nk_nohi_okuhida_value: { file: "nohi-okuhida-value.ts", exportName: "NOHI_OKUHIDA_VALUE", id: "pass_TRN_TKY_NOHI_OKH", cities: ["高山", "奧飛驒"], category: "attraction",
+    groupName: "濃飛巴士", passName: "奧飛驒まるごとバリューきっぷ", summary: "高山～新穗高濃飛巴士自由搭加新穗高纜車票；官網寫 2 或 3 天，保守當 2 天。" },
+  nk_wakuwaku_1: { file: "wakuwaku-1day-1.ts", exportName: "WAKUWAKU_1DAY_1", id: "pass_TRN_KMJ_WK1", cities: ["熊本"],
+    groupName: "わくわく1dayパス", passName: "區間① 數位 24 小時", summary: "熊本市電全線、熊本電鐵上熊本／藤崎宮前～堀川，第一次使用起 24 小時無限搭；巴士範圍官網只有地圖，當不確定。" },
+  nk_wakuwaku_kenai: { file: "wakuwaku-1day-kenai.ts", exportName: "WAKUWAKU_1DAY_KENAI", id: "pass_TRN_KMJ_WKKEN", cities: ["熊本", "阿蘇"],
+    groupName: "わくわく1dayパス", passName: "熊本縣內版 數位 24 小時", summary: "熊本市電、熊本電鐵電車與巴士、熊本都市巴士全線，第一次使用起 24 小時無限搭；產交、熊本巴士範圍官網只有地圖，當不確定。" },
+  nk_jr_kyushu_south_3: { file: "jr-kyushu-south-3.ts", exportName: "JR_KYUSHU_SOUTH_3", id: "pass_RAIL_KYU_S3", cities: ["熊本", "阿蘇"], region: "南九州",
+    groupName: "JR 九州鐵路周遊券", passName: "南九州 3 日", summary: "熊本、大分、宮崎、鹿兒島的 JR 九州（含九州新幹線熊本～鹿兒島中央）連續 3 天；限外國旅客。" },
+  nk_sunq_south_3: { file: "sunq-south-3.ts", exportName: "SUNQ_SOUTH_3", id: "pass_TRN_KYU_SUNQS3", cities: ["熊本", "阿蘇"], region: "南九州",
+    groupName: "SUNQ PASS", passName: "南部九州 3 日（數位）", summary: "南九州高速巴士與路線巴士連續 3 天無限搭（數位券）。" },
   // 商業卡照港澳的決定用原價（Camilla 2026-12-09 選甲＝這次一起讀）
   omnia_72h: { file: "omnia-72h.ts", exportName: "OMNIA_72H", id: "pass_ATT_ROM_OMNIA72", cities: ["羅馬"], category: "attraction",
     groupName: "OMNIA Card", passName: "72H", summary: "梵蒂岡博物館、拉特朗大殿等各一次，加 Roma Pass 72h（任選 2 館免費＋市區交通）；要先到 ORP 辦公室取卡。" },
@@ -464,6 +481,62 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Berlin WelcomeCard", passName: "博物館島 72 小時（AB 區）", summary: "博物館島 6 館免費，加柏林 AB 區交通 72 小時。" },
   ber_museum_pass: { file: "museum-pass-berlin.ts", exportName: "MUSEUM_PASS_BERLIN", id: "pass_ATT_BER_MP3", cities: ["柏林"], category: "attraction",
     groupName: "Museum Pass Berlin", passName: "3 天", summary: "柏林 30 多個博物館（博物館島、文化廣場等）連續 3 天免費；不含交通，部分館要先訂時段。" },
+  // 2026-12-11 東京＋箱根、鎌倉、河口湖 27 張（2026-12-10 對話中的 Claude 讀，程式檢查；Camilla 選乙＝範圍含河口湖）。
+  // 原文只寫「指定區域」的巴士、JR 23 區標「沒寫清楚」，引擎顯示「可能再省」、不算免費
+  tk_subway_24h: { file: "tokyo-subway-24h.ts", exportName: "TOKYO_SUBWAY_24H", id: "pass_TRN_TYO_SUB24", cities: ["東京"], category: "transport",
+    groupName: "Tokyo Subway Ticket", passName: "24 小時", summary: "東京 Metro 與都營地下鐵全線，第一次使用起 24 小時無限搭；限訪日旅客等指定對象購買。" },
+  tk_subway_48h: { file: "tokyo-subway-48h.ts", exportName: "TOKYO_SUBWAY_48H", id: "pass_TRN_TYO_SUB48", cities: ["東京"], category: "transport",
+    groupName: "Tokyo Subway Ticket", passName: "48 小時", summary: "東京 Metro 與都營地下鐵全線，第一次使用起 48 小時無限搭；限訪日旅客等指定對象購買。" },
+  tk_subway_72h: { file: "tokyo-subway-72h.ts", exportName: "TOKYO_SUBWAY_72H", id: "pass_TRN_TYO_SUB72", cities: ["東京"], category: "transport",
+    groupName: "Tokyo Subway Ticket", passName: "72 小時", summary: "東京 Metro 與都營地下鐵全線，第一次使用起 72 小時無限搭；限訪日旅客等指定對象購買。" },
+  tk_metro_24h: { file: "tokyo-metro-24h.ts", exportName: "TOKYO_METRO_24H", id: "pass_TRN_TYO_METRO24", cities: ["東京"], category: "transport",
+    groupName: "東京 Metro 24 小時券", passName: "24 小時", summary: "只含東京 Metro 9 條線（不含都營），第一次過閘門起 24 小時無限搭。" },
+  tk_metro_toei_1day: { file: "tokyo-metro-toei-1day.ts", exportName: "TOKYO_METRO_TOEI_1DAY", id: "pass_TRN_TYO_COMMON1D", cities: ["東京"], category: "transport",
+    groupName: "東京 Metro・都營地下鐵共通一日券", passName: "1 日", summary: "東京 Metro 與都營地下鐵全線，使用當天到末班車無限搭。" },
+  tk_toei_1day: { file: "tokyo-toei-1day.ts", exportName: "TOKYO_TOEI_1DAY", id: "pass_TRN_TYO_TOEI1D", cities: ["東京"], category: "transport",
+    groupName: "都營一日券（Toei 1Day Pass）", passName: "1 日", summary: "都營地下鐵、都營巴士、都電荒川線、日暮里舍人線，使用當天無限搭；不含東京 Metro。" },
+  tk_jr_tokyo_free: { file: "tokyo-jr-tokyo-free.ts", exportName: "TOKYO_JR_TOKYO_FREE", id: "pass_TRN_TYO_TOKYOFREE", cities: ["東京"], category: "transport",
+    groupName: "東京一日券（東京フリーきっぷ）", passName: "1 日", summary: "東京 23 區內 JR 普通快速自由席、東京 Metro、都營地下鐵、都營巴士、都電、日暮里舍人線，當天無限搭；JR 範圍原文沒列站。" },
+  tk_jr_tokunai: { file: "tokyo-jr-tokunai.ts", exportName: "TOKYO_JR_TOKUNAI", id: "pass_RAIL_TYO_TOKUNAI", cities: ["東京"], category: "transport",
+    groupName: "JR 都區內 Pass", passName: "1 日", summary: "東京 23 區內 JR 東日本普通、快速列車自由席，當天無限搭；原文沒列站。" },
+  tk_grutto: { file: "tokyo-grutto.ts", exportName: "TOKYO_GRUTTO", id: "pass_ATT_TYO_GRUTTO", cities: ["東京"], category: "attraction",
+    groupName: "Tokyo Museum Grutto Pass 2026", passName: "2 個月", summary: "東京都內外 94 處博物館、美術館、動物園、庭園各免費一次，另 14 處打折；第一次使用起 2 個月，最晚 2027-03-31。" },
+  tk_city_pass: { file: "tokyo-city-pass.ts", exportName: "TOKYO_CITY_PASS", id: "pass_TRN_TYO_CITYPASS1D", cities: ["東京"], category: "transport",
+    groupName: "Tokyo City Pass", passName: "1 日基本版", summary: "東京 Metro 與都營地下鐵 24 小時，加 6 項體驗（淺草寺、築地玉子燒等，多為體驗不是入場）；比價用平常價 ¥2,400，官網常有限時價。" },
+  tk_greater_tokyo: { file: "tokyo-greater-tokyo.ts", exportName: "TOKYO_GREATER_TOKYO", id: "pass_TRN_TYO_GREATER5D", cities: ["東京", "鎌倉"], region: "東京近郊", category: "transport",
+    groupName: "Greater Tokyo Pass", passName: "5 日", summary: "東京近郊 13 家私鐵、地鐵與都營巴士連續 5 天無限搭（不含 JR、箱根）；限訪日旅客。各家可搭範圍只在地圖，標不確定。" },
+  hk_freepass_shinjuku_2d: { file: "hakone-freepass-shinjuku-2d.ts", exportName: "HAKONE_FREEPASS_SHINJUKU_2D", id: "pass_TRN_HKN_FREE_SJK2", cities: ["東京", "箱根"], region: "東京＋箱根", category: "transport",
+    groupName: "Hakone Freepass", passName: "新宿出發 2 日", summary: "新宿⇔小田原來回小田急，加箱根登山電車、纜車、空中纜車、海賊船，連續 2 天；浪漫特快要另買特急券；箱根巴士只寫指定區域。" },
+  hk_freepass_shinjuku_3d: { file: "hakone-freepass-shinjuku-3d.ts", exportName: "HAKONE_FREEPASS_SHINJUKU_3D", id: "pass_TRN_HKN_FREE_SJK3", cities: ["東京", "箱根"], region: "東京＋箱根", category: "transport",
+    groupName: "Hakone Freepass", passName: "新宿出發 3 日", summary: "新宿⇔小田原來回小田急，加箱根登山電車、纜車、空中纜車、海賊船，連續 3 天；浪漫特快要另買特急券；箱根巴士只寫指定區域。" },
+  hk_freepass_odawara_2d: { file: "hakone-freepass-odawara-2d.ts", exportName: "HAKONE_FREEPASS_ODAWARA_2D", id: "pass_TRN_HKN_FREE_ODW2", cities: ["箱根"], category: "transport",
+    groupName: "Hakone Freepass", passName: "小田原出發 2 日", summary: "只含箱根區：箱根登山電車、纜車、空中纜車、海賊船，連續 2 天；新宿到小田原要另買；箱根巴士只寫指定區域。" },
+  hk_freepass_odawara_3d: { file: "hakone-freepass-odawara-3d.ts", exportName: "HAKONE_FREEPASS_ODAWARA_3D", id: "pass_TRN_HKN_FREE_ODW3", cities: ["箱根"], category: "transport",
+    groupName: "Hakone Freepass", passName: "小田原出發 3 日", summary: "只含箱根區：箱根登山電車、纜車、空中纜車、海賊船，連續 3 天；新宿到小田原要另買；箱根巴士只寫指定區域。" },
+  hk_kamakura_pass: { file: "hakone-kamakura-pass.ts", exportName: "HAKONE_KAMAKURA_PASS", id: "pass_TRN_HKN_KAMAKURA3", cities: ["東京", "箱根", "鎌倉"], region: "東京＋箱根＋鎌倉", category: "transport",
+    groupName: "Hakone Kamakura Pass", passName: "3 日", summary: "小田急全線、江之電、箱根登山電車、纜車、空中纜車、海賊船，連續 3 天；浪漫特快要另買；箱根巴士只寫指定區域。" },
+  km_enoshima_shinjuku: { file: "enoshima-kamakura-shinjuku.ts", exportName: "ENOSHIMA_KAMAKURA_SHINJUKU", id: "pass_TRN_KMK_ENO_SJK", cities: ["東京", "鎌倉"], region: "東京＋鎌倉", category: "transport",
+    groupName: "Enoshima-Kamakura Freepass", passName: "新宿出發", summary: "新宿⇔藤澤來回小田急，加江之電全線與江之島鎌倉區小田急，1 天；區內小田急路線原文沒列。" },
+  km_enoshima_fujisawa: { file: "enoshima-kamakura-fujisawa.ts", exportName: "ENOSHIMA_KAMAKURA_FUJISAWA", id: "pass_TRN_KMK_ENO_FJS", cities: ["鎌倉"], category: "transport",
+    groupName: "Enoshima-Kamakura Freepass", passName: "藤澤出發", summary: "江之電全線，加江之島鎌倉區小田急，1 天；區內小田急路線原文沒列。" },
+  km_noriorikun: { file: "enoden-noriorikun.ts", exportName: "ENODEN_NORIORIKUN", id: "pass_TRN_KMK_NORIORI", cities: ["鎌倉"], category: "transport",
+    groupName: "江之電一日券（のりおりくん）", passName: "1 日", summary: "江之電全線當天無限搭，沿線設施有優惠。" },
+  kg_fuji_hakone: { file: "fuji-hakone-pass.ts", exportName: "FUJI_HAKONE_PASS", id: "pass_TRN_KGC_FUJIHAKONE", cities: ["東京", "箱根", "河口湖"], region: "東京＋箱根＋富士山", category: "transport",
+    groupName: "Fuji Hakone Pass", passName: "3 日", summary: "新宿⇔小田原小田急、箱根周遊交通、富士急電車與指定巴士，連續 3 天；新宿⇔大月 JR、高速巴士要另付；兩區巴士只寫指定區域。" },
+  kg_jr_tokyo_wide: { file: "jr-tokyo-wide.ts", exportName: "JR_TOKYO_WIDE", id: "pass_RAIL_TYO_JRWIDE3", cities: ["東京", "鎌倉", "河口湖"], region: "關東", category: "transport",
+    groupName: "JR TOKYO Wide Pass", passName: "3 日", summary: "關東 JR 東日本（含新幹線指定區間）、東京單軌、富士急、伊豆急等，連續 3 天；不含東海道新幹線；綠色車廂要另付。" },
+  kg_mtfuji_1d: { file: "mtfuji-pass-1d.ts", exportName: "MTFUJI_PASS_1D", id: "pass_TRN_KGC_MTFUJI1", cities: ["河口湖"], category: "transport",
+    groupName: "Mt.Fuji Pass", passName: "1 日", summary: "富士山周邊巴士與電車 1 天，含熱門遊樂設施入場；原文沒列業者與路線，交通標不確定。" },
+  kg_mtfuji_2d: { file: "mtfuji-pass-2d.ts", exportName: "MTFUJI_PASS_2D", id: "pass_TRN_KGC_MTFUJI2", cities: ["河口湖"], category: "transport",
+    groupName: "Mt.Fuji Pass", passName: "2 日", summary: "富士山周邊巴士與電車 2 天，含熱門遊樂設施入場；原文沒列業者與路線，交通標不確定。" },
+  kg_mtfuji_3d: { file: "mtfuji-pass-3d.ts", exportName: "MTFUJI_PASS_3D", id: "pass_TRN_KGC_MTFUJI3", cities: ["河口湖"], category: "transport",
+    groupName: "Mt.Fuji Pass", passName: "3 日", summary: "富士山周邊巴士與電車 3 天，含熱門遊樂設施入場；原文沒列業者與路線，交通標不確定。" },
+  kg_fujikyu_rail_bus_2d: { file: "fujikyu-rail-bus-2d.ts", exportName: "FUJIKYU_RAIL_BUS_2D", id: "pass_TRN_KGC_RAILBUS2", cities: ["河口湖"], category: "transport",
+    groupName: "富士急 Rail & Bus Pass", passName: "2 日", summary: "富士急電車全線、指定路線巴士與富士五湖一般路線巴士，連續 2 天；不含高速巴士、登山巴士；手機票。" },
+  kg_lake_bus_1d: { file: "kawaguchiko-lake-bus-1d.ts", exportName: "KAWAGUCHIKO_LAKE_BUS_1D", id: "pass_TRN_KGC_LAKEBUS1", cities: ["河口湖"], category: "transport",
+    groupName: "河口湖・西湖・本栖湖周遊巴士", passName: "1 日", summary: "河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士 1 天；手機票。" },
+  kg_lake_bus_2d: { file: "kawaguchiko-lake-bus-2d.ts", exportName: "KAWAGUCHIKO_LAKE_BUS_2D", id: "pass_TRN_KGC_LAKEBUS2", cities: ["河口湖"], category: "transport",
+    groupName: "河口湖・西湖・本栖湖周遊巴士", passName: "2 日", summary: "河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士連續 2 天；手機票。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -830,10 +903,16 @@ function publish(key: string) {
   if (sessionRead) {
     // 起算方式條款沒寫（值是空的）照 12-09 Camilla 選甲留空上線，不擋（C3、C-All 頁面只寫 Valid 9 Days，2026-12-11）
     // 讀的人自己標「沒寫清楚」或「站表不完整」的交通規則（④）不是讀錯：不確定已經寫在規則上（certainty: unclear、scope.incomplete），
-    // 引擎會照它當不確定（可能再省）或「不在站表上＝不確定」，原樣保留就好。不再加標 unclear：站表不完整的規則被標 unclear 會連站表上的站都不算，太保守。
+    // 引擎會照它當不確定（可能再省）或「不在站表上＝不確定」，原樣保留就好。
     // 為什麼不擋：這種規則就算有 AI 核對也一樣過不了，擋住等於整張票上不了；其他沒通過的（引文找不到、數字對不上）照樣擋（2026-12-11 慕尼黑柏林接網站時加）
     const onlyUnclear = (u: any) => u.field === "rules" && u.reasons.length > 0 && u.reasons.every((r: string) => r.startsWith("條款沒寫清楚") || r.startsWith("條款各來源說法衝突") || r.startsWith("車站清單不完整"));
-    const failed = units.filter(u => !u.passed && !onlyUnclear(u) && !(u.field === "startTrigger" && u.value == null));
+    // 2026-12-11 東京接網站時再加兩種：讀的人已把規則本身標 certainty: unclear（原文只寫「指定區域」沒列路線，箱根、富士山、JR 23 區），
+    // 和人看過確認的欄位（OUTPUT 的 humanConfirmed）。兩種放行都不會讓通票算得更划算（不確定的路段不算錢），符合 CLAUDE.md 規則 3
+    const tolerated = (u: any) => (u.field === "rules" && u.value?.certainty === "unclear") || !!cfg.humanConfirmed?.includes(u.field);
+    // 名古屋熊本（2026-12-11 Camilla 選甲，PRD 4.2）同一個道理，再多放行一種：讀的人在值裡已標 unclear／incomplete 的規則與除外
+    // （範圍只有地圖圖片的わくわく、SUNQ，只列起訖站的 JR 飛驒），理由不只上面三種開頭時 onlyUnclear 認不出，所以看值本身
+    const markedUnclear = (u: any) => ["rules", "exclusions"].includes(u.field) && (u.value?.certainty === "unclear" || u.value?.scope?.incomplete === true);
+    const failed = units.filter(u => !u.passed && !onlyUnclear(u) && !tolerated(u) && !markedUnclear(u) && !(u.field === "startTrigger" && u.value == null));
     if (failed.length) throw new Error(`對話讀的通票有 ${failed.length} 條程式檢查沒通過，不能 publish：${failed.map(u => u.text.slice(0, 30)).join("；")}`);
     for (const u of units) if (u.passed) u.final = "算進排名";
   } else if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
