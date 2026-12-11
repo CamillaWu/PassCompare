@@ -3,7 +3,10 @@ import type { CityData } from "./data";
 import { ALPINE_TAKAYAMA } from "./extracted/alpine-takayama";
 import { TAKAYAMA_HOKURIKU } from "./extracted/takayama-hokuriku";
 import { NAGOYA_HANDWRITTEN, TAKAYAMA_HANDWRITTEN } from "./nagoya-transport";
-// __AI_READ_IMPORTS__
+import { NAGOYA_SIGHTSEEING_PASS } from "./extracted/nagoya-sightseeing-pass";
+import { HIDA_AREA_FREE_BUS } from "./extracted/hida-area-free-bus";
+import { NOHI_TAKAYAMA_SHINHOTAKA_2DAY } from "./extracted/nohi-takayama-shinhotaka-2day";
+import { NOHI_OKUHIDA_VALUE } from "./extracted/nohi-okuhida-value";
 
 // ==========================================
 // 名古屋＋高山＋奧飛驒（新穗高）
@@ -114,7 +117,7 @@ export const NAGOYA_DATA: CityData = {
   ],
   passes: [
     ...NAGOYA_HANDWRITTEN, ...TAKAYAMA_HANDWRITTEN,
-    // __AI_READ_PASSES__
+    NAGOYA_SIGHTSEEING_PASS, HIDA_AREA_FREE_BUS, NOHI_TAKAYAMA_SHINHOTAKA_2DAY, NOHI_OKUHIDA_VALUE,
     ALPINE_TAKAYAMA, TAKAYAMA_HOKURIKU,
   ],
 };

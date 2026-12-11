@@ -1,7 +1,10 @@
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { KUMAMOTO_HANDWRITTEN } from "./kumamoto-transport";
-// __AI_READ_IMPORTS__
+import { WAKUWAKU_1DAY_1 } from "./extracted/wakuwaku-1day-1";
+import { WAKUWAKU_1DAY_KENAI } from "./extracted/wakuwaku-1day-kenai";
+import { JR_KYUSHU_SOUTH_3 } from "./extracted/jr-kyushu-south-3";
+import { SUNQ_SOUTH_3 } from "./extracted/sunq-south-3";
 
 // ==========================================
 // 熊本＋阿蘇
@@ -67,6 +70,6 @@ export const KUMAMOTO_DATA: CityData = {
   ],
   passes: [
     ...KUMAMOTO_HANDWRITTEN,
-    // __AI_READ_PASSES__
+    WAKUWAKU_1DAY_1, WAKUWAKU_1DAY_KENAI, JR_KYUSHU_SOUTH_3, SUNQ_SOUTH_3,
   ],
 };

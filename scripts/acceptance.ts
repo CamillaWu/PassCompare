@@ -1850,6 +1850,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
   }
 
+  console.log("\n名古屋高山奧飛驒、熊本阿蘇（2026-12-11 接上網站；通票 8 張對話讀＋10 張手寫）");
+  {
+    const n = getMockData("nagoya"), k = getMockData("kumamoto");
+    check("兩區都是日圓、NAVITIME、國家 JP、不帶 MOCK_DATA", [n, k].every(d => d.locationInfo.currencyCode === "JPY" && d.locationInfo.routeProvider === "navitime" && d.locationInfo.countryCode === "JP" && !d.meta.flags.includes("MOCK_DATA")));
+    check("每個景點都通過契約格式檢查、有座標、有官網、出處是官網", [n, k].every(d => d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite && a.ticketOptions.every(t => t.provenance.is_official))));
+    check("名古屋城、高山陣屋、新穗高纜車歸到名古屋高山；熊本城、阿蘇火山博物館歸到熊本阿蘇",
+      [{ lat: 35.1856, lng: 136.8992 }, { lat: 36.1393, lng: 137.2572 }, { lat: 36.2866, lng: 137.5735 }].every(p => findRegion(p)?.key === "nagoya")
+      && [{ lat: 32.8063, lng: 130.7058 }, { lat: 32.8853, lng: 131.0587 }].every(p => findRegion(p)?.key === "kumamoto"));
+    // 條款原名（NAGOYA Sightseeing Pass 的設施清單、奧飛驒套票）要對得到門票，才算得出省多少
+    const terms: [string, string][] = [["Nagoya Castle", "tkt_NAGOYA_CASTLE"], ["Nagoya Port Aquarium", "tkt_NAGOYA_AQUARIUM"], ["SCMAGLEV and Railway Park", "tkt_SCMAGLEV"], ["Higashiyama Zoo and Botanical Gardens", "tkt_HIGASHIYAMA_ZOO"], ["Chubu Electric Power MIRAI TOWER", "tkt_MIRAI_TOWER"], ["Tokugawa Art Museum", "tkt_TOKUGAWA_ART"], ["Shinhotaka Ropeway", "tkt_SHINHOTAKA_ROPEWAY"]];
+    const misses = terms.filter(([t, id]) => matchName(t, n.attractions).ticketId !== id);
+    check("NAGOYA Sightseeing Pass、奧飛驒套票的條款原名對得到門票", misses.length === 0, JSON.stringify(misses));
+    // 對話讀的 8 張要誠實標 autocheck+session_read（決定 66）；讀的人標「沒寫清楚」的規則照決定 68 標不確定上線
+    const read = [...n.passes, ...k.passes].filter(p => p.review?.method === "autocheck+session_read");
+    check("對話讀的通票 8 張（名古屋高山 4、熊本 4）都標 autocheck+session_read", read.length === 8, String(read.length));
+    check("わくわく區間①的巴士範圍（只有地圖）標不確定，市電全線算確定", (() => { const w = k.passes.find(p => p.id === "pass_TRN_KMJ_WK1")!; const r = w.transportCoverage!.rules; return r.some(x => x.modes.includes("bus") && x.certainty === "unclear") && r.some(x => x.modes.includes("tram") && x.certainty === "stated"); })());
+    // 手寫 10 張（名古屋 6、高山 1、熊本 3）：沒有 review 欄位，出處都是官網（大範圍的阿爾卑斯高山松本、JR 高山北陸是 AI 讀的，有 review）
+    const hand = [...n.passes, ...k.passes].filter(p => !p.review);
+    check("手寫交通票 10 張，出處都是官網", hand.length === 10 && hand.every(p => p.provenance.is_official), hand.map(p => p.id).join(","));
+    check("ドニチエコきっぷ只在週六日、假日與每月 8 日", (() => { const p = n.passes.find(x => x.id === "pass_TRN_NGO_DONICHI")!; return JSON.stringify(p.usableOn?.weekdays) === "[0,6]" && p.usableOn?.holidays === true && p.usableOn?.extraDateRanges?.length === 12 && p.usableOn.extraDateRanges.every(r => r.start.endsWith("-08")); })());
+    check("價格照官網：NSS ¥4,500、飛驒區域自由券 ¥12,370、一日券 ¥870、ドニチエコ ¥620、市電一日（手機）¥500、わくわく縣內版 ¥2,300、JR 南九州 ¥12,000",
+      [["pass_ATT_NGO_NSS2", 4500], ["pass_RAIL_NGO_HIDA3", 12370], ["pass_TRN_NGO_BUSSUB1D", 870], ["pass_TRN_NGO_DONICHI", 620], ["pass_TRN_KMJ_TRAM1D", 500], ["pass_TRN_KMJ_WKKEN", 2300], ["pass_RAIL_KYU_S3", 12000]].every(([id, pr]) => [...n.passes, ...k.passes].some(p => p.id === id && p.price === pr)));
+    // 手算（2026-12-11，照官網價）：名古屋城 1,000＋水族館 2,030＋磁浮鐵道館 1,200＋MIRAI TOWER 1,300＝5,530；
+    // NAGOYA Sightseeing Pass ¥4,500 四處都含（各一次），省 ¥1,030
+    const out = run(n, [{ dayIndex: 1, items: [ticket("tkt_NAGOYA_CASTLE"), ticket("tkt_NAGOYA_AQUARIUM"), ticket("tkt_SCMAGLEV"), ticket("tkt_MIRAI_TOWER")] }]);
+    check("單買門票合計 ¥5,530", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 5530);
+    const nss = out.results.find(r => r.components.some(c => c.id === "pass_ATT_NGO_NSS2"));
+    check("NAGOYA Sightseeing Pass：¥4,500，是最划算", nss?.price_total === 4500 && nss.isBestValue, JSON.stringify([nss?.price_total, nss?.isBestValue]));
+  }
   console.log("\n義大利（2026-12-09 新地區，Camilla 選 1甲＝羅馬＋佛羅倫斯＋威尼斯）");
   {
     const d = getMockData("italy");

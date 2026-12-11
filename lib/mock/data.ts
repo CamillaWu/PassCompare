@@ -16,6 +16,8 @@ import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
 import { BUSAN_DATA } from "./busan";
 import { HONGKONG_DATA } from "./hongkong";
 import { ITALY_DATA } from "./italy";
+import { NAGOYA_DATA } from "./nagoya";
+import { KUMAMOTO_DATA } from "./kumamoto";
 import { MACAU_DATA } from "./macau";
 import { JAPAN_ACCESS, JAPAN_HUB_ACCESS } from "./japan-access";
 
@@ -978,6 +980,11 @@ const MOCK_DB: Record<string, CityData> = {
   // 義大利 2026-12-09 加入；通票 12-10 接好後進 REAL_DATA_REGIONS
   italy: ITALY_DATA,
   義大利: ITALY_DATA,
+  // 名古屋高山奧飛驒、熊本阿蘇 2026-12-11 接上（通票 8 張對話讀＋10 張手寫）
+  nagoya: NAGOYA_DATA,
+  名古屋高山: NAGOYA_DATA,
+  kumamoto: KUMAMOTO_DATA,
+  熊本阿蘇: KUMAMOTO_DATA,
   macau: MACAU_DATA,
   澳門: MACAU_DATA,
 };
@@ -999,7 +1006,8 @@ function countSources(data: CityData): number {
 // 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
 // 香港 2026-12-09 加入：Go City 13 張＋港鐵遊客一日通讀官方條款、6 個景點官網門票價、交通用 Google（同釜山做法）
 // 澳門 2026-12-09 加入：Klook Pass 澳門 3 張讀 Klook 條款（港幣標價，比價前換澳門幣，決定 61）、6 個景點官網門票價、交通用 Google（同香港做法）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA]);
+// 名古屋高山、熊本阿蘇 2026-12-11 加入：通票 8 張對話讀官方條款（程式檢查通過，決定 66、68）＋10 張照官網原文手寫、門票官網價、路線 NAVITIME（同義大利做法）
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, NAGOYA_DATA, KUMAMOTO_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
 export function toSearchResults(data: CityData): SearchResults {
