@@ -133,7 +133,7 @@ export const KANSAI_DATA: CityData = {
       }],
     },
     {
-      id: "attr_OSA_005", cityName: "大阪",
+      id: "attr_OSA_005", googlePlaceIds: ["ChIJ3eA7J_DdAGARil7_EwUaR_I"], cityName: "大阪",
       name: "阿倍野 HARUKAS 300 展望台 (Harukas 300)", aliases: ["ハルカス300", "あべのハルカス展望台", "HARUKAS 300", "Abeno Harukas 300"],
       location: { lat: 34.6460, lng: 135.5136 },
       isPopular: true,
@@ -161,7 +161,7 @@ export const KANSAI_DATA: CityData = {
       }],
     },
     {
-      id: "attr_OSA_007", cityName: "大阪",
+      id: "attr_OSA_007", googlePlaceIds: ["ChIJ2ySFjBTnAGAR3ngfXW-dwaU"], cityName: "大阪",
       name: "道頓堀 TOMBORI 河川遊船 (Tombori River Cruise)", aliases: ["とんぼりリバークルーズ", "Tombori River Cruise", "道頓堀遊船"],
       location: { lat: 34.6687, lng: 135.5018 },
       isPopular: true,
@@ -175,7 +175,7 @@ export const KANSAI_DATA: CityData = {
     },
     // ---- 京都 ----
     {
-      id: "attr_KYO_001", cityName: "京都",
+      id: "attr_KYO_001", googlePlaceIds: ["ChIJC5srCtQHAWARLy9qkFmHaxA"], cityName: "京都",
       name: "二條城 (Nijo-jo Castle)", aliases: ["元離宮二条城", "二条城", "Nijo-jo Castle", "Nijo Castle"],
       location: { lat: 35.0142, lng: 135.7482 },
       isPopular: true,
@@ -210,7 +210,7 @@ export const KANSAI_DATA: CityData = {
     // 以下 5 處照《【對照表】比價王：京都門票價格》（2026-12-09 查官網、金閣寺銀閣寺 Camilla 12-10 核對）。
     // 清水寺官網沒列金額（對照表用的是 JR 東海的旅遊頁，不是官方出處），所以先不放，免得出處標成官網
     {
-      id: "attr_KYO_003", cityName: "京都",
+      id: "attr_KYO_003", googlePlaceIds: ["ChIJvUbrwCCoAWARX2QiHCsn5A4"], cityName: "京都",
       name: "金閣寺 (Kinkaku-ji)", aliases: ["金閣寺", "鹿苑寺", "Kinkakuji", "Kinkaku-ji"],
       location: { lat: 35.0394, lng: 135.7292 },
       isPopular: true,
@@ -223,7 +223,7 @@ export const KANSAI_DATA: CityData = {
       }],
     },
     {
-      id: "attr_KYO_004", cityName: "京都",
+      id: "attr_KYO_004", googlePlaceIds: ["ChIJ4W9CCwUJAWARyauI6BzKiiU"], cityName: "京都",
       name: "銀閣寺 (Ginkaku-ji)", aliases: ["銀閣寺", "慈照寺", "Ginkakuji", "Ginkaku-ji"],
       location: { lat: 35.027, lng: 135.7982 },
       isPopular: true,
@@ -236,7 +236,7 @@ export const KANSAI_DATA: CityData = {
       }],
     },
     {
-      id: "attr_KYO_005", cityName: "京都",
+      id: "attr_KYO_005", googlePlaceIds: ["ChIJk54PuAGqAWARwEgz_9o-nM0"], cityName: "京都",
       name: "天龍寺 (Tenryu-ji)", aliases: ["天龍寺", "Tenryuji", "Tenryu-ji"],
       location: { lat: 35.0156, lng: 135.6738 },
       isPopular: true,
@@ -262,7 +262,7 @@ export const KANSAI_DATA: CityData = {
       }],
     },
     {
-      id: "attr_KYO_007", cityName: "京都",
+      id: "attr_KYO_007", googlePlaceIds: ["ChIJQ8KtRhcGAWAR7XnOmoj6n4k"], cityName: "京都",
       name: "京都鐵道博物館 (Kyoto Railway Museum)", aliases: ["京都鉄道博物館", "Kyoto Railway Museum", "京都鐵道博物館"],
       location: { lat: 34.9871, lng: 135.7425 },
       isPopular: true,
@@ -278,7 +278,7 @@ export const KANSAI_DATA: CityData = {
     },
     // ---- 奈良 ----
     {
-      id: "attr_NAR_001", cityName: "奈良",
+      id: "attr_NAR_001", googlePlaceIds: ["ChIJ05CPWJo5AWARJ31urWvbmR0"], cityName: "奈良",
       name: "東大寺大佛殿 (Todai-ji)", aliases: ["東大寺", "東大寺大仏殿", "Todaiji Temple", "Todai-ji", "Great Buddha Hall"],
       location: { lat: 34.6890, lng: 135.8398 },
       isPopular: true,
@@ -299,7 +299,7 @@ export const KANSAI_DATA: CityData = {
     },
     // ---- 神戶 ----
     {
-      id: "attr_KOB_001", cityName: "神戶",
+      id: "attr_KOB_001", googlePlaceIds: ["ChIJweTiKACPAGARgqyoB9hC7rc"], cityName: "神戶",
       name: "神戶港塔 (Kobe Port Tower)", aliases: ["神戸ポートタワー", "Kobe Port Tower"],
       location: { lat: 34.6826, lng: 135.1867 },
       isPopular: true,
