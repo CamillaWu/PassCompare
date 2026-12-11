@@ -672,9 +672,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const moneyNote = fx
     ? (money === "twd" ? `・台幣為中央銀行 ${fx.date.slice(5).replace("-", "/")} 匯率約略換算` : "")
     : fxFailed ? `・暫時抓不到匯率，金額用當地貨幣（${localSymbols}）顯示` : "";
-  // 居民價開關（決定 69）：只有行程裡有分價門票（引擎寫了「居民價」那條計算前提）才出現，其他地區看不到。
-  // 用引擎的結果判斷，不另外掃資料：引擎看的是行程裡真的有的票，跟收據說的一致
-  const hasResidentPrice = comparisons.some(c => c.response.assumptions.some(a => a.key === "residency_price"));
+  // 居民價開關（決定 69）：這個地區的資料裡有分價門票就一直顯示，沒有的地區看不到。
+  // 不看行程裡有沒有那張票（2026-12-11 Camilla 選乙）：以前跟著行程判斷，加入或拿掉羅浮宮時開關忽然出現、消失，
+  // 下面的分頁被推來推去
+  const hasResidentPrice = comparisons.some(c => c.data.attractions.some(a => a.ticketOptions.some(t => t.residentPrice)));
   const residencySwitch = hasResidentPrice ? (
     <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
       <span className="whitespace-nowrap" title="歐洲經濟區＝歐盟＋冰島、挪威、列支敦斯登。羅浮宮、凡爾賽等對區外旅客收比較高的票價">門票價</span>
@@ -687,6 +688,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         ))}
       </span>
     </span>
+  ) : null;
+  // 手機版（2026-12-11 Camilla 選乙）：跟 NT$⇄€ 一樣是一顆小按鈕放標題列，不多佔一行，下面的分頁位置跟其他地區一樣
+  const residencyButton = hasResidentPrice ? (
+    <button onClick={() => setResidency(residency ? undefined : "EEA")}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-500"
+      aria-label={residency ? "門票價改用非歐洲居民價" : "門票價改用歐洲居民價（歐盟＋冰島、挪威、列支敦斯登）"}>
+      <span className={residency ? "" : "font-semibold text-slate-900"}>非歐</span>⇄<span className={residency ? "font-semibold text-slate-900" : ""}>歐洲居民</span>
+    </button>
   ) : null;
   // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
   const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({ picks: true, attraction: false, transport: false });
@@ -1091,12 +1100,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          <div className="lg:hidden mb-3">
            <div className="flex items-center justify-between gap-2">
              <h2 className="text-lg font-semibold">比價結果</h2>
-             {comparisons.length > 0 && moneySwitch}
+             {comparisons.length > 0 && <span className="flex items-center gap-1.5">{residencyButton}{moneySwitch}</span>}
            </div>
            {comparisons.length > 0 && (
              <p className="mt-0.5 text-xs text-slate-500" suppressHydrationWarning>購買前請以官網為準{moneyNote}</p>
            )}
-           {residencySwitch && <div className="mt-1.5">{residencySwitch}</div>}
          </div>
          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
@@ -1200,7 +1208,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencySwitch} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
+        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}
