@@ -1923,6 +1923,19 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("慕尼黑＋新天鵝堡兩天：單買 €67", out.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 67);
       check("城堡 14 日票 €56 最划算；City Pass 2 日 €97.90", total("pass_ATT_BAV_SB14") === 56 && out.results.find(r => r.isBestValue)?.components.some(c => c.id === "pass_ATT_BAV_SB14") === true && Math.abs((total("pass_ATT_MUC_CP2") ?? 0) - 97.9) < 0.005, JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
     }
+    // 交通改站清單（12-10 她選）：Zone M 站表 1,685 站，Google 回的站名（Marienplatz、Odeonsplatz）要對得到。
+    // 手算：兩段 U-Bahn 各 €4.20 ＝ €8.40；MVV 一日票 €10.80 不划算但兩段都涵蓋（另付 0）；
+    // 第三段到 Füssen（不在 Zone M）照單買
+    {
+      const uLeg = (from: string, to: string, fare = 4.2): LegInput => ({ dayIndex: 1, fromName: from, toName: to, status: "ok", options: [
+        { minutes: 10, fare, steps: [{ mode: "subway", operatorName: "MVG", lineName: "U3", minutes: 6, fromStop: { name: from }, toStop: { name: to } }] },
+      ] });
+      const out = run(d, [{ dayIndex: 1, lodging: { name: "Marienplatz" }, items: [ticket("tkt_MUC_RESIDENZ")] }], undefined,
+        [uLeg("Marienplatz", "Odeonsplatz"), uLeg("Odeonsplatz", "Münchner Freiheit"), uLeg("Münchner Freiheit", "Füssen", 30)]);
+      const mvv = out.results.find(r => r.components.some(c => c.id === "pass_TRN_MUC_MVVDAY"));
+      const legs = (mvv?.components ?? []).filter(c => c.name.startsWith("交通路段"));
+      check("MVV 一日票：Marienplatz→Odeonsplatz→Münchner Freiheit 涵蓋，到 Füssen 照單買 €30", legs.length === 1 && legs[0].subtotal === 30, JSON.stringify(legs.map(c => [c.name, c.subtotal])));
+    }
   }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）");
   {
