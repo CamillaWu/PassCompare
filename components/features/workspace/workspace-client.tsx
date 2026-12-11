@@ -45,6 +45,7 @@ import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation
 import { createPortal } from "react-dom";
 import { useItinerary, type NewItineraryItem } from "@/hooks/use-itinerary";
 import { trackStep } from "@/lib/track-client";
+import { pasteRunId, sendPasteEvent, sendPasteEventOnce } from "@/lib/paste-monitor-client";
 import { dayBucket, placeBucket } from "@/lib/track-labels";
 import { useWorkspaceDnd } from "@/hooks/use-workspace-dnd";
 import { useLegs } from "@/hooks/use-legs";
@@ -382,6 +383,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 第 4 步：比價結果真的出現在畫面上（桌機捲到下方、手機切到「比價結果」分頁都會觸發）。
   // 有結果才算；沒改過的範例另外記，不混進漏斗。看到時順便記行程大小的級距（V2）
   const resultSeen = useRef({ untouchedSample, placeCount, dayCount: itineraryDays.length });
+  // 上線監控用：這次讀行程的編號與當下還剩幾筆黃（值在下面「上線監控」那段更新）
+  const pasteMon = useRef<{ id: string | null; pendingLeft: number }>({ id: null, pendingLeft: 0 });
   resultSeen.current = { untouchedSample, placeCount, dayCount: itineraryDays.length };
   const hasResult = comparisons.length > 0;
   useEffect(() => {
@@ -392,6 +395,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       const r = resultSeen.current;
       if (r.untouchedSample) trackStep("result_sample");
       else trackStep("result", [`places:${placeBucket(r.placeCount)}`, `days:${dayBucket(r.dayCount)}`]);
+      // 上線監控：讀出來的行程走到比價結果，順便記當下還剩幾筆黃（很多＝使用者懶得確認）
+      sendPasteEventOnce(pasteMon.current.id, "result", pasteMon.current.pendingLeft);
     }, { threshold: 0.2 });
     io.observe(el);
     return () => io.disconnect();
@@ -518,6 +523,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // ---------- 貼上行程讀完（UJM 入口二，2026-12-02 Camilla 選甲）：上方一條總結列＋復原 ----------
   // 首頁讀完把總結放在這個分頁的 sessionStorage（不上傳），打開這份行程時讀一次
   const [paste, setPaste] = useState<PasteNote | null>(null);
+  // ---------- 上線監控（2026-12-11 Camilla 選乙）：讀出來的行程，使用者之後改了什麼 ----------
+  // 只有首頁剛讀完、同一個分頁打開的行程有編號；之後再打開、分享出去的副本都不記。
+  // 只送動作名稱與次數，不送地點。理由與指標見 vault《貼上行程與截圖匯入的上線監控》
+  const [monId] = useState(() => (typeof window === "undefined" ? null : pasteRunId(openTripId)));
   useEffect(() => {
     if (!openTripId) return;
     try {
@@ -537,19 +546,46 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       window.sessionStorage.setItem("paste-restore", paste.text);
       window.sessionStorage.removeItem(`paste:${tripId}`);
     } catch { /* 同上 */ }
+    sendPasteEvent(monId, "undo");
     deleteTrip(tripId);
     router.push("/");
   };
   const pendingIds = [...itineraryDays.flatMap(d => d.items), ...unscheduled].filter(i => i.pending).map(i => i.instanceId);
+  const pendingLeft = pendingIds.length;
+  useEffect(() => { pasteMon.current = { id: monId, pendingLeft }; }, [monId, pendingLeft]);
+  const allItems = [...itineraryDays.flatMap(d => d.items), ...unscheduled];
+  const findItem = (id: string) => allItems.find(i => i.instanceId === id);
+  /** 地點類：有門票的景點（ticket）與一般地點（place）。交通、自訂項目不算 */
+  const isSpot = (i: ItineraryItem) => i.type === "place" || i.type === "ticket";
+  /** 刪掉的是讀出來的地點才記（有原文的）；分「原本是黃的」「原本沒標黃」：沒標黃卻被刪＝可能漏抓 */
+  const noteRemoved = (id: string) => {
+    const it = findItem(id);
+    if (it && isSpot(it) && it.pastedText) sendPasteEvent(monId, it.pending ? "del_pending" : "del");
+  };
+  const removeItemMon = (dayIndex: number, id: string) => { noteRemoved(id); removeItem(dayIndex, id); };
+  const removeUnscheduledMon = (id: string) => { noteRemoved(id); removeUnscheduled(id); };
+  // 讀完後自己用搜尋加的地點（沒有原文的）：多＝AI 可能漏讀，也可能只是想多去幾個。第一次算的當基準，只送增加的
+  const addedCount = allItems.filter(i => isSpot(i) && !i.pastedText).length;
+  const addedBase = useRef<number | null>(null);
+  useEffect(() => {
+    if (!monId) return;
+    if (addedBase.current === null) { addedBase.current = addedCount; return; }
+    for (let k = addedBase.current; k < addedCount; k++) sendPasteEvent(monId, "add");
+    addedBase.current = Math.max(addedBase.current, addedCount);
+  }, [monId, addedCount]);
   const [showTransport, setShowTransport] = useState(false);
 
   // 待確認、還沒排、自訂項目（v3.11）
   const itemActions: ItemActions = {
-    onConfirm: id => updateItem(id, i => { const { pending: _p, ...rest } = i; void _p; return rest as ItineraryItem; }),
+    onConfirm: id => {
+      if (findItem(id)?.pending) sendPasteEvent(monId, "confirm");
+      updateItem(id, i => { const { pending: _p, ...rest } = i; void _p; return rest as ItineraryItem; });
+    },
     onPickCandidate: async (id, k) => {
       const item = [...itineraryDays.flatMap(d => d.items), ...unscheduled].find(i => i.instanceId === id);
       const c = item?.pending?.candidates?.[k];
       if (!item || !c) return;
+      sendPasteEvent(monId, "pick");
       let at = c.lat !== undefined && c.lng !== undefined ? { lat: c.lat, lng: c.lng } : undefined;
       // 座標超過 30 天被丟掉了：用地點 ID 重查
       if (!at && c.placeId) {
@@ -566,7 +602,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       } as ItineraryItem));
     },
     onSchedule: scheduleItem,
-    onRemoveUnscheduled: removeUnscheduled,
+    onRemoveUnscheduled: removeUnscheduledMon,
     onSetCustom: (id, name, price) => updateItem(id, i => {
       if (i.type !== "custom") return null;
       const { price: _old, ...rest } = i;
@@ -990,7 +1026,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          <div className="flex-1 lg:basis-0 lg:min-h-[600px] overflow-hidden lg:border lg:rounded-xl lg:shadow-inner lg:bg-slate-50/50">
             <ItineraryBoard
                 days={itineraryDays}
-                onRemoveItem={removeItem}
+                onRemoveItem={removeItemMon}
                 startDate={startDate}
                 ticketNames={ticketNames}
                 ticketInfo={ticketInfo}
