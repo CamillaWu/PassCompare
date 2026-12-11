@@ -21,9 +21,12 @@ import type {
   Evidence,
   Source,
   SearchResults,
+  GeoArea,
   Ticket,
+  TransportRule,
 } from "../types/schema";
 import { GUARD_FLAGS, guardSearchResults, type GuardIssue } from "./data-guard";
+import { placeInAreas } from "./geo-area";
 import { matchOperator, matchStation, matchTerm, normalizeName } from "./name-match";
 import { distanceKm, effectiveLodging, endpointNotes } from "../transport/legs";
 import { amountText, formatMoney } from "../money";
@@ -278,6 +281,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   // 開車的路段（決定 51）不算車資、不算通票涵蓋：直接不放進比價。上面 legDays 照樣算它，那天才不會退回「搭 N 趟」
   const legs = (request.legs ?? []).filter(l => !l.drive);
   const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced };
+  indexGeoAreas(data);
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
   // ---- 全部單買 ----
@@ -1093,6 +1097,13 @@ function busAreaPossible(pass: Pass, leg: LegInput, cities?: EvalContext["cities
   const busRules = (pass.transportCoverage?.rules ?? []).filter(r => r.modes.includes("bus"));
   return busRules.some(rule => {
     const scope = rule.scope;
+    // 地理範圍（v3.33）：兩端都在範圍裡才算「可能」，不再退回城市中心 12 公里
+    if (scope.kind === "geo_area") {
+      const index = geoAreasByPass.get(pass);
+      const areas = scope.areas.map(id => index?.get(id));
+      if (areas.some(a => !a)) return false;
+      return pts.every(pt => placeInAreas(pt, areas as GeoArea[]) === "inside");
+    }
     if (scope.kind === "listed_stations") {
       const located = scope.stations.filter(st => st.lat !== undefined && st.lng !== undefined);
       if (located.length > 0) {
@@ -1103,6 +1114,46 @@ function busAreaPossible(pass: Pass, leg: LegInput, cities?: EvalContext["cities
     const centers = (cities ?? []).filter(c => !area || area.includes(c.cityName));
     return centers.length > 0 && pts.every(pt => centers.some(c => distanceKm(pt, c.center) <= BUS_AREA_FALLBACK_KM));
   });
+}
+
+/**
+ * 地理範圍表（v3.33，決定 70）：交通規則的 geo_area 只寫範圍編號，範圍本身在資料包的 geoAreas。
+ * coversStep 只拿得到票，所以比價開始時把「這張票看得到的範圍表」掛在票物件上（WeakMap，比價結束跟著丟）。
+ * 用票物件當鍵，跟 stepCache 同一個理由：多地區合併時票會被複製成新物件
+ */
+const geoAreasByPass = new WeakMap<Pass, Map<string, GeoArea>>();
+function indexGeoAreas(data: SearchResults) {
+  const index = new Map((data.geoAreas ?? []).map(a => [a.id, a]));
+  for (const p of data.passes) geoAreasByPass.set(p, index);
+}
+
+/** 範圍外、邊界附近、對不到範圍資料。inside＝兩站都在範圍裡 */
+type GeoVerdict = { state: "inside" } | { state: "outside" } | { state: "unsure"; why: string };
+
+/**
+ * 一段車的上下車站在不在地理範圍裡（v3.33）。照規則 3 保守：
+ * 有一站確定在範圍外＝不涵蓋；有一站在邊界附近、沒有座標、或範圍資料缺＝不確定；兩站都在裡面、也不在排除區＝涵蓋
+ */
+function geoVerdict(pass: Pass, scope: Extract<TransportRule["scope"], { kind: "geo_area" }>, step: LegOption["steps"][number]): GeoVerdict {
+  const index = geoAreasByPass.get(pass);
+  const resolve = (ids: string[]) => ids.map(id => index?.get(id));
+  const areas = resolve(scope.areas);
+  const except = resolve(scope.exceptAreas ?? []);
+  if (areas.some(a => !a) || except.some(a => !a)) return { state: "unsure", why: `範圍（${scope.note}）的邊界資料還沒補` };
+  const stops = [step.fromStop!, step.toStop!];
+  const located = stops.filter(st => st.lat !== undefined && st.lng !== undefined);
+  const places = located.map(st => ({ st, place: placeInAreas({ lat: st.lat!, lng: st.lng! }, areas as GeoArea[]) }));
+  if (places.some(x => x.place === "outside")) return { state: "outside" };
+  if (located.length < stops.length) return { state: "unsure", why: `「${stops.filter(st => !located.includes(st)).map(st => st.name).join("」「")}」沒有座標，判斷不了在不在範圍（${scope.note}）內` };
+  const edge = places.find(x => x.place === "edge");
+  if (edge) return { state: "unsure", why: `「${edge.st.name}」在範圍（${scope.note}）邊界附近，無法確定` };
+  if (except.length) {
+    const ex = places.map(x => ({ st: x.st, place: placeInAreas({ lat: x.st.lat!, lng: x.st.lng! }, except as GeoArea[]) }));
+    if (ex.some(x => x.place === "inside")) return { state: "outside" };
+    const exEdge = ex.find(x => x.place === "edge");
+    if (exEdge) return { state: "unsure", why: `「${exEdge.st.name}」在不能用的區塊邊界附近，無法確定` };
+  }
+  return { state: "inside" };
 }
 
 /**
@@ -1195,6 +1246,19 @@ function coversStep(
         uncertainNotes.add(`「${name}」的車站清單不完整，「${missing.map(st => st.name).join("」「")}」不在清單上，無法確定`);
         continue;
       }
+    } else if (scope.kind === "geo_area") {
+      if (!step.fromStop || !step.toStop) {
+        uncertain = true;
+        uncertainNotes.add(`「${name}」只涵蓋特定範圍（${scope.note}），「${segment}」這段沒有上下車站資料，無法確定`);
+        continue;
+      }
+      const v = geoVerdict(pass, scope, step);
+      if (v.state === "unsure") {
+        uncertain = true;
+        uncertainNotes.add(`「${name}」：${v.why}`);
+        continue;
+      }
+      inScope = v.state === "inside";
     } else {
       uncertain = true;
       uncertainNotes.add(`「${name}」對「${step.operatorName}」依路線圖判斷（${scope.note}），我們沒有逐站比對，無法確定`);

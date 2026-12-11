@@ -32,12 +32,13 @@ import { z } from "zod";
  *  - v3.27（決定 63）：城市加 fareCaps（感應卡每日／每週封頂）與 fareZones（倫敦車站分區），自付車錢套上限
  *  - v3.31（決定 67）：通票加每天可用時段 hoursOfUse；換日時間 dayBoundary 從只記改成會算；景點的 time_window 照推算時刻算
  *  - v3.32（決定 69）：門票加居民價 residentPrice（歐洲經濟區 EEA 內外分價）；比價請求加使用者身分 residency
+ *  - v3.33（決定 70）：涵蓋範圍加 geo_area（地理範圍），資料包加範圍表 geoAreas；範圍只寫行政區或只有區域圖的票改用它
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.32.0";
+export const CONTRACT_VERSION = "3.33.0";
 
 // ==========================================
 // 出處與旗標
@@ -467,6 +468,18 @@ export const CoverageScopeSchema = z.discriminatedUnion("kind", [
     incomplete: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("map_area"), note: z.string() }),
+  /**
+   * 地理範圍（v3.33，決定 70）：條款只寫「福岡市內」「熊本、宮崎、鹿兒島 3 縣」，或只畫一塊區域圖。
+   * 範圍本身放在資料包的 geoAreas（同一塊地好幾張票共用）；這裡只引用編號。
+   * note 照抄條款怎麼寫範圍：範圍對到哪塊地是資料的事，讀條款的 AI 不判斷（規則 4 的精神）
+   */
+  z.object({
+    kind: z.literal("geo_area"),
+    areas: z.array(z.string()).min(1),
+    /** 範圍內不能用的區塊（わくわく縣內版「一部対象外」） */
+    exceptAreas: z.array(z.string()).optional(),
+    note: z.string(),
+  }),
 ]);
 
 /** 一條涵蓋規則。同一張票對不同業者的範圍不同（大阪周遊パス：地鐵全線，私鐵只有一段），所以是陣列 */
@@ -491,7 +504,8 @@ export const TransportRuleSchema = z.object({
    */
   maxRides: z.number().int().positive().optional(),
   evidence,
-}).refine(r => r.operators || r.scope.kind === "listed_stations", { message: "不限業者的規則只能用 listed_stations" });
+  // 不寫業者＝看地點不看公司（氣候同行卡、福岡 City Pass），只有用車站或地理範圍判斷的規則可以這樣寫
+}).refine(r => r.operators || r.scope.kind === "listed_stations" || r.scope.kind === "geo_area", { message: "不限業者的規則只能用 listed_stations 或 geo_area" });
 
 /**
  * 交通涵蓋。取代 v2 的 coversAllTransport（只有是或否）。
@@ -772,6 +786,21 @@ export const PassSchema = z.object({
   flags: z.array(DataFlagSchema).default([]),
 });
 
+/**
+ * 一塊地理範圍（v3.33，決定 70）。邊界從哪來要寫清楚：行政區用公開資料（要標出處），區域圖由對話中的 Claude 照官方圖描。
+ * polygons 是一或多個多邊形的外圈，[經度, 緯度]（跟 GeoJSON 同順序），不含洞。
+ * edgeBufferM：離邊界多近算「不確定」。行政區資料簡化過、誤差約幾百公尺；手描的圖誤差大。數字是 Claude 定的，實測後再調
+ */
+export const GeoAreaSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  basis: z.enum(["admin", "traced"]),
+  polygons: z.array(z.array(z.tuple([z.number(), z.number()])).min(3)).min(1),
+  edgeBufferM: z.number().nonnegative().optional(),
+  source: z.object({ url: z.string(), license: z.string(), note: z.string().optional() }),
+});
+export type GeoArea = z.infer<typeof GeoAreaSchema>;
+
 export const SearchResultsSchema = z.object({
   meta: MetaSchema,
   locationInfo: LocationInfoSchema,
@@ -783,6 +812,8 @@ export const SearchResultsSchema = z.object({
   cities: z.array(CityInfoSchema).default([]),
   hubs: z.array(HubSchema).default([]),
   manualRoutes: z.array(ManualRouteSchema).optional(),
+  /** 地理範圍表（v3.33）：交通規則的 geo_area 引用這裡的 id */
+  geoAreas: z.array(GeoAreaSchema).optional(),
 });
 
 export type SearchResults = z.infer<typeof SearchResultsSchema>;

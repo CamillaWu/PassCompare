@@ -735,6 +735,54 @@ console.log("\nv3.1 範圍：判斷不了就保守（決定 19、20；v3.3 改�
   check("依路線圖的原因寫在收據上，算不確定", legs2.details.some(d => d.includes("依路線圖")) && amazing.uncertainSavings === 170, JSON.stringify([amazing.uncertainSavings, legs2.details]));
 }
 
+console.log("\nv3.33 地理範圍：上下車站座標在不在範圍內（決定 70）");
+{
+  // 測資：首爾市中心一塊約 10×10 公里的方形「測試區」，一張只靠地理範圍涵蓋公車的票。
+  // 為什麼用測資不用真資料：真範圍的邊界會跟著資料修正變，引擎規則的答案不該跟著變
+  const base = getMockData("seoul");
+  const square: [number, number][] = [[126.93, 37.52], [127.05, 37.52], [127.05, 37.61], [126.93, 37.61]];
+  const geoPass = {
+    ...DSP24_FIXTURE, id: "pass_TRN_TEST_GEO", name: "1 日", groupName: "地理範圍測試票", category: "transport", price: 100,
+    validity: { type: "consecutive_days", days: 1 }, startTrigger: "specified_date", coverage: [], perks: [],
+    transportCoverage: { rules: [{ modes: ["bus"], scope: { kind: "geo_area", areas: ["geo_test_square"], exceptAreas: ["geo_test_hole"], note: "測試區內" } }], exclusions: [] },
+  } as unknown as Pass;
+  const data: SearchResults = {
+    ...base, passes: [geoPass],
+    geoAreas: [
+      { id: "geo_test_square", name: "測試區", basis: "admin", polygons: [square], source: { url: "https://example.com", license: "測資" } },
+      // 範圍內一小塊不能用（約 1×1 公里），手描的，邊界緩衝 200 公尺
+      { id: "geo_test_hole", name: "測試排除區", basis: "traced", edgeBufferM: 200, polygons: [[[127.00, 37.55], [127.012, 37.55], [127.012, 37.559], [127.00, 37.559]]], source: { url: "https://example.com", license: "測資" } },
+    ],
+  };
+  const days: ItineraryDay[] = [{ dayIndex: 1, items: [] }];
+  const bus = (a: { name: string; lat?: number; lng?: number }, b: { name: string; lat?: number; lng?: number }): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
+    { minutes: 20, fare: 1500, steps: [{ mode: "bus", operatorName: "任何公車", lineName: "1", minutes: 15, fromStop: a, toStop: b }] },
+  ] });
+  const plan = (legs: LegInput[]) => run(data, days, undefined, legs).results.find(r => r.planName.includes("地理範圍測試票"));
+  const legPart = (r: ReturnType<typeof plan>) => r?.components.find(c => c.name.startsWith("交通路段"));
+  const A = { name: "市廳", lat: 37.566, lng: 126.978 };
+  const B = { name: "東大門", lat: 37.571, lng: 127.009 };
+  const far = { name: "水原", lat: 37.266, lng: 127.000 };
+  const edge = { name: "邊界站", lat: 37.5215, lng: 126.99 };       // 離南邊界約 170 公尺，在 500 公尺緩衝內
+  const hole = { name: "排除區裡", lat: 37.5545, lng: 127.006 };
+  const holeEdge = { name: "排除區邊", lat: 37.5605, lng: 127.006 }; // 排除區外約 170 公尺，在 200 公尺緩衝內
+
+  const inside = plan([bus(A, B), bus(B, A)]);
+  check("兩站都在範圍內：涵蓋（不寫業者也行）", legPart(inside)?.subtotal === 0, JSON.stringify(legPart(inside)?.details));
+  const out = plan([bus(A, B), bus(A, far)]);
+  check("下車站在範圍外（水原）：那段自付", legPart(out)?.subtotal === 1500 && !legPart(out)?.flags.includes("COVERAGE_UNCERTAIN"), JSON.stringify(legPart(out)));
+  const nearEdge = plan([bus(A, B), bus(A, edge)]);
+  check("一站在邊界附近：不確定，先自付、列可能再省", legPart(nearEdge)?.subtotal === 1500 && nearEdge?.uncertainSavings === 1500 && legPart(nearEdge)!.details.some(d => d.includes("邊界附近")), JSON.stringify([nearEdge?.uncertainSavings, legPart(nearEdge)?.details]));
+  const noCoord = plan([bus(A, B), bus(A, { name: "沒座標的站" })]);
+  check("一站沒有座標：不確定", noCoord?.uncertainSavings === 1500 && legPart(noCoord)!.details.some(d => d.includes("沒有座標")), JSON.stringify(legPart(noCoord)?.details));
+  const inHole = plan([bus(A, B), bus(A, hole)]);
+  check("下車站在排除區裡：那段自付、不算不確定", legPart(inHole)?.subtotal === 1500 && !inHole?.uncertainSavings, JSON.stringify([inHole?.uncertainSavings, legPart(inHole)?.details]));
+  const nearHole = plan([bus(A, B), bus(A, holeEdge)]);
+  check("在排除區邊界附近：不確定", nearHole?.uncertainSavings === 1500, JSON.stringify(legPart(nearHole)?.details));
+  const missing = run({ ...data, geoAreas: [] }, days, undefined, [bus(A, B)]).results.find(r => r.planName.includes("地理範圍測試票"));
+  check("範圍資料缺：不確定（不當成涵蓋）", missing?.uncertainSavings === 1500 && legPart(missing)!.details.some(d => d.includes("邊界資料還沒補")), JSON.stringify(legPart(missing)?.details));
+}
+
 console.log("\nv3.1 範圍：指定區間（定鐵溫泉套票）與上下車站資料");
 {
   const data = getMockData("hokkaido");
