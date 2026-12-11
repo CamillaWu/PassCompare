@@ -35,3 +35,6 @@ function subscribe(cb: () => void) {
 export function useDegraded(): Degraded | null {
   return useSyncExternalStore(subscribe, () => (dismissed ? null : current), () => null);
 }
+
+/** 選地點時地圖服務出錯（連不上、逾時、配額）的提示，跟「真的查不到座標」分開（2026-12-10 Camilla 選甲） */
+export const PLACE_SERVICE_DOWN = "地圖服務暫時連不上，請稍後再點一次";

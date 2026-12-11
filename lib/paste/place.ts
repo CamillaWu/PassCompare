@@ -1,4 +1,5 @@
 import { recordCall } from "../track";
+import { recordFailure } from "../failure-log";
 import type { DayEndpoint, ItineraryDay, ItineraryItem, Lodging, SearchResults } from "../types/schema";
 import { placeToItem } from "../regions";
 import { nearestCity } from "../transport/legs";
@@ -70,7 +71,8 @@ export function googleSearcher(key: string, take: () => Promise<boolean> = async
           });
           const json = await res.json().catch(() => ({}));
           if (isQuotaError(res.status, json)) throw new QuotaError();
-          if (!res.ok) return null;
+          // Google 出錯（不是配額）照舊當「沒搜到」，但要記帳（2026-12-10）：原本默默吞掉，/admin 看不出是 Google 壞了還是地名寫不清楚
+          if (!res.ok) { void recordFailure("paste_place", `http_${res.status}`); return null; }
           const p = json.places?.[0];
           if (!p?.location) return null;
           return { id: p.id, name: p.displayName?.text ?? q, lat: p.location.latitude, lng: p.location.longitude, primaryType: p.primaryType, types: p.types ?? [] };
