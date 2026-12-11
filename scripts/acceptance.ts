@@ -1853,6 +1853,34 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
   }
 
+  console.log("\n福岡（2026-12-09 新地區，範圍選乙＝福岡市＋太宰府＋柳川＋北九州＋由布院、別府）");
+  {
+    const d = getMockData("fukuoka");
+    // 通票讀條款暫停中（Gemini 額度），先帶示範資料警告；讀完的 6 張接進來、全部官方才拿掉
+    check("福岡是日圓、NAVITIME 路線、國家 JP、先帶 MOCK_DATA", d.locationInfo.currencyCode === "JPY" && d.locationInfo.routeProvider === "navitime" && d.locationInfo.countryCode === "JP" && d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    check("福岡塔、太宰府、柳川、門司港、由布院、別府都歸到福岡地區", [{ lat: 33.5933, lng: 130.3515 }, { lat: 33.5196, lng: 130.5354 }, { lat: 33.1631, lng: 130.4058 }, { lat: 33.9446, lng: 130.9617 }, { lat: 33.2650, lng: 131.358 }, { lat: 33.2846, lng: 131.4914 }].every(p => findRegion(p)?.key === "fukuoka"));
+    // 關門海峽幸運草車票（手寫，Camilla 選甲）：潮風號、Sanden 巴士、關門汽船各搭一次
+    const clover = d.passes.find(p => p.id === "pass_TRN_KIT_CLOVER")!;
+    check("幸運草車票 ¥1,000、三條規則都限搭 1 次", clover?.price === 1000 && clover.transportCoverage!.rules.length === 3 && clover.transportCoverage!.rules.every(r => r.maxRides === 1));
+    const hop = (from: string, to: string, mode: "rail" | "bus" | "ferry", operatorName: string, fare: number): LegInput => ({ dayIndex: 1, fromName: from, toName: to, status: "ok", options: [
+      { minutes: 10, fare, steps: [{ mode, operatorName, lineName: "", minutes: 10, fromStop: { name: from }, toStop: { name: to } }] },
+    ] });
+    // 繞一圈：潮風號（測試票價 500）→ 走人道隧道 → Sanden 巴士（240）→ 關門汽船回門司港（400）
+    const loop = [
+      hop("九州鉄道記念館駅", "関門海峡めかり駅", "rail", "平成筑豊鉄道", 500),
+      hop("御裳川", "唐戸", "bus", "サンデン交通", 240),
+      hop("下関唐戸", "門司港", "ferry", "関門汽船", 400),
+    ];
+    const cloverRide = (legs: LegInput[]) => run({ ...d, passes: [clover] }, [{ dayIndex: 1, items: [ticket("tkt_KYUSHU_RAILWAY_MUSEUM")] }], "2027-04-10", legs)
+      .results.find(r => r.components.some(c => c.id === "pass_TRN_KIT_CLOVER"))?.components.find(c => c.name.startsWith("交通路段"))?.subtotal;
+    check("繞關門海峽一圈：三段都被幸運草車票涵蓋，交通自付 ¥0", cloverRide(loop) === 0, String(cloverRide(loop)));
+    check("關門汽船搭兩次：第二次自付 ¥400（各限一次）", cloverRide([...loop, hop("門司港", "下関唐戸", "ferry", "関門汽船", 400)]) === 400, String(cloverRide([...loop, hop("門司港", "下関唐戸", "ferry", "関門汽船", 400)])));
+    // 沒涵蓋到任何一段時，通票只會更貴，引擎不列出這張票（undefined）；有列出的話交通也要自付 ¥230
+    const nishitetsu = cloverRide([hop("門司港駅前", "和布刈", "bus", "西鉄バス", 230)]);
+    check("西鐵巴士（門司港站～和布刈）不涵蓋", nishitetsu === undefined || nishitetsu === 230, String(nishitetsu));
+  }
+
   console.log("\n義大利（2026-12-09 新地區，Camilla 選 1甲＝羅馬＋佛羅倫斯＋威尼斯）");
   {
     const d = getMockData("italy");
