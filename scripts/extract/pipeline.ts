@@ -341,6 +341,46 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Alpine-Takayama-Matsumoto Area Tourist Pass", passName: "5日", summary: "名古屋、富山、信濃大町之間的 JR，加上立山黑部阿爾卑斯路線，連續 5 天（只在春到秋能用）。" },
   fuji_shizuoka_mini: { file: "fuji-shizuoka-mini.ts", exportName: "FUJI_SHIZUOKA_MINI", id: "pass_RAIL_FUJI_SHIZUOKA", cities: ["靜岡", "濱松"], region: "靜岡",
     groupName: "Mt. Fuji-Shizuoka Area Tourist Pass Mini", passName: "3日", summary: "東海道本線熱海－豐橋等 JR 自由席、伊豆箱根鐵道、指定巴士與渡輪，連續 3 天（不含東海道新幹線）。" },
+  // 2026-12-10 關西（大阪、京都、奈良、神戶，Camilla 選乙）：19 張由對話中的 Claude 讀（決定 66），12-11 接進 lib/mock/kansai.ts。
+  // 京阪、近鐵、JR、SURUTTO 的範圍官網只有地圖，讀成「依路線圖」＝當沒涵蓋並標示（決定 20），記錄但不算
+  osk_amazing_1: { file: "osaka-amazing-1.ts", exportName: "OSAKA_AMAZING_1", id: "pass_ATT_OSA_AMAZING1", cities: ["大阪"], category: "attraction",
+    groupName: "OSAKA AMAZING PASS", passName: "1day", summary: "大阪市內約 40 處景點各免費一次，加當天大阪地鐵、市營巴士無限搭；早上 3 點換日。" },
+  osk_amazing_2: { file: "osaka-amazing-2.ts", exportName: "OSAKA_AMAZING_2", id: "pass_ATT_OSA_AMAZING2", cities: ["大阪"], category: "attraction",
+    groupName: "OSAKA AMAZING PASS", passName: "2day", summary: "大阪市內約 40 處景點兩天內各免費一次，加連續兩天大阪地鐵、市營巴士無限搭。" },
+  osk_amazing_kix28: { file: "osaka-amazing-kix28.ts", exportName: "OSAKA_AMAZING_KIX28", id: "pass_ATT_OSA_AMAZINGKIX", cities: ["大阪"], category: "attraction",
+    groupName: "OSAKA AMAZING PASS", passName: "關西機場版 28 小時", summary: "南海關西機場到難波單程一次，加 28 小時大阪市內交通與約 40 處景點各一次；不能從市區回機場。" },
+  jr_kansai_mini: { file: "jr-kansai-mini.ts", exportName: "JR_KANSAI_MINI", id: "pass_RAIL_KSI_JRMINI", cities: ["大阪", "京都", "奈良", "神戶"], region: "關西",
+    groupName: "JR 西日本 Kansai Mini Pass", passName: "3 日", summary: "京都、大阪、神戶、奈良一帶 JR 普通、快速連續 3 天（範圍依地圖）；要護照、短期滯在、海外旅行社買兌換券。" },
+  jr_kansai_wide: { file: "jr-kansai-wide.ts", exportName: "JR_KANSAI_WIDE", id: "pass_RAIL_KSI_JRWIDE", cities: ["大阪", "京都", "奈良", "神戶"], region: "關西＋岡山＋高松",
+    groupName: "JR 西日本 Kansai WIDE Area Pass", passName: "5 日", summary: "關西到岡山、高松、城崎、天橋立、白濱的 JR（含新大阪－岡山新幹線、HARUKA 指定席）連續 5 天；要護照、短期滯在。" },
+  kansai_lite_2: { file: "kansai-lite-2.ts", exportName: "KANSAI_LITE_2", id: "pass_TRN_KSI_LITE2", cities: ["大阪", "京都", "奈良", "神戶"], region: "關西",
+    groupName: "KANSAI RAILWAY PASS LITE", passName: "2 日", summary: "關西地鐵與私鐵連續 2 天（不含 JR、京都市營地鐵、嵐電、巴士）；早上 3 點換日。" },
+  kansai_lite_3: { file: "kansai-lite-3.ts", exportName: "KANSAI_LITE_3", id: "pass_TRN_KSI_LITE3", cities: ["大阪", "京都", "奈良", "神戶"], region: "關西",
+    groupName: "KANSAI RAILWAY PASS LITE", passName: "3 日", summary: "關西地鐵與私鐵連續 3 天（不含 JR、京都市營地鐵、嵐電、巴士）；早上 3 點換日。" },
+  one_kansai_kyoto: { file: "one-kansai-kyoto.ts", exportName: "ONE_KANSAI_KYOTO", id: "pass_TRN_KSI_ONEKYOTO", cities: ["大阪", "京都"],
+    groupName: "ONE KANSAI 京都満喫3wayパス", passName: "1 日", summary: "阪急京都線、京阪、JR 的大阪－京都、宇治、嵐山指定區間一天無限搭；KANSAI MaaS 數位票。" },
+  kh_ko_1day: { file: "keihan-kyoto-osaka-1day.ts", exportName: "KEIHAN_KYOTO_OSAKA_1DAY", id: "pass_TRN_KSI_KHKO1", cities: ["大阪", "京都"],
+    groupName: "京阪 KYOTO-OSAKA SIGHTSEEING PASS", passName: "1day", summary: "京阪電車大阪－京都範圍一天無限搭（範圍依地圖）；早上 3 點後開始用。" },
+  kh_ko_24h: { file: "keihan-kyoto-osaka-24h.ts", exportName: "KEIHAN_KYOTO_OSAKA_24H", id: "pass_TRN_KSI_KHKO24", cities: ["大阪", "京都"],
+    groupName: "京阪 KYOTO-OSAKA SIGHTSEEING PASS", passName: "24hours", summary: "京阪電車大阪－京都範圍第一次使用起 24 小時無限搭（範圍依地圖）。" },
+  kh_k_1day: { file: "keihan-kyoto-1day.ts", exportName: "KEIHAN_KYOTO_1DAY", id: "pass_TRN_KYO_KHK1", cities: ["京都"],
+    groupName: "京阪 KYOTO SIGHTSEEING PASS", passName: "1day", summary: "京阪電車京都範圍一天無限搭（範圍依地圖）。" },
+  kh_k_24h: { file: "keihan-kyoto-24h.ts", exportName: "KEIHAN_KYOTO_24H", id: "pass_TRN_KYO_KHK24", cities: ["京都"],
+    groupName: "京阪 KYOTO SIGHTSEEING PASS", passName: "24hours", summary: "京阪電車京都範圍第一次使用起 24 小時無限搭（範圍依地圖）。" },
+  kh_osaka_metro: { file: "keihan-osaka-metro-1day.ts", exportName: "KEIHAN_OSAKA_METRO_1DAY", id: "pass_TRN_KSI_KHOM1", cities: ["大阪", "京都"],
+    groupName: "京阪 KYOTO-OSAKA SIGHTSEEING PASS", passName: "1day（Osaka Metro 版）", summary: "京阪本線、宇治線、交野線加大阪地鐵、市營巴士一天無限搭。" },
+  kintetsu_1day: { file: "kintetsu-rail-pass-1day.ts", exportName: "KINTETSU_RAIL_PASS_1DAY", id: "pass_TRN_KSI_KRP1", cities: ["大阪", "京都", "奈良"],
+    groupName: "KINTETSU RAIL PASS", passName: "1day", summary: "近鐵大阪難波－奈良、京都－筒井等指定區間加奈良公園一帶奈良交通巴士一天；特急要另買特急券。" },
+  kintetsu_2day: { file: "kintetsu-rail-pass-2day.ts", exportName: "KINTETSU_RAIL_PASS_2DAY", id: "pass_TRN_KSI_KRP2", cities: ["大阪", "京都", "奈良"],
+    groupName: "KINTETSU RAIL PASS", passName: "2day", summary: "大阪、奈良、京都府內近鐵全線加奈良交通指定區域巴士連續 2 天；特急要另買特急券。" },
+  kintetsu_5day: { file: "kintetsu-rail-pass-5day.ts", exportName: "KINTETSU_RAIL_PASS_5DAY", id: "pass_TRN_KSI_KRP5", cities: ["大阪", "京都", "奈良"], region: "關西＋三重＋名古屋",
+    groupName: "KINTETSU RAIL PASS", passName: "5day", summary: "近鐵全線（到伊勢、名古屋）連續 5 天；特急要另買特急券。" },
+  kintetsu_5dayplus: { file: "kintetsu-rail-pass-5dayplus.ts", exportName: "KINTETSU_RAIL_PASS_5DAYPLUS", id: "pass_TRN_KSI_KRP5P", cities: ["大阪", "京都", "奈良"], region: "關西＋三重＋名古屋",
+    groupName: "KINTETSU RAIL PASS", passName: "5day plus", summary: "近鐵全線連續 5 天，加奈良交通、三重交通指定巴士；特急要另買特急券。" },
+  kobe_machimeguri_area: { file: "kobe-machimeguri-area.ts", exportName: "KOBE_MACHIMEGURI_AREA", id: "pass_TRN_KOB_MACHI", cities: ["神戶"],
+    groupName: "神戸街めぐり1dayクーポン", passName: "神戸エリア版", summary: "神戶地鐵新神戶－新長田與海岸線、神戶高速線、港灣人工島線一天，附一張 ¥800 設施券（不算錢）。" },
+  kobe_machimeguri_hankyu: { file: "kobe-machimeguri-hankyu.ts", exportName: "KOBE_MACHIMEGURI_HANKYU", id: "pass_TRN_KOB_MACHIHK", cities: ["神戶", "大阪", "京都"],
+    groupName: "神戸街めぐり1dayクーポン", passName: "阪急拡大版", summary: "神戶エリア版範圍再加阪急全線一天，附一張 ¥800 設施券（不算錢）。" },
   ssnk: { file: "ssnk.ts", exportName: "SSNK", id: "pass_RAIL_SSNK", cities: ["大阪", "廣島", "福岡"], region: "關西＋山陽山陰＋北九州",
     groupName: "Sanyo-San'in Northern Kyushu Pass", passName: "7日", summary: "關西到北九州的 JR 西日本、JR 九州，山陽新幹線新大阪－博多、九州新幹線博多－熊本，連續 7 天。" },
   // 2026-12-10 福岡通票 7 張（8 種）：付費凍結期間由對話中的 Claude（Sonnet 5.5）讀原文與核對（verify 也是對話做的，不是獨立 AI），
@@ -795,7 +835,7 @@ function publish(key: string) {
     const onlyUnclear = (u: any) => u.field === "rules" && u.reasons.length > 0 && u.reasons.every((r: string) => r.startsWith("條款沒寫清楚") || r.startsWith("條款各來源說法衝突") || r.startsWith("車站清單不完整"));
     const failed = units.filter(u => !u.passed && !onlyUnclear(u) && !(u.field === "startTrigger" && u.value == null));
     if (failed.length) throw new Error(`對話讀的通票有 ${failed.length} 條程式檢查沒通過，不能 publish：${failed.map(u => u.text.slice(0, 30)).join("；")}`);
-    for (const u of units) u.final = "算進排名";
+    for (const u of units) if (u.passed) u.final = "算進排名";
   } else if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
   const [a] = reads.map(r => r.parsed);
   const sheet = sessionRead ? "" : readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`), "utf8");
