@@ -328,6 +328,30 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Mt. Fuji-Shizuoka Area Tourist Pass Mini", passName: "3日", summary: "東海道本線熱海－豐橋等 JR 自由席、伊豆箱根鐵道、指定巴士與渡輪，連續 3 天（不含東海道新幹線）。" },
   ssnk: { file: "ssnk.ts", exportName: "SSNK", id: "pass_RAIL_SSNK", cities: ["大阪", "廣島", "福岡"], region: "關西＋山陽山陰＋北九州",
     groupName: "Sanyo-San'in Northern Kyushu Pass", passName: "7日", summary: "關西到北九州的 JR 西日本、JR 九州，山陽新幹線新大阪－博多、九州新幹線博多－熊本，連續 7 天。" },
+  // 2026-12-10 福岡通票 7 張（8 種）：付費凍結期間由對話中的 Claude（Sonnet 5.5）讀原文與核對（verify 也是對話做的，不是獨立 AI），
+  // 所以畫面的 rawTerms 會寫 claude-session/sonnet-5.5；City Pass、SUNQ、JR 的涵蓋範圍原文沒列，規則標「沒寫清楚」。額度入帳後建議用 API 獨立重讀
+  fk_citypass_city: { file: "fukuoka-citypass-city.ts", exportName: "FUKUOKA_CITYPASS_CITY", id: "pass_TRN_FUK_CITYPASS", cities: ["福岡"], category: "transport",
+    groupName: "FUKUOKA TOURIST CITY PASS", passName: "福岡市 1日", summary: "福岡市內巴士、電車、地鐵、渡輪一日無限搭（頁面沒列業者與路線）；只賣給短期簽證的海外旅客；景點折扣只記錄。" },
+  fk_citypass_dazaifu: { file: "fukuoka-citypass-dazaifu.ts", exportName: "FUKUOKA_CITYPASS_DAZAIFU", id: "pass_TRN_FUK_CITYPASS_DZF", cities: ["福岡", "太宰府"], category: "transport",
+    groupName: "FUKUOKA TOURIST CITY PASS", passName: "福岡市＋太宰府 1日", summary: "福岡市與太宰府的巴士、電車、地鐵、渡輪一日無限搭（頁面沒列業者與路線），不含太宰府旅人巴士；只賣給短期簽證的海外旅客。" },
+  fk_subway_1day: { file: "fukuoka-subway-1day.ts", exportName: "FUKUOKA_SUBWAY_1DAY", id: "pass_TRN_FUK_SUBWAY1D", cities: ["福岡"], category: "transport",
+    groupName: "福岡市地下鐵", passName: "1 DAY PASS", summary: "福岡市地下鐵全線（空港線、箱崎線、七隈線）一日無限搭；售票機買的只能當天用。" },
+  fk_nishitetsu_dazaifu_yanagawa: { file: "fukuoka-nishitetsu-dazaifu-yanagawa.ts", exportName: "FUKUOKA_NISHITETSU_DAZAIFU_YANAGAWA", id: "pass_TRN_FUK_NT_DZY", cities: ["福岡", "太宰府", "柳川"], category: "transport",
+    groupName: "西鐵 太宰府・柳川観光きっぷ", passName: "數位券", summary: "天神（或薬院）⇔太宰府⇔柳川的西鐵電車來回，加柳川遊船（只限松月乗船場、15:00 前受理），使用開始日起 2 日內；數位券。" },
+  fk_jr_kyushu_north_3: { file: "fukuoka-jr-kyushu-north-3.ts", exportName: "FUKUOKA_JR_KYUSHU_NORTH_3", id: "pass_RAIL_JRKYUSHU_NORTH3", cities: ["福岡", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
+    groupName: "JR KYUSHU RAIL PASS 北九州", passName: "3日", summary: "熊本・三角以北、大分以北的 JR 九州普通列車與特急、九州新幹線博多－熊本，連續 3 天；不含博多－小倉的山陽新幹線。限外國短期旅客。" },
+  fk_jr_kyushu_north_5: { file: "fukuoka-jr-kyushu-north-5.ts", exportName: "FUKUOKA_JR_KYUSHU_NORTH_5", id: "pass_RAIL_JRKYUSHU_NORTH5", cities: ["福岡", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
+    groupName: "JR KYUSHU RAIL PASS 北九州", passName: "5日", summary: "熊本・三角以北、大分以北的 JR 九州普通列車與特急、九州新幹線博多－熊本，連續 5 天；不含博多－小倉的山陽新幹線。限外國短期旅客。" },
+  fk_sunq_north_3: { file: "fukuoka-sunq-north-3.ts", exportName: "FUKUOKA_SUNQ_NORTH_3", id: "pass_TRN_FUK_SUNQN3", cities: ["福岡", "太宰府", "柳川", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
+    groupName: "SUNQ PASS 北部九州", passName: "3日（數位）", summary: "北部九州（下關、福岡、佐賀、長崎、大分、熊本）的高速巴士、市區巴士與部分渡輪，第一次使用起 5 天內任選 3 天；數位券。不含夜行巴士。" },
+  fk_sunq_north_2: { file: "fukuoka-sunq-north-2.ts", exportName: "FUKUOKA_SUNQ_NORTH_2", id: "pass_TRN_FUK_SUNQN2", cities: ["福岡", "太宰府", "柳川", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
+    groupName: "SUNQ PASS 北部九州", passName: "2日（電子票）", summary: "北部九州（福岡、佐賀、長崎、大分、熊本＋下關、長門）的高速巴士、市內路線巴士與部分輪船，連續 3 日內任選 2 日；電子票，成人兒童同價。不含福岡～長門湯本溫泉、福岡～鹿兒島夜行巴士。" },
+  fk_jr_mobile_wide: { file: "fukuoka-jr-mobile-wide.ts", exportName: "FUKUOKA_JR_MOBILE_WIDE", id: "pass_RAIL_JRKYUSHU_MOBILE_FUKUOKA2", cities: ["福岡", "太宰府", "北九州"], region: "北部九州", category: "transport",
+    groupName: "JR 九州 Mobile Pass FUKUOKA WIDE", passName: "2日", summary: "福岡近郊（含門司港）的 JR 九州普通、快速列車與特急自由席，連續 2 天；手機電子票，限外國短期旅客。不含九州新幹線博多～久留米、山陽新幹線、綠色車廂、地下鐵與巴士。" },
+  fk_nishitetsu_bus_city: { file: "fukuoka-nishitetsu-bus-city.ts", exportName: "FUKUOKA_NISHITETSU_BUS_CITY", id: "pass_TRN_FUK_NTBUSCITY", cities: ["福岡"], category: "transport",
+    groupName: "西鐵巴士 福岡市內 1 日自由乘車券", passName: "1日（紙券）", summary: "福岡市內的西鐵路線巴士一日無限搭；刮刮卡式紙券，窗口購買。數位 6／24 小時券是另一種票，這裡沒讀。" },
+  fk_nishitetsu_1day: { file: "fukuoka-nishitetsu-1day.ts", exportName: "FUKUOKA_NISHITETSU_1DAY", id: "pass_TRN_FUK_NT1DAY", cities: ["福岡", "太宰府", "柳川"], category: "transport",
+    groupName: "西鐵 FUKUOKA 1DAY PASS", passName: "1日", summary: "西鐵天神大牟田線福岡（天神）～柳川、太宰府線、甘木線，加福岡、久留米、佐賀、筑豐的西鐵路線巴士一日無限搭；不含柳川遊船。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────

@@ -1,4 +1,4 @@
-import { crossRate, EXTRA_VIA_HKD, FX_EXTRA_SOURCE, FX_SOURCE, type FxRates } from "./fx";
+import { crossRate, FX_EXTRA_SOURCE, FX_SOURCE, isCbcCurrency, type FxRates } from "./fx";
 import { getMockData } from "./mock/data";
 import { formatMoney } from "./money";
 import { findRegion, REGIONS } from "./regions";
@@ -141,9 +141,9 @@ function passLabel(p: Pass): string {
   return p.groupName ?? p.name;
 }
 
-/** 匯率出處：用到澳門幣這類央行沒有、另外向 Frankfurter 補的貨幣，兩個都寫 */
+/** 匯率出處：用到澳門幣、福林這類央行沒有、另外向 Frankfurter 補的貨幣，兩個都寫 */
 function fxSourceName(currencies: string[]): string {
-  return currencies.some(c => EXTRA_VIA_HKD.includes(c)) ? `${FX_SOURCE.name}、${FX_EXTRA_SOURCE.name}` : FX_SOURCE.name;
+  return currencies.some(c => !isCbcCurrency(c)) ? `${FX_SOURCE.name}、${FX_EXTRA_SOURCE.name}` : FX_SOURCE.name;
 }
 
 /**
