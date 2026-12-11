@@ -800,6 +800,22 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   const hakodateSt = { name: "函館駅前", lat: 41.7737, lng: 140.7264 }, onuma = { name: "大沼公園", lat: 41.9713, lng: 140.6694 };
   const tabi = planOf("hokkaido", "pass_TRN_HKD_PASSPORT1", [step("bus", "函館バス", hakodateSt, onuma, 800), step("bus", "函館バス", onuma, hakodateSt, 800)]);
   check("函館旅パスポート：函館站前↔大沼公園（6 市町內）函館巴士涵蓋；港邊的站不算邊界", legPart(tabi)?.subtotal === 0 && !tabi?.uncertainSavings, JSON.stringify([tabi?.uncertainSavings, legPart(tabi)?.details]));
+  // 區域圖再補 3 張（2026-12-12 Camilla 選乙：看官方圖）：圈內涵蓋、圈外自付；邊界附近才是不確定
+  const kumaSta = { name: "熊本駅前", lat: 32.7903, lng: 130.6889 }, suizenji = { name: "水前寺公園前", lat: 32.791, lng: 130.734 }, asoSta = { name: "阿蘇駅前", lat: 32.948, lng: 131.04 };
+  const wkIn = planOf("kumamoto", "pass_TRN_KMJ_WK1", [step("bus", "九州産交バス", kumamoto, suizenji, 250), step("bus", "九州産交バス", suizenji, kumaSta, 250)]);
+  check("わくわく區間①：桜町↔水前寺公園↔熊本站（圈內）巴士涵蓋，不再是不確定", legPart(wkIn)?.subtotal === 0 && !wkIn?.uncertainSavings, JSON.stringify([wkIn?.uncertainSavings, legPart(wkIn)?.details]));
+  const wkOut = planOf("kumamoto", "pass_TRN_KMJ_WK1", [step("bus", "九州産交バス", kumamoto, suizenji, 250), step("bus", "九州産交バス", kumamoto, asoSta, 1500)]);
+  check("わくわく區間①：桜町→阿蘇（圈外）自付，不列可能再省", legPart(wkOut)?.subtotal === 1500 && !wkOut?.uncertainSavings, JSON.stringify([wkOut?.uncertainSavings, legPart(wkOut)?.details]));
+  const tenjin = { name: "天神", lat: 33.5913, lng: 130.3989 }, dazaifuSt = { name: "太宰府", lat: 33.519, lng: 130.532 }, kokura = { name: "小倉駅前", lat: 33.8862, lng: 130.8826 };
+  const ntIn = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("bus", "西鉄バス", hakata, dazaifuSt, 700), step("bus", "西鉄バス", dazaifuSt, tenjin, 700)]);
+  check("西鐵 1 日券：博多↔太宰府↔天神（福岡地區）西鐵巴士涵蓋", legPart(ntIn)?.subtotal === 0 && !ntIn?.uncertainSavings, JSON.stringify([ntIn?.uncertainSavings, legPart(ntIn)?.details]));
+  const ntOut = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("bus", "西鉄バス", hakata, dazaifuSt, 700), step("bus", "西鉄バス", tenjin, kokura, 1350)]);
+  check("西鐵 1 日券：天神→小倉（北九州不在條款寫的地區）自付", legPart(ntOut)?.subtotal === 1350 && !ntOut?.uncertainSavings, JSON.stringify([ntOut?.uncertainSavings, legPart(ntOut)?.details]));
+  const takayamaSt = { name: "高山濃飛バスセンター", lat: 36.141, lng: 137.251 }, hidaNoSato = { name: "飛騨の里", lat: 36.1318, lng: 137.2345 }, hirayu = { name: "平湯温泉", lat: 36.19, lng: 137.55 };
+  const nohiIn = planOf("nagoya", "pass_TRN_TKY_NOHI_CITY2", [step("bus", "濃飛バス", takayamaSt, hidaNoSato, 210), step("bus", "濃飛バス", hidaNoSato, takayamaSt, 210)]);
+  check("高山市內 2 日券：高山站↔飛驒之里（市區）濃飛巴士涵蓋", legPart(nohiIn)?.subtotal === 0 && !nohiIn?.uncertainSavings, JSON.stringify([nohiIn?.uncertainSavings, legPart(nohiIn)?.details]));
+  const nohiOut = planOf("nagoya", "pass_TRN_TKY_NOHI_CITY2", [step("bus", "濃飛バス", takayamaSt, hidaNoSato, 210), step("bus", "濃飛バス", takayamaSt, hirayu, 1600)]);
+  check("高山市內 2 日券：高山→平湯溫泉（出市區）自付，行政區雖然還在高山市", legPart(nohiOut)?.subtotal === 1600 && !nohiOut?.uncertainSavings, JSON.stringify([nohiOut?.uncertainSavings, legPart(nohiOut)?.details]));
   // Bayern-Ticket：條款點名可以搭到 Salzburg Hbf（州界外）。還有「不承認的路線」沒查到，所以是不確定、不是不涵蓋
   const munich = { name: "München Hbf", lat: 48.1403, lng: 11.5600 }, salzburg = { name: "Salzburg Hbf", lat: 47.8128, lng: 13.0457 }, innsbruck = { name: "Innsbruck Hbf", lat: 47.2632, lng: 11.4010 };
   const by = planOf("germany", "pass_RAIL_BAV_BYT", [step("rail", "Bayerische Regiobahn", munich, salzburg, 40)]);
@@ -2034,7 +2050,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const read = [...n.passes, ...k.passes].filter(p => p.review?.method === "autocheck+session_read");
     check("對話讀的通票 8 張（名古屋高山 4、熊本 4）都標 autocheck+session_read", read.filter(p => !p.id.includes("JRKYUSHU_NORTH") && !p.id.includes("FUK_SUNQN")).length === 8, String(read.length));
     check("熊本也比和福岡共用的 JR 九州北部 3／5 日、SUNQ 北部 2／3 日、SSNK", ["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5", "pass_TRN_FUK_SUNQN2", "pass_TRN_FUK_SUNQN3", "pass_RAIL_SSNK"].every(id => k.passes.some(p => p.id === id)));
-    check("わくわく區間①的巴士範圍（只有地圖）標不確定，市電全線算確定", (() => { const w = k.passes.find(p => p.id === "pass_TRN_KMJ_WK1")!; const r = w.transportCoverage!.rules; return r.some(x => x.modes.includes("bus") && x.certainty === "unclear") && r.some(x => x.modes.includes("tram") && x.certainty === "stated"); })());
+    // 2026-12-12 起巴士範圍照官方圖描成地理範圍（契約 v3.33），不再整條標不確定；圈內外的算法在「v3.33 地理範圍：真資料」那組考
+    check("わくわく區間①的巴士範圍照官方圖描成地理範圍，市電全線算確定", (() => { const w = k.passes.find(p => p.id === "pass_TRN_KMJ_WK1")!; const r = w.transportCoverage!.rules; return r.some(x => x.modes.includes("bus") && x.scope.kind === "geo_area" && (x.certainty ?? "stated") === "stated") && r.some(x => x.modes.includes("tram") && x.certainty === "stated"); })());
     // 手寫 10 張（名古屋 6、高山 1、熊本 3）：沒有 review 欄位，出處都是官網（大範圍的阿爾卑斯高山松本、JR 高山北陸是 AI 讀的，有 review）
     const hand = [...n.passes, ...k.passes].filter(p => !p.review);
     check("手寫交通票 10 張，出處都是官網", hand.length === 10 && hand.every(p => p.provenance.is_official), hand.map(p => p.id).join(","));

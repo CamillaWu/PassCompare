@@ -56,14 +56,18 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   // City Pass 官網只寫「巴士、電車、地鐵、渡輪」，沒列是哪幾家（JR 能不能搭沒寫）→ 範圍內仍不確定
   pass_TRN_FUK_CITYPASS: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_fukuoka_city"], certainty: "unclear", why: "官網只寫「巴士、電車、地鐵、渡輪一日無限搭」，沒列是哪幾家業者能搭（涵蓋路線在沒存到的導覽地圖 PDF）" }],
   pass_TRN_FUK_CITYPASS_DZF: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_fukuoka_city", "geo_jp_dazaifu"], certainty: "unclear", why: "官網只寫「巴士、電車、地鐵、渡輪一日無限搭」，沒列是哪幾家業者能搭（涵蓋路線在沒存到的導覽地圖 PDF）" }],
+  pass_TRN_FUK_NT1DAY: [{ rule: 2, was: "map_area", areas: ["geo_jp_nishitetsu_bus_1day"], certainty: "stated" }],
   pass_TRN_FUK_NTBUSCITY: [{ rule: 0, was: "map_area", areas: ["geo_jp_fukuoka_city"], certainty: "stated" }],
   pass_TRN_FUK_SUNQN2: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_north_shimonoseki_nagato"], certainty: "stated" }],
   // 讀的人記了一句「熊本縣內的人吉、八代等站不在北部九州票範圍」，存下的原文裡找不到出處，查到官網前維持不確定
   pass_TRN_FUK_SUNQN3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_north_shimonoseki"], certainty: "unclear", why: "熊本縣南部（人吉、八代一帶）能不能用，存下的官網原文沒寫清楚" }],
   // ---- 德國：Bayern-Ticket。州界外條款點名的三站另外補（Sonneberg 少用，沒補） ----
   pass_RAIL_BAV_BYT: [{ rule: 0, was: "map_area", areas: ["geo_de_bayern", "geo_at_salzburg_hbf", "geo_at_kufstein", "geo_de_ulm_hbf"], certainty: "unclear", dropOperators: true, why: "條款說有幾條路線與公車不承認這張票，清單在沒存到的 PDF；長途車（ICE、IC）不能搭" }],
+  // ---- 高山：官網寫「高山市內所有路線巴士」，只描市區（高山市行政區包含新穗高，太大） ----
+  pass_TRN_TKY_NOHI_CITY2: [{ rule: 0, was: "map_area", areas: ["geo_jp_takayama_urban"], certainty: "stated" }],
   // ---- 熊本 ----
   // 縣內版「一部対象外」的區塊只畫在圖上，還沒描 → 範圍內仍不確定
+  pass_TRN_KMJ_WK1: [{ rule: 2, was: "map_area", areas: ["geo_jp_kumamoto_wakuwaku1"], certainty: "stated" }],
   pass_TRN_KMJ_WKKEN: [{ rule: 3, was: "map_area", areas: ["geo_jp_kumamoto_pref"], certainty: "unclear", why: "官網寫「熊本縣內幾乎全域（一部分不能用）」，不能用的區塊只畫在地圖上" }],
   pass_TRN_KYU_SUNQS3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_south_3"], certainty: "stated" }],
 };

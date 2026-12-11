@@ -63,6 +63,12 @@ AREAS = [
     ("geo_jp_hakone_town", "箱根町（箱根周遊券的巴士指定區域）", municipality("神奈川県", "箱根町"), 0.001, 300, 0.0003, MLIT),
     ("geo_jp_kawaguchiko_narusawa", "富士河口湖町、鳴澤村（河口湖、西湖、精進湖、本栖湖一帶）", unary_union([municipality("山梨県", n) for n in ("富士河口湖町", "鳴沢村")]), 0.002, 500, 0.0003, MLIT),
     ("geo_jp_fuji_five_lakes", "富士五湖地區（富士吉田市、富士河口湖町、鳴澤村、山中湖村、忍野村）", unary_union([municipality("山梨県", n) for n in ("富士吉田市", "富士河口湖町", "鳴沢村", "山中湖村", "忍野村")]), 0.002, 500, 0.0003, MLIT),
+    # 西鐵 FUKUOKA 1DAY PASS 的巴士：條款寫「福岡、久留米、佐賀、筑豐地區」，沒有北九州。
+    # 做法：福岡縣扣掉北九州都市圈與京築（西鐵巴士北九州的營業範圍），再加佐賀縣。扣多了只會變成自付（保守）
+    ("geo_jp_nishitetsu_bus_1day", "福岡、久留米、佐賀、筑豐地區（福岡縣扣掉北九州與京築，加佐賀縣）",
+     unary_union([prefecture("福岡県").difference(unary_union([municipality("福岡県", n) for n in (
+         "北九州市", "中間市", "芦屋町", "水巻町", "岡垣町", "遠賀町", "行橋市", "豊前市", "苅田町", "みやこ町", "吉富町", "上毛町", "築上町")]).buffer(0.002)),
+         prefecture("佐賀県")]), 0.003, 1000, 0.003, MLIT),
     ("geo_de_bayern", "巴伐利亞（Bayern）", bayern, 0.004, 1000, 0.005, NE),
 ]
 

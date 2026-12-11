@@ -23,9 +23,10 @@ export function LegalPage({ title, children }: { title: string; children: React.
   );
 }
 
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-2">
+    // id：讓頁尾的連結能直接跳到這一段（例如「資料出處」）；scroll-mt 留一點上方空間
+    <section id={id} className="scroll-mt-6 space-y-2">
       <h2 className="text-xl font-semibold text-slate-900">{title}</h2>
       {children}
     </section>
