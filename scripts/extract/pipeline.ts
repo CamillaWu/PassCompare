@@ -565,6 +565,7 @@ const scopeText = (s: any) =>
   : s?.kind === "listed_lines" ? `只有這些路線：${(s.lines ?? []).map((l: any) => l.nameInTerms).join("、")}`
   : s?.kind === "listed_stations" ? `車站清單 ${(s.stations ?? []).length} 站${s.incomplete ? "（不完整）" : "（完整）"}：${(s.stations ?? []).map((x: any) => x.nameInTerms).join("、")}`
   : s?.kind === "map_area" ? `依範圍判斷（${s.note ?? ""}）`
+  : s?.kind === "geo_area" ? `地理範圍 ${(s.areas ?? []).join("、")}${s.exceptAreas?.length ? `，不含 ${s.exceptAreas.join("、")}` : ""}（${s.note ?? ""}）`
   : JSON.stringify(s);
 const CERTAINTY = { stated: "寫清楚", unclear: "沒寫清楚", conflicting: "來源衝突" } as Record<string, string>;
 const offerText = (o: any) =>

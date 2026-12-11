@@ -735,6 +735,96 @@ console.log("\nv3.1 範圍：判斷不了就保守（決定 19、20；v3.3 改�
   check("依路線圖的原因寫在收據上，算不確定", legs2.details.some(d => d.includes("依路線圖")) && amazing.uncertainSavings === 170, JSON.stringify([amazing.uncertainSavings, legs2.details]));
 }
 
+console.log("\nv3.33 地理範圍：上下車站座標在不在範圍內（決定 70）");
+{
+  // 測資：首爾市中心一塊約 10×10 公里的方形「測試區」，一張只靠地理範圍涵蓋公車的票。
+  // 為什麼用測資不用真資料：真範圍的邊界會跟著資料修正變，引擎規則的答案不該跟著變
+  const base = getMockData("seoul");
+  const square: [number, number][] = [[126.93, 37.52], [127.05, 37.52], [127.05, 37.61], [126.93, 37.61]];
+  const geoPass = {
+    ...DSP24_FIXTURE, id: "pass_TRN_TEST_GEO", name: "1 日", groupName: "地理範圍測試票", category: "transport", price: 100,
+    validity: { type: "consecutive_days", days: 1 }, startTrigger: "specified_date", coverage: [], perks: [],
+    transportCoverage: { rules: [{ modes: ["bus"], scope: { kind: "geo_area", areas: ["geo_test_square"], exceptAreas: ["geo_test_hole"], note: "測試區內" } }], exclusions: [] },
+  } as unknown as Pass;
+  const data: SearchResults = {
+    ...base, passes: [geoPass],
+    geoAreas: [
+      { id: "geo_test_square", name: "測試區", basis: "admin", polygons: [square], source: { url: "https://example.com", license: "測資" } },
+      // 範圍內一小塊不能用（約 1×1 公里），手描的，邊界緩衝 200 公尺
+      { id: "geo_test_hole", name: "測試排除區", basis: "traced", edgeBufferM: 200, polygons: [[[127.00, 37.55], [127.012, 37.55], [127.012, 37.559], [127.00, 37.559]]], source: { url: "https://example.com", license: "測資" } },
+    ],
+  };
+  const days: ItineraryDay[] = [{ dayIndex: 1, items: [] }];
+  const bus = (a: { name: string; lat?: number; lng?: number }, b: { name: string; lat?: number; lng?: number }): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
+    { minutes: 20, fare: 1500, steps: [{ mode: "bus", operatorName: "任何公車", lineName: "1", minutes: 15, fromStop: a, toStop: b }] },
+  ] });
+  const plan = (legs: LegInput[]) => run(data, days, undefined, legs).results.find(r => r.planName.includes("地理範圍測試票"));
+  const legPart = (r: ReturnType<typeof plan>) => r?.components.find(c => c.name.startsWith("交通路段"));
+  const A = { name: "市廳", lat: 37.566, lng: 126.978 };
+  const B = { name: "東大門", lat: 37.571, lng: 127.009 };
+  const far = { name: "水原", lat: 37.266, lng: 127.000 };
+  const edge = { name: "邊界站", lat: 37.5215, lng: 126.99 };       // 離南邊界約 170 公尺，在 500 公尺緩衝內
+  const hole = { name: "排除區裡", lat: 37.5545, lng: 127.006 };
+  const holeEdge = { name: "排除區邊", lat: 37.5605, lng: 127.006 }; // 排除區外約 170 公尺，在 200 公尺緩衝內
+
+  const inside = plan([bus(A, B), bus(B, A)]);
+  check("兩站都在範圍內：涵蓋（不寫業者也行）", legPart(inside)?.subtotal === 0, JSON.stringify(legPart(inside)?.details));
+  const out = plan([bus(A, B), bus(A, far)]);
+  check("下車站在範圍外（水原）：那段自付", legPart(out)?.subtotal === 1500 && !legPart(out)?.flags.includes("COVERAGE_UNCERTAIN"), JSON.stringify(legPart(out)));
+  const nearEdge = plan([bus(A, B), bus(A, edge)]);
+  check("一站在邊界附近：不確定，先自付、列可能再省", legPart(nearEdge)?.subtotal === 1500 && nearEdge?.uncertainSavings === 1500 && legPart(nearEdge)!.details.some(d => d.includes("邊界附近")), JSON.stringify([nearEdge?.uncertainSavings, legPart(nearEdge)?.details]));
+  const noCoord = plan([bus(A, B), bus(A, { name: "沒座標的站" })]);
+  check("一站沒有座標：不確定", noCoord?.uncertainSavings === 1500 && legPart(noCoord)!.details.some(d => d.includes("沒有座標")), JSON.stringify(legPart(noCoord)?.details));
+  const inHole = plan([bus(A, B), bus(A, hole)]);
+  check("下車站在排除區裡：那段自付、不算不確定", legPart(inHole)?.subtotal === 1500 && !inHole?.uncertainSavings, JSON.stringify([inHole?.uncertainSavings, legPart(inHole)?.details]));
+  const nearHole = plan([bus(A, B), bus(A, holeEdge)]);
+  check("在排除區邊界附近：不確定", nearHole?.uncertainSavings === 1500, JSON.stringify(legPart(nearHole)?.details));
+  const missing = run({ ...data, geoAreas: [] }, days, undefined, [bus(A, B)]).results.find(r => r.planName.includes("地理範圍測試票"));
+  check("範圍資料缺：不確定（不當成涵蓋）", missing?.uncertainSavings === 1500 && legPart(missing)!.details.some(d => d.includes("邊界資料還沒補")), JSON.stringify(legPart(missing)?.details));
+}
+
+console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值情報）");
+{
+  type St = { name: string; lat: number; lng: number };
+  const step = (mode: "bus" | "rail", op: string, a: St, b: St, fare: number): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
+    { minutes: 60, fare, steps: [{ mode, operatorName: op, lineName: "", minutes: 50, fromStop: a, toStop: b }] },
+  ] });
+  const planOf = (region: string, passId: string, legs: LegInput[]) => run(getLiveData(region), [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === `plan_${passId}`);
+  const legPart = (r: ReturnType<typeof planOf>) => r?.components.find(c => c.name.startsWith("交通路段"));
+  const kumamoto = { name: "熊本桜町バスターミナル", lat: 32.8003, lng: 130.7036 }, kagoshima = { name: "鹿児島中央駅前", lat: 31.5838, lng: 130.5413 }, hakata = { name: "博多バスターミナル", lat: 33.5903, lng: 130.4217 };
+  const south = planOf("kumamoto", "pass_TRN_KYU_SUNQS3", [step("bus", "九州産交バス", kumamoto, kagoshima, 3900), step("bus", "九州産交バス", kagoshima, kumamoto, 3900)]);
+  check("SUNQ 南部：熊本↔鹿兒島高速巴士（3 縣內）涵蓋，不再是不確定", legPart(south)?.subtotal === 0 && !south?.uncertainSavings, JSON.stringify([south?.uncertainSavings, legPart(south)?.details]));
+  const north = planOf("kumamoto", "pass_TRN_KYU_SUNQS3", [step("bus", "九州産交バス", kumamoto, kagoshima, 3900), step("bus", "西鉄バス", kumamoto, hakata, 2800)]);
+  check("SUNQ 南部：熊本→博多（福岡縣在範圍外）自付", legPart(north)?.subtotal === 2800 && !north?.uncertainSavings, JSON.stringify([north?.uncertainSavings, legPart(north)?.details]));
+  // 港邊的站離海岸很近：海岸線不是跟別的行政區的交界，不該算「邊界附近」
+  const hakodateSt = { name: "函館駅前", lat: 41.7737, lng: 140.7264 }, onuma = { name: "大沼公園", lat: 41.9713, lng: 140.6694 };
+  const tabi = planOf("hokkaido", "pass_TRN_HKD_PASSPORT1", [step("bus", "函館バス", hakodateSt, onuma, 800), step("bus", "函館バス", onuma, hakodateSt, 800)]);
+  check("函館旅パスポート：函館站前↔大沼公園（6 市町內）函館巴士涵蓋；港邊的站不算邊界", legPart(tabi)?.subtotal === 0 && !tabi?.uncertainSavings, JSON.stringify([tabi?.uncertainSavings, legPart(tabi)?.details]));
+  // 區域圖再補 3 張（2026-12-12 Camilla 選乙：看官方圖）：圈內涵蓋、圈外自付；邊界附近才是不確定
+  const kumaSta = { name: "熊本駅前", lat: 32.7903, lng: 130.6889 }, suizenji = { name: "水前寺公園前", lat: 32.791, lng: 130.734 }, asoSta = { name: "阿蘇駅前", lat: 32.948, lng: 131.04 };
+  const wkIn = planOf("kumamoto", "pass_TRN_KMJ_WK1", [step("bus", "九州産交バス", kumamoto, suizenji, 250), step("bus", "九州産交バス", suizenji, kumaSta, 250)]);
+  check("わくわく區間①：桜町↔水前寺公園↔熊本站（圈內）巴士涵蓋，不再是不確定", legPart(wkIn)?.subtotal === 0 && !wkIn?.uncertainSavings, JSON.stringify([wkIn?.uncertainSavings, legPart(wkIn)?.details]));
+  const wkOut = planOf("kumamoto", "pass_TRN_KMJ_WK1", [step("bus", "九州産交バス", kumamoto, suizenji, 250), step("bus", "九州産交バス", kumamoto, asoSta, 1500)]);
+  check("わくわく區間①：桜町→阿蘇（圈外）自付，不列可能再省", legPart(wkOut)?.subtotal === 1500 && !wkOut?.uncertainSavings, JSON.stringify([wkOut?.uncertainSavings, legPart(wkOut)?.details]));
+  const tenjin = { name: "天神", lat: 33.5913, lng: 130.3989 }, dazaifuSt = { name: "太宰府", lat: 33.519, lng: 130.532 }, kokura = { name: "小倉駅前", lat: 33.8862, lng: 130.8826 };
+  const ntIn = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("bus", "西鉄バス", hakata, dazaifuSt, 700), step("bus", "西鉄バス", dazaifuSt, tenjin, 700)]);
+  check("西鐵 1 日券：博多↔太宰府↔天神（福岡地區）西鐵巴士涵蓋", legPart(ntIn)?.subtotal === 0 && !ntIn?.uncertainSavings, JSON.stringify([ntIn?.uncertainSavings, legPart(ntIn)?.details]));
+  const ntOut = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("bus", "西鉄バス", hakata, dazaifuSt, 700), step("bus", "西鉄バス", tenjin, kokura, 1350)]);
+  check("西鐵 1 日券：天神→小倉（北九州不在條款寫的地區）自付", legPart(ntOut)?.subtotal === 1350 && !ntOut?.uncertainSavings, JSON.stringify([ntOut?.uncertainSavings, legPart(ntOut)?.details]));
+  const takayamaSt = { name: "高山濃飛バスセンター", lat: 36.141, lng: 137.251 }, hidaNoSato = { name: "飛騨の里", lat: 36.1318, lng: 137.2345 }, hirayu = { name: "平湯温泉", lat: 36.19, lng: 137.55 };
+  const nohiIn = planOf("nagoya", "pass_TRN_TKY_NOHI_CITY2", [step("bus", "濃飛バス", takayamaSt, hidaNoSato, 210), step("bus", "濃飛バス", hidaNoSato, takayamaSt, 210)]);
+  check("高山市內 2 日券：高山站↔飛驒之里（市區）濃飛巴士涵蓋", legPart(nohiIn)?.subtotal === 0 && !nohiIn?.uncertainSavings, JSON.stringify([nohiIn?.uncertainSavings, legPart(nohiIn)?.details]));
+  const nohiOut = planOf("nagoya", "pass_TRN_TKY_NOHI_CITY2", [step("bus", "濃飛バス", takayamaSt, hidaNoSato, 210), step("bus", "濃飛バス", takayamaSt, hirayu, 1600)]);
+  check("高山市內 2 日券：高山→平湯溫泉（出市區）自付，行政區雖然還在高山市", legPart(nohiOut)?.subtotal === 1600 && !nohiOut?.uncertainSavings, JSON.stringify([nohiOut?.uncertainSavings, legPart(nohiOut)?.details]));
+  // Bayern-Ticket：條款點名可以搭到 Salzburg Hbf（州界外）。還有「不承認的路線」沒查到，所以是不確定、不是不涵蓋
+  const munich = { name: "München Hbf", lat: 48.1403, lng: 11.5600 }, salzburg = { name: "Salzburg Hbf", lat: 47.8128, lng: 13.0457 }, innsbruck = { name: "Innsbruck Hbf", lat: 47.2632, lng: 11.4010 };
+  const by = planOf("germany", "pass_RAIL_BAV_BYT", [step("rail", "Bayerische Regiobahn", munich, salzburg, 40)]);
+  check("Bayern-Ticket：慕尼黑→Salzburg Hbf 算不確定（可能再省），原因是不承認路線的清單", by?.uncertainSavings === 40 && legPart(by)!.details.some(d => d.includes("不承認")), JSON.stringify([by?.uncertainSavings, legPart(by)?.details]));
+  const at = planOf("germany", "pass_RAIL_BAV_BYT", [step("rail", "Bayerische Regiobahn", munich, salzburg, 40), step("rail", "ÖBB", munich, innsbruck, 50)]);
+  check("Bayern-Ticket：慕尼黑→因斯布魯克（州界外、沒點名）確定不涵蓋", at?.uncertainSavings === 40, JSON.stringify([at?.uncertainSavings, legPart(at)?.details]));
+  check("只帶這個地區用得到的範圍：熊本有、首爾沒有", (getLiveData("kumamoto").geoAreas ?? []).some(a => a.id === "geo_jp_kyushu_south_3") && !getLiveData("seoul").geoAreas?.length);
+}
+
 console.log("\nv3.1 範圍：指定區間（定鐵溫泉套票）與上下車站資料");
 {
   const data = getMockData("hokkaido");
@@ -1884,8 +1974,36 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("5 處 ¥2,150：GRUTTO 不划算；6 處 ¥2,750：GRUTTO 最划算（2027-01-15 出發）", !gr(five)?.isBestValue && !!gr(six)?.isBestValue, JSON.stringify([five.results.map(r => [r.planId, r.price_total, r.isBestValue]), six.results.map(r => [r.planId, r.price_total, r.isBestValue])]));
     check("蘆之湖、小田原、江之島、河口湖、橫濱都歸到東京地區", [{ lat: 35.2046, lng: 139.0247 }, { lat: 35.2564, lng: 139.1551 }, { lat: 35.2994, lng: 139.4806 }, { lat: 35.5170, lng: 138.7517 }, { lat: 35.4437, lng: 139.6380 }].every(p => findRegion(p)?.key === "tokyo"));
     // 原文只寫「指定區域」的巴士、只寫「23 區內」的 JR：標不確定，引擎不算免費（CLAUDE.md 規則 3）
-    const unclearOk = ["pass_TRN_HKN_FREE_SJK2", "pass_RAIL_TYO_TOKUNAI", "pass_TRN_KGC_MTFUJI1"].every(id => d.passes.find(p => p.id === id)!.transportCoverage!.rules.some(r => r.certainty === "unclear"));
-    check("箱根巴士、JR 23 區、Mt.Fuji Pass 的交通規則標不確定", unclearOk);
+    const unclearOk = ["pass_TRN_KGC_MTFUJI1"].every(id => d.passes.find(p => p.id === id)!.transportCoverage!.rules.some(r => r.certainty === "unclear"));
+    check("Mt.Fuji Pass 的交通規則標不確定（範圍還沒對到地圖）", unclearOk);
+    // 答案改了（v3.33）：箱根「指定區域」的巴士以前標不確定，現在照「箱根町＋小田原、御殿場、三島站」算
+    {
+      const bus = (op: string, a: { name: string; lat: number; lng: number }, b: { name: string; lat: number; lng: number }, fare: number): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
+        { minutes: 30, fare, steps: [{ mode: "bus", operatorName: op, lineName: "", minutes: 25, fromStop: a, toStop: b }] },
+      ] });
+      const yumoto = { name: "箱根湯本駅", lat: 35.2330, lng: 139.1036 }, motohakone = { name: "元箱根港", lat: 35.2011, lng: 139.0286 }, outlet = { name: "御殿場プレミアム・アウトレット", lat: 35.3069, lng: 138.9657 };
+      const free = (legs: LegInput[]) => run(d, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === "plan_pass_TRN_HKN_FREE_ODW2");
+      const legPart = (r: ReturnType<typeof free>) => r?.components.find(c => c.name.startsWith("交通路段"));
+      const inTown = free([bus("Hakone Tozan Bus", yumoto, motohakone, 1080), bus("Hakone Tozan Bus", motohakone, yumoto, 1080)]);
+      check("箱根周遊券：箱根湯本↔元箱根港的箱根登山巴士涵蓋，不再是不確定", legPart(inTown)?.subtotal === 0 && !inTown?.uncertainSavings, JSON.stringify([inTown?.uncertainSavings, legPart(inTown)?.details]));
+      const izu = free([bus("Hakone Tozan Bus", yumoto, motohakone, 1080), bus("Izuhakone Bus", motohakone, yumoto, 1080)]);
+      check("箱根周遊券：同一段搭伊豆箱根巴士不涵蓋（業者不在條款上）", legPart(izu)?.subtotal === 1080, JSON.stringify(legPart(izu)?.details));
+      const out = free([bus("Hakone Tozan Bus", yumoto, motohakone, 1080), bus("Hakone Tozan Bus", motohakone, outlet, 1500)]);
+      check("箱根周遊券：坐到御殿場 Outlet（範圍圖端點以外）自付", legPart(out)?.subtotal === 1500 && !out?.uncertainSavings, JSON.stringify([out?.uncertainSavings, legPart(out)?.details]));
+    }
+    // 答案改了（v3.33，決定 70）：JR「23 區內」以前標不確定，現在照 23 區的邊界算
+    {
+      const jr = (a: { name: string; lat: number; lng: number }, b: { name: string; lat: number; lng: number }): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
+        { minutes: 20, fare: 210, steps: [{ mode: "rail", operatorName: "JR東日本", lineName: "中央線快速", minutes: 15, fromStop: a, toStop: b }] },
+      ] });
+      const tokyoSt = { name: "東京", lat: 35.6812, lng: 139.7671 }, shinjuku = { name: "新宿", lat: 35.6896, lng: 139.7006 }, mitaka = { name: "三鷹", lat: 35.7027, lng: 139.5607 };
+      const tokunai = (legs: LegInput[]) => run(d, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === "plan_pass_RAIL_TYO_TOKUNAI");
+      const legPart = (r: ReturnType<typeof tokunai>) => r?.components.find(c => c.name.startsWith("交通路段"));
+      const within = tokunai([jr(tokyoSt, shinjuku), jr(shinjuku, tokyoSt)]);
+      check("都區內 Pass：東京↔新宿（23 區內）JR 涵蓋，不再是不確定", legPart(within)?.subtotal === 0 && !within?.uncertainSavings, JSON.stringify([within?.uncertainSavings, legPart(within)?.details]));
+      const beyond = tokunai([jr(tokyoSt, shinjuku), jr(shinjuku, mitaka)]);
+      check("都區內 Pass：新宿→三鷹（出 23 區）自付，不列可能再省", legPart(beyond)?.subtotal === 210 && !beyond?.uncertainSavings, JSON.stringify([beyond?.uncertainSavings, legPart(beyond)?.details]));
+    }
     check("每個東京景點都通過契約格式、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
   }
 
@@ -1932,7 +2050,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const read = [...n.passes, ...k.passes].filter(p => p.review?.method === "autocheck+session_read");
     check("對話讀的通票 8 張（名古屋高山 4、熊本 4）都標 autocheck+session_read", read.filter(p => !p.id.includes("JRKYUSHU_NORTH") && !p.id.includes("FUK_SUNQN")).length === 8, String(read.length));
     check("熊本也比和福岡共用的 JR 九州北部 3／5 日、SUNQ 北部 2／3 日、SSNK", ["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5", "pass_TRN_FUK_SUNQN2", "pass_TRN_FUK_SUNQN3", "pass_RAIL_SSNK"].every(id => k.passes.some(p => p.id === id)));
-    check("わくわく區間①的巴士範圍（只有地圖）標不確定，市電全線算確定", (() => { const w = k.passes.find(p => p.id === "pass_TRN_KMJ_WK1")!; const r = w.transportCoverage!.rules; return r.some(x => x.modes.includes("bus") && x.certainty === "unclear") && r.some(x => x.modes.includes("tram") && x.certainty === "stated"); })());
+    // 2026-12-12 起巴士範圍照官方圖描成地理範圍（契約 v3.33），不再整條標不確定；圈內外的算法在「v3.33 地理範圍：真資料」那組考
+    check("わくわく區間①的巴士範圍照官方圖描成地理範圍，市電全線算確定", (() => { const w = k.passes.find(p => p.id === "pass_TRN_KMJ_WK1")!; const r = w.transportCoverage!.rules; return r.some(x => x.modes.includes("bus") && x.scope.kind === "geo_area" && (x.certainty ?? "stated") === "stated") && r.some(x => x.modes.includes("tram") && x.certainty === "stated"); })());
     // 手寫 10 張（名古屋 6、高山 1、熊本 3）：沒有 review 欄位，出處都是官網（大範圍的阿爾卑斯高山松本、JR 高山北陸是 AI 讀的，有 review）
     const hand = [...n.passes, ...k.passes].filter(p => !p.review);
     check("手寫交通票 10 張，出處都是官網", hand.length === 10 && hand.every(p => p.provenance.is_official), hand.map(p => p.id).join(","));

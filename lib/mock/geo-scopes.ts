@@ -1,0 +1,112 @@
+import type { GeoArea, Pass, TransportRule } from "../types/schema";
+import { ADMIN_GEO_AREAS } from "./geo-areas-admin";
+import { TRACED_GEO_AREAS } from "./geo-areas-traced";
+
+/**
+ * 哪張票的哪條交通規則，範圍對到哪塊地（契約 v3.33，決定 70）。
+ *
+ * 為什麼不直接改各張票的檔案：那些檔是讀條款產生的（不要手改，重讀會蓋掉），而且契約規定
+ * 「規則照記條款原文，範圍對到哪塊地是資料的事」（規則 4 的精神：讀條款的 AI 不判斷地理）。
+ * 所以對照表獨立放這裡，組資料時才套上去；原本的範圍說明（note）照留。
+ *
+ * was：那條規則原本的寫法，用來防呆。票重讀後規則順序或寫法變了就丟錯，不會默默套到別條規則上。
+ * certainty：
+ *  - "stated"：條款文字已經寫清楚「這塊地裡的這家／這種車都能搭」，原本標沒寫清楚只是因為沒有邊界
+ *  - "unclear"＋why：除了邊界還有別的沒寫清楚，維持不確定，原因只留那一個。
+ *    這樣仍然有用：站在範圍外可以確定不涵蓋，不會再列進「可能再省」
+ */
+interface GeoScopeFix {
+  rule: number;
+  was: "map_area" | "listed_stations";
+  areas: string[];
+  exceptAreas?: string[];
+  certainty: "stated" | "unclear";
+  why?: string;
+  /** 原規則有一部分範圍裝不進這塊地（例：另含札幌－小樽高速巴士）：把原規則留一份，說明改成這句，照舊算不確定 */
+  keepRest?: string;
+  /**
+   * 拿掉業者條件：條款寫的是總稱（Bayern-Ticket「alle Eisenbahnunternehmen」＝所有鐵路公司），
+   * 不是業者名，名稱比對永遠對不上任何一家。有地理範圍後，看地點與交通方式就夠
+   */
+  dropOperators?: boolean;
+}
+
+const HAKONE_BUS = ["geo_jp_hakone_town", "geo_jp_odawara_sta", "geo_jp_gotemba_sta", "geo_jp_mishima_sta"];
+
+const FIXES: Record<string, GeoScopeFix[]> = {
+  // ---- 東京：JR「東京 23 區內」 ----
+  pass_RAIL_TYO_TOKUNAI: [{ rule: 0, was: "map_area", areas: ["geo_jp_tokyo_23ku"], certainty: "stated" }],
+  pass_TRN_TYO_TOKYOFREE: [{ rule: 0, was: "map_area", areas: ["geo_jp_tokyo_23ku"], certainty: "stated" }],
+  // ---- 箱根：官方範圍圖是示意圖（箱根町內的巴士線＋通到小田原、御殿場、三島的線）。
+  // 用「箱根町＋三個端點站」當範圍：町內的站都算，往三個端點的途中站當範圍外（保守）。伊豆箱根巴士不能搭，靠規則的業者名擋
+  ...Object.fromEntries(([["pass_TRN_HKN_FREE_SJK2", 5], ["pass_TRN_HKN_FREE_SJK3", 5], ["pass_TRN_HKN_FREE_ODW2", 4], ["pass_TRN_HKN_FREE_ODW3", 4], ["pass_TRN_HKN_KAMAKURA3", 6], ["pass_TRN_KGC_FUJIHAKONE", 5]] as [string, number][])
+    .map(([id, rule]) => [id, [{ rule, was: "map_area" as const, areas: HAKONE_BUS, certainty: "stated" as const }]])),
+  // ---- 河口湖：條款寫「河口湖、西湖、鳴澤、精進湖、本栖湖地區的一般路線巴士」「富士五湖地區的一般路線巴士」，對到市町村
+  pass_TRN_KGC_LAKEBUS1: [{ rule: 1, was: "map_area", areas: ["geo_jp_kawaguchiko_narusawa"], certainty: "stated" }],
+  pass_TRN_KGC_LAKEBUS2: [{ rule: 1, was: "map_area", areas: ["geo_jp_kawaguchiko_narusawa"], certainty: "stated" }],
+  pass_TRN_KGC_RAILBUS2: [{ rule: 2, was: "map_area", areas: ["geo_jp_fuji_five_lakes"], certainty: "stated" }],
+  // ---- 關西：近鐵 2 日「大阪府、奈良縣、京都府全域的近鐵」 ----
+  pass_TRN_KSI_KRP2: [{ rule: 0, was: "map_area", areas: ["geo_jp_osaka_nara_kyoto"], certainty: "stated" }],
+  // ---- 北海道 ----
+  // 條款分兩句：札幌市內的 JR 北海道巴士、札幌－小樽高速巴士。前一句是一塊地；後一句是一條線，
+  // 用「札幌＋小樽」兩塊地會把小樽市內的 JR 巴士也算進去（條款沒說），所以留成原樣算不確定
+  pass_RAIL_HOKKAIDO5: [{ rule: 1, was: "map_area", areas: ["geo_jp_sapporo"], certainty: "stated", keepRest: "札幌－小樽的高速巴士（限 JR 北海道巴士）" }],
+  pass_TRN_HKD_PASSPORT1: [{ rule: 2, was: "map_area", areas: ["geo_jp_hakodate_6"], certainty: "stated" }],
+  // ---- 福岡 ----
+  // City Pass 官網只寫「巴士、電車、地鐵、渡輪」，沒列是哪幾家（JR 能不能搭沒寫）→ 範圍內仍不確定
+  pass_TRN_FUK_CITYPASS: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_fukuoka_city"], certainty: "unclear", why: "官網只寫「巴士、電車、地鐵、渡輪一日無限搭」，沒列是哪幾家業者能搭（涵蓋路線在沒存到的導覽地圖 PDF）" }],
+  pass_TRN_FUK_CITYPASS_DZF: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_fukuoka_city", "geo_jp_dazaifu"], certainty: "unclear", why: "官網只寫「巴士、電車、地鐵、渡輪一日無限搭」，沒列是哪幾家業者能搭（涵蓋路線在沒存到的導覽地圖 PDF）" }],
+  pass_TRN_FUK_NT1DAY: [{ rule: 2, was: "map_area", areas: ["geo_jp_nishitetsu_bus_1day"], certainty: "stated" }],
+  pass_TRN_FUK_NTBUSCITY: [{ rule: 0, was: "map_area", areas: ["geo_jp_fukuoka_city"], certainty: "stated" }],
+  pass_TRN_FUK_SUNQN2: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_north_shimonoseki_nagato"], certainty: "stated" }],
+  // 讀的人記了一句「熊本縣內的人吉、八代等站不在北部九州票範圍」，存下的原文裡找不到出處，查到官網前維持不確定
+  pass_TRN_FUK_SUNQN3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_north_shimonoseki"], certainty: "unclear", why: "熊本縣南部（人吉、八代一帶）能不能用，存下的官網原文沒寫清楚" }],
+  // ---- 德國：Bayern-Ticket。州界外條款點名的三站另外補（Sonneberg 少用，沒補） ----
+  pass_RAIL_BAV_BYT: [{ rule: 0, was: "map_area", areas: ["geo_de_bayern", "geo_at_salzburg_hbf", "geo_at_kufstein", "geo_de_ulm_hbf"], certainty: "unclear", dropOperators: true, why: "條款說有幾條路線與公車不承認這張票，清單在沒存到的 PDF；長途車（ICE、IC）不能搭" }],
+  // ---- 高山：官網寫「高山市內所有路線巴士」，只描市區（高山市行政區包含新穗高，太大） ----
+  pass_TRN_TKY_NOHI_CITY2: [{ rule: 0, was: "map_area", areas: ["geo_jp_takayama_urban"], certainty: "stated" }],
+  // ---- 熊本 ----
+  // 縣內版「一部対象外」的區塊只畫在圖上，還沒描 → 範圍內仍不確定
+  pass_TRN_KMJ_WK1: [{ rule: 2, was: "map_area", areas: ["geo_jp_kumamoto_wakuwaku1"], certainty: "stated" }],
+  pass_TRN_KMJ_WKKEN: [{ rule: 3, was: "map_area", areas: ["geo_jp_kumamoto_pref"], certainty: "unclear", why: "官網寫「熊本縣內幾乎全域（一部分不能用）」，不能用的區塊只畫在地圖上" }],
+  pass_TRN_KYU_SUNQS3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_south_3"], certainty: "stated" }],
+};
+
+const ALL_AREAS = new Map([...ADMIN_GEO_AREAS, ...TRACED_GEO_AREAS].map(a => [a.id, a]));
+
+function noteOf(rule: TransportRule): string {
+  const s = rule.scope;
+  if (s.kind === "map_area" || s.kind === "geo_area") return s.note;
+  if (s.kind === "listed_stations") return s.note ?? s.stations.map(st => st.nameInTerms).join("、");
+  return "";
+}
+
+/** 把對照表套到通票上，回傳改好的通票與用到的範圍。沒在表上的票原樣回傳（同一個物件） */
+export function applyGeoScopes(passes: Pass[]): { passes: Pass[]; geoAreas: GeoArea[] } {
+  const used = new Map<string, GeoArea>();
+  const out = passes.map(pass => {
+    const fixes = FIXES[pass.id];
+    if (!fixes || !pass.transportCoverage) return pass;
+    const rules = [...pass.transportCoverage.rules];
+    for (const fix of fixes) {
+      const rule = rules[fix.rule];
+      if (!rule || rule.scope.kind !== fix.was) throw new Error(`geo-scopes：${pass.id} 第 ${fix.rule} 條規則不是 ${fix.was}（票重讀過？請對一下 lib/mock/geo-scopes.ts）`);
+      for (const id of [...fix.areas, ...(fix.exceptAreas ?? [])]) {
+        const area = ALL_AREAS.get(id);
+        if (!area) throw new Error(`geo-scopes：找不到範圍 ${id}`);
+        used.set(id, area);
+      }
+      // certainty 與 certaintyNote 一起換：留著舊的「沒列路線」會讓收據說錯原因
+      const { certainty: _c, certaintyNote: _n, operators, ...rest } = rule;
+      rules[fix.rule] = {
+        ...rest,
+        ...(operators && !fix.dropOperators ? { operators } : {}),
+        scope: { kind: "geo_area", areas: fix.areas, ...(fix.exceptAreas ? { exceptAreas: fix.exceptAreas } : {}), note: noteOf(rule) },
+        ...(fix.certainty === "unclear" ? { certainty: "unclear" as const, certaintyNote: fix.why } : {}),
+      };
+      if (fix.keepRest) rules.push({ ...rule, scope: { kind: "map_area", note: fix.keepRest } });
+    }
+    return { ...pass, transportCoverage: { ...pass.transportCoverage, rules } };
+  });
+  return { passes: out, geoAreas: [...used.values()] };
+}

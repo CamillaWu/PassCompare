@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LegalPage, Section } from "@/components/features/legal/legal-page";
+import { Ext, LegalPage, Section } from "@/components/features/legal/legal-page";
 import { CONTACT_EMAIL, ISSUES_URL } from "@/lib/site-info";
 
 export const metadata: Metadata = { title: "使用條款｜票券通卡比價王" };
@@ -49,6 +49,17 @@ export default function TermsPage() {
       <Section title="六、準據法與聯絡">
         <p>本條款依中華民國法律解釋。有任何問題請寫信到 <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline">{CONTACT_EMAIL}</a>。</p>
         <p>發現價格或規則算錯，也可以到 <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline">GitHub Issues</a> 公開回報（需要 GitHub 帳號，內容所有人都看得到，請不要寫個人資料）。</p>
+      </Section>
+
+      {/* 資料出處（2026-12-12 Camilla 選丙：頁尾放連結、內容寫在這裡）。
+          國土數值情報的利用規約要求標出處，並在加工過時寫明；之後加新的公開資料（例如車站資料）也寫在這段 */}
+      <Section title="七、資料出處" id="data-sources">
+        <p>本站判斷「這一站在不在通票的範圍內」時，用到下列公開的邊界資料：</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>日本的市區町村與都道府縣邊界：出處為<Ext href="https://nlftp.mlit.go.jp/ksj/">國土交通省「國土數值情報（行政區域資料）」</Ext>，經 <Ext href="https://github.com/smartnews-smri/japan-topography">SmartNews Media Research Institute japan-topography</Ext> 簡化，本站再合併、簡化並把海岸線往外推後使用。</li>
+          <li>德國的邦界：<Ext href="https://www.naturalearthdata.com/">Natural Earth</Ext>（公有領域）。</li>
+        </ul>
+        <p>邊界經過簡化，跟實際界線有幾百公尺的誤差，所以邊界附近的車站本站會標成「不確定」，不會直接當作涵蓋。部分範圍是照通票官方的範圍圖描的近似值，以官方公告為準。</p>
       </Section>
     </LegalPage>
   );

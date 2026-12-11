@@ -95,6 +95,8 @@ function mergeData(list: SearchResults[]): SearchResults {
     cities: list.flatMap(d => d.cities),
     hubs: list.flatMap(d => d.hubs),
     manualRoutes: list.flatMap(d => d.manualRoutes ?? []),
+    // 地理範圍表（v3.33）：熊本引用福岡讀好的 SUNQ，範圍可能定義在別的地區，合併時要一起帶，同 id 只留一份
+    geoAreas: [...new Map(list.flatMap(d => d.geoAreas ?? []).map(a => [a.id, a])).values()],
   };
 }
 
