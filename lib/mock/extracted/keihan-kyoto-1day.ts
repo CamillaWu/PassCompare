@@ -193,7 +193,7 @@ export const KEIHAN_KYOTO_1DAY: Pass = PassSchema.parse({
       "京都"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。京阪電車京都範圍一天無限搭（範圍依地圖）。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。京阪電車京都範圍一天無限搭（範圍依地圖）。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:23:56.517Z",

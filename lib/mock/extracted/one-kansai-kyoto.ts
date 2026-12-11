@@ -239,7 +239,7 @@ export const ONE_KANSAI_KYOTO: Pass = PassSchema.parse({
       "京都"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。阪急京都線、京阪、JR 的大阪－京都、宇治、嵐山指定區間一天無限搭；KANSAI MaaS 數位票。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。阪急京都線、京阪、JR 的大阪－京都、宇治、嵐山指定區間一天無限搭；KANSAI MaaS 數位票。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:23:26.669Z",

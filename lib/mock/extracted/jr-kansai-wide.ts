@@ -267,7 +267,7 @@ export const JR_KANSAI_WIDE: Pass = PassSchema.parse({
     ],
     "region": "關西＋岡山＋高松"
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。關西到岡山、高松、城崎、天橋立、白濱的 JR（含新大阪－岡山新幹線、HARUKA 指定席）連續 5 天；要護照、短期滯在。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。關西到岡山、高松、城崎、天橋立、白濱的 JR（含新大阪－岡山新幹線、HARUKA 指定席）連續 5 天；要護照、短期滯在。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:23:26.145Z",

@@ -1120,7 +1120,7 @@ export const OSAKA_AMAZING_KIX28: Pass = PassSchema.parse({
       "大阪"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。南海關西機場到難波單程一次，加 28 小時大阪市內交通與約 40 處景點各一次；不能從市區回機場。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。南海關西機場到難波單程一次，加 28 小時大阪市內交通與約 40 處景點各一次；不能從市區回機場。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:23:24.721Z",

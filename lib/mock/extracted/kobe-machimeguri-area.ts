@@ -197,7 +197,7 @@ export const KOBE_MACHIMEGURI_AREA: Pass = PassSchema.parse({
       "神戶"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。神戶地鐵新神戶－新長田與海岸線、神戶高速線、港灣人工島線一天，附一張 ¥800 設施券（不算錢）。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。神戶地鐵新神戶－新長田與海岸線、神戶高速線、港灣人工島線一天，附一張 ¥800 設施券（不算錢）。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:23:27.561Z",

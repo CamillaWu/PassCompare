@@ -578,7 +578,7 @@ export const KANSAI_LITE_2: Pass = PassSchema.parse({
     ],
     "region": "關西"
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。關西地鐵與私鐵連續 2 天（不含 JR、京都市營地鐵、嵐電、巴士）；早上 3 點換日。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。關西地鐵與私鐵連續 2 天（不含 JR、京都市營地鐵、嵐電、巴士）；早上 3 點換日。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:24:53.582Z",

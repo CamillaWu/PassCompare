@@ -133,7 +133,7 @@ export const KINTETSU_RAIL_PASS_5DAY: Pass = PassSchema.parse({
     ],
     "region": "關西＋三重＋名古屋"
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。近鐵全線（到伊勢、名古屋）連續 5 天；特急要另買特急券。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。近鐵全線（到伊勢、名古屋）連續 5 天；特急要另買特急券。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:23:27.173Z",

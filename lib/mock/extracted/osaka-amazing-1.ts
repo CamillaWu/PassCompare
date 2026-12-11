@@ -1052,7 +1052,7 @@ export const OSAKA_AMAZING_1: Pass = PassSchema.parse({
       "大阪"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。大阪市內約 40 處景點各免費一次，加當天大阪地鐵、市營巴士無限搭；早上 3 點換日。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。大阪市內約 40 處景點各免費一次，加當天大阪地鐵、市營巴士無限搭；早上 3 點換日。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:23:24.397Z",
