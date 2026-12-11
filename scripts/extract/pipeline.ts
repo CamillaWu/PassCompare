@@ -72,7 +72,13 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    */
   humanConfirmed?: string[];
   /** 官網寫「每個設施限一次」但 AI 沒寫成條件的，全部補上 once_per_pass（保守：同一處去第二次照原價） */
-  addOncePerPass?: boolean }> = {
+  addOncePerPass?: boolean;
+  /**
+   * 換日時間與每天可用時段（契約 v3.31，決定 67）。讀條款的 prompt 還沒教 AI 填這兩欄（AI prompt 清單），
+   * 所以照契約第三十二節「四張票怎麼寫」寫在這裡，publish 時寫進去；時段的引文照樣要逐字在原文裡
+   */
+  dayBoundary?: string;
+  hoursOfUse?: { from?: string; until?: string; weekdays?: number[]; evidence?: { sourceId: string; quote: string }[] }[] }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -239,7 +245,63 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   fuji_shizuoka_mini: { file: "fuji-shizuoka-mini.ts", exportName: "FUJI_SHIZUOKA_MINI", id: "pass_RAIL_FUJI_SHIZUOKA", cities: ["靜岡", "濱松"], region: "靜岡",
     groupName: "Mt. Fuji-Shizuoka Area Tourist Pass Mini", passName: "3日", summary: "東海道本線熱海－豐橋等 JR 自由席、伊豆箱根鐵道、指定巴士與渡輪，連續 3 天（不含東海道新幹線）。" },
   ssnk: { file: "ssnk.ts", exportName: "SSNK", id: "pass_RAIL_SSNK", cities: ["大阪", "廣島", "福岡"], region: "關西＋山陽山陰＋北九州",
-    groupName: "Sanyo-San'in Northern Kyushu Pass", passName: "7日", summary: "關西到北九州的 JR 西日本、JR 九州，山陽新幹線新大阪－博多、九州新幹線博多－熊本，連續 7 天。" },
+    groupName: "Sanyo-San'in Northern Kyushu Pass", passName: "7日", summary: "關西到北九州的 JR 西日本、JR 九州，山陽新幹線新大阪－博多、九州新幹線博多－熊本，連續 7 天。" },  // 2026-12-11 德國：慕尼黑＋新天鵝堡、柏林（對話中的 Sonnet 5.5 讀，程式檢查通過，契約 v3.30 決定 66）。
+  // Munich City Pass、Munich Card 多日版：效期「所選第一天到最後一天的隔天 6:00」，照契約 v3.31 第三十二節寫 dayBoundary 06:00
+  //（Munich Card 原文跟 City Pass 同一句，一起填；24 小時版照開卡時刻算，不填）
+  muc_citypass_1: { file: "munich-city-pass-1.ts", exportName: "MUNICH_CITY_PASS_1", id: "pass_ATT_MUC_CP1", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "1 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 1 天、到期隔天 6:00。" },
+  muc_card_1: { file: "munich-card-1.ts", exportName: "MUNICH_CARD_1", id: "pass_TRN_MUC_MC1", cities: ["慕尼黑"],
+    groupName: "Munich Card", passName: "1 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，開卡起 24 小時；景點只有折扣（不含門票）。" },
+  muc_citypass_2: { file: "munich-city-pass-2.ts", exportName: "MUNICH_CITY_PASS_2", id: "pass_ATT_MUC_CP2", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "2 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 2 天、到期隔天 6:00。" },
+  muc_card_2: { file: "munich-card-2.ts", exportName: "MUNICH_CARD_2", id: "pass_TRN_MUC_MC2", cities: ["慕尼黑"], dayBoundary: "06:00",
+    groupName: "Munich Card", passName: "2 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，所選日起 2 天、到期隔天 6:00；景點只有折扣（不含門票）。" },
+  muc_citypass_3: { file: "munich-city-pass-3.ts", exportName: "MUNICH_CITY_PASS_3", id: "pass_ATT_MUC_CP3", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "3 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 3 天、到期隔天 6:00。" },
+  muc_card_3: { file: "munich-card-3.ts", exportName: "MUNICH_CARD_3", id: "pass_TRN_MUC_MC3", cities: ["慕尼黑"], dayBoundary: "06:00",
+    groupName: "Munich Card", passName: "3 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，所選日起 3 天、到期隔天 6:00；景點只有折扣（不含門票）。" },
+  muc_citypass_4: { file: "munich-city-pass-4.ts", exportName: "MUNICH_CITY_PASS_4", id: "pass_ATT_MUC_CP4", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "4 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 4 天、到期隔天 6:00。" },
+  muc_card_4: { file: "munich-card-4.ts", exportName: "MUNICH_CARD_4", id: "pass_TRN_MUC_MC4", cities: ["慕尼黑"], dayBoundary: "06:00",
+    groupName: "Munich Card", passName: "4 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，所選日起 4 天、到期隔天 6:00；景點只有折扣（不含門票）。" },
+  muc_citypass_5: { file: "munich-city-pass-5.ts", exportName: "MUNICH_CITY_PASS_5", id: "pass_ATT_MUC_CP5", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "5 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 5 天、到期隔天 6:00。" },
+  muc_card_5: { file: "munich-card-5.ts", exportName: "MUNICH_CARD_5", id: "pass_TRN_MUC_MC5", cities: ["慕尼黑"], dayBoundary: "06:00",
+    groupName: "Munich Card", passName: "5 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，所選日起 5 天、到期隔天 6:00；景點只有折扣（不含門票）。" },
+  muc_schloss_14d: { file: "bavarian-palaces-14d.ts", exportName: "BAVARIAN_PALACES_14D", id: "pass_ATT_BAV_SB14", cities: ["慕尼黑", "福森"], region: "巴伐利亞", category: "attraction",
+    groupName: "巴伐利亞城堡管理局", passName: "14 日票", summary: "新天鵝堡、林德霍夫、慕尼黑王宮、寧芬堡等 40 多處城堡各一次，第一次參觀起 14 天；不含高天鵝堡，新天鵝堡網購場次另付預約費。" },
+  // Bayern-Ticket：平日 9:00 起、週末假日 0:00 起，都到隔天 3:00（契約 v3.31 第三十二節：12/24、12/31 照平日算，保守）
+  muc_bayern_ticket: { file: "bayern-ticket.ts", exportName: "BAYERN_TICKET", id: "pass_RAIL_BAV_BYT", cities: ["慕尼黑", "福森"], region: "巴伐利亞",
+    groupName: "Bayern-Ticket", passName: "1 人（二等）", summary: "巴伐利亞全州區域火車、市區交通一天無限搭（可到薩爾斯堡車站），平日 9:00 起、到隔天 3:00；不含 ICE、IC。",
+    dayBoundary: "03:00",
+    hoursOfUse: [
+      { from: "09:00", weekdays: [1, 2, 3, 4, 5], evidence: [{ sourceId: "by", quote: "An einem Tag Ihrer Wahl von 9 Uhr bis 3 Uhr des nächsten Tages." }] },
+      { evidence: [{ sourceId: "by", quote: "An Wochenenden, Feiertagen (inklusive Mariä Himmelfahrt) sowie am 24. und 31. Dezember von 0 bis 3 Uhr des nächsten Tages." }] },
+    ] },
+  ber_wc_ab_2d: { file: "berlin-welcomecard-ab-2d.ts", exportName: "BERLIN_WELCOMECARD_AB_2D", id: "pass_TRN_BER_WCAB2", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "48 小時（AB 區）", summary: "柏林 AB 區交通無限搭 48 小時；景點只有折扣（不含門票）。" },
+  ber_wc_ai_2d: { file: "berlin-welcomecard-all-inclusive-2d.ts", exportName: "BERLIN_WELCOMECARD_AI_2D", id: "pass_ATT_BER_WCAI2", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "48 小時", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）48 小時。" },
+  ber_wc_ab_3d: { file: "berlin-welcomecard-ab-3d.ts", exportName: "BERLIN_WELCOMECARD_AB_3D", id: "pass_TRN_BER_WCAB3", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "72 小時（AB 區）", summary: "柏林 AB 區交通無限搭 72 小時；景點只有折扣（不含門票）。" },
+  ber_wc_ai_3d: { file: "berlin-welcomecard-all-inclusive-3d.ts", exportName: "BERLIN_WELCOMECARD_AI_3D", id: "pass_ATT_BER_WCAI3", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "72 小時", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）72 小時。" },
+  ber_wc_ab_4d: { file: "berlin-welcomecard-ab-4d.ts", exportName: "BERLIN_WELCOMECARD_AB_4D", id: "pass_TRN_BER_WCAB4", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "4 天（AB 區）", summary: "柏林 AB 區交通無限搭 4 天；景點只有折扣（不含門票）。" },
+  ber_wc_ai_4d: { file: "berlin-welcomecard-all-inclusive-4d.ts", exportName: "BERLIN_WELCOMECARD_AI_4D", id: "pass_ATT_BER_WCAI4", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "4 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）4 天。" },
+  ber_wc_ab_5d: { file: "berlin-welcomecard-ab-5d.ts", exportName: "BERLIN_WELCOMECARD_AB_5D", id: "pass_TRN_BER_WCAB5", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "5 天（AB 區）", summary: "柏林 AB 區交通無限搭 5 天；景點只有折扣（不含門票）。" },
+  ber_wc_ai_5d: { file: "berlin-welcomecard-all-inclusive-5d.ts", exportName: "BERLIN_WELCOMECARD_AI_5D", id: "pass_ATT_BER_WCAI5", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "5 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）5 天。" },
+  ber_wc_ab_6d: { file: "berlin-welcomecard-ab-6d.ts", exportName: "BERLIN_WELCOMECARD_AB_6D", id: "pass_TRN_BER_WCAB6", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "6 天（AB 區）", summary: "柏林 AB 區交通無限搭 6 天；景點只有折扣（不含門票）。" },
+  ber_wc_ai_6d: { file: "berlin-welcomecard-all-inclusive-6d.ts", exportName: "BERLIN_WELCOMECARD_AI_6D", id: "pass_ATT_BER_WCAI6", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "6 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）6 天。" },
+  ber_wc_museum_island_72h: { file: "berlin-welcomecard-museum-island.ts", exportName: "BERLIN_WELCOMECARD_MUSEUM_ISLAND", id: "pass_ATT_BER_WCMI", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard", passName: "博物館島 72 小時（AB 區）", summary: "博物館島 6 館免費，加柏林 AB 區交通 72 小時。" },
+  ber_museum_pass: { file: "museum-pass-berlin.ts", exportName: "MUSEUM_PASS_BERLIN", id: "pass_ATT_BER_MP3", cities: ["柏林"], category: "attraction",
+    groupName: "Museum Pass Berlin", passName: "3 天", summary: "柏林 30 多個博物館（博物館島、文化廣場等）連續 3 天免費；不含交通，部分館要先訂時段。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -604,7 +666,11 @@ function publish(key: string) {
   // 程式檢查全部通過的規則算進排名，檢查方式標 autocheck+session_read；有任何一條沒通過就不 publish（沒有是非題可以問）
   const sessionRead = reads[0]?.reader === "conversation";
   if (sessionRead) {
-    const failed = units.filter(u => !u.passed);
+    // 讀的人自己標「沒寫清楚」或「站表不完整」的交通規則（④）不是讀錯：不確定已經寫在規則上（certainty: unclear、scope.incomplete），
+    // 引擎會照它當不確定（可能再省）或「不在站表上＝不確定」，原樣保留就好。不再加標 unclear：站表不完整的規則被標 unclear 會連站表上的站都不算，太保守。
+    // 為什麼不擋：這種規則就算有 AI 核對也一樣過不了，擋住等於整張票上不了；其他沒通過的（引文找不到、數字對不上）照樣擋（2026-12-11 慕尼黑柏林接網站時加）
+    const onlyUnclear = (u: any) => u.field === "rules" && u.reasons.length > 0 && u.reasons.every((r: string) => r.startsWith("條款沒寫清楚") || r.startsWith("條款各來源說法衝突") || r.startsWith("車站清單不完整"));
+    const failed = units.filter(u => !u.passed && !onlyUnclear(u));
     if (failed.length) throw new Error(`對話讀的通票有 ${failed.length} 條程式檢查沒通過，不能 publish：${failed.map(u => u.text.slice(0, 30)).join("；")}`);
     for (const u of units) u.final = "算進排名";
   } else if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
@@ -740,9 +806,14 @@ function publish(key: string) {
     ...(cfg.priceByDate ? { priceByDate: cfg.priceByDate } : {}),
     ...(cfg.currency ? { currency: cfg.currency } : {}),
     ...(cfg.valueCap ? { valueCap: cfg.valueCap } : {}),
+    ...(cfg.dayBoundary ? { dayBoundary: cfg.dayBoundary } : {}),
+    ...(cfg.hoursOfUse ? { hoursOfUse: cfg.hoursOfUse } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
     // 模型名用讀條款那次記下的：publish 常在沒設 GEMINI_MODEL 的環境跑，用 MODEL 會寫成「（none）」顯示在畫面上
-    rawTerms: `由 AI 讀官方條款產生（${reads[0].modelVersion ?? MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
+    // 對話讀的沒有 AI 核對，說明文字照實寫（2026-12-11 發現義大利 16 張寫成「經 AI 核對」，下次 publish 會更正）
+    rawTerms: sessionRead
+      ? `由對話中的 Claude 讀官方條款產生（${reads[0].model}），經程式檢查（尚無 AI 獨立核對），每條規則附原文。${cfg.summary}`
+      : `由 AI 讀官方條款產生（${reads[0].modelVersion ?? MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
     purchaseChannels: pass.purchaseChannels?.length ? pass.purchaseChannels
       : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[key].files[0].url }],
