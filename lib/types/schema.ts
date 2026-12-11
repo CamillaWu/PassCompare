@@ -31,12 +31,13 @@ import { z } from "zod";
  *  - v3.26（決定 62）：額度項目加 quotaSlot＝「選項裡再選一」，例 Budapest Card FLEXI 第 7 項「4 處景點選 1」
  *  - v3.27（決定 63）：城市加 fareCaps（感應卡每日／每週封頂）與 fareZones（倫敦車站分區），自付車錢套上限
  *  - v3.31（決定 67）：通票加每天可用時段 hoursOfUse；換日時間 dayBoundary 從只記改成會算；景點的 time_window 照推算時刻算
+ *  - v3.32（決定 69）：門票加居民價 residentPrice（歐洲經濟區 EEA 內外分價）；比價請求加使用者身分 residency
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.31.0";
+export const CONTRACT_VERSION = "3.32.0";
 
 // ==========================================
 // 出處與旗標
@@ -589,12 +590,33 @@ export const PriceByDateSchema = z.array(z.object({
 }).refine(e => e.from.length === e.to.length, { message: "from、to 要同一種寫法（都 MM-DD 或都 YYYY-MM-DD）" })
   .refine(e => e.price !== undefined || e.closed, { message: "要有價格或標休館／停售" }));
 
+/**
+ * 居民的身分（v3.32，決定 69）。目前只有歐洲經濟區（歐盟＋冰島、挪威、列支敦斯登）：
+ * 2026 起羅浮宮、凡爾賽、聖禮拜堂對 EEA 以外的旅客收較高的票價。
+ * 用列舉不用布林，是因為別的國家也有本國人／外國人兩種價（例：泰國、秘魯），之後加值就好，不用再改結構
+ */
+export const ResidencyZoneSchema = z.enum(["EEA"]);
+
+/**
+ * 某個身分的居民價（v3.32，決定 69，2026-12-11 Camilla 選丙：兩種價都放，讓使用者選身分）。
+ * 門票的 price／priceByDate 一律填「非居民價」（比價王的使用者多半從台灣來），居民價另外放這裡。
+ * 居民價也可以分季（凡爾賽旺季、淡季各差 €5），所以有自己的 priceByDate，規則跟門票的一樣
+ */
+export const ResidentPriceSchema = z.object({
+  zone: ResidencyZoneSchema,
+  price: z.number().nonnegative(),
+  priceByDate: PriceByDateSchema.optional(),
+});
+
 export const TicketSchema = z.object({
   id: z.string(),
   name: z.string(),
+  /** 非居民（一般旅客）價。有 residentPrice 時，這個就是「EEA 以外」的價 */
   price: z.number().nonnegative(),
   /** 依日期的價格（v3.12，決定 46）。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
+  /** 居民價（v3.32，決定 69）。使用者選了同一個身分才用；沒填＝不分身分都是 price */
+  residentPrice: ResidentPriceSchema.optional(),
   /** 換匯前的原價（v3.17，決定 52）。有這個欄位＝price 是換算過的，畫面寫「Ft 3,000 ≈ €7.50」 */
   original: z.object({ price: z.number().nonnegative(), currency: z.string() }).optional(),
   description: z.string().optional(),
@@ -966,6 +988,11 @@ export const CompareRequestSchema = z.object({
   /** 填了住宿的日子，前端查好的路段 */
   legs: z.array(LegInputSchema).optional(),
   userInfo: z.object({ language: z.string() }),
+  /**
+   * 使用者是哪裡的居民（v3.32，決定 69）。沒填＝非居民，門票照 price 算；
+   * 填了，門票有同一個身分的 residentPrice 就改用居民價。通票價不分身分
+   */
+  residency: ResidencyZoneSchema.optional(),
 });
 
 export type CompareRequest = z.infer<typeof CompareRequestSchema>;
@@ -1103,6 +1130,7 @@ export type StationTerm = z.infer<typeof StationTermSchema>;
 export type PurchaseNotes = z.infer<typeof PurchaseNotesSchema>;
 export type PurchaseChannel = z.infer<typeof PurchaseChannelSchema>;
 export type Ticket = z.infer<typeof TicketSchema>;
+export type ResidencyZone = z.infer<typeof ResidencyZoneSchema>;
 export type Attraction = z.infer<typeof AttractionSchema>;
 export type Access = z.infer<typeof AccessSchema>;
 export type Pass = z.infer<typeof PassSchema>;

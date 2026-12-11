@@ -17,8 +17,8 @@ import { NAVIGO_JOUR, PARIS_VISITE_1, PARIS_VISITE_2, PARIS_VISITE_3, PARIS_VISI
 // 不帶 MOCK_DATA（放進 REAL_DATA_REGIONS）。API 額度入帳後會再獨立重讀＋核對。
 //
 // 已知的限制：
-//  - 2026 起羅浮宮、凡爾賽、聖禮拜堂對歐洲經濟區（EEA）以外的旅客收較高的票價。比價王的使用者多半從台灣來，
-//    填的是非 EEA 價；EEA 居民實際付得比較少，通票看起來會比他們實際省得多。2027 起凱旋門、古監獄、萬神殿可能也跟進（還沒公告金額）
+//  - 2026 起羅浮宮、凡爾賽、聖禮拜堂對歐洲經濟區（EEA）以外的旅客收較高的票價。price 填非 EEA 價（使用者多半從台灣來），
+//    EEA 價放 residentPrice（契約 v3.32，決定 69），使用者在比價結果上方選身分。2027 起凱旋門、古監獄、萬神殿可能也跟進（還沒公告金額）
 //  - Museum Pass 8 處要先免費預約時段（羅浮宮、奧賽、凡爾賽宮、古監獄、聖禮拜堂、聖母院塔樓、橘園、海軍大臣府）：
 //    照算，比價結果會顯示「提醒：要先預約」（條款原文寫在每處的 reservation_required）。沒預約可能進不去，引擎不知道
 //  - 龐畢度中心 2025-09 起閉館整修，但 Museum Pass 清單還列著：不放進景點清單，使用者加不到，不會算成省錢
@@ -67,8 +67,8 @@ export const PARIS_DATA: CityData = {
       description: "蒙娜麗莎、勝利女神。要預約時段，持 Museum Pass 也要預約。",
       officialWebsite: "https://www.louvre.fr/",
       location: { lat: 48.8606, lng: 2.3376 },
-      // 2026-01-14 起分 EEA 內外：非 EEA €32、EEA €22。填非 EEA（使用者多半從台灣來）
-      ticketOptions: [{ id: "tkt_LOUVRE", name: "入館 (成人，非歐洲經濟區)", price: 32, description: "2026-01-14 起非歐洲經濟區旅客 €32（歐洲經濟區居民 €22）。要預約時段。未滿 18 歲免費。", buyUrl: "https://ticketing.louvre.fr/", provenance: off("Musée du Louvre 官方", "https://www.louvre.fr/en/visit/hours-admission"), flags: [] }],
+      // 2026-01-14 起分 EEA 內外：非 EEA €32、EEA €22（v3.32 兩種都放，使用者選身分）
+      ticketOptions: [{ id: "tkt_LOUVRE", name: "入館 (成人)", price: 32, residentPrice: { zone: "EEA", price: 22 }, description: "2026-01-14 起非歐洲經濟區旅客 €32（歐洲經濟區居民 €22）。要預約時段。未滿 18 歲免費。", buyUrl: "https://ticketing.louvre.fr/", provenance: off("Musée du Louvre 官方", "https://www.louvre.fr/en/visit/hours-admission"), flags: [] }],
     },
     {
       id: "attr_PAR_002", name: "奧賽美術館 (Musée d'Orsay)", aliases: ["Musée d'Orsay", "MUSÉE D'ORSAY", "Orsay Museum", "奧塞美術館"], cityName: "巴黎", isPopular: true,
@@ -92,8 +92,10 @@ export const PARIS_DATA: CityData = {
       // 沒有只含城堡的票，Passport 是最便宜的完整票。旺季（4～10 月）音樂噴泉日的花園另收費含在 Passport 裡，
       // Museum Pass 不含花園：那幾天會讓 Museum Pass 看起來多省一點（寫在說明，金額小、日期不固定，先不拆）
       ticketOptions: [{
-        id: "tkt_VERSAILLES_PASSPORT", name: "Passport 城堡＋特里亞農 (成人，非歐洲經濟區)", price: 37,
+        id: "tkt_VERSAILLES_PASSPORT", name: "Passport 城堡＋特里亞農 (成人)", price: 37,
         priceByDate: [{ from: "11-01", to: "03-31", price: 27, note: "淡季（11/1～3/31）" }],
+        // 歐洲經濟區居民旺淡季各少 €5（v3.32）
+        residentPrice: { zone: "EEA", price: 32, priceByDate: [{ from: "11-01", to: "03-31", price: 22, note: "淡季（11/1～3/31）" }] },
         description: "旺季（4/1～10/31）€37、淡季 €27，歐洲經濟區居民少 €5。旺季音樂噴泉日含花園，Museum Pass 不含花園。",
         buyUrl: "https://billetterie.chateauversailles.fr/", provenance: off("Château de Versailles 官方", "https://en.chateauversailles.fr/pricing"), flags: [],
       }],
@@ -110,7 +112,7 @@ export const PARIS_DATA: CityData = {
       description: "彩繪玻璃禮拜堂。持 Museum Pass 要先預約時段。",
       officialWebsite: "https://www.sainte-chapelle.fr/",
       location: { lat: 48.8554, lng: 2.345 },
-      ticketOptions: [{ id: "tkt_SAINTE_CHAPELLE", name: "入場 (成人，非歐洲經濟區)", price: 22, description: "非歐洲經濟區 €22（歐洲經濟區 €16）。和古監獄聯票非歐洲經濟區 €30。", provenance: CMN, flags: [] }],
+      ticketOptions: [{ id: "tkt_SAINTE_CHAPELLE", name: "入場 (成人)", price: 22, residentPrice: { zone: "EEA", price: 16 }, description: "非歐洲經濟區 €22（歐洲經濟區 €16）。和古監獄聯票非歐洲經濟區 €30。", provenance: CMN, flags: [] }],
     },
     {
       id: "attr_PAR_007", name: "古監獄 (Conciergerie)", aliases: ["Conciergerie", "CONCIERGERIE", "巴黎古監獄"], cityName: "巴黎",

@@ -1,0 +1,63 @@
+import type { Pass } from "../types/schema";
+import { TOKYO_SUBWAY_24H } from "./extracted/tokyo-subway-24h";
+import { TOKYO_SUBWAY_48H } from "./extracted/tokyo-subway-48h";
+import { TOKYO_SUBWAY_72H } from "./extracted/tokyo-subway-72h";
+import { TOKYO_METRO_24H } from "./extracted/tokyo-metro-24h";
+import { TOKYO_METRO_TOEI_1DAY } from "./extracted/tokyo-metro-toei-1day";
+import { TOKYO_TOEI_1DAY } from "./extracted/tokyo-toei-1day";
+import { TOKYO_JR_TOKYO_FREE } from "./extracted/tokyo-jr-tokyo-free";
+import { TOKYO_JR_TOKUNAI } from "./extracted/tokyo-jr-tokunai";
+import { TOKYO_GRUTTO } from "./extracted/tokyo-grutto";
+import { TOKYO_CITY_PASS } from "./extracted/tokyo-city-pass";
+import { TOKYO_GREATER_TOKYO } from "./extracted/tokyo-greater-tokyo";
+import { HAKONE_FREEPASS_SHINJUKU_2D } from "./extracted/hakone-freepass-shinjuku-2d";
+import { HAKONE_FREEPASS_SHINJUKU_3D } from "./extracted/hakone-freepass-shinjuku-3d";
+import { HAKONE_FREEPASS_ODAWARA_2D } from "./extracted/hakone-freepass-odawara-2d";
+import { HAKONE_FREEPASS_ODAWARA_3D } from "./extracted/hakone-freepass-odawara-3d";
+import { HAKONE_KAMAKURA_PASS } from "./extracted/hakone-kamakura-pass";
+import { ENOSHIMA_KAMAKURA_SHINJUKU } from "./extracted/enoshima-kamakura-shinjuku";
+import { ENOSHIMA_KAMAKURA_FUJISAWA } from "./extracted/enoshima-kamakura-fujisawa";
+import { ENODEN_NORIORIKUN } from "./extracted/enoden-noriorikun";
+import { FUJI_HAKONE_PASS } from "./extracted/fuji-hakone-pass";
+import { JR_TOKYO_WIDE } from "./extracted/jr-tokyo-wide";
+import { MTFUJI_PASS_1D } from "./extracted/mtfuji-pass-1d";
+import { MTFUJI_PASS_2D } from "./extracted/mtfuji-pass-2d";
+import { MTFUJI_PASS_3D } from "./extracted/mtfuji-pass-3d";
+import { FUJIKYU_RAIL_BUS_2D } from "./extracted/fujikyu-rail-bus-2d";
+import { KAWAGUCHIKO_LAKE_BUS_1D } from "./extracted/kawaguchiko-lake-bus-1d";
+import { KAWAGUCHIKO_LAKE_BUS_2D } from "./extracted/kawaguchiko-lake-bus-2d";
+
+/**
+ * 東京＋箱根、鎌倉、河口湖的通票（2026-12-11 接上網站）。
+ * 27 張都是對話中的 Claude 讀官方條款、程式檢查通過後由 pipeline publish 產生（決定 66），
+ * 讀取過程與限制在 vault《【評測】比價王：對話中讀條款（東京）》。京成 Skyliner & Tokyo Subway Ticket 價格在圖片，沒讀（Camilla 12-10 選乙）。
+ */
+export const TOKYO_PASSES: Pass[] = [
+  TOKYO_SUBWAY_24H,
+  TOKYO_SUBWAY_48H,
+  TOKYO_SUBWAY_72H,
+  TOKYO_METRO_24H,
+  TOKYO_METRO_TOEI_1DAY,
+  TOKYO_TOEI_1DAY,
+  TOKYO_JR_TOKYO_FREE,
+  TOKYO_JR_TOKUNAI,
+  TOKYO_GRUTTO,
+  TOKYO_CITY_PASS,
+  TOKYO_GREATER_TOKYO,
+  HAKONE_FREEPASS_SHINJUKU_2D,
+  HAKONE_FREEPASS_SHINJUKU_3D,
+  HAKONE_FREEPASS_ODAWARA_2D,
+  HAKONE_FREEPASS_ODAWARA_3D,
+  HAKONE_KAMAKURA_PASS,
+  ENOSHIMA_KAMAKURA_SHINJUKU,
+  ENOSHIMA_KAMAKURA_FUJISAWA,
+  ENODEN_NORIORIKUN,
+  FUJI_HAKONE_PASS,
+  JR_TOKYO_WIDE,
+  MTFUJI_PASS_1D,
+  MTFUJI_PASS_2D,
+  MTFUJI_PASS_3D,
+  FUJIKYU_RAIL_BUS_2D,
+  KAWAGUCHIKO_LAKE_BUS_1D,
+  KAWAGUCHIKO_LAKE_BUS_2D,
+];
