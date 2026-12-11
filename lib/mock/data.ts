@@ -17,6 +17,7 @@ import { BUSAN_DATA } from "./busan";
 import { HONGKONG_DATA } from "./hongkong";
 import { ITALY_DATA } from "./italy";
 import { MACAU_DATA } from "./macau";
+import { PARIS_DATA } from "./paris";
 import { JAPAN_ACCESS, JAPAN_HUB_ACCESS } from "./japan-access";
 
 /**
@@ -980,6 +981,9 @@ const MOCK_DB: Record<string, CityData> = {
   義大利: ITALY_DATA,
   macau: MACAU_DATA,
   澳門: MACAU_DATA,
+  // 巴黎 2026-12-11 接上（通票對話讀＋手寫交通票、景點官網價）
+  paris: PARIS_DATA,
+  巴黎: PARIS_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */
@@ -999,7 +1003,7 @@ function countSources(data: CityData): number {
 // 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
 // 香港 2026-12-09 加入：Go City 13 張＋港鐵遊客一日通讀官方條款、6 個景點官網門票價、交通用 Google（同釜山做法）
 // 澳門 2026-12-09 加入：Klook Pass 澳門 3 張讀 Klook 條款（港幣標價，比價前換澳門幣，決定 61）、6 個景點官網門票價、交通用 Google（同香港做法）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA]);
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, PARIS_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
 export function toSearchResults(data: CityData): SearchResults {
