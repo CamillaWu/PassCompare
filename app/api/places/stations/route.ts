@@ -3,7 +3,7 @@ import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, isQuotaError } from "@/lib/quota";
 import { dedupeStations } from "@/lib/places/place-kind";
-import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 住宿搜到區域時，找附近的主要車站給使用者選（UJM D 站，資料契約 v3.8 決定 42）。
@@ -60,8 +60,9 @@ export async function GET(request: Request) {
         languageCode: "zh-TW",
         locationRestriction: { circle: { center: { latitude: parsed.data.lat, longitude: parsed.data.lng }, radius: RADIUS_M } },
       }),
+      signal: externalSignal(),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ stations: [], degraded: DEGRADED }); }
     if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ stations: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
     const stations = dedupeStations((json.places ?? [])
@@ -73,8 +74,8 @@ export async function GET(request: Request) {
         lng: p.location!.longitude as number,
       })));
     return NextResponse.json({ stations });
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return NextResponse.json({ stations: [], error: "連線失敗" });
   }
 }

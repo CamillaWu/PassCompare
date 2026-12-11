@@ -186,6 +186,6 @@ export const FUKUOKA_SUNQ_NORTH_2: Pass = PassSchema.parse({
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-10T10:58:55.192Z",
-    "method": "autocheck+ai_verify"
+    "method": "autocheck+session_read"
   }
 });

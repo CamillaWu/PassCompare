@@ -254,6 +254,6 @@ export const FUKUOKA_NISHITETSU_1DAY: Pass = PassSchema.parse({
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-10T10:34:53.497Z",
-    "method": "autocheck+ai_verify"
+    "method": "autocheck+session_read"
   }
 });

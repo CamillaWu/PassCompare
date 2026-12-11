@@ -161,6 +161,6 @@ export const FUKUOKA_JR_KYUSHU_NORTH_3: Pass = PassSchema.parse({
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-10T10:34:53.494Z",
-    "method": "autocheck+ai_verify"
+    "method": "autocheck+session_read"
   }
 });

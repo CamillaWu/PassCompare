@@ -19,12 +19,13 @@ PRD（175 KB）、資料契約（101 KB）、`評測/`【評測】F8 批改表�
 | 做產品決定、查以前怎麼決定 | `01 產品/`【PRD】4.2 決策紀錄、4.3 待解決 |
 | 加 API、外部服務、環境變數 | `02 規格/`【技術規格】、【清單】上線檢查清單 |
 | 碰個資、抓外部網頁、上傳、分享 | `02 規格/`【資安】資安清單 |
+| 改給 AI 的 prompt（讀條款、貼上行程等） | `02 規格/`【清單】AI prompt 清單（在哪、用哪個模型、何時觸發）；改讀條款的看【技術規格】「讀條款 prompt 的版本與分數」 |
 | 跑付費 AI | `03 驗證/`【成本】成本模型（先報價；跑完用 `scripts/log-cost.mjs` 記帳） |
 | 跑評測、改驗收題 | `03 驗證/`【假設台帳】＋ `評測/` 該項上次的結果 |
 | 判斷算不算 MVP | `01 產品/`【範疇】MVP 完成定義 |
 | 寫介面文字 | `01 產品/`【詞彙表】 |
 
-做完照專案規則，更新表裡這次碰到的文件，並跑 `npm run check-docs` 對帳；碰過原文或 `scripts/private/` 的，再跑 `npm run check-sources`（沒在用的原文與 `tmp-` 暫存檔搬到 `scripts/private/_to_delete/`，只搬不刪；新地區原文要先把標籤加進 `scripts/sources-pending.json`）。`99 封存/` 與倉庫 `docs/archive/` 是舊文件，不要照它們寫程式。教學內容寫在 vault 的 `2 Areas/AI PM/` 概念卡，不寫進規格文件。
+做完照專案規則，更新表裡這次碰到的文件（看板卡片只留兩行：狀態一句＋剩一句，細節寫進文件），並跑 `npm run check-docs` 對帳；碰過原文或 `scripts/private/` 的，再跑 `npm run check-sources`（沒在用的原文與 `tmp-` 暫存檔搬到 `scripts/private/_to_delete/`，只搬不刪；新地區原文要先把標籤加進 `scripts/sources-pending.json`）。`99 封存/` 與倉庫 `docs/archive/` 是舊文件，不要照它們寫程式。教學內容寫在 vault 的 `2 Areas/AI PM/` 概念卡，不寫進規格文件。
 
 ## 規則
 

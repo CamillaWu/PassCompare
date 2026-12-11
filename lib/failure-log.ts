@@ -15,6 +15,16 @@ export * from "./failure-labels";
  * 只會出現在 Vercel 的執行紀錄（下面的 console.log）
  */
 
+/**
+ * 打外部服務最多等多久（2026-12-10 Camilla 選乙時一起補的）。原本 Google、NAVITIME 都沒設，
+ * 對方卡住就一直等到 Vercel 把整個函式中斷，使用者只看到轉圈、失敗也記不到。
+ * 逾時不重試：這些服務每次都算配額或額度（Google 配額不能超、NAVITIME 每月 500 次）
+ */
+export const EXTERNAL_TIMEOUT_MS = 10000;
+export const externalSignal = () => AbortSignal.timeout(EXTERNAL_TIMEOUT_MS);
+/** catch 到的錯誤是逾時還是連不上 */
+export const netReason = (e: unknown): FailureReason => (e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network");
+
 /** 留 8 天：/admin 看 7 天，多一天避免跨午夜時最舊那天剛好被刪 */
 const KEEP_SECONDS = 8 * 86400;
 const dayKey = (day: string) => `fail:${day}`;

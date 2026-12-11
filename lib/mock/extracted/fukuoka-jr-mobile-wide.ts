@@ -182,6 +182,6 @@ export const FUKUOKA_JR_MOBILE_WIDE: Pass = PassSchema.parse({
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-10T11:01:58.361Z",
-    "method": "autocheck+ai_verify"
+    "method": "autocheck+session_read"
   }
 });

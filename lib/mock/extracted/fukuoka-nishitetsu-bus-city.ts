@@ -141,6 +141,6 @@ export const FUKUOKA_NISHITETSU_BUS_CITY: Pass = PassSchema.parse({
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-10T11:01:58.595Z",
-    "method": "autocheck+ai_verify"
+    "method": "autocheck+session_read"
   }
 });

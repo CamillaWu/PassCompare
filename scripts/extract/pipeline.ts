@@ -139,6 +139,40 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Visit Busan Pass", passName: "BIG3", summary: "A 組任選 1 個＋B 組任選 2 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
   busan_big5: { file: "visit-busan-pass-big5.ts", exportName: "VISIT_BUSAN_PASS_BIG5", id: "pass_ATT_PUS_BIG5", cities: ["釜山"], category: "attraction",
     groupName: "Visit Busan Pass", passName: "BIG5", summary: "A 組任選 2 個＋B 組任選 3 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
+  // 2026-12-09 義大利三城（Camilla 選甲＝羅馬＋佛羅倫斯＋威尼斯）。Roma Pass 是任選 N 個（官網 FAQ），用現有額度制
+  roma_pass_48: { file: "roma-pass-48.ts", exportName: "ROMA_PASS_48", id: "pass_ATT_ROM_RP48", cities: ["羅馬"], category: "attraction",
+    groupName: "Roma Pass", passName: "48H", summary: "羅馬 46 個博物館、遺址任選 1 個免費、其他打折，加 48 小時市區公車、電車、地鐵；競技場、博格賽要預約。" },
+  roma_pass_72: { file: "roma-pass-72.ts", exportName: "ROMA_PASS_72", id: "pass_ATT_ROM_RP72", cities: ["羅馬"], category: "attraction",
+    groupName: "Roma Pass", passName: "72h", summary: "羅馬 46 個博物館、遺址任選 2 個免費、其他打折，加 72 小時市區公車、電車、地鐵；競技場、博格賽要預約。" },
+  firenzecard: { file: "firenzecard.ts", exportName: "FIRENZECARD", id: "pass_ATT_FLR_FC72", cities: ["佛羅倫斯"], category: "attraction",
+    groupName: "Firenzecard", passName: "72 小時", summary: "佛羅倫斯 60 個博物館各免費一次，從進第一館起 72 小時；烏菲茲、學院美術館要預約（免費）；不含交通、不含主教座堂。" },
+  actv_1d: { file: "actv-1d.ts", exportName: "ACTV_1D", id: "pass_TRN_VCE_1D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "1 天", summary: "威尼斯水上巴士、本島外公車電車 24 小時無限搭，另含市內國鐵區域車；不含機場巴士。" },
+  actv_2d: { file: "actv-2d.ts", exportName: "ACTV_2D", id: "pass_TRN_VCE_2D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "2 天", summary: "威尼斯水上巴士、本島外公車電車 48 小時無限搭；不含機場巴士。" },
+  actv_3d: { file: "actv-3d.ts", exportName: "ACTV_3D", id: "pass_TRN_VCE_3D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "3 天", summary: "威尼斯水上巴士、本島外公車電車 72 小時無限搭；不含機場巴士。" },
+  actv_7d: { file: "actv-7d.ts", exportName: "ACTV_7D", id: "pass_TRN_VCE_7D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "7 天", summary: "威尼斯水上巴士、本島外公車電車 7 天無限搭；不含機場巴士。" },
+  muve_museum_pass: { file: "muve-museum-pass.ts", exportName: "MUVE_MUSEUM_PASS", id: "pass_ATT_VCE_MUVE", cities: ["威尼斯"], category: "attraction",
+    groupName: "威尼斯市立博物館", passName: "Museum Pass", summary: "總督宮、柯雷爾等 12 處市立博物館各一次，6 個月內，不用預約。" },
+  italia_in_tour_3: { file: "italia-in-tour-3.ts", exportName: "ITALIA_IN_TOUR_3", id: "pass_RAIL_ITA_IIT3", cities: ["羅馬", "佛羅倫斯", "威尼斯"], region: "義大利",
+    groupName: "Italia in Tour", passName: "3 天", summary: "指定日起連續 3 天，義大利國鐵區域車、快速區域車無限搭（二等座）；不含高鐵、五漁村、機場快線。" },
+  // 商業卡照港澳的決定用原價（Camilla 2026-12-09 選甲＝這次一起讀）
+  omnia_72h: { file: "omnia-72h.ts", exportName: "OMNIA_72H", id: "pass_ATT_ROM_OMNIA72", cities: ["羅馬"], category: "attraction",
+    groupName: "OMNIA Card", passName: "72H", summary: "梵蒂岡博物館、拉特朗大殿等各一次，加 Roma Pass 72h（任選 2 館免費＋市區交通）；要先到 ORP 辦公室取卡。" },
+  gocity_rome_explorer_2: { file: "gocity-rome-explorer-2.ts", exportName: "GOCITY_ROME_EXPLORER_2", id: "pass_ATT_ROM_GCEX2", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 2 個", summary: "33 個景點與導覽任選 2 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_3: { file: "gocity-rome-explorer-3.ts", exportName: "GOCITY_ROME_EXPLORER_3", id: "pass_ATT_ROM_GCEX3", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 3 個", summary: "33 個景點與導覽任選 3 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_4: { file: "gocity-rome-explorer-4.ts", exportName: "GOCITY_ROME_EXPLORER_4", id: "pass_ATT_ROM_GCEX4", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 4 個", summary: "33 個景點與導覽任選 4 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_5: { file: "gocity-rome-explorer-5.ts", exportName: "GOCITY_ROME_EXPLORER_5", id: "pass_ATT_ROM_GCEX5", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 5 個", summary: "33 個景點與導覽任選 5 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_6: { file: "gocity-rome-explorer-6.ts", exportName: "GOCITY_ROME_EXPLORER_6", id: "pass_ATT_ROM_GCEX6", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 6 個", summary: "33 個景點與導覽任選 6 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_7: { file: "gocity-rome-explorer-7.ts", exportName: "GOCITY_ROME_EXPLORER_7", id: "pass_ATT_ROM_GCEX7", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 7 個", summary: "33 個景點與導覽任選 7 個，第一次使用起 30 天；多數要預約。" },
   // 2026-12-09：香港（Camilla 選乙＝港澳一起、全部票種一次讀）。Go City 三種，加港鐵遊客一日券。
   // 全包票 14 天內任選 N 天（flexible_days）、purse value 照官網 FAQ 寫在這裡（契約 v3.20，決定 55、56）
   gocity_hk_ai1: { file: "gocity-hk-all-inclusive-1.ts", exportName: "GOCITY_HK_AI1", id: "pass_ATT_HKG_GCAI1", cities: ["香港"], category: "attraction",
@@ -589,10 +623,17 @@ function publish(key: string) {
   if (!cfg) { console.error(`「${key}」還沒有上線設定（pipeline.ts 的 OUTPUT）`); process.exit(1); }
   const dir = join(runsDir, readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${key}-`)).sort().at(-1)!);
   const units: any[] = JSON.parse(readFileSync(join(dir, "units.json"), "utf8"));
-  if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
   const reads = ["1", "2"].map(t => JSON.parse(readFileSync(join(dir, `read-${t}.json`), "utf8"))).filter(r => !r.error);
+  // 對話中的 Claude 讀的（reader: "conversation"，2026-12-10 決定 66）沒有 AI 核對這一步：
+  // 程式檢查全部通過的規則算進排名，檢查方式標 autocheck+session_read；有任何一條沒通過就不 publish（沒有是非題可以問）
+  const sessionRead = reads[0]?.reader === "conversation";
+  if (sessionRead) {
+    const failed = units.filter(u => !u.passed);
+    if (failed.length) throw new Error(`對話讀的通票有 ${failed.length} 條程式檢查沒通過，不能 publish：${failed.map(u => u.text.slice(0, 30)).join("；")}`);
+    for (const u of units) u.final = "算進排名";
+  } else if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
   const [a] = reads.map(r => r.parsed);
-  const sheet = readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`), "utf8");
+  const sheet = sessionRead ? "" : readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`), "utf8");
   // 待回答的區塊照順序對到 final 不是「算進排名」的規則
   const blocks = sheet.split(/^### /m).slice(1).map(b => [...b.matchAll(/^- \[[xX]\] (.+?)(?:\s+✅.*)?$/gm)].map(m => m[1].trim())[0]);
   const pending = units.filter(u => u.final !== "算進排名");
@@ -731,7 +772,9 @@ function publish(key: string) {
       : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[key].files[0].url }],
     provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
     // v3.7（決定 41）：記檢查方式。checkedAt＝AI 核對完成的時間
-    review: { model: reads[0].modelVersion ?? MODEL, checkedAt: statSync(join(dir, "verify.json")).mtime.toISOString(), method: "autocheck+ai_verify" as const },
+    review: sessionRead
+      ? { model: reads[0].model, checkedAt: statSync(join(dir, "units.json")).mtime.toISOString(), method: "autocheck+session_read" as const }
+      : { model: reads[0].modelVersion ?? MODEL, checkedAt: statSync(join(dir, "verify.json")).mtime.toISOString(), method: "autocheck+ai_verify" as const },
   };
   delete (final as any).buyUrl;
   const body = `import { PassSchema, type Pass } from "../../types/schema";
@@ -741,7 +784,7 @@ function publish(key: string) {
  *
  * 由 npm run extract:pipeline -- publish ${key} 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 ${dir.replace(ROOT + "/", "")}；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
- * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
+ * ${sessionRead ? "由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。" : "可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。"}
 ${log.map(l => ` *   - ${l}`).join("\n")}
  */
 export const ${cfg.exportName}: Pass = PassSchema.parse(${JSON.stringify(final, null, 2)});

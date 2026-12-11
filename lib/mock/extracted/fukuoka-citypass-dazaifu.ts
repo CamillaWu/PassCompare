@@ -498,6 +498,6 @@ export const FUKUOKA_CITYPASS_DAZAIFU: Pass = PassSchema.parse({
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-10T10:34:53.490Z",
-    "method": "autocheck+ai_verify"
+    "method": "autocheck+session_read"
   }
 });

@@ -216,7 +216,7 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
   const goalOf = (r: ComparisonResult) => GOALS.filter(g => goals[g]?.planId === r.planId).map(g => GOAL_LABEL[g]);
   const dayLabel = (d: number) => {
     const lines = baseline?.daily.find(x => x.dayIndex === d)?.lines ?? [];
-    return lines.filter(l => l.kind !== "rides").map(l => l.name).slice(0, 3).join("、");
+    return lines.filter(l => l.kind !== "rides" && l.kind !== "fare_cap").map(l => l.name).slice(0, 3).join("、");
   };
 
   const tabs = <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="lg" />;
@@ -383,7 +383,8 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                       <ul className="mt-0.5 space-y-0.5 text-xs">
                         {d.lines.map((l, i) => (
                           <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
-                            {l.name}：{l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
+                            {/* 封頂折回（v3.27）是負的一行，寫「折回」不寫「單買」。倫敦、紐約上線前不會出現，版面到時再給甲乙丙 */}
+                            {l.name}：{l.kind === "fare_cap" ? `折回 ${fmt(-l.paid)}` : l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
                           </li>
                         ))}
                       </ul>

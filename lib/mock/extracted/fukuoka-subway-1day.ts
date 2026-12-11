@@ -111,6 +111,6 @@ export const FUKUOKA_SUBWAY_1DAY: Pass = PassSchema.parse({
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-10T10:34:53.491Z",
-    "method": "autocheck+ai_verify"
+    "method": "autocheck+session_read"
   }
 });

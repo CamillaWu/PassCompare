@@ -16,7 +16,9 @@ import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
 import { BUSAN_DATA } from "./busan";
 import { HONGKONG_DATA } from "./hongkong";
 import { FUKUOKA_DATA } from "./fukuoka";
+import { ITALY_DATA } from "./italy";
 import { MACAU_DATA } from "./macau";
+import { JAPAN_ACCESS, JAPAN_HUB_ACCESS } from "./japan-access";
 
 /**
  * 示範資料（契約 v3，5A 階段）
@@ -68,6 +70,7 @@ export const TOKYO_DATA: CityData = {
   attractions: [
     {
       id: "attr_TYO_001", googlePlaceIds: ["ChIJ35ov0dCOGGARKvdDH7NPHX0", "ChIJiXsyjf-PGGAR3G9iaPQ3tj8", "ChIJAeuPnfuPGGARO2sUV54UZh0"],
+      access: JAPAN_ACCESS.attr_TYO_001,
       name: "東京晴空塔 (Tokyo Skytree)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 35.7101, lng: 139.8107 },
@@ -100,6 +103,7 @@ export const TOKYO_DATA: CityData = {
     },
     {
       id: "attr_TYO_002", googlePlaceIds: ["ChIJCewJkL2LGGAR3Qmk0vCTGkg"],
+      access: JAPAN_ACCESS.attr_TYO_002,
       name: "東京鐵塔 (Tokyo Tower)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 35.6586, lng: 139.7454 },
@@ -120,6 +124,7 @@ export const TOKYO_DATA: CityData = {
     },
     {
       id: "attr_TYO_003", googlePlaceIds: ["ChIJSeco5wiJGGARItbTS8lQ5G0"],
+      access: JAPAN_ACCESS.attr_TYO_003,
       name: "teamLab Planets TOKYO",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 35.6491, lng: 139.7898 },
@@ -248,6 +253,7 @@ export const OSAKA_DATA: CityData = {
     },
     {
       id: "attr_OSA_002", googlePlaceIds: ["ChIJJ_AZutLgAGARwYqBzSs8DkM"],
+      access: JAPAN_ACCESS.attr_OSA_002,
       name: "大阪城天守閣 (Osaka Castle)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 34.6873, lng: 135.5262 },
@@ -268,6 +274,7 @@ export const OSAKA_DATA: CityData = {
     },
     {
       id: "attr_OSA_003", googlePlaceIds: ["ChIJbyd0kIjmAGAR_crecCbjwlc"],
+      access: JAPAN_ACCESS.attr_OSA_003,
       name: "梅田藍天大廈 (Umeda Sky Building)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 34.7053, lng: 135.4903 },
@@ -706,16 +713,16 @@ export const HOKKAIDO_DATA: CityData = {
   },
   singleRideFare: 210,
   cities: [
-    { cityName: "札幌", center: { lat: 43.0618, lng: 141.3545 }, hub: { name: "札幌站", lat: 43.0687, lng: 141.3508 }, singleRideFare: 210 },
-    { cityName: "函館", center: { lat: 41.7687, lng: 140.7288 }, hub: { name: "函館站", lat: 41.7737, lng: 140.7264 }, singleRideFare: 210 },
+    { cityName: "札幌", center: { lat: 43.0618, lng: 141.3545 }, hub: { name: "札幌站", lat: 43.0687, lng: 141.3508, access: JAPAN_HUB_ACCESS["札幌站"] }, singleRideFare: 210 },
+    { cityName: "函館", center: { lat: 41.7687, lng: 140.7288 }, hub: { name: "函館站", lat: 41.7737, lng: 140.7264, access: JAPAN_HUB_ACCESS["函館站"] }, singleRideFare: 210 },
     // 洞爺站座標 2026-11-26 依 NAVITIME 車站座標修正（原本差約 2 公里，路線會多走 48 分鐘被濾掉）
     { cityName: "洞爺湖", center: { lat: 42.5654, lng: 140.8187 }, hub: { name: "洞爺站", lat: 42.5506, lng: 140.7636 }, singleRideFare: 340 },
   ],
   hubs: [
     { id: "CTS", name: "新千歲機場", lat: 42.7875, lng: 141.681 },
     { id: "HKD", name: "函館機場", lat: 41.7700, lng: 140.8219 },
-    { id: "SAPPORO_STN", name: "札幌站", lat: 43.0687, lng: 141.3508 },
-    { id: "HAKODATE_STN", name: "函館站", lat: 41.7737, lng: 140.7264 },
+    { id: "SAPPORO_STN", name: "札幌站", lat: 43.0687, lng: 141.3508, access: JAPAN_HUB_ACCESS["札幌站"] },
+    { id: "HAKODATE_STN", name: "函館站", lat: 41.7737, lng: 140.7264, access: JAPAN_HUB_ACCESS["函館站"] },
     { id: "TOYA_STN", name: "洞爺站", lat: 42.5506, lng: 140.7636 },
   ],
   // NAVITIME 免費版沒有巴士。這兩段是 Camilla 行程裡的觀光巴士，票價照她查的官方來源（2026-11-22 標準答案 B1、B3）。
@@ -741,6 +748,7 @@ export const HOKKAIDO_DATA: CityData = {
   attractions: [
     {
       id: "attr_SPK_001", googlePlaceIds: ["ChIJ6WyfEO7VCl8RITH5sM3AG8M"], name: "藻岩山纜車 (Mt. Moiwa Ropeway)", aliases: ["もいわ山ロープウェイ"], cityName: "札幌", isPopular: true,
+      access: JAPAN_ACCESS.attr_SPK_001,
       description: "札幌夜景名所，纜車加迷你纜車上山頂。",
       officialWebsite: "https://mt-moiwa.jp/",
       location: { lat: 43.0336, lng: 141.322 },
@@ -748,6 +756,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_SPK_002", googlePlaceIds: ["ChIJjWSHX50pC18RMSAiw3gaBOI"], name: "札幌電視塔 (Sapporo TV Tower)", aliases: ["さっぽろテレビ塔"], cityName: "札幌",
+      access: JAPAN_ACCESS.attr_SPK_002,
       description: "大通公園東端的展望台。",
       officialWebsite: "https://www.tv-tower.co.jp/",
       location: { lat: 43.0611, lng: 141.3564 },
@@ -756,6 +765,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_SPK_004", googlePlaceIds: ["ChIJR3JQJ3YpC18R680ES0qomxs"], name: "札幌市時計台 (Sapporo Clock Tower)", aliases: ["札幌市時計台", "時計台"], cityName: "札幌", isPopular: true,
+      access: JAPAN_ACCESS.attr_SPK_004,
       description: "1878 年建的舊札幌農學校演武場，札幌的代表地標。",
       officialWebsite: "https://sapporoshi-tokeidai.jp/",
       location: { lat: 43.0626, lng: 141.3536 },
@@ -763,6 +773,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_SPK_005", googlePlaceIds: ["ChIJU8vHZBIoC18RkQEK1Lg8HsI"], name: "白色戀人公園 (Shiroi Koibito Park)", aliases: ["白い恋人パーク"], cityName: "札幌", isPopular: true,
+      access: JAPAN_ACCESS.attr_SPK_005,
       description: "石屋製菓的白色戀人工廠與觀光設施（2026-07-30 重新開幕）。",
       officialWebsite: "https://www.shiroikoibitopark.jp/",
       location: { lat: 43.0891, lng: 141.2716 },
@@ -772,6 +783,7 @@ export const HOKKAIDO_DATA: CityData = {
     {
       // 別名：定鐵溫泉套票條款寫「ぬくもりの宿ふる川」（2026-11-30 改讀條款版後，靠別名對到，不再手動對）
       id: "attr_SPK_003", googlePlaceIds: ["ChIJ40psoxjSCl8RD10nqM1X6A0"], name: "定山溪 ふる川 (Jozankei Furukawa)", aliases: ["ぬくもりの宿ふる川"], cityName: "札幌",
+      access: JAPAN_ACCESS.attr_SPK_003,
       description: "定山溪溫泉的日歸泡湯。",
       officialWebsite: "https://www.yado-furu.com/",
       location: { lat: 42.9669, lng: 141.1625 },
@@ -779,6 +791,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_SPK_006", googlePlaceIds: ["ChIJRcOfcRjSCl8R4fo1MbuUhdE"], name: "定山溪 萬世閣 Hotel Milione (Jozankei Manseikaku)", aliases: ["定山渓万世閣ホテルミリオーネ"], cityName: "札幌",
+      access: JAPAN_ACCESS.attr_SPK_006,
       description: "定山溪溫泉的日歸泡湯（3 樓大浴場）。",
       officialWebsite: "https://www.milione.jp/",
       location: { lat: 42.9665, lng: 141.1655 },
@@ -793,6 +806,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_SPK_008", googlePlaceIds: ["ChIJ71yZMAvSCl8RY1u0MpwXJXA"], name: "豐平峽溫泉 (Hoheikyo Onsen)", aliases: ["やわらぎの里 豊平峡温泉", "豊平峡温泉"], cityName: "札幌",
+      access: JAPAN_ACCESS.attr_SPK_008,
       description: "定山溪更深處的日歸溫泉，有大露天風呂。",
       officialWebsite: "https://hoheikyo.co.jp/",
       location: { lat: 42.949, lng: 141.118 },
@@ -817,6 +831,7 @@ export const HOKKAIDO_DATA: CityData = {
     // ---- 小樽、旭川（不在城市清單裡，cityName 寫真正的城市）----
     {
       id: "attr_OTR_001", googlePlaceIds: ["ChIJb13VJ03gCl8RCOA9gDK-cUA", "ChIJ0UxVV2ThCl8RIZdpda0H7gQ"], name: "小樽運河遊船 (Otaru Canal Cruise)", aliases: ["小樽運河クルーズ"], cityName: "小樽", isPopular: true,
+      access: JAPAN_ACCESS.attr_OTR_001,
       description: "約 40 分鐘的運河遊船，白天與夜間兩種。",
       officialWebsite: "https://otaru.cc/",
       location: { lat: 43.1979, lng: 141.0016 },
@@ -827,6 +842,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_OTR_002", googlePlaceIds: ["ChIJNZSPr8LgCl8R_ro2ttgpg7U", "ChIJyRFbvMbgCl8Rkb7_i8WykM0"], name: "小樽天狗山纜車 (Mt. Tengu Ropeway)", aliases: ["小樽天狗山ロープウエイ", "小樽天狗山ロープウェイ", "天狗山ロープウェイ"], cityName: "小樽",
+      access: JAPAN_ACCESS.attr_OTR_002,
       description: "上天狗山看小樽市區與港灣夜景。",
       officialWebsite: "https://tenguyama.ckk.chuo-bus.co.jp/",
       location: { lat: 43.1785, lng: 140.9795 },
@@ -834,6 +850,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_AKJ_001", googlePlaceIds: ["ChIJyyPgtczgDF8R01OoHb3cJcg"], name: "旭山動物園 (Asahiyama Zoo)", aliases: ["旭川市旭山動物園"], cityName: "旭川", isPopular: true,
+      access: JAPAN_ACCESS.attr_AKJ_001,
       description: "以行動展示聞名的動物園，冬天有企鵝散步。",
       officialWebsite: "https://www.city.asahikawa.hokkaido.jp/asahiyamazoo/",
       location: { lat: 43.7683, lng: 142.4801 },
@@ -843,6 +860,7 @@ export const HOKKAIDO_DATA: CityData = {
     // ---- 函館 ----
     {
       id: "attr_HKD_001", googlePlaceIds: ["ChIJ84yOIgDznl8Rh3C1pTUsFDs"], name: "函館山纜車 (Mt. Hakodate Ropeway)", aliases: ["函館山ロープウェイ"], cityName: "函館", isPopular: true,
+      access: JAPAN_ACCESS.attr_HKD_001,
       description: "世界三大夜景之一。",
       officialWebsite: "https://334.co.jp/",
       location: { lat: 41.7598, lng: 140.7104 },
@@ -852,6 +870,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_HKD_002", googlePlaceIds: ["ChIJsw48tWv0nl8RnqjxKCD49XU"], name: "五稜郭塔 (Goryokaku Tower)", aliases: ["五稜郭タワー"], cityName: "函館",
+      access: JAPAN_ACCESS.attr_HKD_002,
       description: "俯瞰星形要塞五稜郭。",
       officialWebsite: "https://www.goryokaku-tower.co.jp/",
       location: { lat: 41.7943, lng: 140.7569 },
@@ -868,6 +887,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_HKD_004", googlePlaceIds: ["ChIJh2FK8m70nl8Rul5Snbaf8AE"], name: "北海道立函館美術館 (Hakodate Museum of Art)", aliases: ["函館美術館"], cityName: "函館",
+      access: JAPAN_ACCESS.attr_HKD_004,
       description: "五稜郭公園旁的道立美術館。",
       officialWebsite: "https://artmuseum.pref.hokkaido.lg.jp/hbj",
       location: { lat: 41.793, lng: 140.754 },
@@ -876,6 +896,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_HKD_005", googlePlaceIds: ["ChIJRw_H56vznl8RMNpSnxrOimg"], name: "舊函館區公會堂 (Old Public Hall of Hakodate Ward)", aliases: ["旧函館区公会堂"], cityName: "函館", isPopular: true,
+      access: JAPAN_ACCESS.attr_HKD_005,
       description: "元町的西式木造建築，國家重要文化財。",
       officialWebsite: "https://hakodate-kokaido.jp/",
       location: { lat: 41.7656, lng: 140.7128 },
@@ -883,6 +904,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     {
       id: "attr_HKD_006", googlePlaceIds: ["ChIJgxZMBJb0nl8RT88YARt3RXI"], name: "函館市熱帶植物園 (Hakodate Tropical Botanical Garden)", aliases: ["函館市熱帯植物園"], cityName: "函館",
+      access: JAPAN_ACCESS.attr_HKD_006,
       description: "湯之川溫泉旁，冬天可以看猴子泡溫泉。",
       officialWebsite: "https://hako-eco.com/",
       location: { lat: 41.7795, lng: 140.7957 },
@@ -957,6 +979,9 @@ const MOCK_DB: Record<string, CityData> = {
   // 福岡 2026-12-09 加入：通票讀條款暫停中，先帶示範資料警告（不在 REAL_DATA_REGIONS）
   fukuoka: FUKUOKA_DATA,
   福岡: FUKUOKA_DATA,
+  // 義大利 2026-12-09 加入；通票 12-10 接好後進 REAL_DATA_REGIONS
+  italy: ITALY_DATA,
+  義大利: ITALY_DATA,
   macau: MACAU_DATA,
   澳門: MACAU_DATA,
 };
@@ -978,7 +1003,7 @@ function countSources(data: CityData): number {
 // 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
 // 香港 2026-12-09 加入：Go City 13 張＋港鐵遊客一日通讀官方條款、6 個景點官網門票價、交通用 Google（同釜山做法）
 // 澳門 2026-12-09 加入：Klook Pass 澳門 3 張讀 Klook 條款（港幣標價，比價前換澳門幣，決定 61）、6 個景點官網門票價、交通用 Google（同香港做法）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA]);
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
 export function toSearchResults(data: CityData): SearchResults {
