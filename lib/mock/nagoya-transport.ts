@@ -5,7 +5,11 @@ import { PassSchema, type Pass } from "../types/schema";
 //
 // 2026-12-10 照下一批熱門地區的規則（Camilla 選丙：照規則挑官方票）分成「讀」與「手寫」：
 // 規則只有「哪家業者、全線、幾天」的票手寫，不花錢也不會讀錯（vault《02 規格/通票清單/【清單】比價王：名古屋熊本通票清單》#9～#15）。
-// 原文：Mac scripts/private/sources/【F8 名古屋】【F8 高山】*.html（逐字保存，gitignored）。引文一字不改照抄。
+// 原文（Mac scripts/private/sources/，逐字保存，gitignored；完整檔名寫在這裡，check-sources 才知道還在用）。引文一字不改照抄：
+//   【F8 名古屋】名古屋市交通局 一日乗車券・ドニチエコきっぷ・地下鉄全線24時間券（日文官網原文）.html
+//   【F8 名古屋】Me-guru 觀光巴士 運行日・票價・1DAY（英文官網原文）.html
+//   【F8 名古屋】名鉄電車全線1DAYフリーきっぷ（日文官網原文）.html
+//   【F8 高山】濃飛バス Economical Tickets 高山市內・新穗高 2 日券・奧飛驒まるごとバリューきっぷ（英文官網原文）.html
 //
 // 業者別名：NAVITIME 回的業者名（transport.company.name）沒有固定寫法，條款名之外多放常見寫法；
 // 比對是「正規化後互相包含」，所以別名只放這家業者自己的名稱，不放會包含別家的短字。
