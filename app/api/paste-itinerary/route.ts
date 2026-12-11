@@ -10,6 +10,8 @@ import { regionData } from "@/lib/multi-region";
 import { linkOnly, looksPrivate, pageToText, planLink, type LinkSite } from "@/lib/paste/link";
 import { safeFetch, SafeFetchError } from "@/lib/safe-fetch";
 import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste, refundPaste } from "@/lib/limits";
+import { charBucket, recordPasteRun, type PasteRun, type PasteSource } from "@/lib/paste-monitor";
+import type { PasteResult } from "@/lib/paste/place";
 
 /**
  * 貼上行程（UJM 入口二，看板 MVP 第 2 張）。網站上唯一呼叫 AI 的地方（PRD 2.3）。
@@ -56,8 +58,25 @@ export async function POST(request: Request) {
   const link = files.length || docs.length ? null : linkOnly(raw);
   // 伺服器再遮一次個資（畫面已經遮過，這裡防繞過畫面直接打 API），遮完才交給 Gemini。網址不遮，遮了會抓不到頁面
   const pasted = link ? raw : redact(raw).text;
+  const admin = isAdmin((await cookies()).get(ADMIN_COOKIE)?.value);
+  // 上線監控（2026-12-11 Camilla 選乙）：每次讀行程記一筆只有數字與種類的紀錄，回應送出後才記。
+  // 次數用完（limit）不記：那是使用者那邊的事，跟讀得準不準無關
+  const runId = crypto.randomUUID();
+  const images = files.filter(f => f.mime === "image/jpeg").length;
+  const pdfs = files.filter(f => f.mime === "application/pdf").length;
+  let site: { site?: string } = {};
+  const monitor = (status: string, chars: number, extra: Partial<PasteRun> = {}) => {
+    const run: PasteRun = {
+      id: runId, at: hourNow(), source: sourceOf(raw, !!link, images, pdfs, docs.length), chars: charBucket(chars),
+      images, pdfs, docs: docs.length, status, admin, ...site, sec: Math.round((Date.now() - started) / 1000), ...extra,
+    };
+    after(() => recordPasteRun(run));
+  };
   // 貼的是網址就先不檢查字數，抓完網頁再檢查讀到的文字
-  if (!link && [...pasted].length > MAX_CHARS) return NextResponse.json({ status: "too_long", length: [...pasted].length, max: MAX_CHARS });
+  if (!link && [...pasted].length > MAX_CHARS) {
+    monitor("too_long", [...pasted].length);
+    return NextResponse.json({ status: "too_long", length: [...pasted].length, max: MAX_CHARS });
+  }
   // 檔案大小、檔頭在花次數、花 AI 之前先擋（畫面也擋過，這裡防繞過畫面直接打 API）
   const fileBytes = files.reduce((n, f) => n + base64Bytes(f.data), 0);
   if (fileBytes > MAX_FILE_BYTES) return NextResponse.json({ status: "error", message: "檔案加起來太大了，請少傳幾張或把 PDF 刪掉不需要的頁" }, { status: 400 });
@@ -65,7 +84,6 @@ export async function POST(request: Request) {
   // log 只記檔案數量與大小，不記內容（資安第 7 條）
   const fileLog = files.length || docs.length ? { docs: docs.length, docChars: docs.reduce((n, d) => n + [...d.text].length, 0), images: files.filter(f => f.mime === "image/jpeg").length, pdfs: files.filter(f => f.mime === "application/pdf").length, fileBytes } : {};
 
-  const admin = isAdmin((await cookies()).get(ADMIN_COOKIE)?.value);
   const person = personKey(request.headers);
   let limit;
   try { limit = await checkPaste(person, admin); }
@@ -82,18 +100,24 @@ export async function POST(request: Request) {
     const got = await readLink(link);
     if (!got.ok) {
       logUsage({ status: `link_${got.kind}`, site: got.site });
+      if (got.site) site = { site: got.site };
+      monitor(`link_${got.kind}`, 0);
       return NextResponse.json({ status: "error", message: got.message });
     }
     // 抓到的頁面也遮個資（作者的電話、email 這類）
     text = redact(got.text).text;
     // 讀到的文字放回框裡：使用者看得到我們讀了什麼，讀不懂或太長時可以直接改
     linkText = { linkText: text };
+    site = { site: got.site };
     logUsage({ status: "link_fetched", site: got.site, chars: [...text].length });
   }
   // 字數照使用者看到的算（中文一個字算一個）
   const length = [...text].length;
   // 超過不截斷，告訴使用者字數（資安第 6 條：截斷會默默少掉後面幾天）
-  if (length > MAX_CHARS) return NextResponse.json({ status: "too_long", length, max: MAX_CHARS, ...linkText });
+  if (length > MAX_CHARS) {
+    monitor("too_long", length);
+    return NextResponse.json({ status: "too_long", length, max: MAX_CHARS, ...linkText });
+  }
   // PDF 取出的文字接在後面一起讀（上限另算，DOC_MAX_CHARS）。伺服器再遮一次個資；標出檔名，AI 分得出哪段來自哪份
   if (docs.length) text = [text, ...docs.map(d => `（檔案：${d.name}）\n${redact(d.text).text}`)].filter(Boolean).join("\n\n");
 
@@ -104,6 +128,7 @@ export async function POST(request: Request) {
     // Gemini 出錯不算次數
     fail("gemini_error");
     logUsage({ status: "gemini_error", chars: length, ...fileLog, error: e instanceof GeminiError ? e.message : "unknown" });
+    monitor("gemini_error", length, { keyTier: keyTier() });
     return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試", ...linkText });
   }
   // 記次數失敗（Upstash 出錯）就當作沒記，後面也不退
@@ -116,6 +141,7 @@ export async function POST(request: Request) {
     return limit.remaining;
   };
   const cost = { promptTokens: read.usage.promptTokens, outputTokens: read.usage.outputTokens, model: read.usage.model, usd: Number(usd(read.usage).toFixed(5)) };
+  const ai = { ...cost, keyTier: keyTier() };
 
   // AI 讀完再過濾一次（2026-12-09 Camilla 選甲）：截圖、PDF 裡的電話、代號如果被抄進項目文字，遮掉才回給使用者存
   const out = read.output && {
@@ -130,6 +156,7 @@ export async function POST(request: Request) {
   // 情況 ④ 完全不像行程：沒讀到任何項目。原文留在輸入框，每一行列成草稿卡片（畫面做）
   if (!out || itemCount === 0) {
     logUsage({ status: "unreadable", chars: length, ...fileLog, admin, ...cost });
+    monitor("unreadable", length, ai);
     return NextResponse.json({ status: "unreadable", reason: out ? "沒找到地點或行程項目" : "讀出來的格式不對", remaining, ...linkText });
   }
 
@@ -137,6 +164,7 @@ export async function POST(request: Request) {
   if (!key) {
     fail("no_maps_key");
     logUsage({ status: "no_maps_key", chars: length, ...fileLog, ...cost, refunded: true });
+    monitor("no_maps_key", length, ai);
     return NextResponse.json({ status: "error", message: "伺服器沒有設定地圖金鑰，這次不算次數", remaining: await refund() });
   }
   // 對地點要在 Vercel 中斷之前結束，才來得及退次數、回訊息。被 Vercel 直接中斷的話，使用者只看到「連線失敗」、次數也退不回來
@@ -150,12 +178,15 @@ export async function POST(request: Request) {
     // MVP 只做北海道（MVP 完成定義）；搜尋也限北海道範圍
     const result = await Promise.race([toItinerary(out, regionData("hokkaido"), searcher), timeout]);
     logUsage({ status: "ok", chars: length, ...fileLog, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
-    return NextResponse.json({ status: "ok", region: "hokkaido", undated: !!out.undated, ...result, remaining, ...linkText });
+    monitor("ok", length, { ...ai, ...readCounts(result) });
+    // runId 給規劃頁：使用者之後確認黃色、刪地點、復原時，加回這一筆（只綁這次讀行程，跟人無關）
+    return NextResponse.json({ status: "ok", region: "hokkaido", undated: !!out.undated, ...result, remaining, runId, ...linkText });
   } catch (e) {
     stopped = true;
     const slow = e instanceof PlaceTimeout;
     fail(slow ? "place_timeout" : "place_error");
     logUsage({ status: slow ? "place_timeout" : "place_error", chars: length, ...fileLog, ...cost, googleCalls: searcher.calls, ms: Date.now() - started, refunded: true, ...(slow ? {} : { error: String(e).slice(0, 100) }) });
+    monitor(slow ? "place_timeout" : "place_error", length, { ...ai, googleCalls: searcher.calls });
     const message = slow
       // 不建議「分成兩段貼」：每貼一次都開一份新的行程，不會接在一起（2026-12-07 Camilla 指出）
       ? "這份行程的地點比較多，對地點花太久了，這次不算次數。請稍後再試，或用搜尋框一個一個加地點"
@@ -164,6 +195,42 @@ export async function POST(request: Request) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// ---------- 上線監控的小工具 ----------
+
+/** 台灣時間到小時，例 2026-12-11T21。不留分秒：夠排序、分天就好 */
+const hourNow = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).format(new Date()).replace(" ", "T");
+
+/**
+ * 免費或付費金鑰。金鑰本身看不出是哪一種，要在 Vercel 跟 GEMINI_API_KEY 一起設 GEMINI_KEY_TIER（free／paid）。
+ * 起因：12-09 起正式站免費、付費金鑰輪流換，免費方案常被卡、條款也不同，要分得出哪種讀得差（2026-12-11）
+ */
+const keyTier = () => (process.env.GEMINI_KEY_TIER === "free" || process.env.GEMINI_KEY_TIER === "paid" ? process.env.GEMINI_KEY_TIER : "unknown");
+
+/**
+ * 這次讀的是哪一種來源。截圖配一句短說明（200 字內）還是算截圖：要分得出「讀圖」準不準。
+ * 有字 PDF 只送取出的文字（docs），掃描 PDF 才送原檔（pdfs）
+ */
+function sourceOf(raw: string, link: boolean, images: number, pdfs: number, docs: number): PasteSource {
+  if (link) return "link";
+  const kinds: PasteSource[] = [];
+  if (images) kinds.push("image");
+  if (pdfs) kinds.push("pdf_scan");
+  if (docs) kinds.push("pdf_text");
+  if (raw && (!kinds.length || [...raw].length > 200)) kinds.push("text");
+  return kinds.length === 1 ? kinds[0] : kinds.length === 0 ? "text" : "mixed";
+}
+
+/** 讀出多少、標黃幾筆（兩種原因分開）。只數數字 */
+function readCounts(r: PasteResult): Partial<PasteRun> {
+  const items = [...r.days.flatMap(d => d.items), ...r.unscheduled];
+  const reason = (x: string) => items.filter(i => i.pending?.reason === x).length;
+  return {
+    days: r.summary.days, places: r.summary.places, custom: r.summary.custom, unscheduled: r.summary.unscheduled,
+    unsearched: r.summary.unsearched, transportLines: r.summary.transportLines.length, googleCalls: r.googleCalls,
+    pending: items.filter(i => i.pending).length, pendingName: reason("name_mismatch"), pendingFar: reason("far_from_day"),
+  };
 }
 
 /**

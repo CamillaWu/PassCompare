@@ -32,7 +32,7 @@ Day 2
 
 /** linkText：貼的是網址時，伺服器從那一頁讀到的文字 */
 type Result =
-  | { status: "ok"; region: string; undated: boolean; days: ItineraryDay[]; unscheduled: ItineraryItem[]; summary: PasteSummary; remaining: number; linkText?: string }
+  | { status: "ok"; region: string; undated: boolean; days: ItineraryDay[]; unscheduled: ItineraryItem[]; summary: PasteSummary; remaining: number; runId?: string; linkText?: string }
   | { status: "unreadable"; reason: string; remaining: number; linkText?: string }
   | { status: "too_long"; length: number; max: number; linkText?: string }
   | { status: "limit"; which: "person" | "site" | "monthly" | "not_configured" }
@@ -124,6 +124,8 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
       // 只有檔案沒有文字時，總結列的「原文」寫讀了哪些檔案（檔案本身不存）
       const note: PasteNote = { summary: res.summary, text: res.linkText ?? (safe.text.trim() || `（從 ${attached.map(a => a.name).join("、")} 讀出）`) };
       window.sessionStorage.setItem(`paste:${id}`, JSON.stringify(note));
+      // 上線監控（2026-12-11 Camilla 選乙）：這份行程是哪一次讀出來的。另外存一個鍵，關掉總結列後還能記
+      if (res.runId) window.sessionStorage.setItem(`pastemon:${id}`, res.runId);
     } catch { /* 存不進去就沒有總結列，行程照樣在 */ }
     router.push(`/search?${new URLSearchParams({ q: res.region, trip: id })}`);
   };
