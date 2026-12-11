@@ -207,6 +207,75 @@ export const KANSAI_DATA: CityData = {
         provenance: off("三十三間堂 官方 拝観", "https://www.sanjusangendo.jp/visit/"), flags: [],
       }],
     },
+    // 以下 5 處照《【對照表】比價王：京都門票價格》（2026-12-09 查官網、金閣寺銀閣寺 Camilla 12-10 核對）。
+    // 清水寺官網沒列金額（對照表用的是 JR 東海的旅遊頁，不是官方出處），所以先不放，免得出處標成官網
+    {
+      id: "attr_KYO_003", cityName: "京都",
+      name: "金閣寺 (Kinkaku-ji)", aliases: ["金閣寺", "鹿苑寺", "Kinkakuji", "Kinkaku-ji"],
+      location: { lat: 35.0394, lng: 135.7292 },
+      isPopular: true,
+      description: "鹿苑寺的舍利殿，外牆貼金箔。",
+      officialWebsite: "https://www.shokoku-ji.jp/kinkakuji/",
+      ticketOptions: [{
+        id: "tkt_KINKAKUJI", name: "拝観 (大人)", price: 500,
+        buyUrl: "https://www.shokoku-ji.jp/kinkakuji/access/",
+        provenance: off("相國寺 金閣寺 拝観案内", "https://www.shokoku-ji.jp/kinkakuji/access/"), flags: [],
+      }],
+    },
+    {
+      id: "attr_KYO_004", cityName: "京都",
+      name: "銀閣寺 (Ginkaku-ji)", aliases: ["銀閣寺", "慈照寺", "Ginkakuji", "Ginkaku-ji"],
+      location: { lat: 35.027, lng: 135.7982 },
+      isPopular: true,
+      description: "慈照寺的觀音殿與枯山水庭園。2026-04-01 起拝觀料調整。",
+      officialWebsite: "https://www.shokoku-ji.jp/ginkakuji/",
+      ticketOptions: [{
+        id: "tkt_GINKAKUJI", name: "拝観 (大人)", price: 1000,
+        buyUrl: "https://www.shokoku-ji.jp/ginkakuji/access/",
+        provenance: off("相國寺 銀閣寺 拝観案内", "https://www.shokoku-ji.jp/ginkakuji/access/"), flags: [],
+      }],
+    },
+    {
+      id: "attr_KYO_005", cityName: "京都",
+      name: "天龍寺 (Tenryu-ji)", aliases: ["天龍寺", "Tenryuji", "Tenryu-ji"],
+      location: { lat: 35.0156, lng: 135.6738 },
+      isPopular: true,
+      description: "嵐山的世界遺產，曹源池庭園。進諸堂要另加 ¥300。",
+      officialWebsite: "https://www.tenryuji.com/",
+      ticketOptions: [{
+        id: "tkt_TENRYUJI", name: "庭園 (曹源池・百花苑)", price: 500,
+        buyUrl: "https://www.tenryuji.com/visit/",
+        provenance: off("天龍寺 官方 参拝案内", "https://www.tenryuji.com/visit/"), flags: [],
+      }],
+    },
+    {
+      id: "attr_KYO_006", cityName: "京都",
+      name: "京都塔 (Kyoto Tower)", aliases: ["京都タワー", "Kyoto Tower", "京都塔"],
+      location: { lat: 34.9875, lng: 135.7593 },
+      isPopular: true,
+      description: "京都車站前的展望塔。",
+      officialWebsite: "https://www.kyoto-tower.jp/",
+      ticketOptions: [{
+        id: "tkt_KYOTO_TOWER", name: "展望室 (大人)", price: 1000,
+        buyUrl: "https://www.kyoto-tower.jp/fee/",
+        provenance: off("京都塔 官方 料金", "https://www.kyoto-tower.jp/fee/"), flags: [],
+      }],
+    },
+    {
+      id: "attr_KYO_007", cityName: "京都",
+      name: "京都鐵道博物館 (Kyoto Railway Museum)", aliases: ["京都鉄道博物館", "Kyoto Railway Museum", "京都鐵道博物館"],
+      location: { lat: 34.9871, lng: 135.7425 },
+      isPopular: true,
+      description: "JR 西日本的鐵道博物館，有蒸汽火車可搭。",
+      officialWebsite: "https://www.kyotorailwaymuseum.jp/",
+      ticketOptions: [{
+        id: "tkt_KYOTO_RAILWAY_MUSEUM", name: "入館 (一般)", price: 1500,
+        // 2027-03-01 起當天票 ¥1,900（JR 西日本 2026-11-02 新聞稿；前售 ¥1,800 這裡不算，取當天價保守）。新價沒寫結束日，先寫到 2099 年底
+        priceByDate: [{ from: "2027-03-01", to: "2099-12-31", price: 1900, note: "2027-03-01 起改價" }],
+        buyUrl: "https://www.kyotorailwaymuseum.jp/about/info/",
+        provenance: off("京都鐵道博物館 官方 利用案內", "https://www.kyotorailwaymuseum.jp/about/info/"), flags: [],
+      }],
+    },
     // ---- 奈良 ----
     {
       id: "attr_NAR_001", cityName: "奈良",
