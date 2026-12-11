@@ -100,7 +100,7 @@ export const NOHI_TAKAYAMA_SHINHOTAKA_2DAY: Pass = PassSchema.parse({
       "奧飛驒"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。JR 高山站～平湯溫泉～新穗高溫泉的濃飛巴士，連續 2 天無限搭。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。JR 高山站～平湯溫泉～新穗高溫泉的濃飛巴士，連續 2 天無限搭。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:20:21.634Z",

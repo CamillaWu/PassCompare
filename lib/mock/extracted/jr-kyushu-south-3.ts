@@ -226,7 +226,7 @@ export const JR_KYUSHU_SOUTH_3: Pass = PassSchema.parse({
     ],
     "region": "南九州"
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。熊本、大分、宮崎、鹿兒島的 JR 九州（含九州新幹線熊本～鹿兒島中央）連續 3 天；限外國旅客。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。熊本、大分、宮崎、鹿兒島的 JR 九州（含九州新幹線熊本～鹿兒島中央）連續 3 天；限外國旅客。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:20:21.842Z",

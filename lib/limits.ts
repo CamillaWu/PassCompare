@@ -30,8 +30,8 @@ interface Store {
   get(key: string): Promise<number>;
   incr(key: string, ttlSeconds?: number): Promise<number>;
   decr(key: string): Promise<number>;
-  /** 雜湊表某欄加一（失敗記帳用，lib/failure-log.ts） */
-  hincr(key: string, field: string, ttlSeconds: number): Promise<void>;
+  /** 雜湊表某欄加一（失敗記帳用，lib/failure-log.ts）。by：一次加多少（上線監控記「還剩幾筆黃」用，lib/paste-monitor.ts） */
+  hincr(key: string, field: string, ttlSeconds: number, by?: number): Promise<void>;
   hgetall(key: string): Promise<Record<string, number>>;
   /**
    * 回報問題用（2026-12-09 Camilla 選乙）：有分數（時間）的清單。加一筆時順便刪掉分數低於 minScore 的舊資料，
@@ -58,7 +58,7 @@ function upstash(url: string, token: string): Store {
     // 兩天後自動刪掉：只需要今天的數字
     async incr(key, ttl = 172800) { return Number((await call([["INCR", key], ["EXPIRE", key, ttl]]))[0]?.result ?? 0); },
     async decr(key) { return Number((await call([["DECR", key]]))[0]?.result ?? 0); },
-    async hincr(key, field, ttl) { await call([["HINCRBY", key, field, 1], ["EXPIRE", key, ttl]]); },
+    async hincr(key, field, ttl, by = 1) { await call([["HINCRBY", key, field, by], ["EXPIRE", key, ttl]]); },
     async hgetall(key) {
       // Upstash 回的是攤平的陣列：[欄位, 值, 欄位, 值, …]
       const flat = ((await call([["HGETALL", key]]))[0]?.result ?? []) as string[];
@@ -83,7 +83,7 @@ const memoryStore: Store = {
   async zlatest(key, minScore, limit) {
     return (memoryZ.get(key) ?? []).filter(x => x.score >= minScore).sort((a, b) => b.score - a.score).slice(0, limit).map(x => x.member);
   },
-  async hincr(key, field) { const h = memoryHash.get(key) ?? {}; h[field] = (h[field] ?? 0) + 1; memoryHash.set(key, h); },
+  async hincr(key, field, _ttl, by = 1) { const h = memoryHash.get(key) ?? {}; h[field] = (h[field] ?? 0) + by; memoryHash.set(key, h); },
   async hgetall(key) { return { ...(memoryHash.get(key) ?? {}) }; },
   async get(key) { return memory.get(key) ?? 0; },
   async incr(key) { const n = (memory.get(key) ?? 0) + 1; memory.set(key, n); return n; },

@@ -845,7 +845,7 @@ export const NAGOYA_SIGHTSEEING_PASS: Pass = PassSchema.parse({
       "名古屋"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。名古屋城、MIRAI TOWER、名古屋港水族館、磁浮鐵道館等 14 處各入場一次，12 家餐廳任選 1 家，連續 2 天；不含交通。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。名古屋城、MIRAI TOWER、名古屋港水族館、磁浮鐵道館等 14 處各入場一次，12 家餐廳任選 1 家，連續 2 天；不含交通。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:20:20.978Z",

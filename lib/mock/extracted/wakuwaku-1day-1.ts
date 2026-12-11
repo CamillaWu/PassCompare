@@ -539,7 +539,7 @@ export const WAKUWAKU_1DAY_1: Pass = PassSchema.parse({
       "熊本"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。熊本市電全線、熊本電鐵上熊本／藤崎宮前～堀川，第一次使用起 24 小時無限搭；巴士範圍官網只有地圖，當不確定。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。熊本市電全線、熊本電鐵上熊本／藤崎宮前～堀川，第一次使用起 24 小時無限搭；巴士範圍官網只有地圖，當不確定。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:20:22.070Z",

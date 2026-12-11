@@ -272,7 +272,7 @@ export const HIDA_AREA_FREE_BUS: Pass = PassSchema.parse({
     ],
     "region": "名古屋＋飛驒"
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。名古屋來回特急「ひだ」指定席各一趟，飛驒金山～飛驒古川 3 天自由上下車，加濃飛巴士白川鄉來回或高山＆新穗高 2 日券二選一；黃金週、盂蘭盆、年末年初不能用。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。名古屋來回特急「ひだ」指定席各一趟，飛驒金山～飛驒古川 3 天自由上下車，加濃飛巴士白川鄉來回或高山＆新穗高 2 日券二選一；黃金週、盂蘭盆、年末年初不能用。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:20:21.194Z",

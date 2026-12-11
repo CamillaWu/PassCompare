@@ -2428,6 +2428,104 @@
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
   },
+  "paris_museum_2": {
+    "name": "Paris Museum Pass 2 days",
+    "focus": "同一頁有 2、4、6 days 三種，只填「2 days — 48 hours」那一種（price 填 85）。效期照時數填 continuous_hours，從第一次參觀開始算。景點清單（IN PARIS 與 IN THE PARIS REGION 兩段）每一個都放 coverage（mode full），nameInTerms 照抄大寫原名、不要括號裡的城市名；每處限一次寫 once_per_pass。預約頁列出的要預約設施加 reservation_required（note 寫要先到該設施官網免費預約時段；凡爾賽只有城堡要預約、Trianon 不用）。不含特展、不保證入場、不能退換寫進 purchaseNotes。不要填 transportCoverage。",
+    "files": [
+      {
+        "id": "pmp_pass",
+        "tier": "terms",
+        "name": "Paris Museum Pass 介紹與價格（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/pass",
+        "file": "【F8 巴黎】Paris Museum Pass 介紹與價格（英文官網原文）.html"
+      },
+      {
+        "id": "pmp_sites",
+        "tier": "terms",
+        "name": "Paris Museum Pass 景點清單（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/liste-sites",
+        "file": "【F8 巴黎】Paris Museum Pass 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "pmp_resa",
+        "tier": "official_other",
+        "name": "Paris Museum Pass 預約規定與 FAQ（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/reservation",
+        "file": "【F8 巴黎】Paris Museum Pass 預約規定與 FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T17:30:00Z"
+  },
+  "paris_museum_4": {
+    "name": "Paris Museum Pass 4 days",
+    "focus": "同一頁有 2、4、6 days 三種，只填「4 days — 96 hours」那一種（price 填 105）。效期照時數填 continuous_hours，從第一次參觀開始算。景點清單（IN PARIS 與 IN THE PARIS REGION 兩段）每一個都放 coverage（mode full），nameInTerms 照抄大寫原名、不要括號裡的城市名；每處限一次寫 once_per_pass。預約頁列出的要預約設施加 reservation_required（note 寫要先到該設施官網免費預約時段；凡爾賽只有城堡要預約、Trianon 不用）。不含特展、不保證入場、不能退換寫進 purchaseNotes。不要填 transportCoverage。",
+    "files": [
+      {
+        "id": "pmp_pass",
+        "tier": "terms",
+        "name": "Paris Museum Pass 介紹與價格（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/pass",
+        "file": "【F8 巴黎】Paris Museum Pass 介紹與價格（英文官網原文）.html"
+      },
+      {
+        "id": "pmp_sites",
+        "tier": "terms",
+        "name": "Paris Museum Pass 景點清單（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/liste-sites",
+        "file": "【F8 巴黎】Paris Museum Pass 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "pmp_resa",
+        "tier": "official_other",
+        "name": "Paris Museum Pass 預約規定與 FAQ（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/reservation",
+        "file": "【F8 巴黎】Paris Museum Pass 預約規定與 FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T17:30:00Z"
+  },
+  "paris_museum_6": {
+    "name": "Paris Museum Pass 6 days",
+    "focus": "同一頁有 2、4、6 days 三種，只填「6 days — 144 hours」那一種（price 填 125）。效期照時數填 continuous_hours，從第一次參觀開始算。景點清單（IN PARIS 與 IN THE PARIS REGION 兩段）每一個都放 coverage（mode full），nameInTerms 照抄大寫原名、不要括號裡的城市名；每處限一次寫 once_per_pass。預約頁列出的要預約設施加 reservation_required（note 寫要先到該設施官網免費預約時段；凡爾賽只有城堡要預約、Trianon 不用）。不含特展、不保證入場、不能退換寫進 purchaseNotes。不要填 transportCoverage。",
+    "files": [
+      {
+        "id": "pmp_pass",
+        "tier": "terms",
+        "name": "Paris Museum Pass 介紹與價格（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/pass",
+        "file": "【F8 巴黎】Paris Museum Pass 介紹與價格（英文官網原文）.html"
+      },
+      {
+        "id": "pmp_sites",
+        "tier": "terms",
+        "name": "Paris Museum Pass 景點清單（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/liste-sites",
+        "file": "【F8 巴黎】Paris Museum Pass 景點清單（英文官網原文）.html"
+      },
+      {
+        "id": "pmp_resa",
+        "tier": "official_other",
+        "name": "Paris Museum Pass 預約規定與 FAQ（英文官網）",
+        "url": "https://www.parismuseumpass.fr/en/reservation",
+        "file": "【F8 巴黎】Paris Museum Pass 預約規定與 FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T17:30:00Z"
+  },
+  "paris_city_discover": {
+    "name": "Paris City Pass officiel Discover",
+    "focus": "同一頁有 DISCOVER、CITY、EXPLORE 三種，只填 DISCOVER（另外兩種官網標暫停販售）。price 填 65。活動清單「Discover」段的 26 項每一項都放 coverage，mode quota、quota 填 3（不分組）；「City」「Explore」段的不要放。效期：從第一個預約的活動起 3 天，且不能超過購買時指定的日期。這張票只含活動、不含交通：不要填 transportCoverage。部分活動要事先預約、不保證優先入場、預訂費寫進 purchaseNotes。",
+    "files": [
+      {
+        "id": "pcp",
+        "tier": "terms",
+        "name": "Paris City Pass officiel 售票頁與活動清單（Paris je t'aime 官方售票頁）",
+        "url": "https://ticket.parisjetaime.com/tours-en-bus-et-excursions-c10/paris-city-pass-officiel-273",
+        "file": "【F8 巴黎】Paris City Pass officiel（Passlib'）介紹、價格與活動清單（法文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T17:30:00Z"
+  },
   "osk_amazing_1": {
     "name": "OSAKA AMAZING PASS 1day",
     "focus": "同一組檔案有好幾種票（1 日、2 日、關西機場版 28 小時、伊丹機場版）。只填「OSAKA AMAZING PASS」（不是機場版）的 1day 大人這一張。伊丹機場版不讀。",

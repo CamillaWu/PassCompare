@@ -148,7 +148,7 @@ export const NOHI_OKUHIDA_VALUE: Pass = PassSchema.parse({
       "奧飛驒"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。高山～新穗高濃飛巴士自由搭加新穗高纜車票；官網寫 2 或 3 天，保守當 2 天。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。高山～新穗高濃飛巴士自由搭加新穗高纜車票；官網寫 2 或 3 天，保守當 2 天。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-11T13:20:21.418Z",

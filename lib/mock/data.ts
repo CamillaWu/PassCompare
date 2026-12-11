@@ -19,7 +19,12 @@ import { FUKUOKA_DATA } from "./fukuoka";
 import { ITALY_DATA } from "./italy";
 import { NAGOYA_DATA } from "./nagoya";
 import { KUMAMOTO_DATA } from "./kumamoto";
+import { GERMANY_DATA } from "./germany";
 import { MACAU_DATA } from "./macau";
+import { KANSAI_DATA } from "./kansai";
+import { LONDON_DATA } from "./london";
+import { NEWYORK_DATA } from "./newyork";
+import { PARIS_DATA } from "./paris";
 import { JAPAN_ACCESS, JAPAN_HUB_ACCESS } from "./japan-access";
 
 /**
@@ -222,147 +227,9 @@ export const TOKYO_DATA: CityData = {
 };
 
 // ==========================================
-// 大阪
+// 大阪 → 2026-12-11 換成關西（大阪、京都、奈良、神戶）真資料，在 kansai.ts。
+// 舊的示範資料凍結在 scripts/fixtures/demo-tokyo-osaka.ts，給驗收的引擎規則題用
 // ==========================================
-
-export const OSAKA_DATA: CityData = {
-  // 日本的大眾運輸路線 Google 查不到，跟北海道一樣用 NAVITIME（2026-12-02 補座標時一起補）
-  locationInfo: { cityName: "大阪", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥", utcOffsetMinutes: 540, routeProvider: "navitime" },
-  singleRideFare: 210,
-  attractions: [
-    {
-      id: "attr_OSA_001", googlePlaceIds: ["ChIJXeLVg9DgAGARqlIyMCX-BTY"],
-      name: "日本環球影城 (USJ)",
-      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
-      location: { lat: 34.6654, lng: 135.4323 },
-      isPopular: true,
-      description: "亞洲首屈一指的主題樂園，盡情探索哈利波特魔法世界與超級任天堂世界的無限樂趣。",
-      imageUrl: "https://placehold.co/800x600?text=Universal+Studios+Japan",
-      officialWebsite: "https://www.usj.co.jp/web/en/us",
-      ticketOptions: [
-        {
-          id: "tkt_USJ_1DAY",
-          name: "1日券 (成人)",
-          // 2026-09 起依日期浮動、越早買越便宜，最低 ¥8,400（原本示範值 ¥8,600）。
-          // 官網價格日曆 Claude 讀不到，Camilla 2026-12-10 在官網核對過這個價
-          price: 8400,
-          description: "依日期浮動，¥8,400 起；越早買越便宜。",
-          buyUrl: "https://www.usj.co.jp/web/en/us/tickets",
-          provenance: jp("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"),
-          flags: [],
-        },
-      ],
-    },
-    {
-      id: "attr_OSA_002", googlePlaceIds: ["ChIJJ_AZutLgAGARwYqBzSs8DkM"],
-      access: JAPAN_ACCESS.attr_OSA_002,
-      name: "大阪城天守閣 (Osaka Castle)",
-      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
-      location: { lat: 34.6873, lng: 135.5262 },
-      isPopular: true,
-      description: "豐臣秀吉的歷史名城，登上天守閣可一覽大阪公園四季美景，是大阪最具代表性的歷史地標。",
-      officialWebsite: "https://www.osakacastle.net/english/",
-      ticketOptions: [
-        {
-          id: "tkt_OSACASTLE",
-          name: "入館券",
-          // 2026-12-09 官網利用案內：大人 ¥1,200（2025-04-01 改價）。原本示範值 ¥600
-          price: 1200,
-          buyUrl: "https://www.osakacastle.net/guide/",
-          provenance: jp("大阪城天守閣 官方", "https://www.osakacastle.net/guide/"),
-          flags: [],
-        },
-      ],
-    },
-    {
-      id: "attr_OSA_003", googlePlaceIds: ["ChIJbyd0kIjmAGAR_crecCbjwlc"],
-      access: JAPAN_ACCESS.attr_OSA_003,
-      name: "梅田藍天大廈 (Umeda Sky Building)",
-      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
-      location: { lat: 34.7053, lng: 135.4903 },
-      isPopular: true,
-      description: "被譽為未來凱旋門的壯觀建築，其空中庭園展望台可享受 360 度無死角的大阪璀璨夜景。",
-      officialWebsite: "https://www.skybldg.co.jp/en/observatory/",
-      ticketOptions: [
-        {
-          id: "tkt_UMEDA_SKY",
-          name: "空中庭園展望台",
-          // 2026-12-09 官網：大人 ¥2,000。原本示範值 ¥1,500。
-          // 原本故意放舊抓取時間測「資料可能過期」，那個測法留在驗收題的凍結示範資料（scripts/fixtures）
-          price: 2000,
-          buyUrl: "https://www.skybldg.co.jp/en/observatory/",
-          provenance: jp("梅田藍天大廈 官方", "https://www.skybldg.co.jp/en/observatory/"),
-          flags: [],
-        },
-      ],
-    },
-  ],
-  passes: [
-    {
-      id: "pass_ATT_OSA_AMAZING",
-      name: "大阪周遊卡 (Osaka Amazing Pass)",
-      category: "attraction",
-      price: 2800,
-      validity: { type: "calendar_days", days: 1 },
-      startTrigger: "first_use",
-      dayBoundary: "03:00",
-      // 條件寫法參考 F5 讀到的真實條款：空中庭園 15:00 前免費、之後 9 折；每處限用一次。
-      coverage: [
-        { mode: "full", nameInTerms: "大阪城天守閣", conditions: [{ kind: "once_per_pass" }] },
-        {
-          mode: "full",
-          nameInTerms: "梅田藍天大廈 空中庭園展望台",
-          conditions: [
-            { kind: "time_window", until: "15:00", otherwise: { kind: "percent", value: 10 } },
-            { kind: "once_per_pass" },
-          ],
-        },
-      ],
-      // 這張卡同時涵蓋景點與交通。地鐵與市營巴士全線；私鐵只有大阪市內的一段，
-      // 還沒有站名清單，先用依路線圖（備援，決定 20）：保守當作沒涵蓋並標示。
-      transportCoverage: {
-        rules: [
-          { operators: [{ nameInTerms: "Osaka Metro" }, { nameInTerms: "大阪City Bus" }], modes: ["subway", "bus"], scope: { kind: "all_lines" } },
-          {
-            operators: ["阪急電鐵", "阪神電車", "京阪電車", "近鐵", "南海電鐵"].map(nameInTerms => ({ nameInTerms })),
-            modes: ["rail"],
-            scope: { kind: "map_area", note: "私鐵只有大阪市內的指定區間，依官方路線圖" },
-          },
-        ],
-        exclusions: [{ nameInTerms: "指定席特急", kind: "surcharge", note: "需另付特急費用" }],
-      },
-      purchaseNotes: {
-        eligibility: "anyone",
-        paymentMethods: ["credit_card"],
-        activationDeadline: { monthsAfterPurchase: 3 },
-      },
-      rawTerms: "1 日無限次搭乘大阪地鐵巴士，並可免費進入 40 個以上觀光景點。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.osp.osaka-info.jp/en/" }],
-      provenance: src("大阪周遊卡 官方", "https://www.osp.osaka-info.jp/en/"),
-      flags: [],
-    },
-    {
-      id: "pass_TRN_OSA_1DAY",
-      name: "1日券",
-      groupName: "大阪地鐵巴士乘車券 (Osaka Metro Pass)",
-      category: "transport",
-      price: 820,
-      validity: { type: "calendar_days", days: 1 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: {
-        rules: [{ operators: [{ nameInTerms: "Osaka Metro" }, { nameInTerms: "大阪City Bus" }], modes: ["subway", "bus"], scope: { kind: "all_lines" } }],
-        exclusions: [],
-      },
-      rawTerms: "使用當日大阪地鐵與巴士全線不限次數搭乘。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php" }],
-      provenance: src("大阪地鐵 官方", "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php"),
-      flags: [],
-    },
-  ],
-};
 
 // ==========================================
 // 首爾（5B：交通功能用真實 Routes API 的示範城市）
@@ -966,8 +833,11 @@ export const HOKKAIDO_DATA: CityData = {
 const MOCK_DB: Record<string, CityData> = {
   tokyo: TOKYO_DATA,
   東京: TOKYO_DATA,
-  osaka: OSAKA_DATA,
-  大阪: OSAKA_DATA,
+  // 關西 2026-12-11 取代大阪示範資料；舊的 osaka、大阪 連結照樣開得到
+  kansai: KANSAI_DATA,
+  關西: KANSAI_DATA,
+  osaka: KANSAI_DATA,
+  大阪: KANSAI_DATA,
   seoul: SEOUL_DATA,
   首爾: SEOUL_DATA,
   hokkaido: HOKKAIDO_DATA,
@@ -991,6 +861,17 @@ const MOCK_DB: Record<string, CityData> = {
   熊本阿蘇: KUMAMOTO_DATA,
   macau: MACAU_DATA,
   澳門: MACAU_DATA,
+  // 倫敦、紐約 2026-12-11 加入（通票讀官方條款、門票官網價、交通照感應卡封頂）
+  london: LONDON_DATA,
+  倫敦: LONDON_DATA,
+  newyork: NEWYORK_DATA,
+  紐約: NEWYORK_DATA,
+  // 德國（慕尼黑＋新天鵝堡、柏林）2026-12-11 加入
+  germany: GERMANY_DATA,
+  德國: GERMANY_DATA,
+  // 巴黎 2026-12-11 接上（通票對話讀＋手寫交通票、景點官網價）
+  paris: PARIS_DATA,
+  巴黎: PARIS_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */
@@ -1010,8 +891,11 @@ function countSources(data: CityData): number {
 // 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
 // 香港 2026-12-09 加入：Go City 13 張＋港鐵遊客一日通讀官方條款、6 個景點官網門票價、交通用 Google（同釜山做法）
 // 澳門 2026-12-09 加入：Klook Pass 澳門 3 張讀 Klook 條款（港幣標價，比價前換澳門幣，決定 61）、6 個景點官網門票價、交通用 Google（同香港做法）
-// 名古屋高山、熊本阿蘇 2026-12-11 加入：通票 8 張對話讀官方條款（程式檢查通過，決定 66、68）＋10 張照官網原文手寫、門票官網價、路線 NAVITIME（同義大利做法）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, NAGOYA_DATA, KUMAMOTO_DATA]);
+// 關西 2026-12-11 加入：取代大阪示範資料；門票官網價、通票讀官方條款或照官網手寫（同義大利做法）
+// 德國 2026-12-11 加入：27 張通票（24 張對話讀官方條款＋MVV、BVG 手寫）、21 個景點官網門票、交通用 Google（同香港做法；城市間火車沒手寫，見 germany.ts）
+// 名古屋高山、熊本阿蘇 2026-12-11 加入：通票 8 張對話讀官方條款（程式檢查通過，讀的人已標不確定的照標不確定上線，PRD 4.2）＋10 張照官網原文手寫、門票官網價、路線 NAVITIME（同義大利做法）
+// 倫敦、紐約 2026-12-11 加入：通票對話中讀官方條款（程式檢查通過）、門票官網價、封頂數字照 TfL／MTA 官網、倫敦分區用 TfL 開放資料
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, NAGOYA_DATA, KUMAMOTO_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
 export function toSearchResults(data: CityData): SearchResults {

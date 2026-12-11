@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-labels";
 import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
+import { PASTE_EVENTS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteRunRow } from "@/lib/paste-monitor-labels";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
 
 interface Failures { days: string[]; rows: FailureRow[] }
@@ -17,12 +18,14 @@ export default function AdminPage() {
   const [failures, setFailures] = useState<Failures | null | undefined>(undefined);
   const [track, setTrack] = useState<TrackSummary | null | undefined>(undefined);
   const [feedback, setFeedback] = useState<FeedbackEntry[] | null | undefined>(undefined);
+  const [pasteRuns, setPasteRuns] = useState<PasteRunRow[] | null | undefined>(undefined);
 
   const load = useCallback(() => fetch("/api/admin").then(r => r.json()).catch(() => ({ admin: false })).then(j => {
     setAdmin(!!j.admin);
     setFailures(j.admin ? j.failures : undefined);
     setTrack(j.admin ? j.track : undefined);
     setFeedback(j.admin ? j.feedback : undefined);
+    setPasteRuns(j.admin ? j.pasteRuns : undefined);
   }), []);
   // 寫成 fetch().then() 而不是 async/await：做的事一樣（等回應後才設狀態），
   // 但 lint 才看得出 setState 是在回應回來之後，不會誤判成「effect 裡同步 setState」
@@ -42,6 +45,7 @@ export default function AdminPage() {
     setFailures(undefined);
     setTrack(undefined);
     setFeedback(undefined);
+    setPasteRuns(undefined);
   };
   return (
     <main className={`mx-auto px-4 py-16 space-y-4 ${admin ? "max-w-3xl" : "max-w-sm"}`}>
@@ -55,6 +59,7 @@ export default function AdminPage() {
       )}
       {msg && <p className="text-sm text-slate-600">{msg}</p>}
       {admin && <FeedbackList feedback={feedback} />}
+      {admin && <PasteMonitor runs={pasteRuns} />}
       {admin && <TrackTables track={track} />}
       {admin && <FailureTable failures={failures} />}
       <div className="flex justify-between text-sm">
@@ -188,6 +193,77 @@ function FeedbackList({ feedback }: { feedback: FeedbackEntry[] | null | undefin
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/**
+ * 貼上行程、截圖／PDF 匯入的上線監控（2026-12-11 Camilla 選乙）。上面是指標（超過警戒線標紅），下面是最近每一次。
+ * 預設不算管理者自己測的（你自己測會把數字帶歪）。欄位意思與警戒線理由見 vault《貼上行程與截圖匯入的上線監控》
+ */
+function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
+  const [withAdmin, setWithAdmin] = useState(false);
+  if (runs === undefined) return <p className="text-sm text-slate-500">讀取中…</p>;
+  if (runs === null) return <p className="text-sm text-amber-800">讀不到讀行程紀錄：記帳的 Upstash 可能連不上</p>;
+  const shown = withAdmin ? runs : runs.filter(r => !r.admin);
+  const metrics = pasteMetrics(shown);
+  const when = (at: string) => `${at.slice(5, 10).replace("-", "/")} ${at.slice(11, 13)}時`;
+  const a = (r: PasteRunRow, k: keyof PasteRunRow["actions"]) => r.actions[k] ?? 0;
+  return (
+    <section className="space-y-2">
+      <h2 className="text-base font-semibold text-slate-900">貼上行程讀得準不準（最近 {shown.length} 次）</h2>
+      <label className="flex items-center gap-1.5 text-xs text-slate-600">
+        <input type="checkbox" checked={withAdmin} onChange={e => setWithAdmin(e.target.checked)} />含管理者自己測的（{runs.filter(r => r.admin).length} 次）
+      </label>
+      <table className="w-full text-sm">
+        <tbody>
+          {metrics.map(m => (
+            <tr key={m.label} className="border-b border-slate-100 align-top">
+              <td className="py-1.5 pr-3 text-slate-800 whitespace-nowrap">{m.label}</td>
+              <td className={`py-1.5 pr-3 tabular-nums whitespace-nowrap ${m.bad ? "font-semibold text-red-700" : "text-slate-900"}`}>{m.text}</td>
+              <td className="py-1.5 text-xs text-slate-500">{m.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {shown.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-left text-slate-500">
+                {["時間", "來源", "結果", "金鑰", "天", "地點", "黃", "讀不懂", "對", "換", "刪黃", "刪", "自加", "復原", "到結果", "花費", "秒"].map(h => <th key={h} className="py-1 pr-2 font-normal whitespace-nowrap">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(r => (
+                <tr key={r.id} className={`border-b border-slate-100 tabular-nums ${r.status === "ok" ? "" : "text-amber-800"}`}>
+                  <td className="py-1 pr-2 whitespace-nowrap">{when(r.at)}{r.admin ? "（我）" : ""}</td>
+                  <td className="py-1 pr-2 whitespace-nowrap">{SOURCE_LABEL[r.source] ?? r.source}{r.site ? `・${r.site}` : ""}{r.images ? `・${r.images}張` : ""}</td>
+                  <td className="py-1 pr-2 whitespace-nowrap">{statusLabel(r.status)}</td>
+                  <td className="py-1 pr-2">{r.keyTier === "free" ? "免費" : r.keyTier === "paid" ? "付費" : r.keyTier ? "?" : ""}</td>
+                  <td className="py-1 pr-2">{r.days ?? ""}</td>
+                  <td className="py-1 pr-2">{r.places ?? ""}</td>
+                  <td className="py-1 pr-2" title={`名稱對不上 ${r.pendingName ?? 0}、離太遠 ${r.pendingFar ?? 0}`}>{r.pending ?? ""}</td>
+                  <td className="py-1 pr-2">{r.custom ?? ""}</td>
+                  <td className="py-1 pr-2">{a(r, "confirm") || ""}</td>
+                  <td className="py-1 pr-2">{a(r, "pick") || ""}</td>
+                  <td className="py-1 pr-2">{a(r, "del_pending") || ""}</td>
+                  <td className="py-1 pr-2">{a(r, "del") || ""}</td>
+                  <td className="py-1 pr-2">{a(r, "add") || ""}</td>
+                  <td className="py-1 pr-2">{a(r, "undo") ? "✓" : ""}</td>
+                  <td className="py-1 pr-2">{a(r, "result") ? `✓${a(r, "pending_left") ? `（剩黃 ${a(r, "pending_left")}）` : ""}` : ""}</td>
+                  <td className="py-1 pr-2">{r.usd !== undefined ? `$${r.usd.toFixed(4)}` : ""}</td>
+                  <td className="py-1 pr-2">{r.sec}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">
+        每次讀行程一筆，只有數字與種類，不記行程內容、地點、網址與 IP，留 90 天。使用者之後的動作只記同一個分頁裡發生的。
+        欄位：{Object.entries(PASTE_EVENTS).map(([, v]) => v).join("、")}。金鑰「?」＝Vercel 沒設 GEMINI_KEY_TIER
+      </p>
     </section>
   );
 }
