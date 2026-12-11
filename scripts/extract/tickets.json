@@ -3792,5 +3792,264 @@
       }
     ],
     "fetched_at": "2026-12-10T03:00:00Z"
+  },
+  "oki_jtb_tokutoku3": {
+    "name": "JTB 沖縄とくとく3パス",
+    "focus": "只填大人一張（下期＝2026-10-01～2027-04-04 使用）。16 處設施任選 3 處、各 1 次，不含美ら海水族館。",
+    "files": [
+      {
+        "id": "tk3",
+        "tier": "terms",
+        "name": "沖縄とくとく3パス（対象施設・電子チケット）｜JTB",
+        "url": "https://www.jtb.co.jp/cvstkt/tokutokuticket/",
+        "file": "【F8 沖繩】JTB 沖縄とくとく3パス 價格、對象設施與使用條件（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_jtb_chura5": {
+    "name": "JTB 美ら海とくとく5パス",
+    "focus": "只填大人一張（下期）。沖縄美ら海水族館＋20 處設施任選 4 處、各 1 次。設施清單在 chura5，使用條件在 chura5e。",
+    "files": [
+      {
+        "id": "chura5",
+        "tier": "terms",
+        "name": "美ら海とくとく5パス（価格・対象施設）｜JTB",
+        "url": "https://www.jtb.co.jp/cvstkt/tokutokuticket/",
+        "file": "【F8 沖繩】JTB 美ら海とくとく5パス 價格與對象設施（日文官網原文）.html"
+      },
+      {
+        "id": "chura5e",
+        "tier": "terms",
+        "name": "10/1以降利用分 美ら海とくとく5パス（電子チケット）｜JTB",
+        "url": "https://www.jtb.co.jp/leisure/m/pE1031707/",
+        "file": "【F8 沖繩】JTB 美ら海とくとく5パス 電子票使用條件（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_jtb_junglia5": {
+    "name": "JTB とくとく5パス ジャングリア沖縄",
+    "focus": "只填大人一張（下期）。ジャングリア沖縄＋沖縄美ら海水族館＋21 處設施任選 3 處、各 1 次。",
+    "files": [
+      {
+        "id": "jg5",
+        "tier": "terms",
+        "name": "とくとく5パス ジャングリア沖縄（対象施設・電子チケット）｜JTB",
+        "url": "https://www.jtb.co.jp/cvstkt/tokutokuticket/",
+        "file": "【F8 沖繩】JTB とくとく5パス ジャングリア沖縄 價格、對象設施與使用條件（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_funpass_chura3": {
+    "name": "Okinawa FunPASS 美麗海3合1（一般版）",
+    "focus": "同一頁有 7 種票，只填「美麗海3合1 一般版」成人票這一張（美麗海水族館＋任選 2 個景點或餐飲）。價格是台幣。",
+    "files": [
+      {
+        "id": "fun",
+        "tier": "terms",
+        "name": "Okinawa FunPASS 好好玩沖繩護照",
+        "url": "https://okinawa.funpass.app/",
+        "file": "【F8 沖繩】Okinawa FunPASS 方案、價格、適用景點與常見問題（中文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_funpass_chura3_junglia": {
+    "name": "Okinawa FunPASS 美麗海3合1（Junglia版）",
+    "focus": "同一頁有 7 種票，只填「美麗海3合1 Junglia 版」成人票這一張。價格是台幣。",
+    "files": [
+      {
+        "id": "fun",
+        "tier": "terms",
+        "name": "Okinawa FunPASS 好好玩沖繩護照",
+        "url": "https://okinawa.funpass.app/",
+        "file": "【F8 沖繩】Okinawa FunPASS 方案、價格、適用景點與常見問題（中文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_funpass_chura4": {
+    "name": "Okinawa FunPASS 美麗海4合1",
+    "focus": "同一頁有 7 種票，只填「美麗海4合1」成人票這一張。價格是台幣。",
+    "files": [
+      {
+        "id": "fun",
+        "tier": "terms",
+        "name": "Okinawa FunPASS 好好玩沖繩護照",
+        "url": "https://okinawa.funpass.app/",
+        "file": "【F8 沖繩】Okinawa FunPASS 方案、價格、適用景點與常見問題（中文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_funpass_chura5": {
+    "name": "Okinawa FunPASS 美麗海5合1",
+    "focus": "同一頁有 7 種票，只填「美麗海5合1」成人票這一張。價格是台幣。",
+    "files": [
+      {
+        "id": "fun",
+        "tier": "terms",
+        "name": "Okinawa FunPASS 好好玩沖繩護照",
+        "url": "https://okinawa.funpass.app/",
+        "file": "【F8 沖繩】Okinawa FunPASS 方案、價格、適用景點與常見問題（中文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_funpass_value2": {
+    "name": "Okinawa FunPASS 超值2合1",
+    "focus": "同一頁有 7 種票，只填「超值2合1」成人票這一張（不含美麗海水族館）。價格是台幣。",
+    "files": [
+      {
+        "id": "fun",
+        "tier": "terms",
+        "name": "Okinawa FunPASS 好好玩沖繩護照",
+        "url": "https://okinawa.funpass.app/",
+        "file": "【F8 沖繩】Okinawa FunPASS 方案、價格、適用景點與常見問題（中文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_funpass_value3": {
+    "name": "Okinawa FunPASS 超值3合1",
+    "focus": "同一頁有 7 種票，只填「超值3合1」成人票這一張（不含美麗海水族館）。價格是台幣。",
+    "files": [
+      {
+        "id": "fun",
+        "tier": "terms",
+        "name": "Okinawa FunPASS 好好玩沖繩護照",
+        "url": "https://okinawa.funpass.app/",
+        "file": "【F8 沖繩】Okinawa FunPASS 方案、價格、適用景點與常見問題（中文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_funpass_value4": {
+    "name": "Okinawa FunPASS 超值4合1",
+    "focus": "同一頁有 7 種票，只填「超值4合1」成人票這一張（不含美麗海水族館）。價格是台幣。",
+    "files": [
+      {
+        "id": "fun",
+        "tier": "terms",
+        "name": "Okinawa FunPASS 好好玩沖繩護照",
+        "url": "https://okinawa.funpass.app/",
+        "file": "【F8 沖繩】Okinawa FunPASS 方案、價格、適用景點與常見問題（中文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_bus_offpeak_1day": {
+    "name": "沖縄路線バス周遊パス オフ・ピーク券 1日パス",
+    "focus": "同一組檔案有 5 種票，只填「オフ・ピーク券 1日パス」大人這一張（9:00～16:00 乘車）。",
+    "files": [
+      {
+        "id": "bus",
+        "tier": "terms",
+        "name": "沖縄路線バス周遊パス 料金と使い方・ご利用の注意",
+        "url": "https://www.okinawapass.com/",
+        "file": "【F8 沖繩】沖縄路線バス周遊パス 料金、ご利用の注意、オフ・ピーク券（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_bus_1day": {
+    "name": "沖縄路線バス周遊パス 1日パス",
+    "focus": "同一組檔案有 5 種票，只填「沖縄路線バスで周遊！ 1日パス」大人這一張（不含ゆいレール、不是オフ・ピーク券）。",
+    "files": [
+      {
+        "id": "bus",
+        "tier": "terms",
+        "name": "沖縄路線バス周遊パス 料金と使い方・ご利用の注意",
+        "url": "https://www.okinawapass.com/",
+        "file": "【F8 沖繩】沖縄路線バス周遊パス 料金、ご利用の注意、オフ・ピーク券（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_bus_3day": {
+    "name": "沖縄路線バス周遊パス 3日パス",
+    "focus": "同一組檔案有 5 種票，只填「沖縄路線バスで周遊！ 3日パス」大人這一張（不含ゆいレール）。",
+    "files": [
+      {
+        "id": "bus",
+        "tier": "terms",
+        "name": "沖縄路線バス周遊パス 料金と使い方・ご利用の注意",
+        "url": "https://www.okinawapass.com/",
+        "file": "【F8 沖繩】沖縄路線バス周遊パス 料金、ご利用の注意、オフ・ピーク券（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_bus_yui_1day": {
+    "name": "沖縄路線バス周遊パス＋ゆいレール 1日パス",
+    "focus": "同一組檔案有 5 種票，只填「沖縄路線バスとゆいレールで周遊！ 1日パス」大人這一張。",
+    "files": [
+      {
+        "id": "bus",
+        "tier": "terms",
+        "name": "沖縄路線バス周遊パス 料金と使い方・ご利用の注意",
+        "url": "https://www.okinawapass.com/",
+        "file": "【F8 沖繩】沖縄路線バス周遊パス 料金、ご利用の注意、オフ・ピーク券（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_bus_yui_3day": {
+    "name": "沖縄路線バス周遊パス＋ゆいレール 3日パス",
+    "focus": "同一組檔案有 5 種票，只填「沖縄路線バスとゆいレールで周遊！ 3日パス」大人這一張（モノレール只附 1 日券）。",
+    "files": [
+      {
+        "id": "bus",
+        "tier": "terms",
+        "name": "沖縄路線バス周遊パス 料金と使い方・ご利用の注意",
+        "url": "https://www.okinawapass.com/",
+        "file": "【F8 沖繩】沖縄路線バス周遊パス 料金、ご利用の注意、オフ・ピーク券（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_naha_bus_1day": {
+    "name": "那覇バス 1日乗り放題パスポート",
+    "focus": "同一頁有 3 種票，只填「1日乗り放題パスポート」大人這一張。",
+    "files": [
+      {
+        "id": "naha",
+        "tier": "terms",
+        "name": "お得な乗車券｜琉球バス交通・那覇バス",
+        "url": "https://daiichibus.co.jp/scheduled-bus/service/#discount",
+        "file": "【F8 沖繩】那覇バス・琉球バス交通 お得な乗車券（1日乗り放題パスポート、バスモノパス、土日祝1日限定）（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_naha_busmono": {
+    "name": "那覇バス バスモノパス",
+    "focus": "同一頁有 3 種票，只填「バスモノパス」大人這一張。",
+    "files": [
+      {
+        "id": "naha",
+        "tier": "terms",
+        "name": "お得な乗車券｜琉球バス交通・那覇バス",
+        "url": "https://daiichibus.co.jp/scheduled-bus/service/#discount",
+        "file": "【F8 沖繩】那覇バス・琉球バス交通 お得な乗車券（1日乗り放題パスポート、バスモノパス、土日祝1日限定）（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "oki_ryubus_weekend1": {
+    "name": "那覇バス・琉球バス交通 土日祝1日限定フリー乗車券",
+    "focus": "同一頁有 3 種票，只填「土日祝1日限定フリー乗車券」大人這一張。",
+    "files": [
+      {
+        "id": "naha",
+        "tier": "terms",
+        "name": "お得な乗車券｜琉球バス交通・那覇バス",
+        "url": "https://daiichibus.co.jp/scheduled-bus/service/#discount",
+        "file": "【F8 沖繩】那覇バス・琉球バス交通 お得な乗車券（1日乗り放題パスポート、バスモノパス、土日祝1日限定）（日文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
   }
 }
