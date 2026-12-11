@@ -191,6 +191,15 @@ interface EvalContext {
   cities?: SearchResults["cities"];
   /** 貨幣符號，封頂收據用 */
   sym?: string;
+  /** 有分居民價的門票（v3.32），收據寫用了哪一種 */
+  residentPriced?: Map<string, ResidentPriced>;
+}
+
+/** 有分居民價的門票：用了居民價沒有、另一種價多少（同一天的價） */
+interface ResidentPriced {
+  name: string;
+  resident: boolean;
+  other: number;
 }
 
 // ==========================================
@@ -237,6 +246,8 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   // 換成那天的價格後，後面所有用到 visit.ticket.price 的地方（單買、額度排序、收據）都一致
   const seasonalNoDate = new Set<string>();
   const closedVisits: { dayIndex: number; name: string; note?: string }[] = [];
+  // 有分居民價的門票：收據與計算前提要寫出用了哪一種、另一種多少（使用者才知道可以切換）
+  const residentPriced = new Map<string, ResidentPriced>();
   for (const day of itinerary.days) {
     const date = days.find(d => d.dayIndex === day.dayIndex)?.date;
     const timeline = dayTimeline(day);
@@ -244,9 +255,15 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       if (item.type !== "ticket") continue;
       const found = ticketIndex.get(item.refId);
       if (!found) { brokenTickets.push(item.refId); continue; }
-      const r = priceOn(found.ticket, date, "low");
+      // 居民價（v3.32，決定 68）：使用者選了同一個身分，就拿居民價那組（自己的價格表）去查那天的價。
+      // 休館、停售仍看門票本身的表：那是景點開不開，不分身分
+      const rp = found.ticket.residentPrice;
+      const resident = !!rp && rp.zone === request.residency;
+      const r = priceOn(resident ? rp! : found.ticket, date, "low");
+      const closed = resident ? priceOn(found.ticket, date, "low").closed : r.closed;
       if (r.byDate && !date) seasonalNoDate.add(found.ticket.id);
-      if (r.closed) closedVisits.push({ dayIndex: day.dayIndex, name: found.attraction.name.replace(/\s*\(.*\)$/, ""), note: r.closed.note });
+      if (closed) closedVisits.push({ dayIndex: day.dayIndex, name: found.attraction.name.replace(/\s*\(.*\)$/, ""), note: closed.note });
+      if (rp) residentPriced.set(found.ticket.id, { name: found.attraction.name.replace(/\s*\(.*\)$/, ""), resident, other: priceOn(resident ? found.ticket : rp, date, "low").price });
       const at = absMinute(day.dayIndex, timeline.items.get(item.instanceId)?.arrive ?? timeline.start);
       visits.push({ instanceId: item.instanceId, dayIndex: day.dayIndex, at, ticket: { ...found.ticket, price: r.price }, attraction: found.attraction });
     }
@@ -260,7 +277,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
   // 開車的路段（決定 51）不算車資、不算通票涵蓋：直接不放進比價。上面 legDays 照樣算它，那天才不會退回「搭 N 趟」
   const legs = (request.legs ?? []).filter(l => !l.drive);
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol };
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced };
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
   // ---- 全部單買 ----
@@ -343,6 +360,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       ...buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! })), itinerary.days),
       ...notCountedNotes(request.itinerary),
       ...datePriceNotes(itinerary.startDate, seasonalNoDate, prepared, closedVisits),
+      ...residencyNotes(request.residency, residentPriced, currencySymbol),
       ...fareCapNotes(data, baselineEval),
       ...estimatedLegNotes(ctx.legs),
     ],
@@ -398,6 +416,31 @@ function fareCapNotes(data: SearchResults, baseline: Evaluation): Assumption[] {
 }
 
 /** 依日期的價格寫進計算前提：沒填日期時用了保守值、排到休館的日子 */
+/** 收據那一行的補充：用了哪一種身分的價、另一種多少（v3.32，決定 68） */
+function residentDetail(rp: ResidentPriced | undefined, sym: string): string[] {
+  if (!rp) return [];
+  return [rp.resident
+    ? `歐洲經濟區居民價（非居民 ${sym}${amountText(rp.other)}）`
+    : `非歐洲經濟區居民價（歐洲經濟區居民 ${sym}${amountText(rp.other)}）`];
+}
+
+/**
+ * 計算前提：門票照哪種身分的價算（v3.32，決定 68）。
+ * 只要行程裡有分價的門票就寫，沒選身分的人才知道結果是照非居民價算的、可以改
+ */
+function residencyNotes(residency: string | undefined, priced: Map<string, ResidentPriced>, sym: string): Assumption[] {
+  if (!priced.size) return [];
+  const list = [...priced.values()];
+  const names = list.map(p => p.name).join("、");
+  return [{
+    key: "residency_price",
+    label: "居民價",
+    value: residency === "EEA"
+      ? `${names}照歐洲經濟區居民價算。不是歐洲經濟區居民的話，可以在行程上方改回非居民`
+      : `${names}對歐洲經濟區以外的旅客收比較高的票價，這裡照非居民價算。你是歐洲經濟區居民（歐盟＋冰島、挪威、列支敦斯登）的話，可以在行程上方改`,
+  }];
+}
+
 function datePriceNotes(
   startDate: string | undefined,
   seasonalTickets: Set<string>,
@@ -1263,7 +1306,10 @@ function buildResult(a: BuildArgs): ComparisonResult {
       notes: byPass
         ? `由「${displayName(byPass.pass)}」涵蓋`
         : unc?.note ?? (subset.length ? "沒有通票涵蓋，需另外購票" : undefined),
-      details: decision && decision.kind !== "none" ? decision.details : [],
+      details: [
+        ...(decision && decision.kind !== "none" ? decision.details : []),
+        ...residentDetail(ctx.residentPriced?.get(visit.ticket.id), ctx.sym ?? ""),
+      ],
       buy_url: visit.ticket.buyUrl,
       provenance: visit.ticket.provenance,
       flags: [...visit.ticket.flags, ...(unc?.flag ? [unc.flag] : [])],

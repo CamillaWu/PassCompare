@@ -2578,6 +2578,55 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("通票說明寫平日、週末時段與換日時間", !!bComp?.notes?.includes("週一二三四五 09:00 起（到隔天 03:00）") && !!bComp?.notes?.includes("每天 03:00 換日"), bComp?.notes);
   }
 
+  console.log("\n居民價：歐洲經濟區內外分價（v3.32，2026-12-11 Camilla 選丙：兩種都放，讓使用者選身分）");
+  {
+    // 仿凡爾賽 Passport：非 EEA 旺季 €37／淡季 €27，EEA 各少 €5。拿奧地利溫特山纜車的票來改，只為了有景點與涵蓋可以對
+    const base = getMockData("austria");
+    const patched: SearchResults = {
+      ...base,
+      attractions: base.attractions.map(a => ({
+        ...a,
+        ticketOptions: a.ticketOptions.map(t => t.id !== "tkt_UNTERSBERG" ? t : {
+          ...t, price: 37, priceByDate: [{ from: "11-01", to: "03-31", price: 27, note: "淡季" }],
+          residentPrice: { zone: "EEA" as const, price: 32, priceByDate: [{ from: "11-01", to: "03-31", price: 22, note: "淡季" }] },
+        }),
+      })),
+      passes: [],
+    };
+    const card: Pass = PassSchema.parse({
+      id: "pass_TEST_EEA", name: "居民價測試卡", category: "attraction", price: 30,
+      validity: { type: "continuous_hours", hours: 24 }, startTrigger: "first_use",
+      coverage: [{ mode: "full", nameInTerms: "CABLE CAR UNTERSBERG", conditions: [] }],
+      provenance: { source_name: "測試", source_url: "https://example.com/", fetched_at: "2026-12-11T00:00:00Z", is_official: true }, flags: [],
+    });
+    const data = { ...patched, passes: resolveCoverageMatches([card], patched.attractions) };
+    const go = (startDate: string | undefined, residency?: "EEA") => comparePlans({
+      searchResults: data, itinerary: { days: [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG")] }], ...(startDate ? { startDate } : {}) },
+      userInfo: { language: "zh-TW" }, ...(residency ? { residency } : {}),
+    });
+    const single = (o: ReturnType<typeof go>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("沒選身分：照非居民旺季價 €37", single(go("2027-05-20")).price_total === 37, String(single(go("2027-05-20")).price_total));
+    check("選歐洲經濟區居民：旺季 €32", single(go("2027-05-20", "EEA")).price_total === 32, String(single(go("2027-05-20", "EEA")).price_total));
+    check("居民價也分季：淡季 €22", single(go("2027-01-20", "EEA")).price_total === 22, String(single(go("2027-01-20", "EEA")).price_total));
+    check("沒填日期＋居民：取居民價最低 €22", single(go(undefined, "EEA")).price_total === 22, String(single(go(undefined, "EEA")).price_total));
+    // 身分會改變誰最划算：淡季非居民 €27 → €30 的卡不划算；旺季非居民 €37 → 卡划算，居民 €32 → 卡仍划算；淡季居民 €22 → 單買
+    const bestOf = (o: ReturnType<typeof go>) => o.results.find(r => r.isBestValue)?.planName ?? "";
+    check("旺季非居民：€30 的卡比單買 €37 划算", bestOf(go("2027-05-20")).includes("居民價測試卡"), bestOf(go("2027-05-20")));
+    check("淡季居民：單買 €22 比 €30 的卡划算", !bestOf(go("2027-01-20", "EEA")).includes("居民價測試卡"), bestOf(go("2027-01-20", "EEA")));
+    const line = single(go("2027-05-20")).components.find(c => c.id === "tkt_UNTERSBERG");
+    check("收據寫用了非居民價，也寫居民價多少", !!line?.details.some(d => d.includes("非歐洲經濟區居民價") && d.includes("€32")), JSON.stringify(line?.details));
+    const lineEea = single(go("2027-05-20", "EEA")).components.find(c => c.id === "tkt_UNTERSBERG");
+    check("選居民：收據寫居民價、非居民多少", !!lineEea?.details.some(d => d.startsWith("歐洲經濟區居民價") && d.includes("€37")), JSON.stringify(lineEea?.details));
+    const note = (o: ReturnType<typeof go>) => o.assumptions.find(a => a.key === "residency_price")?.value ?? "";
+    check("計算前提：沒選身分時說照非居民價算、可以改", note(go("2027-05-20")).includes("照非居民價算"), note(go("2027-05-20")));
+    check("計算前提：選了居民就說照居民價算", note(go("2027-05-20", "EEA")).includes("照歐洲經濟區居民價算"), note(go("2027-05-20", "EEA")));
+    // 沒分價的門票：選了居民也照原價，不寫那條前提
+    const plain = comparePlans({ searchResults: base, itinerary: { days: [{ dayIndex: 1, items: [ticket("tkt_SALZBURG_ZOO")] }] }, userInfo: { language: "zh-TW" }, residency: "EEA" });
+    const zoo = run(base, [{ dayIndex: 1, items: [ticket("tkt_SALZBURG_ZOO")] }]);
+    check("沒分價的門票：選居民也照原價，不寫居民價前提", single(plain).price_total === single(zoo).price_total && !plain.assumptions.some(a => a.key === "residency_price"));
+    check("契約：居民價的身分只能是列舉值", !TicketSchema.safeParse({ ...patched.attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_UNTERSBERG"), residentPrice: { zone: "EU", price: 1 } }).success);
+  }
+
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
   process.exit(failed === 0 ? 0 : 1);
 })();
