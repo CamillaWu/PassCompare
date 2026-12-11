@@ -33,6 +33,7 @@ import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, p
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
+import { charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun } from "../lib/paste-monitor";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
@@ -2321,6 +2322,28 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個分級都在清單裡（不會記了卻被丟掉）", [1, 3, 7, 20].every(n => CLIENT_EVENTS.includes(`places:${placeBucket(n)}`) && CLIENT_EVENTS.includes(`days:${dayBucket(n)}`)));
   }
 
+  console.log("\n貼上行程上線監控（2026-12-11 Camilla 選乙：每次讀行程一筆）");
+  {
+    const id = "11111111-2222-4333-8444-555555555555";
+    const base: PasteRun = { id, at: "2026-12-11T21", source: "image", chars: charBucket(0), images: 3, pdfs: 0, docs: 0, status: "ok", keyTier: "free", admin: false, places: 10, pending: 2, pendingName: 1, pendingFar: 1, usd: 0.01, sec: 20 };
+    await recordPasteRun(base);
+    await recordPasteRun({ ...base, id: "99999999-2222-4333-8444-555555555555", status: "gemini_error", places: undefined, pending: undefined, usd: undefined });
+    check("規劃頁的動作加回同一筆：對、換、刪", await recordPasteAction(id, "confirm") && await recordPasteAction(id, "pick") && await recordPasteAction(id, "del"));
+    check("走到結果記剩幾筆黃，只記第一次", await recordPasteAction(id, "result", 1) && await recordPasteAction(id, "result", 5));
+    check("清單外的動作、亂編的編號、沒成功的那次都不記",
+      !(await recordPasteAction(id, "函館山")) && !(await recordPasteAction("00000000-0000-4000-8000-000000000000", "confirm")) && !(await recordPasteAction("99999999-2222-4333-8444-555555555555", "confirm")) && !(await recordPasteAction("../x", "confirm")));
+    const rows = await latestPasteRuns();
+    const row = rows.find(r => r.id === id);
+    check("/admin 讀得到這筆與後續動作（剩黃 1，不是 5）", !!row && row.actions.confirm === 1 && row.actions.pick === 1 && row.actions.del === 1 && row.actions.result === 2 && row.actions.pending_left === 1, JSON.stringify(row?.actions));
+    check("紀錄裡沒有行程文字、地點名稱、網址欄位", rows.every(r => !("text" in r) && !("name" in r) && !("url" in r)));
+    const m = Object.fromEntries(pasteMetrics(rows.filter(r => r.id === id || r.id.startsWith("9999"))).map(x => [x.label, x]));
+    // 手算：成功 1／2；黃 2／10；誤報 對 1／(對 1＋換 1)；準確率 1 −（換 1＋刪 1）÷ 10＝80%
+    check("指標：成功率 50% 標紅、標黃 20% 不紅、誤報 50% 不紅、線上準確率 80% 標紅",
+      m["讀成功率"].value === 0.5 && m["讀成功率"].bad && m["標黃比例"].value === 0.2 && !m["標黃比例"].bad && m["黃色誤報率"].value === 0.5 && !m["黃色誤報率"].bad && m["線上準確率（F12 線上版）"].value === 0.8 && m["線上準確率（F12 線上版）"].bad,
+      JSON.stringify(pasteMetrics(rows).map(x => [x.label, x.value])));
+    check("字數級距：0、499、1,999、4,999、5,000", ["0", "<500", "500-2k", "2k-5k", "5k+"].join() === [0, 499, 1999, 4999, 5000].map(charBucket).join());
+  }
+
   console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）");
   {
     check("還沒收到 429：照常查", !(await navitimePaused()));
@@ -2745,6 +2768,59 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("沒填換日時間：照舊看行程的第幾天（舊資料結果不變）→ ¥2,000", noBoundary?.price_total === 2000, JSON.stringify(noBoundary && noBoundary.price_total));
     const bComp = weekday?.components.find(c => c.id === "pass_TRN_TEST_HOURS");
     check("通票說明寫平日、週末時段與換日時間", !!bComp?.notes?.includes("週一二三四五 09:00 起（到隔天 03:00）") && !!bComp?.notes?.includes("每天 03:00 換日"), bComp?.notes);
+  }
+
+  console.log("\n居民價：歐洲經濟區內外分價（v3.32，2026-12-11 Camilla 選丙：兩種都放，讓使用者選身分）");
+  {
+    // 仿凡爾賽 Passport：非 EEA 旺季 €37／淡季 €27，EEA 各少 €5。拿奧地利溫特山纜車的票來改，只為了有景點與涵蓋可以對
+    const base = getMockData("austria");
+    const patched: SearchResults = {
+      ...base,
+      attractions: base.attractions.map(a => ({
+        ...a,
+        ticketOptions: a.ticketOptions.map(t => t.id !== "tkt_UNTERSBERG" ? t : {
+          ...t, price: 37, priceByDate: [{ from: "11-01", to: "03-31", price: 27, note: "淡季" }],
+          residentPrice: { zone: "EEA" as const, price: 32, priceByDate: [{ from: "11-01", to: "03-31", price: 22, note: "淡季" }] },
+        }),
+      })),
+      passes: [],
+    };
+    const card: Pass = PassSchema.parse({
+      id: "pass_TEST_EEA", name: "居民價測試卡", category: "attraction", price: 30,
+      validity: { type: "continuous_hours", hours: 24 }, startTrigger: "first_use",
+      coverage: [{ mode: "full", nameInTerms: "CABLE CAR UNTERSBERG", conditions: [] }],
+      provenance: { source_name: "測試", source_url: "https://example.com/", fetched_at: "2026-12-11T00:00:00Z", is_official: true }, flags: [],
+    });
+    const data = { ...patched, passes: resolveCoverageMatches([card], patched.attractions) };
+    const go = (startDate: string | undefined, residency?: "EEA") => comparePlans({
+      searchResults: data, itinerary: { days: [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG")] }], ...(startDate ? { startDate } : {}) },
+      userInfo: { language: "zh-TW" }, ...(residency ? { residency } : {}),
+    });
+    const single = (o: ReturnType<typeof go>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("沒選身分：照非居民旺季價 €37", single(go("2027-05-20")).price_total === 37, String(single(go("2027-05-20")).price_total));
+    check("選歐洲經濟區居民：旺季 €32", single(go("2027-05-20", "EEA")).price_total === 32, String(single(go("2027-05-20", "EEA")).price_total));
+    check("居民價也分季：淡季 €22", single(go("2027-01-20", "EEA")).price_total === 22, String(single(go("2027-01-20", "EEA")).price_total));
+    check("沒填日期＋居民：取居民價最低 €22", single(go(undefined, "EEA")).price_total === 22, String(single(go(undefined, "EEA")).price_total));
+    // 身分會改變誰最划算：淡季非居民 €27 → €30 的卡不划算；旺季非居民 €37 → 卡划算，居民 €32 → 卡仍划算；淡季居民 €22 → 單買
+    const bestOf = (o: ReturnType<typeof go>) => o.results.find(r => r.isBestValue)?.planName ?? "";
+    check("旺季非居民：€30 的卡比單買 €37 划算", bestOf(go("2027-05-20")).includes("居民價測試卡"), bestOf(go("2027-05-20")));
+    check("淡季居民：單買 €22 比 €30 的卡划算", !bestOf(go("2027-01-20", "EEA")).includes("居民價測試卡"), bestOf(go("2027-01-20", "EEA")));
+    const line = single(go("2027-05-20")).components.find(c => c.id === "tkt_UNTERSBERG");
+    check("收據寫用了非居民價，也寫居民價多少", !!line?.details.some(d => d.includes("非歐洲經濟區居民價") && d.includes("€32")), JSON.stringify(line?.details));
+    const lineEea = single(go("2027-05-20", "EEA")).components.find(c => c.id === "tkt_UNTERSBERG");
+    check("選居民：收據寫居民價、非居民多少", !!lineEea?.details.some(d => d.startsWith("歐洲經濟區居民價") && d.includes("€37")), JSON.stringify(lineEea?.details));
+    const note = (o: ReturnType<typeof go>) => o.assumptions.find(a => a.key === "residency_price")?.value ?? "";
+    check("計算前提：沒選身分時說照非居民價算、可以改", note(go("2027-05-20")).includes("照非居民價算"), note(go("2027-05-20")));
+    check("計算前提：選了居民就說照居民價算", note(go("2027-05-20", "EEA")).includes("照歐洲經濟區居民價算"), note(go("2027-05-20", "EEA")));
+    // 沒分價的門票：選了居民也照原價，不寫那條前提
+    const plain = comparePlans({ searchResults: base, itinerary: { days: [{ dayIndex: 1, items: [ticket("tkt_SALZBURG_ZOO")] }] }, userInfo: { language: "zh-TW" }, residency: "EEA" });
+    const zoo = run(base, [{ dayIndex: 1, items: [ticket("tkt_SALZBURG_ZOO")] }]);
+    check("沒分價的門票：選居民也照原價，不寫居民價前提", single(plain).price_total === single(zoo).price_total && !plain.assumptions.some(a => a.key === "residency_price"));
+    check("契約：居民價的身分只能是列舉值", !TicketSchema.safeParse({ ...patched.attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_UNTERSBERG"), residentPrice: { zone: "EU", price: 1 } }).success);
+    // 巴黎真資料：羅浮宮、凡爾賽、聖禮拜堂兩種價都放（決定 69）
+    const par = getMockData("paris");
+    const parTotal = (residency?: "EEA") => comparePlans({ searchResults: par, itinerary: { startDate: "2027-05-20", days: [{ dayIndex: 1, items: [ticket("tkt_LOUVRE"), ticket("tkt_SAINTE_CHAPELLE")] }, { dayIndex: 2, items: [ticket("tkt_VERSAILLES_PASSPORT")] }] }, userInfo: { language: "zh-TW" }, ...(residency ? { residency } : {}) }).results.find(r => r.planId === "baseline_pay_as_you_go")!.components.filter(c => c.type === "ticket").reduce((n, c) => n + c.subtotal, 0);
+    check("巴黎 5 月：羅浮宮＋聖禮拜堂＋凡爾賽 非居民 €91、歐洲居民 €70", parTotal() === 91 && parTotal("EEA") === 70, `${parTotal()} / ${parTotal("EEA")}`);
   }
 
   console.log("\n倫敦、紐約地區資料（2026-12-11 接上網站）");
