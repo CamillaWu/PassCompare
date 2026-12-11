@@ -255,7 +255,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       if (item.type !== "ticket") continue;
       const found = ticketIndex.get(item.refId);
       if (!found) { brokenTickets.push(item.refId); continue; }
-      // 居民價（v3.32，決定 68）：使用者選了同一個身分，就拿居民價那組（自己的價格表）去查那天的價。
+      // 居民價（v3.32，決定 69）：使用者選了同一個身分，就拿居民價那組（自己的價格表）去查那天的價。
       // 休館、停售仍看門票本身的表：那是景點開不開，不分身分
       const rp = found.ticket.residentPrice;
       const resident = !!rp && rp.zone === request.residency;
@@ -416,7 +416,7 @@ function fareCapNotes(data: SearchResults, baseline: Evaluation): Assumption[] {
 }
 
 /** 依日期的價格寫進計算前提：沒填日期時用了保守值、排到休館的日子 */
-/** 收據那一行的補充：用了哪一種身分的價、另一種多少（v3.32，決定 68） */
+/** 收據那一行的補充：用了哪一種身分的價、另一種多少（v3.32，決定 69） */
 function residentDetail(rp: ResidentPriced | undefined, sym: string): string[] {
   if (!rp) return [];
   return [rp.resident
@@ -425,7 +425,7 @@ function residentDetail(rp: ResidentPriced | undefined, sym: string): string[] {
 }
 
 /**
- * 計算前提：門票照哪種身分的價算（v3.32，決定 68）。
+ * 計算前提：門票照哪種身分的價算（v3.32，決定 69）。
  * 只要行程裡有分價的門票就寫，沒選身分的人才知道結果是照非居民價算的、可以改
  */
 function residencyNotes(residency: string | undefined, priced: Map<string, ResidentPriced>, sym: string): Assumption[] {
