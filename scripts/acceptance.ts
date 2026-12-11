@@ -1937,6 +1937,54 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("義大利對話讀的通票 16 張都標 autocheck+session_read", read16.length === 16, String(read16.length));
     check("Roma Pass 48H €38、72H €62.90；Firenzecard €85；MUVE €50；OMNIA €149", [["_RP48", 38], ["_RP72", 62.9], ["_FC72", 85], ["_MUVE", 50], ["_OMNIA72", 149]].every(([k, pr]) => d.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(d.passes.map(p => [p.id, p.price])));
   }
+  console.log("\n巴黎（2026-12-11 接上：通票對話讀 4 張＋手寫交通票 5 張、景點官網價）");
+  {
+    const d = getMockData("paris");
+    check("巴黎是歐元、Google 路線、國家 FR、不帶 MOCK_DATA", d.locationInfo.currencyCode === "EUR" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "FR" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標、有官網", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite));
+    check("羅浮宮、凡爾賽宮、戴高樂機場都歸到巴黎地區", [{ lat: 48.8606, lng: 2.3376 }, { lat: 48.8049, lng: 2.1204 }, { lat: 49.0097, lng: 2.5479 }].every(p => findRegion(p)?.key === "paris"));
+    // Museum Pass 清單是全大寫加「•」、City Pass 是法文原名：兩種寫法都要對得到門票，讀完條款才算得出省多少
+    const terms: [string, string][] = [["MUSÉE DU LOUVRE", "tkt_LOUVRE"], ["MUSÉE D'ORSAY", "tkt_ORSAY"], ["CHÂTEAU DE VERSAILLES ET DE TRIANON", "tkt_VERSAILLES_PASSPORT"], ["ARC DE TRIOMPHE", "tkt_ARC"], ["SAINTE-CHAPELLE", "tkt_SAINTE_CHAPELLE"], ["TOURS DE NOTRE-DAME DE PARIS", "tkt_NOTRE_DAME_TOWERS"], ["MUSÉE DE L'ARMÉE • TOMBEAU DE NAPOLÉON", "tkt_ARMEE"], ["MUSÉE RODIN • PARIS", "tkt_RODIN"], ["Musée Rodin – Paris", "tkt_RODIN"], ["Musée de l'Armée – Invalides", "tkt_ARMEE"], ["Musée du quai Branly – Jacques Chirac", "tkt_QUAI_BRANLY"], ["Musée de l'Orangerie", "tkt_ORANGERIE"]];
+    const misses = terms.filter(([n, tid]) => matchName(n, d.attractions).ticketId !== tid);
+    check("Museum Pass、City Pass 條款原名對得到門票（羅浮宮、奧賽、凡爾賽、凱旋門、聖禮拜堂、塔樓、軍事博物館、羅丹、布朗利、橘園）", misses.length === 0, JSON.stringify(misses.map(([n]) => [n, matchName(n, d.attractions)])));
+    // 對話讀的 4 張（契約 v3.30，決定 66）：檢查方式要誠實標「程式檢查+對話讀」
+    const read4 = d.passes.filter(p => p.review?.method === "autocheck+session_read");
+    check("巴黎對話讀的通票 4 張都標 autocheck+session_read", read4.length === 4, String(read4.length));
+    check("Museum Pass 2／4／6 日 €85／105／125、City Pass Discover €65、Paris Visite 1／2／3／5 日 €30.60／45.40／63.80／78、Navigo Jour €12.30",
+      [["_PMP2", 85], ["_PMP4", 105], ["_PMP6", 125], ["_PCPD", 65], ["_VISITE1", 30.6], ["_VISITE2", 45.4], ["_VISITE3", 63.8], ["_VISITE5", 78], ["_NAVIGOJOUR", 12.3]].every(([k, pr]) => d.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(d.passes.map(p => [p.id, p.price])));
+    // 手算（旺季 2027-05-20）：第 1 天羅浮宮 32＋奧賽 16＋橘園 12.5＋凱旋門 22、第 2 天凡爾賽 37＋聖禮拜堂 22＝141.5；
+    // Museum Pass 2 日 85 全包（48 小時內）；City Pass Discover 只含奧賽、橘園、凱旋門 → 65＋32＋37＋22＝156
+    const trip: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_LOUVRE"), ticket("tkt_ORSAY"), ticket("tkt_ORANGERIE"), ticket("tkt_ARC")] },
+      { dayIndex: 2, items: [ticket("tkt_VERSAILLES_PASSPORT"), ticket("tkt_SAINTE_CHAPELLE")] },
+    ];
+    const only = (id: string) => ({ ...d, passes: d.passes.filter(p => p.id === id) });
+    const pick = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
+    const high = run(only("pass_ATT_PAR_PMP2"), trip, "2027-05-20");
+    const base = high.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("旺季全部單買 €141.5（凡爾賽 €37、凱旋門 €22）", base.price_total === 141.5, String(base.price_total));
+    const pmp = pick(high, "pass_ATT_PAR_PMP2");
+    check("Museum Pass 2 日 €85 包下 6 個景點", pmp?.price_total === 85, String(pmp?.price_total));
+    const louvre = pmp?.components.find(c => c.id === "tkt_LOUVRE");
+    check("羅浮宮被 Museum Pass 涵蓋時，提醒要先免費預約時段（8 處預約館的警示）", !!louvre?.details?.some(x => x.startsWith("提醒：") && x.includes("預約")), JSON.stringify(louvre?.details));
+    check("不用預約的凱旋門沒有預約提醒", !(pmp?.components.find(c => c.id === "tkt_ARC")?.details ?? []).some(x => x.includes("預約")));
+    const pcp = pick(run(only("pass_ATT_PAR_PCPD"), trip, "2027-05-20"), "pass_ATT_PAR_PCPD");
+    check("City Pass Discover：65＋羅浮宮 32＋凡爾賽 37＋聖禮拜堂 22＝€156", pcp?.price_total === 156, String(pcp?.price_total));
+    // 淡季（2027-01-20）：凡爾賽 €27、凱旋門 €16 → 單買 125.5
+    const low = run(only("pass_ATT_PAR_PMP2"), trip, "2027-01-20").results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("淡季全部單買 €125.5（凡爾賽 €27、凱旋門 €16）", low.price_total === 125.5, String(low.price_total));
+    // 交通：地鐵 2.55、RER B 去戴高樂 14、TGV 去里昂 80（不在大巴黎）
+    const legs: LegInput[] = [
+      { dayIndex: 1, fromName: "飯店", toName: "羅浮宮", status: "ok", options: [{ minutes: 15, fare: 2.55, steps: [{ mode: "subway", operatorName: "RATP", lineName: "Ligne 1", minutes: 10 }] }] },
+      { dayIndex: 1, fromName: "羅浮宮", toName: "戴高樂機場", status: "ok", options: [{ minutes: 50, fare: 14, steps: [{ mode: "rail", operatorName: "RATP / SNCF", lineName: "RER B", minutes: 45 }] }] },
+      { dayIndex: 1, fromName: "戴高樂機場", toName: "里昂", status: "ok", options: [{ minutes: 120, fare: 80, steps: [{ mode: "rail", operatorName: "SNCF Voyageurs", lineName: "TGV INOUI", minutes: 115 }] }] },
+    ];
+    const rideDay: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }];
+    const nav = pick(run(only("pass_TRN_PAR_NAVIGOJOUR"), rideDay, "2027-05-20", legs), "pass_TRN_PAR_NAVIGOJOUR");
+    check("Navigo Jour：地鐵涵蓋；RER 分不出是不是去機場，保守自付 14；TGV 不含 → 12.3＋14＋80＝€106.3", nav?.price_total === 106.3, String(nav?.price_total));
+    const vis = pick(run(only("pass_TRN_PAR_VISITE1"), rideDay, "2027-05-20", legs), "pass_TRN_PAR_VISITE1");
+    check("Paris Visite 1 日含機場：地鐵、RER 都涵蓋，TGV 不含 → 30.6＋80＝€110.6", vis?.price_total === 110.6, String(vis?.price_total));
+  }
   console.log("\n德國：慕尼黑＋新天鵝堡、柏林（2026-12-11 接進網站）");
   {
     const d = getMockData("germany");
