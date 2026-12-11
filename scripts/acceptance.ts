@@ -1265,6 +1265,9 @@ console.log("\nB 站 約略台幣（中央銀行匯率）");
   const mop = addExtraRates(fx!, [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }, { date: "2026-10-29", base: "HKD", quote: "JPY", rate: 99 }]);
   check("澳門幣經港幣換算：MOP 100 = NT$398", toTwd(100, "MOP", mop) === Math.round(100 * (32 / 7.8) / 1.03) && toTwd(100, "MOP", mop) === 398, String(toTwd(100, "MOP", mop)));
   check("只補央行沒有的貨幣，不覆蓋日圓；記下補了哪些", mop.twdPer.JPY === fx!.twdPer.JPY && mop.extra?.codes.join() === "MOP");
+  // 2026-12-11：清單外的新貨幣（例如波蘭茲羅提）也自動補，不用改程式；不是三個大寫字母的代碼不收
+  const pln = addExtraRates(fx!, [{ date: "2026-10-29", base: "HKD", quote: "PLN", rate: 0.5 }, { date: "2026-10-30", base: "HKD", quote: "xau", rate: 1 }]);
+  check("沒寫在程式裡的新貨幣也換得出台幣：PLN 100 ≈ NT$821，日期記最新一天", toTwd(100, "PLN", pln) === Math.round(100 * (32 / 7.8) / 0.5) && pln.twdPer.xau === undefined && pln.extra?.date === "2026-10-29", String(toTwd(100, "PLN", pln)));
   check("Frankfurter 格式不對就原樣回傳，沒有澳門幣", addExtraRates(fx!, { x: 1 }) === fx && toTwd(100, "MOP", fx) === undefined);
 }
 
@@ -1864,7 +1867,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("NAGOYA Sightseeing Pass、奧飛驒套票的條款原名對得到門票", misses.length === 0, JSON.stringify(misses));
     // 對話讀的 8 張要誠實標 autocheck+session_read（決定 66）；讀的人標「沒寫清楚」的規則照決定 68 標不確定上線
     const read = [...n.passes, ...k.passes].filter(p => p.review?.method === "autocheck+session_read");
-    check("對話讀的通票 8 張（名古屋高山 4、熊本 4）都標 autocheck+session_read", read.length === 8, String(read.length));
+    check("對話讀的通票 8 張（名古屋高山 4、熊本 4）都標 autocheck+session_read", read.filter(p => !p.id.includes("JRKYUSHU_NORTH") && !p.id.includes("FUK_SUNQN")).length === 8, String(read.length));
+    check("熊本也比和福岡共用的 JR 九州北部 3／5 日、SUNQ 北部 2／3 日、SSNK", ["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5", "pass_TRN_FUK_SUNQN2", "pass_TRN_FUK_SUNQN3", "pass_RAIL_SSNK"].every(id => k.passes.some(p => p.id === id)));
     check("わくわく區間①的巴士範圍（只有地圖）標不確定，市電全線算確定", (() => { const w = k.passes.find(p => p.id === "pass_TRN_KMJ_WK1")!; const r = w.transportCoverage!.rules; return r.some(x => x.modes.includes("bus") && x.certainty === "unclear") && r.some(x => x.modes.includes("tram") && x.certainty === "stated"); })());
     // 手寫 10 張（名古屋 6、高山 1、熊本 3）：沒有 review 欄位，出處都是官網（大範圍的阿爾卑斯高山松本、JR 高山北陸是 AI 讀的，有 review）
     const hand = [...n.passes, ...k.passes].filter(p => !p.review);
@@ -1879,6 +1883,34 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const nss = out.results.find(r => r.components.some(c => c.id === "pass_ATT_NGO_NSS2"));
     check("NAGOYA Sightseeing Pass：¥4,500，是最划算", nss?.price_total === 4500 && nss.isBestValue, JSON.stringify([nss?.price_total, nss?.isBestValue]));
   }
+  console.log("\n福岡（2026-12-09 新地區，範圍選乙＝福岡市＋太宰府＋柳川＋北九州＋由布院、別府）");
+  {
+    const d = getMockData("fukuoka");
+    // 通票讀條款暫停中（Gemini 額度），先帶示範資料警告；讀完的 6 張接進來、全部官方才拿掉
+    check("福岡是日圓、NAVITIME 路線、國家 JP、先帶 MOCK_DATA", d.locationInfo.currencyCode === "JPY" && d.locationInfo.routeProvider === "navitime" && d.locationInfo.countryCode === "JP" && d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    check("福岡塔、太宰府、柳川、門司港、由布院、別府都歸到福岡地區", [{ lat: 33.5933, lng: 130.3515 }, { lat: 33.5196, lng: 130.5354 }, { lat: 33.1631, lng: 130.4058 }, { lat: 33.9446, lng: 130.9617 }, { lat: 33.2650, lng: 131.358 }, { lat: 33.2846, lng: 131.4914 }].every(p => findRegion(p)?.key === "fukuoka"));
+    // 關門海峽幸運草車票（手寫，Camilla 選甲）：潮風號、Sanden 巴士、關門汽船各搭一次
+    const clover = d.passes.find(p => p.id === "pass_TRN_KIT_CLOVER")!;
+    check("幸運草車票 ¥1,000、三條規則都限搭 1 次", clover?.price === 1000 && clover.transportCoverage!.rules.length === 3 && clover.transportCoverage!.rules.every(r => r.maxRides === 1));
+    const hop = (from: string, to: string, mode: "rail" | "bus" | "ferry", operatorName: string, fare: number): LegInput => ({ dayIndex: 1, fromName: from, toName: to, status: "ok", options: [
+      { minutes: 10, fare, steps: [{ mode, operatorName, lineName: "", minutes: 10, fromStop: { name: from }, toStop: { name: to } }] },
+    ] });
+    // 繞一圈：潮風號（測試票價 500）→ 走人道隧道 → Sanden 巴士（240）→ 關門汽船回門司港（400）
+    const loop = [
+      hop("九州鉄道記念館駅", "関門海峡めかり駅", "rail", "平成筑豊鉄道", 500),
+      hop("御裳川", "唐戸", "bus", "サンデン交通", 240),
+      hop("下関唐戸", "門司港", "ferry", "関門汽船", 400),
+    ];
+    const cloverRide = (legs: LegInput[]) => run({ ...d, passes: [clover] }, [{ dayIndex: 1, items: [ticket("tkt_KYUSHU_RAILWAY_MUSEUM")] }], "2027-04-10", legs)
+      .results.find(r => r.components.some(c => c.id === "pass_TRN_KIT_CLOVER"))?.components.find(c => c.name.startsWith("交通路段"))?.subtotal;
+    check("繞關門海峽一圈：三段都被幸運草車票涵蓋，交通自付 ¥0", cloverRide(loop) === 0, String(cloverRide(loop)));
+    check("關門汽船搭兩次：第二次自付 ¥400（各限一次）", cloverRide([...loop, hop("門司港", "下関唐戸", "ferry", "関門汽船", 400)]) === 400, String(cloverRide([...loop, hop("門司港", "下関唐戸", "ferry", "関門汽船", 400)])));
+    // 沒涵蓋到任何一段時，通票只會更貴，引擎不列出這張票（undefined）；有列出的話交通也要自付 ¥230
+    const nishitetsu = cloverRide([hop("門司港駅前", "和布刈", "bus", "西鉄バス", 230)]);
+    check("西鐵巴士（門司港站～和布刈）不涵蓋", nishitetsu === undefined || nishitetsu === 230, String(nishitetsu));
+  }
+
   console.log("\n義大利（2026-12-09 新地區，Camilla 選 1甲＝羅馬＋佛羅倫斯＋威尼斯）");
   {
     const d = getMockData("italy");
@@ -2070,7 +2102,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // 抓匯率的重試與分開記帳（2026-12-10 Camilla 選乙）：用假的 fetch，照順序回應
     const row = (d: string, twd: string, jpy: string, gbp: string, krw: string) => [d, twd, jpy, gbp, "7.8", krw, "1.3", "1.3", "7.1", "0.65", "16000", "35", "4.4", "58", "1.05", "-", "-", "-", "25000"];
     const cbcJson = { data: { dataSets: [row("20261029", "32.0", "160", "1.25", "1400")] } };
-    const mopJson = [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }];
+    const mopOnly = [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }];
+    // 2026-12-11 Frankfurter 改成一次拿全部貨幣：回應裡有什麼就補什麼（這裡放澳門幣、福林、克朗、法郎）
+    const mopJson = [...mopOnly, { date: "2026-10-29", base: "HKD", quote: "HUF", rate: 43.3 }, { date: "2026-10-29", base: "HKD", quote: "CZK", rate: 2.88 }, { date: "2026-10-29", base: "HKD", quote: "CHF", rate: 0.11 }];
     const fake = (steps: (unknown | "throw" | number)[]) => {
       const urls: string[] = [];
       const fn = (async (url: string) => {
@@ -2086,7 +2120,16 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const log = (sv: string, r: string) => { fails.push(`${sv}:${r}`); };
     let f = fake([cbcJson, mopJson]);
     let got = await loadFxRates(f.fn, log);
-    check("匯率：兩邊都成功不記失敗，有澳門幣", got?.extra?.codes.join() === "MOP" && fails.length === 0 && f.urls.length === 2);
+    check("匯率：兩邊都成功不記失敗，有澳門幣、福林、克朗、法郎", got?.extra?.codes.join() === "MOP,HUF,CZK,CHF" && fails.length === 0 && f.urls.length === 2, got?.extra?.codes.join());
+    check("補充貨幣不帶清單：網址只寫 base=HKD，新地區不用改程式", f.urls[1]?.endsWith("/v2/rates?base=HKD"), f.urls[1]);
+    // 手算：1 港幣 ＝ 32/7.8 台幣；1 港幣 ＝ 43.3 福林 → 福林 17,990 ＝ 17,990 × (32/7.8) / 43.3 ≈ NT$1,705
+    check("福林經港幣換算：Ft 17,990 ≈ NT$1,705", toTwd(17990, "HUF", got) === Math.round(17990 * (32 / 7.8) / 43.3) && toTwd(17990, "HUF", got) === 1705, String(toTwd(17990, "HUF", got)));
+    check("克朗、法郎也換得出台幣：Kč 2,700 ≈ NT$3,846、CHF 100 ≈ NT$3,730", toTwd(2700, "CZK", got) === 3846 && toTwd(100, "CHF", got) === 3730, `${toTwd(2700, "CZK", got)} ${toTwd(100, "CHF", got)}`);
+    fails.length = 0;
+    f = fake([cbcJson, mopOnly]);
+    got = await loadFxRates(f.fn, log);
+    check("匯率：Frankfurter 只回澳門幣 → 澳門照常有、法郎沒有就不顯示約 NT$，不算失敗", toTwd(100, "MOP", got) === 398 && toTwd(100, "CHF", got) === undefined && fails.length === 0 && fxKeepMs(got!) === 12 * 3600 * 1000, fails.join());
+    fails.length = 0;
     f = fake(["throw", cbcJson, mopJson]);
     got = await loadFxRates(f.fn, log);
     check("匯率：央行第一次逾時、重試成功 → 有匯率，記一筆「重試成功」", !!got && fails.join() === "fx:retried" && f.urls.filter(u => u === FX_SOURCE.url).length === 2, fails.join());
@@ -2120,7 +2163,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // AbortSignal.timeout 到時 fetch 丟的就是這個錯誤
     const timedOut = new DOMException("The operation was aborted due to timeout", "TimeoutError");
     check("逾時記成「逾時」，其他連線錯誤記成「連線失敗」", netReason(timedOut) === "timeout" && netReason(new TypeError("fetch failed")) === "network" && reasonLabel("timeout").includes("逾時"), String(timedOut));
-    check("/admin 匯率分成央行與澳門幣補充，讀行程對地點另一行", FAILURE_SERVICES.fx.includes("央行") && FAILURE_SERVICES.fx_extra.includes("澳門") && !!FAILURE_SERVICES.paste_place);
+    check("/admin 匯率分成央行與 Frankfurter 補充，讀行程對地點另一行", FAILURE_SERVICES.fx.includes("央行") && FAILURE_SERVICES.fx_extra.includes("Frankfurter") && !!FAILURE_SERVICES.paste_place);
     check("Upstash 連不上：記帳不丟錯誤（不能拖垮正常回應）", await recordFailure("fx", "network").then(() => true, () => false));
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;

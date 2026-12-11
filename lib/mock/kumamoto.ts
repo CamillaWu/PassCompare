@@ -5,6 +5,11 @@ import { WAKUWAKU_1DAY_1 } from "./extracted/wakuwaku-1day-1";
 import { WAKUWAKU_1DAY_KENAI } from "./extracted/wakuwaku-1day-kenai";
 import { JR_KYUSHU_SOUTH_3 } from "./extracted/jr-kyushu-south-3";
 import { SUNQ_SOUTH_3 } from "./extracted/sunq-south-3";
+import { FUKUOKA_JR_KYUSHU_NORTH_3 } from "./extracted/fukuoka-jr-kyushu-north-3";
+import { FUKUOKA_JR_KYUSHU_NORTH_5 } from "./extracted/fukuoka-jr-kyushu-north-5";
+import { FUKUOKA_SUNQ_NORTH_2 } from "./extracted/fukuoka-sunq-north-2";
+import { FUKUOKA_SUNQ_NORTH_3 } from "./extracted/fukuoka-sunq-north-3";
+import { SSNK } from "./extracted/ssnk";
 
 // ==========================================
 // 熊本＋阿蘇
@@ -12,7 +17,9 @@ import { SUNQ_SOUTH_3 } from "./extracted/sunq-south-3";
 // 2026-12-10 新地區（下一批熱門地區 #6，PRD 4.2）。路線：日本用 NAVITIME。
 // 通票：4 張由對話中的 Claude（Sonnet 5.5）讀官方條款（わくわく1dayパス 區間①、縣內版、JR 九州南九州 3 日、SUNQ 南部九州 3 日；
 //   程式檢查通過、尚無 AI 獨立核對，契約 v3.30 決定 66），熊本市電兩張＋しろめぐりん手寫（kumamoto-transport.ts）。
-//   JR 九州全九州、北部九州、SUNQ 北部／全九州和福岡共用，等福岡分支合併後再一起接（現在 main 沒有）。
+//   和福岡共用的 JR 九州北部 3／5 日、SUNQ 北部 2／3 日、SSNK（九州新幹線博多～熊本）直接用福岡讀好的檔（12-11 福岡合併後接）。
+//   這幾張的 applicableArea 寫的是福岡那批的城市；applicableArea 只管景點涵蓋，這幾張都是交通票，所以不影響熊本的比價。
+//   JR 九州全九州、SUNQ 全九州兩區都還沒讀。
 // 門票：只收對過各景點自己官網的價（2026-12-11 查，vault《03 驗證/對照表/【對照表】比價王：名古屋熊本門票價格》）。
 // 座標：Claude 依地圖估的位置，之後用 Google 地點對一次。
 // ==========================================
@@ -71,5 +78,6 @@ export const KUMAMOTO_DATA: CityData = {
   passes: [
     ...KUMAMOTO_HANDWRITTEN,
     WAKUWAKU_1DAY_1, WAKUWAKU_1DAY_KENAI, JR_KYUSHU_SOUTH_3, SUNQ_SOUTH_3,
+    FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_2, FUKUOKA_SUNQ_NORTH_3, SSNK,
   ],
 };

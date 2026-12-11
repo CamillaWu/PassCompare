@@ -15,6 +15,7 @@ import { DSP_120H } from "./extracted/dsp-120h";
 import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
 import { BUSAN_DATA } from "./busan";
 import { HONGKONG_DATA } from "./hongkong";
+import { FUKUOKA_DATA } from "./fukuoka";
 import { ITALY_DATA } from "./italy";
 import { NAGOYA_DATA } from "./nagoya";
 import { KUMAMOTO_DATA } from "./kumamoto";
@@ -977,6 +978,9 @@ const MOCK_DB: Record<string, CityData> = {
   釜山: BUSAN_DATA,
   hongkong: HONGKONG_DATA,
   香港: HONGKONG_DATA,
+  // 福岡 2026-12-09 加入：通票讀條款暫停中，先帶示範資料警告（不在 REAL_DATA_REGIONS）
+  fukuoka: FUKUOKA_DATA,
+  福岡: FUKUOKA_DATA,
   // 義大利 2026-12-09 加入；通票 12-10 接好後進 REAL_DATA_REGIONS
   italy: ITALY_DATA,
   義大利: ITALY_DATA,
