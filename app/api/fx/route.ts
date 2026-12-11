@@ -4,7 +4,7 @@ import { recordFailure } from "@/lib/failure-log";
 
 /**
  * 約略台幣用的匯率（UJM B 站，2026-11-26）。中央銀行開放資料，伺服器記憶體留 12 小時
- * （政府資料開放授權，可以保存）；補充貨幣（澳門幣、福林、克朗、法郎）沒補齊的只留 10 分鐘（lib/fx.ts fxKeepMs）。
+ * （政府資料開放授權，可以保存）；央行沒有、向 Frankfurter 補的貨幣沒補到的只留 10 分鐘（lib/fx.ts fxKeepMs）。
  * 抓不到就回上一次的，也沒有就回 null，畫面不顯示約 NT$
  */
 let kept: { at: number; rates: FxRates } | null = null;
