@@ -2041,7 +2041,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // 抓匯率的重試與分開記帳（2026-12-10 Camilla 選乙）：用假的 fetch，照順序回應
     const row = (d: string, twd: string, jpy: string, gbp: string, krw: string) => [d, twd, jpy, gbp, "7.8", krw, "1.3", "1.3", "7.1", "0.65", "16000", "35", "4.4", "58", "1.05", "-", "-", "-", "25000"];
     const cbcJson = { data: { dataSets: [row("20261029", "32.0", "160", "1.25", "1400")] } };
-    const mopJson = [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }];
+    const mopOnly = [{ date: "2026-10-29", base: "HKD", quote: "MOP", rate: 1.03 }];
+    // 2026-12-11 加福林、克朗、法郎：同一個 Frankfurter 請求一起回
+    const mopJson = [...mopOnly, { date: "2026-10-29", base: "HKD", quote: "HUF", rate: 43.3 }, { date: "2026-10-29", base: "HKD", quote: "CZK", rate: 2.88 }, { date: "2026-10-29", base: "HKD", quote: "CHF", rate: 0.11 }];
     const fake = (steps: (unknown | "throw" | number)[]) => {
       const urls: string[] = [];
       const fn = (async (url: string) => {
@@ -2057,7 +2059,16 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const log = (sv: string, r: string) => { fails.push(`${sv}:${r}`); };
     let f = fake([cbcJson, mopJson]);
     let got = await loadFxRates(f.fn, log);
-    check("匯率：兩邊都成功不記失敗，有澳門幣", got?.extra?.codes.join() === "MOP" && fails.length === 0 && f.urls.length === 2);
+    check("匯率：兩邊都成功不記失敗，有澳門幣、福林、克朗、法郎", got?.extra?.codes.join() === "MOP,HUF,CZK,CHF" && fails.length === 0 && f.urls.length === 2, got?.extra?.codes.join());
+    check("補充貨幣一次請求：網址要的是 MOP,HUF,CZK,CHF", f.urls[1]?.endsWith("base=HKD&quotes=MOP,HUF,CZK,CHF"), f.urls[1]);
+    // 手算：1 港幣 ＝ 32/7.8 台幣；1 港幣 ＝ 43.3 福林 → 福林 17,990 ＝ 17,990 × (32/7.8) / 43.3 ≈ NT$1,705
+    check("福林經港幣換算：Ft 17,990 ≈ NT$1,705", toTwd(17990, "HUF", got) === Math.round(17990 * (32 / 7.8) / 43.3) && toTwd(17990, "HUF", got) === 1705, String(toTwd(17990, "HUF", got)));
+    check("克朗、法郎也換得出台幣：Kč 2,700 ≈ NT$3,846、CHF 100 ≈ NT$3,730", toTwd(2700, "CZK", got) === 3846 && toTwd(100, "CHF", got) === 3730, `${toTwd(2700, "CZK", got)} ${toTwd(100, "CHF", got)}`);
+    fails.length = 0;
+    f = fake([cbcJson, mopOnly]);
+    got = await loadFxRates(f.fn, log);
+    check("匯率：只補到澳門幣 → 澳門照常有，記一筆 fx_extra:bad_data，只留 10 分鐘就重抓", toTwd(100, "MOP", got) === 398 && toTwd(100, "CHF", got) === undefined && fails.join() === "fx_extra:bad_data" && fxKeepMs(got!) === FX_KEEP_NO_EXTRA_MS, fails.join());
+    fails.length = 0;
     f = fake(["throw", cbcJson, mopJson]);
     got = await loadFxRates(f.fn, log);
     check("匯率：央行第一次逾時、重試成功 → 有匯率，記一筆「重試成功」", !!got && fails.join() === "fx:retried" && f.urls.filter(u => u === FX_SOURCE.url).length === 2, fails.join());

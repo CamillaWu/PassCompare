@@ -141,7 +141,7 @@ function passLabel(p: Pass): string {
   return p.groupName ?? p.name;
 }
 
-/** 匯率出處：用到澳門幣這類央行沒有、另外向 Frankfurter 補的貨幣，兩個都寫 */
+/** 匯率出處：用到澳門幣、福林、克朗、法郎這類央行沒有、另外向 Frankfurter 補的貨幣，兩個都寫 */
 function fxSourceName(currencies: string[]): string {
   return currencies.some(c => EXTRA_VIA_HKD.includes(c)) ? `${FX_SOURCE.name}、${FX_EXTRA_SOURCE.name}` : FX_SOURCE.name;
 }

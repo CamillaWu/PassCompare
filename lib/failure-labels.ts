@@ -13,7 +13,7 @@ export const FAILURE_SERVICES = {
   geocode: "住宿地址",
   // 2026-12-10 拆成兩行（Camilla 選乙）：央行失敗影響所有外幣，補澳門幣失敗只影響澳門，分開才知道嚴不嚴重
   fx: "匯率（央行）",
-  fx_extra: "匯率（澳門幣補充）",
+  fx_extra: "匯率（澳門幣、福林、克朗、法郎補充）",
   paste: "貼上行程",
   // 2026-12-10：讀行程時對地點打 Google 出錯，原本默默當成「沒搜到」，/admin 看不到
   paste_place: "貼上行程：對地點（Google）",
