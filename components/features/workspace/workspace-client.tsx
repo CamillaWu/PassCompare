@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
-import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging } from "@/lib/types/schema";
+import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging, type ResidencyZone } from "@/lib/types/schema";
 import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
 import { AI_NOTE, ResourceCard, type ResourceData } from "@/components/features/discovery/resource-card";
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
@@ -62,6 +62,9 @@ function subscribeMobile(cb: () => void) {
   return () => m.removeEventListener("change", cb);
 }
 const useIsMobile = () => useSyncExternalStore(subscribeMobile, () => window.matchMedia(MOBILE_QUERY).matches, () => false);
+
+/** 居民身分存在瀏覽器的鍵（決定 69） */
+const RESIDENCY_KEY = "passcompare:residency";
 
 export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample, near }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
@@ -292,7 +295,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 比價等畫面畫完才算（2026-12-02 Camilla 回報刪地點、刪住宿很卡）：刪掉的東西先從畫面消失，比價下一拍再算，
   // 算的這段時間結果區先顯示上一次的。連續改好幾下只算最後一次。
   // 行程、路段、日期、還沒排的包成同一份一起延後，算的時候一定對得上，不會拿新行程配舊路段
-  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems, unscheduled }), [segments, legsByGroup, startDate, hasItems, unscheduled]);
+  // 居民身分（v3.32，決定 69，2026-12-11 Camilla 選乙：開關放在比價結果上方、台幣切換旁）。
+  // 存在瀏覽器、不存進行程：身分是「這個人」的，換一份行程也一樣；分享連結給朋友時，朋友的身分不一定跟你一樣
+  const [residency, setResidencyState] = useState<ResidencyZone | undefined>(undefined);
+  useEffect(() => { if (localStorage.getItem(RESIDENCY_KEY) === "EEA") setResidencyState("EEA"); }, []);
+  const setResidency = (r: ResidencyZone | undefined) => {
+    if (r) localStorage.setItem(RESIDENCY_KEY, r); else localStorage.removeItem(RESIDENCY_KEY);
+    setResidencyState(r);
+  };
+  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems, unscheduled, residency }), [segments, legsByGroup, startDate, hasItems, unscheduled, residency]);
   const [paintedInput, setPaintedInput] = useState(engineInput);
   useEffect(() => {
     // requestAnimationFrame 在下一次畫面更新前執行，裡面再排 setTimeout，就一定在畫面更新之後
@@ -301,7 +312,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     return () => { cancelAnimationFrame(r); clearTimeout(t); };
   }, [engineInput]);
   const comparisons: { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }[] = useMemo(() => {
-    const { segments, legsByGroup, startDate, hasItems, unscheduled } = paintedInput;
+    const { segments, legsByGroup, startDate, hasItems, unscheduled, residency } = paintedInput;
     if (!hasItems) return [];
     return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
       const i = segments.indexOf(sg);
@@ -321,6 +332,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         itinerary: { days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
         legs,
         userInfo: { language: "zh-TW" },
+        ...(residency ? { residency } : {}),
       });
       return {
         name: sg.name,
@@ -660,6 +672,22 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const moneyNote = fx
     ? (money === "twd" ? `・台幣為中央銀行 ${fx.date.slice(5).replace("-", "/")} 匯率約略換算` : "")
     : fxFailed ? `・暫時抓不到匯率，金額用當地貨幣（${localSymbols}）顯示` : "";
+  // 居民價開關（決定 69）：只有行程裡有分價門票（引擎寫了「居民價」那條計算前提）才出現，其他地區看不到。
+  // 用引擎的結果判斷，不另外掃資料：引擎看的是行程裡真的有的票，跟收據說的一致
+  const hasResidentPrice = comparisons.some(c => c.response.assumptions.some(a => a.key === "residency_price"));
+  const residencySwitch = hasResidentPrice ? (
+    <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+      <span className="whitespace-nowrap" title="歐洲經濟區＝歐盟＋冰島、挪威、列支敦斯登。羅浮宮、凡爾賽等對區外旅客收比較高的票價">門票價</span>
+      <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
+        {([undefined, "EEA"] as const).map(r => (
+          <button key={r ?? "none"} onClick={() => setResidency(r)} aria-pressed={residency === r}
+            className={`whitespace-nowrap px-2.5 py-1 ${residency === r ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
+            {r ? "歐洲居民" : "非歐洲居民"}
+          </button>
+        ))}
+      </span>
+    </span>
+  ) : null;
   // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
   const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({ picks: true, attraction: false, transport: false });
   const sectionHeader = (key: string, title: string, border: string, count?: number) => (
@@ -1068,10 +1096,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
            {comparisons.length > 0 && (
              <p className="mt-0.5 text-xs text-slate-500" suppressHydrationWarning>購買前請以官網為準{moneyNote}</p>
            )}
+           {residencySwitch && <div className="mt-1.5">{residencySwitch}</div>}
          </div>
          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
-           {comparisons.length > 0 && currencyToggle}
+           {comparisons.length > 0 && (residencySwitch ? (
+             <span className="inline-flex flex-wrap items-center justify-end gap-x-4 gap-y-1">{residencySwitch}{currencyToggle}</span>
+           ) : currencyToggle)}
            {/* 以官網為準（2026-12-07 Camilla 選甲：放在結果標題下一行灰字）。整頁只說一次：
                每張方案都放會重複到沒人看；放頁尾等於沒放。佔滿一整列，才會換行到標題下方 */}
            {comparisons.length > 0 && (
@@ -1169,7 +1200,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
+        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencySwitch} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}
