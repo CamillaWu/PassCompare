@@ -1957,6 +1957,65 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const vis = pick(run(only("pass_TRN_PAR_VISITE1"), rideDay, "2027-05-20", legs), "pass_TRN_PAR_VISITE1");
     check("Paris Visite 1 日含機場：地鐵、RER 都涵蓋，TGV 不含 → 30.6＋80＝€110.6", vis?.price_total === 110.6, String(vis?.price_total));
   }
+  console.log("\n德國：慕尼黑＋新天鵝堡、柏林（2026-12-11 接進網站）");
+  {
+    const d = getMockData("germany");
+    check("德國是歐元、Google 路線、國家 DE、不帶 MOCK_DATA", d.locationInfo.currencyCode === "EUR" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "DE" && !d.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標、有官網", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite));
+    check("慕尼黑王宮、新天鵝堡、柏林電視塔都歸到德國；薩爾斯堡還是奧地利", [{ lat: 48.1414, lng: 11.5781 }, { lat: 47.5576, lng: 10.7498 }, { lat: 52.5208, lng: 13.4094 }].every(p => findRegion(p)?.key === "germany") && findRegion({ lat: 47.8, lng: 13.04 })?.key === "austria");
+    // 對話讀的 24 張（契約 v3.30，決定 66）：檢查方式要誠實標，說明文字不能寫「經 AI 核對」
+    const read24 = d.passes.filter(p => p.review?.method === "autocheck+session_read");
+    check("對話讀的通票 24 張都標 autocheck+session_read、說明沒寫經 AI 核對", read24.length === 24 && read24.every(p => !p.rawTerms?.includes("AI 核對，")), String(read24.length));
+    // 官網價（12-09 即時，vault【分析】下一批熱門地區候選清單）
+    const price = (id: string) => d.passes.find(p => p.id === id)?.price;
+    check("City Pass 1～5 日 €55.90／76.90／91.90／104.90／113.90", [55.9, 76.9, 91.9, 104.9, 113.9].every((v, i) => price(`pass_ATT_MUC_CP${i + 1}`) === v));
+    check("Munich Card 1～5 日 €16.90／24.90／29.90／34.90／40.90", [16.9, 24.9, 29.9, 34.9, 40.9].every((v, i) => price(`pass_TRN_MUC_MC${i + 1}`) === v));
+    check("WelcomeCard AB 48h～6 天 €28.50／39.50／49.50／53.50／58.50；all inclusive €99～179", [28.5, 39.5, 49.5, 53.5, 58.5].every((v, i) => price(`pass_TRN_BER_WCAB${i + 2}`) === v) && [99, 119, 139, 159, 179].every((v, i) => price(`pass_ATT_BER_WCAI${i + 2}`) === v));
+    check("博物館島 €62、Museum Pass €32、城堡 14 日票 €40、Bayern-Ticket €34", price("pass_ATT_BER_WCMI") === 62 && price("pass_ATT_BER_MP3") === 32 && price("pass_ATT_BAV_SB14") === 40 && price("pass_RAIL_BAV_BYT") === 34);
+    // 手寫 3 張用 2027 價（Camilla：MVV、BVG 用 2027 價）；BVG 7 日票 2026 起停售
+    check("手寫：MVV 一日 €10.80、週票 €25.80、BVG 24 小時 €11.50", price("pass_TRN_MUC_MVVDAY") === 10.8 && price("pass_TRN_MUC_MVVWEEK") === 25.8 && price("pass_TRN_BER_BVG24") === 11.5);
+    // 契約 v3.31 第三十二節：Bayern-Ticket 03:00 換日、平日 9:00 起；Munich City Pass 06:00 換日
+    const bay = d.passes.find(p => p.id === "pass_RAIL_BAV_BYT")!;
+    check("Bayern-Ticket：換日 03:00、平日 9:00 起、週末從換日起，時段都附原文", bay.dayBoundary === "03:00" && bay.hoursOfUse?.length === 2 && bay.hoursOfUse[0].from === "09:00" && bay.hoursOfUse[0].weekdays?.join() === "1,2,3,4,5" && !bay.hoursOfUse[1].from && bay.hoursOfUse.every(h => h.evidence?.length), JSON.stringify(bay.hoursOfUse));
+    check("Munich City Pass 1～5 日、Munich Card 2～5 日換日 06:00；Munich Card 24 小時不填", [1, 2, 3, 4, 5].every(n => d.passes.find(p => p.id === `pass_ATT_MUC_CP${n}`)?.dayBoundary === "06:00") && [2, 3, 4, 5].every(n => d.passes.find(p => p.id === `pass_TRN_MUC_MC${n}`)?.dayBoundary === "06:00") && !d.passes.find(p => p.id === "pass_TRN_MUC_MC1")?.dayBoundary);
+    // 條款原名要對得到門票，讀完條款才算得出省多少
+    const covered = (id: string) => d.passes.find(p => p.id === id)!.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId!).sort().join();
+    check("城堡 14 日票對到王宮、寶物館、劇院、寧芬堡、馬廄、巴伐利亞雕像、新天鵝堡（不含高天鵝堡）", covered("pass_ATT_BAV_SB14") === ["tkt_FUS_NEUSCHWANSTEIN", "tkt_MUC_BAVARIA", "tkt_MUC_CUVILLIES", "tkt_MUC_MARSTALL", "tkt_MUC_NYMPHENBURG", "tkt_MUC_RESIDENZ", "tkt_MUC_TREASURY"].sort().join(), covered("pass_ATT_BAV_SB14"));
+    check("City Pass 對到 10 張慕尼黑門票", covered("pass_ATT_MUC_CP1").split(",").length === 10, covered("pass_ATT_MUC_CP1"));
+    check("博物館島卡對到博物館島 5 館", covered("pass_ATT_BER_WCMI") === ["tkt_BER_ALTES_MUSEUM", "tkt_BER_ALTE_NATIONALGALERIE", "tkt_BER_BODE", "tkt_BER_NEUES_MUSEUM", "tkt_BER_PERGAMON_PANORAMA"].sort().join(), covered("pass_ATT_BER_WCMI"));
+    // 手算：柏林一天博物館島 5 館：新 14＋舊 14＋博德 14＋舊國家美術館 16＋全景館 12 ＝ €70。
+    // Museum Pass €32 全包 → €32；博物館島卡 €62；all inclusive 48h €99 只含新、舊國家、全景 → 99＋14＋14 ＝ €127
+    {
+      const out = run(d, [{ dayIndex: 1, items: ["tkt_BER_NEUES_MUSEUM", "tkt_BER_ALTES_MUSEUM", "tkt_BER_BODE", "tkt_BER_ALTE_NATIONALGALERIE", "tkt_BER_PERGAMON_PANORAMA"].map(ticket) }]);
+      const total = (id: string) => out.results.find(r => r.components.some(c => c.id === id))?.price_total;
+      check("柏林博物館島一天：單買 €70", out.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 70);
+      check("Museum Pass €32 最划算；博物館島卡 €62、all inclusive 48h €127", total("pass_ATT_BER_MP3") === 32 && out.results.find(r => r.isBestValue)?.components.some(c => c.id === "pass_ATT_BER_MP3") === true && total("pass_ATT_BER_WCMI") === 62 && total("pass_ATT_BER_WCAI2") === 127, JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
+    }
+    // 手算：慕尼黑第 1 天王宮 10＋寶物館 10＋寧芬堡 10＋德意志博物館 16，第 2 天新天鵝堡 21 → 單買 €67。
+    // 城堡 14 日票 €40 含前三個與新天鵝堡 → 40＋16 ＝ €56；City Pass 2 日 €76.90 不含新天鵝堡 → 76.90＋21 ＝ €97.90
+    {
+      const out = run(d, [
+        { dayIndex: 1, items: ["tkt_MUC_RESIDENZ", "tkt_MUC_TREASURY", "tkt_MUC_NYMPHENBURG", "tkt_MUC_DEUTSCHES_MUSEUM"].map(ticket) },
+        { dayIndex: 2, items: [ticket("tkt_FUS_NEUSCHWANSTEIN")] },
+      ]);
+      const total = (id: string) => out.results.find(r => r.components.some(c => c.id === id))?.price_total;
+      check("慕尼黑＋新天鵝堡兩天：單買 €67", out.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 67);
+      check("城堡 14 日票 €56 最划算；City Pass 2 日 €97.90", total("pass_ATT_BAV_SB14") === 56 && out.results.find(r => r.isBestValue)?.components.some(c => c.id === "pass_ATT_BAV_SB14") === true && Math.abs((total("pass_ATT_MUC_CP2") ?? 0) - 97.9) < 0.005, JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
+    }
+    // 交通改站清單（12-10 她選）：Zone M 站表 1,685 站，Google 回的站名（Marienplatz、Odeonsplatz）要對得到。
+    // 手算：兩段 U-Bahn 各 €4.20 ＝ €8.40；MVV 一日票 €10.80 不划算但兩段都涵蓋（另付 0）；
+    // 第三段到 Füssen（不在 Zone M）照單買
+    {
+      const uLeg = (from: string, to: string, fare = 4.2): LegInput => ({ dayIndex: 1, fromName: from, toName: to, status: "ok", options: [
+        { minutes: 10, fare, steps: [{ mode: "subway", operatorName: "MVG", lineName: "U3", minutes: 6, fromStop: { name: from }, toStop: { name: to } }] },
+      ] });
+      const out = run(d, [{ dayIndex: 1, lodging: { name: "Marienplatz" }, items: [ticket("tkt_MUC_RESIDENZ")] }], undefined,
+        [uLeg("Marienplatz", "Odeonsplatz"), uLeg("Odeonsplatz", "Münchner Freiheit"), uLeg("Münchner Freiheit", "Füssen", 30)]);
+      const mvv = out.results.find(r => r.components.some(c => c.id === "pass_TRN_MUC_MVVDAY"));
+      const legs = (mvv?.components ?? []).filter(c => c.name.startsWith("交通路段"));
+      check("MVV 一日票：Marienplatz→Odeonsplatz→Münchner Freiheit 涵蓋，到 Füssen 照單買 €30", legs.length === 1 && legs[0].subtotal === 30, JSON.stringify(legs.map(c => [c.name, c.subtotal])));
+    }
+  }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）");
   {
     const d = getMockData("macau");
@@ -2624,6 +2683,48 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("沒填換日時間：照舊看行程的第幾天（舊資料結果不變）→ ¥2,000", noBoundary?.price_total === 2000, JSON.stringify(noBoundary && noBoundary.price_total));
     const bComp = weekday?.components.find(c => c.id === "pass_TRN_TEST_HOURS");
     check("通票說明寫平日、週末時段與換日時間", !!bComp?.notes?.includes("週一二三四五 09:00 起（到隔天 03:00）") && !!bComp?.notes?.includes("每天 03:00 換日"), bComp?.notes);
+  }
+
+  console.log("\n倫敦、紐約地區資料（2026-12-11 接上網站）");
+  {
+    const ldn = getMockData("london"), ny = getMockData("newyork");
+    check("倫敦、紐約是真資料：不帶 MOCK_DATA", !ldn.meta.flags.includes("MOCK_DATA") && !ny.meta.flags.includes("MOCK_DATA"));
+    check("倫敦 16 張通票（London Pass 8、Explorer 6、Uber Boat 2）、紐約 21 張", ldn.passes.length === 16 && ny.passes.length === 21, `${ldn.passes.length}/${ny.passes.length}`);
+    const price = (id: string) => ny.passes.find(p => p.id === id)?.price;
+    check("CityPASS 系列售價含每張 US$2 手續費：149→151、109→111、259→261", price("pass_ATT_NYC_CP") === 151 && price("pass_ATT_NYC_C3") === 111 && price("pass_ATT_NYC_CALL") === 261, `${price("pass_ATT_NYC_CP")}/${price("pass_ATT_NYC_C3")}/${price("pass_ATT_NYC_CALL")}`);
+    check("Go City 紐約沒有手續費：全包 1 天照官網價", ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price === 169, String(ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price));
+    const lp3 = ldn.passes.find(p => p.id === "pass_ATT_LON_LP3")!;
+    check("London Pass 3 天有 credits 上限 £670，每個景點有業者單買價", lp3.valueCap?.amount === 670 && lp3.coverage.every(c => typeof c.capPrice === "number"), String(lp3.valueCap?.amount));
+    const matched = (passId: string, attrId: string) => {
+      const p = [...ldn.passes, ...ny.passes].find(x => x.id === passId)!;
+      const a = [...ldn.attractions, ...ny.attractions].find(x => x.id === attrId)!;
+      return p.coverage.some(c => c.match?.ticketId && a.ticketOptions.some(t => t.id === c.match!.ticketId));
+    };
+    check("名稱比對：London Pass 對到倫敦塔、聖保羅（條款寫彎引號 St Paul’s）", matched("pass_ATT_LON_LP3", "attr_LON_001") && matched("pass_ATT_LON_LP3", "attr_LON_003"));
+    check("名稱比對：Go City 與 CityPASS 兩種寫法都對到峭石之巔、帝國大廈", matched("pass_ATT_NYC_GCAI3", "attr_NYC_002") && matched("pass_ATT_NYC_CP", "attr_NYC_002") && matched("pass_ATT_NYC_CP", "attr_NYC_001"));
+
+    const zones = ldn.cities[0].fareZones ?? [];
+    const st = (n: string) => zones.find(z => z.name === n)!;
+    check("倫敦分區來自 TfL 開放資料，超過 400 站", zones.length > 400 && zones.every(z => z.source === "tfl_open_data"), String(zones.length));
+    check("Oxford Circus 在 1 區；Stratford 是 2／3 交界", st("Oxford Circus Underground Station")?.zone === 1 && st("Stratford Underground Station")?.alsoZone === 2, JSON.stringify([st("Oxford Circus Underground Station"), st("Stratford Underground Station")]));
+
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+    const stop = (n: string) => ({ name: n.replace(/ Underground Station$/, ""), lat: st(n).lat!, lng: st(n).lng! });
+    const ride = (a: string, b: string, fare: number, mode: "subway" | "ferry" = "subway", op = "London Underground"): LegInput => ({
+      dayIndex: 1, fromName: a, toName: b, status: "ok",
+      options: [{ minutes: 20, fare, steps: [{ mode, operatorName: op, lineName: "x", minutes: 15, fromStop: stop(a), toStop: stop(b) }] }],
+    });
+    const baseline = (legs: LegInput[]) => run(ldn, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    const z1 = baseline(Array.from({ length: 6 }, () => ride("Oxford Circus Underground Station", "Bank Underground Station", 3)));
+    check("真資料：1 區搭 6 趟 £18 → 每日上限 £8.90", near(z1.price_total, 8.9), String(z1.price_total));
+    const z3 = baseline(Array.from({ length: 4 }, () => ride("Oxford Circus Underground Station", "Wimbledon Underground Station", 3.8)));
+    check("真資料：坐到 Wimbledon（3 區）£15.20 → £10.50", near(z3.price_total, 10.5), String(z3.price_total));
+    const boat = baseline(Array.from({ length: 3 }, () => ride("Oxford Circus Underground Station", "Bank Underground Station", 6.5, "ferry", "Uber Boat by Thames Clippers")));
+    check("河船不進 TfL 封頂（官網原文）：3 趟 £19.50 照付", near(boat.price_total, 19.5), String(boat.price_total));
+
+    const nyCap = ny.cities[0].fareCaps?.[0];
+    check("紐約 OMNY 首刷起 7 天 $35，地鐵＋公車", nyCap?.period === "rolling_7_days" && nyCap.tiers[0].amount === 35 && nyCap.modes?.join() === "subway,bus");
+    check("美金顯示成 US$（跟台幣分得出來）", formatMoney(46, "USD").startsWith("US$"), formatMoney(46, "USD"));
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
