@@ -184,6 +184,15 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Go City 羅馬 Explorer", passName: "選 6 個", summary: "33 個景點與導覽任選 6 個，第一次使用起 30 天；多數要預約。" },
   gocity_rome_explorer_7: { file: "gocity-rome-explorer-7.ts", exportName: "GOCITY_ROME_EXPLORER_7", id: "pass_ATT_ROM_GCEX7", cities: ["羅馬"], category: "attraction",
     groupName: "Go City 羅馬 Explorer", passName: "選 7 個", summary: "33 個景點與導覽任選 7 個，第一次使用起 30 天；多數要預約。" },
+  // 2026-12-10 巴黎（照規則挑官方票，PRD 4.2）。對話中的 Sonnet 讀（決定 66），Museum Pass 每館一次、8 館要預約（標警示照算）
+  paris_museum_2: { file: "paris-museum-pass-2.ts", exportName: "PARIS_MUSEUM_PASS_2", id: "pass_ATT_PAR_PMP2", cities: ["巴黎"], category: "attraction",
+    groupName: "Paris Museum Pass", passName: "2 日", summary: "巴黎與近郊 55 處博物館、古蹟各免費一次（羅浮宮、奧賽、凡爾賽宮、凱旋門），第一次入館起 48 小時；8 處要先免費預約時段，不含交通。" },
+  paris_museum_4: { file: "paris-museum-pass-4.ts", exportName: "PARIS_MUSEUM_PASS_4", id: "pass_ATT_PAR_PMP4", cities: ["巴黎"], category: "attraction",
+    groupName: "Paris Museum Pass", passName: "4 日", summary: "巴黎與近郊 55 處博物館、古蹟各免費一次，第一次入館起 96 小時；8 處要先免費預約時段，不含交通。" },
+  paris_museum_6: { file: "paris-museum-pass-6.ts", exportName: "PARIS_MUSEUM_PASS_6", id: "pass_ATT_PAR_PMP6", cities: ["巴黎"], category: "attraction",
+    groupName: "Paris Museum Pass", passName: "6 日", summary: "巴黎與近郊 55 處博物館、古蹟各免費一次，第一次入館起 144 小時；8 處要先免費預約時段，不含交通。" },
+  paris_city_discover: { file: "paris-city-pass-discover.ts", exportName: "PARIS_CITY_PASS_DISCOVER", id: "pass_ATT_PAR_PCPD", cities: ["巴黎"], category: "attraction",
+    groupName: "Paris City Pass officiel", passName: "Discover", summary: "26 項景點、遊船、導覽任選 3 項，第一個預約的活動起 3 天；多數要在 App 裡預約，不含交通。" },
   // 2026-12-11 倫敦＋紐約（12-10 Camilla 選乙＝封頂＋倫敦分區）。35 張由對話中的 Sonnet 讀官網原文（決定 66），程式檢查全部通過。
   // 兩地都沒有市府觀光卡，比照香港讀品牌官網；觀光通票都不含交通，地鐵公車另照感應卡封頂算（地區資料 fareCaps）
   ldn_pass_1d: { file: "london-pass-1d.ts", exportName: "LONDON_PASS_1D", id: "pass_ATT_LON_LP1", cities: ["倫敦"], category: "attraction",
