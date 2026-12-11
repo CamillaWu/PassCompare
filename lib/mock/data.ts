@@ -18,12 +18,14 @@ import { HONGKONG_DATA } from "./hongkong";
 import { ITALY_DATA } from "./italy";
 import { MACAU_DATA } from "./macau";
 import { JAPAN_ACCESS, JAPAN_HUB_ACCESS } from "./japan-access";
+import { TOKYO_GRUTTO_ATTRACTIONS } from "./tokyo-grutto-attractions";
+import { TOKYO_PASSES } from "./tokyo-passes";
 
 /**
  * 示範資料（契約 v3，5A 階段）
  *
- * 東京、大阪的通票是人工編造的（價格、來源網址、抓取時間都沒有經過查證），
- * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。
+ * 大阪的通票是人工編造的（價格、來源網址、抓取時間都沒有經過查證），
+ * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。東京 2026-12-11 起通票換成讀官方條款的 27 張，不再帶。
  * 東京、大阪的景點門票 2026-12-09 起是官網價（Camilla 12-10 核對）。
  * 北海道 2026-12-07 起全部是真資料，不帶這個旗標（REAL_DATA_REGIONS）。
  * 奧地利（2026-12-08 起，austria.ts）：門票官網價、6 張通票讀官方條款、長途火車換官方票價，也不帶這個旗標。
@@ -38,7 +40,7 @@ function src(name: string, url: string, fetched_at = FETCHED): Provenance {
 
 /**
  * 東京、大阪門票查官網的時間（2026-12-09，台灣晚上）。
- * 只有門票換成官網價；這兩個地區的通票還是示範資料，所以照樣帶 MOCK_DATA（看板「示範資料換成真的」）。
+ * 當時只有門票換成官網價，通票還是示範資料；東京 2026-12-11 通票也換成真的，大阪照舊帶 MOCK_DATA。
  * 依日期浮動的票（晴空塔、teamLab、空中庭園以外的 Web 價）一律放官網上最低的那個：
  * 門票放低、通票省下的錢就少算，不會算得太樂觀（CLAUDE.md 規則 3，同契約「沒填出發日期用最低」的做法）。
  */
@@ -52,12 +54,6 @@ function jp(name: string, url: string): Provenance {
 /** 城市資料不帶 meta。meta 是每次查詢的事實，不是資料內容的一部分。cities、hubs 單一城市可以省略 */
 export type CityData = Omit<SearchResults, "meta" | "cities" | "hubs"> & Partial<Pick<SearchResults, "cities" | "hubs">>;
 
-/** 東京地鐵通票的交通涵蓋，三種時數共用 */
-const TOKYO_SUBWAY: TransportCoverage = {
-  rules: [{ operators: [{ nameInTerms: "東京Metro" }, { nameInTerms: "都營地下鐵" }], modes: ["subway"], scope: { kind: "all_lines" } }],
-  exclusions: [],
-};
-
 // ==========================================
 // 東京
 // ==========================================
@@ -66,9 +62,21 @@ export const TOKYO_DATA: CityData = {
   // 日本的大眾運輸路線 Google 查不到，跟北海道一樣用 NAVITIME（2026-12-02 補座標時一起補）
   locationInfo: { cityName: "東京", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥", utcOffsetMinutes: 540, routeProvider: "navitime" },
   singleRideFare: 210,
+  // 城市（2026-12-11 東京接上網站，Camilla 12-10 選乙＝東京＋箱根、鎌倉、河口湖）。
+  // 為什麼要分城市：地區照「離中心 30 公里內」認，箱根、河口湖離東京站 80～100 公里，不加中心點就會說「還沒有通票資料」；
+  // 而且 Hakone Freepass、河口湖巴士券只在當地有效，城市分開才不會把東京市區的車錢算進去。
+  // 單程票價各城市先用跟東京一樣的 ¥210（沒有逐城查證）：箱根、富士山區實際單程多半更貴，填低只會讓通票省的錢少算（保守，CLAUDE.md 規則 3）
+  cities: [
+    { cityName: "東京", center: { lat: 35.6812, lng: 139.7671 }, hub: { name: "東京站", lat: 35.6812, lng: 139.7671 }, singleRideFare: 210 },
+    // 中心放在宮之下一帶：30 公里內涵蓋小田原、箱根湯本、強羅、蘆之湖、御殿場
+    { cityName: "箱根", center: { lat: 35.2400, lng: 139.0500 }, hub: { name: "箱根湯本站", lat: 35.2329, lng: 139.1056 }, singleRideFare: 210 },
+    // 鎌倉站 30 公里內含江之島、藤澤、橫濱
+    { cityName: "鎌倉", center: { lat: 35.3190, lng: 139.5503 }, hub: { name: "鎌倉站", lat: 35.3190, lng: 139.5503 }, singleRideFare: 210 },
+    { cityName: "河口湖", center: { lat: 35.4986, lng: 138.7689 }, hub: { name: "河口湖站", lat: 35.4986, lng: 138.7689 }, singleRideFare: 210 },
+  ],
   attractions: [
     {
-      id: "attr_TYO_001", googlePlaceIds: ["ChIJ35ov0dCOGGARKvdDH7NPHX0", "ChIJiXsyjf-PGGAR3G9iaPQ3tj8", "ChIJAeuPnfuPGGARO2sUV54UZh0"],
+      id: "attr_TYO_001", cityName: "東京", googlePlaceIds: ["ChIJ35ov0dCOGGARKvdDH7NPHX0", "ChIJiXsyjf-PGGAR3G9iaPQ3tj8", "ChIJAeuPnfuPGGARO2sUV54UZh0"],
       access: JAPAN_ACCESS.attr_TYO_001,
       name: "東京晴空塔 (Tokyo Skytree)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
@@ -101,7 +109,7 @@ export const TOKYO_DATA: CityData = {
       ],
     },
     {
-      id: "attr_TYO_002", googlePlaceIds: ["ChIJCewJkL2LGGAR3Qmk0vCTGkg"],
+      id: "attr_TYO_002", cityName: "東京", googlePlaceIds: ["ChIJCewJkL2LGGAR3Qmk0vCTGkg"],
       access: JAPAN_ACCESS.attr_TYO_002,
       name: "東京鐵塔 (Tokyo Tower)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
@@ -122,7 +130,7 @@ export const TOKYO_DATA: CityData = {
       ],
     },
     {
-      id: "attr_TYO_003", googlePlaceIds: ["ChIJSeco5wiJGGARItbTS8lQ5G0"],
+      id: "attr_TYO_003", cityName: "東京", googlePlaceIds: ["ChIJSeco5wiJGGARItbTS8lQ5G0"],
       access: JAPAN_ACCESS.attr_TYO_003,
       name: "teamLab Planets TOKYO",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
@@ -143,79 +151,12 @@ export const TOKYO_DATA: CityData = {
         },
       ],
     },
+    // GRUTTO Pass 免費設施 80 處（2026-12-11 Camilla 選乙，lib/mock/tokyo-grutto-attractions.ts）
+    ...TOKYO_GRUTTO_ATTRACTIONS,
   ],
-  passes: [
-    {
-      id: "pass_ATT_TYO_01",
-      name: "東京樂享周遊券 (Have Fun in Tokyo)",
-      category: "attraction",
-      price: 5000,
-      // 「啟用後連續 7 天內有效，任選 3 個熱門設施」翻成型態就是這兩行。
-      validity: { type: "calendar_days", days: 7 },
-      startTrigger: "first_use",
-      // v3：一個設施一筆，只寫條款上的名稱。對到哪張票由名稱比對步驟決定。
-      // 同一張通票裡的 quota 項目共用一個額度（任選 3 個）。
-      coverage: [
-        { mode: "quota", quota: 3, nameInTerms: "東京晴空塔 天望甲板 + 天望回廊", conditions: [] },
-        { mode: "quota", quota: 3, nameInTerms: "東京鐵塔 Main Deck", conditions: [] },
-        { mode: "quota", quota: 3, nameInTerms: "teamLab Planets TOKYO 入場券", conditions: [] },
-      ],
-      rawTerms: "啟用後連續 7 天內有效，任選 3 個熱門設施或體驗 (如晴空塔、teamLab、美食券)。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.havefun-tokyo.com/" }],
-      provenance: src("東京樂享周遊券 官方", "https://www.havefun-tokyo.com/"),
-      flags: [],
-    },
-    // 交通通票攤平成三張獨立的票，groupName 保留顯示分組。
-    {
-      id: "pass_TRN_TYO_24h",
-      name: "24小時券",
-      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
-      category: "transport",
-      price: 800,
-      validity: { type: "continuous_hours", hours: 24 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: TOKYO_SUBWAY,
-      rawTerms: "啟用後 24 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
-      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
-      flags: [],
-    },
-    {
-      id: "pass_TRN_TYO_48h",
-      name: "48小時券",
-      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
-      category: "transport",
-      price: 1200,
-      validity: { type: "continuous_hours", hours: 48 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: TOKYO_SUBWAY,
-      rawTerms: "啟用後 48 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
-      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
-      flags: [],
-    },
-    {
-      id: "pass_TRN_TYO_72h",
-      name: "72小時券",
-      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
-      category: "transport",
-      price: 1500,
-      validity: { type: "continuous_hours", hours: 72 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: TOKYO_SUBWAY,
-      rawTerms: "啟用後 72 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
-      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
-      flags: [],
-    },
-  ],
+  // 2026-12-11 換成讀官方條款的 27 張（lib/mock/tokyo-passes.ts）。舊的示範通票（樂享周遊券、編造價格的地鐵券）拿掉；
+  // 驗收的規則題讀 scripts/fixtures 的凍結副本，不受影響
+  passes: TOKYO_PASSES,
 };
 
 // ==========================================
@@ -993,13 +934,14 @@ function countSources(data: CityData): number {
 
 /**
  * 已經全部換成真資料的地區（2026-12-07）：通票與景點門票都有官方出處，不再帶 MOCK_DATA。
- * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）；東京、大阪、首爾照舊是示範資料
+ * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）；大阪、首爾照舊是示範資料
  */
 // 奧地利 2026-12-08 加入：門票官網價、通票讀官方條款、三段長途火車換成 ÖBB、WESTbahn 官方全價（Camilla 選甲：全部官方才拿掉）
 // 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
 // 香港 2026-12-09 加入：Go City 13 張＋港鐵遊客一日通讀官方條款、6 個景點官網門票價、交通用 Google（同釜山做法）
 // 澳門 2026-12-09 加入：Klook Pass 澳門 3 張讀 Klook 條款（港幣標價，比價前換澳門幣，決定 61）、6 個景點官網門票價、交通用 Google（同香港做法）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA]);
+// 東京 2026-12-11 加入：27 張通票讀官方條款、門票是官網價（含 GRUTTO 官方清單 80 處）、交通用 NAVITIME（照「全部官方才拿掉」的做法）
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, TOKYO_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
 export function toSearchResults(data: CityData): SearchResults {

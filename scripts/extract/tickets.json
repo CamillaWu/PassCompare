@@ -2563,7 +2563,7 @@
   },
   "tk_city_pass": {
     "name": "Tokyo City Pass（1 日基本版）",
-    "focus": "只填 1 日基本版（不含另外加購的景點），價格看「¥ 1,900 /1day」那個限時價。",
+    "focus": "只填 1 日基本版（不含另外加購的景點）。價格用「Usually ¥2,400」的平常價；「¥ 1,900 /1day Limited」是限時價，寫進購買說明（2026-12-11 Camilla 選甲：促銷價一律用原價）。",
     "files": [
       {
         "id": "citypass",
