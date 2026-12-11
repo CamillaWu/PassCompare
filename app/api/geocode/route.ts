@@ -2,7 +2,7 @@ import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, isQuotaError } from "@/lib/quota";
-import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 住宿地址轉座標（決定 15）。Google Geocoding API，Essentials，每月 10,000 次免費。
@@ -42,8 +42,8 @@ export async function POST(request: Request) {
   try {
     // 埋點：真的打出去一次就記一次（成本模型、F3）
     after(() => recordCall("geocode"));
-    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);
-    const json = await res.json();
+    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`, { signal: externalSignal() });
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED }); }
     const first = json.results?.[0];
     const body = first
@@ -51,8 +51,8 @@ export async function POST(request: Request) {
       : { found: false, reason: json.status ?? "查不到" };
     if (first) cache.set(cacheKey, { at: Date.now(), body });
     return NextResponse.json(body);
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return NextResponse.json({ found: false, reason: "Geocoding 連線失敗" });
   }
 }
