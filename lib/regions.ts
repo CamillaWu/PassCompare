@@ -18,7 +18,7 @@ const EXTRA_CENTERS: Record<string, { lat: number; lng: number }[]> = {
   osaka: [{ lat: 34.7025, lng: 135.4959 }],
 };
 
-export const REGIONS: Region[] = ["tokyo", "osaka", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy"].map(key => {
+export const REGIONS: Region[] = ["tokyo", "osaka", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy", "germany"].map(key => {
   const data = getMockData(key);
   const centers = [...data.cities.map(c => c.center), ...(EXTRA_CENTERS[key] ?? [])];
   return { key, name: data.locationInfo.cityName, centers };

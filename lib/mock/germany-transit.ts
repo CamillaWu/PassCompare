@@ -20,7 +20,7 @@ const CHECKED = "2026-12-11T13:30:00Z";
 
 /** 共用通票的交通規則，規則引文的出處（站表、票價區頁）一起搬過來 */
 function zoneRules(from: Pass, ids: string[]) {
-  return { rules: from.transportCoverage!.rules, sources: from.sources.filter(s => ids.includes(s.id)) };
+  return { rules: from.transportCoverage!.rules, sources: (from.sources ?? []).filter(s => ids.includes(s.id)) };
 }
 
 const MVV = zoneRules(MUNICH_CARD_1, ["mp", "mzp", "mz"]);
