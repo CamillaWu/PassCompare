@@ -118,7 +118,7 @@ export const KANSAI_DATA: CityData = {
       }],
     },
     {
-      id: "attr_OSA_004", cityName: "大阪",
+      id: "attr_OSA_004", googlePlaceIds: ["ChIJ_0Lgd2DnAGARV0X03lbPy-U","ChIJm7zVVu3nAGAR4EZQk-SPjMo"], cityName: "大阪",
       name: "通天閣 (Tsutenkaku Tower)", aliases: ["通天閣", "Tsutenkaku Tower(Observation deck)", "Tsutenkaku Tower", "通天閣展望台"],
       location: { lat: 34.6525, lng: 135.5063 },
       isPopular: true,
@@ -148,7 +148,7 @@ export const KANSAI_DATA: CityData = {
       }],
     },
     {
-      id: "attr_OSA_006", cityName: "大阪",
+      id: "attr_OSA_006", googlePlaceIds: ["ChIJIVA6O_jdAGARLWCtv8iBqrY"], cityName: "大阪",
       name: "四天王寺 (Shitennoji)", aliases: ["四天王寺", "Shitennoji Temple", "Shitennoji"],
       location: { lat: 34.6542, lng: 135.5164 },
       description: "日本最早的官寺之一。中心伽藍、庭園、寶物館分開收費。",
@@ -195,7 +195,7 @@ export const KANSAI_DATA: CityData = {
       ],
     },
     {
-      id: "attr_KYO_002", cityName: "京都",
+      id: "attr_KYO_002", googlePlaceIds: ["ChIJs4Cbj8oIAWARiBZl2-sBK6o"], cityName: "京都",
       name: "三十三間堂 (Sanjusangendo)", aliases: ["三十三間堂", "蓮華王院", "Sanjusangendo"],
       location: { lat: 34.9879, lng: 135.7718 },
       isPopular: true,
@@ -249,7 +249,7 @@ export const KANSAI_DATA: CityData = {
       }],
     },
     {
-      id: "attr_KYO_006", cityName: "京都",
+      id: "attr_KYO_006", googlePlaceIds: ["ChIJd9pWqK8IAWAR1L-X_-4WKew","ChIJq9zeJaMJAWARdZn9NuuvUxo","ChIJf1Crqa8IAWARfqdBNSI_lGA"], cityName: "京都",
       name: "京都塔 (Kyoto Tower)", aliases: ["京都タワー", "Kyoto Tower", "京都塔"],
       location: { lat: 34.9875, lng: 135.7593 },
       isPopular: true,

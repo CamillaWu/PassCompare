@@ -24,9 +24,9 @@ const GRUTTO_FEES: Provenance = {
 /**
  * Google 地點 ID（契約 v3.23 決定 59：只存 place_id，不存 Google 的名稱、座標）。
  * 2026-12-11 Camilla 在 Mac 跑 run-places-ids.sh：名稱像、又在我們座標 300 公尺內只有一個候選的自動填（70 處）；
- * 其他要人挑的寫在 vault 確認清單，挑完再補進來。沒有 ID 的照舊用名稱比對
+ * 其他要人挑的寫在 vault 確認清單（第二批），12-11 Camilla 勾完補進來（陣列那幾筆）。沒有 ID 的照舊用名稱比對
  */
-const GOOGLE_PLACE_IDS: Record<string, string> = {
+const GOOGLE_PLACE_IDS: Record<string, string | string[]> = {
   "001": "ChIJvViaSQCNGGARIrGalJ3hidM",
   "008": "ChIJf2129yiMGGAR9I6Yoe-1uHY",
   "010": "ChIJ7x2-BSSMGGARahVDg6WIAag",
@@ -97,13 +97,24 @@ const GOOGLE_PLACE_IDS: Record<string, string> = {
   "104": "ChIJ0ZTmwftcGGARLB7D7g4o79Y",
   "105": "ChIJrTbhIsuEImARbR1y4beoktY",
   "107": "ChIJ2QxUijXBGGARoYGhQ7hPrao",
+  "046": ["ChIJh_olNU-LGGARcqkMx6CRZp8"],
+  "049": ["ChIJn1OyNnv0GGARugBnW7sKi8s"],
+  "057": ["ChIJCaoz7S3zGGARrAnbz14VDcw"],
+  "087": ["ChIJM3jOmB_wGGARS9cS8IFcfYc","ChIJY7w-sR_wGGARHBr14Hqi3lg","ChIJT-GENR7wGGARMAVS7lfU4yE"],
+  "101": ["ChIJQ5MazV1cGGAR0ECHd9bNKpM","ChIJQzCiKVxcGGARDJorgF2x_-4"],
+  "103": ["ChIJU8q6qPtcGGARe78LisCxuJM","ChIJU8q6qPtcGGARMQKzq74Ya5E"],
+  "006": ["ChIJd9rFFieMGGARNZvcGi3RVmw"],
+  "015": ["ChIJ6Q6NSgCNGGARH8ejn6285Ko"],
+  "026": ["ChIJdfZ2xRKMGGARQSyxv6wfzw8"],
+  "072": ["ChIJo8XgZDiJGGAREmK4QYc9Lyk"],
 };
 
 /** 一處設施＝一個景點＋一張大人票。tokyo＝false 的在橫濱、千葉、埼玉，不標城市 */
 function g(no: string, zh: string, en: string, price: number, scope: string, lat: number, lng: number, tokyo = true): Attraction {
   return {
     id: `attr_TYO_G${no}`,
-    ...(GOOGLE_PLACE_IDS[no] ? { googlePlaceIds: [GOOGLE_PLACE_IDS[no]] } : {}),
+    // 同一處常有好幾個 ID（入口、售票處分開登記），人勾的可能是陣列
+    ...(GOOGLE_PLACE_IDS[no] ? { googlePlaceIds: ([] as string[]).concat(GOOGLE_PLACE_IDS[no]) } : {}),
     name: `${zh} (${en})`,
     ...(tokyo ? { cityName: "東京" } : {}),
     location: { lat, lng },

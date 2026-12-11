@@ -140,7 +140,7 @@ export const NEWYORK_DATA: CityData = {
       ticketOptions: [{ id: "tkt_WHITNEY", name: "入館 (成人)", price: 30, provenance: off("Whitney 官網參觀資訊", "https://whitney.org/visit"), flags: [] }],
     },
     {
-      id: "attr_NYC_008", name: "自由女神像與艾利斯島渡輪", aliases: ["Statue of Liberty and Ellis Island Ferry", "Statue of Liberty Grounds and Ellis Island", "Statue of Liberty", "自由女神像"], cityName: "紐約", isPopular: true,
+      id: "attr_NYC_008", googlePlaceIds: ["ChIJ6-LMlJlRwokRx4dmfGjWc9M","ChIJPTacEpBQwokRKwIlDXelxkA","ChIJex6ai6pbwokRbh3cz6wKQ0w"], name: "自由女神像與艾利斯島渡輪", aliases: ["Statue of Liberty and Ellis Island Ferry", "Statue of Liberty Grounds and Ellis Island", "Statue of Liberty", "自由女神像"], cityName: "紐約", isPopular: true,
       description: "從砲台公園搭官方渡輪上自由島與艾利斯島。",
       officialWebsite: "https://www.nps.gov/stli/",
       location: { lat: 40.6892, lng: -74.0445 },

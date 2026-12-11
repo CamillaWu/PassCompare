@@ -88,7 +88,7 @@ export const GERMANY_DATA: CityData = {
   attractions: [
     // ---- 慕尼黑 ----
     one({
-      id: "attr_MUC_001", name: "慕尼黑王宮博物館 (Residenzmuseum)", aliases: ["Residence Museum", "Munich Residence", "Residenz München", "Residenzmuseum", "慕尼黑王宮", "慕尼黑王宮博物館"], cityName: "慕尼黑", isPopular: true,
+      id: "attr_MUC_001", googlePlaceIds: ["ChIJD7WRMs11nkcRJhycj-Mr7VU"], name: "慕尼黑王宮博物館 (Residenzmuseum)", aliases: ["Residence Museum", "Munich Residence", "Residenz München", "Residenzmuseum", "慕尼黑王宮", "慕尼黑王宮博物館"], cityName: "慕尼黑", isPopular: true,
       description: "巴伐利亞王室的城市宮殿。寶物館、屈維利埃劇院另外買票。",
       officialWebsite: "https://www.residenz-muenchen.de/", location: { lat: 48.1414, lng: 11.5781 },
     }, { id: "tkt_MUC_RESIDENZ", name: "王宮博物館 (成人)", price: 10, description: "加寶物館聯票 €15、再加屈維利埃劇院 €20。", provenance: SCHLOSS }),
@@ -142,7 +142,7 @@ export const GERMANY_DATA: CityData = {
     },
     // ---- 福森（新天鵝堡）----
     one({
-      id: "attr_FUS_001", name: "新天鵝堡 (Neuschwanstein Castle)", aliases: ["Neuschwanstein Castle", "Schloss Neuschwanstein", "Neuschwanstein", "新天鵝城堡"], cityName: "福森", isPopular: true,
+      id: "attr_FUS_001", googlePlaceIds: ["ChIJXaNOxMr3nEcRo7ud02uGpsg","ChIJBRioGcv3nEcRKCTYxPBkaC0"], name: "新天鵝堡 (Neuschwanstein Castle)", aliases: ["Neuschwanstein Castle", "Schloss Neuschwanstein", "Neuschwanstein", "新天鵝城堡"], cityName: "福森", isPopular: true,
       description: "只能跟導覽、定時入場。網購或預約每張另收 €2.50。",
       officialWebsite: "https://www.neuschwanstein.de/", location: { lat: 47.5576, lng: 10.7498 },
       // 網購預約費 €2.50 不加進票價：持城堡 14 日票網購場次也要付，加進去會讓通票看起來多省（保守）

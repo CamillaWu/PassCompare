@@ -122,7 +122,7 @@ export const PARIS_DATA: CityData = {
       ticketOptions: [{ id: "tkt_CONCIERGERIE", name: "入場 (成人)", price: 13, description: "巴黎觀光局官方售票頁起價。2027 起可能對非歐洲經濟區加價（還沒公告）。", provenance: PJT("en/monuments-c8/the-conciergerie-paris-68"), flags: [] }],
     },
     {
-      id: "attr_PAR_008", name: "聖母院塔樓 (Tours de Notre-Dame)", aliases: ["Tours de Notre-Dame de Paris", "TOURS DE NOTRE-DAME DE PARIS", "Notre-Dame towers", "聖母院鐘樓"], cityName: "巴黎", isPopular: true,
+      id: "attr_PAR_008", googlePlaceIds: ["ChIJATr1n-Fx5kcRjQb6q6cdQDY","ChIJvcVRUwBx5kcRod72V2bB-EI"], name: "聖母院塔樓 (Tours de Notre-Dame)", aliases: ["Tours de Notre-Dame de Paris", "TOURS DE NOTRE-DAME DE PARIS", "Notre-Dame towers", "聖母院鐘樓"], cityName: "巴黎", isPopular: true,
       description: "登塔樓。現場不賣票，一定要先預約（持 Museum Pass 也要）。大教堂本身免費，不用買票。",
       officialWebsite: "https://www.tours-notre-dame-de-paris.fr/",
       location: { lat: 48.853, lng: 2.3499 },

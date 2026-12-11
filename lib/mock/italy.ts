@@ -112,7 +112,7 @@ export const ITALY_DATA: CityData = {
   attractions: [
     // ---- 羅馬 ----
     {
-      id: "attr_ROM_001", name: "羅馬競技場 (Colosseum)", aliases: ["Colosseo", "Colosseum", "Parco archeologico del Colosseo", "Parco archeologico del Colosseo, Foro Romano & Palatino", "Colosseum, Roman Forum and Palatine Hill", "古羅馬競技場", "鬥獸場"], cityName: "羅馬", isPopular: true,
+      id: "attr_ROM_001", googlePlaceIds: ["ChIJrRMgU7ZhLxMRxAOFkC7I8Sg","ChIJe9JHwrZhLxMRg8n__8hn8MI"], name: "羅馬競技場 (Colosseum)", aliases: ["Colosseo", "Colosseum", "Parco archeologico del Colosseo", "Parco archeologico del Colosseo, Foro Romano & Palatino", "Colosseum, Roman Forum and Palatine Hill", "古羅馬競技場", "鬥獸場"], cityName: "羅馬", isPopular: true,
       description: "競技場、古羅馬廣場、帕拉提諾山一張票，第一次入場起 24 小時。",
       officialWebsite: "https://colosseo.it/",
       location: { lat: 41.8902, lng: 12.4922 },
