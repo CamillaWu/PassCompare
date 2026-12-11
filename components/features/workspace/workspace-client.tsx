@@ -52,6 +52,7 @@ import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 import { noteDegraded } from "@/lib/degraded";
 import { formatMoney } from "@/lib/money";
+import { InfoTip } from "@/components/ui/info-tip";
 import { FeedbackButton } from "@/components/features/feedback/feedback-button";
 
 /** 手機版（< lg，1024px）：一次只顯示一個分頁、加入時選第幾天（2026-11-27 Camilla 同意） */
@@ -642,12 +643,32 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     return { symbol: sym, toShown: n => n, fromShown: n => n };
   }, [money, fx, currentData.locationInfo]);
   const localSymbols = [...new Set(comparisons.map(c => c.data.locationInfo.currencySymbol))].join("／") || currentData.locationInfo.currencySymbol;
+  // 居民價開關（決定 69）：這個地區的資料裡有分價門票就一直顯示，沒有的地區看不到。
+  // 不看行程裡有沒有那張票（2026-12-11 Camilla 選乙）：以前跟著行程判斷，加入或拿掉羅浮宮時開關忽然出現、消失，
+  // 下面的分頁被推來推去
+  const hasResidentPrice = comparisons.some(c => c.data.attractions.some(a => a.ticketOptions.some(t => t.residentPrice)));
+  const residencySwitch = hasResidentPrice ? (
+    <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">門票價
+        <InfoTip label="門票價是什麼">羅浮宮、凡爾賽等對歐洲經濟區以外的旅客收比較高的票價。歐洲經濟區＝歐盟＋冰島、挪威、列支敦斯登</InfoTip>
+      </span>
+      <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
+        {([undefined, "EEA"] as const).map(r => (
+          <button key={r ?? "none"} onClick={() => setResidency(r)} aria-pressed={residency === r}
+            className={`whitespace-nowrap px-2.5 py-1 ${residency === r ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
+            {r ? "歐洲居民" : "非歐洲居民"}
+          </button>
+        ))}
+      </span>
+    </span>
+  ) : null;
+  // 匯率出處收進 ⓘ 氣泡（2026-12-11 Camilla）：以前是一行灰字，切到當地貨幣時隱藏，開關中間空一塊、看起來很怪。
+  // 切當地貨幣時 ⓘ 照樣在，位置不動
   const currencyToggle = fx ? (
     <span className="inline-flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-sm text-slate-500">
-      {/* 匯率說明放在左邊：切到當地貨幣時只隱藏、不拿掉，切換按鈕才不會跳（2026-12-01 Camilla）。
-          以前放在按鈕右邊，隱藏後右邊空一塊，按鈕對不齊右邊（2026-12-07 Camilla） */}
-      <span className={`text-xs text-slate-400 ${money === "twd" ? "" : "invisible"}`} aria-hidden={money !== "twd"}>約略換算・中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率</span>
+      {residencySwitch && <span className="mr-2.5">{residencySwitch}</span>}
       <span className="whitespace-nowrap">金額顯示</span>
+      <InfoTip label="台幣怎麼換算的">台幣是用中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率約略換算</InfoTip>
       <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
         {(["twd", "local"] as const).map(m => (
           <button key={m} onClick={() => setMoney(m)} className={`whitespace-nowrap px-2.5 py-1 ${money === m ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
@@ -672,21 +693,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const moneyNote = fx
     ? (money === "twd" ? `・台幣為中央銀行 ${fx.date.slice(5).replace("-", "/")} 匯率約略換算` : "")
     : fxFailed ? `・暫時抓不到匯率，金額用當地貨幣（${localSymbols}）顯示` : "";
-  // 居民價開關（決定 69）：只有行程裡有分價門票（引擎寫了「居民價」那條計算前提）才出現，其他地區看不到。
-  // 用引擎的結果判斷，不另外掃資料：引擎看的是行程裡真的有的票，跟收據說的一致
-  const hasResidentPrice = comparisons.some(c => c.response.assumptions.some(a => a.key === "residency_price"));
-  const residencySwitch = hasResidentPrice ? (
-    <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
-      <span className="whitespace-nowrap" title="歐洲經濟區＝歐盟＋冰島、挪威、列支敦斯登。羅浮宮、凡爾賽等對區外旅客收比較高的票價">門票價</span>
-      <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
-        {([undefined, "EEA"] as const).map(r => (
-          <button key={r ?? "none"} onClick={() => setResidency(r)} aria-pressed={residency === r}
-            className={`whitespace-nowrap px-2.5 py-1 ${residency === r ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
-            {r ? "歐洲居民" : "非歐洲居民"}
-          </button>
-        ))}
-      </span>
-    </span>
+  // 手機版（2026-12-11 Camilla 選乙）：跟 NT$⇄€ 一樣是一顆小按鈕放標題列，不多佔一行，下面的分頁位置跟其他地區一樣
+  const residencyButton = hasResidentPrice ? (
+    <button onClick={() => setResidency(residency ? undefined : "EEA")}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-500"
+      aria-label={residency ? "門票價改用非歐洲居民價" : "門票價改用歐洲居民價（歐盟＋冰島、挪威、列支敦斯登）"}>
+      <span className={residency ? "" : "font-semibold text-slate-900"}>非歐</span>⇄<span className={residency ? "font-semibold text-slate-900" : ""}>歐洲居民</span>
+    </button>
   ) : null;
   // 左欄每一區可以收合（2026-12-01 Camilla：地區、城市一多就超長）。通票兩區只是資訊、不能加進行程，預設收起
   const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({ picks: true, attraction: false, transport: false });
@@ -1091,18 +1104,18 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
          <div className="lg:hidden mb-3">
            <div className="flex items-center justify-between gap-2">
              <h2 className="text-lg font-semibold">比價結果</h2>
-             {comparisons.length > 0 && moneySwitch}
+             {comparisons.length > 0 && <span className="flex items-center gap-1.5">{residencyButton}{moneySwitch}</span>}
            </div>
            {comparisons.length > 0 && (
              <p className="mt-0.5 text-xs text-slate-500" suppressHydrationWarning>購買前請以官網為準{moneyNote}</p>
            )}
-           {residencySwitch && <div className="mt-1.5">{residencySwitch}</div>}
          </div>
          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 mb-4">
            <h2 className="text-lg font-semibold">比價結果</h2>
-           {comparisons.length > 0 && (residencySwitch ? (
+           {/* 抓不到匯率時沒有幣別切換，門票價開關自己放右邊 */}
+           {comparisons.length > 0 && (fx ? currencyToggle : (
              <span className="inline-flex flex-wrap items-center justify-end gap-x-4 gap-y-1">{residencySwitch}{currencyToggle}</span>
-           ) : currencyToggle)}
+           ))}
            {/* 以官網為準（2026-12-07 Camilla 選甲：放在結果標題下一行灰字）。整頁只說一次：
                每張方案都放會重複到沒人看；放頁尾等於沒放。佔滿一整列，才會換行到標題下方 */}
            {comparisons.length > 0 && (
@@ -1200,7 +1213,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencySwitch} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
+        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}
