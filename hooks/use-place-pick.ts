@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { noteDegraded } from "@/lib/degraded";
+import { noteDegraded, PLACE_SERVICE_DOWN } from "@/lib/degraded";
 import { searchNotice } from "@/lib/places/search-notice";
 import type { Lodging } from "@/lib/types/schema";
 
@@ -65,9 +65,10 @@ export function usePlacePick(onPick: (p: PickedPlace) => void) {
     setMessage(null);
     setSuggestions([]);
     const q = new URLSearchParams({ placeId: s.placeId, sessionToken: session.current });
-    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ found: false }));
+    const res = await fetch(`/api/places/details?${q}`).then(r => r.json()).then(j => { noteDegraded(j); return j; }).catch(() => ({ found: false, error: "連線失敗" }));
     newSession();
-    if (!res.found) { setLoading(false); setMessage("查不到這個地方的位置，換個寫法再試一次"); return; }
+    // 服務出錯（連不上、逾時、HTTP 錯誤、配額）跟真的查不到座標分開說（2026-12-10 Camilla 選甲）：原本都說「換個寫法」，使用者會以為自己打錯
+    if (!res.found) { setLoading(false); setMessage(res.error ? PLACE_SERVICE_DOWN : "查不到這個地方的位置，換個寫法再試一次"); return; }
     // 示範地點（配額用完時）沒有 kind、也沒有國家：當一般地點、當作同一個國家
     const picked: PickedPlace = {
       name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, kind: res.kind ?? "place",
