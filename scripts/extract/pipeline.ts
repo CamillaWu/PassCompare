@@ -644,9 +644,16 @@ function publish(key: string) {
   // 程式檢查全部通過的規則算進排名，檢查方式標 autocheck+session_read；有任何一條沒通過就不 publish（沒有是非題可以問）
   const sessionRead = reads[0]?.reader === "conversation";
   if (sessionRead) {
-    const failed = units.filter(u => !u.passed);
+    // 例外（2026-12-11 名古屋熊本，Camilla 選甲，PRD 4.2；資料契約 v3.30 段補一條，契約版本不變）：讀的人自己已經標「沒寫清楚」、或車站清單寫了「不完整」的交通規則，
+    // 程式檢查一定不會過（檢查就是在抓這兩種）。這種規則照 AI 核對流程的「沒確認」處理：留著但標不確定，引擎不算進排名。
+    // 起算方式原文沒寫（值是空的）照 12-09 決定留空。其他沒通過的照舊整張擋下。
+    // 為什麼：官網範圍只有地圖圖片（わくわく、SUNQ）、只列起訖站（JR 飛驒）是原文本身的限制，重讀也不會變清楚；
+    // 整張擋掉等於使用者看不到這張票，標不確定則照實顯示「這段算不出來」，金額只會少算（CLAUDE.md 規則 3）
+    const knownUnclear = (u: any) => (u.field === "startTrigger" && u.value == null)
+      || (["rules", "exclusions"].includes(u.field) && (u.value?.certainty === "unclear" || u.value?.scope?.incomplete === true));
+    const failed = units.filter(u => !u.passed && !knownUnclear(u));
     if (failed.length) throw new Error(`對話讀的通票有 ${failed.length} 條程式檢查沒通過，不能 publish：${failed.map(u => u.text.slice(0, 30)).join("；")}`);
-    for (const u of units) u.final = "算進排名";
+    for (const u of units) if (u.passed) u.final = "算進排名";
   } else if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
   const [a] = reads.map(r => r.parsed);
   const sheet = sessionRead ? "" : readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[key].name}.md`), "utf8");

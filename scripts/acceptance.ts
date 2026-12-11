@@ -1851,6 +1851,32 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
   }
 
+  console.log("\n關西：大阪京都奈良神戶（2026-12-11 接上網站；通票 19 張對話讀＋8 張手寫）");
+  {
+    // 規則題用凍結的大阪 demo；這段驗的是網站真的在用的關西資料
+    const d = getLiveData("kansai");
+    check("關西是日圓、NAVITIME、國家 JP、不帶 MOCK_DATA；「大阪」也查得到同一包", d.locationInfo.currencyCode === "JPY" && d.locationInfo.routeProvider === "navitime" && !d.meta.flags.includes("MOCK_DATA") && getLiveData("大阪").passes.length === d.passes.length && getLiveData("大阪").locationInfo.cityName === "關西");
+    check("每個景點都通過契約格式檢查、有座標、有官網、出處是官網", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite && a.ticketOptions.every(t => t.provenance.is_official)));
+    check("大阪城、二條城、東大寺、神戶港塔都歸到關西",
+      [{ lat: 34.6873, lng: 135.5262 }, { lat: 35.0142, lng: 135.7481 }, { lat: 34.6890, lng: 135.8398 }, { lat: 34.6826, lng: 135.1867 }].every(p => findRegion(p)?.key === "kansai"));
+    // 對話讀的 19 張要誠實標 autocheck+session_read（決定 66）
+    const read = d.passes.filter(p => p.review?.method === "autocheck+session_read");
+    check("對話讀的通票 19 張都標 autocheck+session_read", read.length === 19, String(read.length));
+    // 手寫 8 張（規則只是「某公司全線一日」，2026-12-10 Camilla 選的範圍規則）：沒有 review 欄位，出處都是官網
+    const hand = d.passes.filter(p => !p.review);
+    check("手寫一日券 8 張，出處都是官網", hand.length === 8 && hand.every(p => p.provenance.is_official), hand.map(p => p.id).join(","));
+    check("Enjoy Eco Card 週末版只在週六日與假日", (() => { const p = d.passes.find(x => x.id === "pass_TRN_OSA_ECO_WKND")!; return JSON.stringify(p.usableOn?.weekdays) === "[0,6]" && p.usableOn?.holidays === true; })());
+    // 周遊卡的交通範圍官網只有地圖圖片（大阪市內），照 PRD 4.2（名古屋熊本那串 Camilla 選甲）標不確定、不算錢
+    check("周遊卡的交通範圍（只有地圖）標不確定", (() => { const p = d.passes.find(x => x.id === "pass_ATT_OSA_AMAZING1")!; return p.transportCoverage!.rules.every(r => r.certainty === "unclear"); })());
+    check("價格照官網：周遊卡 1 日 ¥3,500、2 日 ¥5,000、Enjoy Eco 平日 ¥820、京都地鐵一日 ¥800、阪急阪神一日 ¥1,600",
+      [["pass_ATT_OSA_AMAZING1", 3500], ["pass_ATT_OSA_AMAZING2", 5000], ["pass_TRN_OSA_ECO", 820], ["pass_TRN_KYO_SUBWAY1", 800], ["pass_TRN_KSI_HKHS1", 1600]].every(([id, pr]) => d.passes.some(p => p.id === id && p.price === pr)));
+    // 手算（2026-12-11，照官網價）：空中庭園 2,000＋TOMBORI 遊船 2,000＋大阪城天守閣 1,200＋通天閣 1,500＝6,700；
+    // 周遊卡 1 日 ¥3,500 四處都含（空中庭園限 15:00 前，沒寫時間不扣），省 ¥3,200。周遊卡現期只賣到 2027-03-31，所以填 1 月的日期
+    const out = run(d, [{ dayIndex: 1, items: [ticket("tkt_UMEDA_SKY"), ticket("tkt_TOMBORI"), ticket("tkt_OSACASTLE"), ticket("tkt_TSUTENKAKU")] }], "2027-01-20");
+    check("單買門票合計 ¥6,700", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 6700);
+    const am = out.results.find(r => r.components.some(c => c.id === "pass_ATT_OSA_AMAZING1"));
+    check("周遊卡 1 日：¥3,500，是最划算", am?.price_total === 3500 && am.isBestValue, JSON.stringify([am?.price_total, am?.isBestValue]));
+  }
   console.log("\n義大利（2026-12-09 新地區，Camilla 選 1甲＝羅馬＋佛羅倫斯＋威尼斯）");
   {
     const d = getMockData("italy");

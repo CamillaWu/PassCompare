@@ -6,6 +6,25 @@ import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { TAKAYAMA_HOKURIKU } from "./extracted/takayama-hokuriku";
 import { ISE_KUMANO } from "./extracted/ise-kumano";
 import { SSNK } from "./extracted/ssnk";
+import { OSAKA_AMAZING_1 } from "./extracted/osaka-amazing-1";
+import { OSAKA_AMAZING_2 } from "./extracted/osaka-amazing-2";
+import { OSAKA_AMAZING_KIX28 } from "./extracted/osaka-amazing-kix28";
+import { KEIHAN_KYOTO_OSAKA_1DAY } from "./extracted/keihan-kyoto-osaka-1day";
+import { KEIHAN_KYOTO_OSAKA_24H } from "./extracted/keihan-kyoto-osaka-24h";
+import { KEIHAN_KYOTO_1DAY } from "./extracted/keihan-kyoto-1day";
+import { KEIHAN_KYOTO_24H } from "./extracted/keihan-kyoto-24h";
+import { KEIHAN_OSAKA_METRO_1DAY } from "./extracted/keihan-osaka-metro-1day";
+import { JR_KANSAI_MINI } from "./extracted/jr-kansai-mini";
+import { JR_KANSAI_WIDE } from "./extracted/jr-kansai-wide";
+import { KANSAI_LITE_2 } from "./extracted/kansai-lite-2";
+import { KANSAI_LITE_3 } from "./extracted/kansai-lite-3";
+import { ONE_KANSAI_KYOTO } from "./extracted/one-kansai-kyoto";
+import { KINTETSU_RAIL_PASS_1DAY } from "./extracted/kintetsu-rail-pass-1day";
+import { KINTETSU_RAIL_PASS_2DAY } from "./extracted/kintetsu-rail-pass-2day";
+import { KINTETSU_RAIL_PASS_5DAY } from "./extracted/kintetsu-rail-pass-5day";
+import { KINTETSU_RAIL_PASS_5DAYPLUS } from "./extracted/kintetsu-rail-pass-5dayplus";
+import { KOBE_MACHIMEGURI_AREA } from "./extracted/kobe-machimeguri-area";
+import { KOBE_MACHIMEGURI_HANKYU } from "./extracted/kobe-machimeguri-hankyu";
 
 // ==========================================
 // 關西（大阪、京都、奈良、神戶）
@@ -232,6 +251,8 @@ export const KANSAI_DATA: CityData = {
     },
   ],
   passes: [
+    // 對話中的 Claude 讀官方條款（19 張，決定 66）。範圍只有地圖的規則標「沒寫清楚」，比價時不算錢
+    OSAKA_AMAZING_1, OSAKA_AMAZING_2, OSAKA_AMAZING_KIX28, KEIHAN_KYOTO_OSAKA_1DAY, KEIHAN_KYOTO_OSAKA_24H, KEIHAN_KYOTO_1DAY, KEIHAN_KYOTO_24H, KEIHAN_OSAKA_METRO_1DAY, JR_KANSAI_MINI, JR_KANSAI_WIDE, KANSAI_LITE_2, KANSAI_LITE_3, ONE_KANSAI_KYOTO, KINTETSU_RAIL_PASS_1DAY, KINTETSU_RAIL_PASS_2DAY, KINTETSU_RAIL_PASS_5DAY, KINTETSU_RAIL_PASS_5DAYPLUS, KOBE_MACHIMEGURI_AREA, KOBE_MACHIMEGURI_HANKYU,
     ...KANSAI_DAY_PASSES,
     // 大範圍 JR 通票：2026-12-09 先讀好存檔，等關西換真資料才掛進來（pipeline.ts 的說明）。
     // 這幾張同時在別的地區（北海道等）出現時，多地區比價會把兩區合成一段（lib/multi-region.ts）
