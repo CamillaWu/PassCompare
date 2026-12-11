@@ -31,10 +31,20 @@ interface GeoScopeFix {
   dropOperators?: boolean;
 }
 
+const HAKONE_BUS = ["geo_jp_hakone_town", "geo_jp_odawara_sta", "geo_jp_gotemba_sta", "geo_jp_mishima_sta"];
+
 const FIXES: Record<string, GeoScopeFix[]> = {
   // ---- 東京：JR「東京 23 區內」 ----
   pass_RAIL_TYO_TOKUNAI: [{ rule: 0, was: "map_area", areas: ["geo_jp_tokyo_23ku"], certainty: "stated" }],
   pass_TRN_TYO_TOKYOFREE: [{ rule: 0, was: "map_area", areas: ["geo_jp_tokyo_23ku"], certainty: "stated" }],
+  // ---- 箱根：官方範圍圖是示意圖（箱根町內的巴士線＋通到小田原、御殿場、三島的線）。
+  // 用「箱根町＋三個端點站」當範圍：町內的站都算，往三個端點的途中站當範圍外（保守）。伊豆箱根巴士不能搭，靠規則的業者名擋
+  ...Object.fromEntries(([["pass_TRN_HKN_FREE_SJK2", 5], ["pass_TRN_HKN_FREE_SJK3", 5], ["pass_TRN_HKN_FREE_ODW2", 4], ["pass_TRN_HKN_FREE_ODW3", 4], ["pass_TRN_HKN_KAMAKURA3", 6], ["pass_TRN_KGC_FUJIHAKONE", 5]] as [string, number][])
+    .map(([id, rule]) => [id, [{ rule, was: "map_area" as const, areas: HAKONE_BUS, certainty: "stated" as const }]])),
+  // ---- 河口湖：條款寫「河口湖、西湖、鳴澤、精進湖、本栖湖地區的一般路線巴士」「富士五湖地區的一般路線巴士」，對到市町村
+  pass_TRN_KGC_LAKEBUS1: [{ rule: 1, was: "map_area", areas: ["geo_jp_kawaguchiko_narusawa"], certainty: "stated" }],
+  pass_TRN_KGC_LAKEBUS2: [{ rule: 1, was: "map_area", areas: ["geo_jp_kawaguchiko_narusawa"], certainty: "stated" }],
+  pass_TRN_KGC_RAILBUS2: [{ rule: 2, was: "map_area", areas: ["geo_jp_fuji_five_lakes"], certainty: "stated" }],
   // ---- 關西：近鐵 2 日「大阪府、奈良縣、京都府全域的近鐵」 ----
   pass_TRN_KSI_KRP2: [{ rule: 0, was: "map_area", areas: ["geo_jp_osaka_nara_kyoto"], certainty: "stated" }],
   // ---- 北海道 ----

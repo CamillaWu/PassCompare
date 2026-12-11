@@ -59,8 +59,15 @@ AREAS = [
      unary_union([prefecture(n) for n in ("福岡県", "佐賀県", "長崎県", "大分県", "熊本県")] + [municipality("山口県", "下関市")]), 0.004, 1000, 0.005, MLIT),
     ("geo_jp_kyushu_south_3", "熊本、宮崎、鹿兒島 3 縣", unary_union([prefecture(n) for n in ("熊本県", "宮崎県", "鹿児島県")]), 0.004, 1000, 0.005, MLIT),
     ("geo_jp_kumamoto_pref", "熊本縣", prefecture("熊本県"), 0.004, 1000, 0.005, MLIT),
+    # 官方只給區域示意圖的（契約 v3.33 的 ②）：用圖上地名對到的市町村當邊界。寫法保守：圖上有、但在這些市町村外的路段當範圍外
+    ("geo_jp_hakone_town", "箱根町（箱根周遊券的巴士指定區域）", municipality("神奈川県", "箱根町"), 0.001, 300, 0.0003, MLIT),
+    ("geo_jp_kawaguchiko_narusawa", "富士河口湖町、鳴澤村（河口湖、西湖、精進湖、本栖湖一帶）", unary_union([municipality("山梨県", n) for n in ("富士河口湖町", "鳴沢村")]), 0.002, 500, 0.0003, MLIT),
+    ("geo_jp_fuji_five_lakes", "富士五湖地區（富士吉田市、富士河口湖町、鳴澤村、山中湖村、忍野村）", unary_union([municipality("山梨県", n) for n in ("富士吉田市", "富士河口湖町", "鳴沢村", "山中湖村", "忍野村")]), 0.002, 500, 0.0003, MLIT),
     ("geo_de_bayern", "巴伐利亞（Bayern）", bayern, 0.004, 1000, 0.005, NE),
 ]
+
+# 邊界是「照官方示意圖對到市町村」的：basis 記成 traced，讓人知道不是條款文字寫的行政區
+TRACED = {"geo_jp_hakone_town", "geo_jp_kawaguchiko_narusawa", "geo_jp_fuji_five_lakes"}
 
 # 日本全部的陸地：用來分辨「海岸線」跟「跟別的行政區的交界」
 japan_land = unary_union([shape(f["geometry"]).buffer(0) for f in pref])
@@ -82,7 +89,7 @@ for id_, name, geom, tol, buf, min_area, source in AREAS:
     geom = geom.simplify(tol, preserve_topology=True)
     rings = [[[round(x, 4), round(y, 4)] for x, y in p.exterior.coords[:-1]] for p in parts_of(geom) if p.area >= min_area]
     assert rings, id_
-    out.append({"id": id_, "name": name, "basis": "admin", "polygons": rings, "edgeBufferM": buf, "source": source})
+    out.append({"id": id_, "name": name, "basis": "traced" if id_ in TRACED else "admin", "polygons": rings, "edgeBufferM": buf, "source": source})
     print(id_, len(rings), "塊", sum(len(r) for r in rings), "點", file=sys.stderr)
 
 body = ",\n".join("  " + json.dumps(a, ensure_ascii=False, separators=(",", ":")) for a in out)

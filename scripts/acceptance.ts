@@ -1958,8 +1958,23 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("5 處 ¥2,150：GRUTTO 不划算；6 處 ¥2,750：GRUTTO 最划算（2027-01-15 出發）", !gr(five)?.isBestValue && !!gr(six)?.isBestValue, JSON.stringify([five.results.map(r => [r.planId, r.price_total, r.isBestValue]), six.results.map(r => [r.planId, r.price_total, r.isBestValue])]));
     check("蘆之湖、小田原、江之島、河口湖、橫濱都歸到東京地區", [{ lat: 35.2046, lng: 139.0247 }, { lat: 35.2564, lng: 139.1551 }, { lat: 35.2994, lng: 139.4806 }, { lat: 35.5170, lng: 138.7517 }, { lat: 35.4437, lng: 139.6380 }].every(p => findRegion(p)?.key === "tokyo"));
     // 原文只寫「指定區域」的巴士、只寫「23 區內」的 JR：標不確定，引擎不算免費（CLAUDE.md 規則 3）
-    const unclearOk = ["pass_TRN_HKN_FREE_SJK2", "pass_TRN_KGC_MTFUJI1"].every(id => d.passes.find(p => p.id === id)!.transportCoverage!.rules.some(r => r.certainty === "unclear"));
-    check("箱根巴士、Mt.Fuji Pass 的交通規則標不確定（區域圖還沒描）", unclearOk);
+    const unclearOk = ["pass_TRN_KGC_MTFUJI1"].every(id => d.passes.find(p => p.id === id)!.transportCoverage!.rules.some(r => r.certainty === "unclear"));
+    check("Mt.Fuji Pass 的交通規則標不確定（範圍還沒對到地圖）", unclearOk);
+    // 答案改了（v3.33）：箱根「指定區域」的巴士以前標不確定，現在照「箱根町＋小田原、御殿場、三島站」算
+    {
+      const bus = (op: string, a: { name: string; lat: number; lng: number }, b: { name: string; lat: number; lng: number }, fare: number): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
+        { minutes: 30, fare, steps: [{ mode: "bus", operatorName: op, lineName: "", minutes: 25, fromStop: a, toStop: b }] },
+      ] });
+      const yumoto = { name: "箱根湯本駅", lat: 35.2330, lng: 139.1036 }, motohakone = { name: "元箱根港", lat: 35.2011, lng: 139.0286 }, outlet = { name: "御殿場プレミアム・アウトレット", lat: 35.3069, lng: 138.9657 };
+      const free = (legs: LegInput[]) => run(d, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === "plan_pass_TRN_HKN_FREE_ODW2");
+      const legPart = (r: ReturnType<typeof free>) => r?.components.find(c => c.name.startsWith("交通路段"));
+      const inTown = free([bus("Hakone Tozan Bus", yumoto, motohakone, 1080), bus("Hakone Tozan Bus", motohakone, yumoto, 1080)]);
+      check("箱根周遊券：箱根湯本↔元箱根港的箱根登山巴士涵蓋，不再是不確定", legPart(inTown)?.subtotal === 0 && !inTown?.uncertainSavings, JSON.stringify([inTown?.uncertainSavings, legPart(inTown)?.details]));
+      const izu = free([bus("Hakone Tozan Bus", yumoto, motohakone, 1080), bus("Izuhakone Bus", motohakone, yumoto, 1080)]);
+      check("箱根周遊券：同一段搭伊豆箱根巴士不涵蓋（業者不在條款上）", legPart(izu)?.subtotal === 1080, JSON.stringify(legPart(izu)?.details));
+      const out = free([bus("Hakone Tozan Bus", yumoto, motohakone, 1080), bus("Hakone Tozan Bus", motohakone, outlet, 1500)]);
+      check("箱根周遊券：坐到御殿場 Outlet（範圍圖端點以外）自付", legPart(out)?.subtotal === 1500 && !out?.uncertainSavings, JSON.stringify([out?.uncertainSavings, legPart(out)?.details]));
+    }
     // 答案改了（v3.33，決定 70）：JR「23 區內」以前標不確定，現在照 23 區的邊界算
     {
       const jr = (a: { name: string; lat: number; lng: number }, b: { name: string; lat: number; lng: number }): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
