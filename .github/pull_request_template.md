@@ -3,8 +3,8 @@
 
 ## 驗證
 
-- [ ] `npx tsc --noEmit` 零錯誤
-- [ ] `npm run acceptance` 全過（含私人驗收）
+- [ ] CI「驗收題」綠燈（GitHub 自動跑 `npx tsc --noEmit` 與公開驗收題）
+- [ ] 私人驗收在 Mac 跑過 `npm run acceptance`（CI 拿不到 `scripts/private/`）
 - [ ] 改到畫面的，瀏覽器看過（手機＋桌機）
 - [ ] `npm run check-docs` 通過（要讀得到 vault）
 - [ ] 新增的 vault 文件放對資料夾、有 `Summary`；要 Camilla 處理的加了 `待Camilla:`
