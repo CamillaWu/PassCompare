@@ -257,10 +257,18 @@ const STAY_MINUTES = [0, 15, 30, 45];
 function legSummary(leg: LegInput): string {
   if (leg.status === "pending") return "交通時間更新中…";
   if (leg.status === "unavailable" || leg.options.length === 0) return "查不到大眾運輸，以一趟估算";
+  // 估算走法（v3.29）：分鐘數是預設值，不寫出來，免得看起來像查到的
+  if (leg.estimatedFrom === "access") return `依到達路線估算：${estimatedHow(leg)}・時間不準`;
   const fastest = [...leg.options].sort((a, b) => a.minutes - b.minutes)[0];
   const how = fastest.steps.length ? fastest.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
   const more = leg.options.length > 1 ? `・另有 ${leg.options.length - 1} 種走法` : "";
   return `${how}・${fastest.minutes} 分${more}`;
+}
+
+/** 估算走法只有一種（lib/transport/access.ts）：寫出拼出來的線 */
+function estimatedHow(leg: LegInput): string {
+  const steps = leg.options[0]?.steps ?? [];
+  return steps.length ? steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
 }
 
 /** 路段兩端的名稱跟行程項目比對用：去掉結尾的括號說明（路段那邊也是這樣縮短的） */
@@ -288,6 +296,7 @@ function legsBeforeItems(items: ItineraryItem[], legs: LegInput[], ticketNames?:
 function legShort(leg: LegInput): string {
   if (leg.status === "pending") return "交通時間更新中…";
   if (leg.status === "unavailable" || leg.options.length === 0) return "以一趟估算";
+  if (leg.estimatedFrom === "access") return `估算・${estimatedHow(leg)}`;
   const fastest = [...leg.options].sort((a, b) => a.minutes - b.minutes)[0];
   const names = fastest.steps.map(s => s.lineName || s.operatorName);
   const how = names.length === 0 ? "步行" : names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 段`;
@@ -297,6 +306,7 @@ function legShort(leg: LegInput): string {
 /** 每種走法一行，展開後用 */
 function legOptions(leg: LegInput): string[] {
   if (leg.status !== "ok" || leg.options.length === 0) return [];
+  if (leg.estimatedFrom === "access") return [`${estimatedHow(leg)}・路線查詢額度用完，依景點官網的到達路線估算，時間與轉車不準`];
   return [...leg.options].sort((a, b) => a.minutes - b.minutes)
     .map(o => `${o.steps.length ? o.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行"}・${o.minutes} 分`);
 }

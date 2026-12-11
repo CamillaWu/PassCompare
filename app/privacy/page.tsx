@@ -9,6 +9,11 @@ export const metadata: Metadata = { title: "隱私權聲明｜票券通卡比價
  * 照程式「實際」怎麼做來寫，不寫範本套話：改了收資料的方式（lib/limits.ts、lib/track.ts、lib/failure-log.ts、
  * app/api/* 送出的外部服務），這頁要一起改，並更新 lib/site-info.ts 的日期。
  * 依個資法第 8 條要告知的事排段落：誰、為什麼、收什麼、給誰、留多久、你的權利、不提供會怎樣
+ *
+ * 外部服務一律寫「目前」＋第二節開頭說明可能更換（2026-12-11 Camilla 同意）：AI、路線、主機都可能為了費用換掉，
+ * 但個資法要告知「交給誰」，所以名字照寫、不改成籠統的「第三方」。
+ * AI 那條照「最寬的條款」寫（2026-12-11 Camilla 選甲）：網站有時用 Gemini 付費、有時用免費金鑰，之後也可能換 Claude，
+ * 免費方案的條款允許拿內容改進產品並人工審閱，所以不能再寫「依付費條款不會拿來訓練」
  */
 export default function PrivacyPage() {
   return (
@@ -24,29 +29,30 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="二、為了算出結果，會送到外部服務的資料">
-        <p>本站自己不存這些資料，但要算出結果，必須把部分內容送給下面的服務處理。它們依各自的隱私權政策處理資料：</p>
+        <p>本站自己不存這些資料，但要算出結果，必須把部分內容送給下面的服務處理。它們依各自的隱私權政策處理資料。本站可能為了費用、穩定或品質更換下列服務，更換時會更新本頁與上方日期。</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <strong>貼上的行程文字、上傳的截圖與 PDF → Google Gemini（AI）</strong>：你按下「讀成行程」時，貼上的整段文字、上傳的截圖、照片與 PDF 會送給 Google 的 Gemini，讀出天數與地點名稱。
+            <strong>貼上的行程文字、上傳的截圖與 PDF → 第三方 AI 服務</strong>：你按下「讀成行程」時，貼上的整段文字、上傳的截圖、照片與 PDF 會送給第三方 AI 服務（目前主要為 Google Gemini），讀出天數與地點名稱。
             截圖與照片在送出前，會先在你的瀏覽器裡縮小、重新存成 JPEG，照片裡的拍攝地點等資訊（EXIF）會一併去掉。
             有文字的 PDF 會先在你的瀏覽器裡取出文字，只送出文字、不送檔案本身；掃描的 PDF 沒有文字可取，才會送出整份檔案。
-            本站伺服器不保存這些文字與檔案，只記字數、檔案數量與大小、用量（算費用用）。依 Google 的付費服務條款，Google 不會拿這些內容訓練或改進它的產品，只會為了防止濫用與法律要求短期保存。
+            本站伺服器不保存這些文字與檔案，只記字數、檔案數量與大小、用量（算費用用）。
+            本站會視用量與費用，採用不同的 AI 服務及方案，無法事先指定。部分服務方案的條款允許服務提供者將送出的內容用於改進其產品與服務，並可能經人工審閱。由於無法事先得知採用哪一種服務，請一律以此情況評估，送出前移除個人資料。
             文字送出前，會先在你的瀏覽器裡自動遮掉有固定格式的個資：電話、email、護照與身分證號碼、卡號、訂位代號；AI 讀完的結果也會再遮一次。
-            姓名沒有固定格式，程式無法自動遮掉；截圖與 PDF 裡的字也無法事先遮掉，會原樣交給 Gemini 讀。AI 只會取出天數與地點名稱，不會把姓名寫進你的行程。
+            姓名沒有固定格式，程式無法自動遮掉；截圖與 PDF 裡的字也無法事先遮掉，會原樣交給 AI 讀。AI 只會取出天數與地點名稱，不會把姓名寫進你的行程。
             如果在意，截圖與訂單 PDF 請先裁掉姓名、護照號碼等部分。
-            （<Ext href="https://ai.google.dev/gemini-api/terms">Gemini API 條款</Ext>）
+            （目前使用的服務條款：<Ext href="https://ai.google.dev/gemini-api/terms">Gemini API 條款</Ext>）
           </li>
           <li>
             <strong>貼上的行程網址 → 那個網站</strong>：如果你只貼一個網址（例如 Funliday、Google 文件），本站伺服器會去讀那一頁一次，
-            取出天數與地點名稱（行程網站只取地點名稱，不取地址、電話），放回輸入框，再照上一條送給 Gemini。只讀公開的頁面；本站不保存網址與頁面內容。
+            取出天數與地點名稱（行程網站只取地點名稱，不取地址、電話），放回輸入框，再照上一條送給 AI 服務。只讀公開的頁面；本站不保存網址與頁面內容。
             那一頁上看得到的東西（例如作者暱稱）可能一起被讀到。
           </li>
           <li>
-            <strong>地點名稱、座標 → Google 地圖平台</strong>：搜尋地點、找地點位置、估算兩地之間的交通時間與車資。
+            <strong>地點名稱、座標 → 地圖服務（目前為 Google 地圖平台）</strong>：搜尋地點、找地點位置、估算兩地之間的交通時間與車資。
             （<Ext href="https://policies.google.com/privacy">Google 隱私權政策</Ext>）
           </li>
           <li>
-            <strong>日本的起訖站與座標 → NAVITIME（經 RapidAPI）</strong>：估算日本的電車路線與車資。
+            <strong>日本的起訖站與座標 → 日本路線服務（目前為 NAVITIME，經 RapidAPI）</strong>：估算日本的電車路線與車資。
           </li>
         </ul>
         <p>匯率資料是本站向台灣中央銀行等公開來源抓取，不會帶上你的任何資料。</p>
@@ -68,7 +74,7 @@ export default function PrivacyPage() {
             這些內容只有站長看得到，用來修正錯誤；有留 Email 才會回信給你。保存 90 天後自動刪除。為了防止灌爆，每天送出次數用上面同一種 IP 雜湊編號計數，編號不跟回報內容存在一起。
           </li>
           <li>
-            <strong>主機紀錄</strong>：本站架在 Vercel 上，資料存在 Upstash。這兩家服務在正常運作中可能短期記錄連線資訊（例如 IP、瀏覽器種類），依各自的政策處理。
+            <strong>主機紀錄</strong>：本站目前架在 Vercel 上，資料存在 Upstash。這兩家服務在正常運作中可能短期記錄連線資訊（例如 IP、瀏覽器種類），依各自的政策處理。
             （<Ext href="https://vercel.com/legal/privacy-policy">Vercel 隱私權政策</Ext>、<Ext href="https://upstash.com/trust/privacy.pdf">Upstash 隱私權政策</Ext>）
           </li>
         </ul>
@@ -92,7 +98,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="七、這份聲明的修改">
-        <p>本站收資料的方式改變時會更新這頁，並修改上方的日期。</p>
+        <p>本站收資料的方式或使用的外部服務改變時會更新這頁，並修改上方的日期。</p>
       </Section>
     </LegalPage>
   );

@@ -77,6 +77,11 @@ const HOURLY_BUFFER_MINUTES = 120;
  */
 const MAX_EXTRA_STARTS = 6;
 const DAY_MINUTES = 1440;
+/**
+ * 有時段限制的票（v3.31，決定 67）：時段結束前這麼多分鐘以後的才不算。跟小時票的 2 小時緩衝同一個理由：
+ * 時刻是推算的（停留 90 分、車程 30 分），越晚誤差越大。時段開頭不留：每天出發時間是使用者自己填的，不是推算的
+ */
+const TIME_WINDOW_BUFFER_MINUTES = 30;
 
 // ==========================================
 // 內部型別
@@ -339,6 +344,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       ...notCountedNotes(request.itinerary),
       ...datePriceNotes(itinerary.startDate, seasonalNoDate, prepared, closedVisits),
       ...fareCapNotes(data, baselineEval),
+      ...estimatedLegNotes(ctx.legs),
     ],
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
@@ -478,6 +484,7 @@ function preparePass(
     .filter((x): x is { k: Perk; target: { ticket: Ticket; attraction: Attraction } } => !!x.target);
 
   const area = pass.applicableArea?.cities;
+  const dateOf = new Map(days.map(d => [d.dayIndex, d.date]));
   const decide = (visit: Visit): CoverDecision => {
     // 通票只在適用的城市有效（5C）
     if (area && visit.attraction.cityName && !area.includes(visit.attraction.cityName)) return { kind: "none" };
@@ -512,17 +519,36 @@ function preparePass(
     // 同一景點有好幾筆時，第一筆沒有阻擋條件的就用它。
     let fallback: CoverDecision = { kind: "none" };
     for (const { c } of relevant) {
-      const blocking = c.conditions.find(k => k.kind === "time_window" || k.kind === "other");
+      // 「幾點前入場才免費」（v3.31，決定 67）：以前行程沒有時刻只能當不涵蓋，現在照推算到達時刻算。
+      // 在時段內就跟沒有這個條件一樣；時段外自己付（otherwise 的折扣照舊不算錢），不標旗標，因為是算得出來的
+      const tw = c.conditions.find(k => k.kind === "time_window");
+      if (tw && tw.kind === "time_window") {
+        const clock = visit.at - absMinute(visit.dayIndex, 0);
+        const from = tw.from ? hhmmToMinutes(tw.from) : 0;
+        const until = tw.until ? hhmmToMinutes(tw.until) - TIME_WINDOW_BUFFER_MINUTES : DAY_MINUTES;
+        if (clock < from || clock > until) {
+          fallback = {
+            kind: "none",
+            // 推算時刻其實在時段內、只是落在緩衝裡時要講清楚，不然「15:00 前才免費、約 14:40 到」看起來像算錯
+            reason: `「${displayName(pass)}」${tw.from ? `${tw.from} 後` : ""}${tw.until ? `${tw.until} 前` : ""}入場才免費，推算約 ${minutesToHhmm(clock)} 到`
+              + (tw.until && clock <= hhmmToMinutes(tw.until) && clock >= from ? `，離 ${tw.until} 不到 ${TIME_WINDOW_BUFFER_MINUTES} 分，時刻是推算的，保守不算` : "，未計入"),
+          };
+          continue;
+        }
+      }
+      const blocking = c.conditions.find(k => k.kind === "other");
       if (blocking) {
-        const what =
-          blocking.kind === "time_window"
-            ? `${blocking.from ? `${blocking.from} 後` : ""}${blocking.until ? `${blocking.until} 前` : ""}入場才免費`
-            : blocking.kind === "other" ? blocking.text : "";
         fallback = {
           kind: "none",
-          reason: `「${displayName(pass)}」限${what}。行程沒有幾點到，未計入`,
+          reason: `「${displayName(pass)}」限${blocking.kind === "other" ? blocking.text : ""}。這條規則還算不了，未計入`,
           flag: "RULE_NOT_MODELLED",
         };
+        continue;
+      }
+      // 休館與限期的日期（v3.28，決定 64）：只有行程那天落在區間內才擋，區間外照常涵蓋
+      const closed = dateBlock(c.conditions, dateOf.get(visit.dayIndex), displayName(pass));
+      if (closed) {
+        fallback = closed;
         continue;
       }
       const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
@@ -601,7 +627,7 @@ function legsValue(pass: Pass, w: Window, ctx: EvalContext): number {
   if (!pass.transportCoverage) return 0;
   let v = 0;
   for (const leg of ctx.legs) {
-    if (!dayIn(w, leg.dayIndex) || !inTime(w, legTime(leg, ctx)) || !legCoverable(pass, leg)) continue;
+    if (!dayIn(w, leg.dayIndex) || !inTime(w, legTime(leg, ctx)) || !inHoursOfUse(pass, legTime(leg, ctx), ctx) || !legCoverable(pass, leg)) continue;
     v += Math.min(...leg.options.map(o => o.fare ?? ctx.fare));
   }
   return v;
@@ -630,8 +656,90 @@ function legTime(leg: LegInput, ctx: EvalContext): number | [number, number] {
 }
 
 /** 一天的時段 */
+function hhmmToMinutes(s: string): number {
+  const [h, m] = s.split(":").map(Number);
+  return h * 60 + m;
+}
+
+/** 換日時間換成分鐘（v3.31，決定 67）；沒填是 0（午夜） */
+function boundaryOf(pass: Pass): number {
+  return pass.dayBoundary ? hhmmToMinutes(pass.dayBoundary) : 0;
+}
+
+/** 這個時刻是票的第幾天：照換日時間切，不照行程的第幾天（v3.31，決定 67） */
+function passDayAt(pass: Pass, at: number): number {
+  return Math.floor((at - boundaryOf(pass)) / DAY_MINUTES) + 1;
+}
+
+/** 第幾天是哪個日期：行程有日期才有；超出行程的那天（過午夜的隔天）照第一天往後推 */
+function dateOfDay(dayIndex: number, ctx: EvalContext): Date | undefined {
+  const known = ctx.days.find(d => d.date);
+  return known?.date ? addDays(known.date, dayIndex - known.dayIndex) : undefined;
+}
+
+/**
+ * 票的第 passDay 天，可用時段是哪一段（從第 1 天 0:00 起算的分鐘數）。沒有 hoursOfUse 回 null。
+ * 照那天星期幾挑；沒日期就取最嚴的（最晚開始、最早結束），保守
+ */
+function hoursOfUseSpan(pass: Pass, passDay: number, ctx: EvalContext): { from: number; to: number; text: string } | null {
+  const list = pass.hoursOfUse;
+  if (!list?.length) return null;
+  const b = boundaryOf(pass);
+  const dayStart = absMinute(passDay, b);
+  // 時鐘時刻換成「從換日起第幾分」：早於換日時間的算隔天凌晨
+  const offset = (hhmm: string) => (hhmmToMinutes(hhmm) - b + DAY_MINUTES) % DAY_MINUTES;
+  const span = (h: (typeof list)[number]) => ({
+    from: h.from ? offset(h.from) : 0,
+    to: h.until ? offset(h.until) - TIME_WINDOW_BUFFER_MINUTES : DAY_MINUTES - 1,
+  });
+  const date = dateOfDay(passDay, ctx);
+  let picked: { from: number; to: number };
+  if (date) {
+    const wd = date.getUTCDay();
+    const h = list.find(x => x.weekdays?.includes(wd)) ?? list.find(x => !x.weekdays);
+    if (!h) return { from: dayStart, to: dayStart - 1, text: describeHours(pass) };
+    picked = span(h);
+  } else {
+    const all = list.map(span);
+    picked = { from: Math.max(...all.map(x => x.from)), to: Math.min(...all.map(x => x.to)) };
+  }
+  return { from: dayStart + picked.from, to: dayStart + picked.to, text: describeHours(pass) };
+}
+
+/**
+ * 這個時刻（或整天的時段）在不在票的可用時段內（v3.31，決定 67）。
+ * 一段時段（不知道幾點的「搭 N 趟」）要整段都在同一天的時段內才算
+ */
+function inHoursOfUse(pass: Pass, at: number | [number, number], ctx: EvalContext): boolean {
+  if (!pass.hoursOfUse?.length) return true;
+  const [a, b] = typeof at === "number" ? [at, at] : at;
+  const span = hoursOfUseSpan(pass, passDayAt(pass, a), ctx)!;
+  return a >= span.from && b <= span.to;
+}
+
 function daySpanOf(dayIndex: number, ctx: EvalContext): [number, number] {
   return ctx.days.find(d => d.dayIndex === dayIndex)?.span ?? [absMinute(dayIndex, 0), absMinute(dayIndex, DAY_MINUTES - 1)];
+}
+
+/**
+ * 涵蓋的「不能用的日期」（v3.28，決定 64）。那天不能用就回不涵蓋的原因；能用或沒有這種條件回 null。
+ * 沒有日期時不知道會不會碰到休館，退回 other 的做法：當沒涵蓋並標 RULE_NOT_MODELLED（規則 3：算不準就保守，
+ * 而且帶這個旗標的方案不會被標成最划算）。有日期時是算得出來的規則，不標旗標
+ */
+function dateBlock(conditions: Coverage["conditions"], date: Date | undefined, passName: string): CoverDecision | null {
+  const dated = conditions.flatMap(k => (k.kind === "unavailable_dates" ? [k] : []));
+  if (!dated.length) return null;
+  if (!date) {
+    return {
+      kind: "none",
+      reason: `「${passName}」${dated.map(k => k.text).join("；")}。行程沒有填日期，未計入`,
+      flag: "RULE_NOT_MODELLED",
+    };
+  }
+  const hit = dated.find(k =>
+    k.ranges.some(r => inRange(date, r.start, r.end) && (!r.weekdays || r.weekdays.includes(date.getUTCDay())))
+  );
+  return hit ? { kind: "none", reason: `「${passName}」這天不能用：${hit.text}` } : null;
 }
 
 /** 這張票在這一天能不能用。沒有日期就回 null（不知道） */
@@ -691,10 +799,15 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   for (const p of subset) if (p.pass.valueCap) valueLeft.set(p.pass.id, p.pass.valueCap.amount);
   const capCost = (d: Covers, visit: Visit) => Math.max(d.capPrice ?? 0, visit.ticket.price);
 
-  // at：景點到達、車段出發的推算時刻；不知道幾點就是整天（小時票才看，v3.15）
+  // at：景點到達、車段出發的推算時刻；不知道幾點就是整天（小時票才看，v3.15）。
+  // 有換日時間的天數票（v3.31，決定 67）：過了午夜、還沒到換日時間的車，算前一天的票；
+  // 沒填換日時間照舊看行程的第幾天，不改舊資料的結果。小時票照開卡時刻算，不看換日時間
   const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => {
     const w = windows.get(p.pass.id);
-    return !!w && dayIn(w, dayIndex) && p.usable.get(dayIndex) !== false && inTime(w, at);
+    if (!w || !inTime(w, at) || !inHoursOfUse(p.pass, at, ctx)) return false;
+    const [a, b] = typeof at === "number" ? [at, at] : at;
+    const passDays = w.startAt === undefined && p.pass.dayBoundary ? [passDayAt(p.pass, a), passDayAt(p.pass, b)] : [dayIndex];
+    return passDays.every(d => dayIn(w, d) && p.usable.get(d) !== false);
   };
   const credit = (p: PreparedPass, dayIndex: number, amount: number) => {
     usefulness.set(p.pass.id, (usefulness.get(p.pass.id) ?? 0) + amount);
@@ -717,7 +830,9 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         continue;
       }
       if (!inWindow(p, visit.dayIndex, visit.at)) {
-        note ??= { note: `不在「${displayName(p.pass)}」的使用區間內` };
+        note ??= p.pass.hoursOfUse && !inHoursOfUse(p.pass, visit.at, ctx)
+          ? { note: `「${displayName(p.pass)}」${describeHours(p.pass)}，推算約 ${minutesToHhmm(visit.at - absMinute(visit.dayIndex, 0))} 到，未計入` }
+          : { note: `不在「${displayName(p.pass)}」的使用區間內` };
         continue;
       }
       if (d.onceOnly && usedOnce.has(`${p.pass.id}:${visit.attraction.id}`)) {
@@ -1237,6 +1352,14 @@ function buildResult(a: BuildArgs): ComparisonResult {
           : `${label}：查不到大眾運輸，以一趟 ${sym}${amountText(ctx.fare)} 估算`;
       }
       const how = c.option.steps.length ? c.option.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
+      // 估算走法（v3.29，決定 65）：線是從景點的到達路線拼的，分鐘數是預設值，不能寫成像查到的一樣
+      if (c.leg.estimatedFrom === "access") {
+        const paidEst = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
+          ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
+          : `自付 ${sym}${amountText(c.cost)}（估算）`;
+        const maybeEst = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
+        return `${label}：依景點到達路線估算 ${how}，時間不準，${paidEst}${maybeEst}`;
+      }
       const slower = c.fastestMinutes !== undefined && c.option.minutes > c.fastestMinutes
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
@@ -1248,6 +1371,12 @@ function buildResult(a: BuildArgs): ComparisonResult {
     const total = ev.legChoices.reduce((s, c) => s + c.cost, 0);
     const legFlags: DataFlag[] = [];
     if (ev.legChoices.some(c => !c.option)) legFlags.push("ROUTE_UNAVAILABLE");
+    // 估算走法（v3.29）：涵蓋照規則算，所以不擋最划算（同 COVERAGE_UNCERTAIN 只提醒），但方案與收據都要看得到
+    const estimated = ev.legChoices.filter(c => c.leg.estimatedFrom === "access").length;
+    if (estimated > 0) {
+      legFlags.push("ROUTE_ESTIMATED");
+      flags.push("ROUTE_ESTIMATED");
+    }
     if (ev.unmatchedOperators.size > 0 && ev.legChoices.some(c => !c.coveredBy)) legFlags.push("NAME_UNMATCHED");
     // 不確定的路段（v3.3，決定 26、28）：已保守算成自付，所以不影響最划算資格，只另列「可能再省」
     const uncertainNotes = [...new Set(ev.legChoices.flatMap(c => c.uncertainNotes ?? []))];
@@ -1363,12 +1492,12 @@ function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): C
 function windowValue(p: PreparedPass, w: Window, ctx: EvalContext): number {
   let v = 0;
   for (const visit of ctx.visits) {
-    if (!dayIn(w, visit.dayIndex) || p.usable.get(visit.dayIndex) === false || !inTime(w, visit.at)) continue;
+    if (!dayIn(w, visit.dayIndex) || p.usable.get(visit.dayIndex) === false || !inTime(w, visit.at) || !inHoursOfUse(p.pass, visit.at, ctx)) continue;
     if (p.decide(visit).kind !== "none") v += visit.ticket.price;
   }
   if (p.pass.transportCoverage) {
     for (const d of ctx.days) {
-      if (!dayIn(w, d.dayIndex) || !d.rides || !inTime(w, d.span)) continue;
+      if (!dayIn(w, d.dayIndex) || !d.rides || !inTime(w, d.span) || !inHoursOfUse(p.pass, d.span, ctx)) continue;
       if (p.pass.applicableArea && d.cityName && !p.pass.applicableArea.cities.includes(d.cityName)) continue;
       v += d.rides * (d.fare ?? ctx.fare);
     }
@@ -1457,6 +1586,22 @@ function fxNote(data: SearchResults): Assumption[] {
     });
   }
   return out;
+}
+
+/**
+ * 估算走法的計算前提（v3.29，決定 65）：NAVITIME 額度用完，改用景點的到達路線拼的段。
+ * 規則 3：算了但算不準的，要讓使用者看得到是哪幾段、哪裡不準
+ */
+function estimatedLegNotes(legs: LegInput[]): Assumption[] {
+  const est = legs.filter(l => l.estimatedFrom === "access");
+  if (est.length === 0) return [];
+  const names = est.map(l => `第 ${l.dayIndex} 天 ${l.fromName}→${l.toName}`);
+  return [{
+    key: "route_estimated",
+    label: "交通估算",
+    value: `本月路線查詢（NAVITIME）額度用完，這 ${est.length} 段以景點官網寫的到達路線估算：${names.join("、")}。` +
+      "通票涵蓋照估算的路線判斷；轉車、時間與票價不準，票價以單程估算",
+  }];
 }
 
 function buildAssumptions(
@@ -1586,11 +1731,24 @@ function buildAssumptions(
       value: "額度用在單買最貴的幾個景點。同一個方案有兩張這種票時，不幫你最佳化怎麼分配",
     });
   }
-  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range" || ("lastDate" in p.pass.validity && p.pass.validity.lastDate))) {
+  // 設施有休館、限期日期的（v3.28）也要日期才算得出來
+  const hasClosureDates = (p: PreparedPass) => p.pass.coverage.some(c => c.conditions.some(k => k.kind === "unavailable_dates"));
+  if (!startDate && prepared.some(p => p.pass.usableOn || p.pass.validity.type === "date_range" || ("lastDate" in p.pass.validity && p.pass.validity.lastDate) || hasClosureDates(p))) {
     list.push({
       key: "no_start_date",
       label: "出發日期",
-      value: "沒有填，所以只限特定日子使用的票無法確認能不能用，含這種票的方案不列為最划算",
+      value: "沒有填，所以只限特定日子使用的票、設施有休館或限期日期的票無法確認能不能用，那些設施以原價計，含這種票的方案不列為最划算",
+    });
+  }
+  // 有時段、換日時間、「幾點前入場」的票（v3.31，決定 67）：寫出時刻怎麼來的，使用者才知道晚出門結果會變
+  const hasTimed = (p: PreparedPass) => !!p.pass.hoursOfUse?.length || p.pass.coverage.some(c => c.conditions.some(k => k.kind === "time_window"));
+  if (prepared.some(hasTimed)) {
+    list.push({
+      key: "hours_of_use",
+      label: "有時段的通票",
+      value: `照推算的時刻算：景點看幾點到、車看幾點上車（每天出發時間沒填是 09:00，每個景點停留沒填是 90 分，車程先估 30 分）。時段結束前 ${TIME_WINDOW_BUFFER_MINUTES} 分以後才到的不算，留誤差。實際出門比較晚，結果會不同`
+        + (prepared.some(p => p.pass.hoursOfUse?.some(h => h.weekdays))
+          ? "。平日和週末時段不同的票，沒有出發日期或碰到國定假日時，照比較嚴的時段算" : ""),
     });
   }
   if (prepared.some(p => p.pass.usableOn?.holidays)) {
@@ -1636,14 +1794,34 @@ function describeValidity(pass: Pass): string {
     // 最晚日期（決定 49）跟效期一起寫，使用者才知道為什麼後面幾天沒算
     + (v.type !== "date_range" && v.lastDate ? `，最晚到 ${v.lastDate}` : "");
   const u = pass.usableOn;
-  if (!u) return base;
+  // 時段、換日時間（v3.31，決定 67）跟效期一起寫：使用者才知道為什麼早上那班車沒算
+  const extra = [pass.hoursOfUse?.length ? describeHours(pass) : "", pass.dayBoundary && v.type !== "continuous_hours" ? `每天 ${pass.dayBoundary} 換日` : ""]
+    .filter(Boolean).map(t => `，${t}`).join("");
+  if (!u) return base + extra;
   const names = ["日", "一", "二", "三", "四", "五", "六"];
   const parts = [
     u.weekdays?.length ? `週${u.weekdays.map(d => names[d]).join("、")}` : "",
     u.holidays ? "國定假日" : "",
     ...(u.extraDateRanges ?? []).map(r => `${r.start}～${r.end}`),
   ].filter(Boolean);
-  return `${base}，限${parts.join("、")}使用`;
+  return `${base}，限${parts.join("、")}使用${extra}`;
+}
+
+/**
+ * 可用時段的文字（v3.31，決定 67）。例「限 9:00～16:00 上車或入場」「平日 9:00 起、週六日全天可用」。
+ * until 不填寫「到換日」：Bayern-Ticket 平日 9:00 到隔天 3:00
+ */
+function describeHours(pass: Pass): string {
+  const list = pass.hoursOfUse ?? [];
+  const names = ["日", "一", "二", "三", "四", "五", "六"];
+  const end = pass.dayBoundary && pass.dayBoundary !== "00:00" ? `隔天 ${pass.dayBoundary}` : "午夜";
+  const one = (h: (typeof list)[number]) =>
+    !h.from && !h.until ? "全天可用"
+    : h.from && h.until ? `${h.from}～${h.until}`
+    : h.from ? `${h.from} 起（到${end}）`
+    : `${h.until} 前`;
+  if (list.length === 1 && !list[0].weekdays) return `限 ${one(list[0])} 上車或入場`;
+  return "時段：" + list.map(h => `${h.weekdays ? `週${h.weekdays.map(d => names[d]).join("")}` : "其他日子"} ${one(h)}`).join("、");
 }
 
 /**
