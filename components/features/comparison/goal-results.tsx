@@ -182,11 +182,13 @@ function laneLayout(rows: ComparisonResult[]): { lanes: (r: ComparisonResult) =>
 }
 
 /** 整個畫面寬度的完整比較 */
-export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inline, showName }: {
+export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyNote, onClose, inline, showName }: {
   segment: SegmentResult; fmt: (n: number) => string; onClose?: () => void;
   /** 手機全螢幕：幣別小按鈕跟「購買前請以官網為準」同一行、靠右（2026-12-07 Camilla：放金額旁會隨字數換行跑版）。
    * moneyNote 是匯率出處這類補充，收進 ⓘ，點了才展開，不佔一行 */
   moneySwitch?: React.ReactNode; moneyNote?: string;
+  /** 居民價開關（決定 69）：有分價門票才有，放在幣別旁 */
+  residencySwitch?: React.ReactNode;
   /** 桌機直接放在比價結果下方（2026-12-01 Camilla 選甲）：不蓋住整個畫面，明細可收合、預設展開 */
   inline?: boolean;
   showName?: boolean;
@@ -451,7 +453,7 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
               </button>
             )}
           </p>
-          {moneySwitch}
+          <span className="flex flex-wrap items-center justify-end gap-2">{residencySwitch}{moneySwitch}</span>
         </div>
         {moneyNote && noteOpen && <p className="-mt-3 text-xs text-slate-500" suppressHydrationWarning>{moneyNote}</p>}
         {tabs}

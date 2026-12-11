@@ -1130,6 +1130,7 @@ export type StationTerm = z.infer<typeof StationTermSchema>;
 export type PurchaseNotes = z.infer<typeof PurchaseNotesSchema>;
 export type PurchaseChannel = z.infer<typeof PurchaseChannelSchema>;
 export type Ticket = z.infer<typeof TicketSchema>;
+export type ResidencyZone = z.infer<typeof ResidencyZoneSchema>;
 export type Attraction = z.infer<typeof AttractionSchema>;
 export type Access = z.infer<typeof AccessSchema>;
 export type Pass = z.infer<typeof PassSchema>;
