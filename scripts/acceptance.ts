@@ -1189,7 +1189,9 @@ console.log("\nB 站 多地區分段（2026-11-26 Camilla：看有沒有票跨�
 
   // 跨區通票：北海道的資料包也賣東京的地鐵通票 → 兩個地區合成一段（同貨幣）
   const hkd = getMockData("hokkaido");
-  const tyoPass = getMockData("tokyo").passes[0];
+  // 跨區比對用的是網站的即時資料（buildSegments 讀 lib/mock），所以這張票也要從即時資料拿。
+  // 2026-12-11 東京通票換成官方條款後，凍結副本的樂享周遊券不在即時資料裡了，改用 Tokyo Subway Ticket 24 小時
+  const tyoPass = getLiveData("tokyo").passes[0];
   setRegionDataForTest("hokkaido", { ...hkd, passes: [...hkd.passes, tyoPass] });
   const goryokaku = hkd.attractions.find(a => a.id === "attr_HKD_002")!.ticketOptions[0].id;
   const merged = buildSegments([{ dayIndex: 1, items: [item(goryokaku)] }, { dayIndex: 2, items: [item("tkt_SKYTREE_01")] }], "hokkaido");
@@ -1744,12 +1746,14 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("官網價：晴空塔 ¥1,800／¥3,000 起、東京鐵塔 ¥1,500、大阪城 ¥1,200、空中庭園 ¥2,000、USJ ¥8,400 起",
       price("tkt_SKYTREE_02") === 1800 && price("tkt_SKYTREE_01") === 3000 && price("tkt_TOWER_01") === 1500 && price("tkt_OSACASTLE") === 1200 && price("tkt_UMEDA_SKY") === 2000 && price("tkt_USJ_1DAY") === 8400,
       JSON.stringify(old.map(t => [t.id, t.price])));
-    check("東京通票還是示範資料（帶 MOCK_DATA）；大阪連結開的是關西真資料（不帶）", live[0].meta.flags.includes("MOCK_DATA") && !live[1].meta.flags.includes("MOCK_DATA"));
+    // 東京 2026-12-11 通票換成讀官方條款的 27 張，也不帶 MOCK_DATA 了
+    check("東京、大阪（關西）都是真資料，不帶 MOCK_DATA", !live[0].meta.flags.includes("MOCK_DATA") && !live[1].meta.flags.includes("MOCK_DATA"));
     // 警告說清楚假的是通票（Camilla 選甲）；還沒查證的門票才列例外（現在沒有）
-    const tn = demoNotice(live[0]);
-    check("東京警告：通票是示範資料、門票是官網價", !!tn && tn.title === "通票是示範資料，請勿依此購票。" && tn.body.startsWith("景點門票是官網價；"), JSON.stringify(tn));
+    check("東京全部是真資料：不顯示示範資料警告", demoNotice(live[0]) === null, JSON.stringify(demoNotice(live[0])));
     check("大阪（關西）是真資料，不顯示示範資料警告", demoNotice(live[1]) === null, JSON.stringify(demoNotice(live[1])));
-    check("有還沒查證的門票時，警告把它列為例外", (demoNotice({ ...live[0], attractions: live[0].attractions.map(a => a.ticketOptions.some(t => t.id === "tkt_TOWER_01") ? { ...a, ticketOptions: a.ticketOptions.map(t => ({ ...t, provenance: { ...t.provenance, is_official: false } })) } : a) })?.body ?? "").includes("除外）"));
+    // 東京、關西都不帶 MOCK_DATA 了，這題改用假造的「通票手寫＋門票官網價」地區（拿東京門票、拿掉通票的 review、加 MOCK_DATA）驗警告邏輯
+    const fake = { ...live[0], meta: { ...live[0].meta, flags: [...live[0].meta.flags, "MOCK_DATA" as const] }, passes: live[0].passes.map(({ review, ...p }) => p) };
+    check("有還沒查證的門票時，警告把它列為例外", (demoNotice({ ...fake, attractions: fake.attractions.map(a => a.ticketOptions.some(t => t.id === "tkt_TOWER_01") ? { ...a, ticketOptions: a.ticketOptions.map(t => ({ ...t, provenance: { ...t.provenance, is_official: false } })) } : a) })?.body ?? "").includes("除外）"));
     check("規則題讀的凍結資料還是舊示範價（晴空塔天望甲板 ¥2,100）", getMockData("tokyo").attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_SKYTREE_02")?.price === 2100);
   }
 
@@ -1853,6 +1857,36 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("全包 1 天只包第 1 天：HK$799＋第 9 天 477＝HK$1,276", byPass(two, "pass_ATT_HKG_GCAI1")?.price_total === 1276, String(byPass(two, "pass_ATT_HKG_GCAI1")?.price_total));
     // Explorer 首次使用起 30 天、不限哪幾天：挑最貴的 3 個（海洋公園、杜莎、昂坪），山頂 182 自付，比全包 2 天便宜
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
+  }
+
+  console.log("\n東京接上網站（2026-12-11）：27 張官方條款通票、GRUTTO 80 處門票、箱根鎌倉河口湖歸東京");
+  {
+    const d = getLiveData("tokyo");
+    check("東京 27 張通票都是對話讀、標 autocheck+session_read，不冒充 AI 核對", d.passes.length === 27 && d.passes.every(p => p.review?.method === "autocheck+session_read" && !p.rawTerms?.includes("AI 核對，")), JSON.stringify(d.passes.filter(p => p.review?.method !== "autocheck+session_read").map(p => p.id)));
+    // 售價照官網原文（2026-12-10 讀、12-11 抽樣稽核對過官網）
+    const price = (id: string) => d.passes.find(p => p.id === id)?.price;
+    check("售價：Subway 24/48/72h ¥1,000/1,500/2,000、GRUTTO ¥2,500、Hakone Freepass 新宿 2 日 ¥7,100、JR TOKYO Wide ¥16,000、Tokyo City Pass 用平常價 ¥2,400（不是限時 ¥1,900）",
+      price("pass_TRN_TYO_CITYPASS1D") === 2400 && price("pass_TRN_TYO_SUB24") === 1000 && price("pass_TRN_TYO_SUB48") === 1500 && price("pass_TRN_TYO_SUB72") === 2000 && price("pass_ATT_TYO_GRUTTO") === 2500 && price("pass_TRN_HKN_FREE_SJK2") === 7100 && price("pass_RAIL_TYO_JRWIDE3") === 16000,
+      JSON.stringify(d.passes.map(p => [p.id, p.price])));
+    // GRUTTO：條款 94 處免費，固定票價的 80 處加成門票（Camilla 選乙），名稱比對要全部對到；票價依展覽而定的 14 處沒加
+    const grutto = d.passes.find(p => p.id === "pass_ATT_TYO_GRUTTO")!;
+    const matched = grutto.coverage.filter(c => c.match?.ticketId);
+    check("2027-04-01 出發：GRUTTO 已過最後使用日，不涵蓋", (() => { const late = run(d, [{ dayIndex: 1, items: ["008", "067", "073", "078", "091", "095"].map(n => ticket(`tkt_TYO_G${n}`)) }], "2027-04-01"); const r = late.results.find(r => r.planId === "plan_pass_ATT_TYO_GRUTTO"); return !r || !r.isBestValue; })());
+    check("GRUTTO 免費設施 80 處都對到東京門票，而且一對一", matched.length === 80 && new Set(matched.map(c => c.match!.ticketId)).size === 80, String(matched.length));
+    const g = (no: string) => d.attractions.flatMap(a => a.ticketOptions).find(t => t.id === `tkt_TYO_G${no}`)?.price;
+    check("GRUTTO 官方清單票價：上野動物園 ¥600、六義園 ¥300、葛西臨海水族園 ¥700、日本科學未來館 ¥630", g("008") === 600 && g("067") === 300 && g("078") === 700 && g("080") === 630);
+    check("東博、西洋美術館在 GRUTTO 只有折扣，不算涵蓋", !grutto.coverage.some(c => /Tokyo National Museum|Western Art/.test(c.nameInTerms)) && (grutto.perks ?? []).some(k => k.nameInTerms === "Tokyo National Museum"));
+    // 上野動物園＋六義園＋清澄庭園＋葛西臨海水族園＋江戶東京建築園：單買 600+300+150+700+400＝2,150 < GRUTTO 2,500；加多摩動物公園 600 → 2,750 > 2,500
+    // GRUTTO 最晚用到 2027-03-31（效期 lastDate），沒填出發日期不會列為最划算，所以給 2027-01-15
+    const visit = (nos: string[]) => run(d, [{ dayIndex: 1, items: nos.map(n => ticket(`tkt_TYO_G${n}`)) }], "2027-01-15");
+    const five = visit(["008", "067", "073", "078", "091"]), six = visit(["008", "067", "073", "078", "091", "095"]);
+    const gr = (o: ReturnType<typeof run>) => o.results.find(r => r.planId === "plan_pass_ATT_TYO_GRUTTO");
+    check("5 處 ¥2,150：GRUTTO 不划算；6 處 ¥2,750：GRUTTO 最划算（2027-01-15 出發）", !gr(five)?.isBestValue && !!gr(six)?.isBestValue, JSON.stringify([five.results.map(r => [r.planId, r.price_total, r.isBestValue]), six.results.map(r => [r.planId, r.price_total, r.isBestValue])]));
+    check("蘆之湖、小田原、江之島、河口湖、橫濱都歸到東京地區", [{ lat: 35.2046, lng: 139.0247 }, { lat: 35.2564, lng: 139.1551 }, { lat: 35.2994, lng: 139.4806 }, { lat: 35.5170, lng: 138.7517 }, { lat: 35.4437, lng: 139.6380 }].every(p => findRegion(p)?.key === "tokyo"));
+    // 原文只寫「指定區域」的巴士、只寫「23 區內」的 JR：標不確定，引擎不算免費（CLAUDE.md 規則 3）
+    const unclearOk = ["pass_TRN_HKN_FREE_SJK2", "pass_RAIL_TYO_TOKUNAI", "pass_TRN_KGC_MTFUJI1"].every(id => d.passes.find(p => p.id === id)!.transportCoverage!.rules.some(r => r.certainty === "unclear"));
+    check("箱根巴士、JR 23 區、Mt.Fuji Pass 的交通規則標不確定", unclearOk);
+    check("每個東京景點都通過契約格式、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
   }
 
   console.log("\n關西：大阪京都奈良神戶（2026-12-11 接上網站；通票 19 張對話讀＋8 張手寫）");

@@ -12,9 +12,8 @@ export const REGION_RADIUS_KM = 30;
 
 interface Region { key: string; name: string; centers: { lat: number; lng: number }[] }
 
-/** 城市資料有中心點就用它；東京的示範資料沒有，補車站座標 */
+/** 城市資料有中心點就用它；資料沒有城市清單的地區在這裡補車站座標（東京 2026-12-11 有了城市清單，不用再補，目前沒有要補的） */
 const EXTRA_CENTERS: Record<string, { lat: number; lng: number }[]> = {
-  tokyo: [{ lat: 35.6812, lng: 139.7671 }],
 };
 
 export const REGIONS: Region[] = ["tokyo", "kansai", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy", "fukuoka", "london", "newyork", "germany", "paris"].map(key => {
