@@ -52,6 +52,7 @@ import { useLegs } from "@/hooks/use-legs";
 import { nearestCity } from "@/lib/transport/legs";
 import { noteDegraded } from "@/lib/degraded";
 import { formatMoney } from "@/lib/money";
+import { InfoTip } from "@/components/ui/info-tip";
 import { FeedbackButton } from "@/components/features/feedback/feedback-button";
 
 /** 手機版（< lg，1024px）：一次只顯示一個分頁、加入時選第幾天（2026-11-27 Camilla 同意） */
@@ -626,7 +627,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 金額只顯示一種幣別，可以切換（E、F 站，2026-11-26 Camilla）：預設台幣（熟悉的貨幣才知道價值），沒有匯率就用當地貨幣
   const [money, setMoney] = useState<"twd" | "local">("twd");
-  const [fxInfoOpen, setFxInfoOpen] = useState(false);
   const fmtFor = useCallback((currency: string) => (n: number) => {
     if (money === "twd" && currency !== "TWD") {
       const t = toTwd(n, currency, fx);
@@ -649,7 +649,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const hasResidentPrice = comparisons.some(c => c.data.attractions.some(a => a.ticketOptions.some(t => t.residentPrice)));
   const residencySwitch = hasResidentPrice ? (
     <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
-      <span className="whitespace-nowrap" title="歐洲經濟區＝歐盟＋冰島、挪威、列支敦斯登。羅浮宮、凡爾賽等對區外旅客收比較高的票價">門票價</span>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">門票價
+        <InfoTip label="門票價是什麼">羅浮宮、凡爾賽等對歐洲經濟區以外的旅客收比較高的票價。歐洲經濟區＝歐盟＋冰島、挪威、列支敦斯登</InfoTip>
+      </span>
       <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
         {([undefined, "EEA"] as const).map(r => (
           <button key={r ?? "none"} onClick={() => setResidency(r)} aria-pressed={residency === r}
@@ -660,15 +662,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       </span>
     </span>
   ) : null;
-  // 匯率出處收進 ⓘ（2026-12-11 Camilla）：以前是一行灰字，切到當地貨幣時隱藏，開關中間空一塊、看起來很怪。
-  // 改成點了才展開，跟完整比較畫面同一種做法。切當地貨幣時 ⓘ 照樣在，位置不動
+  // 匯率出處收進 ⓘ 氣泡（2026-12-11 Camilla）：以前是一行灰字，切到當地貨幣時隱藏，開關中間空一塊、看起來很怪。
+  // 切當地貨幣時 ⓘ 照樣在，位置不動
   const currencyToggle = fx ? (
-    <span className="relative inline-flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-sm text-slate-500">
+    <span className="inline-flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-sm text-slate-500">
       {residencySwitch && <span className="mr-2.5">{residencySwitch}</span>}
       <span className="whitespace-nowrap">金額顯示</span>
-      <button onClick={() => setFxInfoOpen(o => !o)} className="p-1 -m-1 text-slate-400 hover:text-slate-600" aria-label="台幣怎麼換算的" aria-expanded={fxInfoOpen}>
-        <Info className="w-3.5 h-3.5" />
-      </button>
+      <InfoTip label="台幣怎麼換算的">台幣是用中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率約略換算</InfoTip>
       <span className="inline-flex overflow-hidden rounded-lg border border-slate-300">
         {(["twd", "local"] as const).map(m => (
           <button key={m} onClick={() => setMoney(m)} className={`whitespace-nowrap px-2.5 py-1 ${money === m ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>
@@ -676,12 +676,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
           </button>
         ))}
       </span>
-      {/* 浮在下面，不推動下面的內容 */}
-      {fxInfoOpen && (
-        <span className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 shadow-sm">
-          台幣是用中央銀行 {fx.date.slice(5).replace("-", "/")} 匯率約略換算
-        </span>
-      )}
     </span>
   ) : fxFailed ? (
     <span className="text-sm text-slate-500">暫時抓不到匯率，金額用當地貨幣（{localSymbols}）顯示</span>

@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Info, Maximize2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
 import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseText, type GoalKey } from "@/lib/recommend/goals";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
 import { originalForLine, originalText } from "@/lib/multi-region";
+import { InfoTip } from "@/components/ui/info-tip";
 import { demoNotice } from "@/lib/demo-notice";
 import { originalGroupName } from "@/lib/recommend/display-names";
 
@@ -194,7 +195,6 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
   showName?: boolean;
 }) {
   const [detailOpen, setDetailOpen] = useState(true);
-  const [noteOpen, setNoteOpen] = useState(false);
   const results = segment.response.comparisonResults;
   const { goals, goal, setGoal, picked, setPicked, plan } = useGoalState(results);
   if (!goals || !plan) return null;
@@ -447,15 +447,11 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
         <div className="flex items-center justify-between gap-2">
           <p className="flex items-center gap-1 text-xs text-slate-500">
             購買前請以官網為準
-            {moneyNote && (
-              <button onClick={() => setNoteOpen(o => !o)} className="p-1 -m-1 text-slate-400" aria-label="金額怎麼算的" aria-expanded={noteOpen}>
-                <Info className="w-3.5 h-3.5" />
-              </button>
-            )}
+            {/* 氣泡顯示（2026-12-11 Camilla）：以前點了在下面多一行字，整頁往下跳 */}
+            {moneyNote && <InfoTip label="金額怎麼算的" align="left">{moneyNote}</InfoTip>}
           </p>
           <span className="flex flex-wrap items-center justify-end gap-2">{residencySwitch}{moneySwitch}</span>
         </div>
-        {moneyNote && noteOpen && <p className="-mt-3 text-xs text-slate-500" suppressHydrationWarning>{moneyNote}</p>}
         {tabs}
         {table}
         {detail}
