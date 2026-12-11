@@ -1724,27 +1724,28 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const tram = d.passes.find(p => p.id === "pass_TRN_HKD_1DAY")!;
     const perk = (n: string) => tram.perks?.find(k => k.nameInTerms === n)?.match?.ticketId;
     check("函館市電一日券優惠：摩周丸、函館美術館、五稜郭塔對到門票", perk("函館市青函連絡船記念館 摩周丸") === "tkt_MASHUMARU" && perk("北海道立函館美術館") === "tkt_HAKODATE_MUSEUM" && perk("五稜郭タワー") === "tkt_GORYOKAKU");
-    check("東京、大阪、首爾照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
+    check("東京、首爾與規則題凍結的大阪照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
   }
 
-  console.log("\n東京、大阪門票換官網價（2026-12-09 看板「示範資料換成真的」）");
+  console.log("\n東京、大阪門票換官網價（2026-12-09 看板「示範資料換成真的」；大阪 12-11 併進關西）");
   {
     // 這段讀即時資料（getLiveData），上面的規則題讀凍結的舊示範資料
     const live = [getLiveData("tokyo"), getLiveData("osaka")];
     const tickets = live.flatMap(d => d.attractions.flatMap(a => a.ticketOptions));
     const price = (id: string) => tickets.find(t => t.id === id)?.price;
+    // 東京 4 張、大阪原本 3 張是 2026-12-09 查的；關西其他門票 12-11 查（關西那段另外驗）
+    const old = tickets.filter(t => ["tkt_SKYTREE_01", "tkt_SKYTREE_02", "tkt_TOWER_01", "tkt_TEAMLAB_01", "tkt_OSACASTLE", "tkt_UMEDA_SKY", "tkt_USJ_1DAY"].includes(t.id));
+    check("東京、大阪 7 張門票都有官方出處與 2026-12-09 的查詢時間", old.length === 7 && old.every(t => t.provenance.is_official && t.provenance.fetched_at.startsWith("2026-12-09")), JSON.stringify(old.map(t => [t.id, t.provenance.fetched_at])));
     // USJ 官網價格日曆 Claude 讀不到，Camilla 12-10 核對過 ¥8,400 起
-    const checked = tickets;
-    check("東京、大阪 7 張門票都有官方出處與 2026-12-09 的查詢時間", checked.length === 7 && checked.every(t => t.provenance.is_official && t.provenance.fetched_at.startsWith("2026-12-09")), JSON.stringify(checked.filter(t => !t.provenance.fetched_at.startsWith("2026-12-09")).map(t => t.id)));
     check("官網價：晴空塔 ¥1,800／¥3,000 起、東京鐵塔 ¥1,500、大阪城 ¥1,200、空中庭園 ¥2,000、USJ ¥8,400 起",
       price("tkt_SKYTREE_02") === 1800 && price("tkt_SKYTREE_01") === 3000 && price("tkt_TOWER_01") === 1500 && price("tkt_OSACASTLE") === 1200 && price("tkt_UMEDA_SKY") === 2000 && price("tkt_USJ_1DAY") === 8400,
-      JSON.stringify(checked.map(t => [t.id, t.price])));
-    check("通票還是示範資料：東京、大阪照舊帶 MOCK_DATA", live.every(d => d.meta.flags.includes("MOCK_DATA")));
+      JSON.stringify(old.map(t => [t.id, t.price])));
+    check("東京通票還是示範資料（帶 MOCK_DATA）；大阪連結開的是關西真資料（不帶）", live[0].meta.flags.includes("MOCK_DATA") && !live[1].meta.flags.includes("MOCK_DATA"));
     // 警告說清楚假的是通票（Camilla 選甲）；還沒查證的門票才列例外（現在沒有）
-    const [tn, on] = live.map(d => demoNotice(d));
+    const tn = demoNotice(live[0]);
     check("東京警告：通票是示範資料、門票是官網價", !!tn && tn.title === "通票是示範資料，請勿依此購票。" && tn.body.startsWith("景點門票是官網價；"), JSON.stringify(tn));
-    check("大阪警告：門票全對過官網，不列例外", !!on && on.body.startsWith("景點門票是官網價；"), JSON.stringify(on));
-    check("有還沒查證的門票時，警告把它列為例外", (demoNotice({ ...live[1], attractions: live[1].attractions.map(a => a.ticketOptions.some(t => t.id === "tkt_USJ_1DAY") ? { ...a, ticketOptions: a.ticketOptions.map(t => ({ ...t, provenance: { ...t.provenance, is_official: false } })) } : a) })?.body ?? "").includes("（日本環球影城除外）"));
+    check("大阪（關西）是真資料，不顯示示範資料警告", demoNotice(live[1]) === null, JSON.stringify(demoNotice(live[1])));
+    check("有還沒查證的門票時，警告把它列為例外", (demoNotice({ ...live[0], attractions: live[0].attractions.map(a => a.ticketOptions.some(t => t.id === "tkt_TOWER_01") ? { ...a, ticketOptions: a.ticketOptions.map(t => ({ ...t, provenance: { ...t.provenance, is_official: false } })) } : a) })?.body ?? "").includes("除外）"));
     check("規則題讀的凍結資料還是舊示範價（晴空塔天望甲板 ¥2,100）", getMockData("tokyo").attractions.flatMap(a => a.ticketOptions).find(t => t.id === "tkt_SKYTREE_02")?.price === 2100);
   }
 

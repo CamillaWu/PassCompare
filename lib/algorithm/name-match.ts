@@ -110,6 +110,26 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "東京モノレール": ["東京モノレール", "Tokyo Monorail", "東京單軌電車"],
   "ゆりかもめ": ["ゆりかもめ", "Yurikamome", "百合海鷗號"],
   "東京臨海高速鉄道": ["東京臨海高速鉄道", "りんかい線", "Rinkai Line", "臨海線"],
+  // 關西（2026-12-11）：條款有英文、日文、中文寫法，NAVITIME 回公司正式名稱（函館市電回「函館市企業局交通部」那種）。
+  // Osaka Metro 的正式名稱是「大阪市高速電気軌道」，市營巴士是「大阪シティバス」，兩家分開：只含地鐵的票不能對到巴士
+  "大阪市高速電気軌道": ["大阪市高速電気軌道", "Osaka Metro", "大阪メトロ", "大阪地下鉄", "大阪市営地下鉄", "大阪地鐵", "大阪Metro"],
+  "大阪シティバス": ["大阪シティバス", "Osaka City Bus", "大阪市営バス", "大阪市バス", "大阪City Bus", "大阪城市巴士"],
+  // 京都市營地鐵與市巴士是同一家（京都市交通局），NAVITIME 兩者都可能回「京都市交通局」：放一組，靠交通方式（subway／bus）區分
+  "京都市交通局": ["京都市交通局", "京都市営地下鉄", "京都市交通局地下鉄", "Kyoto City Subway", "Kyoto Municipal Subway", "京都市營地下鐵", "京都地下鐵",
+    "京都市営バス", "京都市バス", "Kyoto City Bus", "京都市巴士", "京都市營巴士"],
+  "京福電気鉄道": ["京福電気鉄道", "京福電鉄", "嵐電", "Randen", "Keifuku", "京福電氣鐵道", "京福"],
+  "阪急電鉄": ["阪急電鉄", "阪急電車", "阪急", "Hankyu", "Hankyu Railway", "阪急電鐵"],
+  "阪神電気鉄道": ["阪神電気鉄道", "阪神電車", "阪神", "Hanshin", "Hanshin Railway", "阪神電鐵"],
+  "神戸高速鉄道": ["神戸高速鉄道", "神戸高速線", "Kobe Rapid Railway", "神戶高速線"],
+  "京阪電気鉄道": ["京阪電気鉄道", "京阪電車", "京阪", "Keihan", "Keihan Railway", "Keihan Electric Railway", "京阪電鐵"],
+  "近畿日本鉄道": ["近畿日本鉄道", "近鉄", "近鐵", "Kintetsu", "Kintetsu Railway"],
+  "南海電気鉄道": ["南海電気鉄道", "南海電鉄", "南海", "Nankai", "Nankai Electric Railway", "南海電鐵"],
+  "JR西日本": ["JR西日本", "西日本旅客鉄道", "JR West", "JR WEST", "西日本旅客鐵道"],
+  "奈良交通": ["奈良交通", "Nara Kotsu", "Nara Kotsu Bus"],
+  "神戸市交通局": ["神戸市交通局", "神戸市営地下鉄", "神戸市地下鉄", "Kobe Municipal Subway", "神戶市營地下鐵"],
+  "叡山電鉄": ["叡山電鉄", "叡電", "Eizan Electric Railway", "Eiden", "叡山電鐵"],
+  "北大阪急行電鉄": ["北大阪急行電鉄", "北大阪急行", "北急", "Kita-Osaka Kyuko"],
+  "大阪モノレール": ["大阪モノレール", "大阪高速鉄道", "Osaka Monorail", "大阪單軌電車"],
 };
 const operatorIndex = new Map<string, string>();
 for (const [id, names] of Object.entries(OPERATOR_GROUPS)) for (const n of names) operatorIndex.set(normalizeName(n), id);
