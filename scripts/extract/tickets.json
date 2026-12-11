@@ -4051,5 +4051,705 @@
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "muc_citypass_1": {
+    "name": "Munich City Pass（Zone M）1 Day",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、青少年（15～17 歲）、兒童票，只填「Zone M」成人（18 歲以上）1 日這一張（含慕尼黑市區 M 區交通）。景點與折扣清單在 cp，價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-city-pass",
+        "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_card_1": {
+    "name": "Munich Card（Zone M）1 Day",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、兒童、團體票，只填「Zone M」成人（15 歲以上）1 日這一張。這張卡票價不含景點，景點只有折扣（清單在 mc），價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "mc",
+        "tier": "terms",
+        "name": "Munich Card（折扣清單）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-card",
+        "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_citypass_2": {
+    "name": "Munich City Pass（Zone M）2 Days",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、青少年（15～17 歲）、兒童票，只填「Zone M」成人（18 歲以上）2 日這一張（含慕尼黑市區 M 區交通）。景點與折扣清單在 cp，價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-city-pass",
+        "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_card_2": {
+    "name": "Munich Card（Zone M）2 Days",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、兒童、團體票，只填「Zone M」成人（15 歲以上）2 日這一張。這張卡票價不含景點，景點只有折扣（清單在 mc），價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "mc",
+        "tier": "terms",
+        "name": "Munich Card（折扣清單）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-card",
+        "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_citypass_3": {
+    "name": "Munich City Pass（Zone M）3 Days",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、青少年（15～17 歲）、兒童票，只填「Zone M」成人（18 歲以上）3 日這一張（含慕尼黑市區 M 區交通）。景點與折扣清單在 cp，價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-city-pass",
+        "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_card_3": {
+    "name": "Munich Card（Zone M）3 Days",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、兒童、團體票，只填「Zone M」成人（15 歲以上）3 日這一張。這張卡票價不含景點，景點只有折扣（清單在 mc），價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "mc",
+        "tier": "terms",
+        "name": "Munich Card（折扣清單）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-card",
+        "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_citypass_4": {
+    "name": "Munich City Pass（Zone M）4 Days",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、青少年（15～17 歲）、兒童票，只填「Zone M」成人（18 歲以上）4 日這一張（含慕尼黑市區 M 區交通）。景點與折扣清單在 cp，價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-city-pass",
+        "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_card_4": {
+    "name": "Munich Card（Zone M）4 Days",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、兒童、團體票，只填「Zone M」成人（15 歲以上）4 日這一張。這張卡票價不含景點，景點只有折扣（清單在 mc），價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "mc",
+        "tier": "terms",
+        "name": "Munich Card（折扣清單）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-card",
+        "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_citypass_5": {
+    "name": "Munich City Pass（Zone M）5 Days",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、青少年（15～17 歲）、兒童票，只填「Zone M」成人（18 歲以上）5 日這一張（含慕尼黑市區 M 區交通）。景點與折扣清單在 cp，價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "Munich City Pass（景點清單、折扣）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-city-pass",
+        "file": "【F8 慕尼黑】Munich City Pass 景點清單與價格（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_card_5": {
+    "name": "Munich Card（Zone M）5 Days",
+    "focus": "同一份價格表有「no MVV／Zone M／overall area」三種交通範圍，另有成人、兒童、團體票，只填「Zone M」成人（15 歲以上）5 日這一張。這張卡票價不含景點，景點只有折扣（清單在 mc），價格與效期在 mp。",
+    "files": [
+      {
+        "id": "mp",
+        "tier": "terms",
+        "name": "Munich Card & City Pass: Munich official guest cards（價格、效期、交通區、FAQ）｜München Tourismus",
+        "url": "https://www.munich.travel/en/topics/guestcards/munich-card-city-pass",
+        "file": "【F8 慕尼黑】Munich Card 與 City Pass 價格、效期、交通區（慕尼黑市觀光局英文官網原文）.html"
+      },
+      {
+        "id": "mc",
+        "tier": "terms",
+        "name": "Munich Card（折扣清單）｜Turbopass",
+        "url": "https://www.turbopass.com/en/munich/munich-card",
+        "file": "【F8 慕尼黑】Munich Card 折扣清單（Turbopass 英文官網原文）.html"
+      },
+      {
+        "id": "mzp",
+        "tier": "terms",
+        "name": "Zones and fare calculation｜MVV",
+        "url": "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/all-about-tickets/tariff-structure/zones-and-fare-calculation/",
+        "file": "【F8 慕尼黑】MVV 票價區 Zone M 與機場所在區（英文官網原文）.html"
+      },
+      {
+        "id": "mz",
+        "tier": "terms",
+        "name": "Haltestellen mit Tarifzuordnung MVV（Zone M 與 M/1 摘錄）｜MVV 開放資料",
+        "url": "https://www.mvv-muenchen.de/fileadmin/mediapool/developer/opendata/Haltestellen_Tarifzonen_s26.csv",
+        "file": "【F8 慕尼黑】MVV 開放資料 Zone M 與 M-1 站表（CSV 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_schloss_14d": {
+    "name": "Bavarian Palace Administration 14-day ticket（巴伐利亞城堡管理局 14 日票）",
+    "focus": "同一頁有年票（55 歐）、14 日票（單人 40 歐、家庭或兩位伴侶 80 歐），只填 14 日票「單人」這一張。可參觀的城堡清單在頁面中段。",
+    "files": [
+      {
+        "id": "sb",
+        "tier": "terms",
+        "name": "Annual season tickets and 14-day tickets｜Bavarian Palace Administration",
+        "url": "https://www.schloesser.bayern.de/englisch/palace/objects/jahresk.htm",
+        "file": "【F8 新天鵝堡】巴伐利亞城堡管理局 14 日票與年票 價格、景點、FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "muc_bayern_ticket": {
+    "name": "Bayern-Ticket（2. Klasse，1 人）",
+    "focus": "同一頁有 2. Klasse／1. Klasse、日間／Nacht 兩種、1～5 人價，只填「Bayern-Ticket 2. Klasse」1 人（日間票）這一張，在自動售票機或網路購買的價格。",
+    "files": [
+      {
+        "id": "by",
+        "tier": "terms",
+        "name": "Bayern-Ticket｜DB Regio",
+        "url": "https://regional.bahn.de/regionen/bayern/tickets/bayern-ticket",
+        "file": "【F8 巴伐利亞】Bayern-Ticket 價格、效期、適用範圍（德文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ab_2d": {
+    "name": "Berlin WelcomeCard 48 hrs（Tariff area AB）",
+    "focus": "同一頁有票價區 AB、ABC，以及 72 小時、6 天的「無交通」版，只填「Tariff area AB」48 小時這一張（經典版，只有折扣沒有免費入場）。",
+    "files": [
+      {
+        "id": "wc",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
+        "file": "【F8 柏林】Berlin WelcomeCard 經典版與博物館島版 價格與條款（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ai_2d": {
+    "name": "Berlin WelcomeCard all inclusive 48 hrs",
+    "focus": "只填成人票（含 ABC 區交通）48 小時這一張；兒童票、不含交通的版本沒讀。免費景點清單共 26 項。",
+    "files": [
+      {
+        "id": "ai",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard all inclusive｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-all-inclusive",
+        "file": "【F8 柏林】Berlin WelcomeCard all inclusive 價格、免費景點清單、FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ab_3d": {
+    "name": "Berlin WelcomeCard 72 hrs（Tariff area AB）",
+    "focus": "同一頁有票價區 AB、ABC，以及 72 小時、6 天的「無交通」版，只填「Tariff area AB」72 小時這一張（經典版，只有折扣沒有免費入場）。",
+    "files": [
+      {
+        "id": "wc",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
+        "file": "【F8 柏林】Berlin WelcomeCard 經典版與博物館島版 價格與條款（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ai_3d": {
+    "name": "Berlin WelcomeCard all inclusive 72 hrs",
+    "focus": "只填成人票（含 ABC 區交通）72 小時這一張；兒童票、不含交通的版本沒讀。免費景點清單共 26 項。",
+    "files": [
+      {
+        "id": "ai",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard all inclusive｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-all-inclusive",
+        "file": "【F8 柏林】Berlin WelcomeCard all inclusive 價格、免費景點清單、FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ab_4d": {
+    "name": "Berlin WelcomeCard 4 days（Tariff area AB）",
+    "focus": "同一頁有票價區 AB、ABC，以及 72 小時、6 天的「無交通」版，只填「Tariff area AB」4 天這一張（經典版，只有折扣沒有免費入場）。",
+    "files": [
+      {
+        "id": "wc",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
+        "file": "【F8 柏林】Berlin WelcomeCard 經典版與博物館島版 價格與條款（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ai_4d": {
+    "name": "Berlin WelcomeCard all inclusive 4 days",
+    "focus": "只填成人票（含 ABC 區交通）4 天這一張；兒童票、不含交通的版本沒讀。免費景點清單共 26 項。",
+    "files": [
+      {
+        "id": "ai",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard all inclusive｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-all-inclusive",
+        "file": "【F8 柏林】Berlin WelcomeCard all inclusive 價格、免費景點清單、FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ab_5d": {
+    "name": "Berlin WelcomeCard 5 days（Tariff area AB）",
+    "focus": "同一頁有票價區 AB、ABC，以及 72 小時、6 天的「無交通」版，只填「Tariff area AB」5 天這一張（經典版，只有折扣沒有免費入場）。",
+    "files": [
+      {
+        "id": "wc",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
+        "file": "【F8 柏林】Berlin WelcomeCard 經典版與博物館島版 價格與條款（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ai_5d": {
+    "name": "Berlin WelcomeCard all inclusive 5 days",
+    "focus": "只填成人票（含 ABC 區交通）5 天這一張；兒童票、不含交通的版本沒讀。免費景點清單共 26 項。",
+    "files": [
+      {
+        "id": "ai",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard all inclusive｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-all-inclusive",
+        "file": "【F8 柏林】Berlin WelcomeCard all inclusive 價格、免費景點清單、FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ab_6d": {
+    "name": "Berlin WelcomeCard 6 days（Tariff area AB）",
+    "focus": "同一頁有票價區 AB、ABC，以及 72 小時、6 天的「無交通」版，只填「Tariff area AB」6 天這一張（經典版，只有折扣沒有免費入場）。",
+    "files": [
+      {
+        "id": "wc",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
+        "file": "【F8 柏林】Berlin WelcomeCard 經典版與博物館島版 價格與條款（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_ai_6d": {
+    "name": "Berlin WelcomeCard all inclusive 6 days",
+    "focus": "只填成人票（含 ABC 區交通）6 天這一張；兒童票、不含交通的版本沒讀。免費景點清單共 26 項。",
+    "files": [
+      {
+        "id": "ai",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard all inclusive｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-all-inclusive",
+        "file": "【F8 柏林】Berlin WelcomeCard all inclusive 價格、免費景點清單、FAQ（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_wc_museum_island_72h": {
+    "name": "Berlin WelcomeCard Museum Island 72 hrs（Tariff area AB）",
+    "focus": "同一頁有 AB 與 ABC 兩種票價區，只填「Tariff area AB」這一張（經典版 72 小時加博物館島免費入場）。",
+    "files": [
+      {
+        "id": "wc",
+        "tier": "terms",
+        "name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
+        "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
+        "file": "【F8 柏林】Berlin WelcomeCard 經典版與博物館島版 價格與條款（英文官網原文）.html"
+      },
+      {
+        "id": "bz",
+        "tier": "terms",
+        "name": "Fare Zones｜S-Bahn Berlin；Transportation & tariff zones｜BVG",
+        "url": "https://www.bvg.de/en/tourists/transportation-tariff-zones",
+        "file": "【F8 柏林】S-Bahn Berlin 與 BVG 票價區 A B C（英文官網原文）.html"
+      },
+      {
+        "id": "bv",
+        "tier": "terms",
+        "name": "Alle Zielorte（Gemeinde- und Bahnhofsverzeichnis 與票價區，柏林與 C 區摘錄）｜VBB",
+        "url": "https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/Tickets-Abonnements/vbb-tarif-alle-zielorte.pdf",
+        "file": "【F8 柏林】VBB Alle Zielorte 柏林與 C 區站表（PDF 摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "ber_museum_pass": {
+    "name": "Museum Pass Berlin（3-day ticket）",
+    "focus": "只填全票（32 歐）這一張；優惠票 16 歐沒讀。館別清單在「Participating Museums」。",
+    "files": [
+      {
+        "id": "smb",
+        "tier": "terms",
+        "name": "Museum Pass Berlin｜Staatliche Museen zu Berlin",
+        "url": "https://www.smb.museum/en/plan-your-visit/museum-pass/",
+        "file": "【F8 柏林】Museum Pass Berlin 三日博物館通票 價格、館別、FAQ（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-09T00:00:00Z"
   }
 }
