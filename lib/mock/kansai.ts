@@ -141,6 +141,19 @@ export const KANSAI_DATA: CityData = {
         provenance: off("四天王寺 官方 拝観ご案内", "https://www.shitennoji.or.jp/admission.html"), flags: [],
       }],
     },
+    {
+      id: "attr_OSA_007", cityName: "大阪",
+      name: "道頓堀 TOMBORI 河川遊船 (Tombori River Cruise)", aliases: ["とんぼりリバークルーズ", "Tombori River Cruise", "道頓堀遊船"],
+      location: { lat: 34.6687, lng: 135.5018 },
+      isPopular: true,
+      description: "從道頓堀戎橋一帶出發，約 20 分鐘的河上遊船。",
+      officialWebsite: "https://www.ipponmatsu.co.jp/cruise/tombori.html",
+      ticketOptions: [{
+        id: "tkt_TOMBORI", name: "乘船券 (大人)", price: 2000,
+        buyUrl: "https://www.ipponmatsu.co.jp/cruise/tombori.html",
+        provenance: off("一本松海運 とんぼりリバークルーズ 官方", "https://www.ipponmatsu.co.jp/cruise/tombori.html"), flags: [],
+      }],
+    },
     // ---- 京都 ----
     {
       id: "attr_KYO_001", cityName: "京都",
