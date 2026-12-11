@@ -34,7 +34,7 @@ const LONG_DISTANCE = ["TGV", "INOUI", "OUIGO", "Intercités", "TER", "Eurostar"
 function visite(days: 1 | 2 | 3 | 5, price: number): Pass {
   return PassSchema.parse({
     id: `pass_TRN_PAR_VISITE${days}`,
-    name: `Paris Visite ${days} 日`,
+    name: `${days} 日`,
     category: "transport",
     price,
     validity: { type: "consecutive_days", days },
@@ -84,7 +84,7 @@ export const PARIS_VISITE_5 = visite(5, 78);
  */
 export const NAVIGO_JOUR = PassSchema.parse({
   id: "pass_TRN_PAR_NAVIGOJOUR",
-  name: "Navigo Jour（一日票）",
+  name: "Jour（一日票）",
   category: "transport",
   price: 12.3,
   validity: { type: "consecutive_days", days: 1 },
