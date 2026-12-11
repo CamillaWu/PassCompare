@@ -33,6 +33,7 @@ import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, p
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
+import { charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun } from "../lib/paste-monitor";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
@@ -2150,6 +2151,28 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一天累加、今天在第一欄、留 30 天欄位", t.days.length === 30 && t.counts["step:result"]?.[0] === c0 + 1 && (t.counts["call:routes"]?.[0] ?? 0) >= 1, JSON.stringify(t.counts));
     check("行程大小分級：2→1-2、3→3-5、11→11+；天數 1→1、8→8+", placeBucket(2) === "1-2" && placeBucket(3) === "3-5" && placeBucket(11) === "11+" && dayBucket(1) === "1" && dayBucket(8) === "8+");
     check("每個分級都在清單裡（不會記了卻被丟掉）", [1, 3, 7, 20].every(n => CLIENT_EVENTS.includes(`places:${placeBucket(n)}`) && CLIENT_EVENTS.includes(`days:${dayBucket(n)}`)));
+  }
+
+  console.log("\n貼上行程上線監控（2026-12-11 Camilla 選乙：每次讀行程一筆）");
+  {
+    const id = "11111111-2222-4333-8444-555555555555";
+    const base: PasteRun = { id, at: "2026-12-11T21", source: "image", chars: charBucket(0), images: 3, pdfs: 0, docs: 0, status: "ok", keyTier: "free", admin: false, places: 10, pending: 2, pendingName: 1, pendingFar: 1, usd: 0.01, sec: 20 };
+    await recordPasteRun(base);
+    await recordPasteRun({ ...base, id: "99999999-2222-4333-8444-555555555555", status: "gemini_error", places: undefined, pending: undefined, usd: undefined });
+    check("規劃頁的動作加回同一筆：對、換、刪", await recordPasteAction(id, "confirm") && await recordPasteAction(id, "pick") && await recordPasteAction(id, "del"));
+    check("走到結果記剩幾筆黃，只記第一次", await recordPasteAction(id, "result", 1) && await recordPasteAction(id, "result", 5));
+    check("清單外的動作、亂編的編號、沒成功的那次都不記",
+      !(await recordPasteAction(id, "函館山")) && !(await recordPasteAction("00000000-0000-4000-8000-000000000000", "confirm")) && !(await recordPasteAction("99999999-2222-4333-8444-555555555555", "confirm")) && !(await recordPasteAction("../x", "confirm")));
+    const rows = await latestPasteRuns();
+    const row = rows.find(r => r.id === id);
+    check("/admin 讀得到這筆與後續動作（剩黃 1，不是 5）", !!row && row.actions.confirm === 1 && row.actions.pick === 1 && row.actions.del === 1 && row.actions.result === 2 && row.actions.pending_left === 1, JSON.stringify(row?.actions));
+    check("紀錄裡沒有行程文字、地點名稱、網址欄位", rows.every(r => !("text" in r) && !("name" in r) && !("url" in r)));
+    const m = Object.fromEntries(pasteMetrics(rows.filter(r => r.id === id || r.id.startsWith("9999"))).map(x => [x.label, x]));
+    // 手算：成功 1／2；黃 2／10；誤報 對 1／(對 1＋換 1)；準確率 1 −（換 1＋刪 1）÷ 10＝80%
+    check("指標：成功率 50% 標紅、標黃 20% 不紅、誤報 50% 不紅、線上準確率 80% 標紅",
+      m["讀成功率"].value === 0.5 && m["讀成功率"].bad && m["標黃比例"].value === 0.2 && !m["標黃比例"].bad && m["黃色誤報率"].value === 0.5 && !m["黃色誤報率"].bad && m["線上準確率（F12 線上版）"].value === 0.8 && m["線上準確率（F12 線上版）"].bad,
+      JSON.stringify(pasteMetrics(rows).map(x => [x.label, x.value])));
+    check("字數級距：0、499、1,999、4,999、5,000", ["0", "<500", "500-2k", "2k-5k", "5k+"].join() === [0, 499, 1999, 4999, 5000].map(charBucket).join());
   }
 
   console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）");
