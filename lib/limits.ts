@@ -227,7 +227,9 @@ export async function gsearchTry(kind: GSearchKind): Promise<"ok" | "used_up" | 
  * 記帳的 Upstash 沒設或連不上時「放行」：這層只是防一個人刷光大家的量，真正保護帳單的是主控台配額與每月煞車，
  * 不該因為記帳壞了讓搜尋框整個不能用。
  */
-export const PERSON_DAILY = { autocomplete: 600, details: 200, stations: 100, popular: 50, geocode: 100, routes: 500 } as const;
+// 路線分兩種（2026-12-12）：日本走 NAVITIME，免費方案整個月只有 500 次，一個人一天 500 次就能用光，所以另外設 60（約 3 份 8 天行程打開的量）；
+// 其他地區走 Google，排一份行程邊改邊查常要幾百次，維持 500
+export const PERSON_DAILY = { autocomplete: 600, details: 200, stations: 100, popular: 50, geocode: 100, routes: 500, navitime: 60 } as const;
 export type PersonKind = keyof typeof PERSON_DAILY;
 /** 回 false＝這個人今天這一種用完了，不要打外部服務。先記再比，同時很多請求也不會超過太多 */
 export async function personTake(kind: PersonKind, request: Request): Promise<boolean> {

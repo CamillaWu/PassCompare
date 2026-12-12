@@ -1830,7 +1830,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     for (let n = 0; n < PERSON_DAILY.popular; n++) ok = (await personTake("popular", req("203.0.113.7"))) && ok;
     check("中2：同一個人熱門景點一天前 50 次照常", ok);
     check("中2：第 51 次不打 Google", !(await personTake("popular", req("203.0.113.7"))));
-    check("中2：六個上限是 Camilla 定的數字", JSON.stringify(PERSON_DAILY) === JSON.stringify({ autocomplete: 600, details: 200, stations: 100, popular: 50, geocode: 100, routes: 500 }));
+    check("中2：六個上限是 Camilla 定的數字", JSON.stringify(PERSON_DAILY) === JSON.stringify({ autocomplete: 600, details: 200, stations: 100, popular: 50, geocode: 100, routes: 500, navitime: 60 }));
     check("中2：別人不受影響；同一個人別種查詢也不受影響", (await personTake("popular", req("203.0.113.8"))) && (await personTake("details", req("203.0.113.7"))));
     process.env.ADMIN_PASSWORD = "acceptance-only-not-a-real-password";
     check("中2：管理者登入後不受每人上限", await personTake("popular", req("203.0.113.7", `other=1; ${ADMIN_COOKIE}=${adminToken()}`)));
