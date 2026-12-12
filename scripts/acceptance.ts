@@ -6,14 +6,16 @@
  *
  * 執行：npm run acceptance
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, netReason, recordFailure, reasonLabel, FAILURE_SERVICES } from "../lib/failure-log";
 import type { Access, CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
-import { findRegion, placeToItem, sampleItinerary } from "../lib/regions";
+import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, SearchResultsSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
+import { REGIONS, findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
@@ -783,6 +785,36 @@ console.log("\nv3.33 地理範圍：上下車站座標在不在範圍內（決�
   check("範圍資料缺：不確定（不當成涵蓋）", missing?.uncertainSavings === 1500 && legPart(missing)!.details.some(d => d.includes("邊界資料還沒補")), JSON.stringify(legPart(missing)?.details));
 }
 
+console.log("\n程式審查 2026-12-12：每個地區整包資料都符合契約、比價不會卡住");
+{
+  // 中5：以前各區只驗景點格式，通票、手寫路線、地理範圍寫錯格式沒有人擋（奧地利三筆日期就漏了）。
+  // 這題拿網站真的在用的整包資料過契約，之後哪一串加欄位寫錯，CI 當場就紅
+  for (const r of REGIONS) {
+    const parsed = SearchResultsSchema.safeParse(getLiveData(r.key));
+    check(`${r.name}：整包資料符合契約`, parsed.success, parsed.success ? "" : JSON.stringify(parsed.error.issues.slice(0, 3).map(i => [i.path.join("."), i.message])));
+  }
+  // 高2：評測腳本（scripts/places-lib.mjs）打 Google 文字搜尋前要跟網站記在同一本帳。腳本是 .mjs，拿不到 lib/limits.ts，
+  // 所以煞車數字抄了一份；這題確保兩邊一樣，而且腳本真的有先記再打
+  {
+    const lib = readFileSync(join(process.cwd(), "scripts/places-lib.mjs"), "utf8");
+    const m = lib.match(/GSEARCH_MONTHLY = \{ paste: (\d+), popular: (\d+) \}/);
+    check("評測腳本的每月煞車數字跟網站一樣", !!m && Number(m[1]) === GSEARCH_MONTHLY.paste && Number(m[2]) === GSEARCH_MONTHLY.popular, m?.[0]);
+    check("評測腳本打文字搜尋前先記帳，鍵跟網站同一個", /const used = await takeMonthly\(kind\);[\s\S]*fetch\("https:\/\/places\.googleapis\.com\/v1\/places:searchText"/.test(lib) && lib.includes("`gsearch:${month}:${kind}`"));
+  }
+  // 高1：通票多的地區（關西 31 張、東京 27 張）以前 5 天行程一次比價要 2～3 秒，畫面卡住。
+  // 引擎現在先拿掉這份行程用不到的通票與多餘的使用區間（結果不變）。門檻放寬到 1 秒，CI 的機器慢也不會誤報；回到以前的寫法會超過
+  for (const key of ["kansai", "tokyo"]) {
+    const d = getLiveData(key);
+    const tix = d.attractions.filter(a => a.ticketOptions.length).map(a => [...a.ticketOptions].sort((x, y) => x.price - y.price)[0]);
+    let k = 0;
+    const days: ItineraryDay[] = [1, 2, 3, 4, 5].map(dayIndex => ({ dayIndex, items: [0, 1, 2].map(() => ticket(tix[k++ % tix.length].id)) }));
+    const t0 = Date.now();
+    run(d, days);
+    const ms = Date.now() - t0;
+    check(`${d.locationInfo.cityName} 5 天 15 個景點：一次比價不到 1 秒`, ms < 1000, `${ms} 毫秒`);
+  }
+}
+
 console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值情報）");
 {
   type St = { name: string; lat: number; lng: number };
@@ -793,9 +825,10 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   const legPart = (r: ReturnType<typeof planOf>) => r?.components.find(c => c.name.startsWith("交通路段"));
   const kumamoto = { name: "熊本桜町バスターミナル", lat: 32.8003, lng: 130.7036 }, kagoshima = { name: "鹿児島中央駅前", lat: 31.5838, lng: 130.5413 }, hakata = { name: "博多バスターミナル", lat: 33.5903, lng: 130.4217 };
   const south = planOf("kumamoto", "pass_TRN_KYU_SUNQS3", [step("bus", "九州産交バス", kumamoto, kagoshima, 3900), step("bus", "九州産交バス", kagoshima, kumamoto, 3900)]);
-  check("SUNQ 南部：熊本↔鹿兒島高速巴士（3 縣內）涵蓋，不再是不確定", legPart(south)?.subtotal === 0 && !south?.uncertainSavings, JSON.stringify([south?.uncertainSavings, legPart(south)?.details]));
+  // 2026-12-12 程式審查 中3：SUNQ 的規則沒有業者條件，範圍內仍算不確定（先自付、列可能再省），不能當成任何巴士都免費
+  check("SUNQ 南部：熊本↔鹿兒島高速巴士（3 縣內）算不確定：先自付 ¥7,800、可能再省 ¥7,800", legPart(south)?.subtotal === 7800 && south?.uncertainSavings === 7800, JSON.stringify([south?.uncertainSavings, legPart(south)?.details]));
   const north = planOf("kumamoto", "pass_TRN_KYU_SUNQS3", [step("bus", "九州産交バス", kumamoto, kagoshima, 3900), step("bus", "西鉄バス", kumamoto, hakata, 2800)]);
-  check("SUNQ 南部：熊本→博多（福岡縣在範圍外）自付", legPart(north)?.subtotal === 2800 && !north?.uncertainSavings, JSON.stringify([north?.uncertainSavings, legPart(north)?.details]));
+  check("SUNQ 南部：熊本→博多（福岡縣在範圍外）確定自付，不列進可能再省（只有縣內那段 ¥3,900 可能再省）", legPart(north)?.subtotal === 6700 && north?.uncertainSavings === 3900, JSON.stringify([north?.uncertainSavings, legPart(north)?.details]));
   // 港邊的站離海岸很近：海岸線不是跟別的行政區的交界，不該算「邊界附近」
   const hakodateSt = { name: "函館駅前", lat: 41.7737, lng: 140.7264 }, onuma = { name: "大沼公園", lat: 41.9713, lng: 140.6694 };
   const tabi = planOf("hokkaido", "pass_TRN_HKD_PASSPORT1", [step("bus", "函館バス", hakodateSt, onuma, 800), step("bus", "函館バス", onuma, hakodateSt, 800)]);

@@ -145,6 +145,10 @@ interface PreparedPass {
   usable: Map<number, boolean | null>;
   /** 候選的使用區間 */
   windows: Window[];
+  /** slimWindows 拿掉多餘區間之前的完整清單；收據「為什麼用在這幾天」要拿次佳的區間來比，仍看完整的 */
+  allWindows?: Window[];
+  /** 只有額度的票：組合裡只有它一張有限制時可以用的精簡區間（slimWindows） */
+  soloWindows?: Window[];
   /** 額度池：組名 → 能選幾個（v3.19 分組；沒分組只有一個 "" 池）。沒有額度制是空的 */
   quota: Map<string, number>;
   decide: (visit: Visit) => CoverDecision;
@@ -196,6 +200,8 @@ interface EvalContext {
   sym?: string;
   /** 有分居民價的門票（v3.32），收據寫用了哪一種 */
   residentPriced?: Map<string, ResidentPriced>;
+  /** 沒有任何含交通的票時，交通那一半的結果（evaluate 第一次算完記下來重放） */
+  plainTransport?: { addends: number[]; legChoices: LegChoice[]; fareCap: CapResult };
 }
 
 /** 有分居民價的門票：用了居民價沒有、另一種價多少（同一天的價） */
@@ -288,7 +294,13 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const baselineEval = evaluate([], new Map(), ctx);
 
   // ---- 每個通票組合挑最划算的使用區間 ----
-  const subsets = combinations(prepared, MAX_PASSES_PER_PLAN);
+  // 先拿掉這份行程完全用不到的通票再組合（2026-12-12 程式審查 高1）。
+  // 為什麼：一個地區有 20～31 張通票時，取 1～3 張的組合有幾千組，每組還要試每一種使用區間，
+  // 5 天行程一次比價要 3～30 秒，而且是在瀏覽器裡算，畫面整個卡住。多數行程只碰得到其中幾張。
+  // 用不到的票本來就不會被列出來（usefulness 是 0），所以只少算，結果不變；
+  // 計算前提與「票券用不上的提示」照舊看全部的票（prepared）
+  const relevant = prepared.filter(p => couldMatter(p, ctx)).map(p => slimWindows(p, ctx));
+  const subsets = combinations(relevant, MAX_PASSES_PER_PLAN);
   const best = new Map<string, Evaluation>();
   for (const subset of subsets) {
     const ev = bestEvaluation(subset, ctx);
@@ -770,8 +782,9 @@ function daySpanOf(dayIndex: number, ctx: EvalContext): [number, number] {
 
 /**
  * 涵蓋的「不能用的日期」（v3.28，決定 64）。那天不能用就回不涵蓋的原因；能用或沒有這種條件回 null。
- * 沒有日期時不知道會不會碰到休館，退回 other 的做法：當沒涵蓋並標 RULE_NOT_MODELLED（規則 3：算不準就保守，
- * 而且帶這個旗標的方案不會被標成最划算）。有日期時是算得出來的規則，不標旗標
+ * 沒有日期時不知道會不會碰到休館，退回 other 的做法：當沒涵蓋並標 RULE_NOT_MODELLED（規則 3：算不準就保守）。
+ * 這個旗標掛在收據那一行，不升到方案：那個設施已經照原價算，方案的金額不會太樂觀，所以方案仍可當最划算
+ *（2026-12-12 程式審查 中4，Camilla 選甲：維持算法、把說法改對）。有日期時是算得出來的規則，不標旗標
  */
 function dateBlock(conditions: Coverage["conditions"], date: Date | undefined, passName: string): CoverDecision | null {
   const dated = conditions.flatMap(k => (k.kind === "unavailable_dates" ? [k] : []));
@@ -815,6 +828,80 @@ function isUsableOn(pass: Pass, date?: Date): boolean | null {
 // 計算
 // ==========================================
 
+/**
+ * 這張票對這份行程有沒有可能有用：不看使用區間、不看額度與次數，只問「有沒有任何一樣東西它可能涵蓋」。
+ * 條件刻意放寬，是 evaluate 裡會記 usefulness 的所有情況的聯集：
+ *  - 景點：decide 不是「不涵蓋」
+ *  - 搭 N 趟的日子（算術驗收題）：有交通涵蓋就算
+ *  - 路段：任何一種走法的任何一小段是涵蓋或不確定（一段路可以由兩張票各包一小段，所以看小段不看整段）
+ *  - 查不到路線的段：兩端在它的公車範圍附近（可能再省）
+ * 回 false 的票放進任何組合都不會多涵蓋一樣東西，只會多付票錢，所以不用試
+ */
+function couldMatter(p: PreparedPass, ctx: EvalContext): boolean {
+  if (ctx.visits.some(v => p.decide(v).kind !== "none")) return true;
+  if (!p.pass.transportCoverage) return false;
+  if (ctx.days.some(d => d.rides > 0)) return true;
+  const scratch = new Set<string>();
+  return ctx.legs.some(leg =>
+    leg.status === "ok"
+      ? leg.options.some(o => o.steps.some(step => coversStepCached(p.pass, step, scratch, scratch).state !== "no"))
+      : leg.status === "unavailable" && busAreaPossible(p.pass, leg, ctx.cities));
+}
+
+/** 這個時刻（或時段）的東西，在不在這張票的這個使用區間裡。evaluate 與 slimWindows 共用同一份判斷 */
+function inWindowOf(p: PreparedPass, w: Window | undefined, dayIndex: number, at: number | [number, number], ctx: EvalContext): boolean {
+  if (!w || !inTime(w, at) || !inHoursOfUse(p.pass, at, ctx)) return false;
+  const [a, b] = typeof at === "number" ? [at, at] : at;
+  const passDays = w.startAt === undefined && p.pass.dayBoundary ? [passDayAt(p.pass, a), passDayAt(p.pass, b)] : [dayIndex];
+  return passDays.every(d => dayIn(w, d) && p.usable.get(d) !== false);
+}
+
+/** 額度、金額上限、次數上限：有這些的票，多涵蓋一樣東西可能擠掉別的，區間大不保證比較省 */
+function hasLimits(p: PreparedPass): boolean {
+  return p.quota.size > 0 || !!p.pass.valueCap || !!p.pass.transportCoverage?.rules.some(r => r.maxRides !== undefined);
+}
+
+/**
+ * 拿掉一定不會比較好的使用區間（2026-12-12 程式審查 高1 第二步）。
+ * 為什麼：7 日票配 5 天行程有 5 個候選區間，但「第 1 天開始」已經蓋住整趟，另外 4 個能涵蓋的東西只會更少；
+ * 三張票的組合要試 區間數³ 種，這些多餘的區間讓倫敦、紐約 5 天行程一次比價要好幾秒到幾十秒。
+ * 做法：某個區間「可能涵蓋的東西」是前面另一個區間的子集、票價與停售狀態一樣，就不用試。
+ * 只拿掉排在後面的：同價時引擎本來就選前面那個，所以結果（含「用在第幾天」）不變。
+ * 只對沒有額度、金額上限、次數上限的票做（hasLimits）：那些票多涵蓋一樣東西可能擠掉更值錢的，子集不保證比較差
+ */
+function slimWindows(p: PreparedPass, ctx: EvalContext): PreparedPass {
+  // 只有額度（任選 N 個）的票：組合裡只有它一張有限制時，區間大一樣不會比較差（額度本來就先用在最貴的）；
+  // 兩張有限制的票搶同一批景點時不保證，所以另外記成 soloWindows，bestEvaluation 看組合再決定用不用
+  const quotaOnly = p.quota.size > 0 && !p.pass.valueCap && !p.pass.transportCoverage?.rules.some(r => r.maxRides !== undefined);
+  if (p.windows.length < 2 || (hasLimits(p) && !quotaOnly)) return p;
+  const scratch = new Set<string>();
+  const itemsOf = (w: Window): Set<string> => {
+    const items = new Set<string>();
+    for (const v of ctx.visits) if (inWindowOf(p, w, v.dayIndex, v.at, ctx) && p.decide(v).kind !== "none") items.add(`v${v.instanceId}`);
+    if (p.pass.transportCoverage) {
+      for (const d of ctx.days) if (d.rides > 0 && inWindowOf(p, w, d.dayIndex, d.span, ctx)) items.add(`r${d.dayIndex}`);
+      ctx.legs.forEach((leg, i) => {
+        if (!inWindowOf(p, w, leg.dayIndex, legTime(leg, ctx), ctx)) return;
+        if (leg.status === "ok") {
+          leg.options.forEach((o, oi) => o.steps.forEach((step, si) => {
+            if (coversStepCached(p.pass, step, scratch, scratch).state !== "no") items.add(`l${i}.${oi}.${si}`);
+          }));
+        } else if (leg.status === "unavailable" && busAreaPossible(p.pass, leg, ctx.cities)) items.add(`u${i}`);
+      });
+    }
+    return items;
+  };
+  const kept: { w: Window; items: Set<string>; price: number; closed: boolean }[] = [];
+  for (const w of p.windows) {
+    const items = itemsOf(w);
+    const pr = passPrice(p, w, ctx);
+    const dominated = kept.some(k => k.price === pr.price && k.closed === !!pr.closed && [...items].every(x => k.items.has(x)));
+    if (!dominated) kept.push({ w, items, price: pr.price, closed: !!pr.closed });
+  }
+  if (kept.length === p.windows.length) return p;
+  return quotaOnly ? { ...p, soloWindows: kept.map(k => k.w) } : { ...p, windows: kept.map(k => k.w), allWindows: p.windows };
+}
+
 function bestEvaluation(subset: PreparedPass[], ctx: EvalContext): Evaluation | null {
   let best: Evaluation | null = null;
   for (const combo of windowCombos(subset)) {
@@ -849,13 +936,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   // at：景點到達、車段出發的推算時刻；不知道幾點就是整天（小時票才看，v3.15）。
   // 有換日時間的天數票（v3.31，決定 67）：過了午夜、還沒到換日時間的車，算前一天的票；
   // 沒填換日時間照舊看行程的第幾天，不改舊資料的結果。小時票照開卡時刻算，不看換日時間
-  const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => {
-    const w = windows.get(p.pass.id);
-    if (!w || !inTime(w, at) || !inHoursOfUse(p.pass, at, ctx)) return false;
-    const [a, b] = typeof at === "number" ? [at, at] : at;
-    const passDays = w.startAt === undefined && p.pass.dayBoundary ? [passDayAt(p.pass, a), passDayAt(p.pass, b)] : [dayIndex];
-    return passDays.every(d => dayIn(w, d) && p.usable.get(d) !== false);
-  };
+  const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => inWindowOf(p, windows.get(p.pass.id), dayIndex, at, ctx);
   const credit = (p: PreparedPass, dayIndex: number, amount: number) => {
     usefulness.set(p.pass.id, (usefulness.get(p.pass.id) ?? 0) + amount);
     if (p.usable.get(dayIndex) === null) unverified.add(p.pass.id);
@@ -920,131 +1001,146 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     }
   }
 
-  // 交通：5A 還沒有路段資料，只要這天有一張含交通的票在用，就當作每一趟都涵蓋（寫進計算前提）。
-  for (const day of ctx.days) {
-    if (day.rides === 0) continue;
-    // 規則全都有次數上限的票（v3.13，決定 47，例：只含 Skyliner 單程的票）不拿來涵蓋「搭 N 趟」：
-    // 這種日子沒有路段，數不了用掉幾次，保守地不算
-    const p = subset.find(q =>
-      q.pass.transportCoverage && !q.pass.transportCoverage.rules.every(r => r.maxRides !== undefined) &&
-      inWindow(q, day.dayIndex, day.span) &&
-      (!q.pass.applicableArea || !day.cityName || q.pass.applicableArea.cities.includes(day.cityName))
-    );
-    if (p) {
-      ridesCoveredBy.set(day.dayIndex, p.pass.id);
-      credit(p, day.dayIndex, day.rides);
-    } else {
-      cost += day.rides * (day.fare ?? ctx.fare);
-    }
-  }
-
-  // 路段：每段在最多 3 條走法裡挑自付最少的；同價挑快的。
-  const legChoices: LegChoice[] = [];
+  // 這個組合沒有任何含交通的票時，交通那一半（搭 N 趟、每段路、封頂）跟「全部單買」一模一樣，跟景點通票用在哪幾天無關：
+  // 算一次記在 ctx，之後重放（2026-12-12 程式審查 高1）。倫敦、紐約的景點通票有十幾張，不重放的話同樣的路段要重算幾萬次。
+  // 重放時照原本的順序一筆一筆加，小數的加總才會跟重算一模一樣
+  let legChoices: LegChoice[];
   const unmatchedOperators = new Set<string>();
-  // 有次數上限的規則還剩幾次（v3.13，決定 47）。鍵是「票 id#第幾條規則」。
-  // 照行程順序扣：先遇到的路段先用。這是簡化，可能沒把次數留給後面更貴的那段；
-  // 但機場套票的車站清單通常只對得到機場那段，影響小（資料契約決定 47）
-  const ridesUsed = new Map<string, number>();
-  const ruleKey = (p: PreparedPass, i: number) => `${p.pass.id}#${i}`;
-  for (const leg of ctx.legs) {
-    if (leg.status !== "ok" || leg.options.length === 0) {
-      const choice: LegChoice = { leg, cost: ctx.fare };
-      // 查不到路線（日本的公車沒有開放資料，PRD 4.2，2026-11-26）：兩端都在某張通票的公車範圍附近，
-      // 就算「可能涵蓋」，用「可能再省」顯示。金額照樣保守算一趟，不影響排名
-      if (leg.status === "unavailable") {
-        const possible = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)) && busAreaPossible(p.pass, leg, ctx.cities));
-        if (possible.length > 0) {
-          choice.uncertainSaving = ctx.fare;
-          choice.uncertainNotes = possible.map(p =>
-            `查不到「${leg.fromName}→${leg.toName}」的大眾運輸路線；兩端都在「${displayName(p.pass)}」的公車範圍附近，可能可以搭範圍內的公車，但不知道實際搭哪家、哪條路線`);
-          for (const p of possible) credit(p, leg.dayIndex, 1);
-        }
-      }
-      cost += ctx.fare;
-      legChoices.push(choice);
-      continue;
-    }
-    let best: LegChoice | undefined;
-    // 如果「不確定」其實都有涵蓋，這段最少付多少（只給「可能再省」用，不進排名）
-    let optimistic = Infinity;
-    let optimisticNotes: string[] = [];
-    let optimisticBy: PreparedPass[] = [];
-    const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)));
-    // 被選中的走法會用掉哪些有上限規則的次數；全部涵蓋（不用付錢）才真的扣
-    let bestPending = new Map<string, number>();
-    for (const option of leg.options) {
-      const notes = new Set<string>();
-      // 這個走法自己用掉的次數：同一走法兩段都靠同一條單程規則，第二段就不算涵蓋
-      const pending = new Map<string, number>();
-      const steps = option.steps.map(step => {
-        let state: StepState = "no";
-        let by: PreparedPass | undefined;
-        let capped: { p: PreparedPass; key: string } | undefined;
-        for (const p of usable) {
-          const rules = p.pass.transportCoverage!.rules;
-          const exhausted = new Set<number>();
-          rules.forEach((r, i) => {
-            if (r.maxRides === undefined) return;
-            const k = ruleKey(p, i);
-            if ((ridesUsed.get(k) ?? 0) + (pending.get(k) ?? 0) >= r.maxRides) exhausted.add(i);
-          });
-          const s = coversStepCached(p.pass, step, unmatchedOperators, notes, exhausted);
-          if (s.state === "covered") {
-            // 同一段兩張票都能涵蓋時，先用沒有次數上限的，把有限的次數留著
-            if (rules[s.rule!].maxRides === undefined) return { state: s.state, by: p };
-            if (!capped) capped = { p, key: ruleKey(p, s.rule!) };
-            continue;
-          }
-          if (s.state === "uncertain" && state === "no") { state = s.state; by = p; }
-        }
-        if (capped) {
-          pending.set(capped.key, (pending.get(capped.key) ?? 0) + 1);
-          return { state: "covered" as StepState, by: capped.p };
-        }
-        return { state, by };
-      });
-      const allCovered = option.steps.length > 0 && steps.every(s => s.state === "covered");
-      const noneMissing = steps.every(s => s.state !== "no");
-      const fare = option.fare ?? ctx.fare;
-      // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）
-      const optionCost = option.steps.length === 0 || allCovered ? 0 : fare;
-      const optimisticCost = option.steps.length === 0 || noneMissing ? 0 : fare;
-      const choice: LegChoice = {
-        leg,
-        option,
-        cost: optionCost,
-        coveredBy: allCovered ? [...new Set(steps.map(s => s.by!.pass.id))] : undefined,
-      };
-      if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) {
-        best = choice;
-        // 沒全部涵蓋就整趟自付，有上限的規則也沒真的用到，不扣次數
-        bestPending = allCovered ? pending : new Map();
-      }
-      if (!allCovered && noneMissing && optimisticCost < optimistic) {
-        optimistic = optimisticCost;
-        optimisticNotes = [...notes];
-        optimisticBy = steps.filter(s => s.state === "uncertain").map(s => s.by!);
+  let fareCap: CapResult;
+  const plain = subset.some(p => p.pass.transportCoverage) ? undefined : ctx.plainTransport;
+  if (plain) {
+    for (const x of plain.addends) cost += x;
+    legChoices = plain.legChoices;
+    fareCap = plain.fareCap;
+  } else {
+    const addends: number[] = [];
+    const add = (x: number) => { cost += x; addends.push(x); };
+    // 交通：5A 還沒有路段資料，只要這天有一張含交通的票在用，就當作每一趟都涵蓋（寫進計算前提）。
+    for (const day of ctx.days) {
+      if (day.rides === 0) continue;
+      // 規則全都有次數上限的票（v3.13，決定 47，例：只含 Skyliner 單程的票）不拿來涵蓋「搭 N 趟」：
+      // 這種日子沒有路段，數不了用掉幾次，保守地不算
+      const p = subset.find(q =>
+        q.pass.transportCoverage && !q.pass.transportCoverage.rules.every(r => r.maxRides !== undefined) &&
+        inWindow(q, day.dayIndex, day.span) &&
+        (!q.pass.applicableArea || !day.cityName || q.pass.applicableArea.cities.includes(day.cityName))
+      );
+      if (p) {
+        ridesCoveredBy.set(day.dayIndex, p.pass.id);
+        credit(p, day.dayIndex, day.rides);
+      } else {
+        add(day.rides * (day.fare ?? ctx.fare));
       }
     }
-    if (optimistic < best!.cost) {
-      best!.uncertainSaving = best!.cost - optimistic;
-      best!.uncertainNotes = optimisticNotes;
-      // 只有「不確定」的票也要列成方案，使用者才看得到可能再省多少（PRD：模糊的票不該被整張藏起來）。
-      // 這裡只影響「列不列出來」，金額已經保守算過
-      for (const p of new Set(optimisticBy)) credit(p, leg.dayIndex, 1);
-    }
-    best!.fastestMinutes = Math.min(...leg.options.map(o => o.minutes));
-    for (const [k, n] of bestPending) ridesUsed.set(k, (ridesUsed.get(k) ?? 0) + n);
-    for (const id of best!.coveredBy ?? []) {
-      const p = subset.find(q => q.pass.id === id)!;
-      credit(p, leg.dayIndex, 1);
-    }
-    cost += best!.cost;
-    legChoices.push(best!);
-  }
 
+    // 路段：每段在最多 3 條走法裡挑自付最少的；同價挑快的。
+    legChoices = [];
+    // 有次數上限的規則還剩幾次（v3.13，決定 47）。鍵是「票 id#第幾條規則」。
+    // 照行程順序扣：先遇到的路段先用。這是簡化，可能沒把次數留給後面更貴的那段；
+    // 但機場套票的車站清單通常只對得到機場那段，影響小（資料契約決定 47）
+    const ridesUsed = new Map<string, number>();
+    const ruleKey = (p: PreparedPass, i: number) => `${p.pass.id}#${i}`;
+    for (const leg of ctx.legs) {
+      if (leg.status !== "ok" || leg.options.length === 0) {
+        const choice: LegChoice = { leg, cost: ctx.fare };
+        // 查不到路線（日本的公車沒有開放資料，PRD 4.2，2026-11-26）：兩端都在某張通票的公車範圍附近，
+        // 就算「可能涵蓋」，用「可能再省」顯示。金額照樣保守算一趟，不影響排名
+        if (leg.status === "unavailable") {
+          const possible = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)) && busAreaPossible(p.pass, leg, ctx.cities));
+          if (possible.length > 0) {
+            choice.uncertainSaving = ctx.fare;
+            choice.uncertainNotes = possible.map(p =>
+              `查不到「${leg.fromName}→${leg.toName}」的大眾運輸路線；兩端都在「${displayName(p.pass)}」的公車範圍附近，可能可以搭範圍內的公車，但不知道實際搭哪家、哪條路線`);
+            for (const p of possible) credit(p, leg.dayIndex, 1);
+          }
+        }
+        add(ctx.fare);
+        legChoices.push(choice);
+        continue;
+      }
+      let best: LegChoice | undefined;
+      // 如果「不確定」其實都有涵蓋，這段最少付多少（只給「可能再省」用，不進排名）
+      let optimistic = Infinity;
+      let optimisticNotes: string[] = [];
+      let optimisticBy: PreparedPass[] = [];
+      const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)));
+      // 被選中的走法會用掉哪些有上限規則的次數；全部涵蓋（不用付錢）才真的扣
+      let bestPending = new Map<string, number>();
+      for (const option of leg.options) {
+        const notes = new Set<string>();
+        // 這個走法自己用掉的次數：同一走法兩段都靠同一條單程規則，第二段就不算涵蓋
+        const pending = new Map<string, number>();
+        const steps = option.steps.map(step => {
+          let state: StepState = "no";
+          let by: PreparedPass | undefined;
+          let capped: { p: PreparedPass; key: string } | undefined;
+          for (const p of usable) {
+            const rules = p.pass.transportCoverage!.rules;
+            const exhausted = new Set<number>();
+            rules.forEach((r, i) => {
+              if (r.maxRides === undefined) return;
+              const k = ruleKey(p, i);
+              if ((ridesUsed.get(k) ?? 0) + (pending.get(k) ?? 0) >= r.maxRides) exhausted.add(i);
+            });
+            const s = coversStepCached(p.pass, step, unmatchedOperators, notes, exhausted);
+            if (s.state === "covered") {
+              // 同一段兩張票都能涵蓋時，先用沒有次數上限的，把有限的次數留著
+              if (rules[s.rule!].maxRides === undefined) return { state: s.state, by: p };
+              if (!capped) capped = { p, key: ruleKey(p, s.rule!) };
+              continue;
+            }
+            if (s.state === "uncertain" && state === "no") { state = s.state; by = p; }
+          }
+          if (capped) {
+            pending.set(capped.key, (pending.get(capped.key) ?? 0) + 1);
+            return { state: "covered" as StepState, by: capped.p };
+          }
+          return { state, by };
+        });
+        const allCovered = option.steps.length > 0 && steps.every(s => s.state === "covered");
+        const noneMissing = steps.every(s => s.state !== "no");
+        const fare = option.fare ?? ctx.fare;
+        // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）
+        const optionCost = option.steps.length === 0 || allCovered ? 0 : fare;
+        const optimisticCost = option.steps.length === 0 || noneMissing ? 0 : fare;
+        const choice: LegChoice = {
+          leg,
+          option,
+          cost: optionCost,
+          coveredBy: allCovered ? [...new Set(steps.map(s => s.by!.pass.id))] : undefined,
+        };
+        if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) {
+          best = choice;
+          // 沒全部涵蓋就整趟自付，有上限的規則也沒真的用到，不扣次數
+          bestPending = allCovered ? pending : new Map();
+        }
+        if (!allCovered && noneMissing && optimisticCost < optimistic) {
+          optimistic = optimisticCost;
+          optimisticNotes = [...notes];
+          optimisticBy = steps.filter(s => s.state === "uncertain").map(s => s.by!);
+        }
+      }
+      if (optimistic < best!.cost) {
+        best!.uncertainSaving = best!.cost - optimistic;
+        best!.uncertainNotes = optimisticNotes;
+        // 只有「不確定」的票也要列成方案，使用者才看得到可能再省多少（PRD：模糊的票不該被整張藏起來）。
+        // 這裡只影響「列不列出來」，金額已經保守算過
+        for (const p of new Set(optimisticBy)) credit(p, leg.dayIndex, 1);
+      }
+      best!.fastestMinutes = Math.min(...leg.options.map(o => o.minutes));
+      for (const [k, n] of bestPending) ridesUsed.set(k, (ridesUsed.get(k) ?? 0) + n);
+      for (const id of best!.coveredBy ?? []) {
+        const p = subset.find(q => q.pass.id === id)!;
+        credit(p, leg.dayIndex, 1);
+      }
+      add(best!.cost);
+      legChoices.push(best!);
+    }
+
+    fareCap = capSelfPaid(legChoices, ridesCoveredBy, ctx);
+    if (!subset.some(p => p.pass.transportCoverage)) ctx.plainTransport = { addends, legChoices, fareCap };
+  }
   // 交通封頂（v3.27，決定 63）：自付的段套每日／每週上限。被通票涵蓋的段沒刷卡，不算進去
-  const fareCap = capSelfPaid(legChoices, ridesCoveredBy, ctx);
   cost -= fareCap.rebates.reduce((s, r) => s + r.amount, 0);
 
   cost += ctx.customTotal;
@@ -1529,10 +1625,11 @@ function buildResult(a: BuildArgs): ComparisonResult {
   const daily = buildDaily(ev, ctx, subset);
   const windowChoices = subset.flatMap(p => {
     const w = ev.windows.get(p.pass.id);
-    if (!w || p.windows.length < 2) return [];
+    const all = p.allWindows ?? p.windows;
+    if (!w || all.length < 2) return [];
     const valueOf = (x: Window) => windowValue(p, x, ctx);
     const chosen = { ...shownDays(w, ctx), value: valueOf(w) };
-    const others = p.windows.filter(x => x.from !== w.from).map(x => ({ ...shownDays(x, ctx), value: valueOf(x) }))
+    const others = all.filter(x => x.from !== w.from).map(x => ({ ...shownDays(x, ctx), value: valueOf(x) }))
       .sort((x, y) => y.value - x.value);
     return [{ passId: p.pass.id, chosen, ...(others[0] ? { nextBest: others[0] } : {}) }];
   });
@@ -1847,7 +1944,9 @@ function buildAssumptions(
     list.push({
       key: "no_start_date",
       label: "出發日期",
-      value: "沒有填，所以只限特定日子使用的票、設施有休館或限期日期的票無法確認能不能用，那些設施以原價計，含這種票的方案不列為最划算",
+      // 2026-12-12 程式審查 中4（Camilla 選甲）：只有「整張票限定日子」會讓方案不列最划算；
+      // 設施的休館日期只影響那個設施（照原價算，金額保守），方案照樣能當最划算。以前這句把兩件事寫成一樣，跟實際算法對不上
+      value: "沒有填，所以只限特定日子使用、有最晚使用日的票無法確認能不能用，含這種票的方案不列為最划算；設施有休館或限期日期的，那個設施先以原價計（不會多算省的錢），填了日期才照實際日子算",
     });
   }
   // 有時段、換日時間、「幾點前入場」的票（v3.31，決定 67）：寫出時刻怎麼來的，使用者才知道晚出門結果會變
@@ -2071,10 +2170,12 @@ function combinations<T>(items: T[], maxSize: number): T[][] {
 
 function windowCombos(subset: PreparedPass[]): Map<string, Window>[] {
   let combos: Map<string, Window>[] = [new Map()];
+  const limited = subset.filter(hasLimits);
+  const onlyLimited = limited.length === 1 ? limited[0] : undefined;
   for (const p of subset) {
     const next: Map<string, Window>[] = [];
     for (const combo of combos) {
-      for (const w of p.windows) next.push(new Map(combo).set(p.pass.id, w));
+      for (const w of (onlyLimited === p && p.soloWindows) || p.windows) next.push(new Map(combo).set(p.pass.id, w));
     }
     combos = next;
   }

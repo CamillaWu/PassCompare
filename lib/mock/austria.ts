@@ -82,7 +82,7 @@ export const AUSTRIA_DATA: CityData = {
       // 兩家都是 Camilla 2026-12-08 在官方購票網站查 2027-05-14 乘車的全價（ÖBB 網站擋自動瀏覽器，她自己查）：
       // ÖBB Standard 二等 €63.70（訂位另加 €3），WESTbahn WestFlexpreis €68.90（Salzburg Hbf → Wien Westbahnhof，含訂位）
       bothEndsOnly: true,
-      provenance: { source_name: "ÖBB、WESTbahn 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，全價）", source_url: "https://westbahn.at/en", fetched_at: "2026-12-08", is_official: true },
+      provenance: { source_name: "ÖBB、WESTbahn 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，全價）", source_url: "https://westbahn.at/en", fetched_at: "2026-12-08T00:00:00.000Z", is_official: true },
     },
     {
       from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },
@@ -93,7 +93,7 @@ export const AUSTRIA_DATA: CityData = {
         { mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } },
       ] }],
       bothEndsOnly: true,
-      provenance: { source_name: "ÖBB 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，Standard 二等全價）", source_url: "https://shop.oebbtickets.at/en/ticket", fetched_at: "2026-12-08", is_official: true },
+      provenance: { source_name: "ÖBB 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，Standard 二等全價）", source_url: "https://shop.oebbtickets.at/en/ticket", fetched_at: "2026-12-08T00:00:00.000Z", is_official: true },
     },
     {
       from: { name: "薩爾斯堡中央車站", lat: 47.8128, lng: 13.0456, radiusKm: 4 },
@@ -104,7 +104,7 @@ export const AUSTRIA_DATA: CityData = {
         { mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } },
       ] }],
       bothEndsOnly: true,
-      provenance: { source_name: "ÖBB 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，Standard 二等全價）", source_url: "https://shop.oebbtickets.at/en/ticket", fetched_at: "2026-12-08", is_official: true },
+      provenance: { source_name: "ÖBB 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，Standard 二等全價）", source_url: "https://shop.oebbtickets.at/en/ticket", fetched_at: "2026-12-08T00:00:00.000Z", is_official: true },
     },
     // 哈修塔特火車站在湖的另一邊，要搭渡輪到鎮上（Camilla 2025 年實際搭過：兩人 €16＝每人來回 €8）。
     // Google 不一定排得出渡輪，而且沒有票價，所以手寫（跟北海道巴士同一套做法）
