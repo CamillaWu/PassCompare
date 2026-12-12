@@ -76,35 +76,37 @@ export const AUSTRIA_DATA: CityData = {
       from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },
       to: { name: "薩爾斯堡市區", lat: 47.8, lng: 13.044, radiusKm: 4 },
       options: [
-        { minutes: 160, fare: 63.7, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "Railjet（全價 Standard 二等；早鳥 Sparschiene 約 €24.90，訂位另加 €3）", minutes: 142, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
+        { minutes: 160, fare: 66.6, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "Railjet（全價 Standard 二等；早鳥 Sparschiene 約 €24.90，訂位另加 €3）", minutes: 142, fromStop: { name: "Wien Hbf" }, toStop: { name: "Salzburg Hbf" } }] },
         { minutes: 165, fare: 68.9, steps: [{ mode: "rail", operatorName: "WESTbahn", lineName: "WESTbahn（全價 WestFlexpreis，含訂位；WestSuperpreis 約 €38.99 起，限定班次）", minutes: 150, fromStop: { name: "Wien Westbahnhof" }, toStop: { name: "Salzburg Hbf" } }] },
       ],
-      // 兩家都是 Camilla 2026-12-08 在官方購票網站查 2027-05-14 乘車的全價（ÖBB 網站擋自動瀏覽器，她自己查）：
-      // ÖBB Standard 二等 €63.70（訂位另加 €3），WESTbahn WestFlexpreis €68.90（Salzburg Hbf → Wien Westbahnhof，含訂位）
+      // ÖBB €66.60：官方票價表 Relationspreise（2026-12-13 起適用）二等 Standardticket 全價（Online/Mobile、出發前 180～15 天），訂位另加 €3。
+      // 為什麼改用票價表、不用購票網站查到的 €63.70：12-08 她查的是 2027 年乘車，但當時網站給的還是 2026 年價；
+      // 2026-12-13 新時刻表起 ÖBB 調價，使用者都在之後才出發，所以照新票價表（Camilla 2026-12-12 決定，F2 價格過期）。
+      // WESTbahn WestFlexpreis €68.90 仍是 Camilla 2026-12-08 在官網查 2027-05-14 乘車的全價（Salzburg Hbf → Wien Westbahnhof，含訂位）
       bothEndsOnly: true,
-      provenance: { source_name: "ÖBB、WESTbahn 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，全價）", source_url: "https://westbahn.at/en", fetched_at: "2026-12-08T00:00:00.000Z", is_official: true },
+      provenance: { source_name: "ÖBB 官方票價表 Relationspreise（2026-12-13 起，二等 Standardticket 全價）；WESTbahn 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車）", source_url: "https://www.oebb.at/static/tarife/de/relationspreise/index.html", fetched_at: "2026-12-12T00:00:00.000Z", is_official: true },
     },
     {
       from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },
       to: { name: "哈修塔特", lat: 47.5622, lng: 13.6493, radiusKm: 1.5 },
-      // ÖBB Standard 二等全價 €61.20（Camilla 2026-12-08 在 ÖBB 購票網站查）＋渡輪單程 €4（官方觀光局頁面）
-      options: [{ minutes: 270, fare: 65.2, steps: [
-        { mode: "rail", operatorName: "ÖBB", lineName: "Railjet＋區域列車（Attnang-Puchheim 轉車；全價 Standard 二等 €61.20，早鳥約 €24.90）", minutes: 230, fromStop: { name: "Wien Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
+      // ÖBB 官方票價表 Relationspreise（2026-12-13 起）二等 Standardticket 全價 €63.70（舊值 €61.20 是 12-08 購票網站的 2026 年價，已過期）＋渡輪單程 €4（官方觀光局頁面，不變）
+      options: [{ minutes: 270, fare: 67.7, steps: [
+        { mode: "rail", operatorName: "ÖBB", lineName: "Railjet＋區域列車（Attnang-Puchheim 轉車；全價 Standard 二等 €63.70，早鳥約 €24.90）", minutes: 230, fromStop: { name: "Wien Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
         { mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } },
       ] }],
       bothEndsOnly: true,
-      provenance: { source_name: "ÖBB 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，Standard 二等全價）", source_url: "https://shop.oebbtickets.at/en/ticket", fetched_at: "2026-12-08T00:00:00.000Z", is_official: true },
+      provenance: { source_name: "ÖBB 官方票價表 Relationspreise（2026-12-13 起，二等 Standardticket 全價）", source_url: "https://www.oebb.at/static/tarife/de/relationspreise/index.html", fetched_at: "2026-12-12T00:00:00.000Z", is_official: true },
     },
     {
       from: { name: "薩爾斯堡中央車站", lat: 47.8128, lng: 13.0456, radiusKm: 4 },
       to: { name: "哈修塔特", lat: 47.5622, lng: 13.6493, radiusKm: 1.5 },
-      // ÖBB Standard 二等全價 €30.40（Camilla 2026-12-08 查）＋渡輪 €4。她 2025 年哈修塔特到薩爾斯堡約 2.5 小時
-      options: [{ minutes: 170, fare: 34.4, steps: [
-        { mode: "rail", operatorName: "ÖBB", lineName: "區域列車（Attnang-Puchheim 轉車；全價 Standard 二等 €30.40，早鳥約 €9.90）", minutes: 140, fromStop: { name: "Salzburg Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
+      // ÖBB 官方票價表 Relationspreise（2026-12-13 起）二等 Standardticket 全價 €30.50（舊值 €30.40 已過期）＋渡輪 €4。她 2025 年哈修塔特到薩爾斯堡約 2.5 小時
+      options: [{ minutes: 170, fare: 34.5, steps: [
+        { mode: "rail", operatorName: "ÖBB", lineName: "區域列車（Attnang-Puchheim 轉車；全價 Standard 二等 €30.50，早鳥約 €9.90）", minutes: 140, fromStop: { name: "Salzburg Hbf" }, toStop: { name: "Hallstatt Bahnhof" } },
         { mode: "ferry", operatorName: "Hallstättersee Schifffahrt", lineName: "Hallstatt Bahnhof – Markt", minutes: 10, fromStop: { name: "Hallstatt Bahnhof" }, toStop: { name: "Hallstatt Markt" } },
       ] }],
       bothEndsOnly: true,
-      provenance: { source_name: "ÖBB 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車，Standard 二等全價）", source_url: "https://shop.oebbtickets.at/en/ticket", fetched_at: "2026-12-08T00:00:00.000Z", is_official: true },
+      provenance: { source_name: "ÖBB 官方票價表 Relationspreise（2026-12-13 起，二等 Standardticket 全價）", source_url: "https://www.oebb.at/static/tarife/de/relationspreise/index.html", fetched_at: "2026-12-12T00:00:00.000Z", is_official: true },
     },
     // 哈修塔特火車站在湖的另一邊，要搭渡輪到鎮上（Camilla 2025 年實際搭過：兩人 €16＝每人來回 €8）。
     // Google 不一定排得出渡輪，而且沒有票價，所以手寫（跟北海道巴士同一套做法）
