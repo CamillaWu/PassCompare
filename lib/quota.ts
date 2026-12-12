@@ -29,6 +29,15 @@ export const DEGRADED_NAVITIME = {
   message: "本月的路線查詢量用完了，先用景點官網寫的到達路線與每趟車資估算",
 };
 
+/**
+ * 同一個人（IP）今天查太多次（程式審查 中2，lib/limits.ts 的 PERSON_DAILY）。
+ * 另外一句話：DEGRADED 說的是「全站今天的配額用完」，這裡是只有這個人被暫停，其他人照常
+ */
+export const DEGRADED_PERSON = {
+  reason: "per_person",
+  message: "你今天查詢的次數太多，先暫停一下；明天會恢復。已經加進行程的地點照常比價",
+} as const;
+
 /** Google 各 API 表示「配額用完」的方式不同：Places、Routes 用 HTTP 429／RESOURCE_EXHAUSTED，Geocoding 用 status 字串 */
 // 只寫出這裡會讀到的欄位：回應的其他內容不管，也可能整個不是物件（所以每層都用 ?.）
 type QuotaErrorBody = { error?: { status?: string }; status?: string } | null | undefined;

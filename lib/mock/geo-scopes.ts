@@ -84,21 +84,29 @@ function noteOf(rule: TransportRule): string {
   return "";
 }
 
+/** 對照表上每一筆「哪張票的第幾條規則」。驗收題用它檢查每一筆都真的套上去了（低8） */
+export const GEO_FIX_RULES = () => Object.entries(FIXES).flatMap(([passId, fixes]) => fixes.map(f => ({ passId, rule: f.rule })));
+
 /** 把對照表套到通票上，回傳改好的通票與用到的範圍。沒在表上的票原樣回傳（同一個物件） */
-export function applyGeoScopes(passes: Pass[]): { passes: Pass[]; geoAreas: GeoArea[] } {
+export function applyGeoScopes(passes: Pass[]): { passes: Pass[]; geoAreas: GeoArea[]; problems: string[] } {
   const used = new Map<string, GeoArea>();
+  const problems: string[] = [];
   const out = passes.map(pass => {
     const fixes = FIXES[pass.id];
     if (!fixes || !pass.transportCoverage) return pass;
     const rules = [...pass.transportCoverage.rules];
+    // 對不上就整張票不套、照讀條款原本的樣子用，並記進 problems（程式審查 低8）。
+    // 以前是丟錯誤：地區清單在網站載入時讀全部地區，一張票重讀後規則順序變了，整個網站就打不開。
+    // 不套是安全的：原本的規則是讀的人標「沒寫清楚」的地圖範圍，引擎當不確定、不算錢。驗收題會檢查 problems 是空的，所以不會默默壞掉
+    const bad = fixes.flatMap(fix => {
+      const rule = rules[fix.rule];
+      if (!rule || rule.scope.kind !== fix.was) return [`${pass.id} 第 ${fix.rule} 條規則不是 ${fix.was}（票重讀過？請對一下 lib/mock/geo-scopes.ts）`];
+      return [...fix.areas, ...(fix.exceptAreas ?? [])].filter(id => !ALL_AREAS.has(id)).map(id => `${pass.id} 找不到範圍 ${id}`);
+    });
+    if (bad.length) { problems.push(...bad); return pass; }
     for (const fix of fixes) {
       const rule = rules[fix.rule];
-      if (!rule || rule.scope.kind !== fix.was) throw new Error(`geo-scopes：${pass.id} 第 ${fix.rule} 條規則不是 ${fix.was}（票重讀過？請對一下 lib/mock/geo-scopes.ts）`);
-      for (const id of [...fix.areas, ...(fix.exceptAreas ?? [])]) {
-        const area = ALL_AREAS.get(id);
-        if (!area) throw new Error(`geo-scopes：找不到範圍 ${id}`);
-        used.set(id, area);
-      }
+      for (const id of [...fix.areas, ...(fix.exceptAreas ?? [])]) used.set(id, ALL_AREAS.get(id)!);
       // certainty 與 certaintyNote 一起換：留著舊的「沒列路線」會讓收據說錯原因
       const { certainty: _c, certaintyNote: _n, operators, ...rest } = rule;
       rules[fix.rule] = {
@@ -111,5 +119,5 @@ export function applyGeoScopes(passes: Pass[]): { passes: Pass[]; geoAreas: GeoA
     }
     return { ...pass, transportCoverage: { ...pass.transportCoverage, rules } };
   });
-  return { passes: out, geoAreas: [...used.values()] };
+  return { passes: out, geoAreas: [...used.values()], problems };
 }

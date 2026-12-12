@@ -1,3 +1,5 @@
+import { personTake } from "@/lib/limits";
+import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
@@ -56,6 +58,8 @@ export async function POST(request: Request) {
   const fail = failLater("routes");
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  // 每人每天上限（程式審查 中2）：超過就不打 Google 也不打 NAVITIME（NAVITIME 整個月只有 500 次），回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
+  if (!(await personTake(parsed.data.provider === "navitime" ? "navitime" : "routes", request))) { fail("per_person"); return NextResponse.json({ status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_PERSON }); }
 
   if (parsed.data.provider === "navitime") {
     return NextResponse.json(await queryNavitime(parsed.data));

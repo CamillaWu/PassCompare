@@ -31,7 +31,10 @@ import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatch
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
-import { GSEARCH_MONTHLY, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, refundPaste } from "../lib/limits";
+import { ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
+import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
+import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
+import { CoverageConditionSchema } from "../lib/types/schema";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
@@ -1820,6 +1823,55 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("貼上行程：本月到 4,800 次就停用（管理者也停），回 monthly", !monthly.ok && monthly.which === "monthly", JSON.stringify(monthly));
   check("每月用完：分得出是用完（used_up），不是連不上", (await gsearchTry("popular")) === "used_up");
 
+  console.log("\n程式審查 2026-12-12 第二批：每人每天上限、管理者登入、放行規則、防呆");
+  {
+    const req = (ip: string, cookie?: string) => new Request("https://example.com/", { headers: { "x-forwarded-for": ip, ...(cookie ? { cookie } : {}) } });
+    let ok = true;
+    for (let n = 0; n < PERSON_DAILY.popular; n++) ok = (await personTake("popular", req("203.0.113.7"))) && ok;
+    check("中2：同一個人熱門景點一天前 50 次照常", ok);
+    check("中2：第 51 次不打 Google", !(await personTake("popular", req("203.0.113.7"))));
+    check("中2：六個上限是 Camilla 定的數字", JSON.stringify(PERSON_DAILY) === JSON.stringify({ autocomplete: 600, details: 200, stations: 100, popular: 50, geocode: 100, routes: 500, navitime: 60 }));
+    check("中2：別人不受影響；同一個人別種查詢也不受影響", (await personTake("popular", req("203.0.113.8"))) && (await personTake("details", req("203.0.113.7"))));
+    process.env.ADMIN_PASSWORD = "acceptance-only-not-a-real-password";
+    check("中2：管理者登入後不受每人上限", await personTake("popular", req("203.0.113.7", `other=1; ${ADMIN_COOKIE}=${adminToken()}`)));
+    check("中2：亂填的管理者記號沒用", !(await personTake("popular", req("203.0.113.7", `${ADMIN_COOKIE}=guess`))));
+    delete process.env.ADMIN_PASSWORD;
+
+    const h = req("203.0.113.9").headers;
+    let can = true;
+    for (let n = 0; n < ADMIN_TRIES_PER_HOUR; n++) { can = (await adminCanTry(h)) && can; await adminRecordMiss(h); }
+    check("中6：管理者密碼一小時內前 10 次可以試", can);
+    check("中6：猜錯 10 次後擋住；別的 IP 不受影響", !(await adminCanTry(h)) && (await adminCanTry(req("203.0.113.10").headers)));
+
+    const unit = (field: string, value: unknown, reasons: string[]) => ({ field, passed: false, reasons, value: value as never });
+    check("中7：讀的人標沒寫清楚的規則放行，就算還有別的檢查沒過", publishTolerates(unit("rules", { certainty: "unclear" }, [`${UNCLEAR_REASON.unclear}：只有地圖`, "引文不在官方頁裡"])));
+    check("中7：站表不完整的除外放行", publishTolerates(unit("exclusions", { scope: { incomplete: true } }, ["引文不在官方頁裡"])));
+    check("中7：說法衝突的規則，只卡在寫清楚這一關才放行", publishTolerates(unit("rules", { certainty: "conflicting" }, [UNCLEAR_REASON.conflicting]))
+      && !publishTolerates(unit("rules", { certainty: "conflicting" }, [UNCLEAR_REASON.conflicting, "引文不在官方頁裡"])));
+    check("中7：寫清楚的規則引文找不到，照樣擋", !publishTolerates(unit("rules", { certainty: "stated" }, ["引文不在官方頁裡"])));
+    check("中7：售價對不上照樣擋；人看過確認的欄位放行；起算方式留空放行", !publishTolerates(unit("price", 100, ["原文裡找不到金額"]))
+      && publishTolerates(unit("price", 100, ["原文裡找不到金額"]), ["price"]) && publishTolerates(unit("startTrigger", null, ["沒有引文"])));
+
+    check("低1：time_window 的時刻要 HH:MM，「15時」會擋", CoverageConditionSchema.safeParse({ kind: "time_window", until: "15:00" }).success
+      && !CoverageConditionSchema.safeParse({ kind: "time_window", until: "15時" }).success && !CoverageConditionSchema.safeParse({ kind: "time_window", from: "9:00" }).success);
+
+    const allPasses = new Map(REGIONS.flatMap(r => getLiveData(r.key).passes).map(p => [p.id, p]));
+    const notApplied = GEO_FIX_RULES().filter(f => allPasses.get(f.passId)?.transportCoverage?.rules[f.rule]?.scope.kind !== "geo_area");
+    check("低8：地理範圍對照表每一筆都套上去了（沒有因為票重讀而對不上）", notApplied.length === 0, JSON.stringify(notApplied));
+
+    // 低6：查不到路線的段，用那天所在城市的單程價
+    const at = getLiveData("austria");
+    const other = at.cities.find(c => c.singleRideFare !== undefined && c.singleRideFare !== at.singleRideFare && at.attractions.some(a => a.cityName === c.cityName && a.ticketOptions.length));
+    if (!other) check("低6：奧地利找得到單程價不同的城市（測資前提）", false);
+    else {
+      const tk = at.attractions.find(a => a.cityName === other.cityName && a.ticketOptions.length)!.ticketOptions[0].id;
+      const day = (): ItineraryDay[] => [{ dayIndex: 1, items: [ticket(tk)] }];
+      const base = (legs?: LegInput[]) => run(at, day(), undefined, legs).results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total;
+      const diff = Math.round((base([{ dayIndex: 1, fromName: "A", toName: "B", status: "unavailable", options: [] }]) - base([])) * 100) / 100;
+      check(`低6：${other.cityName}查不到路線的一段，照${other.cityName}的單程價估（不是地區主要城市的）`, diff === other.singleRideFare, `${diff} 對 ${other.singleRideFare}`);
+    }
+  }
+
   console.log("\n記帳的 Upstash 連不上：一樣不打 Google，但原因要說對（2026-12-07 失敗對照表缺口四）");
   // 指到一個連不上的位址，模擬 Upstash 掛掉
   process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
@@ -2950,6 +3002,11 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("沒填換日時間：照舊看行程的第幾天（舊資料結果不變）→ ¥2,000", noBoundary?.price_total === 2000, JSON.stringify(noBoundary && noBoundary.price_total));
     const bComp = weekday?.components.find(c => c.id === "pass_TRN_TEST_HOURS");
     check("通票說明寫平日、週末時段與換日時間", !!bComp?.notes?.includes("週一二三四五 09:00 起（到隔天 03:00）") && !!bComp?.notes?.includes("每天 03:00 換日"), bComp?.notes);
+    // 程式審查 低2（2026-12-12）：結束時刻剛好等於換日時間，以前時段會變成負的、整張票當天不能用
+    const tillMidnight = planOf(makePass({ hoursOfUse: [{ from: "09:00", until: "00:00" }] }), [bus(1, hhmm(10)), bus(1, hhmm(23, 50))]);
+    check("時段寫到 00:00（沒設換日）＝用到半夜：10:00、23:50 兩段都涵蓋 → ¥2,000", tillMidnight?.price_total === 2000, JSON.stringify(tillMidnight && tillMidnight.price_total));
+    const tillBoundary = planOf(makePass({ dayBoundary: "03:00", hoursOfUse: [{ from: "09:00", until: "03:00" }] }), [bus(1, hhmm(8)), bus(1, hhmm(10)), bus(1, hhmm(25, 30))]);
+    check("時段寫到換日時間 03:00：08:00 自付，10:00 與隔天 01:30 涵蓋 → ¥2,800", tillBoundary?.price_total === 2800, JSON.stringify(tillBoundary && tillBoundary.price_total));
   }
 
   console.log("\n居民價：歐洲經濟區內外分價（v3.32，2026-12-11 Camilla 選丙：兩種都放，讓使用者選身分）");

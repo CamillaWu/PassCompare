@@ -23,7 +23,7 @@ export type FailureService = keyof typeof FAILURE_SERVICES;
 /** 固定的原因。http_ 開頭的後面接狀態碼（例 http_403） */
 export type FailureReason =
   | "quota" | "no_key" | "network" | `http_${number}`
-  | "used_up" | "store_unavailable" | "paused"
+  | "used_up" | "store_unavailable" | "paused" | "per_person"
   | "gemini_error" | "place_error" | "place_timeout" | "no_maps_key"
   // 貼連結：抓網頁逾時、連不上、太大。沒公開、Notion 這類是使用者那邊的事，不記
   | "link_fetch"
@@ -37,6 +37,7 @@ export const REASON_LABEL: Record<string, string> = {
   no_key: "沒設金鑰",
   network: "連線失敗或逾時",
   used_up: "每月額度用完",
+  per_person: "同一個人今天查太多次（沒打出去）",
   paused: "額度用完，暫停中（沒打出去）",
   store_unavailable: "記帳（Upstash）連不上",
   gemini_error: "Gemini 沒回應",

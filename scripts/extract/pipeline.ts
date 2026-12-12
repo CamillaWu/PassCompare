@@ -13,6 +13,7 @@
  *   npm run extract:pipeline -- sheet hakodate     用最近一次讀取重產確認清單（不花錢）
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
+import { publishTolerates } from "./tolerate";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
@@ -902,18 +903,9 @@ function publish(key: string) {
   // 程式檢查全部通過的規則算進排名，檢查方式標 autocheck+session_read；有任何一條沒通過就不 publish（沒有是非題可以問）
   const sessionRead = reads[0]?.reader === "conversation";
   if (sessionRead) {
-    // 起算方式條款沒寫（值是空的）照 12-09 Camilla 選甲留空上線，不擋（C3、C-All 頁面只寫 Valid 9 Days，2026-12-11）
-    // 讀的人自己標「沒寫清楚」或「站表不完整」的交通規則（④）不是讀錯：不確定已經寫在規則上（certainty: unclear、scope.incomplete），
-    // 引擎會照它當不確定（可能再省）或「不在站表上＝不確定」，原樣保留就好。
-    // 為什麼不擋：這種規則就算有 AI 核對也一樣過不了，擋住等於整張票上不了；其他沒通過的（引文找不到、數字對不上）照樣擋（2026-12-11 慕尼黑柏林接網站時加）
-    const onlyUnclear = (u: any) => u.field === "rules" && u.reasons.length > 0 && u.reasons.every((r: string) => r.startsWith("條款沒寫清楚") || r.startsWith("條款各來源說法衝突") || r.startsWith("車站清單不完整"));
-    // 2026-12-11 東京接網站時再加兩種：讀的人已把規則本身標 certainty: unclear（原文只寫「指定區域」沒列路線，箱根、富士山、JR 23 區），
-    // 和人看過確認的欄位（OUTPUT 的 humanConfirmed）。兩種放行都不會讓通票算得更划算（不確定的路段不算錢），符合 CLAUDE.md 規則 3
-    const tolerated = (u: any) => (u.field === "rules" && u.value?.certainty === "unclear") || !!cfg.humanConfirmed?.includes(u.field);
-    // 名古屋熊本（2026-12-11 Camilla 選甲，PRD 4.2）同一個道理，再多放行一種：讀的人在值裡已標 unclear／incomplete 的規則與除外
-    // （範圍只有地圖圖片的わくわく、SUNQ，只列起訖站的 JR 飛驒），理由不只上面三種開頭時 onlyUnclear 認不出，所以看值本身
-    const markedUnclear = (u: any) => ["rules", "exclusions"].includes(u.field) && (u.value?.certainty === "unclear" || u.value?.scope?.incomplete === true);
-    const failed = units.filter(u => !u.passed && !onlyUnclear(u) && !tolerated(u) && !markedUnclear(u) && !(u.field === "startTrigger" && u.value == null));
+    // 沒通過檢查但可以照樣上線的四種情況，合在 tolerate.ts 的 publishTolerates（程式審查 中7，2026-12-12）：
+    // 讀的人已標沒寫清楚或站表不完整的交通規則與除外、只卡在「寫清楚」這一關的衝突規則、人看過確認的欄位、起算方式留空
+    const failed = units.filter(u => !publishTolerates(u, cfg.humanConfirmed ?? []));
     if (failed.length) throw new Error(`對話讀的通票有 ${failed.length} 條程式檢查沒通過，不能 publish：${failed.map(u => u.text.slice(0, 30)).join("；")}`);
     for (const u of units) if (u.passed) u.final = "算進排名";
   } else if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");

@@ -7,6 +7,7 @@
  *   ③ 金額、天數的數字在引文裡找得到　④ 條款寫清楚（不是「沒寫清楚」或不完整的車站清單）
  * 全部通過 → 直接算進排名；沒通過 → 之後轉成中文是非題（第二階段，要用 AI 產生問題與核對）。
  */
+import { UNCLEAR_REASON } from "./tolerate";
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "fs";
 import { execFileSync } from "child_process";
 import { join, extname, basename } from "path";
@@ -198,8 +199,9 @@ export function checkUnits(
         reasons.push(`原文裡找不到最晚日期 ${el.lastDate}`);
       // ④ 寫清楚
       if (field === "rules") {
-        if (el.certainty && el.certainty !== "stated") reasons.push(`條款${el.certainty === "conflicting" ? "各來源說法衝突" : "沒寫清楚"}${el.certaintyNote ? `：${el.certaintyNote}` : ""}`);
-        if (el.scope?.kind === "listed_stations" && el.scope.incomplete) reasons.push("車站清單不完整（只知道部分車站）");
+        // 訊息開頭用 tolerate.ts 的常數：publish 靠這個開頭判斷能不能放行，兩邊寫死各一份的話文案一改就對不上
+        if (el.certainty && el.certainty !== "stated") reasons.push(`${el.certainty === "conflicting" ? UNCLEAR_REASON.conflicting : UNCLEAR_REASON.unclear}${el.certaintyNote ? `：${el.certaintyNote}` : ""}`);
+        if (el.scope?.kind === "listed_stations" && el.scope.incomplete) reasons.push(`${UNCLEAR_REASON.incompleteStations}（只知道部分車站）`);
       }
       units.push({
         field, label: FIELD_LABEL[field], text: item.show(scalar ? el : [el]).join("；"), value: el,

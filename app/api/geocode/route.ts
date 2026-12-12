@@ -1,3 +1,5 @@
+import { personTake } from "@/lib/limits";
+import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
@@ -31,6 +33,8 @@ export async function POST(request: Request) {
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) { fail("no_key"); return NextResponse.json({ found: false, reason: "伺服器沒有設定金鑰" }); }
+  // 每人每天上限（程式審查 中2）：超過就不打 Google，回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
+  if (!(await personTake("geocode", request))) { fail("per_person"); return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED_PERSON }); }
 
   const cacheKey = JSON.stringify(parsed.data);
   const hit = cache.get(cacheKey);
