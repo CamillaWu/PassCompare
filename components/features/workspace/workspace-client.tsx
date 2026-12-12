@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
-import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type ItineraryItem, type Lodging, type ResidencyZone } from "@/lib/types/schema";
+import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type CompareRequest, type ItineraryItem, type LegInput, type Lodging, type ResidencyZone } from "@/lib/types/schema";
 import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
+import type { CompareDone, CompareJob } from "@/lib/algorithm/compare-worker";
 import { AI_NOTE, ResourceCard, type ResourceData } from "@/components/features/discovery/resource-card";
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
@@ -66,6 +67,72 @@ const useIsMobile = () => useSyncExternalStore(subscribeMobile, () => window.mat
 
 /** 居民身分存在瀏覽器的鍵（決定 69） */
 const RESIDENCY_KEY = "passcompare:residency";
+
+interface EngineInput {
+  segments: ReturnType<typeof buildSegments>;
+  legsByGroup: LegInput[][];
+  startDate?: string;
+  hasItems: boolean;
+  unscheduled: ItineraryItem[];
+  residency?: ResidencyZone;
+}
+type Segment = EngineInput["segments"][number];
+interface Comparison { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }
+
+/** 把畫面上的行程整理成每一段要丟給引擎的輸入。跟算分開，算的那一步才能搬到背景執行緒 */
+function prepareComparisons(input: EngineInput): { sg: Segment; request: CompareRequest }[] {
+  const { segments, legsByGroup, startDate, hasItems, unscheduled, residency } = input;
+  if (!hasItems) return [];
+  return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
+    const i = segments.indexOf(sg);
+    // 換匯合段（決定 52）：資料包已換成比價貨幣，那幾天的路段車資、自訂項目價格是當地貨幣，這裡照同一份匯率換
+    const rate = (dayIndex: number) => sg.fx?.dayRate[dayIndex];
+    const days = sg.fx ? sg.days.map(d => (rate(d.dayIndex) === undefined ? d : {
+      ...d,
+      items: d.items.map(it => (it.type === "custom" && it.price !== undefined ? { ...it, price: Math.round(it.price * rate(d.dayIndex)! * 100) / 100 } : it)),
+    })) : sg.days;
+    const legs = (legsByGroup[i] ?? []).map(l => (rate(l.dayIndex) === undefined ? l : {
+      ...l,
+      options: l.options.map(o => (o.fare === undefined ? o : { ...o, fare: Math.round(o.fare * rate(l.dayIndex)! * 100) / 100 })),
+    }));
+    return {
+      sg,
+      request: {
+        searchResults: sg.data,
+        // 還沒排的不屬於任何一段，交給第一段寫進計算前提（v3.11）
+        itinerary: { days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
+        legs,
+        userInfo: { language: "zh-TW" },
+        ...(residency ? { residency } : {}),
+      },
+    };
+  });
+}
+
+/** 引擎算出來的結果包成畫面要的樣子。沒給 outputs 就當場算（第一次打開頁面、背景執行緒不能用時） */
+function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, outputs?: CompareDone["outputs"]): Comparison[] {
+  return prepared.map(({ sg, request }, k) => {
+    const { results, assumptions, hints } = outputs?.[k] ?? comparePlans(request);
+    return {
+      name: sg.name,
+      days: segmentDayLabel(sg),
+      currency: sg.data.locationInfo.currencyCode,
+      data: sg.data,
+      response: {
+        meta: {
+          contract_version: CONTRACT_VERSION,
+          generated_at: sg.data.meta.generated_at,
+          // 沿用搜尋結果的來源數與旗標。比價不會新增來源，也不會讓假資料變真。
+          source_count: sg.data.meta.source_count,
+          flags: sg.data.meta.flags,
+        },
+        comparisonResults: results,
+        assumptions,
+        hints,
+      },
+    };
+  });
+}
 
 export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample, near }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
@@ -312,49 +379,49 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     const r = requestAnimationFrame(() => { t = setTimeout(() => setPaintedInput(engineInput), 0); });
     return () => { cancelAnimationFrame(r); clearTimeout(t); };
   }, [engineInput]);
-  const comparisons: { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }[] = useMemo(() => {
-    const { segments, legsByGroup, startDate, hasItems, unscheduled, residency } = paintedInput;
-    if (!hasItems) return [];
-    return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
-      const i = segments.indexOf(sg);
-      // 換匯合段（決定 52）：資料包已換成比價貨幣，那幾天的路段車資、自訂項目價格是當地貨幣，這裡照同一份匯率換
-      const rate = (dayIndex: number) => sg.fx?.dayRate[dayIndex];
-      const days = sg.fx ? sg.days.map(d => (rate(d.dayIndex) === undefined ? d : {
-        ...d,
-        items: d.items.map(it => (it.type === "custom" && it.price !== undefined ? { ...it, price: Math.round(it.price * rate(d.dayIndex)! * 100) / 100 } : it)),
-      })) : sg.days;
-      const legs = (legsByGroup[i] ?? []).map(l => (rate(l.dayIndex) === undefined ? l : {
-        ...l,
-        options: l.options.map(o => (o.fare === undefined ? o : { ...o, fare: Math.round(o.fare * rate(l.dayIndex)! * 100) / 100 })),
-      }));
-      const { results, assumptions, hints } = comparePlans({
-        searchResults: sg.data,
-        // 還沒排的不屬於任何一段，交給第一段寫進計算前提（v3.11）
-        itinerary: { days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
-        legs,
-        userInfo: { language: "zh-TW" },
-        ...(residency ? { residency } : {}),
-      });
-      return {
-        name: sg.name,
-        days: segmentDayLabel(sg),
-        currency: sg.data.locationInfo.currencyCode,
-        data: sg.data,
-        response: {
-          meta: {
-            contract_version: CONTRACT_VERSION,
-            generated_at: sg.data.meta.generated_at,
-            // 沿用搜尋結果的來源數與旗標。比價不會新增來源，也不會讓假資料變真。
-            source_count: sg.data.meta.source_count,
-            flags: sg.data.meta.flags,
-          },
-          comparisonResults: results,
-          assumptions,
-          hints,
-        },
-      };
-    });
-  }, [paintedInput]);
+  // 比價在背景執行緒算（2026-12-12 Camilla 選乙）：倫敦、香港行程排滿時一次要好幾秒，在畫面這條算會整頁卡住。
+  // 第一次（伺服器端與剛打開頁面）照舊直接算：那時行程很小，而且這樣打開頁面就有結果、不會先閃一下空白。
+  // 之後每次改動丟給背景算，算的期間結果區留著上一次的；又改了就把還在算的那次丟掉，只算最後一次。
+  const [computed, setComputed] = useState(() => ({ input: paintedInput, comparisons: finishComparisons(prepareComparisons(paintedInput)) }));
+  const workerRef = useRef<Worker | null>(null);
+  const jobId = useRef(0);
+  const busy = useRef(false);
+  useEffect(() => () => { workerRef.current?.terminate(); workerRef.current = null; }, []);
+  useEffect(() => {
+    if (paintedInput === computed.input) return;
+    const prepared = prepareComparisons(paintedInput);
+    const id = ++jobId.current;
+    // 背景執行緒開不起來或中途出錯（很舊的瀏覽器、程式檔載入失敗）就退回在畫面這條算：慢，但一定有結果
+    const inline = () => { if (id === jobId.current) setComputed({ input: paintedInput, comparisons: finishComparisons(prepared) }); };
+    if (!prepared.length || typeof Worker === "undefined") { inline(); return; }
+    // 上一次還沒算完才整條關掉重開：背景執行緒一次只能算一件事，不關的話新的要排在舊的後面等。
+    // 閒著的就留著重複用，省掉每次重開、重新載入引擎的時間
+    if (busy.current) { workerRef.current?.terminate(); workerRef.current = null; busy.current = false; }
+    let w = workerRef.current;
+    if (!w) {
+      try { w = new Worker(new URL("../../../lib/algorithm/compare-worker.ts", import.meta.url)); } catch { inline(); return; }
+      workerRef.current = w;
+    }
+    const worker = w;
+    worker.onmessage = (e: MessageEvent<CompareDone>) => {
+      if (e.data.id !== jobId.current) return;
+      busy.current = false;
+      setComputed({ input: paintedInput, comparisons: finishComparisons(prepared, e.data.outputs) });
+    };
+    worker.onerror = () => { worker.terminate(); if (workerRef.current === worker) workerRef.current = null; busy.current = false; inline(); };
+    busy.current = true;
+    const job: CompareJob = { id, requests: prepared.map(x => x.request) };
+    worker.postMessage(job);
+  }, [paintedInput, computed.input]);
+  const comparisons = computed.comparisons;
+  // 超過半秒還沒算好才顯示「重新比價中」：大部分地區不到半秒，每改一下就閃一次字反而干擾
+  const [comparing, setComparing] = useState(false);
+  useEffect(() => {
+    if (engineInput === computed.input) { setComparing(false); return; }
+    const t = setTimeout(() => setComparing(true), 500);
+    return () => clearTimeout(t);
+  }, [engineInput, computed.input]);
+  const comparingNote = comparing ? <span className="text-xs font-normal text-slate-500" role="status">重新比價中…</span> : null;
 
   // 回報問題要附的東西（2026-12-09 Camilla 選乙）。比價結果一律附：只有買法與金額，不是個資，
   // 少了它收到「價格不對」也查不出是哪個結果。金額用當地貨幣，不跟著畫面切成台幣，查官網才對得上
@@ -1103,7 +1170,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              以前放在「總共…，比全部單買省…」句尾，切幣別字數一變，按鈕一下在第二行、一下在第三行 */}
          <div className="lg:hidden mb-3">
            <div className="flex items-center justify-between gap-2">
-             <h2 className="text-lg font-semibold">比價結果</h2>
+             <h2 className="text-lg font-semibold flex items-baseline gap-2">比價結果{comparingNote}</h2>
              {comparisons.length > 0 && <span className="flex items-center gap-1.5">{residencyButton}{moneySwitch}</span>}
            </div>
            {comparisons.length > 0 && (
@@ -1111,7 +1178,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
            )}
          </div>
          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 mb-4">
-           <h2 className="text-lg font-semibold">比價結果</h2>
+           <h2 className="text-lg font-semibold flex items-baseline gap-2">比價結果{comparingNote}</h2>
            {/* 抓不到匯率時沒有幣別切換，門票價開關自己放右邊 */}
            {comparisons.length > 0 && (fx ? currencyToggle : (
              <span className="inline-flex flex-wrap items-center justify-end gap-x-4 gap-y-1">{residencySwitch}{currencyToggle}</span>
