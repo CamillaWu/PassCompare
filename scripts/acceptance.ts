@@ -6,6 +6,8 @@
  *
  * 執行：npm run acceptance
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
@@ -790,6 +792,14 @@ console.log("\n程式審查 2026-12-12：每個地區整包資料都符合契約
   for (const r of REGIONS) {
     const parsed = SearchResultsSchema.safeParse(getLiveData(r.key));
     check(`${r.name}：整包資料符合契約`, parsed.success, parsed.success ? "" : JSON.stringify(parsed.error.issues.slice(0, 3).map(i => [i.path.join("."), i.message])));
+  }
+  // 高2：評測腳本（scripts/places-lib.mjs）打 Google 文字搜尋前要跟網站記在同一本帳。腳本是 .mjs，拿不到 lib/limits.ts，
+  // 所以煞車數字抄了一份；這題確保兩邊一樣，而且腳本真的有先記再打
+  {
+    const lib = readFileSync(join(process.cwd(), "scripts/places-lib.mjs"), "utf8");
+    const m = lib.match(/GSEARCH_MONTHLY = \{ paste: (\d+), popular: (\d+) \}/);
+    check("評測腳本的每月煞車數字跟網站一樣", !!m && Number(m[1]) === GSEARCH_MONTHLY.paste && Number(m[2]) === GSEARCH_MONTHLY.popular, m?.[0]);
+    check("評測腳本打文字搜尋前先記帳，鍵跟網站同一個", /const used = await takeMonthly\(kind\);[\s\S]*fetch\("https:\/\/places\.googleapis\.com\/v1\/places:searchText"/.test(lib) && lib.includes("`gsearch:${month}:${kind}`"));
   }
   // 高1：通票多的地區（關西 31 張、東京 27 張）以前 5 天行程一次比價要 2～3 秒，畫面卡住。
   // 引擎現在先拿掉這份行程用不到的通票與多餘的使用區間（結果不變）。門檻放寬到 1 秒，CI 的機器慢也不會誤報；回到以前的寫法會超過

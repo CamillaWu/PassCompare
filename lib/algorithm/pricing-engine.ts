@@ -782,8 +782,9 @@ function daySpanOf(dayIndex: number, ctx: EvalContext): [number, number] {
 
 /**
  * 涵蓋的「不能用的日期」（v3.28，決定 64）。那天不能用就回不涵蓋的原因；能用或沒有這種條件回 null。
- * 沒有日期時不知道會不會碰到休館，退回 other 的做法：當沒涵蓋並標 RULE_NOT_MODELLED（規則 3：算不準就保守，
- * 而且帶這個旗標的方案不會被標成最划算）。有日期時是算得出來的規則，不標旗標
+ * 沒有日期時不知道會不會碰到休館，退回 other 的做法：當沒涵蓋並標 RULE_NOT_MODELLED（規則 3：算不準就保守）。
+ * 這個旗標掛在收據那一行，不升到方案：那個設施已經照原價算，方案的金額不會太樂觀，所以方案仍可當最划算
+ *（2026-12-12 程式審查 中4，Camilla 選甲：維持算法、把說法改對）。有日期時是算得出來的規則，不標旗標
  */
 function dateBlock(conditions: Coverage["conditions"], date: Date | undefined, passName: string): CoverDecision | null {
   const dated = conditions.flatMap(k => (k.kind === "unavailable_dates" ? [k] : []));
@@ -1943,7 +1944,9 @@ function buildAssumptions(
     list.push({
       key: "no_start_date",
       label: "出發日期",
-      value: "沒有填，所以只限特定日子使用的票、設施有休館或限期日期的票無法確認能不能用，那些設施以原價計，含這種票的方案不列為最划算",
+      // 2026-12-12 程式審查 中4（Camilla 選甲）：只有「整張票限定日子」會讓方案不列最划算；
+      // 設施的休館日期只影響那個設施（照原價算，金額保守），方案照樣能當最划算。以前這句把兩件事寫成一樣，跟實際算法對不上
+      value: "沒有填，所以只限特定日子使用、有最晚使用日的票無法確認能不能用，含這種票的方案不列為最划算；設施有休館或限期日期的，那個設施先以原價計（不會多算省的錢），填了日期才照實際日子算",
     });
   }
   // 有時段、換日時間、「幾點前入場」的票（v3.31，決定 67）：寫出時刻怎麼來的，使用者才知道晚出門結果會變

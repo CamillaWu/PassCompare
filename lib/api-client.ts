@@ -1,4 +1,4 @@
-import { SearchResults, CompareRequest, CompareResponse } from "@/lib/types/schema";
+import { SearchResults } from "@/lib/types/schema";
 
 class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -40,18 +40,6 @@ export const apiClient = {
     const params = new URLSearchParams({ q: city });
     return fetchJson<SearchResults>(`/api/search?${params.toString()}`);
   },
-
-  /**
-   * Compare itinerary to find the best value passes.
-   * POST /api/compare
-   */
-  compare: async (request: CompareRequest): Promise<CompareResponse> => {
-    return fetchJson<CompareResponse>("/api/compare", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request),
-    });
-  }
+  // POST /api/compare 2026-12-12 拿掉（程式審查 中1）：比價早就在瀏覽器算（workspace-client 直接呼叫 comparePlans），
+  // 這支沒人用，卻收任何人送來的整包資料、沒有上限，等於留一個可以讓伺服器空轉的入口
 };
