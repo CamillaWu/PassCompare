@@ -1,3 +1,5 @@
+import { personTake } from "@/lib/limits";
+import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
@@ -29,6 +31,9 @@ export async function GET(request: Request) {
   if (!parsed.success) return NextResponse.json({ places: [] }, { status: 400 });
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) { fail("no_key"); return NextResponse.json({ places: [], error: "伺服器沒有設定金鑰" }); }
+  // 每人每天上限（程式審查 中2）：超過就不打 Google，回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
+  // 放在每月煞車前面：被擋的人不該吃掉全站的每月額度
+  if (!(await personTake("popular", request))) { fail("per_person"); return NextResponse.json({ places: demoPopular({ lat: parsed.data.lat, lng: parsed.data.lng }), degraded: DEGRADED_PERSON }); }
   const { city, lat, lng } = parsed.data;
   // 每月免費額度（含評論數每月 1,000）：程式在 950 停，跟配額用完走同一條降級路（2026-12-02 晚上 Camilla 選甲）
   // 原因要說對（2026-12-07 失敗對照表缺口四）：DEGRADED 寫的是「今天的配額、明天恢復」，這裡是每月額度或記帳連不上

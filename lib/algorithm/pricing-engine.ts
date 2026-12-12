@@ -173,6 +173,11 @@ interface Evaluation {
   unmatchedOperators: Set<string>;
   /** 交通封頂折回多少（v3.27，決定 63）。已經從 cost 扣掉 */
   fareCap: CapResult;
+  /**
+   * 「可能再省」的總額（程式審查 低4）。有封頂的城市不能直接把每段的可能再省加起來：
+   * 那幾段如果其實有涵蓋，自付變少，封頂折回的錢也跟著變少，直接加會寫多
+   */
+  uncertainTotal: number;
 }
 
 interface LegChoice {
@@ -200,8 +205,10 @@ interface EvalContext {
   sym?: string;
   /** 有分居民價的門票（v3.32），收據寫用了哪一種 */
   residentPriced?: Map<string, ResidentPriced>;
+  /** 使用者選的居民身分（v3.32）。比票種價格時要用同一種身分的價（低3） */
+  residency?: CompareRequest["residency"];
   /** 沒有任何含交通的票時，交通那一半的結果（evaluate 第一次算完記下來重放） */
-  plainTransport?: { addends: number[]; legChoices: LegChoice[]; fareCap: CapResult };
+  plainTransport?: { addends: number[]; legChoices: LegChoice[]; fareCap: CapResult; uncertainTotal: number };
 }
 
 /** 有分居民價的門票：用了居民價沒有、另一種價多少（同一天的價） */
@@ -286,7 +293,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
   // 開車的路段（決定 51）不算車資、不算通票涵蓋：直接不放進比價。上面 legDays 照樣算它，那天才不會退回「搭 N 趟」
   const legs = (request.legs ?? []).filter(l => !l.drive);
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced };
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency };
   indexGeoAreas(data);
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
@@ -334,14 +341,23 @@ export function comparePlans(request: CompareRequest): PricingOutput {
     ev: baselineEval,
   });
   const results: ComparisonResult[] = [baseline];
-  for (const { subset, ev } of candidates.slice(0, MAX_PLANS_SHOWN)) {
-    results.push(buildResult({
-      ...common,
-      planId: `plan_${subset.map(p => p.pass.id).join("+")}`,
-      planName: subset.map(p => displayName(p.pass)).join(" ＋ "),
-      subset,
-      ev,
-    }));
+  const build = ({ subset, ev }: (typeof candidates)[number]) => buildResult({
+    ...common,
+    planId: `plan_${subset.map(p => p.pass.id).join("+")}`,
+    planName: subset.map(p => displayName(p.pass)).join(" ＋ "),
+    subset,
+    ev,
+  });
+  for (const c of candidates.slice(0, MAX_PLANS_SHOWN)) results.push(build(c));
+  // 最便宜的 4 個都不能當最划算（帶沒算的規則或資料有疑點）時，往後找第一個「可以當最划算、又比全部單買便宜」的，
+  // 換掉第 4 個（程式審查 低5）。不然明明有合格又省錢的方案，畫面卻只會說全部單買最划算。
+  // 只往後看 40 個：組一個方案的收據不便宜，而且排在更後面的幾乎不可能比單買便宜
+  if (candidates.length > MAX_PLANS_SHOWN && !results.slice(1).some(isCrownable)) {
+    for (const c of candidates.slice(MAX_PLANS_SHOWN, MAX_PLANS_SHOWN + 40)) {
+      if (c.ev.cost >= baselineEval.cost) break;
+      const r = build(c);
+      if (isCrownable(r)) { results[results.length - 1] = r; break; }
+    }
   }
 
   // 最划算：帶 RULE_NOT_MODELLED 的方案結果可能過度樂觀，不能當冠軍；
@@ -544,6 +560,12 @@ function preparePass(
 
   const area = pass.applicableArea?.cities;
   const dateOf = new Map(days.map(d => [d.dayIndex, d.date]));
+  // 比票種貴不貴要用同一種價（程式審查 低3）：行程那張已經換成當天價、居民價，通票涵蓋的那張也要換成同一天、同一種身分的價。
+  // 以前一邊用基本價一邊用當天價，同景點有兩種票時，切居民開關或換季節就可能讓「有沒有涵蓋」翻盤
+  const sameBasisPrice = (t: Ticket, visit: Visit): number => {
+    const rp = t.residentPrice;
+    return priceOn(rp && rp.zone === ctx.residency ? rp : t, dateOf.get(visit.dayIndex), "low").price;
+  };
   const decide = (visit: Visit): CoverDecision => {
     // 通票只在適用的城市有效（5C）
     if (area && visit.attraction.cityName && !area.includes(visit.attraction.cityName)) return { kind: "none" };
@@ -551,7 +573,7 @@ function preparePass(
     const relevant = matched.filter(
       ({ target }) =>
         target.attraction.id === visit.attraction.id &&
-        (target.ticket.id === visit.ticket.id || target.ticket.price >= visit.ticket.price)
+        (target.ticket.id === visit.ticket.id || sameBasisPrice(target.ticket, visit) >= visit.ticket.price)
     );
 
     if (relevant.length === 0) {
@@ -749,7 +771,9 @@ function hoursOfUseSpan(pass: Pass, passDay: number, ctx: EvalContext): { from: 
   const offset = (hhmm: string) => (hhmmToMinutes(hhmm) - b + DAY_MINUTES) % DAY_MINUTES;
   const span = (h: (typeof list)[number]) => ({
     from: h.from ? offset(h.from) : 0,
-    to: h.until ? offset(h.until) - TIME_WINDOW_BUFFER_MINUTES : DAY_MINUTES - 1,
+    // 結束時刻剛好等於換日時間（沒設換日時寫 00:00）＝用到換日為止，跟不填一樣（程式審查 低2）。
+    // 不這樣判斷的話 offset 會算成 0，時段變成負的，整張票當天完全不能用
+    to: h.until && offset(h.until) > 0 ? offset(h.until) - TIME_WINDOW_BUFFER_MINUTES : DAY_MINUTES - 1,
   });
   const date = dateOfDay(passDay, ctx);
   let picked: { from: number; to: number };
@@ -1007,11 +1031,13 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   let legChoices: LegChoice[];
   const unmatchedOperators = new Set<string>();
   let fareCap: CapResult;
+  let uncertainTotal: number;
   const plain = subset.some(p => p.pass.transportCoverage) ? undefined : ctx.plainTransport;
   if (plain) {
     for (const x of plain.addends) cost += x;
     legChoices = plain.legChoices;
     fareCap = plain.fareCap;
+    uncertainTotal = plain.uncertainTotal;
   } else {
     const addends: number[] = [];
     const add = (x: number) => { cost += x; addends.push(x); };
@@ -1042,19 +1068,22 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     const ruleKey = (p: PreparedPass, i: number) => `${p.pass.id}#${i}`;
     for (const leg of ctx.legs) {
       if (leg.status !== "ok" || leg.options.length === 0) {
-        const choice: LegChoice = { leg, cost: ctx.fare };
+        // 查不到路線的段照一趟估：用「那天所在城市」的單程價，不是地區主要城市的（程式審查 低6）。
+        // 一區多城（義大利、奧地利）時兩個城市單程價不同，用錯城市會多算或少算
+        const oneRide = ctx.days.find(d => d.dayIndex === leg.dayIndex)?.fare ?? ctx.fare;
+        const choice: LegChoice = { leg, cost: oneRide };
         // 查不到路線（日本的公車沒有開放資料，PRD 4.2，2026-11-26）：兩端都在某張通票的公車範圍附近，
         // 就算「可能涵蓋」，用「可能再省」顯示。金額照樣保守算一趟，不影響排名
         if (leg.status === "unavailable") {
           const possible = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)) && busAreaPossible(p.pass, leg, ctx.cities));
           if (possible.length > 0) {
-            choice.uncertainSaving = ctx.fare;
+            choice.uncertainSaving = oneRide;
             choice.uncertainNotes = possible.map(p =>
               `查不到「${leg.fromName}→${leg.toName}」的大眾運輸路線；兩端都在「${displayName(p.pass)}」的公車範圍附近，可能可以搭範圍內的公車，但不知道實際搭哪家、哪條路線`);
             for (const p of possible) credit(p, leg.dayIndex, 1);
           }
         }
-        add(ctx.fare);
+        add(oneRide);
         legChoices.push(choice);
         continue;
       }
@@ -1138,7 +1167,14 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     }
 
     fareCap = capSelfPaid(legChoices, ridesCoveredBy, ctx);
-    if (!subset.some(p => p.pass.transportCoverage)) ctx.plainTransport = { addends, legChoices, fareCap };
+    uncertainTotal = legChoices.reduce((s, c) => s + (c.uncertainSaving ?? 0), 0);
+    if (uncertainTotal > 0 && fareCap.rebates.length > 0) {
+      // 假設不確定的段其實都有涵蓋，再封頂一次；兩次折回的差額就是「不能重複算」的部分
+      const rebate = (r: CapResult) => r.rebates.reduce((s, x) => s + x.amount, 0);
+      const ifCovered = capSelfPaid(legChoices.map(c => (c.uncertainSaving ? { ...c, cost: c.cost - c.uncertainSaving } : c)), ridesCoveredBy, ctx);
+      uncertainTotal = Math.max(0, uncertainTotal - (rebate(fareCap) - rebate(ifCovered)));
+    }
+    if (!subset.some(p => p.pass.transportCoverage)) ctx.plainTransport = { addends, legChoices, fareCap, uncertainTotal };
   }
   // 交通封頂（v3.27，決定 63）：自付的段套每日／每週上限。被通票涵蓋的段沒刷卡，不算進去
   cost -= fareCap.rebates.reduce((s, r) => s + r.amount, 0);
@@ -1146,7 +1182,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   cost += ctx.customTotal;
   return {
     cost, windows, coveredBy, uncoveredNotes, ridesCoveredBy, usefulness, unverified, quotaContention,
-    legChoices, unmatchedOperators, fareCap,
+    legChoices, unmatchedOperators, fareCap, uncertainTotal,
   };
 }
 
@@ -1548,7 +1584,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
   }
 
   // 路段
-  const uncertainSavings = ev.legChoices.reduce((s, c) => s + (c.uncertainSaving ?? 0), 0);
+  const uncertainSavings = ev.uncertainTotal;
   if (ev.legChoices.length > 0) {
     const lines = ev.legChoices.map(c => {
       const label = `第 ${c.leg.dayIndex} 天 ${c.leg.fromName}→${c.leg.toName}`;
@@ -1957,7 +1993,7 @@ function buildAssumptions(
       label: "有時段的通票",
       value: `照推算的時刻算：景點看幾點到、車看幾點上車（每天出發時間沒填是 09:00，每個景點停留沒填是 90 分，車程先估 30 分）。時段結束前 ${TIME_WINDOW_BUFFER_MINUTES} 分以後才到的不算，留誤差。實際出門比較晚，結果會不同`
         + (prepared.some(p => p.pass.hoursOfUse?.some(h => h.weekdays))
-          ? "。平日和週末時段不同的票，沒有出發日期或碰到國定假日時，照比較嚴的時段算" : ""),
+          ? "。平日和週末時段不同的票，沒有出發日期時，照比較嚴的時段算；有日期時只看星期幾，平日剛好是國定假日也照平日的時段算" : ""),
     });
   }
   if (prepared.some(p => p.pass.usableOn?.holidays)) {

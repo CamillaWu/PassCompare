@@ -33,12 +33,13 @@ import { z } from "zod";
  *  - v3.31（決定 67）：通票加每天可用時段 hoursOfUse；換日時間 dayBoundary 從只記改成會算；景點的 time_window 照推算時刻算
  *  - v3.32（決定 69）：門票加居民價 residentPrice（歐洲經濟區 EEA 內外分價）；比價請求加使用者身分 residency
  *  - v3.33（決定 70）：涵蓋範圍加 geo_area（地理範圍），資料包加範圍表 geoAreas；範圍只寫行政區或只有區域圖的票改用它
+ *  - v3.33.1（2026-12-12 程式審查）：欄位不變；time_window 的時刻限 HH:MM
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.33.0";
+export const CONTRACT_VERSION = "3.33.1";
 
 // ==========================================
 // 出處與旗標
@@ -270,8 +271,9 @@ export const CoverageConditionSchema = z.discriminatedUnion("kind", [
    */
   z.object({
     kind: z.literal("time_window"),
-    until: z.string().optional(),
-    from: z.string().optional(),
+    // 時刻一定要 HH:MM（v3.33.1，程式審查 低1）：寫成「15時」引擎會換成無效數字，結果被當成在時段內、算涵蓋，偏樂觀
+    until: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+    from: z.string().regex(/^\d{2}:\d{2}$/).optional(),
     otherwise: DiscountSchema.optional(),
   }),
   /** 要先預約或換券，或「照做就能用」的提醒（跟導覽團、只含觀景台這類範圍說明，2026-12-09 起）。不影響金額，只顯示提醒 */

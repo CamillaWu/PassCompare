@@ -1,3 +1,5 @@
+import { personTake } from "@/lib/limits";
+import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
@@ -28,6 +30,8 @@ export async function GET(request: Request) {
   if (parsed.data.placeId.startsWith(DEMO_PREFIX)) return NextResponse.json(demoDetails(parsed.data.placeId) ?? { found: false });
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) { fail("no_key"); return NextResponse.json({ found: false, error: "伺服器沒有設定金鑰" }); }
+  // 每人每天上限（程式審查 中2）：超過就不打 Google，回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
+  if (!(await personTake("details", request))) { fail("per_person"); return NextResponse.json({ found: false, error: "quota", degraded: DEGRADED_PERSON }); }
 
   try {
     // 埋點：真的打出去一次就記一次（成本模型、F3）

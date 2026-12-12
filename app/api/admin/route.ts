@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { cookies } from "next/headers";
-import { ADMIN_COOKIE, adminToken, checkPassword, isAdmin } from "@/lib/limits";
+import { ADMIN_COOKIE, adminCanTry, adminRecordMiss, adminToken, checkPassword, isAdmin } from "@/lib/limits";
 import { failureSummary } from "@/lib/failure-log";
 import { trackSummary } from "@/lib/track";
 import { latestFeedback } from "@/lib/feedback";
@@ -13,8 +13,11 @@ import { latestPasteRuns } from "@/lib/paste-monitor";
  */
 export async function POST(request: Request) {
   const parsed = z.object({ password: z.string().max(200) }).safeParse(await request.json().catch(() => null));
+  // 猜太多次先擋（程式審查 中6）：每個 IP 每小時 10 次，擋住時連對的密碼也不收，不然等於沒擋
+  if (!(await adminCanTry(request.headers))) return NextResponse.json({ ok: false, reason: "too_many" }, { status: 429 });
   // 錯的密碼慢一點回，讓亂猜變慢
   if (!parsed.success || !checkPassword(parsed.data.password)) {
+    await adminRecordMiss(request.headers);
     await new Promise(r => setTimeout(r, 1000));
     return NextResponse.json({ ok: false }, { status: 401 });
   }
