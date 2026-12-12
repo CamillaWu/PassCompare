@@ -35,7 +35,7 @@ export default function AdminPage() {
     e.preventDefault();
     const res = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
     setPassword("");
-    setMsg(res.ok ? "已登入：這個瀏覽器不受每人每天的次數上限（全站上限一樣有效）" : res.status === 429 ? "試太多次了，請一小時後再試" : "密碼不對");
+    setMsg(res.ok ? "已登入：這個瀏覽器不受每人每天的次數上限（全站上限一樣有效）。按下面的「回首頁」照常排行程就好，不用留在這一頁" : res.status === 429 ? "試太多次了，請一小時後再試" : "密碼不對");
     if (res.ok) load();
   };
   const logout = async () => {

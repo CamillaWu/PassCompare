@@ -222,11 +222,12 @@ export async function gsearchTry(kind: GSearchKind): Promise<"ok" | "used_up" | 
  * 為什麼要有：這幾支以前只靠 Google 主控台的每日配額擋。配額設對就不會收費，但任何人寫個迴圈
  * 就能把全站當天的量刷完（熱門景點是整個月 950 次、NAVITIME 是整個月 500 次），其他人只剩示範資料。
  * 數字怎麼來：正常排一份 8 天行程大約打自動建議 100～200 次、地點詳情 30～60 次、路線 50～300 次（每改一次重查受影響的段），
- * 上限抓正常用量的 3～5 倍，一般人碰不到、迴圈很快碰到。數字是 Claude 估的，Camilla 可改；管理者登入後不受限（跟貼上行程一樣）。
+ * 數字是 Camilla 2026-12-12 定的（Claude 原本估正常用量的 3～5 倍：600／300／200／60／200／1,500，她調低成現在這組）；
+ * 管理者登入後不受限（跟貼上行程一樣）。
  * 記帳的 Upstash 沒設或連不上時「放行」：這層只是防一個人刷光大家的量，真正保護帳單的是主控台配額與每月煞車，
  * 不該因為記帳壞了讓搜尋框整個不能用。
  */
-export const PERSON_DAILY = { autocomplete: 600, details: 300, stations: 200, popular: 60, geocode: 200, routes: 1500 } as const;
+export const PERSON_DAILY = { autocomplete: 600, details: 200, stations: 100, popular: 50, geocode: 100, routes: 500 } as const;
 export type PersonKind = keyof typeof PERSON_DAILY;
 /** 回 false＝這個人今天這一種用完了，不要打外部服務。先記再比，同時很多請求也不會超過太多 */
 export async function personTake(kind: PersonKind, request: Request): Promise<boolean> {
