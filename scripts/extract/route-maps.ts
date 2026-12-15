@@ -49,6 +49,18 @@ export const ROUTE_MAP_PROMPT = `你會看到一張交通通票的官方「可�
   "mapNote": "整張圖的重要附註（例如圖的日期、圖例說明），沒有就空字串"
 }`;
 
+/**
+ * 看檔案開頭的位元組判斷真正的類型。2026-12-16 第一次跑就遇到：JR 東日本那張圖網址是 .png、內容其實是 JPEG，
+ * 照副檔名送出去 API 會拒收。認不出來才退回副檔名
+ */
+function sniff(data: Buffer, fallback: string): string {
+  if (data.subarray(0, 4).toString("latin1") === "%PDF") return "application/pdf";
+  if (data[0] === 0xff && data[1] === 0xd8) return "image/jpeg";
+  if (data.subarray(1, 4).toString("latin1") === "PNG") return "image/png";
+  if (data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return fallback;
+}
+
 async function load(m: MapEntry): Promise<{ mime: string; data: Buffer; from: string }> {
   if (m.file) {
     const p = join(DOCS, m.file);
@@ -80,6 +92,7 @@ async function main() {
       if (existsSync(out)) { console.log(`跳過（已讀過）：${m.key} 第 ${run} 次`); continue; }
       try {
         const f = await load(m);
+        f.mime = sniff(f.data, f.mime);
         if (!Object.values(MIME).includes(f.mime)) throw new Error(`不支援的檔案類型：${f.mime || "未知"}`);
         const limit = MAX_BYTES[f.mime] ?? MAX_BYTES.default;
         if (f.data.length > limit) throw new Error(`檔案太大（${(f.data.length / 1e6).toFixed(1)} MB），跳過`);
