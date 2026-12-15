@@ -21,7 +21,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "fs";
-import { join } from "path";
+import { join, dirname } from "path";
 import { ROOT, MODEL, CLAUDE_EFFORT, TICKETS, buildPrompt, fileParts, toPass, recordPaidUsage, type RawJson } from "./lib";
 import { toMessages, readResponse, extractJson, claudePrice, type Content } from "./claude";
 import { checkUnits, sourceTexts } from "./autocheck";
@@ -36,6 +36,23 @@ const OUT = join(ROOT, "scripts/private/blind-batches");
 const BATCH_DISCOUNT = 0.5;
 
 interface Target { key: string; runDir: string; mockFile: string }
+
+/**
+ * 對話讀的紀錄散在各串自己的 worktree（12-16 她在 Mac 跑：主資料夾只找到 27／144 張），
+ * 所以除了 --runs-dir，再到主資料夾旁邊的 pass_compare-*／.claude/worktrees/* 的 .extract-runs 找同名批次
+ */
+function runsCandidates(): string[] {
+  const main = dirname(RUNS);
+  const out = [RUNS];
+  const sib = (dir: string, pre: string) => existsSync(dir) ? readdirSync(dir).filter(d => d.startsWith(pre)).map(d => join(dir, d, ".extract-runs")) : [];
+  out.push(...sib(dirname(main), "pass_compare"), ...sib(join(main, ".claude/worktrees"), ""));
+  return [...new Set(out)].filter(d => existsSync(d));
+}
+let candidates: string[] | null = null;
+function findRun(name: string): string {
+  candidates ??= runsCandidates();
+  return candidates.map(d => join(d, name)).find(d => existsSync(join(d, "read-1.json"))) ?? join(RUNS, name);
+}
 
 /**
  * 要核對的票：lib/mock/extracted 裡 model 是 claude-session 的。
@@ -53,7 +70,7 @@ function targets(): Target[] {
     const key = m[2];
     if (!TICKETS[key]) { console.log(`  ⚠️ ${f}：tickets.json 沒有 ${key}，跳過`); return []; }
     if (only && !only.includes(key)) return [];
-    return [{ key, runDir: join(RUNS, m[1]), mockFile: f }];
+    return [{ key, runDir: findRun(m[1]), mockFile: f }];
   });
 }
 
@@ -150,8 +167,9 @@ async function collect() {
   let usd = 0;
   // 結果順序不固定，一律用 custom_id（＝票的 key）對回去
   for await (const r of await client.messages.batches.results(man.batchId)) {
-    const t = byKey.get(r.custom_id);
-    if (!t) continue;
+    const t0 = byKey.get(r.custom_id);
+    if (!t0) continue;
+    const t = { ...t0, runDir: findRun(t0.runDir.split("/").at(-1)!) };
     if (r.result.type !== "succeeded") { rows.push({ key: t.key, status: `沒讀成（${r.result.type}）`, money: [], display: [] }); continue; }
     const msg = r.result.message;
     const u = msg.usage;
