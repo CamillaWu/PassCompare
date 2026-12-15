@@ -6,7 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish swiss_half_fare 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-swiss_half_fare-2026-12-09T11-26-41；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
- *   - 標不確定：業者：Swiss Travel System｜鐵路、巴士、渡輪、路面電車、地鐵｜全線｜寫清楚
+ *   - 標不確定：業者：Swiss Travel System｜鐵路、巴士、渡輪、路面電車、地鐵｜全線｜寫清楚｜不是免
  *   - 起算方式：讀到的值沒通過檢查，留空（不影響金額）
  *   - 效期：條款寫「N 個月」，照讀條款規則取最短天數（1 個月＝28 天）
  */
@@ -121,7 +121,7 @@ export const SWISS_HALF_FARE_CARD: Pass = PassSchema.parse({
           "kind": "all_lines"
         },
         "certainty": "unclear",
-        "certaintyNote": "程式檢查或 AI 核對沒通過：檔案記載火車、巴士及渡輪是提供「50% 折扣」，90多個城市大眾交通為「最高50%折扣」，並非免費搭乘，且未提及地鐵。",
+        "certaintyNote": "程式檢查或 AI 核對沒通過：檔案確認火車、巴士、船「50% discount」，但山岳鐵路只寫「most mountain railways」（大部分），90 多個城市的市區交通寫「Up to 50%」（最高 5 折）。路面電車與地鐵沒有明確寫出，也不是全線 50%。",
         "discount": {
           "kind": "percent",
           "value": 50
@@ -214,7 +214,7 @@ export const SWISS_HALF_FARE_CARD: Pass = PassSchema.parse({
   ],
   "review": {
     "model": "gemini-3.8-flash",
-    "checkedAt": "2026-12-09T12:25:55.042Z",
+    "checkedAt": "2026-12-15T17:42:11.191Z",
     "method": "autocheck+ai_verify"
   }
 });
