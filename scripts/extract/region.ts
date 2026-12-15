@@ -14,7 +14,7 @@
  */
 import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { ROOT, MODEL, RUNS, callGemini, requireEnv } from "./lib";
+import { ROOT, MODEL, RUNS, PROVIDER, callAI, requireEnv } from "./lib";
 import { safeFetch } from "../../lib/safe-fetch";
 
 export interface Family {
@@ -309,7 +309,9 @@ async function main() {
     const focuses: Focus[] = split3 ? ["t3_pass", "t3_attraction", "t3_combo"] : split ? ["transport", "attraction"] : ["all"];
     const prompts = [...focuses.map(f => prompt(region.query, f)), ...(withPlatforms ? PLATFORMS.map(pl => prompt(region.query, "all", platformScope(pl))) : [])];
     const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
-      : await Promise.all(prompts.map(t => callGemini([{ role: "user", parts: [{ text: t }] }], { search: true })));
+      // 經過 callAI 而不是直接叫 Gemini（2026-12-16 Camilla 選：奧地利 ① 改用 Claude 跑，因為 Gemini 付費額度暫停）。
+      // 預設仍是 Gemini；加 --provider=claude 才換。換了模型分數就不能直接跟沖繩、東京比，報告標題會寫出用哪家
+      : await Promise.all(prompts.map(t => callAI([{ role: "user", parts: [{ text: t }] }], { search: true })));
     const passes: any[] = [];
     let parseError = "";
     for (const c of calls) {
@@ -329,7 +331,7 @@ async function main() {
     const wrong = rows.filter(x => x.fam?.score === "wrong");
     const unknown = rows.filter(x => !x.fam);
     found.push(hit.size);
-    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, model: MODEL, split, split3, withPlatforms, usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
+    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, provider: PROVIDER, model: MODEL, split, split3, withPlatforms, usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
 
     summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length} | ${unknown.length} |`);
     detail.push(`## 第 ${n} 次`, ``, `搜尋了：${(r.grounding?.webSearchQueries ?? []).join("、") || "（沒有紀錄）"}`, ``);
@@ -348,7 +350,7 @@ async function main() {
   const allMain = summary.slice(2).every(l => l.split("|")[5].trim() === "—");
   const verdict = `**門檻①**：主要系列每次都找齊 ${allMain ? "✅" : "❌"}；平均找到 ${avg.toFixed(1)} 個系列（要 ${need} 個以上）${avg >= need ? "✅" : "❌"}。` +
     `\n\n⚠️ 系列是程式用名字先分的，「待人工判斷」那幾筆要人看：可能是我們標準答案漏的真票（要補進標準答案），也可能是範圍外或不存在的票。人看完才算最後分數。`;
-  const out = [`# 給地區找票：${key}`, ``, `批次：\`.search-runs/${runName}\`　模型：${MODEL}　次數：${RUNS}`, ``, `## 總覽`, ``, ...summary, ``, verdict, ``, ...detail].join("\n");
+  const out = [`# 給地區找票：${key}`, ``, `批次：\`.search-runs/${runName}\`　AI：${PROVIDER}　模型：${MODEL}　次數：${RUNS}`, ``, `## 總覽`, ``, ...summary, ``, verdict, ``, ...detail].join("\n");
   writeFileSync(join(dir, "報告.md"), out);
   console.log("\n" + summary.join("\n") + `\n\n${verdict}\n\n報告：.search-runs/${runName}/報告.md`);
 }
