@@ -24,9 +24,11 @@
  *   node scripts/paste-itinerary-eval.mjs --set=f12        F12：上傳截圖／PDF（vault《【評測】比價王：截圖與 PDF 匯入（F12）》）。
  *     題目在 scripts/private/file-import/：cases.json、golden.json、已照網站瀏覽器的做法處理好的 JPEG（寬 1080、白底、品質 0.75）
  *     與 PDF 取出的文字（pdf.js，同 lib/paste/browser-files.ts）。其他參數照用
+ *   node scripts/paste-itinerary-eval.mjs --ai=claude      改用 Claude 讀（預設 Sonnet 5.5；加 --dev 用 Haiku 5.5；--claude-model=… 指定）。
+ *     每次都花錢（Claude 沒有免費 key），--max-usd=（預設 1）超過就停；每次成功記進 cost-pending.jsonl，跑完用 log-cost.mjs 記帳
  * Google 條款只允許永久存地點 ID：存檔只存 ID，不存 Google 的名稱與座標
  */
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { searchText, samePlace, normName, distM } from "./places-lib.mjs";
 
 const arg0 = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
@@ -37,6 +39,18 @@ const env = readFileSync(".env.local", "utf8");
 const get = k => env.match(new RegExp(`^${k}=(.+)$`, "m"))?.[1]?.trim();
 const DEV = process.argv.includes("--dev");
 const MODEL = DEV ? (get("GEMINI_MODEL_DEV") ?? "gemini-3.5-flash-lite") : get("GEMINI_MODEL");
+/**
+ * --ai=claude（2026-12-15 Camilla：「能先用 claude 跑的都用 claude」，Gemini 付費凍結、Claude 額度一個月）。
+ * prompt 一個字都不改，只換模型：分數差異才能歸給模型，不是 prompt。
+ */
+const CLAUDE = arg0("ai") === "claude";
+const CLAUDE_MODEL = arg0("claude-model") ?? (DEV ? "claude-haiku-5-5" : "claude-sonnet-5-5");
+// 讀行程是抄寫＋切天，不像讀條款要逐字對引文，用 medium 省思考 token；評測要固定才能跟網站比
+const CLAUDE_EFFORT = arg0("effort") ?? "medium";
+const MAX_USD = Number(arg0("max-usd") ?? 1);
+// 價目跟 scripts/extract/claude.ts 同一份（每百萬 tokens 美元）；不認得的照 Opus 算，寧可高估
+const CLAUDE_PRICE = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5] };
+let claudeUsd = 0;
 const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
 
 /** 題目：檔名、標準答案用哪一份、是不是私人（私人只送付費 key） */
@@ -167,6 +181,34 @@ async function callGemini(text, priv, files = []) {
   }
 }
 
+/**
+ * 用 Claude 讀。圖片照網站順序放在說明後面；JSON 外框照 scripts/extract/claude.ts 的 extractJson 剝。
+ * 每次成功記一行 cost-pending.jsonl（跟讀條款同一份帳），失敗拿不到用量就以 Claude Console 為準
+ */
+let anthropic = null;
+async function callClaude(text, files = []) {
+  if (claudeUsd >= MAX_USD) throw new Error(`已達這次的花費上限 US$${MAX_USD}，停止。要繼續加 --max-usd=更高`);
+  const key = process.env.ANTHROPIC_API_KEY ?? get("ANTHROPIC_API_KEY");
+  if (!key) throw new Error(".env.local 沒有 ANTHROPIC_API_KEY");
+  const { default: Anthropic } = await import("@anthropic-ai/sdk");
+  anthropic ??= new Anthropic({ apiKey: key, maxRetries: 4 });
+  const content = [{ type: "text", text: buildPrompt(text, files.length > 0) }, ...files.map(f => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: f } }))];
+  const msg = await anthropic.messages.stream({
+    model: CLAUDE_MODEL, max_tokens: 32000, thinking: { type: "adaptive" }, output_config: { effort: CLAUDE_EFFORT },
+    messages: [{ role: "user", content }],
+  }).finalMessage();
+  const u = msg.usage;
+  const [pi, po] = CLAUDE_PRICE[CLAUDE_MODEL] ?? CLAUDE_PRICE["claude-opus-5-5"];
+  claudeUsd += ((u.input_tokens ?? 0) * pi + (u.output_tokens ?? 0) * po) / 1e6;
+  try {
+    appendFileSync("scripts/private/cost-pending.jsonl", JSON.stringify({ at: new Date().toISOString(), cmd: ["paste-itinerary-eval", ...process.argv.slice(2)].join(" "), model: CLAUDE_MODEL, provider: "claude", input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, search: false }) + "\n");
+  } catch (e) { console.log(`  記帳失敗（要手補成本模型）：${String(e).slice(0, 80)}`); }
+  if (msg.stop_reason !== "end_turn") throw new Error(`Claude 沒有正常結束（${msg.stop_reason}）`);
+  const raw = msg.content.map(b => (b.type === "text" ? b.text : "")).join("").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  return { json: JSON.parse(a >= 0 && b > a ? raw.slice(a, b + 1) : raw), usage: { promptTokenCount: u.input_tokens, candidatesTokenCount: u.output_tokens, thoughtsTokenCount: 0 }, tier: "claude", modelVersion: msg.model };
+}
+
 // ───────── 算分 ─────────
 /**
  * 同一個地方：places-lib 的 samePlace（ID 相同，或 300 公尺內而且名稱像），再加「名稱完全一樣、2 公里內」。
@@ -246,7 +288,7 @@ const rescore = arg("rescore");
 const saved = rescore ? JSON.parse(readFileSync(rescore, "utf8")) : null;
 const READ_ONLY = process.argv.includes("--read-only");
 const results = [];
-const OUT = `${DIR}run-${new Date().toISOString().replace(/[:.]/g, "-")}${DEV ? "-dev" : ""}${READ_ONLY ? "-read" : ""}.json`;
+const OUT = `${DIR}run-${new Date().toISOString().replace(/[:.]/g, "-")}${CLAUDE ? `-${CLAUDE_MODEL}` : DEV ? "-dev" : ""}${READ_ONLY ? "-read" : ""}.json`;
 // 每題做完就存一次：2026-12-02 第一輪在題目 5 遇到 503 中斷，題目 1～4 的 AI 輸出（付費）沒存到，只能重跑
 const save = () => { if (!saved) writeFileSync(OUT, JSON.stringify(results, null, 2)); };
 let tokens = { paidIn: 0, paidOut: 0, freeCalls: 0, paidCalls: 0 };
@@ -260,9 +302,9 @@ for (const c of CASES.filter(c => !only || only.includes(c.id))) {
     // F12：PDF 取出的文字照網站伺服器的寫法接在一起（app/api/paste-itinerary/route.ts：「（檔案：名稱）」＋文字）；圖片轉 base64
     const text = F12 ? (c.docs ?? []).map(d => `（檔案：${d.name}）\n${readFileSync(DIR + d.file, "utf8")}`).join("\n\n") : readFileSync(DIR + c.file, "utf8");
     const images = F12 ? (c.images ?? []).map(f => readFileSync(DIR + f).toString("base64")) : [];
-    console.log(`題目 ${c.id}：呼叫 ${MODEL}（${c.private || PAID ? "付費" : "免費"} key${images.length ? `，${images.length} 張圖` : ""}）…`);
+    console.log(CLAUDE ? `題目 ${c.id}：呼叫 ${CLAUDE_MODEL}（effort ${CLAUDE_EFFORT}${images.length ? `，${images.length} 張圖` : ""}）…` : `題目 ${c.id}：呼叫 ${MODEL}（${c.private || PAID ? "付費" : "免費"} key${images.length ? `，${images.length} 張圖` : ""}）…`);
     let r;
-    try { r = await callGemini(text, c.private, images); }
+    try { r = CLAUDE ? await callClaude(text, images) : await callGemini(text, c.private, images); }
     catch (e) { console.log(`  題目 ${c.id} 失敗，跳過：${e.message.slice(0, 80)}`); continue; }
     ai = r.json;
     const u = r.usage ?? {};
@@ -300,5 +342,6 @@ if (!READ_ONLY) for (const [name, f] of [["原文寫法", "byText"], ["AI 搜尋
 }
 // 價格：Gemini 3.8 Flash 輸入 $0.75、輸出（含思考）$3.75／百萬 tokens（成本模型 2026-11）；--dev 的 Flash-Lite 便宜很多，這裡照 Flash 算是上限
 const usd = (tokens.paidIn * 0.75 + tokens.paidOut * 3.75) / 1e6;
-console.log(`\nGemini：付費 ${tokens.paidCalls} 次（輸入 ${tokens.paidIn}、輸出含思考 ${tokens.paidOut} tokens，約 US$${usd.toFixed(4)}）、免費 ${tokens.freeCalls} 次；Google 搜尋 ${googleCalls} 次`);
+if (CLAUDE) console.log(`\nClaude（${CLAUDE_MODEL}）：約 US$${claudeUsd.toFixed(4)}（自己依 token 算，以 Claude Console 為準）；Google 搜尋 ${googleCalls} 次`);
+if (!CLAUDE) console.log(`\nGemini：付費 ${tokens.paidCalls} 次（輸入 ${tokens.paidIn}、輸出含思考 ${tokens.paidOut} tokens，約 US$${usd.toFixed(4)}）、免費 ${tokens.freeCalls} 次；Google 搜尋 ${googleCalls} 次`);
 if (!saved) console.log(`存檔：${OUT}`);
