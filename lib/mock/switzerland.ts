@@ -89,14 +89,14 @@ export const SWITZERLAND_DATA: CityData = {
       to: { name: "琉森市區", lat: 47.0502, lng: 8.3093, radiusKm: 4 },
       options: [{ minutes: 50, fare: 28, steps: [{ mode: "rail", operatorName: "SBB", lineName: "IR／IC（全價二等；Supersaver 約 CHF 17.80）", minutes: 45, fromStop: { name: "Zürich HB" }, toStop: { name: "Luzern" } }] }],
       bothEndsOnly: true,
-      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查 2027-06-10 前後乘車，二等全價）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09", is_official: true },
+      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查 2027-06-10 前後乘車，二等全價）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09T12:00:00Z", is_official: true },
     },
     {
       from: { name: "琉森市區", lat: 47.0502, lng: 8.3093, radiusKm: 4 },
       to: { name: "因特拉肯", lat: 46.6863, lng: 7.8632, radiusKm: 3 },
       options: [{ minutes: 130, fare: 36, steps: [{ mode: "rail", operatorName: "Zentralbahn", lineName: "Luzern–Interlaken Express（全價二等；Supersaver 約 CHF 19）", minutes: 120, fromStop: { name: "Luzern" }, toStop: { name: "Interlaken Ost" } }] }],
       bothEndsOnly: true,
-      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查 2027-06-10 前後乘車，二等全價）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09", is_official: true },
+      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查 2027-06-10 前後乘車，二等全價）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09T12:00:00Z", is_official: true },
     },
     // 下面三段 Camilla 在 SBB 官網只看到 Supersaver 價、沒有全價，先填 Supersaver 的最高價。
     // Supersaver 一定不高於全價：火車填低，交通通票省下的錢就少算，是保守的方向（CLAUDE.md 規則 3）
@@ -105,7 +105,7 @@ export const SWITZERLAND_DATA: CityData = {
       to: { name: "因特拉肯", lat: 46.6863, lng: 7.8632, radiusKm: 3 },
       options: [{ minutes: 135, fare: 66, steps: [{ mode: "rail", operatorName: "SBB / BLS", lineName: "IC 經伯恩（全價查不到，填 Supersaver 最高價 CHF 66，實際全價更高）", minutes: 125, fromStop: { name: "Zürich HB" }, toStop: { name: "Interlaken Ost" } }] }],
       bothEndsOnly: true,
-      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查，只有 Supersaver 價 CHF 49～66）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09", is_official: true },
+      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查，只有 Supersaver 價 CHF 49～66）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09T12:00:00Z", is_official: true },
     },
     {
       from: { name: "因特拉肯", lat: 46.6863, lng: 7.8632, radiusKm: 3 },
@@ -115,7 +115,7 @@ export const SWITZERLAND_DATA: CityData = {
         { mode: "rail", operatorName: "Matterhorn Gotthard Bahn", lineName: "Visp – Zermatt", minutes: 60, fromStop: { name: "Visp" }, toStop: { name: "Zermatt" } },
       ] }],
       bothEndsOnly: true,
-      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查，只有 Supersaver 價 CHF 52～66）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09", is_official: true },
+      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查，只有 Supersaver 價 CHF 52～66）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09T12:00:00Z", is_official: true },
     },
     {
       from: { name: "蘇黎世中央車站", lat: 47.3779, lng: 8.5403, radiusKm: 6 },
@@ -125,7 +125,7 @@ export const SWITZERLAND_DATA: CityData = {
         { mode: "rail", operatorName: "Matterhorn Gotthard Bahn", lineName: "Visp – Zermatt", minutes: 60, fromStop: { name: "Visp" }, toStop: { name: "Zermatt" } },
       ] }],
       bothEndsOnly: true,
-      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查，只有 Supersaver 價 CHF 66）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09", is_official: true },
+      provenance: { source_name: "SBB 官方購票網站（Camilla 2026-12-09 查，只有 Supersaver 價 CHF 66）", source_url: "https://www.sbb.ch/en", fetched_at: "2026-12-09T12:00:00Z", is_official: true },
     },
     // ---- 少女峰地區的山谷鐵路（Berner Oberland-Bahn）：價格用少女峰鐵路官網試算器，2027-05-20 乘車、單程全價 ----
     // 為什麼手寫：Google 在瑞士多半沒有票價，沒手寫會用市內單程 CHF 2.80 估。

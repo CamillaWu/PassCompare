@@ -11,7 +11,7 @@
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { execFileSync } from "child_process";
-import { ROOT, MODEL, RUNS, callGemini, requireEnv, readTicket, type Part } from "./lib";
+import { ROOT, MODEL, RUNS, callAI, requireEnv, readTicket, type Part } from "./lib";
 import { safeFetch } from "../../lib/safe-fetch";
 
 
@@ -226,7 +226,7 @@ async function main() {
       // --recheck <批次>：用存下來的 AI 回答重新檢查網址，不再呼叫 AI
       const old = recheck ? JSON.parse(readFileSync(join(ROOT, ".search-runs", recheck, `${tag}.json`), "utf8")) : null;
       const r = old ? { text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } } as any
-        : await callGemini([{ role: "user", parts: [{ text: prompt(spec.query) }] }], { search: true });
+        : await callAI([{ role: "user", parts: [{ text: prompt(spec.query) }] }], { search: true });
       let pages: any[] = [];
       try { pages = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).pages ?? []; } catch { /* 格式錯，記下來 */ }
       const chunks = (r.grounding?.groundingChunks ?? []).map((c: any) => c.web).filter(Boolean);

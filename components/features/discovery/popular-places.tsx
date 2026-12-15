@@ -7,7 +7,7 @@ import type { ItineraryDay, SearchResults } from "@/lib/types/schema";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { attractionLink, distM, googleMapsUrl, matchAttraction, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
 import { coverageLabel } from "@/lib/recommend/pass-picks";
-import { REGIONS } from "@/lib/regions";
+import { findRegion, REGIONS } from "@/lib/regions";
 import { noteDegraded } from "@/lib/degraded";
 import { amountText } from "@/lib/money";
 
@@ -49,7 +49,10 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
       if (i.type === "ticket" && ticketCity.get(i.refId)) used.add(ticketCity.get(i.refId)!);
       if (i.type === "place" && i.reason !== "other_region" && i.lat !== undefined && i.lng !== undefined) {
         const near = [...list].sort((x, y) => distM({ lat: i.lat!, lng: i.lng! }, x.center) - distM({ lat: i.lat!, lng: i.lng! }, y.center))[0];
-        if (near) used.add(near.name);
+        // 別區的地點（多地區分頁，2026-12-09）：東京的地點不能把「離它最近的北海道城市」算成要查的城市。
+        // 只排除確定在別區的；不在任何地區 30 公里內的（例如小樽）照舊算最近的城市
+        const other = findRegion({ lat: i.lat!, lng: i.lng! });
+        if (near && (!other || other.key === regionKey)) used.add(near.name);
       }
     }
     const picked = list.filter(c => used.has(c.name));

@@ -1,8 +1,10 @@
+import { personTake } from "@/lib/limits";
+import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, demoSuggestions, isQuotaError } from "@/lib/quota";
-import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 搜尋框的自動建議（PRD 4.2，2026-11-26 Camilla 選甲）。
@@ -32,6 +34,8 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ suggestions: [] }, { status: 400 });
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) { fail("no_key"); return NextResponse.json({ suggestions: [], error: "伺服器沒有設定金鑰" }); }
+  // 每人每天上限（程式審查 中2）：超過就不打 Google，回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
+  if (!(await personTake("autocomplete", request))) { fail("per_person"); return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: DEGRADED_PERSON }); }
 
   try {
     // 埋點：真的打出去一次就記一次（成本模型、F3）
@@ -40,8 +44,9 @@ export async function POST(request: Request) {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
       body: JSON.stringify({ input: parsed.data.input, sessionToken: parsed.data.sessionToken, languageCode: "zh-TW" }),
+      signal: externalSignal(),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     // 配額用完：改找示範地點（PRD 4.2 降級）
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: DEGRADED }); }
     if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ suggestions: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
@@ -54,8 +59,8 @@ export async function POST(request: Request) {
         secondaryText: (p.structuredFormat?.secondaryText?.text ?? "") as string,
       }));
     return NextResponse.json({ suggestions });
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return NextResponse.json({ suggestions: [], error: "連線失敗" });
   }
 }

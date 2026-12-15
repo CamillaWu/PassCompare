@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Info, Maximize2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
 import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseText, type GoalKey } from "@/lib/recommend/goals";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
 import { originalForLine, originalText } from "@/lib/multi-region";
+import { InfoTip } from "@/components/ui/info-tip";
 import { demoNotice } from "@/lib/demo-notice";
 import { originalGroupName } from "@/lib/recommend/display-names";
 
@@ -182,17 +183,18 @@ function laneLayout(rows: ComparisonResult[]): { lanes: (r: ComparisonResult) =>
 }
 
 /** 整個畫面寬度的完整比較 */
-export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inline, showName }: {
+export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyNote, onClose, inline, showName }: {
   segment: SegmentResult; fmt: (n: number) => string; onClose?: () => void;
   /** 手機全螢幕：幣別小按鈕跟「購買前請以官網為準」同一行、靠右（2026-12-07 Camilla：放金額旁會隨字數換行跑版）。
    * moneyNote 是匯率出處這類補充，收進 ⓘ，點了才展開，不佔一行 */
   moneySwitch?: React.ReactNode; moneyNote?: string;
+  /** 居民價開關（決定 69）：有分價門票才有，放在幣別旁 */
+  residencySwitch?: React.ReactNode;
   /** 桌機直接放在比價結果下方（2026-12-01 Camilla 選甲）：不蓋住整個畫面，明細可收合、預設展開 */
   inline?: boolean;
   showName?: boolean;
 }) {
   const [detailOpen, setDetailOpen] = useState(true);
-  const [noteOpen, setNoteOpen] = useState(false);
   const results = segment.response.comparisonResults;
   const { goals, goal, setGoal, picked, setPicked, plan } = useGoalState(results);
   if (!goals || !plan) return null;
@@ -216,7 +218,7 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
   const goalOf = (r: ComparisonResult) => GOALS.filter(g => goals[g]?.planId === r.planId).map(g => GOAL_LABEL[g]);
   const dayLabel = (d: number) => {
     const lines = baseline?.daily.find(x => x.dayIndex === d)?.lines ?? [];
-    return lines.filter(l => l.kind !== "rides").map(l => l.name).slice(0, 3).join("、");
+    return lines.filter(l => l.kind !== "rides" && l.kind !== "fare_cap").map(l => l.name).slice(0, 3).join("、");
   };
 
   const tabs = <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="lg" />;
@@ -358,7 +360,8 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                           <p className="text-xs text-slate-400">原名 {originalGroupName(data.passes.find(p => p.id === c.id)?.groupName)}</p>
                         )}
                       </div>
-                      <p className="text-base font-medium text-slate-900" suppressHydrationWarning>{fmt(c.subtotal)}</p>
+                      {/* 別的貨幣標價的通票（v3.25，決定 61）：括號寫原價，跟官網對得上（2026-12-09 甲） */}
+                      <p className="text-base font-medium text-slate-900" suppressHydrationWarning>{fmt(c.subtotal)}{originalText(c, data) && <span className="ml-1 text-sm font-normal text-slate-500">（{originalText(c, data)}）</span>}</p>
                     </div>
                     <div className="mt-1.5"><PassPurchase comp={c} showName={false} /></div>
                   </div>
@@ -382,7 +385,8 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
                       <ul className="mt-0.5 space-y-0.5 text-xs">
                         {d.lines.map((l, i) => (
                           <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
-                            {l.name}：{l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
+                            {/* 封頂折回（v3.27）是負的一行，寫「折回」不寫「單買」。倫敦、紐約上線前不會出現，版面到時再給甲乙丙 */}
+                            {l.name}：{l.kind === "fare_cap" ? `折回 ${fmt(-l.paid)}` : l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
                           </li>
                         ))}
                       </ul>
@@ -443,15 +447,11 @@ export function FullCompare({ segment, fmt, moneySwitch, moneyNote, onClose, inl
         <div className="flex items-center justify-between gap-2">
           <p className="flex items-center gap-1 text-xs text-slate-500">
             購買前請以官網為準
-            {moneyNote && (
-              <button onClick={() => setNoteOpen(o => !o)} className="p-1 -m-1 text-slate-400" aria-label="金額怎麼算的" aria-expanded={noteOpen}>
-                <Info className="w-3.5 h-3.5" />
-              </button>
-            )}
+            {/* 氣泡顯示（2026-12-11 Camilla）：以前點了在下面多一行字，整頁往下跳 */}
+            {moneyNote && <InfoTip label="金額怎麼算的" align="left">{moneyNote}</InfoTip>}
           </p>
-          {moneySwitch}
+          <span className="flex flex-wrap items-center justify-end gap-2">{residencySwitch}{moneySwitch}</span>
         </div>
-        {moneyNote && noteOpen && <p className="-mt-3 text-xs text-slate-500" suppressHydrationWarning>{moneyNote}</p>}
         {tabs}
         {table}
         {detail}

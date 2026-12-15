@@ -1,10 +1,12 @@
+import { personTake } from "@/lib/limits";
+import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { samePlace, type GooglePlace } from "@/lib/places/same-place";
 import { DEGRADED, demoPopular, isQuotaError } from "@/lib/quota";
 import { gsearchTry } from "@/lib/limits";
-import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 熱門 10 個景點（C 站 C2，PRD 4.2 2026-11-26）：打開一個地區查一次 Google，依評論數排序
@@ -29,6 +31,9 @@ export async function GET(request: Request) {
   if (!parsed.success) return NextResponse.json({ places: [] }, { status: 400 });
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) { fail("no_key"); return NextResponse.json({ places: [], error: "伺服器沒有設定金鑰" }); }
+  // 每人每天上限（程式審查 中2）：超過就不打 Google，回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
+  // 放在每月煞車前面：被擋的人不該吃掉全站的每月額度
+  if (!(await personTake("popular", request))) { fail("per_person"); return NextResponse.json({ places: demoPopular({ lat: parsed.data.lat, lng: parsed.data.lng }), degraded: DEGRADED_PERSON }); }
   const { city, lat, lng } = parsed.data;
   // 每月免費額度（含評論數每月 1,000）：程式在 950 停，跟配額用完走同一條降級路（2026-12-02 晚上 Camilla 選甲）
   // 原因要說對（2026-12-07 失敗對照表缺口四）：DEGRADED 寫的是「今天的配額、明天恢復」，這裡是每月額度或記帳連不上
@@ -52,8 +57,9 @@ export async function GET(request: Request) {
         pageSize: 20,
         locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 30000 } },
       }),
+      signal: externalSignal(),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ places: demoPopular({ lat, lng }), degraded: DEGRADED }); }
     if (!res.ok) { fail(`http_${res.status}`); return NextResponse.json({ places: [], error: json.error?.status ?? `HTTP ${res.status}` }); }
 
@@ -67,8 +73,8 @@ export async function GET(request: Request) {
       if (!places.some(q => samePlace(p, q))) places.push(p); // 五稜郭公園、五稜郭跡是同一個地方
     }
     return NextResponse.json({ places });
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return NextResponse.json({ places: [], error: "連線失敗" });
   }
 }

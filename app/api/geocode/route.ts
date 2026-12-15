@@ -1,8 +1,10 @@
+import { personTake } from "@/lib/limits";
+import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { DEGRADED, isQuotaError } from "@/lib/quota";
-import { recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
+import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
  * 住宿地址轉座標（決定 15）。Google Geocoding API，Essentials，每月 10,000 次免費。
@@ -31,6 +33,8 @@ export async function POST(request: Request) {
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) { fail("no_key"); return NextResponse.json({ found: false, reason: "伺服器沒有設定金鑰" }); }
+  // 每人每天上限（程式審查 中2）：超過就不打 Google，回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
+  if (!(await personTake("geocode", request))) { fail("per_person"); return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED_PERSON }); }
 
   const cacheKey = JSON.stringify(parsed.data);
   const hit = cache.get(cacheKey);
@@ -42,8 +46,8 @@ export async function POST(request: Request) {
   try {
     // 埋點：真的打出去一次就記一次（成本模型、F3）
     after(() => recordCall("geocode"));
-    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);
-    const json = await res.json();
+    const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`, { signal: externalSignal() });
+    const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     if (isQuotaError(res.status, json)) { fail("quota"); return NextResponse.json({ found: false, reason: "quota", degraded: DEGRADED }); }
     const first = json.results?.[0];
     const body = first
@@ -51,8 +55,8 @@ export async function POST(request: Request) {
       : { found: false, reason: json.status ?? "查不到" };
     if (first) cache.set(cacheKey, { at: Date.now(), body });
     return NextResponse.json(body);
-  } catch {
-    fail("network");
+  } catch (e) {
+    fail(netReason(e));
     return NextResponse.json({ found: false, reason: "Geocoding 連線失敗" });
   }
 }

@@ -1,7 +1,8 @@
 import { countableDays } from "../itinerary/countable";
 // 查路線用的出發時間跟引擎的推算時刻用同一組預設值（lib/itinerary/timeline.ts）
 import { ASSUMED_LEG_MINUTES, DEFAULT_START, DEFAULT_STAY_MINUTES, dayTimeline } from "../itinerary/timeline";
-import type { DayEndpoint, ItineraryDay, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
+import type { Access, DayEndpoint, ItineraryDay, LegInput, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
+import { estimateFromAccess, preferSharedLine } from "./access";
 
 /**
  * 從行程產生要查的路段（模組 5B、5C）。純函式，前端與驗收腳本都能用。
@@ -36,6 +37,41 @@ export interface LegRequest {
   manual?: { options: LegOption[] };
   /** 開車的路段（決定 51）：不查 API、不算車資。畫面畫成「🚗 自駕」 */
   drive?: boolean;
+  /**
+   * 兩端的到達路線（v3.29，決定 65）。只在 NAVITIME 因額度查不到時拿來拼估算走法（toLegInput）。
+   * 住宿、大站那端已照「先挑跟另一端同一條線」排好順序
+   */
+  fromAccess?: Access[];
+  toAccess?: Access[];
+}
+
+/** 查路線的結果。reason 是伺服器說的原因，"quota"＝額度用完（429 或 navitime:paused） */
+export type LegResult = { status: "ok" | "pending" | "unavailable"; options: LegOption[]; reason?: string };
+
+/**
+ * 查好的結果 → 給引擎的路段。純函式，前端 useLegs 與驗收腳本共用。
+ * NAVITIME 因額度查不到、兩端都有到達路線時，改用估算走法（v3.29，決定 65），並標 estimatedFrom 讓引擎寫旗標與前提。
+ * 只認額度：NAVITIME 真的查不到路線（例如只有公車）時，到達路線拼出來的走法不一定是真的，照舊當查不到
+ */
+export function toLegInput(req: LegRequest, r: LegResult | undefined): LegInput {
+  const base = {
+    dayIndex: req.dayIndex,
+    fromName: req.fromName,
+    toName: req.toName,
+    // 推算的出發時刻：引擎算小時票用（v3.15）
+    departMinute: req.departMinute,
+    // 兩端位置：查不到路線時，引擎用來判斷在不在通票的公車範圍附近
+    ...("lat" in req.origin ? { from: { name: req.fromName, lat: req.origin.lat, lng: req.origin.lng } } : {}),
+    ...("lat" in req.destination ? { to: { name: req.toName, lat: req.destination.lat, lng: req.destination.lng } } : {}),
+    ...(req.drive ? { drive: true } : {}),
+  };
+  if (req.manual) return { ...base, status: "ok", options: req.manual.options };
+  if (req.drive) return { ...base, status: "ok", options: [] };
+  if (r?.status === "unavailable" && r.reason === "quota" && req.provider === "navitime") {
+    const est = estimateFromAccess(req.fromAccess, req.toAccess);
+    if (est) return { ...base, status: "ok", options: [est], estimatedFrom: "access" };
+  }
+  return { ...base, status: r?.status ?? "pending", options: r?.options ?? [] };
 }
 
 
@@ -85,14 +121,20 @@ export function nearestCity(data: SearchResults, at: { lat: number; lng: number 
 }
 
 /** leave：推算的離開時刻（v3.15），起訖點沒有 */
-type Point = { name: string; at: Endpoint; stay?: number; leave?: number };
+/** access：到達路線（v3.29）；hub＝這端是交通大站（住宿備案或清單大站），有好幾條線時要挑 */
+type Point = { name: string; at: Endpoint; stay?: number; leave?: number; access?: Access[]; hub?: boolean };
 
 function lodgingPoint(l: Lodging, data: SearchResults, provider: "google" | "navitime"): Point | undefined {
-  if (l.lat !== undefined && l.lng !== undefined) return { name: l.name, at: { lat: l.lat, lng: l.lng } };
+  // 住宿沒有到達路線：用住宿城市交通大站的線（契約第三十節，沿用決定 10 的備案）。只有 NAVITIME 額度用完時才會用到
+  if (l.lat !== undefined && l.lng !== undefined) {
+    const cityName = l.cityName ?? nearestCity(data, { lat: l.lat, lng: l.lng });
+    const access = data.cities.find(c => c.cityName === cityName)?.hub.access;
+    return { name: l.name, at: { lat: l.lat, lng: l.lng }, ...(access ? { access, hub: true } : {}) };
+  }
   if (provider === "google") return { name: l.name, at: { address: l.name } };
   // NAVITIME 只吃座標。沒有座標時用住宿城市的交通大站（決定 10 的備案）
   const city = data.cities.find(c => c.cityName === l.cityName) ?? data.cities[0];
-  return city ? { name: `${l.name}（以${city.hub.name}估算）`, at: { lat: city.hub.lat, lng: city.hub.lng } } : undefined;
+  return city ? { name: `${l.name}（以${city.hub.name}估算）`, at: { lat: city.hub.lat, lng: city.hub.lng }, ...(city.hub.access ? { access: city.hub.access, hub: true } : {}) } : undefined;
 }
 
 /**
@@ -105,7 +147,7 @@ export function resolveEndpoint(e: DayEndpoint | undefined, data: SearchResults)
   if (!e) return {};
   if (typeof e === "string") {
     const h = data.hubs.find(x => x.id === e);
-    return h ? { point: { name: h.name, at: { lat: h.lat, lng: h.lng } } } : {};
+    return h ? { point: { name: h.name, at: { lat: h.lat, lng: h.lng }, ...(h.access ? { access: h.access, hub: true } : {}) } } : {};
   }
   const home = data.locationInfo.countryCode;
   // 兩邊都知道國家才判斷；示範地點沒有國家，當作同一國家
@@ -193,10 +235,10 @@ export function buildLegRequests(
   const provider = data.locationInfo.routeProvider ?? "google";
   const lodging = effectiveLodging(days);
   const offset = data.locationInfo.utcOffsetMinutes ?? 540;
-  const places = new Map<string, { name: string; at: Endpoint }>();
+  const places = new Map<string, { name: string; at: Endpoint; access?: Access[] }>();
   for (const a of data.attractions) {
     if (!a.location) continue;
-    for (const t of a.ticketOptions) places.set(t.id, { name: shortName(a.name), at: { lat: a.location.lat, lng: a.location.lng } });
+    for (const t of a.ticketOptions) places.set(t.id, { name: shortName(a.name), at: { lat: a.location.lat, lng: a.location.lng }, ...(a.access ? { access: a.access } : {}) });
   }
 
   const sorted = [...days].sort((a, b) => a.dayIndex - b.dayIndex);
@@ -278,6 +320,7 @@ export function buildLegRequests(
           departMinute: from.leave ?? timeline.start,
           provider,
           ...(piece.manual ? { manual: { options: piece.manual } } : walk ? { manual: { options: [walk] } } : {}),
+          ...accessPair(piece.from, piece.to),
         });
       }
     }
@@ -325,6 +368,15 @@ function reversed(options: LegOption[]): LegOption[] {
     ...o,
     steps: [...o.steps].reverse().map(st => ({ ...st, fromStop: st.toStop, toStop: st.fromStop })),
   }));
+}
+
+/** 兩端的到達路線；大站那端先挑跟另一端同一條線的（契約第三十節）。任一端沒有就都不放，省得前端誤用 */
+function accessPair(from: Point, to: Point): { fromAccess?: Access[]; toAccess?: Access[] } {
+  if (!from.access?.length || !to.access?.length) return {};
+  return {
+    fromAccess: from.hub ? preferSharedLine(from.access, to.access) : from.access,
+    toAccess: to.hub ? preferSharedLine(to.access, from.access) : to.access,
+  };
 }
 
 /** 景點名稱去掉括號裡的英文，路段標籤才不會太長 */

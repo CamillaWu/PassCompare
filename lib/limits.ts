@@ -30,8 +30,8 @@ interface Store {
   get(key: string): Promise<number>;
   incr(key: string, ttlSeconds?: number): Promise<number>;
   decr(key: string): Promise<number>;
-  /** 雜湊表某欄加一（失敗記帳用，lib/failure-log.ts） */
-  hincr(key: string, field: string, ttlSeconds: number): Promise<void>;
+  /** 雜湊表某欄加一（失敗記帳用，lib/failure-log.ts）。by：一次加多少（上線監控記「還剩幾筆黃」用，lib/paste-monitor.ts） */
+  hincr(key: string, field: string, ttlSeconds: number, by?: number): Promise<void>;
   hgetall(key: string): Promise<Record<string, number>>;
   /**
    * 回報問題用（2026-12-09 Camilla 選乙）：有分數（時間）的清單。加一筆時順便刪掉分數低於 minScore 的舊資料，
@@ -58,7 +58,7 @@ function upstash(url: string, token: string): Store {
     // 兩天後自動刪掉：只需要今天的數字
     async incr(key, ttl = 172800) { return Number((await call([["INCR", key], ["EXPIRE", key, ttl]]))[0]?.result ?? 0); },
     async decr(key) { return Number((await call([["DECR", key]]))[0]?.result ?? 0); },
-    async hincr(key, field, ttl) { await call([["HINCRBY", key, field, 1], ["EXPIRE", key, ttl]]); },
+    async hincr(key, field, ttl, by = 1) { await call([["HINCRBY", key, field, by], ["EXPIRE", key, ttl]]); },
     async hgetall(key) {
       // Upstash 回的是攤平的陣列：[欄位, 值, 欄位, 值, …]
       const flat = ((await call([["HGETALL", key]]))[0]?.result ?? []) as string[];
@@ -83,7 +83,7 @@ const memoryStore: Store = {
   async zlatest(key, minScore, limit) {
     return (memoryZ.get(key) ?? []).filter(x => x.score >= minScore).sort((a, b) => b.score - a.score).slice(0, limit).map(x => x.member);
   },
-  async hincr(key, field) { const h = memoryHash.get(key) ?? {}; h[field] = (h[field] ?? 0) + 1; memoryHash.set(key, h); },
+  async hincr(key, field, _ttl, by = 1) { const h = memoryHash.get(key) ?? {}; h[field] = (h[field] ?? 0) + by; memoryHash.set(key, h); },
   async hgetall(key) { return { ...(memoryHash.get(key) ?? {}) }; },
   async get(key) { return memory.get(key) ?? 0; },
   async incr(key) { const n = (memory.get(key) ?? 0) + 1; memory.set(key, n); return n; },
@@ -213,3 +213,52 @@ export async function gsearchTry(kind: GSearchKind): Promise<"ok" | "used_up" | 
   if (!getStore()) return "unavailable";
   try { return (await gsearchRecord(kind)) <= GSEARCH_MONTHLY[kind] ? "ok" : "used_up"; } catch { return "unavailable"; }
 }
+
+// ---------- 每個人每天能打幾次 Google（程式審查 中2，2026-12-12 Camilla：「剩下審查裡沒修的也修一修」） ----------
+
+/**
+ * 自動建議、地點詳情、附近車站、熱門景點、地址轉座標、路線：每個 IP 每天的上限。
+ *
+ * 為什麼要有：這幾支以前只靠 Google 主控台的每日配額擋。配額設對就不會收費，但任何人寫個迴圈
+ * 就能把全站當天的量刷完（熱門景點是整個月 950 次、NAVITIME 是整個月 500 次），其他人只剩示範資料。
+ * 數字怎麼來：正常排一份 8 天行程大約打自動建議 100～200 次、地點詳情 30～60 次、路線 50～300 次（每改一次重查受影響的段），
+ * 數字是 Camilla 2026-12-12 定的（Claude 原本估正常用量的 3～5 倍：600／300／200／60／200／1,500，她調低成現在這組）；
+ * 管理者登入後不受限（跟貼上行程一樣）。
+ * 記帳的 Upstash 沒設或連不上時「放行」：這層只是防一個人刷光大家的量，真正保護帳單的是主控台配額與每月煞車，
+ * 不該因為記帳壞了讓搜尋框整個不能用。
+ */
+// 路線分兩種（2026-12-12）：日本走 NAVITIME，免費方案整個月只有 500 次，一個人一天 500 次就能用光，所以另外設 60（約 3 份 8 天行程打開的量）；
+// 其他地區走 Google，排一份行程邊改邊查常要幾百次，維持 500
+export const PERSON_DAILY = { autocomplete: 600, details: 200, stations: 100, popular: 50, geocode: 100, routes: 500, navitime: 60 } as const;
+export type PersonKind = keyof typeof PERSON_DAILY;
+/** 回 false＝這個人今天這一種用完了，不要打外部服務。先記再比，同時很多請求也不會超過太多 */
+export async function personTake(kind: PersonKind, request: Request): Promise<boolean> {
+  const cookie = request.headers.get("cookie")?.split(";").map(c => c.trim()).find(c => c.startsWith(`${ADMIN_COOKIE}=`))?.slice(ADMIN_COOKIE.length + 1);
+  if (isAdmin(cookie)) return true;
+  const store = getStore();
+  if (!store) return true;
+  try {
+    return (await store.incr(`person:${today()}:${kind}:${personKey(request.headers)}`, 2 * 86400)) <= PERSON_DAILY[kind];
+  } catch { return true; }
+}
+
+// ---------- 管理者登入猜密碼的次數（程式審查 中6） ----------
+
+/**
+ * 每個 IP 每小時最多猜錯幾次。以前猜錯只慢 1 秒、可以同時送很多個，密碼不夠長就猜得到；
+ * /admin 看得到使用者回報的內容與留的 email。10 次：自己打錯幾次不會被鎖，機器猜一小時也只有 10 次。
+ * 記帳沒設或連不上時「不給登入」（跟上面相反）：這裡保護的是使用者留的資料，寧可管理者暫時進不去
+ */
+export const ADMIN_TRIES_PER_HOUR = 10;
+const adminKey = (headers: Headers, now = new Date()) => `admin-try:${now.toISOString().slice(0, 13)}:${personKey(headers)}`;
+/** 還能不能試密碼。只讀不記：密碼對的那次不該算進去 */
+export async function adminCanTry(headers: Headers): Promise<boolean> {
+  const store = getStore();
+  if (!store) return false;
+  try { return (await store.get(adminKey(headers))) < ADMIN_TRIES_PER_HOUR; } catch { return false; }
+}
+/** 猜錯記一次，兩小時後自動刪 */
+export async function adminRecordMiss(headers: Headers): Promise<void> {
+  try { await getStore()?.incr(adminKey(headers), 2 * 3600); } catch { /* 記不到就算了，下一次 adminCanTry 讀不到會直接擋 */ }
+}
+

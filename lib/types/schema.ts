@@ -28,12 +28,20 @@ import { z } from "zod";
  *  - v3.22（決定 58）：折扣算進價格。涵蓋多 discount 模式、交通規則多 discount；不疊加，取自付最少的一張（v3.21 照順序額度已撤回，跳號）
  *  - v3.23（決定 59）：景點加選填 googlePlaceIds，Google 地點 ID 相同直接算同一個景點
  *  - v3.24（決定 60）：通票有適用城市時，交通路段兩端都要在城市中心 30 公里內才算涵蓋（結構不變，只改引擎怎麼算）
+ *  - v3.25（決定 61）：通票 currency 跟資料包不同時，金額照原文貨幣存，組比價段時照當天匯率換；查不到匯率先不比
+ *  - v3.26（決定 62）：額度項目加 quotaSlot＝「選項裡再選一」，例 Budapest Card FLEXI 第 7 項「4 處景點選 1」
+ *  - v3.27（決定 63）：城市加 fareCaps（感應卡每日／每週封頂）與 fareZones（倫敦車站分區），自付車錢套上限
+ *  - v3.31（決定 67）：通票加每天可用時段 hoursOfUse；換日時間 dayBoundary 從只記改成會算；景點的 time_window 照推算時刻算
+ *  - v3.32（決定 69）：門票加居民價 residentPrice（歐洲經濟區 EEA 內外分價）；比價請求加使用者身分 residency
+ *  - v3.33（決定 70）：涵蓋範圍加 geo_area（地理範圍），資料包加範圍表 geoAreas；範圍只寫行政區或只有區域圖的票改用它
+ *  - v3.33.1（2026-12-12 程式審查）：欄位不變；time_window 的時刻限 HH:MM
+ *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.24.0";
+export const CONTRACT_VERSION = "3.33.1";
 
 // ==========================================
 // 出處與旗標
@@ -99,6 +107,9 @@ export const DataFlagSchema = z.enum([
   // ---- v3.3 新增 ----
   /** 有路段判斷不了涵蓋不涵蓋（條款沒寫清楚、來源衝突、依路線圖、沒有上下車站）。已保守算成自付，不影響最划算資格 */
   "COVERAGE_UNCERTAIN",
+  // ---- v3.29 新增 ----
+  /** 有路段是用景點的到達路線拼的估算走法（NAVITIME 額度用完，決定 65）。轉車、時間、票價不準 */
+  "ROUTE_ESTIMATED",
 ]);
 
 export const MetaSchema = z.object({
@@ -121,7 +132,14 @@ export const MetaSchema = z.object({
     rates: z.record(z.string(), z.number().positive()),
     /** 金額被換算的地區 */
     regions: z.array(z.string()),
+    /** 用別的貨幣標價、換算過的通票（v3.25，決定 61）：「Klook Pass 澳門」 */
+    passes: z.array(z.string()).optional(),
   }).optional(),
+  /**
+   * 用別的貨幣標價、但查不到匯率而先不比的通票（v3.25，決定 61）。
+   * 為什麼不照原數字算：HK$957 當成 MOP 957 會讓通票看起來便宜約 3%，是過度樂觀的方向（CLAUDE.md 規則 3）
+   */
+  fxSkippedPasses: z.array(z.string()).optional(),
 });
 
 export const LocationInfoSchema = z.object({
@@ -144,13 +162,28 @@ const LatLngSchema = z.object({ lat: z.number(), lng: z.number() });
 export const CityInfoSchema = z.object({
   cityName: z.string(),
   center: LatLngSchema,
-  /** 交通大站，住宿沒有座標時的備用起終點 */
-  hub: LatLngSchema.extend({ name: z.string() }),
+  /**
+   * 交通大站，住宿沒有座標時的備用起終點。
+   * access（v3.29，決定 65）：大站有哪幾條線。NAVITIME 額度用完時，住宿那端用它拼估算走法
+   */
+  hub: LatLngSchema.extend({ name: z.string(), access: z.array(z.lazy(() => AccessSchema)).optional() }),
   singleRideFare: z.number().nonnegative(),
+  /**
+   * 交通封頂（v3.27，決定 63，2026-12-10 Camilla 選乙）：自付車錢的上限，例倫敦 TfL 每天、每週，紐約 OMNY 首刷起 7 天。
+   * 沒填＝不封頂。為什麼要收：兩地都是刷感應卡自動封頂，不收的話倫敦一天搭 6 趟會算成約 £18，實際只扣 £8.90
+   */
+  fareCaps: z.array(z.lazy(() => FareCapSchema)).optional(),
+  /** 車站在第幾區（v3.27），封頂分區用。只收開放資料或官網，不讓 AI 判斷。沒有分區的城市不填 */
+  fareZones: z.array(z.lazy(() => StationZoneSchema)).optional(),
 });
 
 /** 可選的出發地／結束地，例如機場、主要車站（決定 16：只能從清單選） */
-export const HubSchema = LatLngSchema.extend({ id: z.string(), name: z.string() });
+export const HubSchema = LatLngSchema.extend({
+  id: z.string(),
+  name: z.string(),
+  /** 這個大站有哪幾條線（v3.29，決定 65）。出發地／結束地選了它、NAVITIME 額度用完時用 */
+  access: z.array(z.lazy(() => AccessSchema)).optional(),
+});
 
 /**
  * 路線 API 查不到的路段，手動整理（示範資料）。例：NAVITIME 免費版沒有巴士。
@@ -216,12 +249,33 @@ export const DiscountSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("amount"), value: z.number().nonnegative() }),
 ]);
 
+/** "MM-DD"（每年）或 "YYYY-MM-DD"（那一次） */
+const MONTH_DAY = /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/**
+ * 一段不能用的日期（v3.28）。start、end 寫法要一樣，含當天；MM-DD 的 start 比 end 晚＝跨年（12-29～01-03）。
+ * weekdays 有填＝區間內只有這幾個星期幾不能用（例：9、10 月只開週五六＝09-01～10-31、[0,1,2,3,4]）
+ */
+export const UnavailableRangeSchema = z
+  .object({
+    start: z.string().regex(MONTH_DAY, "要寫 MM-DD 或 YYYY-MM-DD"),
+    end: z.string().regex(MONTH_DAY, "要寫 MM-DD 或 YYYY-MM-DD"),
+    weekdays: z.array(z.number().int().min(0).max(6)).min(1).optional(),
+  })
+  .refine(r => r.start.length === r.end.length, { message: "start、end 要同一種寫法（都 MM-DD 或都 YYYY-MM-DD）" })
+  // 有年份的區間不能倒過來；只有月日的倒過來是跨年，是合法的
+  .refine(r => r.start.length === 5 || r.start <= r.end, { message: "有年份的區間 start 不能比 end 晚" });
+
 export const CoverageConditionSchema = z.discriminatedUnion("kind", [
-  /** 只在某段時間內有效。行程沒有幾點到，所以引擎不算，當作沒涵蓋並揭露 */
+  /**
+   * 只在某段時間內有效（「15:00 前入場免費」）。v3.31（決定 67）起照推算到達時刻算：在時段內＝涵蓋，時段外＝自己付。
+   * otherwise 的折扣照舊只顯示不算錢。時刻是推算的，寫進計算前提
+   */
   z.object({
     kind: z.literal("time_window"),
-    until: z.string().optional(),
-    from: z.string().optional(),
+    // 時刻一定要 HH:MM（v3.33.1，程式審查 低1）：寫成「15時」引擎會換成無效數字，結果被當成在時段內、算涵蓋，偏樂觀
+    until: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+    from: z.string().regex(/^\d{2}:\d{2}$/).optional(),
     otherwise: DiscountSchema.optional(),
   }),
   /** 要先預約或換券，或「照做就能用」的提醒（跟導覽團、只含觀景台這類範圍說明，2026-12-09 起）。不影響金額，只顯示提醒 */
@@ -230,6 +284,17 @@ export const CoverageConditionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("once_per_pass") }),
   /** 其他寫不成結構的條件。引擎不算，當作沒涵蓋並揭露 */
   z.object({ kind: z.literal("other"), text: z.string() }),
+  /**
+   * 不能用的日期（v3.28，決定 64）。有寫具體日期的休館、限期、除外期間。
+   * 以前只能寫成 other，整年都當不涵蓋；大阪周遊卡的住まい情報館只休 4 個月、咲洲展望台只有 1/1 與 6/6 不能用，
+   * 卻被算成整年不能用，周遊卡被低估很多。行程那天落在區間內才擋；沒填出發日期時退回 other 的做法（保守）
+   */
+  z.object({
+    kind: z.literal("unavailable_dates"),
+    ranges: z.array(UnavailableRangeSchema).min(1),
+    /** 繁中說明，收據與計算前提用 */
+    text: z.string(),
+  }),
 ]);
 
 /**
@@ -273,6 +338,13 @@ export const CoverageSchema = z.discriminatedUnion("mode", [
      * 不填＝整張票一個額度（舊資料不用改）。只有一個共用額度時硬套「任選 3」，名額會全用在 A 組貴的景點，算得太樂觀
      */
     quotaGroup: z.string().optional(),
+    /**
+     * 選項裡再選一（v3.26，決定 62，2026-12-10 Camilla 選乙）：同一張票、同一組、同一個 quotaSlot 的項目
+     * 合起來是一個選項，最多用其中一個、用了扣 1 個名額。例 Budapest Card 72h FLEXI「7 個活動選 5 個」，
+     * 第 7 項是「4 處景點選 1 處」，那 4 處都寫 "7"。不填＝每一項自己是一個選項（舊資料不用改）。
+     * 為什麼要收：不收的話只能整張不讀，或拆成兩組保守地少算一項；任選 N 個本來就能算，補這層就能算準
+     */
+    quotaSlot: z.string().optional(),
     ...coverageBase,
   }),
   /**
@@ -297,6 +369,14 @@ export function quotaPools(coverage: Coverage[]): Map<string, number> {
     pools.set(g, Math.min(pools.get(g) ?? Infinity, c.quota));
   }
   return pools;
+}
+
+/**
+ * 額度項目佔哪個名額（v3.26，決定 62）：同一個選項的項目回傳同一個 key。
+ * 沒填 quotaSlot 時每一項自己是一個選項，用 fallback（呼叫端傳設施或票券 id）區分
+ */
+export function quotaSlotKey(c: { quotaGroup?: string; quotaSlot?: string }, fallback: string): string {
+  return `${c.quotaGroup ?? ""}|${c.quotaSlot !== undefined ? `slot:${c.quotaSlot}` : `item:${fallback}`}`;
 }
 
 /** 畫面用：「A 組任選 1」，沒分組「任選 3」 */
@@ -335,6 +415,42 @@ export const TransportModeSchema = z.enum([
 const NamedTermSchema = z.object({ nameInTerms: z.string(), aliases: z.array(z.string()).optional() });
 
 /**
+ * 交通封頂（v3.27，決定 63）。只算自付的搭車段：被通票涵蓋的段現實中沒刷卡，不算進去。
+ * 一段車的每一小段都要符合（業者在 operators 裡、交通方式在 modes 裡）才進封頂；混搭不封頂的業者（Heathrow Express）就整段照付。
+ * 同一期間有好幾個上限時（倫敦只搭公車 £5.55、含地鐵 £8.90），範圍小的先套，再併進範圍大的（TfL：上限是「across all modes」）
+ */
+export const FareCapSchema = z.object({
+  id: z.string(),
+  /** 畫面用，例「TfL 感應卡每日封頂」 */
+  name: z.string(),
+  operators: z.array(NamedTermSchema).min(1),
+  /** 只算這些交通方式。例：公車封頂只有 bus、tram。沒填＝不限 */
+  modes: z.array(TransportModeSchema).optional(),
+  /** day：每個交通日；calendar_week：週一到週日；rolling_7_days：第一次刷卡起 7 天，到期後下一次刷卡重新起算 */
+  period: z.enum(["day", "calendar_week", "rolling_7_days"]),
+  /** 交通日從幾點開始，TfL "04:30"（凌晨 04:29 前搭的車算前一天）。沒填＝00:00 */
+  dayStartsAt: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  /**
+   * 分區上限，maxZone 由小到大：「1～maxZone 區」的上限。沒有分區的城市只有一筆、不填 maxZone。
+   * 超過最大 maxZone 的日子不封頂（倫敦 7～9 區另有尖峰離峰上限，不收）；對不到分區的車站用最高一級
+   */
+  tiers: z.array(z.object({ maxZone: z.number().int().positive().optional(), amount: z.number().nonnegative() })).min(1),
+  evidence,
+});
+
+/** 車站在第幾區（v3.27）。有座標就用距離比對（name-match 的 matchStation），沒有才比名稱 */
+export const StationZoneSchema = z.object({
+  name: z.string(),
+  aliases: z.array(z.string()).optional(),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
+  zone: z.number().int().positive(),
+  /** 兩區交界站（例 2/3 區），算錢時當比較便宜的那一區 */
+  alsoZone: z.number().int().positive().optional(),
+  source: z.enum(["tfl_open_data", "manual"]),
+});
+
+/**
  * 清單上的車站（v3.2，決定 21～23）。有座標就用距離比對，不受語言影響；
  * radiusM 是比對範圍，預設 250 公尺，大站（例如首爾站）可以個別加大。
  */
@@ -367,6 +483,18 @@ export const CoverageScopeSchema = z.discriminatedUnion("kind", [
     incomplete: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("map_area"), note: z.string() }),
+  /**
+   * 地理範圍（v3.33，決定 70）：條款只寫「福岡市內」「熊本、宮崎、鹿兒島 3 縣」，或只畫一塊區域圖。
+   * 範圍本身放在資料包的 geoAreas（同一塊地好幾張票共用）；這裡只引用編號。
+   * note 照抄條款怎麼寫範圍：範圍對到哪塊地是資料的事，讀條款的 AI 不判斷（規則 4 的精神）
+   */
+  z.object({
+    kind: z.literal("geo_area"),
+    areas: z.array(z.string()).min(1),
+    /** 範圍內不能用的區塊（わくわく縣內版「一部対象外」） */
+    exceptAreas: z.array(z.string()).optional(),
+    note: z.string(),
+  }),
 ]);
 
 /** 一條涵蓋規則。同一張票對不同業者的範圍不同（大阪周遊パス：地鐵全線，私鐵只有一段），所以是陣列 */
@@ -396,7 +524,8 @@ export const TransportRuleSchema = z.object({
    */
   discount: z.object({ kind: z.literal("percent"), value: z.number().min(0).max(100) }).optional(),
   evidence,
-}).refine(r => r.operators || r.scope.kind === "listed_stations", { message: "不限業者的規則只能用 listed_stations" });
+  // 不寫業者＝看地點不看公司（氣候同行卡、福岡 City Pass），只有用車站或地理範圍判斷的規則可以這樣寫
+}).refine(r => r.operators || r.scope.kind === "listed_stations" || r.scope.kind === "geo_area", { message: "不限業者的規則只能用 listed_stations 或 geo_area" });
 
 /**
  * 交通涵蓋。取代 v2 的 coversAllTransport（只有是或否）。
@@ -495,12 +624,33 @@ export const PriceByDateSchema = z.array(z.object({
 }).refine(e => e.from.length === e.to.length, { message: "from、to 要同一種寫法（都 MM-DD 或都 YYYY-MM-DD）" })
   .refine(e => e.price !== undefined || e.closed, { message: "要有價格或標休館／停售" }));
 
+/**
+ * 居民的身分（v3.32，決定 69）。目前只有歐洲經濟區（歐盟＋冰島、挪威、列支敦斯登）：
+ * 2026 起羅浮宮、凡爾賽、聖禮拜堂對 EEA 以外的旅客收較高的票價。
+ * 用列舉不用布林，是因為別的國家也有本國人／外國人兩種價（例：泰國、秘魯），之後加值就好，不用再改結構
+ */
+export const ResidencyZoneSchema = z.enum(["EEA"]);
+
+/**
+ * 某個身分的居民價（v3.32，決定 69，2026-12-11 Camilla 選丙：兩種價都放，讓使用者選身分）。
+ * 門票的 price／priceByDate 一律填「非居民價」（比價王的使用者多半從台灣來），居民價另外放這裡。
+ * 居民價也可以分季（凡爾賽旺季、淡季各差 €5），所以有自己的 priceByDate，規則跟門票的一樣
+ */
+export const ResidentPriceSchema = z.object({
+  zone: ResidencyZoneSchema,
+  price: z.number().nonnegative(),
+  priceByDate: PriceByDateSchema.optional(),
+});
+
 export const TicketSchema = z.object({
   id: z.string(),
   name: z.string(),
+  /** 非居民（一般旅客）價。有 residentPrice 時，這個就是「EEA 以外」的價 */
   price: z.number().nonnegative(),
   /** 依日期的價格（v3.12，決定 46）。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
+  /** 居民價（v3.32，決定 69）。使用者選了同一個身分才用；沒填＝不分身分都是 price */
+  residentPrice: ResidentPriceSchema.optional(),
   /** 換匯前的原價（v3.17，決定 52）。有這個欄位＝price 是換算過的，畫面寫「Ft 3,000 ≈ €7.50」 */
   original: z.object({ price: z.number().nonnegative(), currency: z.string() }).optional(),
   description: z.string().optional(),
@@ -508,6 +658,24 @@ export const TicketSchema = z.object({
   buyUrl: httpsUrl.optional(),
   provenance: ProvenanceSchema,
   flags: z.array(DataFlagSchema).default([]),
+});
+
+/**
+ * 到達路線（v3.29，決定 65，2026-12-10 Camilla 選甲）：去這個景點坐哪家、哪條線、在哪站下車。
+ * 為什麼要收：NAVITIME 免費方案每月 500 次，用完後日本路段全部查不到，錢有單程估算，但不知道坐誰家的車，
+ * 判斷不了地鐵券、私鐵券涵不涵蓋。只在 NAVITIME 因額度查不到時用（lib/transport/access.ts），平常不看。
+ * 資料從景點官網「交通方式」頁整理，不是 NAVITIME 結果（NAVITIME 條款不准存）
+ */
+export const AccessSchema = z.object({
+  /** 交通方式，跟路段的 mode 同一套：通票的涵蓋規則照交通方式分 */
+  mode: TransportModeSchema,
+  /** 業者原名，不翻譯（例「西日本鉄道」）。跟路段的 operatorName 一樣交給 name-match 比對（規則 4） */
+  operatorName: z.string().min(1),
+  /** 路線名（例「太宰府線」）。沒寫就只比業者 */
+  lineName: z.string().optional(),
+  /** 下車站 */
+  station: z.object({ name: z.string().min(1), lat: z.number().optional(), lng: z.number().optional() }),
+  provenance: ProvenanceSchema,
 });
 
 export const AttractionSchema = z.object({
@@ -541,8 +709,25 @@ export const AttractionSchema = z.object({
    * 只存 Google 地點 ID 與名稱，不存座標（Google 條款）
    */
   servesPlaces: z.array(z.object({ placeId: z.string().min(1), name: z.string().min(1) })).optional(),
+  /** 到達路線（v3.29，決定 65）。多條照官網寫的順序，第一條當主要。目前只有日本用 */
+  access: z.array(AccessSchema).optional(),
   ticketOptions: z.array(TicketSchema),
 }).refine(a => a.kind === "area" || a.ticketOptions.length > 0, { message: "景點至少要有一個票種（區域除外）", path: ["ticketOptions"] });
+
+const HHMM = /^\d{2}:\d{2}$/;
+
+/**
+ * 一段可用時段（v3.31，決定 67）。from、until 是時鐘時刻，都含當下那一分（「16:00 乘車分まで有效」寫 until "16:00"）。
+ * 早於 dayBoundary 的時刻算隔天凌晨（Bayern-Ticket：dayBoundary "03:00"、from "09:00"，until 不填＝用到隔天 03:00）。
+ * from 不填＝從換日起，until 不填＝到換日前
+ */
+export const HoursOfUseSchema = z.object({
+  from: z.string().regex(HHMM).optional(),
+  until: z.string().regex(HHMM).optional(),
+  /** 0 = 週日 … 6 = 週六。沒填＝其他日子 */
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1).optional(),
+  evidence,
+});
 
 /** 通票。景點通票與交通通票共用同一個型別，用 category 區分顯示分組。 */
 export const PassSchema = z.object({
@@ -555,8 +740,10 @@ export const PassSchema = z.object({
   /** 依日期的價格（v3.12，決定 46）：看開始用的那天。沒填＝一年到頭都是 price */
   priceByDate: PriceByDateSchema.optional(),
   /**
-   * 通票賣的貨幣（v3.17，決定 52）。沒填＝它所在資料包的貨幣。price 永遠是資料包的貨幣；
-   * 跨區通票連到不同貨幣時，用它決定這一段換成哪種貨幣比
+   * 通票賣的貨幣（v3.17，決定 52）。沒填＝它所在資料包的貨幣。
+   * 跨區通票連到不同貨幣時，用它決定這一段換成哪種貨幣比。
+   * 跟資料包貨幣不同時（v3.25，決定 61，例：澳門資料包裡港幣標價的 Klook Pass），price、priceByDate、valueCap
+   * 都是這個貨幣的金額，照條款原文；組比價段時（lib/multi-region.ts）才換成資料包的貨幣
    */
   currency: z.string().optional(),
   validity: ValiditySchema,
@@ -566,8 +753,23 @@ export const PassSchema = z.object({
    * purchase 包含「儲值」（決定 30）：氣候同行卡短期券從儲值那天起算
    */
   startTrigger: z.enum(["first_use", "specified_date", "purchase"]).optional(),
-  /** 記：換日時間，例如大阪 1 日券是 03:00 */
-  dayBoundary: z.string().optional(),
+  /**
+   * 換日時間 HH:MM（v3.31 起會算，決定 67；以前只記）。票的「一天」從這個時刻到隔天這個時刻。
+   * 例：大阪周遊卡、Greater Tokyo Pass 03:00；Bayern-Ticket 用到隔天 03:00；Munich City Pass 到期隔天 06:00。
+   * 為什麼要算：行程一天可以排到過午夜，半夜的末班車算不算在這張票裡，看的是這個時刻。
+   * 只用在「連續 N 天、N 個日曆日、任選 N 天」；小時票照開卡時刻算，不看這欄。
+   * 沒填＝照行程的第幾天算（v3.30 以前的做法，不改舊資料的結果）。
+   * Munich City Pass 從第一天 0:00 起算，只有結尾延到 06:00；一律寫成 06:00 會讓第一天 0:00～6:00 不算，那段很少有行程，是保守的方向
+   */
+  dayBoundary: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  /**
+   * 每天可用的時段（v3.31，決定 67）。為什麼要有：沖繩路線バス周遊パス オフ・ピーク券只能 9:00～16:00 上車、
+   * Bayern-Ticket 平日 9:00 起，契約以前裝不下，只能標「沒寫清楚」，交通整段不算錢（4 張票、3 個地區，達到 F13 門檻）。
+   * 引擎看景點的推算到達時刻、路段的推算出發時刻（＝上車時刻）有沒有在時段內；「搭 N 趟」的日子要整天都在時段內才算。
+   * 有好幾筆時，照行程那天的星期幾挑第一筆 weekdays 包含它的（沒填 weekdays 的那筆當其他日子）；
+   * 沒有出發日期、或那天是國定假日（沒有假日曆）時，取最嚴的一筆（保守）
+   */
+  hoursOfUse: z.array(HoursOfUseSchema).min(1).optional(),
   coverage: z.array(CoverageSchema).default([]),
   /**
    * 用掉的門票原價合計上限（v3.20，決定 56），跟 price 同一種貨幣。例 Go City 香港全包票 1 日 HK$2,200（purse value）。
@@ -592,15 +794,32 @@ export const PassSchema = z.object({
    * AI 讀條款產生的資料是怎麼檢查的（v3.7，決定 41，2026-11-26 Camilla 選甲＋乙，PRD 4.2）。人手寫的資料沒有這個欄位。
    * 可靠度靠程式檢查＋另一個 AI 核對＋附原文，判斷單位是每一條規則：沒通過的規則標 certainty: "unclear"（引擎當不確定），
    * 不再標整張票「未經人工確認」。
-   * method：autocheck+ai_verify＝程式檢查＋AI 核對；manual＝舊流程人工勾確認清單（函館一日券）
+   * method：autocheck+ai_verify＝程式檢查＋AI 核對；manual＝舊流程人工勾確認清單（函館一日券）；
+   * autocheck+session_read＝程式檢查通過、由對話中的 Claude 讀，沒有 AI 核對也沒有獨立讀第二次（v3.30，決定 66，2026-12-10 Camilla 選甲。
+   * 為什麼不標 autocheck+ai_verify：沒做 AI 核對，標了會誤導；有 API 重讀與 verify 後重新 publish 才改回去）
    */
   review: z.object({
     model: z.string(),
     checkedAt: z.string().datetime(),
-    method: z.enum(["autocheck+ai_verify", "manual"]),
+    method: z.enum(["autocheck+ai_verify", "manual", "autocheck+session_read"]),
   }).optional(),
   flags: z.array(DataFlagSchema).default([]),
 });
+
+/**
+ * 一塊地理範圍（v3.33，決定 70）。邊界從哪來要寫清楚：行政區用公開資料（要標出處），區域圖由對話中的 Claude 照官方圖描。
+ * polygons 是一或多個多邊形的外圈，[經度, 緯度]（跟 GeoJSON 同順序），不含洞。
+ * edgeBufferM：離邊界多近算「不確定」。行政區資料簡化過、誤差約幾百公尺；手描的圖誤差大。數字是 Claude 定的，實測後再調
+ */
+export const GeoAreaSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  basis: z.enum(["admin", "traced"]),
+  polygons: z.array(z.array(z.tuple([z.number(), z.number()])).min(3)).min(1),
+  edgeBufferM: z.number().nonnegative().optional(),
+  source: z.object({ url: z.string(), license: z.string(), note: z.string().optional() }),
+});
+export type GeoArea = z.infer<typeof GeoAreaSchema>;
 
 export const SearchResultsSchema = z.object({
   meta: MetaSchema,
@@ -613,6 +832,8 @@ export const SearchResultsSchema = z.object({
   cities: z.array(CityInfoSchema).default([]),
   hubs: z.array(HubSchema).default([]),
   manualRoutes: z.array(ManualRouteSchema).optional(),
+  /** 地理範圍表（v3.33）：交通規則的 geo_area 引用這裡的 id */
+  geoAreas: z.array(GeoAreaSchema).optional(),
 });
 
 export type SearchResults = z.infer<typeof SearchResultsSchema>;
@@ -793,6 +1014,11 @@ export const LegInputSchema = z.object({
   departMinute: z.number().int().nonnegative().optional(),
   /** 開車的路段（v3.16，決定 51）：不查路線、不算車資、不算通票涵蓋，只用來畫出「🚗 自駕」那一行 */
   drive: z.boolean().optional(),
+  /**
+   * 這段的走法是用兩端的到達路線拼的估算（v3.29，決定 65）：NAVITIME 額度用完時前端產生。
+   * 引擎照常判斷涵蓋，但標 ROUTE_ESTIMATED、寫進計算前提，因為轉車、時間、票價都是猜的
+   */
+  estimatedFrom: z.literal("access").optional(),
 });
 
 export const ItinerarySchema = z.object({
@@ -813,6 +1039,11 @@ export const CompareRequestSchema = z.object({
   /** 填了住宿的日子，前端查好的路段 */
   legs: z.array(LegInputSchema).optional(),
   userInfo: z.object({ language: z.string() }),
+  /**
+   * 使用者是哪裡的居民（v3.32，決定 69）。沒填＝非居民，門票照 price 算；
+   * 填了，門票有同一個身分的 residentPrice 就改用居民價。通票價不分身分
+   */
+  residency: ResidencyZoneSchema.optional(),
 });
 
 export type CompareRequest = z.infer<typeof CompareRequestSchema>;
@@ -880,7 +1111,7 @@ export const ComparisonResultSchema = z.object({
   daily: z.array(z.object({
     dayIndex: z.number().int().positive(),
     lines: z.array(z.object({
-      kind: z.enum(["ticket", "rides", "leg"]),
+      kind: z.enum(["ticket", "rides", "leg", "fare_cap"]),
       name: z.string(),
       /** 單買要多少 */
       single: z.number(),
@@ -932,6 +1163,7 @@ export type Provenance = z.infer<typeof ProvenanceSchema>;
 export type DataFlag = z.infer<typeof DataFlagSchema>;
 export type Validity = z.infer<typeof ValiditySchema>;
 export type UsableOn = z.infer<typeof UsableOnSchema>;
+export type HoursOfUse = z.infer<typeof HoursOfUseSchema>;
 export type Discount = z.infer<typeof DiscountSchema>;
 export type CoverageCondition = z.infer<typeof CoverageConditionSchema>;
 export type CoverageMatch = z.infer<typeof CoverageMatchSchema>;
@@ -949,7 +1181,9 @@ export type StationTerm = z.infer<typeof StationTermSchema>;
 export type PurchaseNotes = z.infer<typeof PurchaseNotesSchema>;
 export type PurchaseChannel = z.infer<typeof PurchaseChannelSchema>;
 export type Ticket = z.infer<typeof TicketSchema>;
+export type ResidencyZone = z.infer<typeof ResidencyZoneSchema>;
 export type Attraction = z.infer<typeof AttractionSchema>;
+export type Access = z.infer<typeof AccessSchema>;
 export type Pass = z.infer<typeof PassSchema>;
 export type Itinerary = z.infer<typeof ItinerarySchema>;
 export type ItineraryDay = z.infer<typeof ItineraryDaySchema>;
@@ -959,6 +1193,8 @@ export type LegOption = z.infer<typeof LegOptionSchema>;
 export type LegInput = z.infer<typeof LegInputSchema>;
 export type TransportMode = z.infer<typeof TransportModeSchema>;
 export type CityInfo = z.infer<typeof CityInfoSchema>;
+export type FareCap = z.infer<typeof FareCapSchema>;
+export type StationZone = z.infer<typeof StationZoneSchema>;
 export type Hub = z.infer<typeof HubSchema>;
 export type DayEndpoint = z.infer<typeof EndpointSchema>;
 export type ManualRoute = z.infer<typeof ManualRouteSchema>;
@@ -988,4 +1224,5 @@ export const FLAG_MESSAGES: Record<DataFlag, string> = {
   PURCHASE_RESTRICTED: "這張票有購買限制，請看購買須知",
   ESTIMATED_LODGING: "住宿是區域，交通時間以代表車站估算",
   COVERAGE_UNCERTAIN: "有路段無法確定是否涵蓋，已先算成自付，出發前請向業者確認",
+  ROUTE_ESTIMATED: "有路段的交通額度用完，以景點的到達路線估算，轉車、時間與票價不準",
 };

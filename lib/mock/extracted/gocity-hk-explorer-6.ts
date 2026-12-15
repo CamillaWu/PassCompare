@@ -610,7 +610,7 @@ export const GOCITY_HK_EX6: Pass = PassSchema.parse({
       "香港"
     ]
   },
-  "rawTerms": "由 AI 讀官方條款產生（none），經程式檢查與 AI 核對，每條規則附原文。24 個景點任選 6 個，第一次使用起 30 天內用完；不含大眾運輸。",
+  "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。24 個景點任選 6 個，第一次使用起 30 天內用完；不含大眾運輸。",
   "purchaseChannels": [
     {
       "kind": "official_info",

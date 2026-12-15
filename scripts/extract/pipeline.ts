@@ -13,14 +13,18 @@
  *   npm run extract:pipeline -- sheet hakodate     用最近一次讀取重產確認清單（不花錢）
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
+import { publishTolerates } from "./tolerate";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
-import { join, resolve } from "path";
-import { ROOT, DOCS, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callGemini, checkChannelUrls } from "./lib";
+import { join } from "path";
+import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
 import { checkUnits, sourceTexts } from "./autocheck";
 import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
-/** 確認清單放在 vault（F8_DOCS_DIR 是 vault 的 3 Resources/PDFs） */
-const REVIEW_DIR = resolve(DOCS, "../../1 Projects/票券通卡比價王/03 驗證/確認清單");
+/**
+ * 確認清單放在 vault 的 03 驗證/確認清單/（要給 Camilla 看）。
+ * 2026-12-09 原文搬出 vault 到 scripts/private/sources/，不能再從原文資料夾往上推，改成直接指向 vault（VAULT，見 lib.ts）。
+ */
+const REVIEW_DIR = join(VAULT, "03 驗證/確認清單");
 const runsDir = join(ROOT, ".extract-runs");
 
 /** 上線用的設定：輸出檔、id、適用城市。只有寫在這裡的票能 approve */
@@ -32,7 +36,12 @@ const GOCITY_HK_CAP_PRICES: Record<string, number> = {
   "LEGOLAND": 250, "Candle Workshop": 480, "Heritage and History Tour": 450, "World War 2": 500, "Dark Side of Hong Kong": 250,
   "Ink Painting": 588, "Legend Heroes Park": 430, "Lamma Island": 500, "Lion Rock": 500,
 };
+// The London Pass 景點的單買成人價（londonpass.com 景點頁「gate price」，2026-12-10 存的原文），扣 credits 上限用（契約 v3.20 capPrice）。
+// 官網：進場時扣「the standard gate price of the attraction」，所以用業者標的單買價，不用本站門票價
+const LONDON_PASS_CAP_PRICES: Record<string, number> = {"The London Eye":39,"Tower of London":38,"St Paul’s Cathedral":27,"Tower Bridge":18,"Windsor Castle":36,"The View from The Shard":32,"City Cruises 24 Hour Thames River Pass":24.95,"2-Day Big Bus Hop-On Hop-Off Tour":55.99,"Westminster Abbey":32,"Moco Museum London – Ticket with Exclusive Gift Bag":36.95,"The Christmas Markets Tour with Festive Bites":59,"Madame Tussauds London":39,"English Breakfast at Bill's Soho":17.78,"Kensington Palace":16,"See Over 30 Top London Sights with Fun Local Guide":47,"Bath Christmas Market Day Trip":79,"Afternoon Tea at Huffkins Oxford Street":32.5,"Stonehenge Half Day Tour":59,"Changing of the Guard Walking Tour":14,"Up at The O2":54,"London Cable Car: Soar Over the Thames":13.5,"Christmas Lights Bike Tour":44.95,"HMS Belfast":26.8,"Bites & Drinks at Burger & Lobster Restaurant Oxford Circus":25,"Frameless – Immersive Art Experience":31.07,"Traditional English Scone Making and Tea Workshop":35,"F1® DRIVE - London":35,"2.5 GB Mobile Data":6.51,"Arsenal Stadium Tour":32,"The Fun Tour: Sightseeing with Live Theatre, Comedy & Music":49,"Christmas Lights Walking Tour":14,"Steak & Ale Pie with Beer at a Waterside Pub - The Moby Dick":20,"Cutty Sark":22,"A Gin Tasting Journey Through Maritime Greenwich":26,"Classic Afternoon Sweet Treats at Bill’s Greenwich":8.43,"Jack The Ripper Walking Tour":14,"Fuller’s Brewery Tour & Beer Tasting":28,"London Zoo":38.6,"Pick & Cheese Conveyor Belt Cheese Experience in Camden":29,"Hampton Court Palace":35,"Timeless British Sweets & Tea at Henry's Kitchen (Hampton Court)":11,"The Chimney Lift at Battersea Power Station":21.5,"Household Cavalry Museum":11,"The Chocolate Cocktail Club":11,"Soho Comedy Factory":14,"Chelsea FC Stadium & Museum Tour":34,"Fish and Chips Lunch at The Seashell of Lisson Grove, Marylebone":25,"Sipsmith Gin Distillery Tour and Tutored Tasting":25,"Bicester Village Shopping Express Coach":45,"London Transport Museum":27,"Museum of Illusions London":29,"Tottenham Hotspur Stadium tour":32.3,"Royal Albert Hall Tour":19,"Royal Botanic Gardens, Kew":17,"The Paddington Bear(™) Experience":34,"Shakespeare's Globe Theatre Tour":28,"Wembley Stadium Tour":28,"British Museum Express Tour with English-Speaking Guide":18,"London Craft Beer Tour of the Bermondsey Beer Mile":14,"Street Art Walking Tour of London":14,"The Dilly Health Club Day Pass - Swimming Pool, Gym and Steam Room Usage":26,"Churchill & World War 2 Walking Tour":14,"Blenheim Palace Day Trip with Admission":69,"Brick Lane Indian Curry at The Standard Restaurant":25,"Afternoon tea at Clarence Brasserie & Tea Room (Windsor)":20,"Twist Museum London":24.5,"Activate Oxford Street":32.45,"Flip Out Canary Wharf 2-Hour Experience":16.95,"American History in London Walking Tour":14,"Natural History Museum souvenir guidebook":6,"Harry Potter Walking Tour":17,"Imperial War Museum London with Souvenir Guidebook":6,"The Painted Hall at the Old Royal Naval College Greenwich":19,"Lunch at Hard Rock Cafe London (Old Park Lane)":27.56,"London Bicycle Tour":49.95,"Crazy Golf – Swingers West End":12,"Wicked The Musical":45,"London Food Tour of Soho & Covent Garden":14,"Notting Hill and Kensington Garden Walk with Royal Cream Tea":59,"Historic Pub Tour of London":14,"The Postal Museum":20.5,"The Monument to the Great Fire of London":7,"The Guards Museum":11,"West End Unlocked: Shortcuts, Secrets and Sweet Treats":59,"Royal Museums Greenwich - Complimentary Souvenir Guide":6,"The Courtauld Gallery":12,"Camden Walking Tour":14,"Apsley House":10.79,"The Dare Skywalk":40.8,"Wellington Arch":6.88,"Florence Nightingale Museum":12,"Beatles Walking Tour of Marylebone & Abbey Road":17,"London Bicycle Hire":8,"LEGOLAND® Windsor Resort":45,"QUEENS Skate Dine Bowl":16.75,"Ramses and the Pharaohs' Gold: The Exhibition":32.05,"Solve a Mystery: the Murder at Trafalgar Square":34,"Highlights of Royal London Bike Tour":42,"Secrets of London Bike Tour: Thames, Tower Bridge & Market":45,"Golden Hinde":6,"Cartoon Museum":12,"Chessington World of Adventures Resort":34,"Museum of Brands":14,"Solve A Mystery: the Murder at Buckingham Palace":34,"Watch a 3D Movie in IMAX Cinema, Science Museum":14,"Royal Pavilion, Brighton":21.5,"Brighton Museum & Art Gallery":10.5,"The Kia Oval Tour":22,"London Stadium Tour":27,"Guildhall Art Gallery - Complimentary Guidebook":9.95,"The Royal Mews, Buckingham Palace":18,"Royal Observatory Greenwich & Prime Meridian":24,"Jason’s Original Little Venice Canal Boat Trip":19,"Wernher Collection at Ranger’s House":12.32,"Windsor Hop-on Hop-off Bus Tour":20};
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
+  /** 通票賣的貨幣，跟地區貨幣不同才填（v3.25，決定 61）：例 Klook Pass 澳門用港幣標價，澳門地區是澳門幣 */
+  currency?: string;
   /** 不填就照「有沒有交通」自動判斷；套票（溫泉＋巴士）要指定成景點類 */
   category?: "transport" | "attraction";
   /** 依日期的價格（契約 v3.12）：AI 一次只讀一個價，另一季的價照官網價格頁寫在這裡，publish 時一起寫進去，不手改產生的檔案 */
@@ -72,8 +81,22 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 只改列出的業者；ÖBB 火車跨出市界（機場、郊區）照舊依路線圖＝不確定
    */
   allLinesOperators?: string[];
+  /**
+   * 人看過確認的金額欄位（price、validity…），publish 放行（2026-12-09 加）。
+   * 為什麼：是非題有時問「超出範圍」的例子（第 35 天能不能用），答「不包含」才是確認讀對了，
+   * 但程式只認「包含／不用另外付錢」。題目沒記預期答案，只好照 Camilla 的實際回答手寫在這裡，寫明哪一題
+   */
+  humanConfirmed?: string[];
+  /** 每張另收的手續費（2026-12-11，紐約 CityPASS 系列 US$2）：publish 時加進售價，寫進收據說明。AI 照原文只讀票價 */
+  fee?: { amount: number; note: string };
   /** 官網寫「每個設施限一次」但 AI 沒寫成條件的，全部補上 once_per_pass（保守：同一處去第二次照原價） */
-  addOncePerPass?: boolean }> = {
+  addOncePerPass?: boolean;
+  /**
+   * 換日時間與每天可用時段（契約 v3.31，決定 67）。讀條款的 prompt 還沒教 AI 填這兩欄（AI prompt 清單），
+   * 所以照契約第三十二節「四張票怎麼寫」寫在這裡，publish 時寫進去；時段的引文照樣要逐字在原文裡
+   */
+  dayBoundary?: string;
+  hoursOfUse?: { from?: string; until?: string; weekdays?: number[]; evidence?: { sourceId: string; quote: string }[] }[] }> = {
   hakodate: {
     file: "hakodate-1day.ts", exportName: "HAKODATE_1DAY", id: "pass_TRN_HKD_1DAY", cities: ["函館"],
     summary: "市電全線＋函館巴士指定區間，當天到末班車。",
@@ -118,7 +141,7 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     priceByDate: [{ from: "01-01", to: "03-31", price: 44, note: "淡季價（官網價格頁 2026）" }, { from: "11-01", to: "12-31", price: 44, note: "淡季價（官網價格頁 2026）" }],
     groupName: "Salzburg Card", passName: "72 小時", summary: "薩爾斯堡市區景點各免費一次，加上市區公車，開始後 72 小時。" },
   // 2026-12-09 首爾換真資料（Camilla 選甲＝AI 讀官方條款，跟奧地利同一套）。原本的「24小時券 ₩50,000」是示範資料編的，
-  // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（vault 3 Resources/PDFs/【F8 首爾】Discover Seoul Pass *）
+  // 官網現在只賣這四種。官網在雲端打不開，原文是用 Camilla Mac 上的瀏覽器複製的（scripts/private/sources/【F8 首爾】Discover Seoul Pass *）
   dsp_72h: { file: "dsp-72h.ts", exportName: "DSP_72H", id: "pass_ATT_SEL_DSP72", cities: ["首爾"], category: "attraction", addOncePerPass: true,
     groupName: "Discover Seoul Pass", passName: "72 小時", summary: "70 多個合作設施各免費一次（含樂天世界、N首爾塔、四大宮），第一次使用起 72 小時；限外國旅客。" },
   dsp_120h: { file: "dsp-120h.ts", exportName: "DSP_120H", id: "pass_ATT_SEL_DSP120", cities: ["首爾"], category: "attraction", addOncePerPass: true,
@@ -140,6 +163,149 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Visit Busan Pass", passName: "BIG3", summary: "A 組任選 1 個＋B 組任選 2 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
   busan_big5: { file: "visit-busan-pass-big5.ts", exportName: "VISIT_BUSAN_PASS_BIG5", id: "pass_ATT_PUS_BIG5", cities: ["釜山"], category: "attraction",
     groupName: "Visit Busan Pass", passName: "BIG5", summary: "A 組任選 2 個＋B 組任選 3 個合作景點免費，180 天內用完；不含地鐵公車車資。" },
+  // 2026-12-09 義大利三城（Camilla 選甲＝羅馬＋佛羅倫斯＋威尼斯）。Roma Pass 是任選 N 個（官網 FAQ），用現有額度制
+  roma_pass_48: { file: "roma-pass-48.ts", exportName: "ROMA_PASS_48", id: "pass_ATT_ROM_RP48", cities: ["羅馬"], category: "attraction",
+    groupName: "Roma Pass", passName: "48H", summary: "羅馬 46 個博物館、遺址任選 1 個免費、其他打折，加 48 小時市區公車、電車、地鐵；競技場、博格賽要預約。" },
+  roma_pass_72: { file: "roma-pass-72.ts", exportName: "ROMA_PASS_72", id: "pass_ATT_ROM_RP72", cities: ["羅馬"], category: "attraction",
+    groupName: "Roma Pass", passName: "72h", summary: "羅馬 46 個博物館、遺址任選 2 個免費、其他打折，加 72 小時市區公車、電車、地鐵；競技場、博格賽要預約。" },
+  firenzecard: { file: "firenzecard.ts", exportName: "FIRENZECARD", id: "pass_ATT_FLR_FC72", cities: ["佛羅倫斯"], category: "attraction",
+    groupName: "Firenzecard", passName: "72 小時", summary: "佛羅倫斯 60 個博物館各免費一次，從進第一館起 72 小時；烏菲茲、學院美術館要預約（免費）；不含交通、不含主教座堂。" },
+  actv_1d: { file: "actv-1d.ts", exportName: "ACTV_1D", id: "pass_TRN_VCE_1D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "1 天", summary: "威尼斯水上巴士、本島外公車電車 24 小時無限搭，另含市內國鐵區域車；不含機場巴士。" },
+  actv_2d: { file: "actv-2d.ts", exportName: "ACTV_2D", id: "pass_TRN_VCE_2D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "2 天", summary: "威尼斯水上巴士、本島外公車電車 48 小時無限搭；不含機場巴士。" },
+  actv_3d: { file: "actv-3d.ts", exportName: "ACTV_3D", id: "pass_TRN_VCE_3D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "3 天", summary: "威尼斯水上巴士、本島外公車電車 72 小時無限搭；不含機場巴士。" },
+  actv_7d: { file: "actv-7d.ts", exportName: "ACTV_7D", id: "pass_TRN_VCE_7D", cities: ["威尼斯"],
+    groupName: "ACTV 交通卡", passName: "7 天", summary: "威尼斯水上巴士、本島外公車電車 7 天無限搭；不含機場巴士。" },
+  muve_museum_pass: { file: "muve-museum-pass.ts", exportName: "MUVE_MUSEUM_PASS", id: "pass_ATT_VCE_MUVE", cities: ["威尼斯"], category: "attraction",
+    groupName: "威尼斯市立博物館", passName: "Museum Pass", summary: "總督宮、柯雷爾等 12 處市立博物館各一次，6 個月內，不用預約。" },
+  italia_in_tour_3: { file: "italia-in-tour-3.ts", exportName: "ITALIA_IN_TOUR_3", id: "pass_RAIL_ITA_IIT3", cities: ["羅馬", "佛羅倫斯", "威尼斯"], region: "義大利",
+    groupName: "Italia in Tour", passName: "3 天", summary: "指定日起連續 3 天，義大利國鐵區域車、快速區域車無限搭（二等座）；不含高鐵、五漁村、機場快線。" },
+  // 2026-12-10 名古屋高山奧飛驒＋熊本阿蘇（下一批熱門地區 #5 #6）：8 張由對話中的 Claude 讀（決定 66），12-11 接進網站
+  nk_nagoya_sightseeing: { file: "nagoya-sightseeing-pass.ts", exportName: "NAGOYA_SIGHTSEEING_PASS", id: "pass_ATT_NGO_NSS2", cities: ["名古屋"], category: "attraction",
+    groupName: "NAGOYA Sightseeing Pass", passName: "2 日", summary: "名古屋城、MIRAI TOWER、名古屋港水族館、磁浮鐵道館等 14 處各入場一次，12 家餐廳任選 1 家，連續 2 天；不含交通。" },
+  nk_hida_area_free_bus: { file: "hida-area-free-bus.ts", exportName: "HIDA_AREA_FREE_BUS", id: "pass_RAIL_NGO_HIDA3", cities: ["名古屋", "高山"], region: "名古屋＋飛驒",
+    groupName: "JR 東海 飛驒區域自由券", passName: "巴士路線（名古屋市內發）", summary: "名古屋來回特急「ひだ」指定席各一趟，飛驒金山～飛驒古川 3 天自由上下車，加濃飛巴士白川鄉來回或高山＆新穗高 2 日券二選一；黃金週、盂蘭盆、年末年初不能用。" },
+  nk_nohi_takayama_shinhotaka_2day: { file: "nohi-takayama-shinhotaka-2day.ts", exportName: "NOHI_TAKAYAMA_SHINHOTAKA_2DAY", id: "pass_TRN_TKY_NOHI_SH2", cities: ["高山", "奧飛驒"],
+    groupName: "濃飛巴士", passName: "高山＆新穗高 2 日", summary: "JR 高山站～平湯溫泉～新穗高溫泉的濃飛巴士，連續 2 天無限搭。" },
+  nk_nohi_okuhida_value: { file: "nohi-okuhida-value.ts", exportName: "NOHI_OKUHIDA_VALUE", id: "pass_TRN_TKY_NOHI_OKH", cities: ["高山", "奧飛驒"], category: "attraction",
+    groupName: "濃飛巴士", passName: "奧飛驒まるごとバリューきっぷ", summary: "高山～新穗高濃飛巴士自由搭加新穗高纜車票；官網寫 2 或 3 天，保守當 2 天。" },
+  nk_wakuwaku_1: { file: "wakuwaku-1day-1.ts", exportName: "WAKUWAKU_1DAY_1", id: "pass_TRN_KMJ_WK1", cities: ["熊本"],
+    groupName: "わくわく1dayパス", passName: "區間① 數位 24 小時", summary: "熊本市電全線、熊本電鐵上熊本／藤崎宮前～堀川，第一次使用起 24 小時無限搭；巴士範圍官網只有地圖，當不確定。" },
+  nk_wakuwaku_kenai: { file: "wakuwaku-1day-kenai.ts", exportName: "WAKUWAKU_1DAY_KENAI", id: "pass_TRN_KMJ_WKKEN", cities: ["熊本", "阿蘇"],
+    groupName: "わくわく1dayパス", passName: "熊本縣內版 數位 24 小時", summary: "熊本市電、熊本電鐵電車與巴士、熊本都市巴士全線，第一次使用起 24 小時無限搭；產交、熊本巴士範圍官網只有地圖，當不確定。" },
+  nk_jr_kyushu_south_3: { file: "jr-kyushu-south-3.ts", exportName: "JR_KYUSHU_SOUTH_3", id: "pass_RAIL_KYU_S3", cities: ["熊本", "阿蘇"], region: "南九州",
+    groupName: "JR 九州鐵路周遊券", passName: "南九州 3 日", summary: "熊本、大分、宮崎、鹿兒島的 JR 九州（含九州新幹線熊本～鹿兒島中央）連續 3 天；限外國旅客。" },
+  nk_sunq_south_3: { file: "sunq-south-3.ts", exportName: "SUNQ_SOUTH_3", id: "pass_TRN_KYU_SUNQS3", cities: ["熊本", "阿蘇"], region: "南九州",
+    groupName: "SUNQ PASS", passName: "南部九州 3 日（數位）", summary: "南九州高速巴士與路線巴士連續 3 天無限搭（數位券）。" },
+  // 商業卡照港澳的決定用原價（Camilla 2026-12-09 選甲＝這次一起讀）
+  omnia_72h: { file: "omnia-72h.ts", exportName: "OMNIA_72H", id: "pass_ATT_ROM_OMNIA72", cities: ["羅馬"], category: "attraction",
+    groupName: "OMNIA Card", passName: "72H", summary: "梵蒂岡博物館、拉特朗大殿等各一次，加 Roma Pass 72h（任選 2 館免費＋市區交通）；要先到 ORP 辦公室取卡。" },
+  gocity_rome_explorer_2: { file: "gocity-rome-explorer-2.ts", exportName: "GOCITY_ROME_EXPLORER_2", id: "pass_ATT_ROM_GCEX2", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 2 個", summary: "33 個景點與導覽任選 2 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_3: { file: "gocity-rome-explorer-3.ts", exportName: "GOCITY_ROME_EXPLORER_3", id: "pass_ATT_ROM_GCEX3", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 3 個", summary: "33 個景點與導覽任選 3 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_4: { file: "gocity-rome-explorer-4.ts", exportName: "GOCITY_ROME_EXPLORER_4", id: "pass_ATT_ROM_GCEX4", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 4 個", summary: "33 個景點與導覽任選 4 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_5: { file: "gocity-rome-explorer-5.ts", exportName: "GOCITY_ROME_EXPLORER_5", id: "pass_ATT_ROM_GCEX5", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 5 個", summary: "33 個景點與導覽任選 5 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_6: { file: "gocity-rome-explorer-6.ts", exportName: "GOCITY_ROME_EXPLORER_6", id: "pass_ATT_ROM_GCEX6", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 6 個", summary: "33 個景點與導覽任選 6 個，第一次使用起 30 天；多數要預約。" },
+  gocity_rome_explorer_7: { file: "gocity-rome-explorer-7.ts", exportName: "GOCITY_ROME_EXPLORER_7", id: "pass_ATT_ROM_GCEX7", cities: ["羅馬"], category: "attraction",
+    groupName: "Go City 羅馬 Explorer", passName: "選 7 個", summary: "33 個景點與導覽任選 7 個，第一次使用起 30 天；多數要預約。" },
+  // 2026-12-10 巴黎（照規則挑官方票，PRD 4.2）。對話中的 Sonnet 讀（決定 66），Museum Pass 每館一次、8 館要預約（標警示照算）
+  paris_museum_2: { file: "paris-museum-pass-2.ts", exportName: "PARIS_MUSEUM_PASS_2", id: "pass_ATT_PAR_PMP2", cities: ["巴黎"], category: "attraction",
+    groupName: "Paris Museum Pass", passName: "2 日", summary: "巴黎與近郊 55 處博物館、古蹟各免費一次（羅浮宮、奧賽、凡爾賽宮、凱旋門），第一次入館起 48 小時；8 處要先免費預約時段，不含交通。" },
+  paris_museum_4: { file: "paris-museum-pass-4.ts", exportName: "PARIS_MUSEUM_PASS_4", id: "pass_ATT_PAR_PMP4", cities: ["巴黎"], category: "attraction",
+    groupName: "Paris Museum Pass", passName: "4 日", summary: "巴黎與近郊 55 處博物館、古蹟各免費一次，第一次入館起 96 小時；8 處要先免費預約時段，不含交通。" },
+  paris_museum_6: { file: "paris-museum-pass-6.ts", exportName: "PARIS_MUSEUM_PASS_6", id: "pass_ATT_PAR_PMP6", cities: ["巴黎"], category: "attraction",
+    groupName: "Paris Museum Pass", passName: "6 日", summary: "巴黎與近郊 55 處博物館、古蹟各免費一次，第一次入館起 144 小時；8 處要先免費預約時段，不含交通。" },
+  paris_city_discover: { file: "paris-city-pass-discover.ts", exportName: "PARIS_CITY_PASS_DISCOVER", id: "pass_ATT_PAR_PCPD", cities: ["巴黎"], category: "attraction",
+    groupName: "Paris City Pass officiel", passName: "Discover", summary: "26 項景點、遊船、導覽任選 3 項，第一個預約的活動起 3 天；多數要在 App 裡預約，不含交通。" },
+  // 2026-12-11 倫敦＋紐約（12-10 Camilla 選乙＝封頂＋倫敦分區）。35 張由對話中的 Sonnet 讀官網原文（決定 66），程式檢查全部通過。
+  // 兩地都沒有市府觀光卡，比照香港讀品牌官網；觀光通票都不含交通，地鐵公車另照感應卡封頂算（地區資料 fareCaps）
+  ldn_pass_1d: { file: "london-pass-1d.ts", exportName: "LONDON_PASS_1D", id: "pass_ATT_LON_LP1", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass", passName: "連續 1 天", valueCap: { amount: 305, note: "官網 FAQ 與條款 credits 上限（大人，1 credit＝£1）" }, capPrices: LONDON_PASS_CAP_PRICES,
+    summary: "倫敦 100 多個景點與導覽任去，每處一次；連續 1 個日曆日，用掉的門票原價合計最多 £305（credits）；不含地鐵公車。" },
+  ldn_pass_2d: { file: "london-pass-2d.ts", exportName: "LONDON_PASS_2D", id: "pass_ATT_LON_LP2", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass", passName: "連續 2 天", valueCap: { amount: 490, note: "官網 FAQ 與條款 credits 上限（大人，1 credit＝£1）" }, capPrices: LONDON_PASS_CAP_PRICES,
+    summary: "倫敦 100 多個景點與導覽任去，每處一次；連續 2 個日曆日，用掉的門票原價合計最多 £490（credits）；不含地鐵公車。" },
+  ldn_pass_3d: { file: "london-pass-3d.ts", exportName: "LONDON_PASS_3D", id: "pass_ATT_LON_LP3", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass", passName: "連續 3 天", valueCap: { amount: 670, note: "官網 FAQ 與條款 credits 上限（大人，1 credit＝£1）" }, capPrices: LONDON_PASS_CAP_PRICES,
+    summary: "倫敦 100 多個景點與導覽任去，每處一次；連續 3 個日曆日，用掉的門票原價合計最多 £670（credits）；不含地鐵公車。" },
+  ldn_pass_4d: { file: "london-pass-4d.ts", exportName: "LONDON_PASS_4D", id: "pass_ATT_LON_LP4", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass", passName: "連續 4 天", valueCap: { amount: 850, note: "官網 FAQ 與條款 credits 上限（大人，1 credit＝£1）" }, capPrices: LONDON_PASS_CAP_PRICES,
+    summary: "倫敦 100 多個景點與導覽任去，每處一次；連續 4 個日曆日，用掉的門票原價合計最多 £850（credits）；不含地鐵公車。" },
+  ldn_pass_5d: { file: "london-pass-5d.ts", exportName: "LONDON_PASS_5D", id: "pass_ATT_LON_LP5", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass", passName: "連續 5 天", valueCap: { amount: 1010, note: "官網 FAQ 與條款 credits 上限（大人，1 credit＝£1）" }, capPrices: LONDON_PASS_CAP_PRICES,
+    summary: "倫敦 100 多個景點與導覽任去，每處一次；連續 5 個日曆日，用掉的門票原價合計最多 £1,010（credits）；不含地鐵公車。" },
+  ldn_pass_6d: { file: "london-pass-6d.ts", exportName: "LONDON_PASS_6D", id: "pass_ATT_LON_LP6", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass", passName: "連續 6 天", valueCap: { amount: 1165, note: "官網 FAQ 與條款 credits 上限（大人，1 credit＝£1）" }, capPrices: LONDON_PASS_CAP_PRICES,
+    summary: "倫敦 100 多個景點與導覽任去，每處一次；連續 6 個日曆日，用掉的門票原價合計最多 £1,165（credits）；不含地鐵公車。" },
+  ldn_pass_7d: { file: "london-pass-7d.ts", exportName: "LONDON_PASS_7D", id: "pass_ATT_LON_LP7", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass", passName: "連續 7 天", valueCap: { amount: 1310, note: "官網 FAQ 與條款 credits 上限（大人，1 credit＝£1）" }, capPrices: LONDON_PASS_CAP_PRICES,
+    summary: "倫敦 100 多個景點與導覽任去，每處一次；連續 7 個日曆日，用掉的門票原價合計最多 £1,310（credits）；不含地鐵公車。" },
+  ldn_pass_10d: { file: "london-pass-10d.ts", exportName: "LONDON_PASS_10D", id: "pass_ATT_LON_LP10", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass", passName: "連續 10 天", valueCap: { amount: 1700, note: "官網 FAQ 與條款 credits 上限（大人，1 credit＝£1）" }, capPrices: LONDON_PASS_CAP_PRICES,
+    summary: "倫敦 100 多個景點與導覽任去，每處一次；連續 10 個日曆日，用掉的門票原價合計最多 £1,700（credits）；不含地鐵公車。" },
+  ldn_explorer_2: { file: "london-pass-explorer-2.ts", exportName: "LONDON_PASS_EXPLORER_2", id: "pass_ATT_LON_LPEX2", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass Explorer", passName: "選 2 個", summary: "80 個景點與導覽任選 2 個，第一次使用起 30 天；不含地鐵公車。" },
+  ldn_explorer_3: { file: "london-pass-explorer-3.ts", exportName: "LONDON_PASS_EXPLORER_3", id: "pass_ATT_LON_LPEX3", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass Explorer", passName: "選 3 個", summary: "80 個景點與導覽任選 3 個，第一次使用起 30 天；不含地鐵公車。" },
+  ldn_explorer_4: { file: "london-pass-explorer-4.ts", exportName: "LONDON_PASS_EXPLORER_4", id: "pass_ATT_LON_LPEX4", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass Explorer", passName: "選 4 個", summary: "80 個景點與導覽任選 4 個，第一次使用起 30 天；不含地鐵公車。" },
+  ldn_explorer_5: { file: "london-pass-explorer-5.ts", exportName: "LONDON_PASS_EXPLORER_5", id: "pass_ATT_LON_LPEX5", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass Explorer", passName: "選 5 個", summary: "80 個景點與導覽任選 5 個，第一次使用起 30 天；不含地鐵公車。" },
+  ldn_explorer_6: { file: "london-pass-explorer-6.ts", exportName: "LONDON_PASS_EXPLORER_6", id: "pass_ATT_LON_LPEX6", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass Explorer", passName: "選 6 個", summary: "80 個景點與導覽任選 6 個，第一次使用起 30 天；不含地鐵公車。" },
+  ldn_explorer_7: { file: "london-pass-explorer-7.ts", exportName: "LONDON_PASS_EXPLORER_7", id: "pass_ATT_LON_LPEX7", cities: ["倫敦"], category: "attraction",
+    groupName: "The London Pass Explorer", passName: "選 7 個", summary: "80 個景點與導覽任選 7 個，第一次使用起 30 天；不含地鐵公車。" },
+  // Go City 紐約全包票官網沒有公開金額上限（不像香港、倫敦），不填 valueCap
+  nyc_gc_ai_1d: { file: "gocity-nyc-all-inclusive-1.ts", exportName: "GOCITY_NYC_AI1", id: "pass_ATT_NYC_GCAI1", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 1 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 1 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_2d: { file: "gocity-nyc-all-inclusive-2.ts", exportName: "GOCITY_NYC_AI2", id: "pass_ATT_NYC_GCAI2", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 2 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 2 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_3d: { file: "gocity-nyc-all-inclusive-3.ts", exportName: "GOCITY_NYC_AI3", id: "pass_ATT_NYC_GCAI3", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 3 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 3 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_4d: { file: "gocity-nyc-all-inclusive-4.ts", exportName: "GOCITY_NYC_AI4", id: "pass_ATT_NYC_GCAI4", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 4 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 4 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_5d: { file: "gocity-nyc-all-inclusive-5.ts", exportName: "GOCITY_NYC_AI5", id: "pass_ATT_NYC_GCAI5", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 5 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 5 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_6d: { file: "gocity-nyc-all-inclusive-6.ts", exportName: "GOCITY_NYC_AI6", id: "pass_ATT_NYC_GCAI6", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 6 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 6 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_7d: { file: "gocity-nyc-all-inclusive-7.ts", exportName: "GOCITY_NYC_AI7", id: "pass_ATT_NYC_GCAI7", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 7 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 7 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_8d: { file: "gocity-nyc-all-inclusive-8.ts", exportName: "GOCITY_NYC_AI8", id: "pass_ATT_NYC_GCAI8", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 8 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 8 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_9d: { file: "gocity-nyc-all-inclusive-9.ts", exportName: "GOCITY_NYC_AI9", id: "pass_ATT_NYC_GCAI9", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 9 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 9 個日曆日；不含地鐵公車。" },
+  nyc_gc_ai_10d: { file: "gocity-nyc-all-inclusive-10.ts", exportName: "GOCITY_NYC_AI10", id: "pass_ATT_NYC_GCAI10", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "全包 10 天", summary: "紐約 100 多個景點與導覽任去，每處一次；連續 10 個日曆日；不含地鐵公車。" },
+  nyc_gc_explorer_2: { file: "gocity-nyc-explorer-2.ts", exportName: "GOCITY_NYC_EX2", id: "pass_ATT_NYC_GCEX2", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "Explorer 選 2 個", summary: "100 多個景點與導覽任選 2 個，第一次使用起 30 天；不含地鐵公車。" },
+  nyc_gc_explorer_3: { file: "gocity-nyc-explorer-3.ts", exportName: "GOCITY_NYC_EX3", id: "pass_ATT_NYC_GCEX3", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "Explorer 選 3 個", summary: "100 多個景點與導覽任選 3 個，第一次使用起 30 天；不含地鐵公車。" },
+  nyc_gc_explorer_4: { file: "gocity-nyc-explorer-4.ts", exportName: "GOCITY_NYC_EX4", id: "pass_ATT_NYC_GCEX4", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "Explorer 選 4 個", summary: "100 多個景點與導覽任選 4 個，第一次使用起 30 天；不含地鐵公車。" },
+  nyc_gc_explorer_5: { file: "gocity-nyc-explorer-5.ts", exportName: "GOCITY_NYC_EX5", id: "pass_ATT_NYC_GCEX5", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "Explorer 選 5 個", summary: "100 多個景點與導覽任選 5 個，第一次使用起 30 天；不含地鐵公車。" },
+  nyc_gc_explorer_6: { file: "gocity-nyc-explorer-6.ts", exportName: "GOCITY_NYC_EX6", id: "pass_ATT_NYC_GCEX6", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "Explorer 選 6 個", summary: "100 多個景點與導覽任選 6 個，第一次使用起 30 天；不含地鐵公車。" },
+  nyc_gc_explorer_7: { file: "gocity-nyc-explorer-7.ts", exportName: "GOCITY_NYC_EX7", id: "pass_ATT_NYC_GCEX7", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "Explorer 選 7 個", summary: "100 多個景點與導覽任選 7 個，第一次使用起 30 天；不含地鐵公車。" },
+  nyc_gc_explorer_10: { file: "gocity-nyc-explorer-10.ts", exportName: "GOCITY_NYC_EX10", id: "pass_ATT_NYC_GCEX10", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "Explorer 選 10 個", summary: "100 多個景點與導覽任選 10 個，第一次使用起 30 天；不含地鐵公車。" },
+  nyc_gc_essentials: { file: "gocity-nyc-essentials.ts", exportName: "GOCITY_NYC_ES", id: "pass_ATT_NYC_GCES", cities: ["紐約"], category: "attraction",
+    groupName: "Go City 紐約", passName: "Essentials 選 3 個", summary: "觀景台、自由女神遊船等 15 個熱門景點分組選 3 個，第一次使用起 30 天；不含地鐵公車。" },
+  // CityPASS 系列每張加收 US$2 手續費（官網原文），加進售價（12-11：PR 前預設加，Camilla 之前沒回，照原本預設）。
+  // 為什麼加：使用者實際要付，比價少算 $2 會讓通票看起來多省一點（CLAUDE.md 規則 3）
+  nyc_citypass: { file: "nyc-citypass.ts", exportName: "NYC_CITYPASS", id: "pass_ATT_NYC_CP", cities: ["紐約"], category: "attraction", fee: { amount: 2, note: "官網：每張另收 US$2 手續費" },
+    groupName: "New York CityPASS", passName: "CityPASS（選 5 個）", summary: "10 個景點任選 5 個，各一次，第一次參觀起 9 天；售價含每張 US$2 手續費；不含地鐵公車。" },
+  nyc_c3: { file: "nyc-c3.ts", exportName: "NYC_C3", id: "pass_ATT_NYC_C3", cities: ["紐約"], category: "attraction", fee: { amount: 2, note: "官網：每張另收 US$2 手續費" },
+    groupName: "New York CityPASS", passName: "C3（選 3 個）", summary: "11 個景點任選 3 個，各一次，9 天內；售價含每張 US$2 手續費；不含地鐵公車。" },
+  nyc_call: { file: "nyc-c-all.ts", exportName: "NYC_C_ALL", id: "pass_ATT_NYC_CALL", cities: ["紐約"], category: "attraction", fee: { amount: 2, note: "官網：每張另收 US$2 手續費" },
+    groupName: "New York CityPASS", passName: "C-All（11 個全含）", summary: "11 個景點各一次，9 天內；售價含每張 US$2 手續費；不含地鐵公車。" },
   // 2026-12-09：香港（Camilla 選乙＝港澳一起、全部票種一次讀）。Go City 三種，加港鐵遊客一日券。
   // 全包票 14 天內任選 N 天（flexible_days）、purse value 照官網 FAQ 寫在這裡（契約 v3.20，決定 55、56）
   gocity_hk_ai1: { file: "gocity-hk-all-inclusive-1.ts", exportName: "GOCITY_HK_AI1", id: "pass_ATT_HKG_GCAI1", cities: ["香港"], category: "attraction",
@@ -223,6 +389,22 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Berner Oberland Pass", passName: "8 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 8 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。", variantOf: { key: "bop_3", price: 395, validity: { type: "consecutive_days", days: 8 } } },
   bop_10: { file: "berner-oberland-pass-10.ts", exportName: "BERNER_OBERLAND_PASS_10", id: "pass_TRN_CHE_BOP10", cities: ["因特拉肯", "琉森"], category: "transport",
     groupName: "Berner Oberland Pass", passName: "10 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 10 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。", variantOf: { key: "bop_3", price: 435, validity: { type: "consecutive_days", days: 10 } } },
+  // 2026-12-09 Klook Pass 香港、澳門（Camilla 選乙＝全部票種一次讀）。價格用零售價不用折扣價（Camilla 選甲：折扣常變，用原價寧可低估）
+  klook_hk_2: { file: "klook-pass-hk-2.ts", exportName: "KLOOK_PASS_HK_2", id: "pass_ATT_HKG_KLK2", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 2 個", summary: "21 個一般景點任選 2 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  // 效期題問「第 35 天去杜莎包不包含」，Camilla 12-09 勾「不包含」＝確認 30 天效期讀對了
+  klook_hk_3: { file: "klook-pass-hk-3.ts", exportName: "KLOOK_PASS_HK_3", id: "pass_ATT_HKG_KLK3", cities: ["香港"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Klook Pass 香港", passName: "選 3 個", summary: "21 個一般景點任選 3 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_hk_4: { file: "klook-pass-hk-4.ts", exportName: "KLOOK_PASS_HK_4", id: "pass_ATT_HKG_KLK4", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 4 個", summary: "21 個一般景點任選 4 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_hk_5: { file: "klook-pass-hk-5.ts", exportName: "KLOOK_PASS_HK_5", id: "pass_ATT_HKG_KLK5", cities: ["香港"], category: "attraction",
+    groupName: "Klook Pass 香港", passName: "選 5 個", summary: "21 個一般景點任選 5 個，第一次啟用起 30 天；迪士尼、海洋公園要另外加購；不含大眾運輸。" },
+  klook_mo_2: { file: "klook-pass-macau-2.ts", exportName: "KLOOK_PASS_MO_2", id: "pass_ATT_MFM_KLK2", cities: ["澳門"], category: "attraction", currency: "HKD",
+    groupName: "Klook Pass 澳門", passName: "選 2 個", summary: "14 個景點任選 2 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
+  klook_mo_3: { file: "klook-pass-macau-3.ts", exportName: "KLOOK_PASS_MO_3", id: "pass_ATT_MFM_KLK3", cities: ["澳門"], category: "attraction", currency: "HKD",
+    groupName: "Klook Pass 澳門", passName: "選 3 個", summary: "14 個景點任選 3 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
+  klook_mo_4: { file: "klook-pass-macau-4.ts", exportName: "KLOOK_PASS_MO_4", id: "pass_ATT_MFM_KLK4", cities: ["澳門"], category: "attraction", currency: "HKD",
+    groupName: "Klook Pass 澳門", passName: "選 4 個", summary: "14 個景點任選 4 個，第一次啟用起 30 天；新濠影匯水上樂園要另外加購；不含大眾運輸。" },
   // 2026-12-09：大範圍通票清單補的 5 張（Camilla 選乙＝現在就讀成合約）。
   // 為什麼先讀：清單已經查好官網，趁條款還新先讀；但大阪、名古屋、京都還是示範資料，所以讀完只存成檔案，
   // 等那些地區換真資料（NAVITIME 1 月恢復）再掛進地區資料，不會現在就出現在畫面上
@@ -235,8 +417,185 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Alpine-Takayama-Matsumoto Area Tourist Pass", passName: "5日", summary: "名古屋、富山、信濃大町之間的 JR，加上立山黑部阿爾卑斯路線，連續 5 天（只在春到秋能用）。" },
   fuji_shizuoka_mini: { file: "fuji-shizuoka-mini.ts", exportName: "FUJI_SHIZUOKA_MINI", id: "pass_RAIL_FUJI_SHIZUOKA", cities: ["靜岡", "濱松"], region: "靜岡",
     groupName: "Mt. Fuji-Shizuoka Area Tourist Pass Mini", passName: "3日", summary: "東海道本線熱海－豐橋等 JR 自由席、伊豆箱根鐵道、指定巴士與渡輪，連續 3 天（不含東海道新幹線）。" },
+  // 2026-12-10 關西（大阪、京都、奈良、神戶，Camilla 選乙）：19 張由對話中的 Claude 讀（決定 66），12-11 接進 lib/mock/kansai.ts。
+  // 京阪、近鐵、JR、SURUTTO 的範圍官網只有地圖，讀成「依路線圖」＝當沒涵蓋並標示（決定 20），記錄但不算
+  osk_amazing_1: { file: "osaka-amazing-1.ts", exportName: "OSAKA_AMAZING_1", id: "pass_ATT_OSA_AMAZING1", cities: ["大阪"], category: "attraction",
+    groupName: "OSAKA AMAZING PASS", passName: "1day", summary: "大阪市內約 40 處景點各免費一次，加當天大阪地鐵、市營巴士無限搭；早上 3 點換日。" },
+  osk_amazing_2: { file: "osaka-amazing-2.ts", exportName: "OSAKA_AMAZING_2", id: "pass_ATT_OSA_AMAZING2", cities: ["大阪"], category: "attraction",
+    groupName: "OSAKA AMAZING PASS", passName: "2day", summary: "大阪市內約 40 處景點兩天內各免費一次，加連續兩天大阪地鐵、市營巴士無限搭。" },
+  osk_amazing_kix28: { file: "osaka-amazing-kix28.ts", exportName: "OSAKA_AMAZING_KIX28", id: "pass_ATT_OSA_AMAZINGKIX", cities: ["大阪"], category: "attraction",
+    groupName: "OSAKA AMAZING PASS", passName: "關西機場版 28 小時", summary: "南海關西機場到難波單程一次，加 28 小時大阪市內交通與約 40 處景點各一次；不能從市區回機場。" },
+  jr_kansai_mini: { file: "jr-kansai-mini.ts", exportName: "JR_KANSAI_MINI", id: "pass_RAIL_KSI_JRMINI", cities: ["大阪", "京都", "奈良", "神戶"], region: "關西",
+    groupName: "JR 西日本 Kansai Mini Pass", passName: "3 日", summary: "京都、大阪、神戶、奈良一帶 JR 普通、快速連續 3 天（範圍依地圖）；要護照、短期滯在、海外旅行社買兌換券。" },
+  jr_kansai_wide: { file: "jr-kansai-wide.ts", exportName: "JR_KANSAI_WIDE", id: "pass_RAIL_KSI_JRWIDE", cities: ["大阪", "京都", "奈良", "神戶"], region: "關西＋岡山＋高松",
+    groupName: "JR 西日本 Kansai WIDE Area Pass", passName: "5 日", summary: "關西到岡山、高松、城崎、天橋立、白濱的 JR（含新大阪－岡山新幹線、HARUKA 指定席）連續 5 天；要護照、短期滯在。" },
+  kansai_lite_2: { file: "kansai-lite-2.ts", exportName: "KANSAI_LITE_2", id: "pass_TRN_KSI_LITE2", cities: ["大阪", "京都", "奈良", "神戶"], region: "關西",
+    groupName: "KANSAI RAILWAY PASS LITE", passName: "2 日", summary: "關西地鐵與私鐵連續 2 天（不含 JR、京都市營地鐵、嵐電、巴士）；早上 3 點換日。" },
+  kansai_lite_3: { file: "kansai-lite-3.ts", exportName: "KANSAI_LITE_3", id: "pass_TRN_KSI_LITE3", cities: ["大阪", "京都", "奈良", "神戶"], region: "關西",
+    groupName: "KANSAI RAILWAY PASS LITE", passName: "3 日", summary: "關西地鐵與私鐵連續 3 天（不含 JR、京都市營地鐵、嵐電、巴士）；早上 3 點換日。" },
+  one_kansai_kyoto: { file: "one-kansai-kyoto.ts", exportName: "ONE_KANSAI_KYOTO", id: "pass_TRN_KSI_ONEKYOTO", cities: ["大阪", "京都"],
+    groupName: "ONE KANSAI 京都満喫3wayパス", passName: "1 日", summary: "阪急京都線、京阪、JR 的大阪－京都、宇治、嵐山指定區間一天無限搭；KANSAI MaaS 數位票。" },
+  kh_ko_1day: { file: "keihan-kyoto-osaka-1day.ts", exportName: "KEIHAN_KYOTO_OSAKA_1DAY", id: "pass_TRN_KSI_KHKO1", cities: ["大阪", "京都"],
+    groupName: "京阪 KYOTO-OSAKA SIGHTSEEING PASS", passName: "1day", summary: "京阪電車大阪－京都範圍一天無限搭（範圍依地圖）；早上 3 點後開始用。" },
+  kh_ko_24h: { file: "keihan-kyoto-osaka-24h.ts", exportName: "KEIHAN_KYOTO_OSAKA_24H", id: "pass_TRN_KSI_KHKO24", cities: ["大阪", "京都"],
+    groupName: "京阪 KYOTO-OSAKA SIGHTSEEING PASS", passName: "24hours", summary: "京阪電車大阪－京都範圍第一次使用起 24 小時無限搭（範圍依地圖）。" },
+  kh_k_1day: { file: "keihan-kyoto-1day.ts", exportName: "KEIHAN_KYOTO_1DAY", id: "pass_TRN_KYO_KHK1", cities: ["京都"],
+    groupName: "京阪 KYOTO SIGHTSEEING PASS", passName: "1day", summary: "京阪電車京都範圍一天無限搭（範圍依地圖）。" },
+  kh_k_24h: { file: "keihan-kyoto-24h.ts", exportName: "KEIHAN_KYOTO_24H", id: "pass_TRN_KYO_KHK24", cities: ["京都"],
+    groupName: "京阪 KYOTO SIGHTSEEING PASS", passName: "24hours", summary: "京阪電車京都範圍第一次使用起 24 小時無限搭（範圍依地圖）。" },
+  kh_osaka_metro: { file: "keihan-osaka-metro-1day.ts", exportName: "KEIHAN_OSAKA_METRO_1DAY", id: "pass_TRN_KSI_KHOM1", cities: ["大阪", "京都"],
+    groupName: "京阪 KYOTO-OSAKA SIGHTSEEING PASS", passName: "1day（Osaka Metro 版）", summary: "京阪本線、宇治線、交野線加大阪地鐵、市營巴士一天無限搭。" },
+  kintetsu_1day: { file: "kintetsu-rail-pass-1day.ts", exportName: "KINTETSU_RAIL_PASS_1DAY", id: "pass_TRN_KSI_KRP1", cities: ["大阪", "京都", "奈良"],
+    groupName: "KINTETSU RAIL PASS", passName: "1day", summary: "近鐵大阪難波－奈良、京都－筒井等指定區間加奈良公園一帶奈良交通巴士一天；特急要另買特急券。" },
+  kintetsu_2day: { file: "kintetsu-rail-pass-2day.ts", exportName: "KINTETSU_RAIL_PASS_2DAY", id: "pass_TRN_KSI_KRP2", cities: ["大阪", "京都", "奈良"],
+    groupName: "KINTETSU RAIL PASS", passName: "2day", summary: "大阪、奈良、京都府內近鐵全線加奈良交通指定區域巴士連續 2 天；特急要另買特急券。" },
+  kintetsu_5day: { file: "kintetsu-rail-pass-5day.ts", exportName: "KINTETSU_RAIL_PASS_5DAY", id: "pass_TRN_KSI_KRP5", cities: ["大阪", "京都", "奈良"], region: "關西＋三重＋名古屋",
+    groupName: "KINTETSU RAIL PASS", passName: "5day", summary: "近鐵全線（到伊勢、名古屋）連續 5 天；特急要另買特急券。" },
+  kintetsu_5dayplus: { file: "kintetsu-rail-pass-5dayplus.ts", exportName: "KINTETSU_RAIL_PASS_5DAYPLUS", id: "pass_TRN_KSI_KRP5P", cities: ["大阪", "京都", "奈良"], region: "關西＋三重＋名古屋",
+    groupName: "KINTETSU RAIL PASS", passName: "5day plus", summary: "近鐵全線連續 5 天，加奈良交通、三重交通指定巴士；特急要另買特急券。" },
+  kobe_machimeguri_area: { file: "kobe-machimeguri-area.ts", exportName: "KOBE_MACHIMEGURI_AREA", id: "pass_TRN_KOB_MACHI", cities: ["神戶"],
+    groupName: "神戸街めぐり1dayクーポン", passName: "神戸エリア版", summary: "神戶地鐵新神戶－新長田與海岸線、神戶高速線、港灣人工島線一天，附一張 ¥800 設施券（不算錢）。" },
+  kobe_machimeguri_hankyu: { file: "kobe-machimeguri-hankyu.ts", exportName: "KOBE_MACHIMEGURI_HANKYU", id: "pass_TRN_KOB_MACHIHK", cities: ["神戶", "大阪", "京都"],
+    groupName: "神戸街めぐり1dayクーポン", passName: "阪急拡大版", summary: "神戶エリア版範圍再加阪急全線一天，附一張 ¥800 設施券（不算錢）。" },
   ssnk: { file: "ssnk.ts", exportName: "SSNK", id: "pass_RAIL_SSNK", cities: ["大阪", "廣島", "福岡"], region: "關西＋山陽山陰＋北九州",
     groupName: "Sanyo-San'in Northern Kyushu Pass", passName: "7日", summary: "關西到北九州的 JR 西日本、JR 九州，山陽新幹線新大阪－博多、九州新幹線博多－熊本，連續 7 天。" },
+  // 2026-12-10 福岡通票 7 張（8 種）：付費凍結期間由對話中的 Claude（Sonnet 5.5）讀原文與核對（verify 也是對話做的，不是獨立 AI），
+  // 所以畫面的 rawTerms 會寫 claude-session/sonnet-5.5；City Pass、SUNQ、JR 的涵蓋範圍原文沒列，規則標「沒寫清楚」。額度入帳後建議用 API 獨立重讀
+  fk_citypass_city: { file: "fukuoka-citypass-city.ts", exportName: "FUKUOKA_CITYPASS_CITY", id: "pass_TRN_FUK_CITYPASS", cities: ["福岡"], category: "transport",
+    groupName: "FUKUOKA TOURIST CITY PASS", passName: "福岡市 1日", summary: "福岡市內巴士、電車、地鐵、渡輪一日無限搭（頁面沒列業者與路線）；只賣給短期簽證的海外旅客；景點折扣只記錄。" },
+  fk_citypass_dazaifu: { file: "fukuoka-citypass-dazaifu.ts", exportName: "FUKUOKA_CITYPASS_DAZAIFU", id: "pass_TRN_FUK_CITYPASS_DZF", cities: ["福岡", "太宰府"], category: "transport",
+    groupName: "FUKUOKA TOURIST CITY PASS", passName: "福岡市＋太宰府 1日", summary: "福岡市與太宰府的巴士、電車、地鐵、渡輪一日無限搭（頁面沒列業者與路線），不含太宰府旅人巴士；只賣給短期簽證的海外旅客。" },
+  fk_subway_1day: { file: "fukuoka-subway-1day.ts", exportName: "FUKUOKA_SUBWAY_1DAY", id: "pass_TRN_FUK_SUBWAY1D", cities: ["福岡"], category: "transport",
+    groupName: "福岡市地下鐵", passName: "1 DAY PASS", summary: "福岡市地下鐵全線（空港線、箱崎線、七隈線）一日無限搭；售票機買的只能當天用。" },
+  fk_nishitetsu_dazaifu_yanagawa: { file: "fukuoka-nishitetsu-dazaifu-yanagawa.ts", exportName: "FUKUOKA_NISHITETSU_DAZAIFU_YANAGAWA", id: "pass_TRN_FUK_NT_DZY", cities: ["福岡", "太宰府", "柳川"], category: "transport",
+    groupName: "西鐵 太宰府・柳川観光きっぷ", passName: "數位券", summary: "天神（或薬院）⇔太宰府⇔柳川的西鐵電車來回，加柳川遊船（只限松月乗船場、15:00 前受理），使用開始日起 2 日內；數位券。" },
+  fk_jr_kyushu_north_3: { file: "fukuoka-jr-kyushu-north-3.ts", exportName: "FUKUOKA_JR_KYUSHU_NORTH_3", id: "pass_RAIL_JRKYUSHU_NORTH3", cities: ["福岡", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
+    groupName: "JR KYUSHU RAIL PASS 北九州", passName: "3日", summary: "熊本・三角以北、大分以北的 JR 九州普通列車與特急、九州新幹線博多－熊本，連續 3 天；不含博多－小倉的山陽新幹線。限外國短期旅客。" },
+  fk_jr_kyushu_north_5: { file: "fukuoka-jr-kyushu-north-5.ts", exportName: "FUKUOKA_JR_KYUSHU_NORTH_5", id: "pass_RAIL_JRKYUSHU_NORTH5", cities: ["福岡", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
+    groupName: "JR KYUSHU RAIL PASS 北九州", passName: "5日", summary: "熊本・三角以北、大分以北的 JR 九州普通列車與特急、九州新幹線博多－熊本，連續 5 天；不含博多－小倉的山陽新幹線。限外國短期旅客。" },
+  fk_sunq_north_3: { file: "fukuoka-sunq-north-3.ts", exportName: "FUKUOKA_SUNQ_NORTH_3", id: "pass_TRN_FUK_SUNQN3", cities: ["福岡", "太宰府", "柳川", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
+    groupName: "SUNQ PASS 北部九州", passName: "3日（數位）", summary: "北部九州（下關、福岡、佐賀、長崎、大分、熊本）的高速巴士、市區巴士與部分渡輪，第一次使用起 5 天內任選 3 天；數位券。不含夜行巴士。" },
+  fk_sunq_north_2: { file: "fukuoka-sunq-north-2.ts", exportName: "FUKUOKA_SUNQ_NORTH_2", id: "pass_TRN_FUK_SUNQN2", cities: ["福岡", "太宰府", "柳川", "北九州", "由布院", "別府"], region: "北部九州", category: "transport",
+    groupName: "SUNQ PASS 北部九州", passName: "2日（電子票）", summary: "北部九州（福岡、佐賀、長崎、大分、熊本＋下關、長門）的高速巴士、市內路線巴士與部分輪船，連續 3 日內任選 2 日；電子票，成人兒童同價。不含福岡～長門湯本溫泉、福岡～鹿兒島夜行巴士。" },
+  fk_jr_mobile_wide: { file: "fukuoka-jr-mobile-wide.ts", exportName: "FUKUOKA_JR_MOBILE_WIDE", id: "pass_RAIL_JRKYUSHU_MOBILE_FUKUOKA2", cities: ["福岡", "太宰府", "北九州"], region: "北部九州", category: "transport",
+    groupName: "JR 九州 Mobile Pass FUKUOKA WIDE", passName: "2日", summary: "福岡近郊（含門司港）的 JR 九州普通、快速列車與特急自由席，連續 2 天；手機電子票，限外國短期旅客。不含九州新幹線博多～久留米、山陽新幹線、綠色車廂、地下鐵與巴士。" },
+  fk_nishitetsu_bus_city: { file: "fukuoka-nishitetsu-bus-city.ts", exportName: "FUKUOKA_NISHITETSU_BUS_CITY", id: "pass_TRN_FUK_NTBUSCITY", cities: ["福岡"], category: "transport",
+    groupName: "西鐵巴士 福岡市內 1 日自由乘車券", passName: "1日（紙券）", summary: "福岡市內的西鐵路線巴士一日無限搭；刮刮卡式紙券，窗口購買。數位 6／24 小時券是另一種票，這裡沒讀。" },
+  fk_nishitetsu_1day: { file: "fukuoka-nishitetsu-1day.ts", exportName: "FUKUOKA_NISHITETSU_1DAY", id: "pass_TRN_FUK_NT1DAY", cities: ["福岡", "太宰府", "柳川"], category: "transport",
+    groupName: "西鐵 FUKUOKA 1DAY PASS", passName: "1日", summary: "西鐵天神大牟田線福岡（天神）～柳川、太宰府線、甘木線，加福岡、久留米、佐賀、筑豐的西鐵路線巴士一日無限搭；不含柳川遊船。" },
+  // 2026-12-11 德國：慕尼黑＋新天鵝堡、柏林（對話中的 Sonnet 5.5 讀，程式檢查通過，契約 v3.30 決定 66）。
+  // Munich City Pass、Munich Card 多日版：效期「所選第一天到最後一天的隔天 6:00」，照契約 v3.31 第三十二節寫 dayBoundary 06:00
+  //（Munich Card 原文跟 City Pass 同一句，一起填；24 小時版照開卡時刻算，不填）
+  muc_citypass_1: { file: "munich-city-pass-1.ts", exportName: "MUNICH_CITY_PASS_1", id: "pass_ATT_MUC_CP1", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "1 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 1 天、到期隔天 6:00。" },
+  muc_card_1: { file: "munich-card-1.ts", exportName: "MUNICH_CARD_1", id: "pass_TRN_MUC_MC1", cities: ["慕尼黑"],
+    groupName: "Munich Card", passName: "1 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，開卡起 24 小時；景點只有折扣（不含門票）。" },
+  muc_citypass_2: { file: "munich-city-pass-2.ts", exportName: "MUNICH_CITY_PASS_2", id: "pass_ATT_MUC_CP2", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "2 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 2 天、到期隔天 6:00。" },
+  muc_card_2: { file: "munich-card-2.ts", exportName: "MUNICH_CARD_2", id: "pass_TRN_MUC_MC2", cities: ["慕尼黑"], dayBoundary: "06:00",
+    groupName: "Munich Card", passName: "2 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，所選日起 2 天、到期隔天 6:00；景點只有折扣（不含門票）。" },
+  muc_citypass_3: { file: "munich-city-pass-3.ts", exportName: "MUNICH_CITY_PASS_3", id: "pass_ATT_MUC_CP3", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "3 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 3 天、到期隔天 6:00。" },
+  muc_card_3: { file: "munich-card-3.ts", exportName: "MUNICH_CARD_3", id: "pass_TRN_MUC_MC3", cities: ["慕尼黑"], dayBoundary: "06:00",
+    groupName: "Munich Card", passName: "3 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，所選日起 3 天、到期隔天 6:00；景點只有折扣（不含門票）。" },
+  muc_citypass_4: { file: "munich-city-pass-4.ts", exportName: "MUNICH_CITY_PASS_4", id: "pass_ATT_MUC_CP4", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "4 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 4 天、到期隔天 6:00。" },
+  muc_card_4: { file: "munich-card-4.ts", exportName: "MUNICH_CARD_4", id: "pass_TRN_MUC_MC4", cities: ["慕尼黑"], dayBoundary: "06:00",
+    groupName: "Munich Card", passName: "4 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，所選日起 4 天、到期隔天 6:00；景點只有折扣（不含門票）。" },
+  muc_citypass_5: { file: "munich-city-pass-5.ts", exportName: "MUNICH_CITY_PASS_5", id: "pass_ATT_MUC_CP5", cities: ["慕尼黑"], category: "attraction", dayBoundary: "06:00",
+    groupName: "Munich City Pass", passName: "5 日（Zone M）", summary: "慕尼黑 44 個景點免費（王宮、寧芬堡、德意志博物館等），加 Zone M 市區交通，所選日起 5 天、到期隔天 6:00。" },
+  muc_card_5: { file: "munich-card-5.ts", exportName: "MUNICH_CARD_5", id: "pass_TRN_MUC_MC5", cities: ["慕尼黑"], dayBoundary: "06:00",
+    groupName: "Munich Card", passName: "5 日（Zone M）", summary: "慕尼黑 Zone M 市區交通無限搭，所選日起 5 天、到期隔天 6:00；景點只有折扣（不含門票）。" },
+  muc_schloss_14d: { file: "bavarian-palaces-14d.ts", exportName: "BAVARIAN_PALACES_14D", id: "pass_ATT_BAV_SB14", cities: ["慕尼黑", "福森"], region: "巴伐利亞", category: "attraction",
+    groupName: "巴伐利亞城堡管理局", passName: "14 日票", summary: "新天鵝堡、林德霍夫、慕尼黑王宮、寧芬堡等 40 多處城堡各一次，第一次參觀起 14 天；不含高天鵝堡，新天鵝堡網購場次另付預約費。" },
+  // Bayern-Ticket：平日 9:00 起、週末假日 0:00 起，都到隔天 3:00（契約 v3.31 第三十二節：12/24、12/31 照平日算，保守）
+  muc_bayern_ticket: { file: "bayern-ticket.ts", exportName: "BAYERN_TICKET", id: "pass_RAIL_BAV_BYT", cities: ["慕尼黑", "福森"], region: "巴伐利亞",
+    groupName: "Bayern-Ticket", passName: "1 人（二等）", summary: "巴伐利亞全州區域火車、市區交通一天無限搭（可到薩爾斯堡車站），平日 9:00 起、到隔天 3:00；不含 ICE、IC。",
+    dayBoundary: "03:00",
+    hoursOfUse: [
+      { from: "09:00", weekdays: [1, 2, 3, 4, 5], evidence: [{ sourceId: "by", quote: "An einem Tag Ihrer Wahl von 9 Uhr bis 3 Uhr des nächsten Tages." }] },
+      { evidence: [{ sourceId: "by", quote: "An Wochenenden, Feiertagen (inklusive Mariä Himmelfahrt) sowie am 24. und 31. Dezember von 0 bis 3 Uhr des nächsten Tages." }] },
+    ] },
+  ber_wc_ab_2d: { file: "berlin-welcomecard-ab-2d.ts", exportName: "BERLIN_WELCOMECARD_AB_2D", id: "pass_TRN_BER_WCAB2", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "48 小時（AB 區）", summary: "柏林 AB 區交通無限搭 48 小時；景點只有折扣（不含門票）。" },
+  ber_wc_ai_2d: { file: "berlin-welcomecard-all-inclusive-2d.ts", exportName: "BERLIN_WELCOMECARD_AI_2D", id: "pass_ATT_BER_WCAI2", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "48 小時", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）48 小時。" },
+  ber_wc_ab_3d: { file: "berlin-welcomecard-ab-3d.ts", exportName: "BERLIN_WELCOMECARD_AB_3D", id: "pass_TRN_BER_WCAB3", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "72 小時（AB 區）", summary: "柏林 AB 區交通無限搭 72 小時；景點只有折扣（不含門票）。" },
+  ber_wc_ai_3d: { file: "berlin-welcomecard-all-inclusive-3d.ts", exportName: "BERLIN_WELCOMECARD_AI_3D", id: "pass_ATT_BER_WCAI3", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "72 小時", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）72 小時。" },
+  ber_wc_ab_4d: { file: "berlin-welcomecard-ab-4d.ts", exportName: "BERLIN_WELCOMECARD_AB_4D", id: "pass_TRN_BER_WCAB4", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "4 天（AB 區）", summary: "柏林 AB 區交通無限搭 4 天；景點只有折扣（不含門票）。" },
+  ber_wc_ai_4d: { file: "berlin-welcomecard-all-inclusive-4d.ts", exportName: "BERLIN_WELCOMECARD_AI_4D", id: "pass_ATT_BER_WCAI4", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "4 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）4 天。" },
+  ber_wc_ab_5d: { file: "berlin-welcomecard-ab-5d.ts", exportName: "BERLIN_WELCOMECARD_AB_5D", id: "pass_TRN_BER_WCAB5", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "5 天（AB 區）", summary: "柏林 AB 區交通無限搭 5 天；景點只有折扣（不含門票）。" },
+  ber_wc_ai_5d: { file: "berlin-welcomecard-all-inclusive-5d.ts", exportName: "BERLIN_WELCOMECARD_AI_5D", id: "pass_ATT_BER_WCAI5", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "5 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）5 天。" },
+  ber_wc_ab_6d: { file: "berlin-welcomecard-ab-6d.ts", exportName: "BERLIN_WELCOMECARD_AB_6D", id: "pass_TRN_BER_WCAB6", cities: ["柏林"],
+    groupName: "Berlin WelcomeCard", passName: "6 天（AB 區）", summary: "柏林 AB 區交通無限搭 6 天；景點只有折扣（不含門票）。" },
+  ber_wc_ai_6d: { file: "berlin-welcomecard-all-inclusive-6d.ts", exportName: "BERLIN_WELCOMECARD_AI_6D", id: "pass_ATT_BER_WCAI6", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard all inclusive", passName: "6 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）6 天。" },
+  ber_wc_museum_island_72h: { file: "berlin-welcomecard-museum-island.ts", exportName: "BERLIN_WELCOMECARD_MUSEUM_ISLAND", id: "pass_ATT_BER_WCMI", cities: ["柏林"], category: "attraction",
+    groupName: "Berlin WelcomeCard", passName: "博物館島 72 小時（AB 區）", summary: "博物館島 6 館免費，加柏林 AB 區交通 72 小時。" },
+  ber_museum_pass: { file: "museum-pass-berlin.ts", exportName: "MUSEUM_PASS_BERLIN", id: "pass_ATT_BER_MP3", cities: ["柏林"], category: "attraction",
+    groupName: "Museum Pass Berlin", passName: "3 天", summary: "柏林 30 多個博物館（博物館島、文化廣場等）連續 3 天免費；不含交通，部分館要先訂時段。" },
+  // 2026-12-11 東京＋箱根、鎌倉、河口湖 27 張（2026-12-10 對話中的 Claude 讀，程式檢查；Camilla 選乙＝範圍含河口湖）。
+  // 原文只寫「指定區域」的巴士、JR 23 區標「沒寫清楚」，引擎顯示「可能再省」、不算免費
+  tk_subway_24h: { file: "tokyo-subway-24h.ts", exportName: "TOKYO_SUBWAY_24H", id: "pass_TRN_TYO_SUB24", cities: ["東京"], category: "transport",
+    groupName: "Tokyo Subway Ticket", passName: "24 小時", summary: "東京 Metro 與都營地下鐵全線，第一次使用起 24 小時無限搭；限訪日旅客等指定對象購買。" },
+  tk_subway_48h: { file: "tokyo-subway-48h.ts", exportName: "TOKYO_SUBWAY_48H", id: "pass_TRN_TYO_SUB48", cities: ["東京"], category: "transport",
+    groupName: "Tokyo Subway Ticket", passName: "48 小時", summary: "東京 Metro 與都營地下鐵全線，第一次使用起 48 小時無限搭；限訪日旅客等指定對象購買。" },
+  tk_subway_72h: { file: "tokyo-subway-72h.ts", exportName: "TOKYO_SUBWAY_72H", id: "pass_TRN_TYO_SUB72", cities: ["東京"], category: "transport",
+    groupName: "Tokyo Subway Ticket", passName: "72 小時", summary: "東京 Metro 與都營地下鐵全線，第一次使用起 72 小時無限搭；限訪日旅客等指定對象購買。" },
+  tk_metro_24h: { file: "tokyo-metro-24h.ts", exportName: "TOKYO_METRO_24H", id: "pass_TRN_TYO_METRO24", cities: ["東京"], category: "transport",
+    groupName: "東京 Metro 24 小時券", passName: "24 小時", summary: "只含東京 Metro 9 條線（不含都營），第一次過閘門起 24 小時無限搭。" },
+  tk_metro_toei_1day: { file: "tokyo-metro-toei-1day.ts", exportName: "TOKYO_METRO_TOEI_1DAY", id: "pass_TRN_TYO_COMMON1D", cities: ["東京"], category: "transport",
+    groupName: "東京 Metro・都營地下鐵共通一日券", passName: "1 日", summary: "東京 Metro 與都營地下鐵全線，使用當天到末班車無限搭。" },
+  tk_toei_1day: { file: "tokyo-toei-1day.ts", exportName: "TOKYO_TOEI_1DAY", id: "pass_TRN_TYO_TOEI1D", cities: ["東京"], category: "transport",
+    groupName: "都營一日券（Toei 1Day Pass）", passName: "1 日", summary: "都營地下鐵、都營巴士、都電荒川線、日暮里舍人線，使用當天無限搭；不含東京 Metro。" },
+  tk_jr_tokyo_free: { file: "tokyo-jr-tokyo-free.ts", exportName: "TOKYO_JR_TOKYO_FREE", id: "pass_TRN_TYO_TOKYOFREE", cities: ["東京"], category: "transport",
+    groupName: "東京一日券（東京フリーきっぷ）", passName: "1 日", summary: "東京 23 區內 JR 普通快速自由席、東京 Metro、都營地下鐵、都營巴士、都電、日暮里舍人線，當天無限搭；JR 範圍原文沒列站。" },
+  tk_jr_tokunai: { file: "tokyo-jr-tokunai.ts", exportName: "TOKYO_JR_TOKUNAI", id: "pass_RAIL_TYO_TOKUNAI", cities: ["東京"], category: "transport",
+    groupName: "JR 都區內 Pass", passName: "1 日", summary: "東京 23 區內 JR 東日本普通、快速列車自由席，當天無限搭；原文沒列站。" },
+  tk_grutto: { file: "tokyo-grutto.ts", exportName: "TOKYO_GRUTTO", id: "pass_ATT_TYO_GRUTTO", cities: ["東京"], category: "attraction",
+    groupName: "Tokyo Museum Grutto Pass 2026", passName: "2 個月", summary: "東京都內外 94 處博物館、美術館、動物園、庭園各免費一次，另 14 處打折；第一次使用起 2 個月，最晚 2027-03-31。" },
+  tk_city_pass: { file: "tokyo-city-pass.ts", exportName: "TOKYO_CITY_PASS", id: "pass_TRN_TYO_CITYPASS1D", cities: ["東京"], category: "transport",
+    groupName: "Tokyo City Pass", passName: "1 日基本版", summary: "東京 Metro 與都營地下鐵 24 小時，加 6 項體驗（淺草寺、築地玉子燒等，多為體驗不是入場）；比價用平常價 ¥2,400，官網常有限時價。" },
+  tk_greater_tokyo: { file: "tokyo-greater-tokyo.ts", exportName: "TOKYO_GREATER_TOKYO", id: "pass_TRN_TYO_GREATER5D", cities: ["東京", "鎌倉"], region: "東京近郊", category: "transport",
+    groupName: "Greater Tokyo Pass", passName: "5 日", summary: "東京近郊 13 家私鐵、地鐵與都營巴士連續 5 天無限搭（不含 JR、箱根）；限訪日旅客。各家可搭範圍只在地圖，標不確定。" },
+  hk_freepass_shinjuku_2d: { file: "hakone-freepass-shinjuku-2d.ts", exportName: "HAKONE_FREEPASS_SHINJUKU_2D", id: "pass_TRN_HKN_FREE_SJK2", cities: ["東京", "箱根"], region: "東京＋箱根", category: "transport",
+    groupName: "Hakone Freepass", passName: "新宿出發 2 日", summary: "新宿⇔小田原來回小田急，加箱根登山電車、纜車、空中纜車、海賊船，連續 2 天；浪漫特快要另買特急券；箱根巴士只寫指定區域。" },
+  hk_freepass_shinjuku_3d: { file: "hakone-freepass-shinjuku-3d.ts", exportName: "HAKONE_FREEPASS_SHINJUKU_3D", id: "pass_TRN_HKN_FREE_SJK3", cities: ["東京", "箱根"], region: "東京＋箱根", category: "transport",
+    groupName: "Hakone Freepass", passName: "新宿出發 3 日", summary: "新宿⇔小田原來回小田急，加箱根登山電車、纜車、空中纜車、海賊船，連續 3 天；浪漫特快要另買特急券；箱根巴士只寫指定區域。" },
+  hk_freepass_odawara_2d: { file: "hakone-freepass-odawara-2d.ts", exportName: "HAKONE_FREEPASS_ODAWARA_2D", id: "pass_TRN_HKN_FREE_ODW2", cities: ["箱根"], category: "transport",
+    groupName: "Hakone Freepass", passName: "小田原出發 2 日", summary: "只含箱根區：箱根登山電車、纜車、空中纜車、海賊船，連續 2 天；新宿到小田原要另買；箱根巴士只寫指定區域。" },
+  hk_freepass_odawara_3d: { file: "hakone-freepass-odawara-3d.ts", exportName: "HAKONE_FREEPASS_ODAWARA_3D", id: "pass_TRN_HKN_FREE_ODW3", cities: ["箱根"], category: "transport",
+    groupName: "Hakone Freepass", passName: "小田原出發 3 日", summary: "只含箱根區：箱根登山電車、纜車、空中纜車、海賊船，連續 3 天；新宿到小田原要另買；箱根巴士只寫指定區域。" },
+  hk_kamakura_pass: { file: "hakone-kamakura-pass.ts", exportName: "HAKONE_KAMAKURA_PASS", id: "pass_TRN_HKN_KAMAKURA3", cities: ["東京", "箱根", "鎌倉"], region: "東京＋箱根＋鎌倉", category: "transport",
+    groupName: "Hakone Kamakura Pass", passName: "3 日", summary: "小田急全線、江之電、箱根登山電車、纜車、空中纜車、海賊船，連續 3 天；浪漫特快要另買；箱根巴士只寫指定區域。" },
+  km_enoshima_shinjuku: { file: "enoshima-kamakura-shinjuku.ts", exportName: "ENOSHIMA_KAMAKURA_SHINJUKU", id: "pass_TRN_KMK_ENO_SJK", cities: ["東京", "鎌倉"], region: "東京＋鎌倉", category: "transport",
+    groupName: "Enoshima-Kamakura Freepass", passName: "新宿出發", summary: "新宿⇔藤澤來回小田急，加江之電全線與江之島鎌倉區小田急，1 天；區內小田急路線原文沒列。" },
+  km_enoshima_fujisawa: { file: "enoshima-kamakura-fujisawa.ts", exportName: "ENOSHIMA_KAMAKURA_FUJISAWA", id: "pass_TRN_KMK_ENO_FJS", cities: ["鎌倉"], category: "transport",
+    groupName: "Enoshima-Kamakura Freepass", passName: "藤澤出發", summary: "江之電全線，加江之島鎌倉區小田急，1 天；區內小田急路線原文沒列。" },
+  km_noriorikun: { file: "enoden-noriorikun.ts", exportName: "ENODEN_NORIORIKUN", id: "pass_TRN_KMK_NORIORI", cities: ["鎌倉"], category: "transport",
+    groupName: "江之電一日券（のりおりくん）", passName: "1 日", summary: "江之電全線當天無限搭，沿線設施有優惠。" },
+  kg_fuji_hakone: { file: "fuji-hakone-pass.ts", exportName: "FUJI_HAKONE_PASS", id: "pass_TRN_KGC_FUJIHAKONE", cities: ["東京", "箱根", "河口湖"], region: "東京＋箱根＋富士山", category: "transport",
+    groupName: "Fuji Hakone Pass", passName: "3 日", summary: "新宿⇔小田原小田急、箱根周遊交通、富士急電車與指定巴士，連續 3 天；新宿⇔大月 JR、高速巴士要另付；兩區巴士只寫指定區域。" },
+  kg_jr_tokyo_wide: { file: "jr-tokyo-wide.ts", exportName: "JR_TOKYO_WIDE", id: "pass_RAIL_TYO_JRWIDE3", cities: ["東京", "鎌倉", "河口湖"], region: "關東", category: "transport",
+    groupName: "JR TOKYO Wide Pass", passName: "3 日", summary: "關東 JR 東日本（含新幹線指定區間）、東京單軌、富士急、伊豆急等，連續 3 天；不含東海道新幹線；綠色車廂要另付。" },
+  kg_mtfuji_1d: { file: "mtfuji-pass-1d.ts", exportName: "MTFUJI_PASS_1D", id: "pass_TRN_KGC_MTFUJI1", cities: ["河口湖"], category: "transport",
+    groupName: "Mt.Fuji Pass", passName: "1 日", summary: "富士山周邊巴士與電車 1 天，含熱門遊樂設施入場；原文沒列業者與路線，交通標不確定。" },
+  kg_mtfuji_2d: { file: "mtfuji-pass-2d.ts", exportName: "MTFUJI_PASS_2D", id: "pass_TRN_KGC_MTFUJI2", cities: ["河口湖"], category: "transport",
+    groupName: "Mt.Fuji Pass", passName: "2 日", summary: "富士山周邊巴士與電車 2 天，含熱門遊樂設施入場；原文沒列業者與路線，交通標不確定。" },
+  kg_mtfuji_3d: { file: "mtfuji-pass-3d.ts", exportName: "MTFUJI_PASS_3D", id: "pass_TRN_KGC_MTFUJI3", cities: ["河口湖"], category: "transport",
+    groupName: "Mt.Fuji Pass", passName: "3 日", summary: "富士山周邊巴士與電車 3 天，含熱門遊樂設施入場；原文沒列業者與路線，交通標不確定。" },
+  kg_fujikyu_rail_bus_2d: { file: "fujikyu-rail-bus-2d.ts", exportName: "FUJIKYU_RAIL_BUS_2D", id: "pass_TRN_KGC_RAILBUS2", cities: ["河口湖"], category: "transport",
+    groupName: "富士急 Rail & Bus Pass", passName: "2 日", summary: "富士急電車全線、指定路線巴士與富士五湖一般路線巴士，連續 2 天；不含高速巴士、登山巴士；手機票。" },
+  kg_lake_bus_1d: { file: "kawaguchiko-lake-bus-1d.ts", exportName: "KAWAGUCHIKO_LAKE_BUS_1D", id: "pass_TRN_KGC_LAKEBUS1", cities: ["河口湖"], category: "transport",
+    groupName: "河口湖・西湖・本栖湖周遊巴士", passName: "1 日", summary: "河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士 1 天；手機票。" },
+  kg_lake_bus_2d: { file: "kawaguchiko-lake-bus-2d.ts", exportName: "KAWAGUCHIKO_LAKE_BUS_2D", id: "pass_TRN_KGC_LAKEBUS2", cities: ["河口湖"], category: "transport",
+    groupName: "河口湖・西湖・本栖湖周遊巴士", passName: "2 日", summary: "河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士連續 2 天；手機票。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -265,6 +624,7 @@ const scopeText = (s: any) =>
   : s?.kind === "listed_lines" ? `只有這些路線：${(s.lines ?? []).map((l: any) => l.nameInTerms).join("、")}`
   : s?.kind === "listed_stations" ? `車站清單 ${(s.stations ?? []).length} 站${s.incomplete ? "（不完整）" : "（完整）"}：${(s.stations ?? []).map((x: any) => x.nameInTerms).join("、")}`
   : s?.kind === "map_area" ? `依範圍判斷（${s.note ?? ""}）`
+  : s?.kind === "geo_area" ? `地理範圍 ${(s.areas ?? []).join("、")}${s.exceptAreas?.length ? `，不含 ${s.exceptAreas.join("、")}` : ""}（${s.note ?? ""}）`
   : JSON.stringify(s);
 const CERTAINTY = { stated: "寫清楚", unclear: "沒寫清楚", conflicting: "來源衝突" } as Record<string, string>;
 const offerText = (o: any) =>
@@ -294,8 +654,8 @@ export const ITEMS: Item[] = [
     ].filter(Boolean).join("、") : "每天"] },
   { key: "coverage", label: "涵蓋設施（票價已包含）", hint: "買了票就能免費進去的設施。只是出示票券打折、送東西的不算，那些在第二段的「折扣與優惠」。", money: true, alwaysReview: false,
     get: r => r.coverage ?? [], set: (r, v) => { r.coverage = v; },
-    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.discount ? `${c.discount.kind}:${c.discount.value}` : ""}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${norm(c.nameInTerms)}`))),
-    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}` : c.mode === "discount" ? (c.discount?.kind === "percent" ? `折 ${c.discount.value}%` : `折抵 ${c.discount?.value}`) : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.note ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
+    canon: v => JSON.stringify(sorted((v ?? []).map((c: any) => `${c.mode}|${c.discount ? `${c.discount.kind}:${c.discount.value}` : ""}|${c.quota ?? ""}|${norm(c.quotaGroup)}|${norm(c.quotaSlot)}|${norm(c.nameInTerms)}`))),
+    show: v => (v ?? []).length ? v.map((c: any) => `${c.nameInTerms}｜${c.mode === "quota" ? `${c.quotaGroup ? `${c.quotaGroup} 組` : ""}任選 ${c.quota}${c.quotaSlot ? `（第 ${c.quotaSlot} 項，多選一）` : ""}` : c.mode === "discount" ? (c.discount?.kind === "percent" ? `折 ${c.discount.value}%` : `折抵 ${c.discount?.value}`) : "免費"}${(c.conditions ?? []).length ? `｜${c.conditions.map((k: any) => k.text ?? k.note ?? k.kind).join("、")}` : ""}`) : ["沒有"] },
   { key: "rules", label: "交通規則", hint: "這張票可以搭哪些交通工具、哪些範圍。", money: true, alwaysReview: false,
     get: r => r.transportCoverage?.rules ?? [], set: (r, v) => { r.transportCoverage = { ...(r.transportCoverage ?? {}), rules: v }; },
     canon: v => JSON.stringify(sorted((v ?? []).map((x: any) => JSON.stringify({
@@ -489,7 +849,7 @@ ${list}
     console.log(`沿用上次的 AI 核對（${units.length} 條）`);
   } else {
     console.log(`核對 ${units.length} 條…`);
-    const g = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+    const g = await callAI([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
     r = g; res = JSON.parse(g.text).results as any[];
     writeFileSync(saved, JSON.stringify({ model: MODEL, usage: g.usage, keyTier: g.keyTier, count: units.length, results: res }, null, 2));
   }
@@ -562,7 +922,7 @@ ${list}
 
 只輸出 JSON：{"rules":[{"id":編號,"action":"…","set":{…},"stations":[…],"aliases":{…},"why":"一句繁體中文理由"}]}（用不到的欄位省略）`;
   console.log(`依回答提出修改：${answered.length} 條…`);
-  const r = await callGemini([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
+  const r = await callAI([{ role: "user", parts: [...fileParts(TICKETS[key]), { text: prompt }] }]);
   const res = JSON.parse(r.text).rules as any[];
   const ALLOWED = new Set(["keep", "drop", "unclear", "replace", "addStations"]);
   const rules = res.filter(x => answered[x.id] && ALLOWED.has(x.action)).map(x => {
@@ -600,10 +960,19 @@ function publish(key: string) {
   const src = cfg.variantOf?.key ?? key;
   const dir = join(runsDir, readdirSync(runsDir).filter(d => d.startsWith(`pipeline-${src}-`)).sort().at(-1)!);
   const units: any[] = JSON.parse(readFileSync(join(dir, "units.json"), "utf8"));
-  if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
   const reads = ["1", "2"].map(t => JSON.parse(readFileSync(join(dir, `read-${t}.json`), "utf8"))).filter(r => !r.error);
+  // 對話中的 Claude 讀的（reader: "conversation"，2026-12-10 決定 66）沒有 AI 核對這一步：
+  // 程式檢查全部通過的規則算進排名，檢查方式標 autocheck+session_read；有任何一條沒通過就不 publish（沒有是非題可以問）
+  const sessionRead = reads[0]?.reader === "conversation";
+  if (sessionRead) {
+    // 沒通過檢查但可以照樣上線的四種情況，合在 tolerate.ts 的 publishTolerates（程式審查 中7，2026-12-12）：
+    // 讀的人已標沒寫清楚或站表不完整的交通規則與除外、只卡在「寫清楚」這一關的衝突規則、人看過確認的欄位、起算方式留空
+    const failed = units.filter(u => !publishTolerates(u, cfg.humanConfirmed ?? []));
+    if (failed.length) throw new Error(`對話讀的通票有 ${failed.length} 條程式檢查沒通過，不能 publish：${failed.map(u => u.text.slice(0, 30)).join("；")}`);
+    for (const u of units) if (u.passed) u.final = "算進排名";
+  } else if (!units.every(u => u.final)) throw new Error("還沒跑 AI 核對（verify）");
   const [a] = reads.map(r => r.parsed);
-  const sheet = readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[src].name}.md`), "utf8");
+  const sheet = sessionRead ? "" : readFileSync(join(REVIEW_DIR, `【檢查】${TICKETS[src].name}.md`), "utf8");
   // 待回答的區塊照順序對到 final 不是「算進排名」的規則
   const blocks = sheet.split(/^### /m).slice(1).map(b => [...b.matchAll(/^- \[[xX]\] (.+?)(?:\s+✅.*)?$/gm)].map(m => m[1].trim())[0]);
   const pending = units.filter(u => u.final !== "算進排名");
@@ -722,7 +1091,7 @@ function publish(key: string) {
   // 售價等欄位沒通過、但 Camilla 在確認清單勾了「不用另外付錢」（＝她看過官網確認讀對了）也放行（2026-12-09）。
   // 為什麼：SSNK 效期讀對了（官網寫 7-day），只是 AI 附的原文是另一句，程式找不到數字 7；人看過確認，比程式比對字串可靠
   // 釜山 24H／48H 的起算也是這樣過的：值 first_use 讀對了，是 AI 核對把舊標籤「開始使用那天」當成自然日
-  const confirmed = (u: any) => POSITIVE.includes(u.answer);
+  const confirmed = (u: any) => POSITIVE.includes(u.answer) || !!cfg.humanConfirmed?.includes(u.field);
   // 起算方式有填值但沒通過（瑞士 Flex、半價卡，2026-12-09）：留空上線，不擋整張票。
   // 為什麼：跟上面「條款沒寫就留空」同一個理由（引擎算錢不看起算方式），而且留空也不會把讀錯的值放上去
   const startUnverified = (u: any) => u.field === "startTrigger" && u.value != null && u.final !== "算進排名" && !confirmed(u);
@@ -747,19 +1116,30 @@ function publish(key: string) {
 
   const { pass, error } = toPass(src, result);
   if (!pass) throw new Error(`組出來的通票格式不合格：${error}`);
+  if (cfg.fee) log.push(`售價 ${pass.price} 加手續費 ${cfg.fee.amount}（${cfg.fee.note}，pipeline 設定）`);
   const final = {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),
     ...(cfg.groupName ? { groupName: cfg.groupName } : {}), ...(cfg.passName ? { name: cfg.passName } : {}),
     ...(cfg.priceByDate ? { priceByDate: cfg.priceByDate } : {}),
+    ...(cfg.currency ? { currency: cfg.currency } : {}),
     ...(cfg.valueCap ? { valueCap: cfg.valueCap } : {}),
+    ...(cfg.dayBoundary ? { dayBoundary: cfg.dayBoundary } : {}),
+    ...(cfg.hoursOfUse ? { hoursOfUse: cfg.hoursOfUse } : {}),
+    ...(cfg.fee ? { price: Math.round((pass.price + cfg.fee.amount) * 100) / 100 } : {}),
     applicableArea: { cities: cfg.cities, ...(cfg.region ? { region: cfg.region } : {}) },
-    rawTerms: `由 AI 讀官方條款產生（${MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
+    // 模型名用讀條款那次記下的：publish 常在沒設 GEMINI_MODEL 的環境跑，用 MODEL 會寫成「（none）」顯示在畫面上
+    // 對話讀的沒有 AI 核對，說明文字照實寫（2026-12-11 發現義大利 16 張寫成「經 AI 核對」，下次 publish 會更正）
+    rawTerms: sessionRead
+      ? `由對話中的 Claude 讀官方條款產生（${reads[0].model}），經程式檢查（尚無 AI 獨立核對），每條規則附原文。${cfg.summary}`
+      : `由 AI 讀官方條款產生（${reads[0].modelVersion ?? MODEL}），經程式檢查與 AI 核對，每條規則附原文。${cfg.summary}`,
     // v3.4：不用 buyUrl。AI 沒讀出購買管道時，退回官方說明頁（不假裝是購票頁）
     purchaseChannels: pass.purchaseChannels?.length ? pass.purchaseChannels
       : [{ kind: "official_info" as const, name: "官方頁面", url: TICKETS[src].files[0].url }],
     provenance: { ...pass.provenance, source_name: TICKETS[src].files[0].name },
     // v3.7（決定 41）：記檢查方式。checkedAt＝AI 核對完成的時間
-    review: { model: reads[0].modelVersion ?? MODEL, checkedAt: statSync(join(dir, "verify.json")).mtime.toISOString(), method: "autocheck+ai_verify" as const },
+    review: sessionRead
+      ? { model: reads[0].model, checkedAt: statSync(join(dir, "units.json")).mtime.toISOString(), method: "autocheck+session_read" as const }
+      : { model: reads[0].modelVersion ?? MODEL, checkedAt: statSync(join(dir, "verify.json")).mtime.toISOString(), method: "autocheck+ai_verify" as const },
   };
   delete (final as any).buyUrl;
   if (cfg.variantOf) {
@@ -774,7 +1154,7 @@ function publish(key: string) {
  *
  * 由 npm run extract:pipeline -- publish ${key} 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 ${dir.replace(ROOT + "/", "")}；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
- * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
+ * ${sessionRead ? "由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。" : "可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。"}
 ${log.map(l => ` *   - ${l}`).join("\n")}
  */
 export const ${cfg.exportName}: Pass = PassSchema.parse(${JSON.stringify(final, null, 2)});
@@ -869,7 +1249,8 @@ function approve(key: string) {
     ...pass,
     id: cfg.id,
     applicableArea: { cities: cfg.cities },
-    rawTerms: `由 AI 讀官方條款產生（${MODEL}），影響金額的欄位已人工確認。${cfg.summary}`,
+    // 模型名用讀條款那次記下的：publish 常在沒設 GEMINI_MODEL 的環境跑，用 MODEL 會寫成「（none）」顯示在畫面上
+    rawTerms: `由 AI 讀官方條款產生（${reads[0].modelVersion ?? MODEL}），影響金額的欄位已人工確認。${cfg.summary}`,
     provenance: { ...pass.provenance, source_name: TICKETS[key].files[0].name },
     // 價格變動大時，人工找到的官方改正公告當依據（PRD 4.2）
     ...(announcement ? { sources: [...(pass.sources ?? []), { id: "price_announcement", tier: "official_other" as const, name: "官方改正公告（人工確認）", url: announcement, fetched_at: new Date().toISOString() }] } : {}),

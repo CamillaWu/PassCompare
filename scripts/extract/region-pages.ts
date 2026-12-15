@@ -18,7 +18,7 @@ import { join } from "path";
 import { spawn } from "child_process";
 import { tmpdir } from "os";
 import { existsSync, mkdtempSync, rmSync } from "fs";
-import { ROOT, MODEL, callGemini, requireEnv, htmlToText } from "./lib";
+import { ROOT, MODEL, callAI, requireEnv, htmlToText } from "./lib";
 import { REGIONS } from "./region";
 import { safeFetch, isPublicUrl, SafeFetchError } from "../../lib/safe-fetch";
 
@@ -275,7 +275,7 @@ ${text.slice(0, 12000)}`;
 async function aiRead(c: Check, name: string, issuer: string): Promise<void> {
   const text = c._text ?? "";
   if (!text || text.length < 200 || c.kind === "不採用") return;
-  const r = await callGemini([{ role: "user", parts: [{ text: readPrompt(name, issuer, text) }] }], { json: true });
+  const r = await callAI([{ role: "user", parts: [{ text: readPrompt(name, issuer, text) }] }], { json: true });
   c.aiUsage = r.usage;
   let a: any = {};
   try { a = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { return; }
@@ -362,7 +362,7 @@ async function main() {
     let urls = reuse ? (reused[t.family] ?? []) : t.aiUrls;
     let usage: any = null;
     if (!dry) {
-      const r = await callGemini([{ role: "user", parts: [{ text: prompt(t.name, t.issuer, region) }] }], { search: true });
+      const r = await callAI([{ role: "user", parts: [{ text: prompt(t.name, t.issuer, region) }] }], { search: true });
       usage = r.usage;
       let listed: string[] = [];
       try { listed = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).urls ?? []; } catch { /* 格式錯就只用搜尋來源 */ }
