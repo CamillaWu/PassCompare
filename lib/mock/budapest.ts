@@ -92,8 +92,8 @@ export const BUDAPEST_DATA: CityData = {
     }, { id: "tkt_BUD_MFAB", name: "常設展 (全票)", price: 5800, provenance: off("Museum of Fine Arts Budapest 官方票價頁", "https://www.mfab.hu/tickets/") }),
     one({
       id: "attr_BUD_005", name: "塞切尼溫泉 (Széchenyi Thermal Bath)", isPopular: true,
-      aliases: ["Széchenyi Thermal Bath", "Széchenyi Bath", "Széchenyi fürdő", "塞切尼浴池"],
-      description: "城市公園裡的大型溫泉。不在 Budapest Card 裡。",
+      aliases: ["Széchenyi Thermal Bath and Swimming Pool", "Széchenyi Thermal Bath", "Széchenyi Bath", "Széchenyi fürdő", "塞切尼浴池"],
+      description: "城市公園裡的大型溫泉。Budapest Card 不含門票，出示卡片打 8 折（官網寫 20% Discount）。",
       officialWebsite: "https://www.szechenyibath.hu/",
       location: { lat: 47.5186, lng: 19.0818 },
     }, { id: "tkt_BUD_SZECHENYI", name: "一日票含置物櫃 (平日)", price: 13200, description: "週一到週四 13,200 Ft；週五、週末 14,800 Ft；假日旺季 15,800 Ft。填平日價（較低）。", provenance: off("Széchenyi Thermal Bath 官方 2026 價目", "https://www.szechenyibath.hu/prices-2026") }),

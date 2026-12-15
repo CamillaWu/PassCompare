@@ -472,6 +472,82 @@ export const BUDAPEST_CARD_96H: Pass = PassSchema.parse({
           "quote": "Free\nOfficial budapest Castle Bus"
         }
       ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Széchenyi Thermal Bath and Swimming Pool",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bpspa",
+          "quote": "20% Discount\nSzéchenyi Thermal Bath and Swimming Pool"
+        },
+        {
+          "sourceId": "bpprice",
+          "quote": "Choose from more than 30 discounted activities and services: you can take advantage of discounts between 10% and 25% with your city card"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Rudas Thermal Bath and Swimming Pool",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bpspa",
+          "quote": "20% Discount\nRudas Thermal Bath and Swimming Pool"
+        },
+        {
+          "sourceId": "bpprice",
+          "quote": "Choose from more than 30 discounted activities and services: you can take advantage of discounts between 10% and 25% with your city card"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Palatinus Thermal Bath, Public and Wave Pool",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bpspa",
+          "quote": "20% Discount\nPalatinus Thermal Bath, Public and Wave Pool"
+        },
+        {
+          "sourceId": "bpprice",
+          "quote": "Choose from more than 30 discounted activities and services: you can take advantage of discounts between 10% and 25% with your city card"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Római Bath",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bpspa",
+          "quote": "20% Discount\nRómai Bath"
+        },
+        {
+          "sourceId": "bpprice",
+          "quote": "Choose from more than 30 discounted activities and services: you can take advantage of discounts between 10% and 25% with your city card"
+        }
+      ]
     }
   ],
   "perks": [
@@ -576,78 +652,6 @@ export const BUDAPEST_CARD_96H: Pass = PassSchema.parse({
         {
           "sourceId": "bpmus",
           "quote": "10% Discount\nHospital in the Rock — Nuclear Bunker"
-        },
-        {
-          "sourceId": "bpprice",
-          "quote": "Choose from more than 30 discounted activities and services: you can take advantage of discounts between 10% and 25% with your city card"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Széchenyi Thermal Bath and Swimming Pool",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "note": "出示 Budapest Card 打折（價格不含，另外付錢）",
-      "evidence": [
-        {
-          "sourceId": "bpspa",
-          "quote": "20% Discount\nSzéchenyi Thermal Bath and Swimming Pool"
-        },
-        {
-          "sourceId": "bpprice",
-          "quote": "Choose from more than 30 discounted activities and services: you can take advantage of discounts between 10% and 25% with your city card"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Rudas Thermal Bath and Swimming Pool",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "note": "出示 Budapest Card 打折（價格不含，另外付錢）",
-      "evidence": [
-        {
-          "sourceId": "bpspa",
-          "quote": "20% Discount\nRudas Thermal Bath and Swimming Pool"
-        },
-        {
-          "sourceId": "bpprice",
-          "quote": "Choose from more than 30 discounted activities and services: you can take advantage of discounts between 10% and 25% with your city card"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Palatinus Thermal Bath, Public and Wave Pool",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "note": "出示 Budapest Card 打折（價格不含，另外付錢）",
-      "evidence": [
-        {
-          "sourceId": "bpspa",
-          "quote": "20% Discount\nPalatinus Thermal Bath, Public and Wave Pool"
-        },
-        {
-          "sourceId": "bpprice",
-          "quote": "Choose from more than 30 discounted activities and services: you can take advantage of discounts between 10% and 25% with your city card"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Római Bath",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "note": "出示 Budapest Card 打折（價格不含，另外付錢）",
-      "evidence": [
-        {
-          "sourceId": "bpspa",
-          "quote": "20% Discount\nRómai Bath"
         },
         {
           "sourceId": "bpprice",
@@ -969,7 +973,7 @@ export const BUDAPEST_CARD_96H: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 96 小時。2026 版卡用到 2027-04-30。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-15T18:59:29.988Z",
+    "checkedAt": "2026-12-15T19:32:58.092Z",
     "method": "autocheck+session_read"
   }
 });
