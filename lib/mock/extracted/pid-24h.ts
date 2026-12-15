@@ -6,7 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish pid_24h 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-pid_24h-2026-12-09T19-39-22；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
-
+ *   - 排除加短名：Airport express AE → AE
  */
 export const PID_24H: Pass = PassSchema.parse({
   "id": "pass_TRN_PRG_PID24",
@@ -105,6 +105,17 @@ export const PID_24H: Pass = PassSchema.parse({
         "nameInTerms": "Airport express AE",
         "kind": "not_covered",
         "note": "機場快線 AE 不含",
+        "evidence": [
+          {
+            "sourceId": "pid",
+            "quote": "Can be used on PID trams, subway, buses, ferries, trains in Prague, except for vintage routes K, 41, 42 and Airport express AE."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "AE",
+        "kind": "not_covered",
+        "note": "機場快線 AE 不含（Google 路線名多半只寫「AE」）",
         "evidence": [
           {
             "sourceId": "pid",

@@ -6,7 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish bp_card_72h_flexi 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-bp_card_72h_flexi-2026-12-09T19-39-22；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
-
+ *   - 排除加短名：100E Airport Express → 100E
  */
 export const BUDAPEST_CARD_72H_FLEXI: Pass = PassSchema.parse({
   "id": "pass_ATT_BUD_BC72F",
@@ -308,6 +308,17 @@ export const BUDAPEST_CARD_72H_FLEXI: Pass = PassSchema.parse({
         "nameInTerms": "100E Airport Express",
         "kind": "not_covered",
         "note": "100E 機場快線來回是 7 項任選 5 的其中一項（佔名額），這裡不放進涵蓋，一律當作要付錢（保守）",
+        "evidence": [
+          {
+            "sourceId": "bpterms",
+            "quote": "round-trip travel between the airport and the city centre on the 100E Airport Express bus"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "100E",
+        "kind": "not_covered",
+        "note": "100E 機場快線來回是 7 項任選 5 的其中一項（佔名額），這裡不放進涵蓋，一律當作要付錢（保守）（Google 路線名多半只寫「100E」）",
         "evidence": [
           {
             "sourceId": "bpterms",

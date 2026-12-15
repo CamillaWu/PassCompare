@@ -6,7 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish bp_card_24h 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-bp_card_24h-2026-12-09T19-39-22；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
-
+ *   - 排除加短名：100E Airport Express → 100E
  */
 export const BUDAPEST_CARD_24H: Pass = PassSchema.parse({
   "id": "pass_ATT_BUD_BC24",
@@ -831,6 +831,21 @@ export const BUDAPEST_CARD_24H: Pass = PassSchema.parse({
         "nameInTerms": "100E Airport Express",
         "kind": "not_covered",
         "note": "清單標 Free，但細項頁寫只有 72 hours PLUS 才能免費搭（FLEXI 可選這項）；標準卡不含",
+        "evidence": [
+          {
+            "sourceId": "bpspa",
+            "quote": "Free\n100E Airport Express transfer"
+          },
+          {
+            "sourceId": "bpspa",
+            "quote": "With the Budapest Card 72 hours PLUS, you can use the 100E Airport Express bus service once upon arrival and once upon departure at no cost."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "100E",
+        "kind": "not_covered",
+        "note": "清單標 Free，但細項頁寫只有 72 hours PLUS 才能免費搭（FLEXI 可選這項）；標準卡不含（Google 路線名多半只寫「100E」）",
         "evidence": [
           {
             "sourceId": "bpspa",

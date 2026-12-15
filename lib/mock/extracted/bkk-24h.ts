@@ -7,6 +7,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-bkk_24h-2026-12-09T19-39-22；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：VOLÁN｜巴士｜依範圍判斷（只有部分（selected）VOLÁN 郊區巴士，原文沒列是哪幾
+ *   - 排除加短名：100E Airport Express → 100E
  */
 export const BKK_24H: Pass = PassSchema.parse({
   "id": "pass_TRN_BUD_BKK24",
@@ -151,6 +152,17 @@ export const BKK_24H: Pass = PassSchema.parse({
         "nameInTerms": "100E Airport Express",
         "kind": "not_covered",
         "note": "機場快線 100E 不能用這張票搭",
+        "evidence": [
+          {
+            "sourceId": "bkk",
+            "quote": "This travelcard is not valid on the 100E Airport Express"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "100E",
+        "kind": "not_covered",
+        "note": "機場快線 100E 不能用這張票搭（Google 路線名多半只寫「100E」）",
         "evidence": [
           {
             "sourceId": "bkk",
