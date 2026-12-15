@@ -2500,6 +2500,82 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("MVV 一日票：Marienplatz→Odeonsplatz→Münchner Freiheit 涵蓋，到 Füssen 照單買 €30", legs.length === 1 && legs[0].subtotal === 30, JSON.stringify(legs.map(c => [c.name, c.subtotal])));
     }
   }
+  console.log("\n阿姆斯特丹、巴塞隆納（2026-12-16 接上：通票 36 張對話讀、景點官網價）");
+  {
+    const a = getMockData("amsterdam"), b = getMockData("barcelona");
+    check("兩地都是歐元、Google 路線、國家 NL／ES、不帶 MOCK_DATA",
+      [[a, "NL"], [b, "ES"]].every(([d, cc]) => { const x = d as typeof a; return x.locationInfo.currencyCode === "EUR" && x.locationInfo.routeProvider === "google" && x.locationInfo.countryCode === cc && !x.meta.flags.includes("MOCK_DATA"); }));
+    check("每個景點都通過契約格式檢查、有座標、有官網", [...a.attractions, ...b.attractions].every(x => AttractionSchema.safeParse(x).success && x.location && x.officialWebsite));
+    check("國家博物館、史基浦機場歸到阿姆斯特丹；聖家堂、巴塞隆納機場歸到巴塞隆納",
+      [{ lat: 52.36, lng: 4.8852 }, { lat: 52.3105, lng: 4.7683 }].every(p => findRegion(p)?.key === "amsterdam") && [{ lat: 41.4036, lng: 2.1744 }, { lat: 41.2974, lng: 2.0833 }].every(p => findRegion(p)?.key === "barcelona"));
+    // I amsterdam 免費清單用活動標題、Barcelona Card 用加泰隆尼亞文、Family 與 Articket 用英文：三種寫法都要對得到門票
+    const terms: [typeof a, string, string][] = [[a, "Rijksmuseum", "tkt_RIJKS"], [a, "Stedelijk Museum - Modern and Contemporary Art and Design", "tkt_STEDELIJK"], [a, "Rembrandt House Museum", "tkt_REMBRANDTHUIS"],
+      [a, "NEMO Science Museum", "tkt_NEMO"], [a, "The National Maritime Museum", "tkt_SCHEEPVAART"], [a, "ARTIS-Park", "tkt_ARTIS"],
+      [b, "Museu Picasso", "tkt_PICASSO"], [b, "Picasso Museum", "tkt_PICASSO"], [b, "Museu Nacional d'Art de Catalunya", "tkt_MNAC"], [b, "National Art Museum of Catalonia (MNAC)", "tkt_MNAC"],
+      [b, "Fundació Miró Barcelona", "tkt_MIRO"], [b, "Joan Miró Foundation", "tkt_MIRO"], [b, "Castell de Montjuïc", "tkt_MONTJUIC_CASTLE"], [b, "Montjuïc Castle", "tkt_MONTJUIC_CASTLE"],
+      [b, "Museu de la Ciència CosmoCaixa", "tkt_COSMOCAIXA"], [b, "CosmoCaixa Science Museum", "tkt_COSMOCAIXA"], [b, "Barcelona Zoo", "tkt_ZOO_BCN"], [b, "Tibidabo Amusement Park", "tkt_TIBIDABO"],
+      [b, "Barcelona Aquarium", "tkt_AQUARIUM_BCN"], [b, "Sant Pau Art Nouveau Site", "tkt_SANTPAU"]];
+    const misses = terms.filter(([d, n, tid]) => matchName(n, d.attractions).ticketId !== tid);
+    check("I amsterdam、Barcelona Card、Family、Articket 的條款原名對得到門票", misses.length === 0, JSON.stringify(misses.map(([d, n]) => [n, matchName(n, d.attractions)])));
+    // 梵谷、安妮之家、聖家堂、奎爾公園官網或 FAQ 明寫不含：任何一張通票都不能對到
+    const notIn = [[a, "Van Gogh Museum"], [a, "Anne Frank House"], [b, "Sagrada Família"], [b, "Park Güell"]] as const;
+    // 聖家堂有兩種票（含不含登塔），只寫景點名對不到票：用景點的所有票種比
+    const ticketsOf = (d: typeof a, n: string) => d.attractions.find(x => x.aliases?.includes(n))?.ticketOptions.map(t => t.id) ?? [];
+    check("梵谷、安妮之家、聖家堂、奎爾公園不在任何一張通票的涵蓋清單", notIn.every(([d, n]) => ticketsOf(d, n).length > 0 && !d.passes.some(p => (p.coverage ?? []).some(c => ticketsOf(d, n).includes(matchName(c.nameInTerms, d.attractions).ticketId ?? "")))));
+    const all = [...a.passes, ...b.passes];
+    check("兩地對話讀的通票 36 張都標 autocheck+session_read", all.filter(p => p.review?.method === "autocheck+session_read").length === 36, String(all.length));
+    check("Total Experience 2 日 €94、Explorer 3 項 €44、GVB 1 日 €10.50、Barcelona Card 48h €39、Essential 72h €29、Articket €38、Hola 48h €18.70",
+      [["_IAT2", 94], ["_IAE3", 44], ["_GVB1", 10.5], ["_BC48", 39], ["_BCE72", 29], ["_ARTICKET", 38], ["_HOLA48", 18.7]].every(([k, pr]) => all.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(all.map(p => [p.id, p.price])));
+    const only = (d: typeof a, id: string) => ({ ...d, passes: d.passes.filter(p => p.id === id) });
+    const pick = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
+    // 阿姆斯特丹手算（2027-05-20）：第 1 天國家博物館 26.5＋市立 22.5＋梵谷 25、第 2 天林布蘭故居 24.5＋NEMO 17.5＋海事 20＝136
+    // Total Experience 2 日 94 包下梵谷以外 5 處 → 94＋25＝119
+    const ams: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_RIJKS"), ticket("tkt_STEDELIJK"), ticket("tkt_VANGOGH")] },
+      { dayIndex: 2, items: [ticket("tkt_REMBRANDTHUIS"), ticket("tkt_NEMO"), ticket("tkt_SCHEEPVAART")] },
+    ];
+    const t2 = run(only(a, "pass_ATT_AMS_IAT2"), ams, "2027-05-20");
+    check("阿姆斯特丹全部單買 €136", t2.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 136, String(t2.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total));
+    check("Total Experience 2 日：94＋梵谷 25＝€119", pick(t2, "pass_ATT_AMS_IAT2")?.price_total === 119, String(pick(t2, "pass_ATT_AMS_IAT2")?.price_total));
+    // Explorer 3 項：挑最貴的 3 處（國家博物館 26.5、林布蘭 24.5、市立 22.5）→ 44＋梵谷 25＋NEMO 17.5＋海事 20＝106.5
+    const e3 = pick(run(only(a, "pass_ATT_AMS_IAE3"), ams, "2027-05-20"), "pass_ATT_AMS_IAE3");
+    check("Explorer 3 項挑最貴 3 處：44＋25＋17.5＋20＝€106.5", e3?.price_total === 106.5, String(e3?.price_total));
+    // 巴塞隆納手算：第 1 天畢卡索 15＋MNAC 12＋米羅 18＋蒙特惠奇城堡 12、第 2 天聖家堂 26＋CosmoCaixa 8＝91
+    const bcn: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_PICASSO"), ticket("tkt_MNAC"), ticket("tkt_MIRO"), ticket("tkt_MONTJUIC_CASTLE")] },
+      { dayIndex: 2, items: [ticket("tkt_SAGRADA"), ticket("tkt_COSMOCAIXA")] },
+    ];
+    // 2026-12-20 還在 Barcelona Card 的年度內：48h（2 個日曆天）包下聖家堂以外 5 處 → 39＋26＝65
+    const bc = run(only(b, "pass_ATT_BCN_BC48"), bcn, "2026-12-20");
+    check("巴塞隆納全部單買 €91", bc.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 91, String(bc.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total));
+    check("2026-12-20 出發：Barcelona Card 48h 39＋聖家堂 26＝€65", pick(bc, "pass_ATT_BCN_BC48")?.price_total === 65, String(pick(bc, "pass_ATT_BCN_BC48")?.price_total));
+    // Camilla 12-10 選甲：卡片用到當年年底，2027 年的行程不算這張（等 2027 價公布）
+    const bc27 = pick(run(only(b, "pass_ATT_BCN_BC48"), bcn, "2027-05-20"), "pass_ATT_BCN_BC48");
+    check("2027 年出發：Barcelona Card 過了最晚日期，不會算成省錢", !bc27 || bc27.price_total >= 91, String(bc27?.price_total));
+    // Articket 只含畢卡索、MNAC、米羅 → 38＋城堡 12＋聖家堂 26＋CosmoCaixa 8＝84
+    const art = pick(run(only(b, "pass_ATT_BCN_ARTICKET"), bcn, "2027-05-20"), "pass_ATT_BCN_ARTICKET");
+    check("Articket：38＋12＋26＋8＝€84", art?.price_total === 84, String(art?.price_total));
+    // 2026-12-16 盲讀後補「少算」三項（Camilla 選乙）
+    // ① Barcelona Card 折扣清單改算錢：巴特略之家 -€7 → 第 2 天加巴特略：單買 91＋29＝120；BC48 39＋聖家堂 26＋巴特略 22＝87
+    const bcnB: ItineraryDay[] = [bcn[0], { dayIndex: 2, items: [ticket("tkt_SAGRADA"), ticket("tkt_COSMOCAIXA"), ticket("tkt_BATLLO")] }];
+    const bcB = pick(run(only(b, "pass_ATT_BCN_BC48"), bcnB, "2026-12-20"), "pass_ATT_BCN_BC48");
+    check("Barcelona Card 折扣算錢：巴特略之家 29－7＝22 → 39＋26＋22＝€87", bcB?.price_total === 87, String(bcB?.price_total));
+    // ② Amsterdam Travel Ticket：NS「Schiphol 與 Amsterdam 之間」改成區間。機場→中央車站 NS 6.90、GVB 電車 3.70 都涵蓋；
+    //    中央車站→Haarlem 的 NS 不在區間 → 21＋4.90＝25.90
+    const amsLegs: LegInput[] = [
+      { dayIndex: 1, fromName: "史基浦機場", toName: "飯店", status: "ok", options: [{ minutes: 20, fare: 6.9, steps: [{ mode: "rail", operatorName: "NS", lineName: "Sprinter", minutes: 15, fromStop: { name: "Schiphol Airport" }, toStop: { name: "Amsterdam Centraal" } }] }] },
+      { dayIndex: 1, fromName: "飯店", toName: "國家博物館", status: "ok", options: [{ minutes: 15, fare: 3.7, steps: [{ mode: "tram", operatorName: "GVB", lineName: "2", minutes: 12 }] }] },
+      { dayIndex: 1, fromName: "國家博物館", toName: "哈倫", status: "ok", options: [{ minutes: 25, fare: 4.9, steps: [{ mode: "rail", operatorName: "NS", lineName: "Intercity", minutes: 15, fromStop: { name: "Amsterdam Centraal" }, toStop: { name: "Haarlem" } }] }] },
+    ];
+    const ride: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }];
+    const att = pick(run(only(a, "pass_TRN_AMS_ATT1"), ride, "2027-05-20", amsLegs), "pass_TRN_AMS_ATT1");
+    check("Travel Ticket 1 日：機場 NS、GVB 電車涵蓋，去 Haarlem 的 NS 另付 → 21＋4.90＝€25.90", att?.price_total === 25.9, String(att?.price_total));
+    // ③ Barcelona Card Family：Family 頁寫「metro, bus, tram」，TMB、TRAM 改寫清楚 → 地鐵一段涵蓋
+    const bcnLegs: LegInput[] = [{ dayIndex: 1, fromName: "飯店", toName: "動物園", status: "ok", options: [{ minutes: 15, fare: 2.9, steps: [{ mode: "subway", operatorName: "TMB", lineName: "L4", minutes: 10 }] }] }];
+    const fam = run(only(b, "pass_ATT_BCN_BCF72"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [ticket("tkt_ZOO_BCN")] }], "2027-05-20", bcnLegs);
+    const famPick = pick(fam, "pass_ATT_BCN_BCF72");
+    check("Family 72 小時：動物園＋TMB 地鐵都涵蓋 → €112（不另付 €2.90）", famPick?.price_total === 112, String(famPick?.price_total));
+  }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）");
   {
     const d = getMockData("macau");
