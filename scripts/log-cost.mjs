@@ -69,7 +69,8 @@ const allClaude = rows.every(isClaude);
 for (const r of rows) {
   const p = price(r.model, r.at);
   input += r.input; output += r.output;
-  usd += (r.input * p.input + r.output * p.output) / 1e6;
+  // 批次 API 半價（2026-12-16 盲讀核對用批次）：blind.ts 記 discount: 0.5，即時呼叫沒有這欄＝原價
+  usd += (r.input * p.input + r.output * p.output) / 1e6 * (r.discount ?? 1);
   // Claude 的 web search 沒有免費額度，每 1,000 次 US$10；Gemini 每月 5,000 次免費
   if (isClaude(r)) { claudeSearches += r.searches ?? 0; usd += (r.searches ?? 0) * 0.01; }
   else if (r.search) search++;
