@@ -4,7 +4,9 @@ import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type CompareRequest, type ItineraryItem, type LegInput, type Lodging, type ResidencyZone } from "@/lib/types/schema";
 import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
 import type { CompareDone, CompareJob } from "@/lib/algorithm/compare-worker";
-import { AI_NOTE, ResourceCard, type ResourceData } from "@/components/features/discovery/resource-card";
+import { AI_NOTE, ResourceCard, stripAiNote, type ResourceData } from "@/components/features/discovery/resource-card";
+import { PassSeriesCard } from "@/components/features/discovery/pass-series-card";
+import { groupPassSeries } from "@/lib/recommend/pass-series";
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
@@ -1009,7 +1011,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                     if (passes.length === 0) return null;
                     return (
                       <div key={category} className="space-y-3">
-                        {sectionHeader(category, category === "attraction" ? "景點通票" : "交通通票", category === "attraction" ? "border-teal-500" : "border-blue-500", passes.length)}
+                        {sectionHeader(category, category === "attraction" ? "景點通票" : "交通通票", category === "attraction" ? "border-teal-500" : "border-blue-500", groupPassSeries(passes, () => "").length)}
                         {sectionOpen[category] && <>
                         <p className="text-xs text-muted-foreground">不用自己選，排完行程系統會算要不要買</p>
                         {/* AI 讀條款的出處說明：整區說一次，不在每張卡片重複（2026-12-01 Camilla） */}
@@ -1022,13 +1024,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                           ) : null;
                         })()}
                         <div className="space-y-3">
-                            {passes.map(pass => (
+                            {/* 同系列（同一個 groupName）合併成一張卡、版本一行一行列（2026-12-16 Camilla 選丙）；只有一張的照舊 */}
+                            {groupPassSeries(passes, p => stripAiNote(p.rawTerms)).map(series => series.passes.length > 1 ? (
+                                <PassSeriesCard
+                                    key={`series-${series.passes[0].id}`}
+                                    series={series}
+                                    describe={p => stripAiNote(p.rawTerms)}
+                                    formatPrice={p => fmtFor(p.currency ?? viewData.locationInfo.currencyCode)(p.price)}
+                                />
+                            ) : (
                                 <ResourceCard
-                                    key={pass.id}
-                                    data={{ kind: "pass", pass }}
+                                    key={series.passes[0].id}
+                                    data={{ kind: "pass", pass: series.passes[0] }}
                                     currencySymbol={viewData.locationInfo.currencySymbol}
                             // 通票用別的貨幣標價（v3.25，決定 61，例 Klook Pass 澳門標港幣）：清單照原文貨幣寫，比價時才換
-                            formatPrice={fmtFor(pass.currency ?? viewData.locationInfo.currencyCode)}
+                            formatPrice={fmtFor(series.passes[0].currency ?? viewData.locationInfo.currencyCode)}
                                 />
                             ))}
                         </div>
