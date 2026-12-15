@@ -227,6 +227,51 @@ console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，202
   check("計算前提寫出上限怎麼扣", run(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 } }), oneDay).assumptions.some(a => a.key === "value_cap"));
 }
 
+console.log("\n折扣算進價格（v3.22 決定 58，2026-12-09 Camilla 選乙：為了瑞士半價卡）");
+{
+  // 仿 Swiss Half Fare Card：晴空塔 ¥2,100、東京鐵塔 ¥1,200、teamLab ¥3,800 都打 5 折
+  const base = getMockData("tokyo");
+  const src = base.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  const ids = ["tkt_SKYTREE_02", "tkt_TOWER_01", "tkt_TEAMLAB_01"];
+  const off = (id: string, value: number) => ({ mode: "discount" as const, discount: { kind: "percent" as const, value }, nameInTerms: id, match: { ticketId: id, method: "exact" as const }, conditions: [] });
+  const make = (id: string, name: string, price: number, coverage: Pass["coverage"], extra: Partial<Pass> = {}): Pass =>
+    ({ ...src, id, name, groupName: undefined, price, priceByDate: undefined, validity: { type: "calendar_days", days: 3 }, coverage, perks: undefined, ...extra } as Pass);
+  const half = make("pass_TEST_HALF", "半價卡（測試用）", 1000, ids.map(id => off(id, 50)));
+  const quarter = make("pass_TEST_QUARTER", "75 折卡（測試用）", 100, ids.map(id => off(id, 25)));
+  const full = make("pass_TEST_FULL", "全包卡（測試用）", 500, [{ ...off("tkt_TEAMLAB_01", 0), mode: "full" as const, discount: undefined } as unknown as Pass["coverage"][number]]);
+  const data: SearchResults = { ...base, passes: [half, quarter, full] };
+  const days = [{ dayIndex: 1, items: ids.map(id => ticket(id)) }];
+  const out = run(data, days);
+  const plan = (names: string[]) => out.results.find(r => names.every(n => r.planName.includes(n)) && r.planName.split("＋").length === names.length);
+  const h = plan(["半價卡"])!;
+  check("半價卡：¥1,000 ＋ 三張門票半價 ¥3,550 ＝ ¥4,550", h?.price_total === 4550, `實際 ${h?.price_total}`);
+  check("收據寫「打 5 折，自付」", !!h?.components.find(c => c.id === "tkt_TEAMLAB_01")?.notes?.includes("打 5 折，自付"), h?.components.find(c => c.id === "tkt_TEAMLAB_01")?.notes);
+  const both = plan(["半價卡", "75 折卡"]);
+  // 疊加的話兩張一起買會更便宜而被列出來；不疊加時 75 折卡在組合裡用不到，組合不列
+  check("兩張折扣卡不疊加：沒有「半價卡＋75 折卡」組合", !both, both?.planName);
+  const hf = plan(["半價卡", "全包卡"]);
+  check("全額涵蓋優先於打折：teamLab 由全包卡、其餘半價", !!hf && hf.price_total === 1000 + 500 + 1650, `實際 ${hf?.price_total}`);
+  check("打折型方案可以當最划算（不帶 RULE_NOT_MODELLED）", !!h && !h.flags.includes("RULE_NOT_MODELLED"));
+
+  // 交通：仿 Swiss Travel Pass（火車免費、登山鐵道 5 折）與半價卡（全部 5 折）
+  const op = [{ nameInTerms: "SBB" }];
+  const rule = (modes: ("rail" | "ropeway")[], discount?: number) =>
+    ({ operators: op, modes, scope: { kind: "all_lines" as const }, ...(discount !== undefined ? { discount: { kind: "percent" as const, value: discount } } : {}) });
+  const stp = make("pass_TEST_STP", "全國通票（測試用）", 300, [], { category: "transport", transportCoverage: { rules: [rule(["rail"]), rule(["ropeway"], 50)], exclusions: [] } });
+  const hfc = make("pass_TEST_HFC", "半價交通卡（測試用）", 50, [], { category: "transport", transportCoverage: { rules: [rule(["rail", "ropeway"], 50)], exclusions: [] } });
+  const step = (mode: "rail" | "ropeway") => ({ mode, operatorName: "SBB", lineName: mode === "rail" ? "IC" : "登山纜車", minutes: 30 });
+  const legs: LegInput[] = [
+    { dayIndex: 1, fromName: "A", toName: "B", status: "ok", options: [{ minutes: 30, fare: 200, steps: [step("rail")] }] },
+    { dayIndex: 1, fromName: "B", toName: "C", status: "ok", options: [{ minutes: 60, fare: 100, steps: [step("rail"), step("ropeway")] }] },
+  ];
+  const tData: SearchResults = { ...base, passes: [stp, hfc] };
+  const tOut = run(tData, [{ dayIndex: 1, items: [] }], undefined, legs);
+  const tp = (n: string) => tOut.results.find(r => r.planName.includes(n) && !r.planName.includes("＋"));
+  check("全國通票：火車免費、火車＋纜車整段照 5 折算（寧可少算）＝ 300 ＋ 50", tp("全國通票")?.price_total === 350, `實際 ${tp("全國通票")?.price_total}`);
+  check("半價交通卡：兩段都 5 折 ＝ 50 ＋ 100 ＋ 50", tp("半價交通卡")?.price_total === 200, `實際 ${tp("半價交通卡")?.price_total}`);
+  check("路段收據寫「打折，自付」", JSON.stringify(tp("半價交通卡")).includes("打折，自付"));
+}
+
 // ------------------------------------------------------------
 // v3.31（決定 67）改了答案，看過結果才改：以前行程沒有時刻，「15:00 前入場免費」一律當不涵蓋、標 RULE_NOT_MODELLED。
 // 現在照推算到達時刻算：早上到算涵蓋，下午晚到自己付（不標旗標，因為算得出來）
@@ -1899,7 +1944,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   // 2026-12-07 北海道景點門票換成官網價後全部是真資料，不再警告（看板 MVP 第 4 張）
   const hkData = getMockData("hokkaido");
   check("北海道：全部換成真資料，不帶 MOCK_DATA、不顯示警告", !hkData.meta.flags.includes("MOCK_DATA") && demoNotice(hkData) === null, JSON.stringify(hkData.meta.flags));
-  const hk = demoNotice({ ...hkData, meta: { ...hkData.meta, flags: ["MOCK_DATA"] } });
+  // 門票要改成「非官方」才是這題要測的情況：北海道門票已全部官網價，直接套會走到「只缺長途火車」那條（2026-12-09 瑞士加的）
+  const hk = demoNotice({ ...hkData, meta: { ...hkData.meta, flags: ["MOCK_DATA"] }, attractions: hkData.attractions.map(a => ({ ...a, ticketOptions: a.ticketOptions.map(t => ({ ...t, provenance: { ...t.provenance, is_official: false } })) })) });
   check("通票讀自條款、門票還是手寫的地區：只警告景點門票還沒對過官網", !!hk && hk.title.includes("景點門票") && !hk.title.includes("請勿依此購票"), JSON.stringify(hk));
   const tk = demoNotice(getMockData("tokyo"));
   check("東京：整批手寫，照舊警告請勿依此購票", !!tk && tk.title.includes("請勿依此購票"), JSON.stringify(tk));
@@ -2045,6 +2091,57 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("全包 1 天只包第 1 天：HK$799＋第 9 天 477＝HK$1,276", byPass(two, "pass_ATT_HKG_GCAI1")?.price_total === 1276, String(byPass(two, "pass_ATT_HKG_GCAI1")?.price_total));
     // Explorer 首次使用起 30 天、不限哪幾天：挑最貴的 3 個（海洋公園、杜莎、昂坪），山頂 182 自付，比全包 2 天便宜
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
+  }
+
+  console.log("\n瑞士（2026-12-09 新地區；通票 AI 讀官方條款，折扣用 v3.22 決定 58）");
+  {
+    const d = getMockData("switzerland");
+    // 長途火車換成 Camilla 在 SBB 官網查的價之後，全部有官方出處，不帶示範資料警告
+    check("瑞士是法郎、Google 路線、國家 CH、不帶 MOCK_DATA", d.locationInfo.currencyCode === "CHF" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "CH" && !d.meta.flags.includes("MOCK_DATA") && demoNotice(d) === null);
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    // 門票都是官網價、只缺長途火車時（瑞士查 SBB 價之前）：警告要點名長途火車，不能說門票沒對過
+    check("只缺長途火車時，警告點名火車、不說門票沒對過", (() => { const n = demoNotice({ ...d, meta: { ...d.meta, flags: ["MOCK_DATA"] }, manualRoutes: [] }); return !!n && n.title.includes("火車") && !n.title.includes("門票"); })());
+    check("22 張通票：STP 5、Flex 5、半價卡 1、少女峰區域票 6、BOP 5", d.passes.length === 22);
+    check("少女峰區域票當連續天數（官網沒寫，Camilla 選甲）、First 全包", (() => { const j = d.passes.find(p => p.id === "pass_TRN_CHE_JTP3")!; return j.validity.type === "consecutive_days" && j.validity.days === 3 && j.coverage.some(c => c.match?.ticketId === "tkt_GRINDELWALD_FIRST" && c.mode === "full"); })());
+    const hfc = d.passes.find(p => p.id === "pass_TRN_CHE_HFC")!;
+    check("半價卡對到少女峰、葛內拉特、瑞吉山，都是打 5 折", ["tkt_JUNGFRAUJOCH", "tkt_GORNERGRAT", "tkt_RIGI"].every(id => hfc.coverage.some(c => c.match?.ticketId === id && c.mode === "discount" && c.discount.kind === "percent" && c.discount.value === 50)));
+    const stp = d.passes.find(p => p.id === "pass_TRN_CHE_STP3")!;
+    check("STP：瑞吉山全包、少女峰 75 折", stp.coverage.some(c => c.match?.ticketId === "tkt_RIGI" && c.mode === "full") && stp.coverage.some(c => c.match?.ticketId === "tkt_JUNGFRAUJOCH" && c.mode === "discount" && c.discount.value === 25));
+    check("鐵力士（英格堡）、少女峰、葛內拉特都歸到瑞士地區", [{ lat: 46.772, lng: 8.437 }, { lat: 46.5475, lng: 7.9853 }, { lat: 45.9833, lng: 7.7845 }].every(p => findRegion(p)?.key === "switzerland"));
+    // 夏天三天：少女峰＋哈德昆、First、瑞吉山＋鐵力士。單買 270.40＋46＋86.40＋84＋102＝CHF 588.80
+    const out = run(d, [
+      { dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH"), ticket("tkt_HARDER_KULM")] },
+      { dayIndex: 2, items: [ticket("tkt_GRINDELWALD_FIRST")] },
+      { dayIndex: 3, items: [ticket("tkt_RIGI"), ticket("tkt_TITLIS")] },
+    ], "2027-06-10");
+    const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id))!;
+    check("單買門票合計 CHF 588.80", Math.abs(out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 588.8) < 0.01);
+    // 半價卡 CHF 150：少女峰 135.20、瑞吉 42 打折，哈德昆、First、鐵力士照原價（條款沒列＝不算，保守）
+    check("半價卡：150＋135.20＋46＋86.40＋42＋102＝CHF 561.60，最划算", Math.abs(byPass("pass_TRN_CHE_HFC")?.price_total - 561.6) < 0.01 && byPass("pass_TRN_CHE_HFC").isBestValue, String(byPass("pass_TRN_CHE_HFC")?.price_total));
+    // 交通涵蓋只算適用城市（v3.24，決定 60，Camilla 選丙）：BOP 條款寫 SBB 全線免費，但適用城市只有因特拉肯、琉森
+    const leg = (dayIndex: number, from: [string, number, number], to: [string, number, number], operatorName: string, fare: number): LegInput => ({
+      dayIndex, fromName: from[0], toName: to[0], status: "ok", from: { name: from[0], lat: from[1], lng: from[2] }, to: { name: to[0], lat: to[1], lng: to[2] },
+      options: [{ minutes: 50, fare, steps: [{ mode: "rail", operatorName, lineName: "IC", minutes: 45 }] }],
+    });
+    const ZH: [string, number, number] = ["蘇黎世", 47.3779, 8.5403], LU: [string, number, number] = ["琉森", 47.0502, 8.3102], IL: [string, number, number] = ["因特拉肯東站", 46.6904, 7.8691], SP: [string, number, number] = ["Spiez", 46.6863, 7.6806];
+    // 只留 BOP 3 天與 STP 3 天，免得被更便宜的票擠出列表
+    const area = run({ ...d, passes: d.passes.filter(p => ["pass_TRN_CHE_BOP3", "pass_TRN_CHE_STP3"].includes(p.id)) }, [{ dayIndex: 1, items: [ticket("tkt_GRINDELWALD_FIRST")] }], "2026-12-20", [leg(1, ZH, LU, "SBB", 28), leg(1, IL, SP, "BLS", 10)]);
+    const bop = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_BOP3"));
+    // 日期用 2026 年：BOP 讀到「價格只到 2026-12-31」（lastDate）。First 冬季價 82.40
+    // BOP 3 天 240＋蘇黎世→琉森 28 自付＋First 5 折 41.20；因特拉肯→Spiez 兩端都在因特拉肯 30 公里內，BLS 免費
+    check("BOP：蘇黎世→琉森在範圍外照付 CHF 28、因特拉肯→Spiez 免費，總共 CHF 309.20", !!bop && Math.abs(bop.price_total - 309.2) < 0.01, String(bop?.price_total));
+    const stpArea = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_STP3"));
+    check("STP 全瑞士（沒有限制城市）：兩段都免費，254＋First 82.40＝CHF 336.40", !!stpArea && Math.abs(stpArea.price_total - 336.4) < 0.01, String(stpArea?.price_total));
+    // 半價卡交通拆兩條（2026-12-16，Camilla 選乙）：火車公車船 5 折寫清楚 → 算錢；市區電車地鐵只寫「最高 5 折」→ 不確定、不算
+    const hfcOnly = (legs: LegInput[]) => run({ ...d, passes: d.passes.filter(p => p.id === "pass_TRN_CHE_HFC") }, [{ dayIndex: 1, items: [ticket("tkt_RIGI")] }], "2027-06-10", legs)
+      .results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_HFC"))?.components.find(c => c.name.startsWith("交通路段"))?.subtotal;
+    check("半價卡：蘇黎世→琉森 SBB CHF 28 打 5 折，自付 14", hfcOnly([leg(1, ZH, LU, "SBB", 28)]) === 14, String(hfcOnly([leg(1, ZH, LU, "SBB", 28)])));
+    const tram: LegInput = { dayIndex: 1, fromName: "蘇黎世車站", toName: "蘇黎世湖", status: "ok", from: { name: "蘇黎世車站", lat: 47.3779, lng: 8.5403 }, to: { name: "蘇黎世湖", lat: 47.3667, lng: 8.5450 },
+      options: [{ minutes: 10, fare: 2.8, steps: [{ mode: "tram", operatorName: "VBZ", lineName: "11", minutes: 8 }] }] };
+    check("半價卡：蘇黎世市區電車只寫最高 5 折，不算折扣，照付 2.80", hfcOnly([tram]) === 2.8, String(hfcOnly([tram])));
+    // 冬天：哈德昆停駛，少女峰改冬季價 225.60
+    const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH")] }], "2027-01-15");
+    check("冬天少女峰用冬季價 CHF 225.60", Math.abs(winter.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 225.6) < 0.01);
   }
 
   console.log("\n東京接上網站（2026-12-11）：27 張官方條款通票、GRUTTO 80 處門票、箱根鎌倉河口湖歸東京");
