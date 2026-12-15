@@ -14,6 +14,7 @@ import { AUSTRIA_DATA } from "./austria";
 import { DSP_72H } from "./extracted/dsp-72h";
 import { DSP_120H } from "./extracted/dsp-120h";
 import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
+import { DSP_PICK3_THEME } from "./extracted/dsp-pick3-theme";
 import { BUSAN_DATA } from "./busan";
 import { HONGKONG_DATA } from "./hongkong";
 import { FUKUOKA_DATA } from "./fukuoka";
@@ -433,10 +434,12 @@ export const SEOUL_DATA: CityData = {
   ],
   passes: [
     // Discover Seoul Pass（2026-12-09）：AI 讀官方條款（Camilla 選甲）。示範資料的「24小時券 ₩50,000」官網沒有，拿掉。
-    // Pick 3 主題樂園票「三選一＋另外兩個」引擎表達不了，先不上線（待 Camilla 決定）
+    // Pick 3 主題樂園票「三個主題樂園選一＋其他選二」用分組額度（契約 v3.19 quotaGroup）表達，跟釜山 BIG3 同一套。
+    // 2026-12-16 用 Claude（Sonnet 5.5）重讀上線（Camilla 選甲）
     DSP_72H,
     DSP_120H,
     DSP_PICK3_BASIC,
+    DSP_PICK3_THEME,
     {
       id: "pass_TRN_SEL_CC1",
       name: "1日券",

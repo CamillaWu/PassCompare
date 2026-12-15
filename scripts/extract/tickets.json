@@ -1408,7 +1408,7 @@
   },
   "dsp_pick3_theme": {
     "name": "Discover Seoul Pass Pick 3 Theme Park",
-    "focus": "同一個網站有 72 小時、120 小時、Pick 3 Basic、Pick 3 Theme Park 四種票，只填「Pick 3 Theme Park」。總共選 3 個：coverage 用 quota 模式、quota 3；規則「三個主題樂園選一個＋另外兩個非主題樂園」照原文寫進條件，不要自己簡化。免費設施清單裡的每個設施都放 coverage，nameInTerms 照清單原名抄。交通類（AREX、K Limousine、City Tour Bus、Ttareungi、Hangang Bus）與 SKTelecom eSIM 也照清單放 coverage，不要填 transportCoverage（它們是各一次的單程或一日券，不是無限搭乘）。暫停公告列的設施照樣放，條件加 other 寫暫停期間。折扣券（Discount 155、120+ coupons）放 perks 只寫一筆總說明，不要逐家列。",
+    "focus": "同一個網站有 72 小時、120 小時、Pick 3 Basic、Pick 3 Theme Park 四種票，只填「Pick 3 Theme Park」大人票。規則照 Pick 3 公告（2026-07-01 起）：三個主題樂園（Lotte World、Everland、Seoul Land）任選 1 個＋其他非主題樂園設施任選 2 個。免費設施清單裡的每個設施都放 coverage，mode 填 quota；三個主題樂園的 quotaGroup 填 \"主題樂園\"、quota 填 1，其他設施的 quotaGroup 填 \"其他\"、quota 填 2。nameInTerms 照清單原名抄，不要寫群組。只有 72/120 小時票能用的設施（例如註明只限 72/120-hour pass 的）不要放。交通類（AREX、K Limousine、City Tour Bus、Ttareungi、Hangang Bus）照清單放 coverage，不要填 transportCoverage（它們是各一次的單程或一日券，不是無限搭乘）。SKTelecom eSIM 不是設施，不要放 coverage。暫停公告列的設施照樣放，條件加 other 寫暫停期間。折扣券（Discount 155、120+ coupons）放 perks 只寫一筆總說明，不要逐家列。",
     "files": [
       {
         "id": "dsp_home",
