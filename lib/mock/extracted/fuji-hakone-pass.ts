@@ -8,7 +8,6 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：Hakone Tozan Bus、KANKO SHISETSU-MEGURI Bus、Odak
  *   - 標不確定：業者：Fujikyu Bus｜巴士｜依範圍判斷（富士山區只含「指定區域」的巴士；原文沒列路線）｜沒寫
- *   - 起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）
  */
 export const FUJI_HAKONE_PASS: Pass = PassSchema.parse({
   "id": "pass_TRN_KGC_FUJIHAKONE",
@@ -19,6 +18,7 @@ export const FUJI_HAKONE_PASS: Pass = PassSchema.parse({
     "type": "consecutive_days",
     "days": 3
   },
+  "startTrigger": "purchase",
   "coverage": [],
   "perks": [
     {
@@ -330,7 +330,7 @@ export const FUJI_HAKONE_PASS: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。新宿⇔小田原小田急、箱根周遊交通、富士急電車與指定巴士，連續 3 天；新宿⇔大月 JR、高速巴士要另付；兩區巴士只寫指定區域。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-09T19:02:38.000Z",
+    "checkedAt": "2026-12-15T18:54:52.084Z",
     "method": "autocheck+session_read"
   }
 });
