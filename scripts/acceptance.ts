@@ -18,7 +18,7 @@ import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, Searc
 import { REGIONS, findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
-import { passPicks } from "../lib/recommend/pass-picks";
+import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
 import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
 import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
@@ -3231,6 +3231,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const tk = "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。東京 Metro 與都營地下鐵全線，第一次使用起 24 小時無限搭；限訪日旅客等指定對象購買。";
     check("對話中讀的票：卡片說明拿掉出處那句（2026-12-16 Camilla：統一放 ⓘ）", stripAiNote(tk).startsWith("東京 Metro") && !!aiNoteOf(tk)?.includes("尚無 AI 獨立核對"), stripAiNote(tk).slice(0, 30));
     check("空的模型括號「（）」不出現在 ⓘ", aiNoteOf("由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。X") === "由 AI 讀官方條款產生，經程式檢查與 AI 核對，每條規則附原文。");
+    const ldnData = getMockData("london");
+    const belfast = ldnData.attractions.find(a => a.name.includes("貝爾法斯特"));
+    const bl = belfast ? coverageLabel(ldnData, belfast) : "";
+    check("景點卡涵蓋那行：同系列任選版本併成一句「Explorer 可選（任選 2～7 個）」", bl.includes("The London Pass Explorer 可選（任選 2～7 個）") && !bl.includes("選 3 個可選"), bl);
     check("各句一樣的數字照留", mergeByNumbers(["34 個景點，24 小時", "34 個景點，48 小時"]) === "34 個景點，N 小時");
     const all = groupPassSeries(at, desc);
     check("合併只改顯示：每張票都還在、沒有重複", all.flatMap(s => s.passes).length === at.length && new Set(all.flatMap(s => s.passes.map(p => p.id))).size === at.length);

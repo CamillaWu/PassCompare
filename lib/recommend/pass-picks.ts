@@ -41,17 +41,61 @@ function coverText(p: SearchResults["passes"][number], c: SearchResults["passes"
   return `${p.groupName ?? p.name}涵蓋`;
 }
 
+type PassT = SearchResults["passes"][number];
+type CovT = PassT["coverage"][number];
+
+/** [2,3,4,5,6,7,10] →「2～7、10」：連續的寫成區間 */
+function numRuns(ns: number[]): string {
+  const xs = [...new Set(ns)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < xs.length;) {
+    let j = i;
+    while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
+    out.push(i === j ? String(xs[i]) : `${xs[i]}～${xs[j]}`);
+    i = j + 1;
+  }
+  return out.join("、");
+}
+
+/**
+ * 好幾筆涵蓋寫成一串。同系列好幾個任選版本併成一句（2026-12-16 Camilla：倫敦景點卡把 Explorer 選 2～7 個
+ * 各寫一遍「The London Pass Explorer 選 2 個可選（任選 2 個）・…選 3 個可選（任選 3 個）…」太長）：
+ * 「The London Pass Explorer 可選（任選 2～7 個）」。哪個版本多少錢看通票區的系列卡（同一天合併成一張卡）。
+ * 同系列只有一個任選版本時照舊寫到票名（12-09 釜山：只寫系列名會分不出 BIG3、BIG5）
+ */
+function coverTexts(items: { p: PassT; c: CovT }[]): string[] {
+  const quotaBySeries = new Map<string, { p: PassT; c: Extract<CovT, { mode: "quota" }> }[]>();
+  for (const it of items) {
+    if (it.c.mode !== "quota" || !it.p.groupName) continue;
+    const k = it.p.groupName.trim();
+    quotaBySeries.set(k, [...(quotaBySeries.get(k) ?? []), it as { p: PassT; c: Extract<CovT, { mode: "quota" }> }]);
+  }
+  const parts: string[] = [];
+  const push = (t: string) => { if (!parts.includes(t)) parts.push(t); };
+  for (const it of items) {
+    const series = it.c.mode === "quota" && it.p.groupName ? quotaBySeries.get(it.p.groupName.trim()) : undefined;
+    if (series && series.length > 1) {
+      // 依任選的組分開寫：「A 組任選 1～2 個」，沒分組就「任選 2～7 個」
+      const byGroup = new Map<string, number[]>();
+      for (const x of series) byGroup.set(x.c.quotaGroup ?? "", [...(byGroup.get(x.c.quotaGroup ?? "") ?? []), x.c.quota]);
+      const labels = [...byGroup].map(([g, ns]) => `${g ? `${g} 組` : ""}任選 ${numRuns(ns)} 個`);
+      push(`${it.p.groupName!.trim()} 可選（${labels.join("、")}）`);
+      continue;
+    }
+    push(coverText(it.p, it.c));
+  }
+  return parts;
+}
+
 /** 這個景點被哪些通票涵蓋，寫成一行：「Discover Seoul Pass 涵蓋」「東京樂享周遊券可選（任選 3 個）」。沒有就是空字串 */
 export function coverageLabel(data: SearchResults, a: Attraction): string {
   const ids = new Set(a.ticketOptions.map(t => t.id));
-  const parts: string[] = [];
+  const items: { p: PassT; c: CovT }[] = [];
   for (const p of data.passes) {
     const c = p.coverage.find(x => x.match?.ticketId && ids.has(x.match.ticketId));
-    if (!c) continue;
-    const text = coverText(p, c);
-    if (!parts.includes(text)) parts.push(text);
+    if (c) items.push({ p, c });
   }
-  return parts.join("・");
+  return coverTexts(items).join("・");
 }
 
 type LatLng = { lat: number; lng: number };
@@ -154,7 +198,7 @@ export function passPicks(data: SearchResults, excludeIds: string[] = [], limit 
   const picks: PassPick[] = [];
   const groups = new Map<string, PassPick>();
   for (const x of sorted) {
-    const quotaOnly = /可選（(?:\S+ 組)?任選 \d+ 個）/.test(x.label) && !/涵蓋(・|$)/.test(x.label);
+    const quotaOnly = /可選（[^）]*任選 [^）]*個）/.test(x.label) && !/涵蓋(・|$)/.test(x.label);
     const lead = quotaOnly ? groups.get(x.label) : undefined;
     if (lead) { (lead.siblings ??= []).push(x); continue; }
     const card = { ...x };
@@ -184,7 +228,7 @@ interface Related {
 function relatedLabel(data: SearchResults, a: Attraction, related: Map<string, Related>): string {
   const ids = new Set(a.ticketOptions.map(t => t.id));
   // 同一組「行程裡的…也用這張」只寫一次（2026-12-09 釜山：同系列 4 張票，同一句重複三次很難讀）
-  const byNames = new Map<string, string[]>();
+  const byNames = new Map<string, { p: PassT; c: CovT }[]>();
   for (const p of data.passes) {
     const r = related.get(p.id);
     if (!r) continue;
@@ -192,11 +236,8 @@ function relatedLabel(data: SearchResults, a: Attraction, related: Map<string, R
     if (!c) continue;
     if (c.mode === "quota" && r.fullGroups.has(c.quotaGroup ?? "")) continue;
     if (c.mode === "quota" && c.quotaSlot !== undefined && r.usedSlots.has(quotaSlotKey(c, a.id))) continue;
-    const text = coverText(p, c);
     const tail = `行程裡的${r.names.slice(0, 2).join("、")}也用這張`;
-    const list = byNames.get(tail) ?? [];
-    if (!list.includes(text)) list.push(text);
-    byNames.set(tail, list);
+    byNames.set(tail, [...(byNames.get(tail) ?? []), { p, c }]);
   }
-  return [...byNames].map(([tail, texts]) => [...texts, tail].join("・")).join("・");
+  return [...byNames].map(([tail, items]) => [...coverTexts(items), tail].join("・")).join("・");
 }
