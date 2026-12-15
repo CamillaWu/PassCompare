@@ -1,6 +1,7 @@
 import { CONTRACT_VERSION } from "../types/schema";
 import type { SearchResults, Provenance, TransportCoverage } from "../types/schema";
 import { resolveCoverageMatches } from "../algorithm/name-match";
+import { applyGeoScopes } from "./geo-scopes";
 import { HAKODATE_1DAY } from "./extracted/hakodate-1day";
 import { HOKKAIDO_RAIL_PASS_5 } from "./extracted/hokkaido-rail-pass-5";
 import { JR_EAST_SOUTH_HOKKAIDO } from "./extracted/jr-east-south-hokkaido";
@@ -10,14 +11,33 @@ import { HAKODATE_TABI_PASSPORT } from "./extracted/hakodate-tabi-passport";
 import { DONICHIKA } from "./extracted/donichika";
 import { JOZANKEI_ONSEN_PACK } from "./extracted/jozankei-onsen-pack";
 import { AUSTRIA_DATA } from "./austria";
+import { DSP_72H } from "./extracted/dsp-72h";
+import { DSP_120H } from "./extracted/dsp-120h";
+import { DSP_PICK3_BASIC } from "./extracted/dsp-pick3-basic";
+import { DSP_PICK3_THEME } from "./extracted/dsp-pick3-theme";
 import { BUSAN_DATA } from "./busan";
 import { HONGKONG_DATA } from "./hongkong";
+import { FUKUOKA_DATA } from "./fukuoka";
+import { ITALY_DATA } from "./italy";
+import { NAGOYA_DATA } from "./nagoya";
+import { KUMAMOTO_DATA } from "./kumamoto";
+import { GERMANY_DATA } from "./germany";
+import { MACAU_DATA } from "./macau";
+import { KANSAI_DATA } from "./kansai";
+import { LONDON_DATA } from "./london";
+import { NEWYORK_DATA } from "./newyork";
+import { PARIS_DATA } from "./paris";
+import { JAPAN_ACCESS, JAPAN_HUB_ACCESS } from "./japan-access";
+import { TOKYO_GRUTTO_ATTRACTIONS } from "./tokyo-grutto-attractions";
+import { TOKYO_PASSES } from "./tokyo-passes";
+import { SWITZERLAND_DATA } from "./switzerland";
 
 /**
  * 示範資料（契約 v3，5A 階段）
  *
- * 東京、大阪、首爾是人工編造的。價格、來源網址、抓取時間都沒有經過查證，
- * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。
+ * 大阪的通票是人工編造的（價格、來源網址、抓取時間都沒有經過查證），
+ * `meta.flags` 會帶 `MOCK_DATA`，一路傳到畫面上顯示警告。東京 2026-12-11 起通票換成讀官方條款的 27 張，不再帶。
+ * 東京、大阪的景點門票 2026-12-09 起是官網價（Camilla 12-10 核對）。
  * 北海道 2026-12-07 起全部是真資料，不帶這個旗標（REAL_DATA_REGIONS）。
  * 奧地利（2026-12-08 起，austria.ts）：門票官網價、6 張通票讀官方條款、長途火車換官方票價，也不帶這個旗標。
  */
@@ -29,14 +49,21 @@ function src(name: string, url: string, fetched_at = FETCHED): Provenance {
   return { source_name: name, source_url: url, fetched_at, is_official: true };
 }
 
+/**
+ * 東京、大阪門票查官網的時間（2026-12-09，台灣晚上）。
+ * 當時只有門票換成官網價，通票還是示範資料；東京 2026-12-11 通票也換成真的，大阪照舊帶 MOCK_DATA。
+ * 依日期浮動的票（晴空塔、teamLab、空中庭園以外的 Web 價）一律放官網上最低的那個：
+ * 門票放低、通票省下的錢就少算，不會算得太樂觀（CLAUDE.md 規則 3，同契約「沒填出發日期用最低」的做法）。
+ */
+const JP_CHECKED = "2026-12-09T16:30:00Z";
+
+/** 東京、大阪官網查到的門票出處 */
+function jp(name: string, url: string): Provenance {
+  return { source_name: name, source_url: url, fetched_at: JP_CHECKED, is_official: true };
+}
+
 /** 城市資料不帶 meta。meta 是每次查詢的事實，不是資料內容的一部分。cities、hubs 單一城市可以省略 */
 export type CityData = Omit<SearchResults, "meta" | "cities" | "hubs"> & Partial<Pick<SearchResults, "cities" | "hubs">>;
-
-/** 東京地鐵通票的交通涵蓋，三種時數共用 */
-const TOKYO_SUBWAY: TransportCoverage = {
-  rules: [{ operators: [{ nameInTerms: "東京Metro" }, { nameInTerms: "都營地下鐵" }], modes: ["subway"], scope: { kind: "all_lines" } }],
-  exclusions: [],
-};
 
 // ==========================================
 // 東京
@@ -46,9 +73,22 @@ export const TOKYO_DATA: CityData = {
   // 日本的大眾運輸路線 Google 查不到，跟北海道一樣用 NAVITIME（2026-12-02 補座標時一起補）
   locationInfo: { cityName: "東京", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥", utcOffsetMinutes: 540, routeProvider: "navitime" },
   singleRideFare: 210,
+  // 城市（2026-12-11 東京接上網站，Camilla 12-10 選乙＝東京＋箱根、鎌倉、河口湖）。
+  // 為什麼要分城市：地區照「離中心 30 公里內」認，箱根、河口湖離東京站 80～100 公里，不加中心點就會說「還沒有通票資料」；
+  // 而且 Hakone Freepass、河口湖巴士券只在當地有效，城市分開才不會把東京市區的車錢算進去。
+  // 單程票價各城市先用跟東京一樣的 ¥210（沒有逐城查證）：箱根、富士山區實際單程多半更貴，填低只會讓通票省的錢少算（保守，CLAUDE.md 規則 3）
+  cities: [
+    { cityName: "東京", center: { lat: 35.6812, lng: 139.7671 }, hub: { name: "東京站", lat: 35.6812, lng: 139.7671 }, singleRideFare: 210 },
+    // 中心放在宮之下一帶：30 公里內涵蓋小田原、箱根湯本、強羅、蘆之湖、御殿場
+    { cityName: "箱根", center: { lat: 35.2400, lng: 139.0500 }, hub: { name: "箱根湯本站", lat: 35.2329, lng: 139.1056 }, singleRideFare: 210 },
+    // 鎌倉站 30 公里內含江之島、藤澤、橫濱
+    { cityName: "鎌倉", center: { lat: 35.3190, lng: 139.5503 }, hub: { name: "鎌倉站", lat: 35.3190, lng: 139.5503 }, singleRideFare: 210 },
+    { cityName: "河口湖", center: { lat: 35.4986, lng: 138.7689 }, hub: { name: "河口湖站", lat: 35.4986, lng: 138.7689 }, singleRideFare: 210 },
+  ],
   attractions: [
     {
-      id: "attr_TYO_001",
+      id: "attr_TYO_001", cityName: "東京", googlePlaceIds: ["ChIJ35ov0dCOGGARKvdDH7NPHX0", "ChIJiXsyjf-PGGAR3G9iaPQ3tj8", "ChIJAeuPnfuPGGARO2sUV54UZh0"],
+      access: JAPAN_ACCESS.attr_TYO_001,
       name: "東京晴空塔 (Tokyo Skytree)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 35.7101, lng: 139.8107 },
@@ -60,25 +100,28 @@ export const TOKYO_DATA: CityData = {
         {
           id: "tkt_SKYTREE_01",
           name: "天望甲板 + 天望回廊 (成人)",
-          price: 3100,
-          description: "包含 350m 天望甲板與 450m 天望回廊的完整體驗套票。",
-          buyUrl: "https://www.tokyo-skytree.jp/en/ticket/",
-          provenance: src("東京晴空塔 官方", "https://www.tokyo-skytree.jp/en/ticket/"),
+          // 2026-12-09 官網：依日期浮動，寫「¥3,000 起」。原本示範值 ¥3,100
+          price: 3000,
+          description: "包含 350m 天望甲板與 450m 天望回廊的完整體驗套票。依日期浮動，¥3,000 起；當天在 4 樓窗口買每張加 ¥500。",
+          buyUrl: "https://en.tokyo-skytree.jp/ticket/",
+          provenance: jp("東京晴空塔 官方", "https://en.tokyo-skytree.jp/ticket/"),
           flags: [],
         },
         {
           id: "tkt_SKYTREE_02",
           name: "天望甲板 (成人)",
-          price: 2100,
-          description: "僅參觀 350m 天望甲板區域。",
-          buyUrl: "https://www.tokyo-skytree.jp/en/ticket/",
-          provenance: src("東京晴空塔 官方", "https://www.tokyo-skytree.jp/en/ticket/"),
+          // 2026-12-09 官網：依日期浮動，寫「¥1,800 起」。原本示範值 ¥2,100
+          price: 1800,
+          description: "僅參觀 350m 天望甲板區域。依日期浮動，¥1,800 起；當天在 4 樓窗口買每張加 ¥500。",
+          buyUrl: "https://en.tokyo-skytree.jp/ticket/",
+          provenance: jp("東京晴空塔 官方", "https://en.tokyo-skytree.jp/ticket/"),
           flags: [],
         },
       ],
     },
     {
-      id: "attr_TYO_002",
+      id: "attr_TYO_002", cityName: "東京", googlePlaceIds: ["ChIJCewJkL2LGGAR3Qmk0vCTGkg"],
+      access: JAPAN_ACCESS.attr_TYO_002,
       name: "東京鐵塔 (Tokyo Tower)",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 35.6586, lng: 139.7454 },
@@ -89,15 +132,17 @@ export const TOKYO_DATA: CityData = {
         {
           id: "tkt_TOWER_01",
           name: "Main Deck (150m)",
-          price: 1200,
-          buyUrl: "https://www.tokyotower.co.jp/en/price/",
-          provenance: src("東京鐵塔 官方", "https://www.tokyotower.co.jp/en/price/"),
+          // 2026-12-09 官網料金頁：大人 ¥1,500，網路與窗口同價。原本示範值 ¥1,200
+          price: 1500,
+          buyUrl: "https://www.tokyotower.co.jp/fee/",
+          provenance: jp("東京鐵塔 官方", "https://www.tokyotower.co.jp/fee/"),
           flags: [],
         },
       ],
     },
     {
-      id: "attr_TYO_003",
+      id: "attr_TYO_003", cityName: "東京", googlePlaceIds: ["ChIJSeco5wiJGGARItbTS8lQ5G0"],
+      access: JAPAN_ACCESS.attr_TYO_003,
       name: "teamLab Planets TOKYO",
       // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
       location: { lat: 35.6491, lng: 139.7898 },
@@ -108,227 +153,27 @@ export const TOKYO_DATA: CityData = {
         {
           id: "tkt_TEAMLAB_01",
           name: "入場券 (成人)",
+          // 2026-12-09 官網售票頁：18 歲以上 ¥3,800 起（浮動定價），跟示範值一樣
           price: 3800,
-          buyUrl: "https://www.teamlab.art/e/planets/",
-          provenance: src("teamLab Planets 官方", "https://www.teamlab.art/e/planets/", "2026-09-09T03:00:00Z"),
+          description: "18 歲以上。官網採浮動定價，¥3,800 起。",
+          buyUrl: "https://teamlabplanets.dmm.com/en/ticket",
+          provenance: jp("teamLab Planets 官方", "https://teamlabplanets.dmm.com/en/ticket"),
           flags: [],
         },
       ],
     },
+    // GRUTTO Pass 免費設施 80 處（2026-12-11 Camilla 選乙，lib/mock/tokyo-grutto-attractions.ts）
+    ...TOKYO_GRUTTO_ATTRACTIONS,
   ],
-  passes: [
-    {
-      id: "pass_ATT_TYO_01",
-      name: "東京樂享周遊券 (Have Fun in Tokyo)",
-      category: "attraction",
-      price: 5000,
-      // 「啟用後連續 7 天內有效，任選 3 個熱門設施」翻成型態就是這兩行。
-      validity: { type: "calendar_days", days: 7 },
-      startTrigger: "first_use",
-      // v3：一個設施一筆，只寫條款上的名稱。對到哪張票由名稱比對步驟決定。
-      // 同一張通票裡的 quota 項目共用一個額度（任選 3 個）。
-      coverage: [
-        { mode: "quota", quota: 3, nameInTerms: "東京晴空塔 天望甲板 + 天望回廊", conditions: [] },
-        { mode: "quota", quota: 3, nameInTerms: "東京鐵塔 Main Deck", conditions: [] },
-        { mode: "quota", quota: 3, nameInTerms: "teamLab Planets TOKYO 入場券", conditions: [] },
-      ],
-      rawTerms: "啟用後連續 7 天內有效，任選 3 個熱門設施或體驗 (如晴空塔、teamLab、美食券)。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.havefun-tokyo.com/" }],
-      provenance: src("東京樂享周遊券 官方", "https://www.havefun-tokyo.com/"),
-      flags: [],
-    },
-    // 交通通票攤平成三張獨立的票，groupName 保留顯示分組。
-    {
-      id: "pass_TRN_TYO_24h",
-      name: "24小時券",
-      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
-      category: "transport",
-      price: 800,
-      validity: { type: "continuous_hours", hours: 24 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: TOKYO_SUBWAY,
-      rawTerms: "啟用後 24 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
-      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
-      flags: [],
-    },
-    {
-      id: "pass_TRN_TYO_48h",
-      name: "48小時券",
-      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
-      category: "transport",
-      price: 1200,
-      validity: { type: "continuous_hours", hours: 48 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: TOKYO_SUBWAY,
-      rawTerms: "啟用後 48 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
-      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
-      flags: [],
-    },
-    {
-      id: "pass_TRN_TYO_72h",
-      name: "72小時券",
-      groupName: "東京地鐵通票 (Tokyo Subway Ticket)",
-      category: "transport",
-      price: 1500,
-      validity: { type: "continuous_hours", hours: 72 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: TOKYO_SUBWAY,
-      rawTerms: "啟用後 72 小時內，東京 Metro 與都營地下鐵全線不限次數搭乘。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.tokyometro.jp/en/ticket/travel/" }],
-      provenance: src("東京地鐵 官方", "https://www.tokyometro.jp/en/ticket/travel/"),
-      flags: [],
-    },
-  ],
+  // 2026-12-11 換成讀官方條款的 27 張（lib/mock/tokyo-passes.ts）。舊的示範通票（樂享周遊券、編造價格的地鐵券）拿掉；
+  // 驗收的規則題讀 scripts/fixtures 的凍結副本，不受影響
+  passes: TOKYO_PASSES,
 };
 
 // ==========================================
-// 大阪
+// 大阪 → 2026-12-11 換成關西（大阪、京都、奈良、神戶）真資料，在 kansai.ts。
+// 舊的示範資料凍結在 scripts/fixtures/demo-tokyo-osaka.ts，給驗收的引擎規則題用
 // ==========================================
-
-export const OSAKA_DATA: CityData = {
-  // 日本的大眾運輸路線 Google 查不到，跟北海道一樣用 NAVITIME（2026-12-02 補座標時一起補）
-  locationInfo: { cityName: "大阪", countryName: "日本", countryCode: "JP", currencyCode: "JPY", currencySymbol: "¥", utcOffsetMinutes: 540, routeProvider: "navitime" },
-  singleRideFare: 210,
-  attractions: [
-    {
-      id: "attr_OSA_001",
-      name: "日本環球影城 (USJ)",
-      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
-      location: { lat: 34.6654, lng: 135.4323 },
-      isPopular: true,
-      description: "亞洲首屈一指的主題樂園，盡情探索哈利波特魔法世界與超級任天堂世界的無限樂趣。",
-      imageUrl: "https://placehold.co/800x600?text=Universal+Studios+Japan",
-      officialWebsite: "https://www.usj.co.jp/web/en/us",
-      ticketOptions: [
-        {
-          id: "tkt_USJ_1DAY",
-          name: "1日券 (成人)",
-          price: 8600,
-          buyUrl: "https://www.usj.co.jp/web/en/us/tickets",
-          provenance: src("日本環球影城 官方", "https://www.usj.co.jp/web/en/us/tickets"),
-          flags: [],
-        },
-      ],
-    },
-    {
-      id: "attr_OSA_002",
-      name: "大阪城天守閣 (Osaka Castle)",
-      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
-      location: { lat: 34.6873, lng: 135.5262 },
-      isPopular: true,
-      description: "豐臣秀吉的歷史名城，登上天守閣可一覽大阪公園四季美景，是大阪最具代表性的歷史地標。",
-      officialWebsite: "https://www.osakacastle.net/english/",
-      ticketOptions: [
-        {
-          id: "tkt_OSACASTLE",
-          name: "入館券",
-          price: 600,
-          buyUrl: "https://www.osakacastle.net/english/",
-          provenance: src("大阪城天守閣 官方", "https://www.osakacastle.net/english/"),
-          flags: [],
-        },
-      ],
-    },
-    {
-      id: "attr_OSA_003",
-      name: "梅田藍天大廈 (Umeda Sky Building)",
-      // 座標（2026-12-02 補）：拿掉「搭一趟車」後交通全靠路段，沒座標就排不出路段、交通算 0（決定 44）
-      location: { lat: 34.7053, lng: 135.4903 },
-      isPopular: true,
-      description: "被譽為未來凱旋門的壯觀建築，其空中庭園展望台可享受 360 度無死角的大阪璀璨夜景。",
-      officialWebsite: "https://www.skybldg.co.jp/en/observatory/",
-      ticketOptions: [
-        {
-          id: "tkt_UMEDA_SKY",
-          name: "空中庭園展望台",
-          price: 1500,
-          buyUrl: "https://www.skybldg.co.jp/en/observatory/",
-          // 故意放一筆抓取時間很舊的資料，讓「資料可能過期」這個機制有東西可驗。
-          provenance: src(
-            "梅田藍天大廈 官方",
-            "https://www.skybldg.co.jp/en/observatory/",
-            "2026-07-02T09:00:00Z"
-          ),
-          flags: [],
-        },
-      ],
-    },
-  ],
-  passes: [
-    {
-      id: "pass_ATT_OSA_AMAZING",
-      name: "大阪周遊卡 (Osaka Amazing Pass)",
-      category: "attraction",
-      price: 2800,
-      validity: { type: "calendar_days", days: 1 },
-      startTrigger: "first_use",
-      dayBoundary: "03:00",
-      // 條件寫法參考 F5 讀到的真實條款：空中庭園 15:00 前免費、之後 9 折；每處限用一次。
-      coverage: [
-        { mode: "full", nameInTerms: "大阪城天守閣", conditions: [{ kind: "once_per_pass" }] },
-        {
-          mode: "full",
-          nameInTerms: "梅田藍天大廈 空中庭園展望台",
-          conditions: [
-            { kind: "time_window", until: "15:00", otherwise: { kind: "percent", value: 10 } },
-            { kind: "once_per_pass" },
-          ],
-        },
-      ],
-      // 這張卡同時涵蓋景點與交通。地鐵與市營巴士全線；私鐵只有大阪市內的一段，
-      // 還沒有站名清單，先用依路線圖（備援，決定 20）：保守當作沒涵蓋並標示。
-      transportCoverage: {
-        rules: [
-          { operators: [{ nameInTerms: "Osaka Metro" }, { nameInTerms: "大阪City Bus" }], modes: ["subway", "bus"], scope: { kind: "all_lines" } },
-          {
-            operators: ["阪急電鐵", "阪神電車", "京阪電車", "近鐵", "南海電鐵"].map(nameInTerms => ({ nameInTerms })),
-            modes: ["rail"],
-            scope: { kind: "map_area", note: "私鐵只有大阪市內的指定區間，依官方路線圖" },
-          },
-        ],
-        exclusions: [{ nameInTerms: "指定席特急", kind: "surcharge", note: "需另付特急費用" }],
-      },
-      purchaseNotes: {
-        eligibility: "anyone",
-        paymentMethods: ["credit_card"],
-        activationDeadline: { monthsAfterPurchase: 3 },
-      },
-      rawTerms: "1 日無限次搭乘大阪地鐵巴士，並可免費進入 40 個以上觀光景點。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.osp.osaka-info.jp/en/" }],
-      provenance: src("大阪周遊卡 官方", "https://www.osp.osaka-info.jp/en/"),
-      flags: [],
-    },
-    {
-      id: "pass_TRN_OSA_1DAY",
-      name: "1日券",
-      groupName: "大阪地鐵巴士乘車券 (Osaka Metro Pass)",
-      category: "transport",
-      price: 820,
-      validity: { type: "calendar_days", days: 1 },
-      startTrigger: "first_use",
-      coverage: [],
-      transportCoverage: {
-        rules: [{ operators: [{ nameInTerms: "Osaka Metro" }, { nameInTerms: "大阪City Bus" }], modes: ["subway", "bus"], scope: { kind: "all_lines" } }],
-        exclusions: [],
-      },
-      rawTerms: "使用當日大阪地鐵與巴士全線不限次數搭乘。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php" }],
-      provenance: src("大阪地鐵 官方", "https://subway.osakametro.co.jp/en/guide/page/enjoy-eco-card.php"),
-      flags: [],
-    },
-  ],
-};
 
 // ==========================================
 // 首爾（5B：交通功能用真實 Routes API 的示範城市）
@@ -472,6 +317,13 @@ const CLIMATE_CARD_CHANNELS = [
   },
 ];
 
+/** 首爾景點門票查官網的時間（2026-12-09 台灣凌晨，用 Camilla Mac 上的瀏覽器）。每筆都是當天看官網價格頁查的 */
+const SEOUL_CHECKED = "2026-12-08T20:00:00Z";
+
+function seo(name: string, url: string): Provenance {
+  return { source_name: name, source_url: url, fetched_at: SEOUL_CHECKED, is_official: true };
+}
+
 export const SEOUL_DATA: CityData = {
   locationInfo: {
     cityName: "首爾",
@@ -494,100 +346,101 @@ export const SEOUL_DATA: CityData = {
     { id: "GMP", name: "金浦機場", lat: 37.5587, lng: 126.7945 },
     { id: "SEOUL_STN", name: "首爾站", lat: 37.5547, lng: 126.9707 },
   ],
+  // 2026-12-09 換成官網價（跟北海道、奧地利同一套：Claude 人工查官網成人價，Camilla 抽查）。
+  // 示範資料原本只有 5 個景點，加到 11 個：補 Discover Seoul Pass 免費、旅客常去的，不然通票比不出差別。
+  // 官網在雲端打不開（機器人驗證、要跑 JavaScript），是用 Camilla Mac 上的瀏覽器查的。
+  // 別名：Discover Seoul Pass 官網的設施寫法（名稱比對要正規化後完全相同，name-match 規則 3）
   attractions: [
     {
-      id: "attr_SEL_001",
-      name: "景福宮 (Gyeongbokgung)",
-      isPopular: true,
-      description: "朝鮮王朝的正宮，光化門守門將交接儀式是必看行程。",
+      id: "attr_SEL_001", googlePlaceIds: ["ChIJod7tSseifDUR9hXHLFNGMIs"], name: "景福宮 (Gyeongbokgung)", aliases: ["Gyeongbokgung Palace", "경복궁"], isPopular: true,
+      description: "朝鮮王朝的正宮，光化門守門將交接儀式是必看行程。週二休。",
+      officialWebsite: "https://royal.khs.go.kr/ROYAL/contents/menuInfo-gbg.do?grpCode=gbg",
       location: { lat: 37.5796, lng: 126.977 },
-      ticketOptions: [{
-        id: "tkt_GYEONGBOK",
-        name: "入場券 (成人)",
-        price: 3000,
-        provenance: src("景福宮 官方", "https://royal.khs.go.kr/"),
-        flags: [],
-      }],
+      // 外國人大人（19～64 歲）。穿韓服免費入場（官網免費對象）。2027 年漲價計畫時間未定（韓國時報 2026-10）
+      ticketOptions: [{ id: "tkt_GYEONGBOK", name: "入場券 (成人)", price: 3000, description: "外國人 19～64 歲；穿韓服免費。", buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
     },
     {
-      id: "attr_SEL_002",
-      name: "昌德宮 (Changdeokgung)",
-      description: "世界文化遺產，後苑需另外預約導覽。",
+      id: "attr_SEL_002", googlePlaceIds: ["ChIJ4wh0zluifDURaFBW2pdrKf8"], name: "昌德宮 (Changdeokgung)", aliases: ["Changdeokgung Palace", "창덕궁"],
+      description: "世界文化遺產。後苑（祕苑）要另買 ₩5,000 的後苑觀覽券。週一休。",
+      officialWebsite: "https://royal.khs.go.kr/ROYAL/contents/menuInfo-gbg.do?grpCode=cdg",
       location: { lat: 37.5794, lng: 126.991 },
-      ticketOptions: [{
-        id: "tkt_CHANGDEOK",
-        name: "入場券 (成人)",
-        price: 3000,
-        provenance: src("昌德宮 官方", "https://royal.khs.go.kr/"),
-        flags: [],
-      }],
+      ticketOptions: [{ id: "tkt_CHANGDEOK", name: "殿閣觀覽 (成人)", price: 3000, description: "不含後苑；後苑另購 ₩5,000。", buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
     },
     {
-      id: "attr_SEL_003",
-      name: "N首爾塔 (N Seoul Tower)",
-      isPopular: true,
-      description: "南山上的地標，展望台可俯瞰整個首爾市區。",
+      id: "attr_SEL_006", googlePlaceIds: ["ChIJMcWZMY2ifDUR2NLv8F3Togc"], name: "德壽宮 (Deoksugung)", aliases: ["Deoksugung Palace", "덕수궁"],
+      description: "市廳旁的宮殿，石造殿是西式建築，開到晚上 9 點。週一休。",
+      officialWebsite: "https://royal.khs.go.kr/ROYAL/contents/menuInfo-dsg.do?grpCode=dsg",
+      location: { lat: 37.5658, lng: 126.9751 },
+      ticketOptions: [{ id: "tkt_DEOKSU", name: "入場券 (成人)", price: 1000, description: "德壽宮美術館另外買票。", buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_007", googlePlaceIds: ["ChIJN9jfPNaifDURz_NR6E1r4Eo"], name: "昌慶宮 (Changgyeonggung)", aliases: ["Changgyeonggung Palace", "창경궁"],
+      description: "跟昌德宮相連，有大溫室。週一休。",
+      location: { lat: 37.5787, lng: 126.995 },
+      ticketOptions: [{ id: "tkt_CHANGGYEONG", name: "入場券 (成人)", price: 1000, buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_008", googlePlaceIds: ["ChIJz7ocWtiifDURU-HmRwLa3yQ"], name: "宗廟 (Jongmyo)", aliases: ["Jongmyo Shrine", "종묘"],
+      description: "世界文化遺產，供奉朝鮮王室牌位。平日要跟導覽，週六日自由參觀。週二休。",
+      location: { lat: 37.5744, lng: 126.9941 },
+      ticketOptions: [{ id: "tkt_JONGMYO", name: "入場券 (成人)", price: 1000, buyUrl: "https://royal.khs.go.kr/ROYAL/contents/R703000000.do", provenance: seo("宮陵遺跡本部 관람요금", "https://royal.khs.go.kr/ROYAL/contents/R703000000.do"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_003", googlePlaceIds: ["ChIJqWqOqFeifDURpYJ5LnxX-Fw"], name: "N首爾塔 (N Seoul Tower)", aliases: ["N Seoul Tower", "N서울타워", "남산타워"], isPopular: true,
+      description: "南山上的地標，展望台可俯瞰整個首爾市區。纜車另外買票。",
+      officialWebsite: "https://www.nseoultower.co.kr/",
       location: { lat: 37.5512, lng: 126.9882 },
-      ticketOptions: [{
-        id: "tkt_NTOWER",
-        name: "展望台 (成人)",
-        price: 26000,
-        provenance: src("N首爾塔 官方", "https://www.seoultower.co.kr/"),
-        flags: [],
-      }],
+      // 營運公司官網（nseoultower.co.kr）只有 http，雲端和 Camilla 的瀏覽器都打不開。2026-12-09 Camilla 自己查到現價 ₩29,000
+      //（Discover Seoul Pass 比較表寫 ₩26,000，那張表的樂天世界價也是舊的，所以不用）
+      ticketOptions: [{ id: "tkt_NTOWER", name: "展望台 (成人)", price: 29000, description: "纜車另外買票。官網只有 http 打不開，價格是 Camilla 2026-12-09 查的。", provenance: { source_name: "N首爾塔（Camilla 2026-12-09 查，官網只有 http 無法附連結）", source_url: "http://www.nseoultower.co.kr/", fetched_at: SEOUL_CHECKED, is_official: true }, flags: [] }],
     },
     {
-      id: "attr_SEL_004",
-      name: "樂天世界 (Lotte World)",
-      isPopular: true,
-      description: "室內加室外的大型主題樂園，下雨天也能玩。",
+      id: "attr_SEL_004", googlePlaceIds: ["ChIJgf4OJaelfDURmDvA_sHyPUM"], name: "樂天世界 (Lotte World)", aliases: ["Lotte World Adventure", "Lotte World", "롯데월드"], isPopular: true,
+      description: "室內加室外的大型主題樂園，下雨天也能玩。綜合使用券含民俗博物館。",
+      officialWebsite: "https://adventure.lotteworld.com/",
       location: { lat: 37.5111, lng: 127.0982 },
-      ticketOptions: [{
-        id: "tkt_LOTTEWORLD",
-        name: "一日券 (成人)",
-        price: 62000,
-        provenance: src("樂天世界 官方", "https://adventure.lotteworld.com/"),
-        flags: [],
-      }],
+      // 綜合使用券 1 Day 大人（19 歲以上）。只玩設施的「樂園通行證」₩64,000 比較便宜，但 Discover Seoul Pass 送的是含民俗博物館的綜合券（Universal Pass）
+      ticketOptions: [{ id: "tkt_LOTTEWORLD", name: "綜合使用券 1 Day (成人)", price: 67000, description: "19 歲以上；含民俗博物館。只玩設施的樂園通行證 ₩64,000；下午 4 點後入場 ₩55,000。", buyUrl: "https://adventure.lotteworld.com/price/price", provenance: seo("樂天世界探險世界 票價", "https://adventure.lotteworld.com/price/price"), flags: [] }],
     },
     {
-      id: "attr_SEL_005",
-      name: "樂天世界塔 首爾天空 (Seoul Sky)",
+      id: "attr_SEL_005", googlePlaceIds: ["ChIJu7dpc45FezURhLMS5U5eaJk"], name: "樂天世界塔 首爾天空 (Seoul Sky)", aliases: ["Seoul Sky", "Lotte World Tower Seoul Sky", "서울스카이"],
       description: "123 層高樓的展望台，有玻璃地板。",
+      officialWebsite: "https://seoulsky.lotteworld.com/",
       location: { lat: 37.5126, lng: 127.1025 },
-      ticketOptions: [{
-        id: "tkt_SEOULSKY",
-        name: "展望台 (成人)",
-        price: 31000,
-        provenance: src("首爾天空 官方", "https://seoulsky.lotteworld.com/"),
-        flags: [],
-      }],
+      ticketOptions: [{ id: "tkt_SEOULSKY", name: "普通票 (成人)", price: 33000, description: "13 歲以上。Fast Pass ₩62,000。", buyUrl: "https://seoulsky.lotteworld.com/price/info/ticket", provenance: seo("SEOUL SKY 票價", "https://seoulsky.lotteworld.com/price/info/ticket"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_009", googlePlaceIds: ["ChIJ72K1TGqkfDURa_ENqoUeeXs"], name: "COEX 水族館 (SEA LIFE COEX)", aliases: ["Sea Life Coex, Seoul Aquarium", "SEA LIFE COEX", "COEX Aquarium", "코엑스 아쿠아리움"],
+      description: "江南 COEX 商場地下的水族館。",
+      officialWebsite: "https://www.visitsealife.com/coex-seoul/",
+      location: { lat: 37.5126, lng: 127.0588 },
+      // 官網只列「成人 2 人 ₩70,000（正常價）」，一人 ₩35,000；線上預購最多便宜 20%，價格隨日期變動，所以填正常價
+      ticketOptions: [{ id: "tkt_COEXAQUA", name: "入場券 (成人)", price: 35000, description: "正常價；官網線上預購最多便宜 20%，依日期不同。", buyUrl: "https://www.visitsealife.com/coex-seoul/tickets-passes/", provenance: seo("SEA LIFE 코엑스 아쿠아리움 입장권", "https://www.visitsealife.com/coex-seoul/tickets-passes/"), flags: [] }],
+    },
+    {
+      id: "attr_SEL_010", googlePlaceIds: ["ChIJYfNQzIKifDURMkFeEUrf-QE"], name: "西大門刑務所歷史館 (Seodaemun Prison History Hall)", aliases: ["Seodaemun Prison History Hall", "서대문형무소역사관"],
+      description: "日治時期關押獨立運動人士的監獄，現在是歷史館。週一休。",
+      officialWebsite: "https://sphh.sscmc.or.kr/",
+      location: { lat: 37.5744, lng: 126.9563 },
+      // 官網從 Camilla 的 Mac 打開一直轉圈。價格用旅遊網站 2026-11-19 對照官網寫的 ₩3,000；2026-12-09 Camilla 另外查也是 ₩3,000
+      ticketOptions: [{ id: "tkt_SEODAEMUN", name: "入場券 (成人)", price: 3000, description: "官網打不開，價格來自旅遊網站，Camilla 另外查過一致。", provenance: { source_name: "旅遊網站（2026-11-19 註明對照官網）", source_url: "https://travelmapjourney.com/seodaemun-prison-history-hall-winter-guide/", fetched_at: SEOUL_CHECKED, is_official: false }, flags: [] }],
+    },
+    {
+      id: "attr_SEL_011", googlePlaceIds: ["ChIJ6x48UAGdfDURmnBHA9MWdZQ"], name: "首爾植物園 (Seoul Botanic Park)", aliases: ["Seoul Botanic Park", "서울식물원"],
+      description: "麻谷的大型植物園，溫室和主題花園要買票，戶外公園免費。週一休。",
+      officialWebsite: "https://botanicpark.seoul.go.kr/",
+      location: { lat: 37.5694, lng: 126.835 },
+      ticketOptions: [{ id: "tkt_BOTANIC", name: "溫室與主題花園 (成人)", price: 5000, buyUrl: "https://botanicpark.seoul.go.kr/front/introduce/useInfo.do", provenance: seo("서울식물원 이용요금", "https://botanicpark.seoul.go.kr/front/main.do"), flags: [] }],
     },
   ],
   passes: [
-    {
-      id: "pass_ATT_SEL_DSP24",
-      name: "24小時券",
-      groupName: "Discover Seoul Pass",
-      category: "attraction",
-      price: 50000,
-      validity: { type: "continuous_hours", hours: 24 },
-      startTrigger: "first_use",
-      coverage: [
-        { mode: "full", nameInTerms: "景福宮", conditions: [{ kind: "once_per_pass" }] },
-        { mode: "full", nameInTerms: "昌德宮", conditions: [{ kind: "once_per_pass" }] },
-        { mode: "full", nameInTerms: "N首爾塔 展望台", conditions: [{ kind: "once_per_pass" }] },
-        { mode: "full", nameInTerms: "樂天世界 一日券", conditions: [{ kind: "once_per_pass" }] },
-      ],
-      // 打折不是涵蓋（v3.3，決定 25）
-      perks: [{ nameInTerms: "樂天世界塔 首爾天空 展望台", offer: { kind: "percent", value: 30 } }],
-      purchaseNotes: { eligibility: "anyone", paymentMethods: ["credit_card"] },
-      rawTerms: "啟用後 24 小時內，指定景點各免費入場一次；部分設施為折扣。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: [{ kind: "official_info", name: "官方頁面", url: "https://www.discoverseoulpass.com/" }],
-      provenance: src("Discover Seoul Pass 官方", "https://www.discoverseoulpass.com/"),
-      flags: [],
-    },
+    // Discover Seoul Pass（2026-12-09）：AI 讀官方條款（Camilla 選甲）。示範資料的「24小時券 ₩50,000」官網沒有，拿掉。
+    // Pick 3 主題樂園票「三個主題樂園選一＋其他選二」用分組額度（契約 v3.19 quotaGroup）表達，跟釜山 BIG3 同一套。
+    // 2026-12-16 用 Claude（Sonnet 5.5）重讀上線（Camilla 選甲）
+    DSP_72H,
+    DSP_120H,
+    DSP_PICK3_BASIC,
+    DSP_PICK3_THEME,
     {
       id: "pass_TRN_SEL_CC1",
       name: "1日券",
@@ -675,16 +528,16 @@ export const HOKKAIDO_DATA: CityData = {
   },
   singleRideFare: 210,
   cities: [
-    { cityName: "札幌", center: { lat: 43.0618, lng: 141.3545 }, hub: { name: "札幌站", lat: 43.0687, lng: 141.3508 }, singleRideFare: 210 },
-    { cityName: "函館", center: { lat: 41.7687, lng: 140.7288 }, hub: { name: "函館站", lat: 41.7737, lng: 140.7264 }, singleRideFare: 210 },
+    { cityName: "札幌", center: { lat: 43.0618, lng: 141.3545 }, hub: { name: "札幌站", lat: 43.0687, lng: 141.3508, access: JAPAN_HUB_ACCESS["札幌站"] }, singleRideFare: 210 },
+    { cityName: "函館", center: { lat: 41.7687, lng: 140.7288 }, hub: { name: "函館站", lat: 41.7737, lng: 140.7264, access: JAPAN_HUB_ACCESS["函館站"] }, singleRideFare: 210 },
     // 洞爺站座標 2026-11-26 依 NAVITIME 車站座標修正（原本差約 2 公里，路線會多走 48 分鐘被濾掉）
     { cityName: "洞爺湖", center: { lat: 42.5654, lng: 140.8187 }, hub: { name: "洞爺站", lat: 42.5506, lng: 140.7636 }, singleRideFare: 340 },
   ],
   hubs: [
     { id: "CTS", name: "新千歲機場", lat: 42.7875, lng: 141.681 },
     { id: "HKD", name: "函館機場", lat: 41.7700, lng: 140.8219 },
-    { id: "SAPPORO_STN", name: "札幌站", lat: 43.0687, lng: 141.3508 },
-    { id: "HAKODATE_STN", name: "函館站", lat: 41.7737, lng: 140.7264 },
+    { id: "SAPPORO_STN", name: "札幌站", lat: 43.0687, lng: 141.3508, access: JAPAN_HUB_ACCESS["札幌站"] },
+    { id: "HAKODATE_STN", name: "函館站", lat: 41.7737, lng: 140.7264, access: JAPAN_HUB_ACCESS["函館站"] },
     { id: "TOYA_STN", name: "洞爺站", lat: 42.5506, lng: 140.7636 },
   ],
   // NAVITIME 免費版沒有巴士。這兩段是 Camilla 行程裡的觀光巴士，票價照她查的官方來源（2026-11-22 標準答案 B1、B3）。
@@ -709,14 +562,16 @@ export const HOKKAIDO_DATA: CityData = {
   // 只限某城市的通票就不會誤算成涵蓋（保守），代價是那天的單程票價退回地區預設值。
   attractions: [
     {
-      id: "attr_SPK_001", name: "藻岩山纜車 (Mt. Moiwa Ropeway)", aliases: ["もいわ山ロープウェイ"], cityName: "札幌", isPopular: true,
+      id: "attr_SPK_001", googlePlaceIds: ["ChIJ6WyfEO7VCl8RITH5sM3AG8M"], name: "藻岩山纜車 (Mt. Moiwa Ropeway)", aliases: ["もいわ山ロープウェイ"], cityName: "札幌", isPopular: true,
+      access: JAPAN_ACCESS.attr_SPK_001,
       description: "札幌夜景名所，纜車加迷你纜車上山頂。",
       officialWebsite: "https://mt-moiwa.jp/",
       location: { lat: 43.0336, lng: 141.322 },
       ticketOptions: [{ id: "tkt_MOIWA", name: "纜車＋迷你纜車來回 (成人)", price: 2100, buyUrl: "https://mt-moiwa.jp/guide/", provenance: off("もいわ山ロープウェイ 官方", "https://mt-moiwa.jp/guide/"), flags: [] }],
     },
     {
-      id: "attr_SPK_002", name: "札幌電視塔 (Sapporo TV Tower)", aliases: ["さっぽろテレビ塔"], cityName: "札幌",
+      id: "attr_SPK_002", googlePlaceIds: ["ChIJjWSHX50pC18RMSAiw3gaBOI"], name: "札幌電視塔 (Sapporo TV Tower)", aliases: ["さっぽろテレビ塔"], cityName: "札幌",
+      access: JAPAN_ACCESS.attr_SPK_002,
       description: "大通公園東端的展望台。",
       officialWebsite: "https://www.tv-tower.co.jp/",
       location: { lat: 43.0611, lng: 141.3564 },
@@ -724,14 +579,16 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_TVTOWER", name: "展望台 (成人)", price: 1200, buyUrl: "https://www.tv-tower.co.jp/pricetime.html", provenance: off("さっぽろテレビ塔 官方", "https://www.tv-tower.co.jp/pricetime.html"), flags: [] }],
     },
     {
-      id: "attr_SPK_004", name: "札幌市時計台 (Sapporo Clock Tower)", aliases: ["札幌市時計台", "時計台"], cityName: "札幌", isPopular: true,
+      id: "attr_SPK_004", googlePlaceIds: ["ChIJR3JQJ3YpC18R680ES0qomxs"], name: "札幌市時計台 (Sapporo Clock Tower)", aliases: ["札幌市時計台", "時計台"], cityName: "札幌", isPopular: true,
+      access: JAPAN_ACCESS.attr_SPK_004,
       description: "1878 年建的舊札幌農學校演武場，札幌的代表地標。",
       officialWebsite: "https://sapporoshi-tokeidai.jp/",
       location: { lat: 43.0626, lng: 141.3536 },
       ticketOptions: [{ id: "tkt_TOKEIDAI", name: "觀覽 (成人)", price: 350, provenance: off("札幌市時計台 官方", "https://sapporoshi-tokeidai.jp/"), flags: [] }],
     },
     {
-      id: "attr_SPK_005", name: "白色戀人公園 (Shiroi Koibito Park)", aliases: ["白い恋人パーク"], cityName: "札幌", isPopular: true,
+      id: "attr_SPK_005", googlePlaceIds: ["ChIJU8vHZBIoC18RkQEK1Lg8HsI"], name: "白色戀人公園 (Shiroi Koibito Park)", aliases: ["白い恋人パーク"], cityName: "札幌", isPopular: true,
+      access: JAPAN_ACCESS.attr_SPK_005,
       description: "石屋製菓的白色戀人工廠與觀光設施（2026-07-30 重新開幕）。",
       officialWebsite: "https://www.shiroikoibitopark.jp/",
       location: { lat: 43.0891, lng: 141.2716 },
@@ -740,35 +597,38 @@ export const HOKKAIDO_DATA: CityData = {
     // ---- 定山溪溫泉：定鐵溫泉套票可選的 6 家（條款原名放別名，名稱比對才對得到）----
     {
       // 別名：定鐵溫泉套票條款寫「ぬくもりの宿ふる川」（2026-11-30 改讀條款版後，靠別名對到，不再手動對）
-      id: "attr_SPK_003", name: "定山溪 ふる川 (Jozankei Furukawa)", aliases: ["ぬくもりの宿ふる川"], cityName: "札幌",
+      id: "attr_SPK_003", googlePlaceIds: ["ChIJ40psoxjSCl8RD10nqM1X6A0"], name: "定山溪 ふる川 (Jozankei Furukawa)", aliases: ["ぬくもりの宿ふる川"], cityName: "札幌",
+      access: JAPAN_ACCESS.attr_SPK_003,
       description: "定山溪溫泉的日歸泡湯。",
       officialWebsite: "https://www.yado-furu.com/",
       location: { lat: 42.9669, lng: 141.1625 },
       ticketOptions: [{ id: "tkt_FURUKAWA", name: "日歸入浴 (成人)", price: 1500, provenance: off("ぬくもりの宿ふる川 官方", "https://www.yado-furu.com/spa/"), flags: [] }],
     },
     {
-      id: "attr_SPK_006", name: "定山溪 萬世閣 Hotel Milione (Jozankei Manseikaku)", aliases: ["定山渓万世閣ホテルミリオーネ"], cityName: "札幌",
+      id: "attr_SPK_006", googlePlaceIds: ["ChIJRcOfcRjSCl8R4fo1MbuUhdE"], name: "定山溪 萬世閣 Hotel Milione (Jozankei Manseikaku)", aliases: ["定山渓万世閣ホテルミリオーネ"], cityName: "札幌",
+      access: JAPAN_ACCESS.attr_SPK_006,
       description: "定山溪溫泉的日歸泡湯（3 樓大浴場）。",
       officialWebsite: "https://www.milione.jp/",
       location: { lat: 42.9665, lng: 141.1655 },
       ticketOptions: [{ id: "tkt_MANSEIKAKU", name: "日歸入浴 (成人)", price: 1500, description: "毛巾另計。早上 7～9 點、週四有 ¥1,300 的優惠時段。", provenance: off("定山渓万世閣ホテルミリオーネ 官方", "https://www.milione.jp/spa/daytrip/"), flags: [] }],
     },
     {
-      id: "attr_SPK_007", name: "湯之花 定山溪殿 (Yunohana Jozankeiden)", aliases: ["湯の花定山渓殿"], cityName: "札幌",
+      id: "attr_SPK_007", googlePlaceIds: ["ChIJcdtAnRnSCl8RODJgJgMX52s"], name: "湯之花 定山溪殿 (Yunohana Jozankeiden)", aliases: ["湯の花定山渓殿"], cityName: "札幌",
       description: "定山溪溫泉的日歸溫泉設施。",
       officialWebsite: "https://www.yunohana.org/jyouzankei/",
       location: { lat: 42.9587, lng: 141.1497 },
       ticketOptions: [{ id: "tkt_YUNOHANA", name: "入館 (成人)", price: 1180, description: "中學生以上。", provenance: off("湯の花 定山渓殿 官方", "https://www.yunohana.org/jyouzankei/ryokin/"), flags: [] }],
     },
     {
-      id: "attr_SPK_008", name: "豐平峽溫泉 (Hoheikyo Onsen)", aliases: ["やわらぎの里 豊平峡温泉", "豊平峡温泉"], cityName: "札幌",
+      id: "attr_SPK_008", googlePlaceIds: ["ChIJ71yZMAvSCl8RY1u0MpwXJXA"], name: "豐平峽溫泉 (Hoheikyo Onsen)", aliases: ["やわらぎの里 豊平峡温泉", "豊平峡温泉"], cityName: "札幌",
+      access: JAPAN_ACCESS.attr_SPK_008,
       description: "定山溪更深處的日歸溫泉，有大露天風呂。",
       officialWebsite: "https://hoheikyo.co.jp/",
       location: { lat: 42.949, lng: 141.118 },
       ticketOptions: [{ id: "tkt_HOHEIKYO", name: "入浴 (成人)", price: 1300, provenance: off("豊平峡温泉 官方", "https://hoheikyo.co.jp/"), flags: [] }],
     },
     {
-      id: "attr_SPK_009", name: "定山溪豪景飯店 (Jozankei View Hotel)", aliases: ["定山渓ビューホテル"], cityName: "札幌",
+      id: "attr_SPK_009", googlePlaceIds: ["ChIJLU2qoybSCl8RF5dYvy3qdbw"], name: "定山溪豪景飯店 (Jozankei View Hotel)", aliases: ["定山渓ビューホテル"], cityName: "札幌",
       description: "定山溪的大型溫泉飯店，有室內水上樂園。",
       officialWebsite: "https://www.jozankeiview.com/",
       location: { lat: 42.9672, lng: 141.16 },
@@ -777,7 +637,7 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_VIEWHOTEL", name: "日歸入浴 大浴場 (成人・平日)", price: 1500, description: "週六日、國定假日不開放日歸大浴場（加水上樂園平日 ¥2,500、週末 ¥3,000）。", provenance: off("定山渓ビューホテル 官方", "https://www.jozankeiview.com/dayuse/"), flags: [] }],
     },
     {
-      id: "attr_SPK_010", name: "旅籠屋 定山溪商店 (Jozankei Shoten)", aliases: ["旅籠屋 定山渓商店"], cityName: "札幌",
+      id: "attr_SPK_010", googlePlaceIds: ["ChIJvQo8fyXTCl8RS2RSIVdR85k"], name: "旅籠屋 定山溪商店 (Jozankei Shoten)", aliases: ["旅籠屋 定山渓商店"], cityName: "札幌",
       description: "定山溪的溫泉旅館，13 歲以上才能入館。",
       officialWebsite: "https://jyozankei-shoten.com/",
       location: { lat: 42.968, lng: 141.164 },
@@ -785,7 +645,8 @@ export const HOKKAIDO_DATA: CityData = {
     },
     // ---- 小樽、旭川（不在城市清單裡，cityName 寫真正的城市）----
     {
-      id: "attr_OTR_001", name: "小樽運河遊船 (Otaru Canal Cruise)", aliases: ["小樽運河クルーズ"], cityName: "小樽", isPopular: true,
+      id: "attr_OTR_001", googlePlaceIds: ["ChIJb13VJ03gCl8RCOA9gDK-cUA", "ChIJ0UxVV2ThCl8RIZdpda0H7gQ"], name: "小樽運河遊船 (Otaru Canal Cruise)", aliases: ["小樽運河クルーズ"], cityName: "小樽", isPopular: true,
+      access: JAPAN_ACCESS.attr_OTR_001,
       description: "約 40 分鐘的運河遊船，白天與夜間兩種。",
       officialWebsite: "https://otaru.cc/",
       location: { lat: 43.1979, lng: 141.0016 },
@@ -795,14 +656,16 @@ export const HOKKAIDO_DATA: CityData = {
       ],
     },
     {
-      id: "attr_OTR_002", name: "小樽天狗山纜車 (Mt. Tengu Ropeway)", aliases: ["小樽天狗山ロープウエイ", "小樽天狗山ロープウェイ", "天狗山ロープウェイ"], cityName: "小樽",
+      id: "attr_OTR_002", googlePlaceIds: ["ChIJNZSPr8LgCl8R_ro2ttgpg7U", "ChIJyRFbvMbgCl8Rkb7_i8WykM0"], name: "小樽天狗山纜車 (Mt. Tengu Ropeway)", aliases: ["小樽天狗山ロープウエイ", "小樽天狗山ロープウェイ", "天狗山ロープウェイ"], cityName: "小樽",
+      access: JAPAN_ACCESS.attr_OTR_002,
       description: "上天狗山看小樽市區與港灣夜景。",
       officialWebsite: "https://tenguyama.ckk.chuo-bus.co.jp/",
       location: { lat: 43.1785, lng: 140.9795 },
       ticketOptions: [{ id: "tkt_TENGUYAMA", name: "纜車來回 (成人)", price: 2000, provenance: off("小樽天狗山ロープウエイ 官方", "https://tenguyama.ckk.chuo-bus.co.jp/hours-and-fees/"), flags: [] }],
     },
     {
-      id: "attr_AKJ_001", name: "旭山動物園 (Asahiyama Zoo)", aliases: ["旭川市旭山動物園"], cityName: "旭川", isPopular: true,
+      id: "attr_AKJ_001", googlePlaceIds: ["ChIJyyPgtczgDF8R01OoHb3cJcg"], name: "旭山動物園 (Asahiyama Zoo)", aliases: ["旭川市旭山動物園"], cityName: "旭川", isPopular: true,
+      access: JAPAN_ACCESS.attr_AKJ_001,
       description: "以行動展示聞名的動物園，冬天有企鵝散步。",
       officialWebsite: "https://www.city.asahikawa.hokkaido.jp/asahiyamazoo/",
       location: { lat: 43.7683, lng: 142.4801 },
@@ -811,7 +674,8 @@ export const HOKKAIDO_DATA: CityData = {
     },
     // ---- 函館 ----
     {
-      id: "attr_HKD_001", name: "函館山纜車 (Mt. Hakodate Ropeway)", aliases: ["函館山ロープウェイ"], cityName: "函館", isPopular: true,
+      id: "attr_HKD_001", googlePlaceIds: ["ChIJ84yOIgDznl8Rh3C1pTUsFDs"], name: "函館山纜車 (Mt. Hakodate Ropeway)", aliases: ["函館山ロープウェイ"], cityName: "函館", isPopular: true,
+      access: JAPAN_ACCESS.attr_HKD_001,
       description: "世界三大夜景之一。",
       officialWebsite: "https://334.co.jp/",
       location: { lat: 41.7598, lng: 140.7104 },
@@ -820,7 +684,8 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_HAKODATEYAMA", name: "纜車來回 (成人)", price: 1800, buyUrl: "https://334.co.jp/ropeway/price/", provenance: off("函館山ロープウェイ 官方", "https://334.co.jp/ropeway/price/"), flags: [] }],
     },
     {
-      id: "attr_HKD_002", name: "五稜郭塔 (Goryokaku Tower)", aliases: ["五稜郭タワー"], cityName: "函館",
+      id: "attr_HKD_002", googlePlaceIds: ["ChIJsw48tWv0nl8RnqjxKCD49XU"], name: "五稜郭塔 (Goryokaku Tower)", aliases: ["五稜郭タワー"], cityName: "函館",
+      access: JAPAN_ACCESS.attr_HKD_002,
       description: "俯瞰星形要塞五稜郭。",
       officialWebsite: "https://www.goryokaku-tower.co.jp/",
       location: { lat: 41.7943, lng: 140.7569 },
@@ -828,7 +693,7 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_GORYOKAKU", name: "展望台 (成人)", price: 1200, description: "官網公告 2027-04-01 起改價，金額未公布。", buyUrl: "https://www.goryokaku-tower.co.jp/price/", provenance: off("五稜郭タワー 官方", "https://www.goryokaku-tower.co.jp/price/"), flags: [] }],
     },
     {
-      id: "attr_HKD_003", name: "青函連絡船紀念館 摩周丸 (Mashu Maru)", aliases: ["函館市青函連絡船記念館 摩周丸", "函館市青函連絡船記念館摩周丸", "摩周丸"], cityName: "函館",
+      id: "attr_HKD_003", googlePlaceIds: ["ChIJ6aQkRqLznl8R1DmP_3dWsX0"], name: "青函連絡船紀念館 摩周丸 (Mashu Maru)", aliases: ["函館市青函連絡船記念館 摩周丸", "函館市青函連絡船記念館摩周丸", "摩周丸"], cityName: "函館",
       description: "停在函館站旁的青函連絡船，可以參觀船橋與無線通信室。",
       officialWebsite: "https://mashumaru.com/",
       location: { lat: 41.7745, lng: 140.7247 },
@@ -836,7 +701,8 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_MASHUMARU", name: "入館 (成人)", price: 500, provenance: off("函館市 官方（摩周丸設施介紹）", "https://www.city.hakodate.hokkaido.jp/docs/2022042500230/file_contents/2022042500230_hk_docs_2022042500230_files_E_19.pdf"), flags: [] }],
     },
     {
-      id: "attr_HKD_004", name: "北海道立函館美術館 (Hakodate Museum of Art)", aliases: ["函館美術館"], cityName: "函館",
+      id: "attr_HKD_004", googlePlaceIds: ["ChIJh2FK8m70nl8Rul5Snbaf8AE"], name: "北海道立函館美術館 (Hakodate Museum of Art)", aliases: ["函館美術館"], cityName: "函館",
+      access: JAPAN_ACCESS.attr_HKD_004,
       description: "五稜郭公園旁的道立美術館。",
       officialWebsite: "https://artmuseum.pref.hokkaido.lg.jp/hbj",
       location: { lat: 41.793, lng: 140.754 },
@@ -844,21 +710,23 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_HAKODATE_MUSEUM", name: "館藏展 (成人)", price: 260, description: "特別展另外收費，每檔不同。", provenance: off("北海道立函館美術館 官方", "https://artmuseum.pref.hokkaido.lg.jp/hbj/guide/about"), flags: [] }],
     },
     {
-      id: "attr_HKD_005", name: "舊函館區公會堂 (Old Public Hall of Hakodate Ward)", aliases: ["旧函館区公会堂"], cityName: "函館", isPopular: true,
+      id: "attr_HKD_005", googlePlaceIds: ["ChIJRw_H56vznl8RMNpSnxrOimg"], name: "舊函館區公會堂 (Old Public Hall of Hakodate Ward)", aliases: ["旧函館区公会堂"], cityName: "函館", isPopular: true,
+      access: JAPAN_ACCESS.attr_HKD_005,
       description: "元町的西式木造建築，國家重要文化財。",
       officialWebsite: "https://hakodate-kokaido.jp/",
       location: { lat: 41.7656, lng: 140.7128 },
       ticketOptions: [{ id: "tkt_KOKAIDO", name: "觀覽 (成人)", price: 300, provenance: off("旧函館区公会堂 官方", "https://hakodate-kokaido.jp/"), flags: [] }],
     },
     {
-      id: "attr_HKD_006", name: "函館市熱帶植物園 (Hakodate Tropical Botanical Garden)", aliases: ["函館市熱帯植物園"], cityName: "函館",
+      id: "attr_HKD_006", googlePlaceIds: ["ChIJgxZMBJb0nl8RT88YARt3RXI"], name: "函館市熱帶植物園 (Hakodate Tropical Botanical Garden)", aliases: ["函館市熱帯植物園"], cityName: "函館",
+      access: JAPAN_ACCESS.attr_HKD_006,
       description: "湯之川溫泉旁，冬天可以看猴子泡溫泉。",
       officialWebsite: "https://hako-eco.com/",
       location: { lat: 41.7795, lng: 140.7957 },
       ticketOptions: [{ id: "tkt_TROPICAL", name: "入園 (成人)", price: 300, provenance: off("函館市熱帯植物園 官方", "https://hako-eco.com/about"), flags: [] }],
     },
     {
-      id: "attr_ONM_001", name: "大沼公園 島巡遊覽船 (Onuma Cruise)", aliases: ["大沼遊船", "島めぐり遊覧船"], cityName: "大沼",
+      id: "attr_ONM_001", googlePlaceIds: ["ChIJwSojdlxUnl8RO_DgFshzSzk"], name: "大沼公園 島巡遊覽船 (Onuma Cruise)", aliases: ["大沼遊船", "島めぐり遊覧船"], cityName: "大沼",
       description: "繞大沼、小沼小島約 30 分鐘，可看駒岳。",
       officialWebsite: "https://www.onuma-parks.com/",
       location: { lat: 41.9781, lng: 140.6703 },
@@ -867,7 +735,7 @@ export const HOKKAIDO_DATA: CityData = {
     },
     // ---- 洞爺湖、登別 ----
     {
-      id: "attr_TOY_001", name: "洞爺湖汽船 中島遊覽船 (Lake Toya Cruise)", aliases: ["洞爺湖汽船"], cityName: "洞爺湖", isPopular: true,
+      id: "attr_TOY_001", googlePlaceIds: ["ChIJBWHLUL3in18RLwQRTMlOq1U"], name: "洞爺湖汽船 中島遊覽船 (Lake Toya Cruise)", aliases: ["洞爺湖汽船"], cityName: "洞爺湖", isPopular: true,
       description: "繞湖並登上中島的遊覽船。",
       officialWebsite: "https://www.toyakokisen.com/",
       location: { lat: 42.5664, lng: 140.8195 },
@@ -875,14 +743,14 @@ export const HOKKAIDO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_TOYACRUISE", name: "遊覽船 (成人)", price: 1600, provenance: off("洞爺湖汽船 官方（英文版）", "https://www.toyakokisen.com/en/"), flags: [] }],
     },
     {
-      id: "attr_TOY_002", name: "有珠山纜車 (Usuzan Ropeway)", aliases: ["有珠山ロープウェイ"], cityName: "洞爺湖",
+      id: "attr_TOY_002", googlePlaceIds: ["ChIJ2RnxURPin18R0KiGTOyTWE4"], name: "有珠山纜車 (Usuzan Ropeway)", aliases: ["有珠山ロープウェイ"], cityName: "洞爺湖",
       description: "昭和新山旁上有珠山，看洞爺湖與火山口。",
       officialWebsite: "https://usuzan.hokkaido.jp/ja/",
       location: { lat: 42.5426, lng: 140.8432 },
       ticketOptions: [{ id: "tkt_USUZAN", name: "纜車來回 (成人)", price: 2000, description: "中學生以上。", provenance: off("有珠山ロープウェイ 官方", "https://usuzan.hokkaido.jp/ja/"), flags: [] }],
     },
     {
-      id: "attr_NBT_001", name: "登別熊牧場 (Noboribetsu Bear Park)", aliases: ["のぼりべつクマ牧場"], cityName: "登別",
+      id: "attr_NBT_001", googlePlaceIds: ["ChIJh_5tt8ZmdV8R_Mr6gCtU0pM", "ChIJ4zwJt8ZmdV8RF8vBzMbQObo"], name: "登別熊牧場 (Noboribetsu Bear Park)", aliases: ["のぼりべつクマ牧場"], cityName: "登別",
       description: "登別溫泉搭纜車上山的熊牧場。",
       officialWebsite: "https://bearpark.jp/",
       location: { lat: 42.4963, lng: 141.146 },
@@ -911,8 +779,11 @@ export const HOKKAIDO_DATA: CityData = {
 const MOCK_DB: Record<string, CityData> = {
   tokyo: TOKYO_DATA,
   東京: TOKYO_DATA,
-  osaka: OSAKA_DATA,
-  大阪: OSAKA_DATA,
+  // 關西 2026-12-11 取代大阪示範資料；舊的 osaka、大阪 連結照樣開得到
+  kansai: KANSAI_DATA,
+  關西: KANSAI_DATA,
+  osaka: KANSAI_DATA,
+  大阪: KANSAI_DATA,
   seoul: SEOUL_DATA,
   首爾: SEOUL_DATA,
   hokkaido: HOKKAIDO_DATA,
@@ -923,6 +794,33 @@ const MOCK_DB: Record<string, CityData> = {
   釜山: BUSAN_DATA,
   hongkong: HONGKONG_DATA,
   香港: HONGKONG_DATA,
+  // 福岡 2026-12-09 加入：通票讀條款暫停中，先帶示範資料警告（不在 REAL_DATA_REGIONS）
+  fukuoka: FUKUOKA_DATA,
+  福岡: FUKUOKA_DATA,
+  // 義大利 2026-12-09 加入；通票 12-10 接好後進 REAL_DATA_REGIONS
+  italy: ITALY_DATA,
+  義大利: ITALY_DATA,
+  // 名古屋高山奧飛驒、熊本阿蘇 2026-12-11 接上（通票 8 張對話讀＋10 張手寫）
+  nagoya: NAGOYA_DATA,
+  名古屋高山: NAGOYA_DATA,
+  kumamoto: KUMAMOTO_DATA,
+  熊本阿蘇: KUMAMOTO_DATA,
+  macau: MACAU_DATA,
+  澳門: MACAU_DATA,
+  // 倫敦、紐約 2026-12-11 加入（通票讀官方條款、門票官網價、交通照感應卡封頂）
+  london: LONDON_DATA,
+  倫敦: LONDON_DATA,
+  newyork: NEWYORK_DATA,
+  紐約: NEWYORK_DATA,
+  // 德國（慕尼黑＋新天鵝堡、柏林）2026-12-11 加入
+  germany: GERMANY_DATA,
+  德國: GERMANY_DATA,
+  // 巴黎 2026-12-11 接上（通票對話讀＋手寫交通票、景點官網價）
+  paris: PARIS_DATA,
+  巴黎: PARIS_DATA,
+  // 瑞士 2026-12-09 加入（12-15 合進 main）
+  switzerland: SWITZERLAND_DATA,
+  瑞士: SWITZERLAND_DATA,
 };
 
 /** 有幾個不重複的來源。畫面上顯示的就是這個數字，所以必須數出來。 */
@@ -936,20 +834,31 @@ function countSources(data: CityData): number {
 
 /**
  * 已經全部換成真資料的地區（2026-12-07）：通票與景點門票都有官方出處，不再帶 MOCK_DATA。
- * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）；東京、大阪、首爾照舊是示範資料
+ * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）；大阪、首爾照舊是示範資料
  */
 // 奧地利 2026-12-08 加入：門票官網價、通票讀官方條款、三段長途火車換成 ÖBB、WESTbahn 官方全價（Camilla 選甲：全部官方才拿掉）
 // 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
 // 香港 2026-12-09 加入：Go City 13 張＋港鐵遊客一日通讀官方條款、6 個景點官網門票價、交通用 Google（同釜山做法）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA]);
+// 瑞士 2026-12-09 加入：通票讀官方條款、登山景點官網價、長途火車用 Camilla 在 SBB 官網查的價（三段只有 Supersaver，填最高價，少算）
+// 澳門 2026-12-09 加入：Klook Pass 澳門 3 張讀 Klook 條款（港幣標價，比價前換澳門幣，決定 61）、6 個景點官網門票價、交通用 Google（同香港做法）
+// 東京 2026-12-11 加入：27 張通票讀官方條款、門票是官網價（含 GRUTTO 官方清單 80 處）、交通用 NAVITIME（照「全部官方才拿掉」的做法）
+// 關西 2026-12-11 加入：取代大阪示範資料；門票官網價、通票讀官方條款或照官網手寫（同義大利做法）
+// 德國 2026-12-11 加入：27 張通票（24 張對話讀官方條款＋MVV、BVG 手寫）、21 個景點官網門票、交通用 Google（同香港做法；城市間火車沒手寫，見 germany.ts）
+// 名古屋高山、熊本阿蘇 2026-12-11 加入：通票 8 張對話讀官方條款（程式檢查通過，讀的人已標不確定的照標不確定上線，PRD 4.2）＋10 張照官網原文手寫、門票官網價、路線 NAVITIME（同義大利做法）
+// 倫敦、紐約 2026-12-11 加入：通票對話中讀官方條款（程式檢查通過）、門票官網價、封頂數字照 TfL／MTA 官網、倫敦分區用 TfL 開放資料
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, TOKYO_DATA, NAGOYA_DATA, KUMAMOTO_DATA, SWITZERLAND_DATA]);
 
-function withMeta(data: CityData): SearchResults {
+/** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
+export function toSearchResults(data: CityData): SearchResults {
+  // 地理範圍（v3.33）：範圍對到哪塊地是獨立的對照表，這裡才套上去；只帶這個地區用得到的範圍
+  const geo = applyGeoScopes(data.passes);
   return {
     ...data,
     cities: data.cities ?? [],
     hubs: data.hubs ?? [],
     // 名稱比對是獨立的一步：資料只寫條款原名，這裡才對到票券。
-    passes: resolveCoverageMatches(data.passes, data.attractions),
+    passes: resolveCoverageMatches(geo.passes, data.attractions),
+    ...(geo.geoAreas.length ? { geoAreas: geo.geoAreas } : {}),
     meta: {
       contract_version: CONTRACT_VERSION,
       generated_at: new Date().toISOString(),
@@ -962,5 +871,5 @@ function withMeta(data: CityData): SearchResults {
 
 export function getMockData(city: string): SearchResults {
   const normalizedCity = city.toLowerCase().trim();
-  return withMeta(MOCK_DB[normalizedCity] || TOKYO_DATA);
+  return toSearchResults(MOCK_DB[normalizedCity] || TOKYO_DATA);
 }

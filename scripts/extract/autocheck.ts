@@ -7,6 +7,7 @@
  *   ③ 金額、天數的數字在引文裡找得到　④ 條款寫清楚（不是「沒寫清楚」或不完整的車站清單）
  * 全部通過 → 直接算進排名；沒通過 → 之後轉成中文是非題（第二階段，要用 AI 產生問題與核對）。
  */
+import { UNCLEAR_REASON } from "./tolerate";
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "fs";
 import { execFileSync } from "child_process";
 import { join, extname, basename } from "path";
@@ -120,7 +121,7 @@ function similar(x: string, y: string): boolean {
 function sameElement(field: string, x: any, y: any, canon: (v: any) => string): boolean {
   if (canon([x]) === canon([y])) return true;
   if (field === "exclusions") return x.kind === y.kind && similar(x.nameInTerms, y.nameInTerms);
-  if (field === "coverage") return x.mode === y.mode && (x.quota ?? null) === (y.quota ?? null) && (x.quotaGroup ?? "") === (y.quotaGroup ?? "") && similar(x.nameInTerms, y.nameInTerms);
+  if (field === "coverage") return x.mode === y.mode && JSON.stringify(x.discount ?? null) === JSON.stringify(y.discount ?? null) && (x.quota ?? null) === (y.quota ?? null) && (x.quotaGroup ?? "") === (y.quotaGroup ?? "") && (x.quotaSlot ?? "") === (y.quotaSlot ?? "") && similar(x.nameInTerms, y.nameInTerms);
   if (field === "rules") {
     const ops = (r: any) => (r.operators ?? []).map((o: any) => o.nameInTerms).join(" ");
     const modes = (r: any) => [...(r.modes ?? [])].sort().join(",");
@@ -187,7 +188,9 @@ export function checkUnits(
       const n = el?.days ?? el?.hours;
       const months = MONTH_MIN_DAYS.indexOf(el?.days);
       const monthsOk = !!el?.days && months > 0 && qs.some(q => new RegExp(`${months}\\s*(ヶ月|か月|カ月|ヵ月|個月|个月|month)`, "i").test(String(q).normalize("NFKC")));
-      if (field === "validity" && el && n && !hasNumber(qs, n) && !monthsOk)
+      // 「一天」常寫成文字不寫數字（Bayern-Ticket「An einem Tag Ihrer Wahl」），1 天的票也認這幾種寫法（2026-12-11 慕尼黑接網站時加）
+      const oneDayOk = el?.days === 1 && qs.some(q => /\b(einem|ein|one|a)\s+(Tag|day)\b|一日|一天|1日|1天/i.test(String(q).normalize("NFKC")));
+      if (field === "validity" && el && n && !hasNumber(qs, n) && !monthsOk && !oneDayOk)
         reasons.push(`原文裡找不到天數或時數 ${n}`);
       // 幾天內任選幾天（v3.20）：「幾天內」的數字也要在原文找得到
       if (field === "validity" && el?.withinDays && !hasNumber(qs, el.withinDays) && !(el.withinDays === 14 && qs.some(q => /two weeks|兩週|两周|2 週/i.test(String(q)))))
@@ -196,8 +199,9 @@ export function checkUnits(
         reasons.push(`原文裡找不到最晚日期 ${el.lastDate}`);
       // ④ 寫清楚
       if (field === "rules") {
-        if (el.certainty && el.certainty !== "stated") reasons.push(`條款${el.certainty === "conflicting" ? "各來源說法衝突" : "沒寫清楚"}${el.certaintyNote ? `：${el.certaintyNote}` : ""}`);
-        if (el.scope?.kind === "listed_stations" && el.scope.incomplete) reasons.push("車站清單不完整（只知道部分車站）");
+        // 訊息開頭用 tolerate.ts 的常數：publish 靠這個開頭判斷能不能放行，兩邊寫死各一份的話文案一改就對不上
+        if (el.certainty && el.certainty !== "stated") reasons.push(`${el.certainty === "conflicting" ? UNCLEAR_REASON.conflicting : UNCLEAR_REASON.unclear}${el.certaintyNote ? `：${el.certaintyNote}` : ""}`);
+        if (el.scope?.kind === "listed_stations" && el.scope.incomplete) reasons.push(`${UNCLEAR_REASON.incompleteStations}（只知道部分車站）`);
       }
       units.push({
         field, label: FIELD_LABEL[field], text: item.show(scalar ? el : [el]).join("；"), value: el,

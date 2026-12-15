@@ -66,3 +66,4 @@ next-env.d.ts
 
 # NAVITIME 開發用存檔（只在 next dev 讀寫，不進倉庫）
 /.navitime-cache/
+/.places-ids-build

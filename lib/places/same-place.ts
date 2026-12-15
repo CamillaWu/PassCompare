@@ -61,8 +61,17 @@ export function similarToAttraction(name: string, attractionName: string, city?:
   return similar(x, y);
 }
 
-/** Google 的地點對到我們的景點（我們的景點沒有地點 ID，用距離＋名稱或別名；我們沒存類型，所以不比類型） */
+/**
+ * Google 的地點對到我們的景點。
+ * 1. 地點 ID 在景點的 googlePlaceIds 裡 → 就是它（v3.23，決定 59）。Google 回的名稱跟我們寫的差很多（語言不同、加分店名）也對得到
+ * 2. 否則用距離＋名稱或別名（我們沒存類型，所以不比類型）。ID 不同不直接否決：同一景點常有好幾個 ID，清單可能沒收齊；
+ *    「只共用地名」這種錯（洞爺湖溫泉 → 中島遊覽船）由 similarToAttraction 拿掉地名來擋
+ */
 export function matchAttraction(place: GooglePlace, attractions: Attraction[]): Attraction | undefined {
+  if (place.id) {
+    const byId = attractions.find(a => a.googlePlaceIds?.includes(place.id));
+    if (byId) return byId;
+  }
   const near = attractions
     .filter(a => a.location && distM(place, a.location) <= NEAR_M)
     .find(a => [a.name, ...attractionAliases(a)].some(n => similarToAttraction(place.name, n, a.cityName) >= SIMILAR));

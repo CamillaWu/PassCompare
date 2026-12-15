@@ -1,0 +1,57 @@
+# 每次 push、每個 PR 自動跑型別檢查與驗收題。
+#
+# 為什麼要有：合併前要跑 tsc 與驗收題（CLAUDE.md 規則 5），但以前全靠人記得在 Mac 跑；
+# 多串平行改程式時，很容易有人漏跑就合進 main。CI 讓 GitHub 每次都替我們跑，PR 頁面直接看紅綠燈。
+#
+# 為什麼不花錢、不碰金鑰：
+# - 倉庫是公開的，GitHub Actions 對公開倉庫免費、不限分鐘
+# - 驗收題只算比價引擎（純規則、不呼叫 AI，規則 3），用不到任何 API 金鑰，所以這裡刻意不設 secrets
+#
+# 私人驗收題（scripts/private/*.ts，Camilla 的真實行程）是 gitignored，CI 拿不到：
+# npm run acceptance 本來就會在資料夾不存在時自動略過，所以私人題仍要在她 Mac 跑（PR 模板有勾選項）。
+name: 驗收題
+
+on:
+  push:
+  pull_request:
+
+# 同一條分支連續 push 時，取消舊的那輪，只看最新結果
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+# 只需要讀程式碼，不給寫入權限
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # 倉庫用 pnpm-lock.yaml，照它裝才會跟 Vercel、她 Mac 是同一組版本
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安裝套件
+        run: pnpm install --frozen-lockfile
+
+      - name: 型別檢查（npx tsc --noEmit）
+        run: npx tsc --noEmit
+
+      - name: 驗收題（npm run acceptance，不含私人題）
+        run: |
+          if ls scripts/private/*.ts >/dev/null 2>&1; then
+            echo "::warning::CI 不該有 scripts/private，它是 gitignored 的私人資料"
+          else
+            echo "::notice::私人驗收題不在 git，這裡略過；合併前仍要在 Mac 跑一次 npm run acceptance"
+          fi
+          npm run acceptance

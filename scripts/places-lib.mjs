@@ -7,7 +7,46 @@ import { readFileSync } from "node:fs";
 export const KEY = readFileSync(".env.local", "utf8").match(/^GOOGLE_MAPS_API_KEY=(.+)$/m)?.[1]?.trim();
 if (!KEY) throw new Error("找不到 GOOGLE_MAPS_API_KEY");
 
+// ───────── 每月免費額度的記帳（2026-12-12 程式審查 高2） ─────────
+// 為什麼：網站打 Google 文字搜尋前會先記一次（lib/limits.ts gsearchTake），每月 4,800／950 次就停，離免費額度只留 200／50 次。
+// 這裡的評測腳本用同一把金鑰，以前不記數；跑幾次評測加上網站的用量就可能超過免費額度被收費（Camilla：絕對不能超過）。
+// 所以腳本也記在同一個 Upstash 計數上：先記再打，超過就停。數字要跟 lib/limits.ts 的 GSEARCH_MONTHLY 一樣（驗收題會對）
+export const GSEARCH_MONTHLY = { paste: 4800, popular: 950 };
+const env = name => readFileSync(".env.local", "utf8").match(new RegExp(`^${name}=(.+)$`, "m"))?.[1]?.trim().replace(/^["']|["']$/g, "");
+const STORE_URL = env("UPSTASH_REDIS_REST_URL") ?? env("KV_REST_API_URL");
+const STORE_TOKEN = env("UPSTASH_REDIS_REST_TOKEN") ?? env("KV_REST_API_TOKEN");
+/** 這次搜尋算哪一種計費：只要 ID 是免費的不用記；含評論數、評分是最貴那級（每月 1,000 免費）；其他是一般級（每月 5,000 免費） */
+export function gsearchKind(fields) {
+  const list = fields.split(",").map(f => f.trim()).filter(f => f && f !== "nextPageToken");
+  if (list.every(f => f === "places.id")) return null;
+  return list.some(f => /userRatingCount|rating|reviews|regularOpeningHours|priceLevel/.test(f)) ? "popular" : "paste";
+}
+/** 跟網站同一個鍵（gsearch:YYYY-MM:種類，台灣時間的月份）。回傳記完之後本月第幾次 */
+async function takeMonthly(kind) {
+  if (!STORE_URL || !STORE_TOKEN) {
+    throw new Error("找不到 Upstash 設定，不打 Google：這支腳本會用到要計費的文字搜尋，必須跟網站記在同一本帳上。" +
+      "請把 Vercel 上的 KV_REST_API_URL、KV_REST_API_TOKEN 兩行加進 .env.local（Vercel 專案 → Settings → Environment Variables）");
+  }
+  const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date()).slice(0, 7);
+  const key = `gsearch:${month}:${kind}`;
+  const r = await fetch(`${STORE_URL}/pipeline`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${STORE_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify([["INCR", key], ["EXPIRE", key, 40 * 86400]]),
+  });
+  if (!r.ok) throw new Error(`記帳的 Upstash 連不上（HTTP ${r.status}），不打 Google`);
+  const used = Number((await r.json())[0]?.result);
+  if (!(used <= GSEARCH_MONTHLY[kind])) throw new Error(`這個月的 Google 文字搜尋（${kind === "popular" ? "含評論數" : "一般"}）已經用到 ${used} 次，超過 ${GSEARCH_MONTHLY[kind]} 的煞車，停止。下個月再跑`);
+  return used;
+}
+let announced = false;
+
 export async function searchText(body, fields) {
+  const kind = gsearchKind(fields);
+  if (kind) {
+    const used = await takeMonthly(kind);
+    if (!announced) { announced = true; console.error(`Google 文字搜尋（${kind === "popular" ? "含評論數" : "一般"}）本月已用 ${used}／${GSEARCH_MONTHLY[kind]} 次，這支腳本每搜一次都會記帳`); }
+  }
   const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Goog-Api-Key": KEY, "X-Goog-FieldMask": fields },

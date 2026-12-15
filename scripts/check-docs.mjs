@@ -84,14 +84,32 @@ console.log("\n文件地圖（Summary）");
 {
   const index = read("_index：票券通卡比價王.md");
   if (!/## 🧭 文件地圖[\s\S]*?```dataviewjs/.test(index)) fail("_index 的「🧭 文件地圖」不是自動產生的 dataviewjs（被改回手寫了？）");
-  const dirs = ["01 產品", "02 規格", "03 驗證", "03 驗證/評測"];
-  const docs = dirs.flatMap(dir => readdirSync(join(VAULT, dir)).filter(f => f.endsWith(".md")).map(f => join(dir, f)));
+  // 2026-12-10 Camilla 選丙：01／02／03 底下的子資料夾自動往下找，跟 _index 地圖同一套規則。
+  // 為什麼：以前資料夾寫死在這裡和地圖兩處，每開一個子資料夾（對照表/、通票清單/、策略/）都要兩邊手加，忘一邊就漏。
+  // 確認清單/ 由程式寫入、地圖也不列，所以不查。
+  const walk = dir => readdirSync(join(VAULT, dir), { withFileTypes: true }).flatMap(e => {
+    const rel = join(dir, e.name);
+    if (e.isDirectory()) return e.name === "確認清單" ? [] : walk(rel);
+    return e.name.endsWith(".md") ? [rel] : [];
+  });
+  const docs = ["01 產品", "02 規格", "03 驗證"].flatMap(walk);
   const noSummary = docs.filter(f => {
     const fm = read(f).match(/^---\n([\s\S]*?)\n---/);
     return !fm || !/^Summary: *\S/m.test(fm[1]);
   });
   if (noSummary.length) fail(`沒寫 Summary（地圖上會顯示警告）：${noSummary.map(f => basename(f, ".md")).join("、")}`);
   else ok(`${docs.length} 份文件都有 Summary`);
+}
+
+// 2026-12-09 Camilla 決定：官網原文搬出 vault（vault 走 iCloud），改放 Mac 本機 scripts/private/sources/（gitignored）。
+// 為什麼要查：倉庫是公開的，原文有版權，一不小心 git add -f 就會推上 GitHub；04 原文 再出現代表有串照舊路徑存檔。
+console.log("\n官網原文位置");
+{
+  const tracked = execFileSync("git", ["ls-files", "scripts/private"], { cwd: ROOT, encoding: "utf8" }).trim();
+  if (tracked) fail(`scripts/private/ 有檔案進了 git（倉庫公開，原文與私人資料不能 commit）：${tracked.split("\n").slice(0, 5).join("、")}`);
+  else ok("scripts/private/ 沒有檔案進 git");
+  if (existsSync(join(VAULT, "04 原文"))) fail("vault 又出現「04 原文」：原文要存 scripts/private/sources/，不要放 iCloud 的 vault");
+  else ok("vault 沒有 04 原文（原文在本機 scripts/private/sources/）");
 }
 
 console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");

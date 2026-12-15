@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ItineraryDay, LegInput, LegOption, SearchResults } from "@/lib/types/schema";
-import { buildLegRequests, LegRequest } from "@/lib/transport/legs";
+import type { ItineraryDay, LegInput, SearchResults } from "@/lib/types/schema";
+import { buildLegRequests, LegRequest, LegResult, toLegInput } from "@/lib/transport/legs";
 import { noteDegraded } from "@/lib/degraded";
-
-type LegResult = { status: "ok" | "pending" | "unavailable"; options: LegOption[] };
 
 /**
  * 查行程裡每一段路（模組 5B）。
@@ -57,23 +55,8 @@ export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[],
   /** 每一段各自的路段，順序跟 groups 一樣 */
   const legsByGroup: LegInput[][] = useMemo(
     () =>
-      perGroup.map(g => g.requests.map(req => {
-        const r: LegResult | undefined = req.manual ? { status: "ok", options: req.manual.options }
-          : req.drive ? { status: "ok", options: [] } : results[req.key];
-        return {
-          dayIndex: req.dayIndex,
-          fromName: req.fromName,
-          toName: req.toName,
-          status: r?.status ?? "pending",
-          options: r?.options ?? [],
-          // 推算的出發時刻：引擎算小時票用（v3.15）
-          departMinute: req.departMinute,
-          // 兩端位置：查不到路線時，引擎用來判斷在不在通票的公車範圍附近
-          ...("lat" in req.origin ? { from: { name: req.fromName, lat: req.origin.lat, lng: req.origin.lng } } : {}),
-          ...("lat" in req.destination ? { to: { name: req.toName, lat: req.destination.lat, lng: req.destination.lng } } : {}),
-          ...(req.drive ? { drive: true } : {}),
-        };
-      })),
+      // 轉成引擎的路段（含 NAVITIME 額度用完時的估算走法，v3.29）寫在 lib/transport/legs.ts，驗收腳本也測得到
+      perGroup.map(g => g.requests.map(req => toLegInput(req, results[req.key]))),
     [perGroup, results]
   );
 
@@ -96,7 +79,8 @@ async function fetchLeg(req: LegRequest, utcOffsetMinutes: number): Promise<LegR
     if (!res.ok) return { status: "unavailable", options: [] };
     const body = await res.json();
     noteDegraded(body);
-    return { status: body.status === "ok" ? "ok" : "unavailable", options: body.options ?? [] };
+    // reason 留著：額度用完（"quota"）時改用景點的到達路線估算（v3.29，決定 65）。只放記憶體，跟查到的路線一樣不存
+    return { status: body.status === "ok" ? "ok" : "unavailable", options: body.options ?? [], ...(typeof body.reason === "string" ? { reason: body.reason } : {}) };
   } catch {
     return { status: "unavailable", options: [] };
   }
