@@ -123,7 +123,7 @@ export async function POST(request: Request) {
 
   let read;
   try {
-    read = await readItinerary(text, files, { withFiles: files.length > 0 || docs.length > 0 });
+    read = await readItinerary(text, files);
   } catch (e) {
     // Gemini 出錯不算次數
     fail("gemini_error");

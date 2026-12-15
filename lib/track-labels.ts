@@ -42,8 +42,8 @@ export const CALLS = {
   navitime: "路線（NAVITIME）",
   geocode: "住宿地址（Geocoding）",
   gemini: "貼上行程讀行程（Gemini）",
-  // 2026-12-16 起截圖／PDF 改用 Claude 讀（lib/paste/read.ts），分開記才看得出 Claude 額度用多快
-  claude: "上傳截圖／PDF 讀行程（Claude）",
+  // 2026-12-16 起讀行程改用 Claude（lib/paste/read.ts），分開記才看得出 Claude 額度用多快、退回 Gemini 幾次
+  claude: "貼上行程讀行程（Claude）",
 } as const;
 export type CallService = keyof typeof CALLS;
 

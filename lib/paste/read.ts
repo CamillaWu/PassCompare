@@ -121,10 +121,10 @@ function parseOutput(out: string): AiOutput | null {
 }
 
 /**
- * 截圖／PDF 改用 Claude 讀（2026-12-16 Camilla 選甲）。
+ * 讀行程改用 Claude 讀（2026-12-16 Camilla 選甲，先是截圖／PDF，同日擴大到文字）。
  * 為什麼：F12 評測 Claude Sonnet 5.5 讀對 69／73（94.5%，過九成門檻），Haiku 5.5 只有 89.0% 沒過；
  * 網站原本的 Gemini 讀檔沒有 F12 分數，而 Gemini 付費凍結、Claude 額度只有一個月（2027-01-09 到期）。
- * 只有附檔案（截圖、照片、PDF）的請求走 Claude；純文字照舊用 Gemini（那邊的評測是 Gemini 過關的）。
+ * 同日 Camilla 補充「包括文字」：只貼文字的也走 Claude（純文字的評測是 Gemini 過的，Claude 另外補跑 paste-itinerary-eval --ai=claude）。
  * Vercel 設了 ANTHROPIC_API_KEY 才會用；額度用完時 Claude 會直接回錯，這裡就自動退回 Gemini，網站不會壞。
  * 一個月後改回 Gemini：把 Vercel 的 ANTHROPIC_API_KEY 刪掉就好，不用改程式。
  * 設定跟 F12 評測一模一樣（Sonnet 5.5、effort medium、prompt 一字不差），分數才算數
@@ -165,11 +165,11 @@ async function readWithClaude(key: string, text: string, files: PasteFile[]): Pr
  * 呼叫 Gemini。不給任何工具（不搜尋、不抓網址），只回 JSON。截圖、PDF 跟文字同一次送（Gemini 本來就能讀圖）。
  * 回 null＝讀不懂（輸出不是 JSON 或格式不合）：這次算次數，因為 Gemini 已經讀過、會收錢
  */
-export async function readItinerary(text: string, files: PasteFile[] = [], opts: { withFiles?: boolean } = {}): Promise<{ output: AiOutput | null; usage: Usage; fellBack?: string }> {
-  // 有附檔（含瀏覽器取出文字的 PDF）而且設了 Claude 金鑰 → 先用 Claude（見 readWithClaude 的說明）
+export async function readItinerary(text: string, files: PasteFile[] = []): Promise<{ output: AiOutput | null; usage: Usage; fellBack?: string }> {
+  // 設了 Claude 金鑰 → 先用 Claude（見 readWithClaude 的說明），文字、截圖、PDF 都一樣
   const claudeKey = process.env.ANTHROPIC_API_KEY;
   let fellBack: string | undefined;
-  if (opts.withFiles && claudeKey) {
+  if (claudeKey) {
     const started = Date.now();
     try {
       return await readWithClaude(claudeKey, text, files);

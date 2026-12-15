@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "隱私權聲明｜票券通卡比價
  * 但個資法要告知「交給誰」，所以名字照寫、不改成籠統的「第三方」。
  * AI 那條照「最寬的條款」寫（2026-12-11 Camilla 選甲）：網站有時用 Gemini 付費、有時用免費金鑰，之後也可能換 Claude，
  * 免費方案的條款允許拿內容改進產品並人工審閱，所以不能再寫「依付費條款不會拿來訓練」
- * 2026-12-16 截圖／PDF 改用 Claude 讀（Camilla 選甲，lib/paste/read.ts），AI 那條寫出兩家；改回 Gemini 時這裡一起改
+ * 2026-12-16 讀行程改用 Claude（Camilla 選甲，lib/paste/read.ts），額度用完退回 Gemini，AI 那條寫出兩家；改回 Gemini 時這裡一起改
  * 第三節「每次讀成行程的數字紀錄」：上線監控（2026-12-11 Camilla 選乙，lib/paste-monitor.ts），欄位改了這裡要一起改
  */
 export default function PrivacyPage() {
@@ -34,7 +34,7 @@ export default function PrivacyPage() {
         <p>本站自己不存這些資料，但要算出結果，必須把部分內容送給下面的服務處理。它們依各自的隱私權政策處理資料。本站可能為了費用、穩定或品質更換下列服務，更換時會更新本頁與上方日期。</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <strong>貼上的行程文字、上傳的截圖與 PDF → 第三方 AI 服務</strong>：你按下「讀成行程」時，貼上的整段文字、上傳的截圖、照片與 PDF 會送給第三方 AI 服務（目前：有上傳截圖、照片或 PDF 時為 Anthropic Claude，只貼文字時為 Google Gemini），讀出天數與地點名稱。
+            <strong>貼上的行程文字、上傳的截圖與 PDF → 第三方 AI 服務</strong>：你按下「讀成行程」時，貼上的整段文字、上傳的截圖、照片與 PDF 會送給第三方 AI 服務（目前為 Anthropic Claude；Claude 暫時無法使用時改用 Google Gemini），讀出天數與地點名稱。
             截圖與照片在送出前，會先在你的瀏覽器裡縮小、重新存成 JPEG，照片裡的拍攝地點等資訊（EXIF）會一併去掉。
             有文字的 PDF 會先在你的瀏覽器裡取出文字，只送出文字、不送檔案本身；掃描的 PDF 沒有文字可取，才會送出整份檔案。
             本站伺服器不保存這些文字與檔案，只記數字（字數級距、檔案數量、讀出幾個地點、用量），見第三節。
