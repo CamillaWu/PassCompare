@@ -255,8 +255,18 @@ export async function callAI(contents: Content[], opts: CallOptions = { json: tr
   return PROVIDER === "claude" ? callClaudeGuarded(contents, opts) : callGemini(contents, opts);
 }
 
+/**
+ * 還在跑的 Claude 請求先「預扣」的錢。為什麼要預扣（2026-12-16 奧地利 F4 ①）：找票腳本 6 個請求同時送出，
+ * 送出時都還沒花錢，上限 US$2 一個也擋不住，結果花了 US$2.48。預扣讓同時送出的請求也算進上限。
+ * 預估值照 ① 實測：搜尋請求一次約 US$0.2～0.6（搜到的網頁全算輸入），一般讀取通常 US$0.2 以下
+ */
+let reservedUsd = 0;
+const reserveFor = (opts: CallOptions) => (opts.search ? 0.5 : 0.2);
+
 async function callClaudeGuarded(contents: Content[], opts: CallOptions): Promise<AIResult> {
-  if (spentUsd >= MAX_USD) throw new Error(`已達這次的花費上限 US$${MAX_USD}（估計已花 US$${spentUsd.toFixed(3)}），停止。要繼續請加 --max-usd=更高的數字`);
+  const hold = reserveFor(opts);
+  if (spentUsd + reservedUsd + hold > MAX_USD) throw new Error(`再送會超過這次的花費上限 US$${MAX_USD}（已花約 US$${spentUsd.toFixed(3)}、進行中預扣 US$${reservedUsd.toFixed(2)}），停止。要繼續請加 --max-usd=更高的數字`);
+  reservedUsd += hold;
   try {
     const r = await callClaude({ apiKey: CLAUDE_KEY ?? "", model: MODEL, effort: CLAUDE_EFFORT }, contents, opts);
     chargeClaude(r.usage, !!opts.search);
@@ -266,6 +276,8 @@ async function callClaudeGuarded(contents: Content[], opts: CallOptions): Promis
     const usage = (e as { usage?: ClaudeUsage }).usage;
     if (usage) chargeClaude(usage, !!opts.search);
     throw e;
+  } finally {
+    reservedUsd -= hold;
   }
 }
 
