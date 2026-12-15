@@ -148,7 +148,8 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Discover Seoul Pass", passName: "120 小時", summary: "70 多個合作設施各免費一次，第一次使用起 120 小時；限外國旅客。" },
   dsp_pick3_basic: { file: "dsp-pick3-basic.ts", exportName: "DSP_PICK3_BASIC", id: "pass_ATT_SEL_DSPP3", cities: ["首爾"], category: "attraction", addOncePerPass: true,
     groupName: "Discover Seoul Pass", passName: "Pick 3 Basic", summary: "任選 3 個合作設施（不含主題樂園），第一次使用起 5 天；限外國旅客。" },
-  dsp_pick3_theme: { file: "dsp-pick3-theme.ts", exportName: "DSP_PICK3_THEME", id: "pass_ATT_SEL_DSPP3T", cities: ["首爾"], category: "attraction",
+  // 主題樂園組選 1＋其他組選 2：用契約 v3.19 的分組額度（quotaGroup），2026-12-09 Camilla 選甲
+  dsp_pick3_theme: { file: "dsp-pick3-theme.ts", exportName: "DSP_PICK3_THEME", id: "pass_ATT_SEL_DSPP3T", cities: ["首爾"], category: "attraction", addOncePerPass: true,
     groupName: "Discover Seoul Pass", passName: "Pick 3 主題樂園", summary: "三個主題樂園選一個＋另外兩個合作設施，第一次使用起 5 天；限外國旅客。" },
   // 2026-12-09：釜山（Camilla 選甲＝新地區先做釜山）。官方通票 Visit Busan Pass 四種；
   // BIG3／BIG5 是「A 組選幾個＋B 組選幾個」，用契約 v3.19 的分組額度（決定 54，Camilla 選乙）。
