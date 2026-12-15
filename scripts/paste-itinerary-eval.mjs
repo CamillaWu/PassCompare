@@ -71,14 +71,15 @@ const HOKKAIDO = { rectangle: { low: { latitude: 41.3, longitude: 139.3 }, high:
 const FIELDS = "places.id,places.displayName,places.location,places.primaryType,places.types";
 const cache = new Map();
 let googleCalls = 0;
-async function top1(q, near) {
+async function top1(q, near, opts = {}) {
   if (!q) return null;
-  const ck = near ? `${q}@${near.latitude.toFixed(2)},${near.longitude.toFixed(2)}` : q;
+  const lang = opts.lang ?? "ja";
+  const ck = `${q}@${near ? `${near.latitude.toFixed(2)},${near.longitude.toFixed(2)},${opts.radius ?? NEAR_DAY_M}` : opts.anywhere ? "any" : "hkd"}@${lang}`;
   if (cache.has(ck)) return cache.get(ck);
   googleCalls++;
   // 有「當天範圍」時改用偏好（bias）而不是限制：偏好附近、但真的在別處的地點還找得到
-  const where = near ? { locationBias: { circle: { center: near, radius: NEAR_DAY_M } } } : { locationRestriction: HOKKAIDO };
-  const p = (await searchText({ textQuery: q, languageCode: "ja", pageSize: 1, ...where }, FIELDS)).places?.[0] ?? null;
+  const where = near ? { locationBias: { circle: { center: near, radius: opts.radius ?? NEAR_DAY_M } } } : opts.anywhere ? {} : { locationRestriction: HOKKAIDO };
+  const p = (await searchText({ textQuery: q, languageCode: lang, pageSize: 1, ...where }, FIELDS)).places?.[0] ?? null;
   cache.set(ck, p);
   return p;
 }
@@ -92,14 +93,26 @@ async function top1(q, near) {
  */
 const FAR_M = 50000, NEAR_DAY_M = 30000;
 const median = xs => { const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
-async function searchDay(items, field) {
-  for (const it of items) it.hit = await top1(it[field] ?? it.text);
+/**
+ * 城市當範圍（2026-12-16 Camilla 選丙，跟 lib/paste/place.ts whereOf 同一套）：AI 讀出的城市先不限範圍找到在哪，
+ * 當天的地點偏好城市附近 50 公里；日本以外用中文搜。沒寫城市照舊北海道範圍
+ */
+const CITY_M = 50000;
+async function whereOf(city) {
+  if (!city) return undefined;
+  const japan = /,\s*japan\s*$/i.test(city);
+  const lang = japan ? "ja" : "zh-TW";
+  const hit = await top1(city, undefined, { anywhere: true, lang });
+  return { at: hit?.location, lang };
+}
+async function searchDay(items, field, city) {
+  for (const it of items) it.hit = await top1(it[field] ?? it.text, city?.at, { radius: CITY_M, lang: city?.lang });
   const pts = items.map(it => it.hit?.location).filter(Boolean);
   if (pts.length < 2) return;
   const center = { latitude: median(pts.map(p => p.latitude)), longitude: median(pts.map(p => p.longitude)) };
   for (const it of items) {
     if (it.hit?.location && distM(it.hit.location, center) <= FAR_M) continue;
-    const again = await top1(it[field] ?? it.text, center);
+    const again = await top1(it[field] ?? it.text, center, { lang: city?.lang });
     if (again) { it.hit = again; it.rebiased = true; }
   }
 }
@@ -140,8 +153,10 @@ const PROMPT_HEAD = `你會收到一段旅客自己寫的旅遊行程原文（�
 
 9. 租車自駕：原文說哪幾天租車、自駕、開車（包括寫在行程最前面或備註的總說明，例如「Day4、5 會在旭川租車」），那幾天的 drive 填 true，其他天 false。那天如果先搭火車、巴士到某處才取車，pickUpItem 填取車地點在 items 裡的位置（從 0 數，通常是到達的車站）；開一段之後還車、再搭大眾運輸，dropOffItem 填還車地點的位置。整天都開車或原文沒寫在哪取還車，填 null。不要因為原文有「計程車」「包車」就填 true
 
+10. 每天另外填 city：這天主要在哪個城市，寫英文「城市, 國家」（例如 "Sapporo, Japan"、"Vienna, Austria"）。原文沒寫城市，就依當天地點所在的城市判斷；一天跨兩個城市寫停留比較久的那個；完全判斷不出來填 null
+
 只輸出 JSON，格式：
-{"undated":false,"days":[{"day":1,"date":"10/24","stay":"札幌","drive":false,"pickUpItem":null,"dropOffItem":null,"items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
+{"undated":false,"days":[{"day":1,"date":"10/24","city":"Sapporo, Japan","stay":"札幌","drive":false,"pickUpItem":null,"dropOffItem":null,"items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
 `;
 // 有附截圖／PDF 時才加的說明（lib/paste/read.ts 的 FILE_NOTE，2026-12-09）。改一邊要改另一邊
 const FILE_NOTE = `
@@ -232,7 +247,7 @@ async function score(c, ai, field) {
   const g = GOLDEN[c.golden];
   const flat = ai.days.flatMap(d => d.items.map(it => ({ ...it, day: d.day })));
   // 每個 AI 項目拿 text 或 searchName 去搜
-  for (const d of new Set(flat.map(it => it.day))) await searchDay(flat.filter(it => it.day === d && PLACE_TYPES.has(it.type)), field);
+  for (const d of new Set(flat.map(it => it.day))) await searchDay(flat.filter(it => it.day === d && PLACE_TYPES.has(it.type)), field, await whereOf(ai.days.find(x => x.day === d)?.city));
   const used = new Set();
   // 兩輪配對：先配「地點 ID 完全一樣」的，再配「附近而且名稱像」的。
   // 只配一輪時，「定山渓神社」跟「定山渓温泉」在 300 公尺內、名稱一半相同，神社被溫泉街先搶走（2026-12-02 第二輪）

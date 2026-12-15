@@ -16,6 +16,8 @@ import { z } from "zod";
  *     取車、還車在哪由 AI 指出是第幾個項目，畫面上使用者可以改
  *  4. 規則 8：標題寫「札幌 → 函館」的移動日，最前面加出發站、到達站（2026-12-07 Camilla：
  *     北海道行程 10/27 標題寫了札幌 → 函館，AI 沒讀成車站，那天看起來像直接在函館開始）
+ *  6. 規則 10：每天在哪個城市（2026-12-16 Camilla 選丙）。找地點原本寫死「只在北海道範圍找」，貼維也納行程時
+ *     找不到的變自訂項目、找到的是札幌的同名店；改成用 AI 讀出的城市當搜尋範圍（place.ts），哪個國家都能用
  * 評測腳本用同一份 prompt（改這裡要一起改那裡）。
  */
 
@@ -41,8 +43,10 @@ export const PROMPT_HEAD = `你會收到一段旅客自己寫的旅遊行程原�
 
 9. 租車自駕：原文說哪幾天租車、自駕、開車（包括寫在行程最前面或備註的總說明，例如「Day4、5 會在旭川租車」），那幾天的 drive 填 true，其他天 false。那天如果先搭火車、巴士到某處才取車，pickUpItem 填取車地點在 items 裡的位置（從 0 數，通常是到達的車站）；開一段之後還車、再搭大眾運輸，dropOffItem 填還車地點的位置。整天都開車或原文沒寫在哪取還車，填 null。不要因為原文有「計程車」「包車」就填 true
 
+10. 每天另外填 city：這天主要在哪個城市，寫英文「城市, 國家」（例如 "Sapporo, Japan"、"Vienna, Austria"）。原文沒寫城市，就依當天地點所在的城市判斷；一天跨兩個城市寫停留比較久的那個；完全判斷不出來填 null
+
 只輸出 JSON，格式：
-{"undated":false,"days":[{"day":1,"date":"10/24","stay":"札幌","drive":false,"pickUpItem":null,"dropOffItem":null,"items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
+{"undated":false,"days":[{"day":1,"date":"10/24","city":"Sapporo, Japan","stay":"札幌","drive":false,"pickUpItem":null,"dropOffItem":null,"items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
 `;
 
 /**
@@ -82,6 +86,7 @@ export const AiOutputSchema = z.object({
   days: z.array(z.object({
     day: z.number().int().positive().max(60).optional(),
     date: str(10).nullable().optional(),
+    city: str(100).nullable().optional(),
     stay: str(100).nullable().optional(),
     drive: z.boolean().optional(),
     pickUpItem: z.number().int().nonnegative().max(40).nullable().optional(),

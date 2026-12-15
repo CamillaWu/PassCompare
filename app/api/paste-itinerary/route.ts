@@ -7,6 +7,7 @@ import { redact, redactText } from "@/lib/paste/redact";
 import { DOC_MAX_CHARS, MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
+import { findRegion } from "@/lib/regions";
 import { linkOnly, looksPrivate, pageToText, planLink, type LinkSite } from "@/lib/paste/link";
 import { safeFetch, SafeFetchError } from "@/lib/safe-fetch";
 import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste, refundPaste } from "@/lib/limits";
@@ -177,7 +178,7 @@ export async function POST(request: Request) {
   const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new PlaceTimeout()), Math.max(0, msLeft)); });
   try {
     // MVP 只做北海道（MVP 完成定義）；搜尋也限北海道範圍
-    const result = await Promise.race([toItinerary(out, regionData("hokkaido"), searcher), timeout]);
+    const result = await Promise.race([toItinerary(out, at => regionData(findRegion(at)?.key ?? "hokkaido"), searcher), timeout]);
     logUsage({ status: "ok", chars: length, ...fileLog, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
     monitor("ok", length, { ...ai, ...readCounts(result) });
     // runId 給規劃頁：使用者之後確認黃色、刪地點、復原時，加回這一筆（只綁這次讀行程，跟人無關）

@@ -1816,6 +1816,29 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("熱門景點：第 951 次不打 Google（改示範景點）", !(await gsearchTake("popular")) && !(await gsearchAllowed("popular")));
   check("貼上行程：還沒到上限時照常能讀", (await checkPaste("tester", false)).ok);
   const fakeKey = "x";
+  // 2026-12-16 Camilla 選丙：AI 讀出每天的城市，用城市當搜尋範圍（以前寫死北海道，維也納的地點找成札幌的同名店）
+  {
+    const calls: { q: string; near?: { lat: number; lng: number }; opts?: { radius?: number; anywhere?: boolean; lang?: string } }[] = [];
+    const V: Record<string, { name: string; lat: number; lng: number; types: string[] }> = {
+      "Vienna, Austria": { name: "維也納", lat: 48.2082, lng: 16.3738, types: ["locality"] },
+      "美泉宮": { name: "美泉宮", lat: 48.1845, lng: 16.3122, types: ["tourist_attraction"] },
+      "維也納國際機場": { name: "維也納國際機場", lat: 48.1103, lng: 16.5697, types: ["international_airport"] },
+    };
+    const vs: Searcher = { calls: 0, async search(q, near, opts) { vs.calls++; calls.push({ q, near, opts }); const p = V[q]; return p ? { id: `id-${p.name}`, ...p } : null; } };
+    const vr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Vienna, Austria", items: [
+      { text: "抵達機場", searchName: "維也納國際機場", type: "transport" },
+      { text: "美泉宮", searchName: "美泉宮", type: "attraction" },
+    ] }] }), data, vs);
+    const cityCall = calls.find(c => c.q === "Vienna, Austria");
+    check("城市本身不限範圍找（找到才知道在哪）", !!cityCall?.opts?.anywhere, JSON.stringify(cityCall));
+    const spot = calls.find(c => c.q === "美泉宮");
+    check("當天的地點偏好城市附近 50 公里，不再限北海道", spot?.near?.lat === 48.2082 && spot?.opts?.radius === 50000, JSON.stringify(spot));
+    check("日本以外的城市用中文搜（名稱不會變成日文）", spot?.opts?.lang === "zh-TW", JSON.stringify(spot?.opts));
+    const ep = vr.days[0].startFrom;
+    check("日本以外的機場不填國碼 JP", typeof ep === "object" && ep.name === "維也納國際機場" && ep.countryCode === undefined, JSON.stringify(ep));
+    const hk = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, fake());
+    check("AI 沒寫城市照舊（北海道範圍）", hk.summary.places === 1, JSON.stringify(hk.summary));
+  }
   const stopped = await toItinerary(ai, data, googleSearcher(fakeKey, async () => false));
   check("讀到一半到上限：沒搜的地點變自訂項目，行程照樣讀完（不打 Google）", stopped.days.length === 2 && stopped.summary.unsearched > 0 && stopped.summary.places === 0, JSON.stringify(stopped.summary));
   for (let n = 0; n < GSEARCH_MONTHLY.paste; n++) await gsearchTake("paste");
