@@ -36,10 +36,9 @@ interface ResourceCardProps {
 }
 
 /** 「由 AI 讀官方條款產生（模型），經程式檢查與 AI 核對，每條規則附原文。」這一句 */
-export const AI_NOTE = /^由 AI 讀官方條款產生（([^）]*)），經程式檢查與 AI 核對，每條規則附原文。/;
-export function stripAiNote(text: string | undefined): string {
-  return (text ?? "").replace(AI_NOTE, "");
-}
+// 出處那句的判斷放在 lib（驗收題不靠 Next.js 也要跑得到）
+export { AI_NOTE, aiNoteOf, stripAiNote } from "@/lib/recommend/display-names";
+import { stripAiNote } from "@/lib/recommend/display-names";
 
 /** 同一個景點有多種票時，預設挑最便宜的。這個決定有寫進計算前提。 */
 function cheapestTicket(attraction: Attraction) {
