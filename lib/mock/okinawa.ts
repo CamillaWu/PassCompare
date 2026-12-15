@@ -86,6 +86,8 @@ export const OKINAWA_DATA: CityData = {
       options: [{ minutes: 150, fareNote: "官網沒寫車資，照單程估算；117 是高速巴士，周遊パス不能搭",
         steps: [{ mode: "bus", operatorName: "沖縄バス協会（117 共同運行）", lineName: "117番", minutes: 150, fromStop: { name: "那覇空港" }, toStop: { name: "記念公園前" } }] }],
       provenance: official("沖繩美麗海水族館 交通", "https://churaumi.okinawa/guide/access/", CHECKED),
+      // 兩端都在範圍內才用：不限定的話，美麗海→古宇利會被拆成「先坐 117 回那霸機場」（12-16 瀏覽器看到）
+      bothEndsOnly: true,
     },
     {
       // おきなわワールド官網交通頁：那霸巴士總站搭琉球巴士 83 番「玉泉洞線」到玉泉洞前，走 2 分鐘。
