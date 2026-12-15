@@ -1818,7 +1818,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   const fakeKey = "x";
   // 2026-12-16 Camilla 選丙：AI 讀出每天的城市，用城市當搜尋範圍（以前寫死北海道，維也納的地點找成札幌的同名店）
   {
-    const calls: { q: string; near?: { lat: number; lng: number }; opts?: { radius?: number; anywhere?: boolean; lang?: string } }[] = [];
+    const calls: { q: string; near?: { lat: number; lng: number }; opts?: { radius?: number; anywhere?: boolean; lang?: string; box?: boolean } }[] = [];
     const V: Record<string, { name: string; lat: number; lng: number; types: string[] }> = {
       "Vienna, Austria": { name: "維也納", lat: 48.2082, lng: 16.3738, types: ["locality"] },
       "美泉宮": { name: "美泉宮", lat: 48.1845, lng: 16.3122, types: ["tourist_attraction"] },
@@ -1832,7 +1832,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const cityCall = calls.find(c => c.q === "Vienna, Austria");
     check("城市本身不限範圍找（找到才知道在哪）", !!cityCall?.opts?.anywhere, JSON.stringify(cityCall));
     const spot = calls.find(c => c.q === "美泉宮");
-    check("當天的地點偏好城市附近 50 公里，不再限北海道", spot?.near?.lat === 48.2082 && spot?.opts?.radius === 50000, JSON.stringify(spot));
+    check("當天的地點限制在城市附近的方框，不再限北海道", spot?.near?.lat === 48.2082 && spot?.opts?.box === true, JSON.stringify(spot));
     check("日本以外的城市用中文搜（名稱不會變成日文）", spot?.opts?.lang === "zh-TW", JSON.stringify(spot?.opts));
     const ep = vr.days[0].startFrom;
     check("日本以外的機場不填國碼 JP", typeof ep === "object" && ep.name === "維也納國際機場" && ep.countryCode === undefined, JSON.stringify(ep));

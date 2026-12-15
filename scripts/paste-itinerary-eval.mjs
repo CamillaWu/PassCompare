@@ -74,11 +74,13 @@ let googleCalls = 0;
 async function top1(q, near, opts = {}) {
   if (!q) return null;
   const lang = opts.lang ?? "ja";
-  const ck = `${q}@${near ? `${near.latitude.toFixed(2)},${near.longitude.toFixed(2)},${opts.radius ?? NEAR_DAY_M}` : opts.anywhere ? "any" : "hkd"}@${lang}`;
+  const ck = `${q}@${near ? `${near.latitude.toFixed(2)},${near.longitude.toFixed(2)},${opts.box ? "box" : opts.radius ?? NEAR_DAY_M}` : opts.anywhere ? "any" : "hkd"}@${lang}`;
   if (cache.has(ck)) return cache.get(ck);
   googleCalls++;
   // 有「當天範圍」時改用偏好（bias）而不是限制：偏好附近、但真的在別處的地點還找得到
-  const where = near ? { locationBias: { circle: { center: near, radius: opts.radius ?? NEAR_DAY_M } } } : opts.anywhere ? {} : { locationRestriction: HOKKAIDO };
+  const where = near && opts.box
+    ? { locationRestriction: { rectangle: { low: { latitude: near.latitude - BOX_LAT, longitude: near.longitude - BOX_LNG }, high: { latitude: near.latitude + BOX_LAT, longitude: near.longitude + BOX_LNG } } } }
+    : near ? { locationBias: { circle: { center: near, radius: opts.radius ?? NEAR_DAY_M } } } : opts.anywhere ? {} : { locationRestriction: HOKKAIDO };
   const p = (await searchText({ textQuery: q, languageCode: lang, pageSize: 1, ...where }, FIELDS)).places?.[0] ?? null;
   cache.set(ck, p);
   return p;
@@ -95,9 +97,10 @@ const FAR_M = 50000, NEAR_DAY_M = 30000;
 const median = xs => { const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
 /**
  * 城市當範圍（2026-12-16 Camilla 選丙，跟 lib/paste/place.ts whereOf 同一套）：AI 讀出的城市先不限範圍找到在哪，
- * 當天的地點偏好城市附近 50 公里；日本以外用中文搜。沒寫城市照舊北海道範圍
+ * 當天的地點限制在城市附近約 65 公里的方框；日本以外用中文搜。沒寫城市照舊北海道範圍
  */
-const CITY_M = 50000;
+// 城市附近約 65 公里的方框、用限制（同 place.ts；第一版偏好 50 公里 F12 掉到 65／73）
+const BOX_LAT = 0.6, BOX_LNG = 0.8;
 async function whereOf(city) {
   if (!city) return undefined;
   const japan = /,\s*japan\s*$/i.test(city);
@@ -106,7 +109,7 @@ async function whereOf(city) {
   return { at: hit?.location, lang };
 }
 async function searchDay(items, field, city) {
-  for (const it of items) it.hit = await top1(it[field] ?? it.text, city?.at, { radius: CITY_M, lang: city?.lang });
+  for (const it of items) it.hit = await top1(it[field] ?? it.text, city?.at, { box: true, lang: city?.lang });
   const pts = items.map(it => it.hit?.location).filter(Boolean);
   if (pts.length < 2) return;
   const center = { latitude: median(pts.map(p => p.latitude)), longitude: median(pts.map(p => p.longitude)) };
