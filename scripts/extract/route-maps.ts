@@ -13,7 +13,7 @@
  * 用法（付費，Camilla 自己貼）：npm run extract:route-maps -- --provider=claude --max-usd=5
  *   --only=key1,key2  只讀其中幾張；--dry 只列出要讀哪些、不下載不花錢
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "fs";
 import { join, extname } from "path";
 import { ROOT, DOCS, MODEL, callAI, requireEnv, spent, type Part } from "./lib";
 
@@ -110,6 +110,8 @@ async function main() {
         const msg = e instanceof Error ? e.message : String(e);
         console.log(`失敗：${m.key} 第 ${run} 次：${msg}`);
         failed.push(`${m.key}#${run}`);
+        // 失敗原因也寫進結果資料夾：付費指令是 Camilla 在她的終端機貼的，事後查原因的人看不到畫面
+        appendFileSync(join(OUT, "_失敗紀錄.log"), `${new Date().toISOString()}\t${m.key}#${run}\t${msg}\n`);
         // 花費上限到了就整個停，不要每張都撞一次
         if (/花費上限/.test(msg)) { console.log("已達花費上限，停止。已讀完的都存好了。"); summary(failed); return; }
       }
