@@ -7,7 +7,6 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-km_enoshima_shinjuku-2026-12-09T19-01-53；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：Odakyu｜鐵路｜依範圍判斷（江之島・鎌倉區的小田急電車；原文只寫「local trains
- *   - 起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）
  */
 export const ENOSHIMA_KAMAKURA_SHINJUKU: Pass = PassSchema.parse({
   "id": "pass_TRN_KMK_ENO_SJK",
@@ -18,6 +17,7 @@ export const ENOSHIMA_KAMAKURA_SHINJUKU: Pass = PassSchema.parse({
     "type": "calendar_days",
     "days": 1
   },
+  "startTrigger": "purchase",
   "coverage": [],
   "perks": [
     {
@@ -187,7 +187,7 @@ export const ENOSHIMA_KAMAKURA_SHINJUKU: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。新宿⇔藤澤來回小田急，加江之電全線與江之島鎌倉區小田急，1 天；區內小田急路線原文沒列。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-09T19:02:38.000Z",
+    "checkedAt": "2026-12-15T18:54:52.920Z",
     "method": "autocheck+session_read"
   }
 });
