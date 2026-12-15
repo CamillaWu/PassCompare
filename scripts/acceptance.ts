@@ -1106,7 +1106,13 @@ console.log("\n首爾真資料：Discover Seoul Pass（2026-12-09 AI 讀官方�
   const day = { dayIndex: 1, items: ["tkt_GYEONGBOK", "tkt_CHANGDEOK", "tkt_NTOWER", "tkt_LOTTEWORLD", "tkt_COEXAQUA"].map(ticket) };
   const out = run(data, [day]);
   const best = out.results.find(r => r.isBestValue)!;
-  check("一天排五個（單買 ₩137,000）：最划算是 72 小時 ₩90,000", best.planName.includes("72 小時") && best.price_total < 137000, `${best.planName} ${best.price_total}`);
+  // 2026-12-16 Pick 3 主題樂園上線後最划算換人：樂天世界（主題樂園組）＋COEX、N 首爾塔（其他組選 2）免費，
+  // 只另付景福宮、昌德宮 ₩6,000 → ₩76,000，比 72 小時 ₩90,000 便宜
+  check("一天排五個（單買 ₩137,000）：最划算是 Pick 3 主題樂園 ₩76,000", best.planName.includes("Pick 3 主題樂園") && best.price_total === 76000, `${best.planName} ${best.price_total}`);
+  const p72 = out.results.find(r => r.planName.includes("72 小時"))!;
+  check("72 小時：五個全涵蓋，₩90,000", p72.price_total === 90000, `${p72.price_total}`);
+  const theme = out.results.find(r => r.planName.includes("Pick 3 主題樂園"))!;
+  check("Pick 3 主題樂園：主題樂園組只用 1 個（樂天世界），其他組選最貴 2 個（COEX、N首爾塔）", ["樂天世界", "COEX", "N首爾塔"].every(n => theme.daily[0].lines.find(l => l.name.startsWith(n))?.paid === 0) && theme.daily[0].lines.filter(l => l.paid === 0).length === 3, JSON.stringify(theme.daily[0].lines.map(l => [l.name, l.paid])));
   const p120 = out.results.find(r => r.planName.includes("120 小時"))!;
   check("120 小時：公休、換票處只是提醒，景福宮照樣涵蓋（付 0）", p120.daily[0].lines.find(l => l.name.startsWith("景福宮"))?.paid === 0, JSON.stringify(p120.daily[0].lines.map(l => [l.name, l.paid])));
   const p3 = out.results.find(r => r.planName.includes("Pick 3 Basic"))!;
