@@ -32,7 +32,7 @@ Day 2
 
 /** linkText：貼的是網址時，伺服器從那一頁讀到的文字 */
 type Result =
-  | { status: "ok"; region: string; undated: boolean; days: ItineraryDay[]; unscheduled: ItineraryItem[]; summary: PasteSummary; remaining: number; runId?: string; linkText?: string }
+  | { status: "ok"; region: string; regionName?: string; undated: boolean; days: ItineraryDay[]; unscheduled: ItineraryItem[]; summary: PasteSummary; remaining: number; runId?: string; linkText?: string }
   | { status: "unreadable"; reason: string; remaining: number; linkText?: string }
   | { status: "too_long"; length: number; max: number; linkText?: string }
   | { status: "limit"; which: "person" | "site" | "monthly" | "not_configured" }
@@ -119,7 +119,8 @@ export function PasteItinerary({ text, setText, onExit }: { text: string; setTex
     // 讀完直接放進行程（Camilla 選甲）：存成一份新的行程，打開規劃頁；總結與原文放 sessionStorage 給規劃頁的總結列
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    saveTrip({ id, primaryRegion: res.region, title: "北海道", days: res.days, ...(res.unscheduled.length ? { unscheduled: res.unscheduled } : {}), updatedAt: now, coordsSince: now });
+    // 行程名稱用主要地區（2026-12-16 以前寫死「北海道」）
+    saveTrip({ id, primaryRegion: res.region, title: res.regionName ?? "北海道", days: res.days, ...(res.unscheduled.length ? { unscheduled: res.unscheduled } : {}), updatedAt: now, coordsSince: now });
     try {
       // 只有檔案沒有文字時，總結列的「原文」寫讀了哪些檔案（檔案本身不存）
       const note: PasteNote = { summary: res.summary, text: res.linkText ?? (safe.text.trim() || `（從 ${attached.map(a => a.name).join("、")} 讀出）`) };
