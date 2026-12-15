@@ -123,7 +123,7 @@ export async function POST(request: Request) {
 
   let read;
   try {
-    read = await readItinerary(text, files);
+    read = await readItinerary(text, files, { withFiles: files.length > 0 || docs.length > 0 });
   } catch (e) {
     // Gemini 出錯不算次數
     fail("gemini_error");
@@ -141,7 +141,8 @@ export async function POST(request: Request) {
     return limit.remaining;
   };
   const cost = { promptTokens: read.usage.promptTokens, outputTokens: read.usage.outputTokens, model: read.usage.model, usd: Number(usd(read.usage).toFixed(5)) };
-  const ai = { ...cost, keyTier: keyTier() };
+  // Claude 讀的記 claude；退回 Gemini 的記下原因（額度用完會一直出現 → 該把 Vercel 的 ANTHROPIC_API_KEY 拿掉）
+  const ai = { ...cost, keyTier: read.usage.model.startsWith("claude-") ? "claude" : keyTier(), ...(read.fellBack ? { fellBack: read.fellBack } : {}) };
 
   // AI 讀完再過濾一次（2026-12-09 Camilla 選甲）：截圖、PDF 裡的電話、代號如果被抄進項目文字，遮掉才回給使用者存
   const out = read.output && {
