@@ -1734,9 +1734,31 @@ function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): C
 /** 一張通票放在某個區間能涵蓋多少錢（景點＋搭一趟車）。只用來說明「為什麼用在這幾天」 */
 function windowValue(p: PreparedPass, w: Window, ctx: EvalContext): number {
   let v = 0;
-  for (const visit of ctx.visits) {
+  // 額度、每處限一次、選項裡選一、金額上限都要照主計算一樣扣（2026-12-16 Camilla 說修）：
+  // 以前每個涵蓋到的景點都加，Pick 3 這種任選 3 個的票說明會寫「涵蓋 ₩147,000」，實際只用得到 3 個（₩131,000），
+  // 挑區間時也可能挑錯。跟 evaluate 一樣從單買最貴的開始用，只看這張票自己
+  const quotaLeft = new Map(p.quota);
+  const slotUsed = new Set<string>();
+  const usedOnce = new Set<string>();
+  let valueLeft = p.pass.valueCap?.amount ?? Infinity;
+  const ordered = [...ctx.visits].sort((a, b) => b.ticket.price - a.ticket.price);
+  for (const visit of ordered) {
     if (!dayIn(w, visit.dayIndex) || p.usable.get(visit.dayIndex) === false || !inTime(w, visit.at) || !inHoursOfUse(p.pass, visit.at, ctx)) continue;
-    if (p.decide(visit).kind !== "none") v += visit.ticket.price;
+    const d = p.decide(visit);
+    if (d.kind === "none") continue;
+    const once = `${visit.attraction.id}`;
+    if (d.onceOnly && usedOnce.has(once)) continue;
+    const g = d.group ?? "";
+    const sk = d.kind === "quota" && d.slot !== undefined ? `${g}:${d.slot}` : undefined;
+    if (sk && slotUsed.has(sk)) continue;
+    if (d.kind === "quota" && (quotaLeft.get(g) ?? 0) <= 0) continue;
+    const capCost = Math.max(d.capPrice ?? 0, visit.ticket.price);
+    if (p.pass.valueCap && capCost > valueLeft) continue;
+    if (d.onceOnly) usedOnce.add(once);
+    if (sk) slotUsed.add(sk);
+    if (d.kind === "quota") quotaLeft.set(g, (quotaLeft.get(g) ?? 0) - 1);
+    if (p.pass.valueCap) valueLeft -= capCost;
+    v += visit.ticket.price;
   }
   if (p.pass.transportCoverage) {
     for (const d of ctx.days) {
