@@ -74,6 +74,13 @@ function targets(): Target[] {
   });
 }
 
+/** 上線產生檔裡的通票 JSON（PassSchema.parse( … ) 中間那段，publish 用 JSON.stringify 寫的） */
+function publishedJson(mockFile: string): RawJson | null {
+  const s = readFileSync(join(ROOT, "lib/mock/extracted", mockFile), "utf8");
+  const i = s.indexOf("PassSchema.parse("), j = s.lastIndexOf(");");
+  try { return i >= 0 && j > i ? JSON.parse(s.slice(i + 17, j)) : null; } catch { return null; }
+}
+
 /** 跟 pipeline read 同一組內容：附檔在前、prompt 在後 */
 function contentsOf(key: string): Content[] {
   return [{ role: "user", parts: [...fileParts(TICKETS[key]), { text: buildPrompt(TICKETS[key]) }] }];
@@ -165,6 +172,9 @@ async function collect() {
   const byKey = new Map(man.targets.map(t => [t.key, t]));
   const rows: { key: string; status: string; money: string[]; display: string[] }[] = [];
   let usd = 0;
+  // 結果在 Anthropic 留 29 天，collect 可以重跑（例如補找基準）；記帳只記第一次，不然成本模型會重複算
+  const chargedMark = join(OUT, `${man.batchId}.charged`);
+  const charged = existsSync(chargedMark);
   // 結果順序不固定，一律用 custom_id（＝票的 key）對回去
   for await (const r of await client.messages.batches.results(man.batchId)) {
     const t0 = byKey.get(r.custom_id);
@@ -177,15 +187,17 @@ async function collect() {
     const p = claudePrice(man.model);
     usd += (input * p.input + u.output_tokens * p.output) / 1e6 * BATCH_DISCOUNT;
     // 自動記帳（成本模型），批次半價記在 discount，log-cost.mjs 會打折
-    recordPaidUsage({ provider: "claude", input, output: u.output_tokens, search: false, discount: BATCH_DISCOUNT });
+    if (!charged) recordPaidUsage({ provider: "claude", input, output: u.output_tokens, search: false, discount: BATCH_DISCOUNT });
 
     const api = { ...parseRead(t.key, readResponse(msg.content).text), raw: readResponse(msg.content).text, stop_reason: msg.stop_reason, usage: u, model: msg.model, reader: "api-batch", batchId: man.batchId };
     const dir = join(RUNS, `blind-${t.key}-${stamp}`);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "api.json"), JSON.stringify(api, null, 2));
+    // 比對的基準：優先用當初對話讀的 read-1.json；找不到（各串 worktree 收掉了，12-16 有 114 張）就用上線的產生檔。
+    // 產生檔＝對話讀的結果再經 publish 加工（例如補每處限一次、手續費），所以可能多出幾筆「不一致」，報告會標基準是哪一個
     const sessionPath = join(t.runDir, "read-1.json");
-    if (!existsSync(sessionPath)) { rows.push({ key: t.key, status: "找不到對話讀的結果，沒得比", money: [], display: [] }); continue; }
-    const session = JSON.parse(readFileSync(sessionPath, "utf8"));
+    const session = existsSync(sessionPath) ? JSON.parse(readFileSync(sessionPath, "utf8")) : { parsed: publishedJson(t.mockFile), baseline: "上線資料" };
+    if (!session.parsed) { rows.push({ key: t.key, status: "找不到對話讀的結果，沒得比", money: [], display: [] }); continue; }
     writeFileSync(join(dir, "session.json"), JSON.stringify(session, null, 2));
     if (msg.stop_reason !== "end_turn" || !api.parsed) { rows.push({ key: t.key, status: `API 讀的不合格（${msg.stop_reason}：${api.error ?? ""}）`, money: [], display: [] }); continue; }
 
@@ -199,6 +211,7 @@ async function collect() {
     // 只顯示的欄位：整欄比，不一樣就列出（不影響金額，排在後面）
     const display = ITEMS.filter(i => !i.money && i.canon(i.get(session.parsed)) !== i.canon(i.get(api.parsed))).map(i => i.label);
     if (api.error) money.unshift(`（API 讀的格式不合格：${api.error}）`);
+    if (session.baseline) money.length ? money.push("（基準是上線資料，不是當初的讀取紀錄）") : display.length && display.push("基準是上線資料");
     rows.push({ key: t.key, status: money.length ? "金額欄位不一致" : display.length ? "只有顯示欄位不一致" : "一致", money, display });
   }
 
@@ -213,6 +226,7 @@ async function collect() {
     ...rows.flatMap(r => [`## ${r.key}：${r.status}`, ...r.money.map(m => `- ${m}`), ...(r.display.length ? [`- 顯示欄位：${r.display.join("、")}`] : []), ``]),
   ].join("\n");
   writeFileSync(join(OUT, `${man.batchId}-report.md`), report);
+  if (!charged) writeFileSync(chargedMark, new Date().toISOString());
   console.log(report.split("\n").slice(0, 6).join("\n"));
   console.log(`\n完整報告：scripts/private/blind-batches/${man.batchId}-report.md`);
 }
