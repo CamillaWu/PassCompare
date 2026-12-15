@@ -1874,6 +1874,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("熱門景點：第 951 次不打 Google（改示範景點）", !(await gsearchTake("popular")) && !(await gsearchAllowed("popular")));
   check("貼上行程：還沒到上限時照常能讀", (await checkPaste("tester", false)).ok);
   const fakeKey = "x";
+  // 2026-12-16 Camilla 選丙：AI 讀出每天的城市，用城市當搜尋範圍（以前寫死北海道，維也納的地點找成札幌的同名店）
+  {
+    const calls: { q: string; near?: { lat: number; lng: number }; opts?: { radius?: number; anywhere?: boolean; lang?: string; box?: boolean } }[] = [];
+    const V: Record<string, { name: string; lat: number; lng: number; types: string[] }> = {
+      "Vienna, Austria": { name: "維也納", lat: 48.2082, lng: 16.3738, types: ["locality"] },
+      "美泉宮": { name: "美泉宮", lat: 48.1845, lng: 16.3122, types: ["tourist_attraction"] },
+      "維也納國際機場": { name: "維也納國際機場", lat: 48.1103, lng: 16.5697, types: ["international_airport"] },
+    };
+    const vs: Searcher = { calls: 0, async search(q, near, opts) { vs.calls++; calls.push({ q, near, opts }); const p = V[q]; return p ? { id: `id-${p.name}`, ...p } : null; } };
+    const vr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Vienna, Austria", items: [
+      { text: "抵達機場", searchName: "維也納國際機場", type: "transport" },
+      { text: "美泉宮", searchName: "美泉宮", type: "attraction" },
+    ] }] }), data, vs);
+    const cityCall = calls.find(c => c.q === "Vienna, Austria");
+    check("城市本身不限範圍找（找到才知道在哪）", !!cityCall?.opts?.anywhere, JSON.stringify(cityCall));
+    const spot = calls.find(c => c.q === "美泉宮");
+    check("當天的地點限制在城市附近的方框，不再限北海道", spot?.near?.lat === 48.2082 && spot?.opts?.box === true, JSON.stringify(spot));
+    check("日本以外的城市用中文搜（名稱不會變成日文）", spot?.opts?.lang === "zh-TW", JSON.stringify(spot?.opts));
+    const ep = vr.days[0].startFrom;
+    check("日本以外的機場不填國碼 JP", typeof ep === "object" && ep.name === "維也納國際機場" && ep.countryCode === undefined, JSON.stringify(ep));
+    const hk = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, fake());
+    check("AI 沒寫城市照舊（北海道範圍）", hk.summary.places === 1, JSON.stringify(hk.summary));
+    // 城市在北海道照舊整個北海道範圍（2026-12-16 城市附近的範圍讓 F12 掉分）
+    const hc: typeof calls = [];
+    const hs: Searcher = { calls: 0, async search(q, near, opts) { hc.push({ q, near, opts }); return q === "Hakodate, Japan" ? { id: "c", name: "函館市", lat: 41.77, lng: 140.73, types: ["locality"] } : null; } };
+    await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Hakodate, Japan", items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, hs);
+    const hspot = hc.find(c => c.q === "函館朝市");
+    check("城市在北海道：照舊整個北海道範圍、用日文搜", !!hspot && !hspot.near && hspot.opts?.lang === "ja", JSON.stringify(hspot));
+  }
   const stopped = await toItinerary(ai, data, googleSearcher(fakeKey, async () => false));
   check("讀到一半到上限：沒搜的地點變自訂項目，行程照樣讀完（不打 Google）", stopped.days.length === 2 && stopped.summary.unsearched > 0 && stopped.summary.places === 0, JSON.stringify(stopped.summary));
   for (let n = 0; n < GSEARCH_MONTHLY.paste; n++) await gsearchTake("paste");
@@ -2229,6 +2258,54 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("周遊卡 1 日：¥3,500，是最划算", am?.price_total === 3500 && am.isBestValue, JSON.stringify([am?.price_total, am?.isBestValue]));
   }
 
+  console.log("\n沖繩（2026-12-16 接上網站；通票 18 張對話讀＋ゆいレール 2 張手寫；巴士主線手寫）");
+  {
+    const o = getMockData("okinawa");
+    check("日圓、NAVITIME、國家 JP、不帶 MOCK_DATA", o.locationInfo.currencyCode === "JPY" && o.locationInfo.routeProvider === "navitime" && o.locationInfo.countryCode === "JP" && !o.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標、有官網、出處是官網", o.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite && a.ticketOptions.every(t => t.provenance.is_official)));
+    check("美麗海、首里城、玉泉洞、古宇利都歸到沖繩；福岡還是福岡",
+      [{ lat: 26.6943, lng: 127.8779 }, { lat: 26.2170, lng: 127.7195 }, { lat: 26.1410, lng: 127.7486 }, { lat: 26.6968, lng: 128.0186 }].every(p => findRegion(p)?.key === "okinawa")
+      && findRegion({ lat: 33.5902, lng: 130.4017 })?.key === "fukuoka");
+    // 對話讀的 18 張誠實標 autocheck+session_read（決定 66）；FunPASS 7 張台幣標價（決定 61）
+    check("對話讀的通票 18 張都標 autocheck+session_read", o.passes.filter(p => p.review?.method === "autocheck+session_read").length === 18);
+    check("FunPASS 7 張都是台幣：美麗海 4合1 NT$1,330、超值 2合1 NT$750", o.passes.filter(p => p.currency === "TWD").length === 7
+      && o.passes.some(p => p.id === "pass_ATT_OKA_FUNC4" && p.price === 1330) && o.passes.some(p => p.id === "pass_ATT_OKA_FUNV2" && p.price === 750));
+    // 價格照官網原文（vault【評測】對話中讀條款（沖繩））：JTB 美ら海 5,900 是下期價、官網沒寫是促銷（12-16 查過）
+    check("價格照官網：JTB 美ら海 ¥5,900、とくとく3 ¥3,800、周遊パス 1日 ¥2,900、那覇バス 1日 ¥840、ゆいレール 1日 ¥1,000／2日 ¥1,800",
+      [["pass_ATT_OKA_JTBCHURA5", 5900], ["pass_ATT_OKA_JTB3", 3800], ["pass_TRN_OKA_BUS1", 2900], ["pass_TRN_OKA_NAHA1", 840], ["pass_TRN_OKA_YUI1", 1000], ["pass_TRN_OKA_YUI2", 1800]].every(([id, pr]) => o.passes.some(p => p.id === id && p.price === pr)));
+    // ゆいレール官網「購入後から24時間有効」：是連續小時、從購買起算，不是日曆日
+    check("ゆいレール 1日／2日：購買起 24／48 小時、手寫（沒有 review）", (() => { const a = o.passes.find(p => p.id === "pass_TRN_OKA_YUI1")!, b = o.passes.find(p => p.id === "pass_TRN_OKA_YUI2")!;
+      return a.validity.type === "continuous_hours" && a.validity.hours === 24 && b.validity.type === "continuous_hours" && b.validity.hours === 48 && a.startTrigger === "purchase" && !a.review && !b.review; })());
+    // 12-10 Camilla 四題選甲：オフ・ピーク券的巴士、周遊パス＋ゆいレール 3 日券的單軌標不確定；JTB ジャングリア票的 JUNGLIA 不算
+    check("オフ・ピーク券巴士、3 日＋ゆいレール的單軌都標不確定", o.passes.find(p => p.id === "pass_TRN_OKA_BUSOP1")!.transportCoverage!.rules.every(r => r.certainty === "unclear")
+      && o.passes.find(p => p.id === "pass_TRN_OKA_BUSYUI3")!.transportCoverage!.rules.some(r => r.modes.includes("monorail") && r.certainty === "unclear"));
+    check("JTB ジャングリア票：JUNGLIA 有對到門票，但帶「其他條件」（引擎當沒涵蓋）", (() => { const c = o.passes.find(p => p.id === "pass_ATT_OKA_JTBJG5")!.coverage.find(x => x.match?.ticketId === "tkt_JUNGLIA"); return !!c && (c.conditions ?? []).some(k => k.kind === "other"); })());
+    // 名稱比對：JTB 用日文、FunPASS 用中文商品名；FunPASS「東南植物樂園體驗館入場券」是另一個東西，不能對到植物園門票
+    const fun = o.passes.find(p => p.id === "pass_ATT_OKA_FUNC4")!;
+    check("FunPASS 中文商品名對得到門票；體驗館、夜間燈光秀不對到白天門票", fun.coverage.find(c => c.nameInTerms.startsWith("沖繩世界門票"))?.match?.ticketId === "tkt_OKINAWA_WORLD"
+      && fun.coverage.find(c => c.nameInTerms.startsWith("名護鳳梨園"))?.match?.ticketId === "tkt_NAGO_PINE"
+      && fun.coverage.filter(c => c.nameInTerms.includes("體驗館") || c.nameInTerms.includes("夜間燈光秀")).every(c => !c.match?.ticketId));
+    // 巴士主線手寫（NAVITIME 免費版沒有巴士，Camilla 12-16 選甲）：琉球巴士 83 番要被周遊パス認出來，117 高速線要被排除
+    const bus1 = o.passes.find(p => p.id === "pass_TRN_OKA_BUS1")!;
+    check("手寫路線 2 條：那霸機場⇄記念公園前 117、那霸巴士總站⇄玉泉洞前 83", o.manualRoutes?.length === 2);
+    check("琉球バス交通（手寫路線、NAVITIME 會回的名稱）對得到周遊パス的「琉球バス社」", matchOperator("琉球バス交通", bus1.transportCoverage!.rules[0].operators ?? []) !== "unmatched");
+    check("ゆいレール手寫票的業者對得到「沖縄都市モノレール」", matchOperator("沖縄都市モノレール", o.passes.find(p => p.id === "pass_TRN_OKA_YUI1")!.transportCoverage!.rules[0].operators ?? []) !== "unmatched");
+    check("周遊パス排除 117 番（高速巴士）", bus1.transportCoverage!.exclusions.some(x => x.nameInTerms === "117番"));
+    // 手算（2026-12-16，照官網價；匯率假設 ¥1＝NT$0.2，所以 NT$1＝¥5）：
+    //   單買 美麗海 2,180＋古宇利 1,000＋名護鳳梨園 1,500＋沖繩世界 2,000＝6,680
+    //   JTB 美ら海 5 パス ¥5,900：美麗海＋任選 4（剩 3 處都在清單）全含 → 5,900
+    //   FunPASS 美麗海 3合1 NT$1,080＝¥5,400：美麗海＋挑最貴的沖繩世界 2,000、鳳梨園 1,500，古宇利 1,000 另買 → 6,400
+    //   FunPASS 美麗海 4合1 NT$1,330＝¥6,650：四處全含 → 6,650
+    const fxo = { date: "2026-12-15", twdPer: { TWD: 1, JPY: 0.2 } };
+    const odays = [{ dayIndex: 1, items: [ticket("tkt_CHURAUMI"), ticket("tkt_KOURI_TOWER"), ticket("tkt_NAGO_PINE")] }, { dayIndex: 2, items: [ticket("tkt_OKINAWA_WORLD")] }];
+    const oseg = buildSegments(odays, "okinawa", fxo)[0];
+    const oout = run(oseg.data, oseg.days, "2027-01-10");
+    const oby = (id: string) => oout.results.find(r => r.components.some(c => c.id === id));
+    check("單買門票合計 ¥6,680", oout.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 6680);
+    check("FunPASS 美麗海 3合1 ¥6,400、4合1 ¥6,650（台幣換日圓）", oby("pass_ATT_OKA_FUNC3")?.price_total === 6400 && oby("pass_ATT_OKA_FUNC4")?.price_total === 6650, JSON.stringify([oby("pass_ATT_OKA_FUNC3")?.price_total, oby("pass_ATT_OKA_FUNC4")?.price_total]));
+    const jtb = oby("pass_ATT_OKA_JTBCHURA5");
+    check("JTB 美ら海とくとく5パス：¥5,900，是最划算", jtb?.price_total === 5900 && jtb.isBestValue, JSON.stringify([jtb?.price_total, jtb?.isBestValue]));
+  }
   console.log("\n名古屋高山奧飛驒、熊本阿蘇（2026-12-11 接上網站；通票 8 張對話讀＋10 張手寫）");
   {
     const n = getMockData("nagoya"), k = getMockData("kumamoto");

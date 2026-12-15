@@ -7,6 +7,7 @@ import { redact, redactText } from "@/lib/paste/redact";
 import { DOC_MAX_CHARS, MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
+import { findRegion } from "@/lib/regions";
 import { linkOnly, looksPrivate, pageToText, planLink, type LinkSite } from "@/lib/paste/link";
 import { safeFetch, SafeFetchError } from "@/lib/safe-fetch";
 import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste, refundPaste } from "@/lib/limits";
@@ -141,7 +142,8 @@ export async function POST(request: Request) {
     return limit.remaining;
   };
   const cost = { promptTokens: read.usage.promptTokens, outputTokens: read.usage.outputTokens, model: read.usage.model, usd: Number(usd(read.usage).toFixed(5)) };
-  const ai = { ...cost, keyTier: keyTier() };
+  // Claude 讀的記 claude；退回 Gemini 的記下原因（額度用完會一直出現 → 該把 Vercel 的 ANTHROPIC_API_KEY 拿掉）
+  const ai = { ...cost, keyTier: read.usage.model.startsWith("claude-") ? "claude" : keyTier(), ...(read.fellBack ? { fellBack: read.fellBack } : {}) };
 
   // AI 讀完再過濾一次（2026-12-09 Camilla 選甲）：截圖、PDF 裡的電話、代號如果被抄進項目文字，遮掉才回給使用者存
   const out = read.output && {
@@ -175,12 +177,13 @@ export async function POST(request: Request) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new PlaceTimeout()), Math.max(0, msLeft)); });
   try {
-    // MVP 只做北海道（MVP 完成定義）；搜尋也限北海道範圍
-    const result = await Promise.race([toItinerary(out, regionData("hokkaido"), searcher), timeout]);
+    // 地點依座標對到所在地區的資料（2026-12-16 起不再只限北海道，見 lib/paste/place.ts）
+    const result = await Promise.race([toItinerary(out, at => regionData(findRegion(at)?.key ?? "hokkaido"), searcher), timeout]);
     logUsage({ status: "ok", chars: length, ...fileLog, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
     monitor("ok", length, { ...ai, ...readCounts(result) });
     // runId 給規劃頁：使用者之後確認黃色、刪地點、復原時，加回這一筆（只綁這次讀行程，跟人無關）
-    return NextResponse.json({ status: "ok", region: "hokkaido", undated: !!out.undated, ...result, remaining, runId, ...linkText });
+    const region = mainRegion(result);
+    return NextResponse.json({ status: "ok", region: region.key, regionName: region.name, undated: !!out.undated, ...result, remaining, runId, ...linkText });
   } catch (e) {
     stopped = true;
     const slow = e instanceof PlaceTimeout;
@@ -288,4 +291,26 @@ async function readLink(url: URL): Promise<LinkResult> {
   }
   if (!text) return { ok: false, kind: "empty", site: plan.site, message: `這一頁沒有讀到文字${COPY_HINT}` };
   return { ok: true, text, site: plan.site };
+}
+
+/**
+ * 這份行程主要在哪個地區：搜到的地點裡最多的那個（2026-12-16）。
+ * 以前寫死北海道，貼維也納的行程時，左邊熱門景點還是札幌、行程名稱叫「北海道」。
+ * 都對不到網站的地區就照舊北海道（畫面需要一個地區才能顯示熱門景點）
+ */
+function mainRegion(r: PasteResult): { key: string; name: string } {
+  const count = new Map<string, { name: string; n: number }>();
+  const add = (p: unknown) => {
+    const q = p as { lat?: unknown; lng?: unknown } | null;
+    if (!q || typeof q.lat !== "number" || typeof q.lng !== "number") return;
+    const reg = findRegion({ lat: q.lat, lng: q.lng });
+    if (!reg) return;
+    const c = count.get(reg.key) ?? { name: reg.name, n: 0 };
+    c.n++;
+    count.set(reg.key, c);
+  };
+  for (const d of r.days) for (const it of d.items) add(it);
+  for (const it of r.unscheduled) add(it);
+  const best = [...count.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+  return best ? { key: best[0], name: best[1].name } : { key: "hokkaido", name: regionData("hokkaido").locationInfo.cityName };
 }
