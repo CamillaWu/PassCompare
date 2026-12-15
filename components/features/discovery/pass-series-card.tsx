@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { Pass } from "@/lib/types/schema";
 import type { PassSeries } from "@/lib/recommend/pass-series";
@@ -26,6 +27,13 @@ export function PassSeriesCard({ series, formatPrice, describe }: {
   const provKey = (p: Pass) => `${p.provenance.source_url}|${fetchedText(p)}`;
   const sharedProv = passes.every(p => provKey(p) === provKey(passes[0]));
 
+  // 版本多的預設收起來（2026-12-16 Camilla：紐約 Go City 18 個版本「可以收合嗎」）。
+  // 收起時每一段留第一行，全包、Explorer、Essentials 這些種類都還看得到，只藏同一段裡的其他天數
+  const collapsible = passes.length > COLLAPSE_OVER;
+  const [open, setOpen] = useState(false);
+  const shown = (block: { passes: Pass[] }) => (collapsible && !open ? block.passes.slice(0, 1) : block.passes);
+  const hiddenCount = passes.length - series.blocks.reduce((n, b) => n + shown(b).length, 0);
+
   return (
     <div className="rounded-lg border border-slate-200 bg-white hover:border-slate-300" aria-label={title}>
       <div className="px-3 pt-2 pb-1">
@@ -44,7 +52,7 @@ export function PassSeriesCard({ series, formatPrice, describe }: {
             <li key={bi} className="border-t border-slate-100">
               {head && <p className="px-3 pt-1.5 text-xs text-muted-foreground leading-relaxed">{head}</p>}
               <ul>
-                {block.passes.map((p, pi) => (
+                {shown(block).map((p, pi) => (
                   <li key={p.id} className={`px-3 py-1.5 ${head && pi === 0 ? "" : pi > 0 ? "border-t border-slate-100" : ""}`}>
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="min-w-0 break-words text-sm text-slate-800">{p.name}</span>
@@ -59,6 +67,12 @@ export function PassSeriesCard({ series, formatPrice, describe }: {
           );
         })}
       </ul>
+      {collapsible && (
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+          className="w-full border-t border-slate-100 px-3 py-1.5 text-left text-xs text-sky-700 hover:underline">
+          {open ? "收起 ▴" : `看全部 ${passes.length} 種（還有 ${hiddenCount} 種）▾`}
+        </button>
+      )}
       <p className="flex flex-wrap items-center gap-x-1.5 border-t border-slate-100 px-3 py-1.5 text-xs">
         <span className="text-slate-400">由系統判斷是否划算、買哪一種</span>
         {sharedProv && <Provenance pass={passes[0]} />}
@@ -66,6 +80,9 @@ export function PassSeriesCard({ series, formatPrice, describe }: {
     </div>
   );
 }
+
+/** 超過幾個版本就預設收起：薩爾斯堡 3 種、瑞士 5 種直接攤開，倫敦 8 種、紐約 18 種收起 */
+const COLLAPSE_OVER = 5;
 
 function fetchedText(p: Pass) {
   return new Date(p.provenance.fetched_at).toLocaleDateString("zh-TW", { month: "2-digit", day: "2-digit" });
