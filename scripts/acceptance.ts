@@ -2119,6 +2119,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("BOP：蘇黎世→琉森在範圍外照付 CHF 28、因特拉肯→Spiez 免費，總共 CHF 309.20", !!bop && Math.abs(bop.price_total - 309.2) < 0.01, String(bop?.price_total));
     const stpArea = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_STP3"));
     check("STP 全瑞士（沒有限制城市）：兩段都免費，254＋First 82.40＝CHF 336.40", !!stpArea && Math.abs(stpArea.price_total - 336.4) < 0.01, String(stpArea?.price_total));
+    // 半價卡交通拆兩條（2026-12-16，Camilla 選乙）：火車公車船 5 折寫清楚 → 算錢；市區電車地鐵只寫「最高 5 折」→ 不確定、不算
+    const hfcOnly = (legs: LegInput[]) => run({ ...d, passes: d.passes.filter(p => p.id === "pass_TRN_CHE_HFC") }, [{ dayIndex: 1, items: [ticket("tkt_RIGI")] }], "2027-06-10", legs)
+      .results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_HFC"))?.components.find(c => c.name.startsWith("交通路段"))?.subtotal;
+    check("半價卡：蘇黎世→琉森 SBB CHF 28 打 5 折，自付 14", hfcOnly([leg(1, ZH, LU, "SBB", 28)]) === 14, String(hfcOnly([leg(1, ZH, LU, "SBB", 28)])));
+    const tram: LegInput = { dayIndex: 1, fromName: "蘇黎世車站", toName: "蘇黎世湖", status: "ok", from: { name: "蘇黎世車站", lat: 47.3779, lng: 8.5403 }, to: { name: "蘇黎世湖", lat: 47.3667, lng: 8.5450 },
+      options: [{ minutes: 10, fare: 2.8, steps: [{ mode: "tram", operatorName: "VBZ", lineName: "11", minutes: 8 }] }] };
+    check("半價卡：蘇黎世市區電車只寫最高 5 折，不算折扣，照付 2.80", hfcOnly([tram]) === 2.8, String(hfcOnly([tram])));
     // 冬天：哈德昆停駛，少女峰改冬季價 225.60
     const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH")] }], "2027-01-15");
     check("冬天少女峰用冬季價 CHF 225.60", Math.abs(winter.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 225.6) < 0.01);
