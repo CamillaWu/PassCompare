@@ -6,8 +6,6 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish bcn_family_96h 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-bcn_family_96h-2026-12-09T19-50-18；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
- *   - 標不確定：業者：TMB｜地鐵、巴士｜全線｜沒寫清楚：Family 頁只寫「地鐵、公車、電車、近郊火車、Mont
- *   - 標不確定：業者：TRAM｜路面電車｜全線｜沒寫清楚：同上，業者名取自 Barcelona Card 頁
  *   - 標不確定：業者：Renfe Rodalies｜鐵路｜依範圍判斷（近郊火車；Family 頁沒寫區域，Barce
  *   - 標不確定：業者：（不限）｜鐵路｜車站清單 1 站（不完整）：Montjuïc funicular｜沒寫清楚：原
  */
@@ -352,8 +350,7 @@ export const BARCELONA_CARD_FAMILY_96H: Pass = PassSchema.parse({
         "scope": {
           "kind": "all_lines"
         },
-        "certainty": "unclear",
-        "certaintyNote": "Family 頁只寫「地鐵、公車、電車、近郊火車、Montjuïc 纜索鐵路」，沒寫業者與範圍；業者名與「Rodalies 第 1 區」是從同網站 Barcelona Card 頁寫同一組交通時取的",
+        "certainty": "stated",
         "evidence": [
           {
             "sourceId": "bf",
@@ -377,8 +374,7 @@ export const BARCELONA_CARD_FAMILY_96H: Pass = PassSchema.parse({
         "scope": {
           "kind": "all_lines"
         },
-        "certainty": "unclear",
-        "certaintyNote": "同上，業者名取自 Barcelona Card 頁",
+        "certainty": "stated",
         "evidence": [
           {
             "sourceId": "bf",
@@ -511,7 +507,7 @@ export const BARCELONA_CARD_FAMILY_96H: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。動物園、Tibidabo 遊樂園等 13 處親子景點，交通範圍原文沒寫清楚（不算錢），啟用起 96 小時。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-15T19:00:22.642Z",
+    "checkedAt": "2026-12-15T19:32:14.274Z",
     "method": "autocheck+session_read"
   }
 });

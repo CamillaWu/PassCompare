@@ -53,14 +53,45 @@ export const AMSTERDAM_TRAVEL_TICKET_2D: Pass = PassSchema.parse({
           "rail"
         ],
         "scope": {
-          "kind": "map_area",
-          "note": "Schiphol 與阿姆斯特丹之間的 NS 火車；原文沒列車站"
+          "kind": "listed_stations",
+          "label": "section",
+          "stations": [
+            {
+              "nameInTerms": "Schiphol",
+              "aliases": [
+                "Schiphol Airport",
+                "Amsterdam Airport Schiphol",
+                "Luchthaven Schiphol"
+              ]
+            },
+            {
+              "nameInTerms": "Amsterdam",
+              "aliases": [
+                "Amsterdam Centraal",
+                "Amsterdam Zuid",
+                "Amsterdam Sloterdijk",
+                "Amsterdam Lelylaan",
+                "Amsterdam RAI",
+                "Amsterdam Amstel",
+                "Amsterdam Muiderpoort",
+                "Amsterdam Bijlmer ArenA",
+                "Amsterdam Science Park",
+                "Amsterdam Holendrecht",
+                "Amsterdam Duivendrecht"
+              ]
+            }
+          ],
+          "incomplete": false
         },
         "certainty": "stated",
         "evidence": [
           {
             "sourceId": "gt",
             "quote": "valid for unlimited travel by train (NS)"
+          },
+          {
+            "sourceId": "gt",
+            "quote": "The Amsterdam Travel Ticket is valid for unlimited travel by train (NS), the Amsterdam Airport Express bus 397, and the Niteliner N97 (Connexxion) between Schiphol and Amsterdam."
           }
         ]
       },
@@ -216,7 +247,7 @@ export const AMSTERDAM_TRAVEL_TICKET_2D: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。GVB 全線＋NS 火車 Schiphol 機場往返市區＋Connexxion 機場巴士，2 個日曆日（到隔天 04:00）。2027 價。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-15T18:59:57.934Z",
+    "checkedAt": "2026-12-15T19:31:31.034Z",
     "method": "autocheck+session_read"
   }
 });

@@ -494,15 +494,15 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
           "quote": "gives access to free establishments (one entry per person)"
         }
       ]
-    }
-  ],
-  "perks": [
+    },
     {
-      "nameInTerms": "Biblioteca Arús",
-      "offer": {
+      "mode": "discount",
+      "discount": {
         "kind": "percent",
         "value": 20
       },
+      "nameInTerms": "Biblioteca Arús",
+      "conditions": [],
       "evidence": [
         {
           "sourceId": "bc",
@@ -511,11 +511,13 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
       ]
     },
     {
-      "nameInTerms": "Casa Amatller",
-      "offer": {
+      "mode": "discount",
+      "discount": {
         "kind": "percent",
         "value": 20
       },
+      "nameInTerms": "Casa Amatller",
+      "conditions": [],
       "evidence": [
         {
           "sourceId": "bc",
@@ -524,11 +526,13 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
       ]
     },
     {
-      "nameInTerms": "Casa Batlló",
-      "offer": {
+      "mode": "discount",
+      "discount": {
         "kind": "amount",
         "value": 7
       },
+      "nameInTerms": "Casa Batlló",
+      "conditions": [],
       "evidence": [
         {
           "sourceId": "bc",
@@ -536,6 +540,548 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
         }
       ]
     },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Casa Rocamora",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Casa Rocamora -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Casa Vicens",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Casa Vicens -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Cripta Gaudí de la Colònia Güell",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Cripta Gaudí de la Colònia Güell -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 25
+      },
+      "nameInTerms": "Fundació Vila Casas: Museu Can Framis i Espais Volart",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Fundació Vila Casas: Museu Can Framis i Espais Volart -25%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Mirador de Colom",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Mirador de Colom -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Mirador Torre Glòries",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Mirador Torre Glòries -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 25
+      },
+      "nameInTerms": "Museu d'Arqueologia de Catalunya",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Museu d'Arqueologia de Catalunya -25%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Museu d'Història de Catalunya",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Museu d'Història de Catalunya -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Museu de la Cera de Barcelona",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Museu de la Cera de Barcelona -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 25
+      },
+      "nameInTerms": "Museu de l'Eròtica",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Museu de l'Eròtica -25%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 25
+      },
+      "nameInTerms": "Museu del Torró i la Xocolata de Barcelona",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Museu del Torró i la Xocolata de Barcelona -25%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 25
+      },
+      "nameInTerms": "Museu Europeu d'Art Modern (MEAM)",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Museu Europeu d'Art Modern (MEAM) -25%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Museu Marítim de Barcelona",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Museu Marítim de Barcelona -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Palau Baró Quadra",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Palau Baró Quadra -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 25
+      },
+      "nameInTerms": "Palau de la Música Catalana",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Palau de la Música Catalana -25%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Palau Güell",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Palau Güell -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Paradox Museum",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Paradox Museum -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 25
+      },
+      "nameInTerms": "Pavelló Mies van der Rohe",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Pavelló Mies van der Rohe -25%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Poble Espanyol de Barcelona",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Poble Espanyol de Barcelona -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 25
+      },
+      "nameInTerms": "Rock Museum Barcelona",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Rock Museum Barcelona -25%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Sant Pau Recinte Modernista",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Sant Pau Recinte Modernista -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "L'Aquàrium de Barcelona",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "L'Aquàrium de Barcelona -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Parc d'Atraccions del Tibidabo",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Parc d'Atraccions del Tibidabo -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Zoo de Barcelona",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Zoo de Barcelona -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 50
+      },
+      "nameInTerms": "House of Candy",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "House of Candy -50%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Classical concert in Basílica de la Mercè",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Classical concert in Basílica de la Mercè -20%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "amount",
+        "value": 10
+      },
+      "nameInTerms": "Tablao Flamenco Patio Andaluz",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Tablao Flamenco Patio Andaluz -10 €"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "amount",
+        "value": 2
+      },
+      "nameInTerms": "A-Bike Rental&Tours",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "A-Bike Rental&Tours -2 €"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 10
+      },
+      "nameInTerms": "Barcelona Bus Turístic",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Barcelona Bus Turístic -10%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 50
+      },
+      "nameInTerms": "Barcelona Walking Tours Gòtic",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Barcelona Walking Tours Gòtic -50%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 50
+      },
+      "nameInTerms": "Barcelona Walking Tours Modernisme",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Barcelona Walking Tours Modernisme -50%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 50
+      },
+      "nameInTerms": "Barcelona Walking Tours Picasso",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Barcelona Walking Tours Picasso -50%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 15
+      },
+      "nameInTerms": "Catalunya Bus Turístic",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Catalunya Bus Turístic -15%"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "amount",
+        "value": 2
+      },
+      "nameInTerms": "Las Golondrinas Barcelona Port",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Las Golondrinas Barcelona Port -2 €"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "amount",
+        "value": 2
+      },
+      "nameInTerms": "Las Golondrinas Barcelona Port i Litoral",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Las Golondrinas Barcelona Port i Litoral -2 €"
+        }
+      ]
+    },
+    {
+      "mode": "discount",
+      "discount": {
+        "kind": "percent",
+        "value": 20
+      },
+      "nameInTerms": "Vineyard Tour & Tasting, sailing (car or ebike)",
+      "conditions": [],
+      "evidence": [
+        {
+          "sourceId": "bc",
+          "quote": "Vineyard Tour & Tasting, sailing (car or ebike) -20%"
+        }
+      ]
+    }
+  ],
+  "perks": [
     {
       "nameInTerms": "Casa Milà - La Pedrera",
       "offer": {
@@ -547,58 +1093,6 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
         {
           "sourceId": "bc",
           "quote": "Casa Milà - La Pedrera -7 € (La Pedrera Essencial adult) (Entry from 14h)"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Casa Rocamora",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Casa Rocamora -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Casa Vicens",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Casa Vicens -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Cripta Gaudí de la Colònia Güell",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Cripta Gaudí de la Colònia Güell -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Fundació Vila Casas: Museu Can Framis i Espais Volart",
-      "offer": {
-        "kind": "percent",
-        "value": 25
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Fundació Vila Casas: Museu Can Framis i Espais Volart -25%"
         }
       ]
     },
@@ -630,253 +1124,6 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
       ]
     },
     {
-      "nameInTerms": "Mirador de Colom",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Mirador de Colom -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Mirador Torre Glòries",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Mirador Torre Glòries -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Museu d'Arqueologia de Catalunya",
-      "offer": {
-        "kind": "percent",
-        "value": 25
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Museu d'Arqueologia de Catalunya -25%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Museu d'Història de Catalunya",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Museu d'Història de Catalunya -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Museu de la Cera de Barcelona",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Museu de la Cera de Barcelona -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Museu de l'Eròtica",
-      "offer": {
-        "kind": "percent",
-        "value": 25
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Museu de l'Eròtica -25%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Museu del Torró i la Xocolata de Barcelona",
-      "offer": {
-        "kind": "percent",
-        "value": 25
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Museu del Torró i la Xocolata de Barcelona -25%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Museu Europeu d'Art Modern (MEAM)",
-      "offer": {
-        "kind": "percent",
-        "value": 25
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Museu Europeu d'Art Modern (MEAM) -25%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Museu Marítim de Barcelona",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Museu Marítim de Barcelona -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Palau Baró Quadra",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Palau Baró Quadra -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Palau de la Música Catalana",
-      "offer": {
-        "kind": "percent",
-        "value": 25
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Palau de la Música Catalana -25%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Palau Güell",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Palau Güell -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Paradox Museum",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Paradox Museum -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Pavelló Mies van der Rohe",
-      "offer": {
-        "kind": "percent",
-        "value": 25
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Pavelló Mies van der Rohe -25%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Poble Espanyol de Barcelona",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Poble Espanyol de Barcelona -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Rock Museum Barcelona",
-      "offer": {
-        "kind": "percent",
-        "value": 25
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Rock Museum Barcelona -25%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Sant Pau Recinte Modernista",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Sant Pau Recinte Modernista -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "L'Aquàrium de Barcelona",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "L'Aquàrium de Barcelona -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Parc d'Atraccions del Tibidabo",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Parc d'Atraccions del Tibidabo -20%"
-        }
-      ]
-    },
-    {
       "nameInTerms": "Telefèric de Montjuïc",
       "offer": {
         "kind": "percent",
@@ -887,32 +1134,6 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
         {
           "sourceId": "bc",
           "quote": "Telefèric de Montjuïc -15% (retorn ticket)"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Zoo de Barcelona",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Zoo de Barcelona -20%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "House of Candy",
-      "offer": {
-        "kind": "percent",
-        "value": 50
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "House of Candy -50%"
         }
       ]
     },
@@ -958,19 +1179,6 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
       ]
     },
     {
-      "nameInTerms": "Classical concert in Basílica de la Mercè",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Classical concert in Basílica de la Mercè -20%"
-        }
-      ]
-    },
-    {
       "nameInTerms": "El Duende",
       "offer": {
         "kind": "percent",
@@ -995,136 +1203,6 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
         {
           "sourceId": "bc",
           "quote": "Tablao Flamenco Cordobes -20% Drink & Show / -8% Dinner & Show (adult)"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Tablao Flamenco Patio Andaluz",
-      "offer": {
-        "kind": "amount",
-        "value": 10
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Tablao Flamenco Patio Andaluz -10 €"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "A-Bike Rental&Tours",
-      "offer": {
-        "kind": "amount",
-        "value": 2
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "A-Bike Rental&Tours -2 €"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Barcelona Bus Turístic",
-      "offer": {
-        "kind": "percent",
-        "value": 10
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Barcelona Bus Turístic -10%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Barcelona Walking Tours Gòtic",
-      "offer": {
-        "kind": "percent",
-        "value": 50
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Barcelona Walking Tours Gòtic -50%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Barcelona Walking Tours Modernisme",
-      "offer": {
-        "kind": "percent",
-        "value": 50
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Barcelona Walking Tours Modernisme -50%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Barcelona Walking Tours Picasso",
-      "offer": {
-        "kind": "percent",
-        "value": 50
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Barcelona Walking Tours Picasso -50%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Catalunya Bus Turístic",
-      "offer": {
-        "kind": "percent",
-        "value": 15
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Catalunya Bus Turístic -15%"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Las Golondrinas Barcelona Port",
-      "offer": {
-        "kind": "amount",
-        "value": 2
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Las Golondrinas Barcelona Port -2 €"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Las Golondrinas Barcelona Port i Litoral",
-      "offer": {
-        "kind": "amount",
-        "value": 2
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Las Golondrinas Barcelona Port i Litoral -2 €"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Vineyard Tour & Tasting, sailing (car or ebike)",
-      "offer": {
-        "kind": "percent",
-        "value": 20
-      },
-      "evidence": [
-        {
-          "sourceId": "bc",
-          "quote": "Vineyard Tour & Tasting, sailing (car or ebike) -20%"
         }
       ]
     }
@@ -1309,7 +1387,7 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 3 個日曆天。目前只賣到 2026-12-31。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-15T19:00:09.486Z",
+    "checkedAt": "2026-12-15T19:31:43.546Z",
     "method": "autocheck+session_read"
   }
 });

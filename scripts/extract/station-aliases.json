@@ -20,5 +20,8 @@
   "Toyama": ["富山"],
   "Takaoka": ["高岡"],
   "Fukui": ["福井"],
-  "Echizen-Hanandō": ["越前花堂"]
+  "Echizen-Hanandō": ["越前花堂"],
+  "_阿姆斯特丹": "Amsterdam Travel Ticket 條款寫 between Schiphol and Amsterdam：路線資料（Google）用全名，列機場站與市內 NS 車站（2026-12-16）",
+  "Schiphol": ["Schiphol Airport", "Amsterdam Airport Schiphol", "Luchthaven Schiphol"],
+  "Amsterdam": ["Amsterdam Centraal", "Amsterdam Zuid", "Amsterdam Sloterdijk", "Amsterdam Lelylaan", "Amsterdam RAI", "Amsterdam Amstel", "Amsterdam Muiderpoort", "Amsterdam Bijlmer ArenA", "Amsterdam Science Park", "Amsterdam Holendrecht", "Amsterdam Duivendrecht"]
 }

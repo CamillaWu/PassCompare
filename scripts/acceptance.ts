@@ -2478,6 +2478,26 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // Articket 只含畢卡索、MNAC、米羅 → 38＋城堡 12＋聖家堂 26＋CosmoCaixa 8＝84
     const art = pick(run(only(b, "pass_ATT_BCN_ARTICKET"), bcn, "2027-05-20"), "pass_ATT_BCN_ARTICKET");
     check("Articket：38＋12＋26＋8＝€84", art?.price_total === 84, String(art?.price_total));
+    // 2026-12-16 盲讀後補「少算」三項（Camilla 選乙）
+    // ① Barcelona Card 折扣清單改算錢：巴特略之家 -€7 → 第 2 天加巴特略：單買 91＋29＝120；BC48 39＋聖家堂 26＋巴特略 22＝87
+    const bcnB: ItineraryDay[] = [bcn[0], { dayIndex: 2, items: [ticket("tkt_SAGRADA"), ticket("tkt_COSMOCAIXA"), ticket("tkt_BATLLO")] }];
+    const bcB = pick(run(only(b, "pass_ATT_BCN_BC48"), bcnB, "2026-12-20"), "pass_ATT_BCN_BC48");
+    check("Barcelona Card 折扣算錢：巴特略之家 29－7＝22 → 39＋26＋22＝€87", bcB?.price_total === 87, String(bcB?.price_total));
+    // ② Amsterdam Travel Ticket：NS「Schiphol 與 Amsterdam 之間」改成區間。機場→中央車站 NS 6.90、GVB 電車 3.70 都涵蓋；
+    //    中央車站→Haarlem 的 NS 不在區間 → 21＋4.90＝25.90
+    const amsLegs: LegInput[] = [
+      { dayIndex: 1, fromName: "史基浦機場", toName: "飯店", status: "ok", options: [{ minutes: 20, fare: 6.9, steps: [{ mode: "rail", operatorName: "NS", lineName: "Sprinter", minutes: 15, fromStop: { name: "Schiphol Airport" }, toStop: { name: "Amsterdam Centraal" } }] }] },
+      { dayIndex: 1, fromName: "飯店", toName: "國家博物館", status: "ok", options: [{ minutes: 15, fare: 3.7, steps: [{ mode: "tram", operatorName: "GVB", lineName: "2", minutes: 12 }] }] },
+      { dayIndex: 1, fromName: "國家博物館", toName: "哈倫", status: "ok", options: [{ minutes: 25, fare: 4.9, steps: [{ mode: "rail", operatorName: "NS", lineName: "Intercity", minutes: 15, fromStop: { name: "Amsterdam Centraal" }, toStop: { name: "Haarlem" } }] }] },
+    ];
+    const ride: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }];
+    const att = pick(run(only(a, "pass_TRN_AMS_ATT1"), ride, "2027-05-20", amsLegs), "pass_TRN_AMS_ATT1");
+    check("Travel Ticket 1 日：機場 NS、GVB 電車涵蓋，去 Haarlem 的 NS 另付 → 21＋4.90＝€25.90", att?.price_total === 25.9, String(att?.price_total));
+    // ③ Barcelona Card Family：Family 頁寫「metro, bus, tram」，TMB、TRAM 改寫清楚 → 地鐵一段涵蓋
+    const bcnLegs: LegInput[] = [{ dayIndex: 1, fromName: "飯店", toName: "動物園", status: "ok", options: [{ minutes: 15, fare: 2.9, steps: [{ mode: "subway", operatorName: "TMB", lineName: "L4", minutes: 10 }] }] }];
+    const fam = run(only(b, "pass_ATT_BCN_BCF72"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [ticket("tkt_ZOO_BCN")] }], "2027-05-20", bcnLegs);
+    const famPick = pick(fam, "pass_ATT_BCN_BCF72");
+    check("Family 72 小時：動物園＋TMB 地鐵都涵蓋 → €112（不另付 €2.90）", famPick?.price_total === 112, String(famPick?.price_total));
   }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）");
   {
