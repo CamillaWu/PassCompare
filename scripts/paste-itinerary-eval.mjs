@@ -100,13 +100,16 @@ const median = xs => { const a = [...xs].sort((x, y) => x - y); return a[Math.fl
  * 當天的地點限制在城市附近約 65 公里的方框；日本以外用中文搜。沒寫城市照舊北海道範圍
  */
 // 城市附近約 65 公里的方框、用限制（同 place.ts；第一版偏好 50 公里 F12 掉到 65／73）
-const BOX_LAT = 0.6, BOX_LNG = 0.8;
+const BOX_LAT = 1.5, BOX_LNG = 2;
 async function whereOf(city) {
   if (!city) return undefined;
   const japan = /,\s*japan\s*$/i.test(city);
   const lang = japan ? "ja" : "zh-TW";
   const hit = await top1(city, undefined, { anywhere: true, lang });
-  return { at: hit?.location, lang };
+  // 城市在北海道就照舊整個北海道（同 place.ts）
+  const r = HOKKAIDO.rectangle, l = hit?.location;
+  if (!l || (l.latitude >= r.low.latitude && l.latitude <= r.high.latitude && l.longitude >= r.low.longitude && l.longitude <= r.high.longitude)) return { lang };
+  return { at: l, lang };
 }
 async function searchDay(items, field, city) {
   for (const it of items) it.hit = await top1(it[field] ?? it.text, city?.at, { box: true, lang: city?.lang });

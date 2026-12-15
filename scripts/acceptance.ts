@@ -1838,6 +1838,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("日本以外的機場不填國碼 JP", typeof ep === "object" && ep.name === "維也納國際機場" && ep.countryCode === undefined, JSON.stringify(ep));
     const hk = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, fake());
     check("AI 沒寫城市照舊（北海道範圍）", hk.summary.places === 1, JSON.stringify(hk.summary));
+    // 城市在北海道照舊整個北海道範圍（2026-12-16 城市附近的範圍讓 F12 掉分）
+    const hc: typeof calls = [];
+    const hs: Searcher = { calls: 0, async search(q, near, opts) { hc.push({ q, near, opts }); return q === "Hakodate, Japan" ? { id: "c", name: "函館市", lat: 41.77, lng: 140.73, types: ["locality"] } : null; } };
+    await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Hakodate, Japan", items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, hs);
+    const hspot = hc.find(c => c.q === "函館朝市");
+    check("城市在北海道：照舊整個北海道範圍、用日文搜", !!hspot && !hspot.near && hspot.opts?.lang === "ja", JSON.stringify(hspot));
   }
   const stopped = await toItinerary(ai, data, googleSearcher(fakeKey, async () => false));
   check("讀到一半到上限：沒搜的地點變自訂項目，行程照樣讀完（不打 Google）", stopped.days.length === 2 && stopped.summary.unsearched > 0 && stopped.summary.places === 0, JSON.stringify(stopped.summary));

@@ -10,7 +10,7 @@ import type { AiItem, AiOutput } from "./read";
 
 /**
  * 貼上行程：程式對地點（AI 說了不算，CLAUDE.md 規則 4）。做法照評測過關的版本（scripts/paste-itinerary-eval.mjs）：
- *  - 用 AI 給的搜尋名稱搜 Google，範圍是 AI 讀出的「這天在哪個城市」附近約 65 公里的方框（限制，2026-12-16 Camilla 選丙）。
+ *  - 用 AI 給的搜尋名稱搜 Google，範圍是 AI 讀出的「這天在哪個城市」附近約 150 公里的方框（限制，2026-12-16 Camilla 選丙）；城市在北海道就照舊整個北海道。
  *    以前寫死北海道範圍（MVP 只做北海道；本州有同名的住吉神社、元町公園），貼維也納的行程就全部找錯。
  *    AI 沒寫城市的天照舊用北海道範圍，跟評測過關的做法一樣
  *  - 帶當天範圍：當天結果座標的中位數當「當天在哪裡」，離那裡超過 50 公里的，偏好當天附近 30 公里再搜一次
@@ -22,11 +22,11 @@ export const HOKKAIDO = { rectangle: { low: { latitude: 41.3, longitude: 139.3 }
 const FIELDS = "places.id,places.displayName,places.location,places.primaryType,places.types";
 const FAR_M = 50000, NEAR_DAY_M = 30000;
 /**
- * 城市範圍：城市中心上下 0.6 度、左右 0.8 度的方框（約 65 公里），用「限制」不用「偏好」。
+ * 城市範圍（北海道以外）：城市中心上下 1.5 度、左右 2 度的方框（約 150～170 公里），用「限制」不用「偏好」。
  * 2026-12-16 第一版用偏好 50 公里，F12 從 69 掉到 65／73（洞爺湖、大沼、紋別水族館跑到範圍外的同名地點）；
- * 原本北海道用的就是限制，改回限制、範圍縮到城市附近。大城市加近郊一日遊（維也納→美泉宮、札幌→小樽約 35 公里）都在框裡
+ * 原本北海道用的就是限制，改回限制；第二版框約 65 公里又掉到 64／73（一日遊跑出框），所以北海道照舊整個北海道、其他地方框放大到一日遊的距離
  */
-const BOX_LAT = 0.6, BOX_LNG = 0.8;
+const BOX_LAT = 1.5, BOX_LNG = 2;
 /** 同名的區域（溫泉街）在 Google 上有好幾筆、彼此相距超過 300 公尺；同一品牌的分店相距幾十公尺。跟評測的 sameSpot 同一套 */
 const AREA_M = 2000, BRAND_M = 100, BRAND_LEN = 4;
 
@@ -50,7 +50,7 @@ const isAirport = (h: Hit) => h.types.some(t => t === "airport" || t === "intern
 
 /**
  * near：偏好這附近（radius 公尺，預設當天範圍 30 公里）；沒給就限制在北海道。
- * box：near 當中心、限制在附近約 65 公里的方框內（城市範圍）。anywhere：不限範圍（只用來找城市本身在哪）。lang：Google 回的名稱語言，日本用日文（對得到景點資料的日文名），其他國家用中文
+ * box：near 當中心、限制在附近約 150 公里的方框內（城市範圍）。anywhere：不限範圍（只用來找城市本身在哪）。lang：Google 回的名稱語言，日本用日文（對得到景點資料的日文名），其他國家用中文
  */
 export interface SearchOpts { radius?: number; anywhere?: boolean; lang?: string; box?: boolean }
 export interface Searcher { search(q: string, near?: { lat: number; lng: number }, opts?: SearchOpts): Promise<Hit | null>; calls: number }
@@ -144,7 +144,14 @@ async function whereOf(city: string | null | undefined, s: Searcher): Promise<Wh
   if (!city) return undefined;
   const japan = JAPAN.test(city);
   const hit = await s.search(city, undefined, { anywhere: true, lang: japan ? "ja" : "zh-TW" });
-  return { at: hit ? { lat: hit.lat, lng: hit.lng } : undefined, lang: japan ? "ja" : "zh-TW", japan };
+  // 城市在北海道：照舊整個北海道範圍（at 留空）。評測過關的就是這個做法；
+  // 2026-12-16 試過用城市附近的範圍，F12 反而從 69 掉到 64～65／73（一日遊、城市寫成溫泉或島名時跑出範圍）
+  if (!hit || inHokkaido(hit)) return { lang: japan ? "ja" : "zh-TW", japan };
+  return { at: { lat: hit.lat, lng: hit.lng }, lang: japan ? "ja" : "zh-TW", japan };
+}
+const inHokkaido = (p: { lat: number; lng: number }) => {
+  const r = HOKKAIDO.rectangle;
+  return p.lat >= r.low.latitude && p.lat <= r.high.latitude && p.lng >= r.low.longitude && p.lng <= r.high.longitude;
 }
 
 /**
