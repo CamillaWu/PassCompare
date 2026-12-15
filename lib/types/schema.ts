@@ -25,15 +25,17 @@ import { z } from "zod";
  *  - v3.18（決定 53）：路段加選填 fareNote（票價條件，例「網路預約價」），只顯示不影響計算
  *  - v3.19（決定 54）：額度制可以分組（quotaGroup），例 BIG3＝A 組任選 1＋B 組任選 2
  *  - v3.20（決定 55、56）：效期多「M 天內任選 N 天」（flexible_days）；通票可以有門票原價合計上限（valueCap、capPrice）
- *  - v3.23（決定 59）：景點加選填 googlePlaceIds，Google 地點 ID 相同直接算同一個景點（v3.21 撤回、v3.22 在瑞士分支）
+ *  - v3.22（決定 58）：折扣算進價格。涵蓋多 discount 模式、交通規則多 discount；不疊加，取自付最少的一張（v3.21 照順序額度已撤回，跳號）
+ *  - v3.23（決定 59）：景點加選填 googlePlaceIds，Google 地點 ID 相同直接算同一個景點
+ *  - v3.24（決定 60）：通票有適用城市時，交通路段兩端都要在城市中心 30 公里內才算涵蓋（結構不變，只改引擎怎麼算）
  *  - v3.25（決定 61）：通票 currency 跟資料包不同時，金額照原文貨幣存，組比價段時照當天匯率換；查不到匯率先不比
- *    （v3.24 交通涵蓋只算適用城市在另一條分支，這條先合的話版本號照文件取 3.25.0）
  *  - v3.26（決定 62）：額度項目加 quotaSlot＝「選項裡再選一」，例 Budapest Card FLEXI 第 7 項「4 處景點選 1」
  *  - v3.27（決定 63）：城市加 fareCaps（感應卡每日／每週封頂）與 fareZones（倫敦車站分區），自付車錢套上限
  *  - v3.31（決定 67）：通票加每天可用時段 hoursOfUse；換日時間 dayBoundary 從只記改成會算；景點的 time_window 照推算時刻算
  *  - v3.32（決定 69）：門票加居民價 residentPrice（歐洲經濟區 EEA 內外分價）；比價請求加使用者身分 residency
  *  - v3.33（決定 70）：涵蓋範圍加 geo_area（地理範圍），資料包加範圍表 geoAreas；範圍只寫行政區或只有區域圖的票改用它
  *  - v3.33.1（2026-12-12 程式審查）：欄位不變；time_window 的時刻限 HH:MM
+ *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
@@ -345,7 +347,18 @@ export const CoverageSchema = z.discriminatedUnion("mode", [
     quotaSlot: z.string().optional(),
     ...coverageBase,
   }),
+  /**
+   * 打折（v3.22，決定 58，2026-12-09 Camilla 選乙）：持票買這個門票打折，自付打折後的價。
+   * 為什麼從 perks 搬回來算錢：瑞士的半價卡本身什麼都不包、只打折，Swiss Travel Pass 的登山鐵道也多是 5 折；
+   * 只顯示不算，「通票、半價卡、還是單買」這題就答不出來。有條件、對不到價格的折扣照舊放 perks
+   */
+  z.object({ mode: z.literal("discount"), discount: DiscountSchema, ...coverageBase }),
 ]);
+
+/** 打折後的價（v3.22）。固定金額減到 0 為止 */
+export function discountedPrice(price: number, d: Discount): number {
+  return d.kind === "percent" ? price * (100 - d.value) / 100 : Math.max(0, price - d.value);
+}
 
 /** 一張通票的額度池：組名（沒分組是 ""）→ 能選幾個。同組數字不一致時取最小的，寧可少算（CLAUDE.md 規則 3） */
 export function quotaPools(coverage: Coverage[]): Map<string, number> {
@@ -505,6 +518,11 @@ export const TransportRuleSchema = z.object({
    * 沒有這欄引擎會當成效期內無限搭，算得太樂觀（F4 東京 ④）。一段搭車（step）算一次
    */
   maxRides: z.number().int().positive().optional(),
+  /**
+   * 搭符合這條規則的車段打掉幾 %（v3.22，決定 58）。沒填＝免費。例：Swiss Travel Pass 的登山鐵道 50、Half Fare Card 全部 50。
+   * 只收 percent：路段票價是整段一個數字，固定金額不知道套在哪一小段
+   */
+  discount: z.object({ kind: z.literal("percent"), value: z.number().min(0).max(100) }).optional(),
   evidence,
   // 不寫業者＝看地點不看公司（氣候同行卡、福岡 City Pass），只有用車站或地理範圍判斷的規則可以這樣寫
 }).refine(r => r.operators || r.scope.kind === "listed_stations" || r.scope.kind === "geo_area", { message: "不限業者的規則只能用 listed_stations 或 geo_area" });
