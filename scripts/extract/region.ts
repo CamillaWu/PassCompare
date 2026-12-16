@@ -287,16 +287,22 @@ const OPERATOR_KINDS = `1. 國家鐵路、私人鐵路
 7. 觀光巴士公司
 8. 全國或跨國的火車通票`;
 /**
- * 第一步改成每一類各問一次（2026-12-16 乙第一次實跑後改）：一次問 8 類，AI 只列了 6 家，全是鐵路與市區交通（第 1、2 類），
- * 觀光局、景點、纜車、觀光巴士一家都沒列，結果比舊做法還少（14／31）。每類分開問，每類都有自己的搜尋次數
+ * 第一步：列發票單位，不搜尋、用 AI 本身的知識（2026-12-16 乙第二版實跑後改）。
+ * - 第一版一次問 8 類＋搜尋：只列 6 家鐵路與市區交通 → 14／31
+ * - 第二版每類各問一次、各搜 3 次：17 家，還是幾乎只有維也納；景點類搜了「Schönbrunn 組合票」卻回空清單，
+ *   觀光巴士類一次都沒搜。搜尋 3 次蓋不了好幾個城市，「只列搜尋結果看到的」又讓它把知道的也丟掉
+ * 這一步只是「去哪裡查」的名單，列錯的單位在第二步搜官網時自然查不到票，不會變成假票；所以不必搜尋，
+ * 讓它照每個城市×每一類把知道的都列出來，花費也從約 US$1.7 降到幾分錢。真正的票仍只認第二步搜到的官網頁
  */
-const OPERATOR_KIND_LIST = OPERATOR_KINDS.split("\n").map(l => l.replace(/^\d+\.\s*/, ""));
-const operatorListPrompt = (q: string, kind: string) => `請用網路搜尋，列出「${q}」這個地區裡，屬於「${kind}」的單位，越完整越好。地區裡每個城市、每個小區域都要查，不要只列最大的幾家。沒有就回空清單。
+const operatorListPrompt = (q: string) => `請列出「${q}」這個地區所有可能發行旅客票券的單位，越完整越好。這一步不用搜尋，用你已經知道的就好；之後會逐家搜官網確認，列錯沒關係，漏列才是問題。
 
-只列你在搜尋結果裡實際看到的。
+做法：先把這個地區拆成各個城市和小區域，再對每個城市、小區域逐一檢查下面每一類，每一類都要想過：
+${OPERATOR_KINDS}
+
+同一個單位只列一次。
 
 只輸出 JSON，不要其他文字：
-{"operators":[{"name":"單位的正式名稱（當地語言）","domain":"官網網域，查不到寫空字串","why":"旅客會在這個地區用到它的什麼票或設施"}]}`;
+{"operators":[{"name":"單位的正式名稱（當地語言）","category":"上面的類別編號","area":"在哪個城市或小區域","domain":"官網網域，不確定寫空字串","why":"旅客會用到它的什麼票或設施"}]}`;
 
 /** 第二步、第三步共用的輸出格式。多了 status：① 就把停售講清楚，② 直接沿用（奧地利停售 0／2，AI 其實在備註寫了「已停售」，只是程式讀不到） */
 const PASS_JSON = `只輸出 JSON，不要其他文字：
@@ -334,13 +340,11 @@ async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): P
 
 /** 乙的三步。一步失敗（例如超過花費上限）不整批丟掉：失敗的請求記成空回答，報告會寫出來 */
 async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[]; operators: any[] }> {
-  const ask = (text: string, maxSearches: number) => callAI([{ role: "user", parts: [{ text }] }], { search: true, maxSearches })
+  const ask = (text: string, maxSearches: number) => callAI([{ role: "user", parts: [{ text }] }], { search: maxSearches > 0, maxSearches })
     .catch((e: any) => ({ text: "", usage: e.usage ?? null, error: String(e.message ?? e), grounding: {} } as any));
-  const firsts = await pool(OPERATOR_KIND_LIST, 4, kind => ask(operatorListPrompt(q, kind), 3));
+  const firsts = [await ask(operatorListPrompt(q), 0)];
   let operators: any[] = [];
-  firsts.forEach((f, k) => {
-    try { operators.push(...(JSON.parse(f.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).operators ?? []).map((o: any) => ({ ...o, category: k + 1 }))); } catch { /* 格式錯：這類跳過 */ }
-  });
+  try { operators = JSON.parse(firsts[0].text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).operators ?? []; } catch { /* 格式錯：只剩售票平台那步 */ }
   // 同一家可能出現在兩類（例：國鐵也賣機場快線）：用網域或名稱去重
   const seen = new Set<string>();
   operators = operators.filter(o => { const k = (o.domain || o.name || "").toLowerCase().replace(/^www\./, ""); if (!k || seen.has(k)) return false; seen.add(k); return true; });
@@ -389,7 +393,7 @@ async function main() {
   const split = process.argv.includes("--split") && !split3;
   const withPlatforms = process.argv.includes("--platforms");
   const byOperator = process.argv.includes("--operators");
-  const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 30);
+  const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 40);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const runName = `region-${key}${byOperator ? "-operators" : ""}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
   const dir = join(ROOT, ".search-runs", runName);
