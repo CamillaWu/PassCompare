@@ -97,6 +97,9 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   pass_RAIL_SSNK: [{ rule: 3, was: "map_area", areas: ["geo_jp_jr_ssnk"], certainty: "stated" }],
   // 北海道段是另一條規則（JR 北海道的站名清單），這裡只換 JR 東日本那條
   pass_RAIL_JRT_SHKD: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_tohoku_south_hokkaido"], certainty: "stated" }],
+  // 讀條款記成「JR 東日本全線」，但官方範圍圖寫明輕井澤、熱海、大月在範圍外（長野、松本、甲府也沒塗色）。
+  // 全線太樂觀（東京→松本會被算成涵蓋），改用官方圖的範圍（2026-12-16 路線圖核對抓到）
+  pass_RAIL_JRE_SHKD: [{ rule: 0, was: "all_lines", areas: ["geo_jp_jr_east_south_hokkaido"], certainty: "stated", note: "輕井澤、熱海、大月以外的 JR 東日本路線（官方範圍圖）" }],
   // ---- 布達佩斯（12-16，API 盲讀核對抓到）：BKK 交通票、Budapest Card 條款都寫「布達佩斯行政區界內」 ----
   // 對話讀把 BKK 記成全線、HÉV 記成 H5～H9，邊界只在引文裡 → HÉV 開到市界外（聖安德烈、格德勒）那段會被算成涵蓋。
   // HÉV 改成「HÉV 業者＋市界內」：H5～H9 就是全部的 HÉV 路線，不會多算
