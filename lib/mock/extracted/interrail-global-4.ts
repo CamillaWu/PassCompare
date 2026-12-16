@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Interrail Global Pass（成人二等，首張天數）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish ir_global_4 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-ir_global_4-2026-12-16T14-33-00；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-ir_global_4-2026-12-16T14-56-50；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
 
  */
@@ -81,6 +81,9 @@ export const IR_GL_4: Pass = PassSchema.parse({
             "nameInTerms": "Trenitalia"
           },
           {
+            "nameInTerms": "Trenord"
+          },
+          {
             "nameInTerms": "RENFE"
           },
           {
@@ -95,6 +98,60 @@ export const IR_GL_4: Pass = PassSchema.parse({
           },
           {
             "nameInTerms": "BLS"
+          },
+          {
+            "nameInTerms": "European Sleeper"
+          },
+          {
+            "nameInTerms": "Snälltåget"
+          },
+          {
+            "nameInTerms": "ŽFBH"
+          },
+          {
+            "nameInTerms": "ŽRS"
+          },
+          {
+            "nameInTerms": "BDZ"
+          },
+          {
+            "nameInTerms": "DSB"
+          },
+          {
+            "nameInTerms": "ELRON"
+          },
+          {
+            "nameInTerms": "Hellenic train"
+          },
+          {
+            "nameInTerms": "Attica"
+          },
+          {
+            "nameInTerms": "NIR"
+          },
+          {
+            "nameInTerms": "LTG Link"
+          },
+          {
+            "nameInTerms": "ŽPCG"
+          },
+          {
+            "nameInTerms": "ZRSM"
+          },
+          {
+            "nameInTerms": "Go-Ahead"
+          },
+          {
+            "nameInTerms": "PKP Intercity"
+          },
+          {
+            "nameInTerms": "CFR"
+          },
+          {
+            "nameInTerms": "ZSSK"
+          },
+          {
+            "nameInTerms": "TCDD Taşımacılık"
           }
         ],
         "modes": [
@@ -104,8 +161,12 @@ export const IR_GL_4: Pass = PassSchema.parse({
           "kind": "all_lines"
         },
         "certainty": "stated",
-        "certaintyNote": "33 國參與業者的火車都能搭（這裡列網站有的國家）；要訂位的車另付訂位費。同名車種各國費用不同時照最高算。不含市區地鐵、電車、巴士。",
+        "certaintyNote": "33 國參與業者的火車都能搭（附錄 1 列的業者；兩個字的縮寫如 VR、CP、SJ 沒放，比對會誤認）；要訂位的車另付訂位費。同名車種各國費用不同時照最高算。不含市區地鐵、電車、巴士。",
         "evidence": [
+          {
+            "sourceId": "ir_cond",
+            "quote": "Participating Companies"
+          },
           {
             "sourceId": "ir_cond",
             "quote": "ÖBB + Westbahn + European Sleeper* + Snälltåget"
@@ -333,6 +394,54 @@ export const IR_GL_4: Pass = PassSchema.parse({
         ]
       },
       {
+        "nameInTerms": "OUIGO Train Classique",
+        "kind": "surcharge",
+        "note": "OUIGO 一般列車訂位 €5～10（照上限算）",
+        "fee": 10,
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "Train Classique(OTC)\nSNCF low-cost long distance trains around France\nSeat reservation:  €5 - €10"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Nomad",
+        "kind": "surcharge",
+        "note": "諾曼第 TER Nomad 部分班次必須訂位 €2.50（保守照付算）",
+        "fee": 2.5,
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "Regional trains around the Normandy region\n2nd and 1st class: €2,50"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "FLUO",
+        "kind": "surcharge",
+        "note": "大東部 TER FLUO 往返巴黎必須訂位 €1.70",
+        "fee": 1.7,
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "Regional trains around the Grand Est region\n2nd and 1st class: €1,70"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "TERGV",
+        "kind": "surcharge",
+        "note": "里爾出發的 TERGV（走高速線）要補 €2",
+        "fee": 2,
+        "evidence": [
+          {
+            "sourceId": "ir_fr",
+            "quote": "trains from Lille Europe (local high speed trains) require a supplement of €2,- as they run on high-speed lines"
+          }
+        ]
+      },
+      {
         "nameInTerms": "Euromed",
         "kind": "surcharge",
         "note": "Euromed 必須訂位，二等 €6.50",
@@ -488,6 +597,29 @@ export const IR_GL_4: Pass = PassSchema.parse({
         ]
       },
       {
+        "nameInTerms": "RER",
+        "kind": "not_covered",
+        "note": "巴黎 RER 不含（往戴高樂、奧利機場、凡爾賽、迪士尼要另外買票）",
+        "evidence": [
+          {
+            "sourceId": "ir_fr",
+            "quote": "RER trains connect central Paris with suburban areas of the city. Please note these trains are\nNOT\nincluded in the Pass."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Diabolo",
+        "kind": "surcharge",
+        "note": "到布魯塞爾機場要付 Diabolo 附加費 €6.40（路線資料多半不寫，可能沒算到）",
+        "fee": 6.4,
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "In Belgium, trains to Brussels Airport require a ‘Diabolo supplement’.\nCost of the supplement?\n€6,40 in first or second class"
+          }
+        ]
+      },
+      {
         "nameInTerms": "Eurostar",
         "kind": "surcharge",
         "note": "Eurostar 要訂位，訂位費另頁沒存：不算涵蓋",
@@ -517,6 +649,17 @@ export const IR_GL_4: Pass = PassSchema.parse({
           {
             "sourceId": "ir_it",
             "quote": "Trains between Milan and Malpensa airport are not included in your Pass."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Lecco and Piona",
+        "kind": "not_covered",
+        "note": "Lecco～Piona 之間的火車不含（路線名稱多半不寫這段，可能比對不到）",
+        "evidence": [
+          {
+            "sourceId": "ir_it",
+            "quote": "Trains between Lecco and Piona are not included in your Pass."
           }
         ]
       }
@@ -586,6 +729,13 @@ export const IR_GL_4: Pass = PassSchema.parse({
       "name": "Trains in Italy | Interrail.com",
       "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-italy",
       "fetched_at": "2026-12-16T15:30:00Z"
+    },
+    {
+      "id": "ir_fr",
+      "tier": "terms",
+      "name": "Trains in France | Interrail.com",
+      "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-france",
+      "fetched_at": "2026-12-16T15:30:00Z"
     }
   ],
   "flags": [],
@@ -610,7 +760,7 @@ export const IR_GL_4: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。歐洲 33 國參與業者的火車（英國、瑞士也含）；高速、夜車另付訂位費。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T14:33:00.682Z",
+    "checkedAt": "2026-12-16T14:56:50.432Z",
     "method": "autocheck+session_read"
   }
 });

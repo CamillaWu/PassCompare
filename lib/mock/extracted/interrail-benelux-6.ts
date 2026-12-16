@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Interrail Benelux Pass（成人二等，首張天數）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish ir_benelux_6 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-ir_benelux_3-2026-12-16T14-33-00；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-ir_benelux_3-2026-12-16T14-56-24；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 同系列「Interrail Benelux Pass（成人二等，首張天數）」的規則，價格 216、效期照官網價格表（pipeline 設定，2026-12-09 Camilla 選甲：同一頁只差天數與價格，不重讀）
  */
@@ -105,6 +105,18 @@ export const IR_BNL_6: Pass = PassSchema.parse({
             "quote": "The Benelux Pass is not valid on European Sleeper."
           }
         ]
+      },
+      {
+        "nameInTerms": "Diabolo",
+        "kind": "surcharge",
+        "note": "到布魯塞爾機場要付 Diabolo 附加費 €6.40（路線資料多半不寫，可能沒算到）",
+        "fee": 6.4,
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "In Belgium, trains to Brussels Airport require a ‘Diabolo supplement’.\nCost of the supplement?\n€6,40 in first or second class"
+          }
+        ]
       }
     ]
   },
@@ -183,7 +195,7 @@ export const IR_BNL_6: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。NS、SNCB、CFL 全國火車；Intercity Direct 補 €3。1 個月內任選 6 天。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T14:33:00.174Z",
+    "checkedAt": "2026-12-16T14:56:33.068Z",
     "method": "autocheck+session_read"
   }
 });

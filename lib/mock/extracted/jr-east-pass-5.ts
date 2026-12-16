@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * JR 東日本 JR EAST PASS 5 日：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish rp_jre_pass_5 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-rp_jre_pass_5-2026-12-16T13-59-59；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-rp_jre_pass_5-2026-12-16T14-56-24；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：Echigo Tokimeki Railway｜鐵路｜車站清單 2 站（不完整）：Naoets
  *   - 標不確定：業者：Tobu Railway｜鐵路｜車站清單 3 站（不完整）：Shimo-imaichi、Tōb
@@ -262,6 +262,54 @@ export const JR_EAST_PASS_5: Pass = PassSchema.parse({
       {
         "operators": [
           {
+            "nameInTerms": "Tobu Railway"
+          },
+          {
+            "nameInTerms": "JR EAST",
+            "aliases": [
+              "JR東日本",
+              "東日本旅客鉄道"
+            ]
+          }
+        ],
+        "modes": [
+          "rail"
+        ],
+        "scope": {
+          "kind": "listed_lines",
+          "lines": [
+            {
+              "nameInTerms": "Nikko",
+              "aliases": [
+                "特急日光"
+              ]
+            },
+            {
+              "nameInTerms": "Kinugawa",
+              "aliases": [
+                "特急きぬがわ"
+              ]
+            },
+            {
+              "nameInTerms": "SPACIA Kinugawa",
+              "aliases": [
+                "スペーシアきぬがわ",
+                "特急スペーシアきぬがわ"
+              ]
+            }
+          ]
+        },
+        "certainty": "stated",
+        "evidence": [
+          {
+            "sourceId": "jre_pass",
+            "quote": "Reserved seats in ordinary cars of the following express trains with through operations between JR EAST and Tobu Railway lines: Nikko, Kinugawa, and SPACIA Kinugawa trains."
+          }
+        ]
+      },
+      {
+        "operators": [
+          {
             "nameInTerms": "JR buses"
           }
         ],
@@ -416,7 +464,7 @@ export const JR_EAST_PASS_5: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。JR 東日本全線（含新幹線、BRT）、東京單軌電車、青い森、IGR、三陸鐵道、北越急行等連續 5 天；不含東海道新幹線。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T14:00:00.089Z",
+    "checkedAt": "2026-12-16T14:56:33.764Z",
     "method": "autocheck+session_read"
   }
 });

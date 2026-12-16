@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * JR 西日本 JR-WEST All Area Pass 7 日：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish rp_jrw_all_area 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-rp_jrw_all_area-2026-12-16T13-53-59；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-rp_jrw_all_area-2026-12-16T14-56-24；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：JR-WEST｜鐵路｜依範圍判斷（JR 西日本全區（關西、北陸、山陽、山陰到博多）的在來線（官
  *   - 標不確定：業者：JR-WEST｜鐵路｜依範圍判斷（有效範圍內特急列車的對號座）｜沒寫清楚：原文只舉例幾班特急，
@@ -393,6 +393,7 @@ export const JRW_ALL_AREA: Pass = PassSchema.parse({
         "nameInTerms": "Miyajima visitation tax",
         "kind": "surcharge",
         "note": "上宮島要付 100 日圓訪問稅（搭渡輪時收）",
+        "fee": 100,
         "evidence": [
           {
             "sourceId": "jrw_all",
@@ -488,7 +489,7 @@ export const JRW_ALL_AREA: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。JR 西日本全區在來線、山陽新幹線新大阪－博多、北陸新幹線敦賀－上越妙高、宮島渡輪連續 7 天；要外國護照、短期滯在。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T13:54:00.697Z",
+    "checkedAt": "2026-12-16T14:56:34.248Z",
     "method": "autocheck+session_read"
   }
 });

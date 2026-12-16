@@ -4,8 +4,9 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Interrail France Pass（成人二等，首張天數）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish ir_france_8 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-ir_france_3-2026-12-16T14-30-08；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-ir_france_3-2026-12-16T14-56-50；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
+ *   - 標不確定：業者：RENFE、Trenitalia｜鐵路｜車站清單 8 站（不完整）：Paris Gare de
  *   - 同系列「Interrail France Pass（成人二等，首張天數）」的規則，價格 292、效期照官網價格表（pipeline 設定，2026-12-09 Camilla 選甲：同一頁只差天數與價格，不重讀）
  */
 export const IR_FR_8: Pass = PassSchema.parse({
@@ -45,6 +46,62 @@ export const IR_FR_8: Pass = PassSchema.parse({
           {
             "sourceId": "ir_cond",
             "quote": "A One Country Pass may only be used within the country or region to which the"
+          }
+        ]
+      },
+      {
+        "operators": [
+          {
+            "nameInTerms": "RENFE"
+          },
+          {
+            "nameInTerms": "Trenitalia"
+          }
+        ],
+        "modes": [
+          "rail"
+        ],
+        "scope": {
+          "kind": "listed_stations",
+          "label": "area",
+          "stations": [
+            {
+              "nameInTerms": "Paris Gare de Lyon"
+            },
+            {
+              "nameInTerms": "Lyon Part-Dieu"
+            },
+            {
+              "nameInTerms": "Lyon Perrache"
+            },
+            {
+              "nameInTerms": "Marseille Saint-Charles"
+            },
+            {
+              "nameInTerms": "Modane"
+            },
+            {
+              "nameInTerms": "Nîmes"
+            },
+            {
+              "nameInTerms": "Montpellier Saint-Roch"
+            },
+            {
+              "nameInTerms": "Perpignan"
+            }
+          ],
+          "incomplete": true
+        },
+        "certainty": "unclear",
+        "certaintyNote": "原文只寫路線兩端與幾個大站，中間站沒列。法國境內的 AVE（里昂／馬賽～尼姆～蒙彼利埃～佩皮尼昂）與 Frecciarossa（巴黎～里昂～Modane／馬賽）可搭，要付訂位費；只認這幾個大站之間。",
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "RENFE high speed trains. Runs on Lyon/Marseille - Nimes - Montpellier - Perpignan"
+          },
+          {
+            "sourceId": "ir_fees",
+            "quote": "Trenitalia France high speed trains. Runs on Paris - Lyon - Modane/Marseille"
           }
         ]
       }
@@ -107,6 +164,65 @@ export const IR_FR_8: Pass = PassSchema.parse({
           {
             "sourceId": "ir_fees",
             "quote": "AVE\nRENFE high speed trains. Runs on Lyon/Marseille - Nimes - Montpellier - Perpignan\nElige: €10"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "OUIGO Train Classique",
+        "kind": "surcharge",
+        "note": "OUIGO 一般列車訂位 €5～10（照上限算）",
+        "fee": 10,
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "Train Classique(OTC)\nSNCF low-cost long distance trains around France\nSeat reservation:  €5 - €10"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Nomad",
+        "kind": "surcharge",
+        "note": "諾曼第 TER Nomad 部分班次必須訂位 €2.50（保守照付算）",
+        "fee": 2.5,
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "Regional trains around the Normandy region\n2nd and 1st class: €2,50"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "FLUO",
+        "kind": "surcharge",
+        "note": "大東部 TER FLUO 往返巴黎必須訂位 €1.70",
+        "fee": 1.7,
+        "evidence": [
+          {
+            "sourceId": "ir_fees",
+            "quote": "Regional trains around the Grand Est region\n2nd and 1st class: €1,70"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "TERGV",
+        "kind": "surcharge",
+        "note": "里爾出發的 TERGV（走高速線）要補 €2",
+        "fee": 2,
+        "evidence": [
+          {
+            "sourceId": "ir_fr",
+            "quote": "trains from Lille Europe (local high speed trains) require a supplement of €2,- as they run on high-speed lines"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "RER",
+        "kind": "not_covered",
+        "note": "巴黎 RER 不含（往戴高樂、奧利機場、凡爾賽、迪士尼要另外買票）",
+        "evidence": [
+          {
+            "sourceId": "ir_fr",
+            "quote": "RER trains connect central Paris with suburban areas of the city. Please note these trains are\nNOT\nincluded in the Pass."
           }
         ]
       },
@@ -198,7 +314,7 @@ export const IR_FR_8: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。SNCF 全國火車；TGV、OUIGO、Intercités 另付訂位費（照上限 €20 算）。1 個月內任選 8 天。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T14:30:20.978Z",
+    "checkedAt": "2026-12-16T14:56:50.240Z",
     "method": "autocheck+session_read"
   }
 });

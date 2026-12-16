@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Interrail Italy Pass（成人二等，首張天數）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish ir_italy_8 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-ir_italy_3-2026-12-16T14-30-08；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-ir_italy_3-2026-12-16T14-56-24；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 同系列「Interrail Italy Pass（成人二等，首張天數）」的規則，價格 292、效期照官網價格表（pipeline 設定，2026-12-09 Camilla 選甲：同一頁只差天數與價格，不重讀）
  */
@@ -27,6 +27,9 @@ export const IR_IT_8: Pass = PassSchema.parse({
         "operators": [
           {
             "nameInTerms": "Trenitalia"
+          },
+          {
+            "nameInTerms": "Trenord"
           }
         ],
         "modes": [
@@ -41,6 +44,10 @@ export const IR_IT_8: Pass = PassSchema.parse({
           {
             "sourceId": "ir_cond",
             "quote": "Trenitalia + European Sleeper*"
+          },
+          {
+            "sourceId": "ir_it",
+            "quote": "Trenord regionale (R)"
           },
           {
             "sourceId": "ir_cond",
@@ -99,6 +106,30 @@ export const IR_IT_8: Pass = PassSchema.parse({
         ]
       },
       {
+        "nameInTerms": "EuroCity",
+        "kind": "surcharge",
+        "note": "EuroCity 進出或在義大利境內要付附加費 €10",
+        "fee": 10,
+        "evidence": [
+          {
+            "sourceId": "ir_it",
+            "quote": "Mandatory supplement if you are travelling to/from/within Italy.\n1st class: €15 (including supplement)\n2nd class: €10 (including supplement)"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Railjet",
+        "kind": "surcharge",
+        "note": "Railjet 進出或在義大利境內要付附加費 €10",
+        "fee": 10,
+        "evidence": [
+          {
+            "sourceId": "ir_it",
+            "quote": "Mandatory supplement if you are travelling to/from/within Italy.\n1st class: €15 (including supplement)\n2nd class: €10 (including supplement)"
+          }
+        ]
+      },
+      {
         "nameInTerms": "Leonardo Express",
         "kind": "not_covered",
         "note": "全車頭等，二等票不能搭（羅馬～機場可改搭 Frecciarossa）",
@@ -117,6 +148,17 @@ export const IR_IT_8: Pass = PassSchema.parse({
           {
             "sourceId": "ir_it",
             "quote": "Trains between Milan and Malpensa airport are not included in your Pass."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Lecco and Piona",
+        "kind": "not_covered",
+        "note": "Lecco～Piona 之間的火車不含（路線名稱多半不寫這段，可能比對不到）",
+        "evidence": [
+          {
+            "sourceId": "ir_it",
+            "quote": "Trains between Lecco and Piona are not included in your Pass."
           }
         ]
       }
@@ -198,7 +240,7 @@ export const IR_IT_8: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。Trenitalia 全國火車；Frecce 高鐵另付訂位費 €10～13；不含 Italo、Leonardo Express、Malpensa Express。1 個月內任選 8 天。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T14:30:18.262Z",
+    "checkedAt": "2026-12-16T14:56:33.412Z",
     "method": "autocheck+session_read"
   }
 });

@@ -1016,6 +1016,15 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
     const parisN = { name: "Paris Gare de Lyon", lat: 48.8443, lng: 2.3744 }, lyon = { name: "Lyon Part-Dieu", lat: 45.7606, lng: 4.8594 }, louvre = { name: "Louvre", lat: 48.8606, lng: 2.3376 };
     const fr = planOnly("paris", "pass_RAIL_IR_FR3", [lg("SNCF", "TGV INOUI 6601", parisN, lyon, 95), lg("RATP", "Métro 1", parisN, louvre, 2.5)]);
     check("Interrail France：TGV INOUI 訂位費照上限 €20；巴黎地鐵（RATP）自付", legPart(fr)?.subtotal === 22.5, JSON.stringify(legPart(fr)?.details));
+    // 盲讀核對（12-16 Camilla 勾）：RER 不含、法國段的 AVE 列入但站清單不完整、義大利 Trenord 涵蓋
+    const cdg = { name: "Aéroport CDG 2 TGV", lat: 49.0042, lng: 2.5711 }, mrs = { name: "Marseille Saint-Charles", lat: 43.3026, lng: 5.3804 }, nimes = { name: "Nîmes", lat: 43.8325, lng: 4.3660 };
+    const rer = planOnly("paris", "pass_RAIL_IR_FR3", [lg("SNCF", "TER", lyon, parisN, 30), lg("SNCF", "RER B", parisN, cdg, 11.8)]);
+    check("Interrail France：TER 涵蓋；RER（就算是 SNCF 開的）不含，自付", legPart(rer)?.subtotal === 11.8, JSON.stringify(legPart(rer)?.details));
+    const ave = planOnly("paris", "pass_RAIL_IR_FR3", [lg("RENFE", "AVE 9734", mrs, nimes, 40)]);
+    check("Interrail France：法國段的 RENFE AVE 有列，但站清單不完整 → 不算進省下的錢、標可能再省", legPart(ave)?.subtotal === 40 && !!ave?.uncertainSavings, JSON.stringify([ave?.uncertainSavings, legPart(ave)?.details]));
+    const milano = { name: "Milano Centrale", lat: 45.4859, lng: 9.2040 }, como = { name: "Como S. Giovanni", lat: 45.8086, lng: 9.0726 };
+    const tn = planOnly("italy", "pass_RAIL_IR_IT3", [lg("Trenord", "Regionale", milano, como, 5.2)]);
+    check("Interrail Italy：Trenord 區域車涵蓋", legPart(tn)?.subtotal === 0, JSON.stringify(legPart(tn)?.details));
     const muc = { name: "München Hbf", lat: 48.1403, lng: 11.5600 }, ber = { name: "Berlin Hbf", lat: 52.5251, lng: 13.3694 };
     const de = planOnly("germany", "pass_RAIL_IR_DE3", [lg("DB Fernverkehr", "ICE 1006", muc, ber, 150), lg("FlixTrain", "FLX 1240", ber, muc, 30)]);
     check("German Rail Pass：DB 的 ICE 免訂位費涵蓋（別名 DB Fernverkehr）；FlixTrain 自付", legPart(de)?.subtotal === 30, JSON.stringify(legPart(de)?.details));
@@ -1025,6 +1034,17 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
     check("售價照官網（EUR，成人二等）：Italy 3 日 €165、German Rail Pass 15 日 €507、Global 連續 15 日 €476；英國、瑞士單國票沒收（限歐洲居民）",
       priceOfIR("italy", "pass_RAIL_IR_IT3") === 165 && priceOfIR("germany", "pass_RAIL_IR_DE15") === 507 && priceOfIR("switzerland", "pass_RAIL_IR_GL15C") === 476
       && !getLiveData("london").passes.some(p => /^pass_RAIL_IR_(GB|CH)/.test(p.id)) && getLiveData("london").passes.some(p => p.id === "pass_RAIL_IR_GL4"));
+  }
+  // 盲讀核對（12-16 Camilla 勾）：跟 JR 直通的東武特急「日光」可搭；東武普通車（栗橋～下今市）不算
+  {
+    const shinjuku = { name: "新宿", lat: 35.6896, lng: 139.7006 }, tobuNikko = { name: "東武日光", lat: 36.7468, lng: 139.6197 };
+    const lgT = (op: string, line: string, fare: number): LegInput => ({ dayIndex: 1, fromName: "新宿", toName: "東武日光", status: "ok", options: [
+      { minutes: 120, fare, steps: [{ mode: "rail", operatorName: op, lineName: line, minutes: 120, fromStop: shinjuku, toStop: tobuNikko }] },
+    ] });
+    const ok = planOnly("tokyo", "pass_RAIL_JRE_PASS5", [lgT("東武鉄道", "特急日光", 4080)]);
+    // 普通車要配一段 JR 東日本的車，不然整張票沒用到、比價結果不會有這個方案
+    const local = planOnly("tokyo", "pass_RAIL_JRE_PASS5", [step("rail", "JR東日本", tokyoSt, sendaiSt, 11410), lgT("東武鉄道", "東武日光線", 1400)]);
+    check("JR EAST PASS：直通東武的特急日光涵蓋；東武日光線普通車不算", legPart(ok)?.subtotal === 0 && legPart(local)?.subtotal === 1400, JSON.stringify([legPart(ok)?.details, legPart(local)?.details]));
   }
   check("JR 西日本 4 張售價照官網：¥17,000／19,000／26,000／15,000",
     [["kansai", "pass_RAIL_JRW_KH5", 17000], ["kansai", "pass_RAIL_JRW_KK7", 19000], ["fukuoka", "pass_RAIL_JRW_ALL7", 26000], ["fukuoka", "pass_RAIL_JRW_HY5", 15000]].every(([r, id, v]) => getLiveData(r as string).passes.find(p => p.id === id)?.price === v));

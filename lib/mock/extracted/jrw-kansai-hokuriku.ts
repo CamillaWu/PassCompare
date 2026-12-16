@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * JR 西日本 Kansai-Hokuriku Area Pass 7 日：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish rp_jrw_kansai_hokuriku 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-rp_jrw_kansai_hokuriku-2026-12-16T13-53-59；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-rp_jrw_kansai_hokuriku-2026-12-16T14-56-24；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：JR-WEST｜鐵路｜依範圍判斷（關西到北陸（福井、金澤、富山）、岡山一帶的 JR 西日本在來
  *   - 標不確定：業者：JR-WEST｜鐵路｜依範圍判斷（有效範圍內特急列車的對號座）｜沒寫清楚：原文只舉例幾班特急，
@@ -462,7 +462,7 @@ export const JRW_KANSAI_HOKURIKU: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。關西到北陸的 JR 西日本在來線、北陸新幹線敦賀－上越妙高、山陽新幹線新大阪－岡山連續 7 天（範圍依地圖）；要外國護照、短期滯在。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T13:54:00.361Z",
+    "checkedAt": "2026-12-16T14:56:34.412Z",
     "method": "autocheck+session_read"
   }
 });

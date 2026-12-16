@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * JR 西日本 Hiroshima-Yamaguchi Area Pass 5 日：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish rp_jrw_hiroshima_yamaguchi 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-rp_jrw_hiroshima_yamaguchi-2026-12-16T13-53-59；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-rp_jrw_hiroshima_yamaguchi-2026-12-16T14-56-24；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：JR-WEST｜鐵路｜依範圍判斷（廣島、山口到博多一帶的 JR 西日本在來線（官網只有地圖圖片
  *   - 標不確定：業者：JR-WEST｜鐵路｜依範圍判斷（有效範圍內特急列車的對號座）｜沒寫清楚：原文只寫「特急列車的
@@ -189,6 +189,7 @@ export const JRW_HIROSHIMA_YAMAGUCHI: Pass = PassSchema.parse({
         "nameInTerms": "Miyajima visitation tax",
         "kind": "surcharge",
         "note": "上宮島要付 100 日圓訪問稅（搭渡輪時收）",
+        "fee": 100,
         "evidence": [
           {
             "sourceId": "jrw_hy",
@@ -281,7 +282,7 @@ export const JRW_HIROSHIMA_YAMAGUCHI: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。廣島、山口的 JR 西日本在來線、山陽新幹線三原－博多、宮島渡輪連續 5 天（範圍依地圖）；要外國護照、短期滯在。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T13:54:01.037Z",
+    "checkedAt": "2026-12-16T14:56:34.084Z",
     "method": "autocheck+session_read"
   }
 });
