@@ -166,10 +166,39 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
    * - Interrail Austria 在 Global 之前；只寫「Eurail Pass」看不出是哪種，留給人判斷
    */
   austria: {
-    query: "奧地利維也納、薩爾斯堡、哈修塔特一帶，以及德國貝希特斯加登（國王湖）",
+    // 12-16 Camilla 選丙：評測範圍改成全奧地利（原本 12-09 範圍乙只有 4 區）。
+    // 再選甲：全國／州級交通、州首府城市卡全算；住宿客卡、區域卡只算熱門觀光區（Statistik Austria 2025 過夜人次）。
+    query: "奧地利全國，以及德國貝希特斯加登（國王湖）",
     families: [
-      // 範圍外（12-09 範圍乙）：鷹巢 Camilla 說忽略；其他城市、邦的票
-      { id: 0, name: "範圍外：鷹巢、其他城市與地區的票（不計分）", main: false, score: "none", match: [/kehlstein|eagle'?s nest|鷹巢|12 ?peaks|innsbruck|tirol|tyrol|graz|kärnten|carinthia|zell am see|kaprun|gro(ß|ss)glockner|wachau|budapest|münchen|munich|mvv|steiermark|styria|vorarlberg/i] },
+      // 範圍外：鷹巢（Camilla 12-09 說忽略）、鄰國的票
+      { id: 0, name: "範圍外：鷹巢、鄰國的票（不計分）", main: false, score: "none", match: [/kehlstein|eagle'?s nest|鷹巢|budapest|münchen|munich|mvv/i] },
+      // 12-16 Camilla 勾全奧地利候選表時沒勾的（不計分）。她的理由：客群主要是奧地利、德國與鄰近自駕家庭度假客，非德語區旅客極少去。
+      // 要放在前面，才不會被下面較寬的規則（Freizeit、Dachstein、welcome card）吃掉
+      { id: 0, name: "全奧地利範圍 Camilla 沒勾的（施泰爾馬克、克恩頓、布爾根蘭、下奧地利州卡、薩爾巴赫、施拉德明、小瓦爾瑟谷住宿卡、隆高；不計分）", main: false, score: "none", match: [/steiermark|styria|verbundlinie|k(ä|ae)rnten|carinthia|w(ö|oe)rthersee|aktiv ?card|burgenland ?card|nieder(ö|oe)sterreich.?card|n(ö|oe)-?card|joker ?card|saalbach|schladming|walser.?pass|lungau|12 ?peaks|gro(ß|ss)glockner|wachau/i] },
+      // 12-16 Camilla 勾「算」的全奧地利新系列（Claude 查官網列候選）。Innsbruck 兩張是主要系列（第三大城、夏季過夜第 3 名）
+      { id: 59, name: "Innsbruck 24 小時票（IVB，含 2Plus）", main: true, match: [/innsbruck|ivb|因斯布魯克/i, /24/] },
+      { id: 60, name: "Innsbruck Welcome Card（住宿客卡）", main: false, match: [/innsbruck|因斯布魯克/i, /welcome|guest|g(ä|ae)ste/i] },
+      { id: 58, name: "Innsbruck Card", main: true, match: [/innsbruck ?card|因斯布魯克卡/i] },
+      { id: 45, name: "Euregio 2Plus 一日票", main: false, match: [/euregio/i, /2 ?plus|tages|day|一日/i] },
+      { id: 46, name: "Tirol Wochenticket（VVT 週票）", main: false, match: [/tirol|tyrol|vvt|提洛/i, /woche|week|週/i] },
+      { id: 44, name: "Tirol Tagesticket 2Plus（VVT 一日票）", main: false, match: [/tirol|tyrol|vvt|提洛/i, /tages|day|一日|2 ?plus/i] },
+      { id: 56, name: "ErlebnisCard Tirol", main: false, match: [/erlebnis ?card/i] },
+      { id: 49, name: "VMOBIL 24 小時票（福拉爾貝格）", main: false, match: [/vmobil|\bvvv\b|vorarlberg|福拉爾貝格/i, /24|tages|day|一日/i] },
+      { id: 50, name: "Bodensee Ticket", main: false, match: [/bodensee.?ticket/i] },
+      { id: 67, name: "Bodensee Card PLUS", main: false, match: [/bodensee.?card/i] },
+      { id: 57, name: "V-Card（福拉爾貝格）", main: false, match: [/\bv-?card\b/i] },
+      { id: 66, name: "vor.you Experience Card（布雷根茨）", main: false, match: [/vor\.? ?you|experience ?card/i] },
+      { id: 61, name: "Graz Card", main: false, match: [/graz ?card|格拉茲卡/i] },
+      { id: 62, name: "Graz 24 小時票", main: false, match: [/graz|格拉茲/i, /24|tages|day|一日/i] },
+      { id: 63, name: "Linz Card", main: false, match: [/linz ?card|林茨卡/i] },
+      { id: 64, name: "Linz AG 交通一日票（含 Pöstlingbergbahn）", main: false, match: [/linz|p(ö|oe)stlingberg|林茨/i] },
+      { id: 65, name: "Badner Bahn 一日票", main: false, match: [/badner ?bahn|wiener lokalbahn|\bwlb\b/i] },
+      { id: 68, name: "Ötztal Inside Summer Card", main: false, match: [/(ö|oe)tztal|厄茨塔爾/i] },
+      { id: 69, name: "Silvretta Card Premium", main: false, match: [/silvretta/i] },
+      { id: 74, name: "ALPIN CARD", main: false, match: [/alpin ?card/i] },
+      { id: 73, name: "Zell am See-Kaprun Summer Card", main: false, match: [/zell am see|kaprun|濱湖采爾/i, /summer|sommer|夏/i] },
+      { id: 76, name: "Bergbahn Unlimited（小瓦爾瑟谷）", main: false, match: [/bergbahn ?unlimited/i] },
+      { id: 78, name: "聖安東 Arlberg 夏季纜車多日票", main: false, match: [/arlberg|st\.? ?anton|聖安東/i, /hiking|wander|summer|sommer|夏/i] },
       // 12-16 Camilla 勾「算」：Claude 跑 ① 時列出、前兩輪都漏的真票（放前面：Salzburg Card 的規則不會吃到 SalzburgerLand，但保險起見先比）
       { id: 30, name: "SalzburgerLand Card", main: false, match: [/salzburger ?land ?card|薩爾斯堡(地區|邦)卡/i] },
       { id: 31, name: "Klook Vienna E-pass", main: false, match: [/\be-?pass\b/i, /vienna|wien|維也納/i] },
