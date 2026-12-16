@@ -217,6 +217,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       if (k && !keys.includes(k)) keys.push(k);
     }
     for (const k of browsedKeys) if (!keys.includes(k)) keys.push(k);
+    // 整份行程都在背景讀好的冷門地區（key 以 bg: 開頭）：打開的地區只是「借來」讓規劃頁打得開（例如北海道），
+    // 不是使用者要去的地方。冷門地區讀好前這個分頁本來就藏起來（onlyCold），讀好變成正式分頁後也要繼續藏，
+    // 不然左邊又列出札幌的熱門景點、像是行程多了北海道（2026-12-16 Camilla 截圖「萬惡的北海道又出現」）
+    const tripKeys = keys.filter(k => k !== homeKey && !browsedKeys.includes(k));
+    if (tripKeys.length && tripKeys.every(k => k.startsWith("bg:")) && !itineraryDays.some(d => d.items.some(i => itemRegion(i) === homeKey))) {
+      return keys.filter(k => k !== homeKey);
+    }
     return keys;
   }, [homeKey, itineraryDays, browsedKeys]);
   const [viewKeyRaw, setViewKey] = useState(homeKey);
@@ -233,7 +240,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const viewCold = colds.some(c => c.name === viewColdRaw) ? viewColdRaw : onlyCold ? colds[0].name : null;
   const hotNames = hotTabs.map(k => REGIONS.find(r => r.key === k)?.name ?? k);
   // 刪掉某區的最後一個地點，那個分頁就消失，退回打開的地區
-  const viewKey = tabKeys.includes(viewKeyRaw) ? viewKeyRaw : homeKey;
+  const viewKey = tabKeys.includes(viewKeyRaw) ? viewKeyRaw : tabKeys.includes(homeKey) ? homeKey : tabKeys[0] ?? homeKey;
   const viewRegion = REGIONS.find(r => r.key === viewKey) ?? currentRegion;
   const viewData = viewKey === homeKey ? currentData : regionData(viewKey);
   const viewDemo = demoNotice(viewData);
