@@ -104,7 +104,9 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "東京メトロ": ["東京メトロ", "東京地下鉄", "Tokyo Metro", "東京Metro", "東京Metro地鐵", "東京地鐵", "東京メトロ地下鉄"],
   "東京都交通局": ["東京都交通局", "都営", "都営地下鉄", "都營", "都營地鐵", "都營地下鐵", "東京都營地鐵", "Toei", "Toei Subway",
     "Bureau of Transportation Tokyo Metropolitan Government", "都営バス", "都營巴士", "Toei Bus", "都電", "東京さくらトラム", "都電荒川線", "日暮里舎人ライナー"],
-  "JR東日本": ["JR東日本", "東日本旅客鉄道", "JR East", "東日本旅客鐵道"],
+  "JR東日本": ["JR東日本", "東日本旅客鉄道", "JR East", "JR-EAST", "東日本旅客鐵道"],
+  // 2026-12-16：SSNK 條款寫「JR-KYUSHU」，沒這筆時 JR 九州的路段一律被當成對不上業者（自付）
+  "JR九州": ["JR九州", "九州旅客鉄道", "JR Kyushu", "JR-KYUSHU", "九州旅客鐵道"],
   "京成電鉄": ["京成電鉄", "京成電鐵", "京成", "Keisei", "Keisei Electric Railway"],
   "京浜急行電鉄": ["京浜急行電鉄", "京急", "京急電鉄", "京濱急行", "Keikyu"],
   "東京モノレール": ["東京モノレール", "Tokyo Monorail", "東京單軌電車"],

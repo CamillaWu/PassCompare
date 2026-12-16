@@ -6,10 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish dsp_pick3_theme 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-dsp_pick3_theme-2026-12-15T17-38-03；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
- *   - 拿掉：AREX (Airport Railroad Express)｜其他 組任選 2｜once_per_
- *   - 拿掉：K Limousine (Airport Bus)｜其他 組任選 2｜once_per_pass、依
- *   - 拿掉：Seoul City Tour Bus (Tiger Bus)｜其他 組任選 2｜once_per_
- *   - 拿掉：Seoul City Tour Bus (Yellow Balloon)｜其他 組任選 2｜once
+
  */
 export const DSP_PICK3_THEME: Pass = PassSchema.parse({
   "id": "pass_ATT_SEL_DSPP3T",
@@ -1299,6 +1296,106 @@ export const DSP_PICK3_THEME: Pass = PassSchema.parse({
       "mode": "quota",
       "quota": 2,
       "quotaGroup": "其他",
+      "nameInTerms": "AREX (Airport Railroad Express)",
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        },
+        {
+          "kind": "reservation_required",
+          "note": "依全包票規則為單程一次；領取 AREX 代碼即啟用票券，即使沒搭乘。須先在 App 選為三項之一"
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "dsp_free",
+          "quote": "AREX (Airport Railroad Express)"
+        },
+        {
+          "sourceId": "dsp_faq",
+          "quote": "For Airport Railroad (AREX), the pass is activated as soon as you receive a code, even if you do not board the train."
+        }
+      ]
+    },
+    {
+      "mode": "quota",
+      "quota": 2,
+      "quotaGroup": "其他",
+      "nameInTerms": "K Limousine (Airport Bus)",
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        },
+        {
+          "kind": "reservation_required",
+          "note": "依全包票規則為 67XX 路線機場巴士單程一次；須先在 App 選為三項之一"
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "dsp_free",
+          "quote": "K Limousine (Airport Bus)"
+        },
+        {
+          "sourceId": "dsp_faq",
+          "quote": "For the Pick 3 Pass, transportation benefits are available only if they are selected as one of your benefits."
+        }
+      ]
+    },
+    {
+      "mode": "quota",
+      "quota": 2,
+      "quotaGroup": "其他",
+      "nameInTerms": "Seoul City Tour Bus (Tiger Bus)",
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        },
+        {
+          "kind": "reservation_required",
+          "note": "一日路線券，只能選日間或夜間路線其中一種；須先在 App 選為三項之一"
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "dsp_free",
+          "quote": "Seoul City Tour Bus (Tiger Bus)"
+        },
+        {
+          "sourceId": "dsp_faq",
+          "quote": "You may use each of the two tour buses once, selecting either the daytime or nighttime course offered by each."
+        }
+      ]
+    },
+    {
+      "mode": "quota",
+      "quota": 2,
+      "quotaGroup": "其他",
+      "nameInTerms": "Seoul City Tour Bus (Yellow Balloon)",
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        },
+        {
+          "kind": "reservation_required",
+          "note": "一日路線券，只能選日間或夜間路線其中一種；須先在 App 選為三項之一"
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "dsp_free",
+          "quote": "Seoul City Tour Bus (Yellow Balloon)"
+        },
+        {
+          "sourceId": "dsp_faq",
+          "quote": "You may use each of the two tour buses once, selecting either the daytime or nighttime course offered by each."
+        }
+      ]
+    },
+    {
+      "mode": "quota",
+      "quota": 2,
+      "quotaGroup": "其他",
       "nameInTerms": "Ttareungi (Seoul Bike)",
       "conditions": [
         {
@@ -1539,7 +1636,7 @@ export const DSP_PICK3_THEME: Pass = PassSchema.parse({
   "rawTerms": "由 AI 讀官方條款產生（claude-sonnet-5-5），經程式檢查與 AI 核對，每條規則附原文。三個主題樂園選一個＋另外兩個合作設施，第一次使用起 5 天；限外國旅客。",
   "review": {
     "model": "claude-sonnet-5-5",
-    "checkedAt": "2026-12-15T17:43:52.187Z",
+    "checkedAt": "2026-12-16T06:44:12.391Z",
     "method": "autocheck+ai_verify"
   }
 });

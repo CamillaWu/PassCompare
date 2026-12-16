@@ -4,7 +4,9 @@ import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type CompareRequest, type ItineraryItem, type LegInput, type Lodging, type ResidencyZone } from "@/lib/types/schema";
 import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
 import type { CompareDone, CompareJob } from "@/lib/algorithm/compare-worker";
-import { AI_NOTE, ResourceCard, type ResourceData } from "@/components/features/discovery/resource-card";
+import { aiNoteOf, ResourceCard, stripAiNote, type ResourceData } from "@/components/features/discovery/resource-card";
+import { PassSeriesCard } from "@/components/features/discovery/pass-series-card";
+import { groupPassSeries } from "@/lib/recommend/pass-series";
 import { type CustomMoney, ItineraryBoard, UnpricedNote, type ItemActions, type TicketInfo } from "@/components/features/itinerary/itinerary-board";
 import { PasteSummaryBar, type PasteNote } from "@/components/features/itinerary/paste-summary";
 import { Button } from "@/components/ui/button";
@@ -22,7 +24,7 @@ import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
-import { currentPrices, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { coldTabs, currentPrices, dayRangeText, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
 import { encodeShare } from "@/lib/share";
 import { formatTwd, toTwd } from "@/lib/fx";
 import { demoNotice } from "@/lib/demo-notice";
@@ -215,6 +217,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     return keys;
   }, [homeKey, itineraryDays, browsedKeys]);
   const [viewKeyRaw, setViewKey] = useState(homeKey);
+  // 冷門地區（UJM B 站「地區判斷」，2026-12-16 Camilla 選乙）：貼上行程時不在熱門地區的地點，標「在別的地區」＋城市名。
+  // 地區按鈕多一顆灰色虛線「○○ 沒有通票資料」，上方一行說明。之後背景讀取的進度也顯示在這行
+  const colds = useMemo(() => coldTabs(itineraryDays, unscheduled, REGIONS.map(r => r.name)), [itineraryDays, unscheduled]);
+  // 整份都在冷門地區：規劃頁借了北海道的資料包才打開得了（貼上行程 mainRegion），北海道分頁藏起來，免得左邊列札幌的熱門景點
+  const onlyCold = colds.length > 0 && !itineraryDays.some(d => d.items.some(i => itemRegion(i)));
+  const hotTabs = onlyCold ? [] : tabKeys;
+  const [viewColdRaw, setViewCold] = useState<string | null>(null);
+  const viewCold = colds.some(c => c.name === viewColdRaw) ? viewColdRaw : onlyCold ? colds[0].name : null;
+  const hotNames = hotTabs.map(k => REGIONS.find(r => r.key === k)?.name ?? k);
   // 刪掉某區的最後一個地點，那個分頁就消失，退回打開的地區
   const viewKey = tabKeys.includes(viewKeyRaw) ? viewKeyRaw : homeKey;
   const viewRegion = REGIONS.find(r => r.key === viewKey) ?? currentRegion;
@@ -585,7 +596,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       saveTrip({
         id: tripId,
         primaryRegion: primaryKey,
-        title: segments.map(sg => sg.name).join("・"),
+        // 標題加上冷門地區；整份都在冷門地區時不寫借來的北海道
+        title: [...(onlyCold ? [] : segments.map(sg => sg.name)), ...colds.map(c => c.name)].join("・"),
         days: itineraryDays,
         ...(unscheduled.length ? { unscheduled } : {}),
         updatedAt: lastUpdatedAt.current || now.toISOString(),
@@ -598,7 +610,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       }
     }, 600);
     return () => clearTimeout(t);
-  }, [loaded, hasAnything, itineraryDays, unscheduled, comparisons, fx, segments, tripId, primaryKey, openTripId]);
+  }, [loaded, hasAnything, itineraryDays, unscheduled, comparisons, fx, segments, tripId, primaryKey, openTripId, colds, onlyCold]);
 
   // ---------- 貼上行程讀完（UJM 入口二，2026-12-02 Camilla 選甲）：上方一條總結列＋復原 ----------
   // 首頁讀完把總結放在這個分頁的 sessionStorage（不上傳），打開這份行程時讀一次
@@ -908,24 +920,40 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
             {/* 只有一個地區時不寫（2026-12-07 Camilla：意義不明）；行程跨兩個地區才說明會分開比價 */}
             {segments.length > 1 && <p className="text-xs text-slate-500">這份行程分 {segments.length} 個地區比價：{segments.map(sg => sg.name).join("、")}</p>}
             {/* 地區分頁（2026-12-09 Camilla 選甲）：兩區以上才出現 */}
-            {tabKeys.length > 1 && (
+            {/* 有冷門地區時，只有一個熱門地區也出現按鈕：要讓使用者看到那一區沒有資料 */}
+            {hotTabs.length + colds.length > 1 && (
               <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="左邊清單顯示哪個地區">
-                {tabKeys.map(k => {
+                {hotTabs.map(k => {
                   const name = REGIONS.find(r => r.key === k)?.name ?? (k === homeKey ? currentData.locationInfo.cityName : k);
-                  const on = k === viewKey;
+                  const on = !viewCold && k === viewKey;
                   return (
-                    <button key={k} role="tab" aria-selected={on} onClick={() => setViewKey(k)}
+                    <button key={k} role="tab" aria-selected={on} onClick={() => { setViewCold(null); setViewKey(k); }}
                       className={`rounded-full border px-3 py-1 text-sm ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"}`}>
                       {name}
                     </button>
                   );
                 })}
+                {colds.map(c => {
+                  const on = c.name === viewCold;
+                  return (
+                    <button key={`cold-${c.name}`} role="tab" aria-selected={on} onClick={() => setViewCold(c.name)}
+                      className={`rounded-full border border-dashed px-3 py-1 text-sm ${on ? "border-slate-500 bg-slate-100 text-slate-700" : "border-slate-300 bg-white text-slate-400 hover:bg-slate-50"}`}>
+                      {c.name}<span className="ml-1.5 text-xs">沒有通票資料</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
+            {/* 冷門地區說明（乙）：一區一行。熱門地區照常比價，括號說清楚不影響它 */}
+            {colds.map(c => (
+              <p key={`cold-note-${c.name}`} className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                {c.name}還沒有通票資料，{dayRangeText(c.days)}在{c.name}的地點先不算進比價{hotNames.length ? `（不影響${hotNames.join("、")}的比價）` : ""}。其他地區之後會自動在背景查。
+              </p>
+            ))}
         </div>
         
         {/* 示範資料警告：說對哪些是真的、哪些還是手寫（lib/demo-notice.ts，2026-12-07 Camilla 選甲） */}
-        {viewDemo && (
+        {viewDemo && !viewCold && (
             <div className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p className="text-sm text-amber-900">
@@ -938,7 +966,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         {/* 「未查價」的說明：桌機放左欄，不佔右邊行程的高度（2026-12-08 Camilla）；手機在行程分頁頂端 */}
         <UnpricedNote days={itineraryDays} className="hidden lg:block" />
 
-        <div className="space-y-6 flex-1">
+        {/* 看冷門地區：沒有熱門景點與通票可列，只留上面的說明 */}
+        <div className={`space-y-6 flex-1 ${viewCold ? "hidden" : ""}`}>
              <div className={isLoadingCity ? "opacity-50 pointer-events-none" : "space-y-6"}>
 
                 {/* 1. 熱門 10 個：Google 即時查（C 站 C2） */}
@@ -1009,26 +1038,42 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                     if (passes.length === 0) return null;
                     return (
                       <div key={category} className="space-y-3">
-                        {sectionHeader(category, category === "attraction" ? "景點通票" : "交通通票", category === "attraction" ? "border-teal-500" : "border-blue-500", passes.length)}
+                        {sectionHeader(category, category === "attraction" ? "景點通票" : "交通通票", category === "attraction" ? "border-teal-500" : "border-blue-500", groupPassSeries(passes, () => "").length)}
                         {sectionOpen[category] && <>
-                        <p className="text-xs text-muted-foreground">不用自己選，排完行程系統會算要不要買</p>
-                        {/* AI 讀條款的出處說明：整區說一次，不在每張卡片重複（2026-12-01 Camilla） */}
+                        {/* AI 讀條款的出處說明：整區說一次、收進 ⓘ（2026-12-01 Camilla：不在每張卡片重複；
+                            2026-12-16 Camilla：這類說明統一放 ⓘ）。讀法不同（對話中讀、尚無 AI 獨立核對）分開列，不合併成一句好聽的 */}
                         {(() => {
-                          const models = [...new Set(passes.map(p => p.rawTerms?.match(AI_NOTE)?.[1]).filter(Boolean))];
-                          return models.length ? (
-                            <p className="text-xs text-slate-400">
-                              {passes.every(p => AI_NOTE.test(p.rawTerms ?? "")) ? "這些" : "部分"}通票規則由 AI 讀官方條款產生（{models.join("、")}），經程式檢查與 AI 核對，每條規則附原文
+                          const counts = new Map<string, number>();
+                          for (const p of passes) { const n = aiNoteOf(p.rawTerms); if (n) counts.set(n, (counts.get(n) ?? 0) + 1); }
+                          const others = passes.length - [...counts.values()].reduce((x, y) => x + y, 0);
+                          return (
+                            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                              不用自己選，排完行程系統會算要不要買
+                              {counts.size > 0 && (
+                                <InfoTip label="通票規則怎麼來的" align="right">
+                                  {[...counts].map(([note, n]) => <span key={note} className="block">・{note}（{n} 張）</span>)}
+                                  {others > 0 && <span className="block">・其餘 {others} 張沒有經過 AI 讀條款</span>}
+                                </InfoTip>
+                              )}
                             </p>
-                          ) : null;
+                          );
                         })()}
                         <div className="space-y-3">
-                            {passes.map(pass => (
+                            {/* 同系列（同一個 groupName）合併成一張卡、版本一行一行列（2026-12-16 Camilla 選丙）；只有一張的照舊 */}
+                            {groupPassSeries(passes, p => stripAiNote(p.rawTerms)).map(series => series.passes.length > 1 ? (
+                                <PassSeriesCard
+                                    key={`series-${series.passes[0].id}`}
+                                    series={series}
+                                    describe={p => stripAiNote(p.rawTerms)}
+                                    formatPrice={p => fmtFor(p.currency ?? viewData.locationInfo.currencyCode)(p.price)}
+                                />
+                            ) : (
                                 <ResourceCard
-                                    key={pass.id}
-                                    data={{ kind: "pass", pass }}
+                                    key={series.passes[0].id}
+                                    data={{ kind: "pass", pass: series.passes[0] }}
                                     currencySymbol={viewData.locationInfo.currencySymbol}
                             // 通票用別的貨幣標價（v3.25，決定 61，例 Klook Pass 澳門標港幣）：清單照原文貨幣寫，比價時才換
-                            formatPrice={fmtFor(pass.currency ?? viewData.locationInfo.currencyCode)}
+                            formatPrice={fmtFor(series.passes[0].currency ?? viewData.locationInfo.currencyCode)}
                                 />
                             ))}
                         </div>

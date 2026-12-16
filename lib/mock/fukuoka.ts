@@ -35,8 +35,11 @@ import { FUKUOKA_NISHITETSU_BUS_CITY } from "./extracted/fukuoka-nishitetsu-bus-
 
 const CHECKED = "2026-12-09T10:00:00Z";
 
-function official(name: string, url: string): Provenance {
-  return { source_name: `${name} 官網`, source_url: url, fetched_at: CHECKED, is_official: true };
+// 2026-12-16 第二批核對的景點用這個日期，讓畫面上「查價日期」對得上實際看官網的那天
+const CHECKED_1216 = "2026-12-16T14:00:00Z";
+
+function official(name: string, url: string, fetchedAt: string = CHECKED): Provenance {
+  return { source_name: `${name} 官網`, source_url: url, fetched_at: fetchedAt, is_official: true };
 }
 
 export const FUKUOKA_DATA: CityData = {
@@ -112,8 +115,10 @@ export const FUKUOKA_DATA: CityData = {
       description: "別府地獄巡禮之一。官網寫每處地獄同價。",
       officialWebsite: "https://chinoike.com/",
       location: { lat: 33.3285, lng: 131.4794 },
-      // 地獄巡禮 7 處共通券 ¥2,400 只查到代理商價，官網價核對後再加
-      ticketOptions: [{ id: "tkt_CHINOIKE_JIGOKU", name: "入場 (成人)", price: 500, provenance: official("血池地獄", "https://chinoike.com/en/ticket"), flags: [] }],
+      // 2026-12-16 核對別府地獄組合官網：7 處共通觀覽券 ¥2,400（購買日＋隔天共 2 天、每處限一次）。
+      // 為什麼只寫進說明、不另開一個票種：其他 6 處地獄還沒建成景點，共通券現在只會被拿來跟「血池一處 ¥500」比，
+      // 放成票種會讓只去血池的人看到更貴的選項；之後把 7 處都建進來時再當成景點通票處理。
+      ticketOptions: [{ id: "tkt_CHINOIKE_JIGOKU", name: "入場 (成人)", price: 500, description: "7 處地獄共通觀覽券 ¥2,400（購買日與隔天共 2 天，每處限進一次），在任一處地獄售票口買。", provenance: official("血池地獄", "https://chinoike.com/en/ticket"), flags: [] }],
     },
     {
       // 2026-12-10 加：小倉城官網「ご利用案内」寫 一般 ¥500（城＋庭園同價，兩館聯票 ¥700），沒寫改價日期。座標跟其他景點一樣是估的
@@ -122,6 +127,48 @@ export const FUKUOKA_DATA: CityData = {
       officialWebsite: "https://kokura-castle.jp/",
       location: { lat: 33.8864, lng: 130.8730 },
       ticketOptions: [{ id: "tkt_KOKURA_CASTLE", name: "天守閣 (成人)", price: 500, description: "城與庭園同價；兩館聯票 ¥700。", provenance: official("小倉城", "https://kokura-castle.jp/information/"), flags: [] }],
+    },
+    // 2026-12-16 加：對照表「還要核對」那幾列，用 Camilla 的 Chrome 開各館官網核對（原文存 Mac scripts/private/sources/）。
+    // 座標跟其他景點一樣是依地圖估的，Google 地點 ID 等 Place ID 腳本補。
+    // 這幾處官網都有「福岡市等市民 65 歲以上免費／減免」，只寫進說明，price 放外國觀光客付的一般價（契約三十三段）。
+    {
+      id: "attr_FUK_008", name: "福岡市博物館 (Fukuoka City Museum)", aliases: ["Fukuoka City Museum", "福岡市博物館"], cityName: "福岡",
+      description: "百道濱、福岡塔附近的市立博物館，常設展有國寶金印。",
+      officialWebsite: "https://museum.city.fukuoka.jp/",
+      location: { lat: 33.5893, lng: 130.3530 },
+      // 常設展與企畫展共通 ¥200；特展另收（2026-12 的特展一般 ¥2,500），放常設價（低的那種，保守）
+      ticketOptions: [{ id: "tkt_FUKUOKA_CITY_MUSEUM", name: "常設展・企畫展 (成人)", price: 200, description: "特展另外收費。中學生以下免費。", provenance: official("福岡市博物館", "https://museum.city.fukuoka.jp/about/information.html", CHECKED_1216), flags: [] }],
+    },
+    {
+      id: "attr_FUK_009", name: "福岡亞洲美術館 (Fukuoka Asian Art Museum)", aliases: ["Fukuoka Asian Art Museum", "福岡アジア美術館", "アジ美"], cityName: "福岡",
+      description: "川端博多 Riverain 7、8 樓的美術館，專收亞洲近現代美術。",
+      officialWebsite: "https://faam.city.fukuoka.lg.jp/",
+      location: { lat: 33.5946, lng: 130.4062 },
+      // 入館免費，看「亞洲藝廊」才收 ¥200；特展另收
+      ticketOptions: [{ id: "tkt_FUKUOKA_ASIAN_ART", name: "亞洲藝廊 (成人)", price: 200, description: "入館免費，亞洲藝廊收費；特展另外收費。中學生以下免費。", provenance: official("福岡亞洲美術館", "https://faam.city.fukuoka.lg.jp/guidance/guide/", CHECKED_1216), flags: [] }],
+    },
+    {
+      id: "attr_FUK_010", name: "博多町家故鄉館 (Hakata Machiya Folk Museum)", aliases: ["Hakata Machiya Folk Museum", "博多町家ふるさと館", "博多町家"], cityName: "福岡",
+      description: "櫛田神社對面，介紹博多老街生活與傳統工藝。",
+      officialWebsite: "https://hakatamachiya.com/",
+      location: { lat: 33.5937, lng: 130.4113 },
+      ticketOptions: [{ id: "tkt_HAKATA_MACHIYA", name: "入館 (成人)", price: 200, description: "小學、中學生免費。", provenance: official("博多町家故鄉館", "https://hakatamachiya.com/access/", CHECKED_1216), flags: [] }],
+    },
+    {
+      id: "attr_FUK_011", name: "海之中道海濱公園 (Uminonakamichi Seaside Park)", aliases: ["Uminonakamichi Seaside Park", "海の中道海浜公園", "海中道海濱公園"], cityName: "福岡",
+      description: "海之中道的國營公園，花田、動物園與遊樂設施；海洋世界在公園旁另外收費。",
+      officialWebsite: "https://uminaka-park.jp/",
+      location: { lat: 33.6560, lng: 130.3530 },
+      // 一般入園 ¥450；官網另有 2 日通票 ¥500，旅客多半只去一天，放一日價
+      ticketOptions: [{ id: "tkt_UMINAKA_PARK", name: "入園 (15 歲以上)", price: 450, description: "2 日通票 ¥500。中學生以下免費。園門只收現金。", provenance: official("海之中道海濱公園", "https://uminaka-park.jp/guide/open-hour/", CHECKED_1216), flags: [] }],
+    },
+    {
+      // 館沒有自己的網域，價格以門司港懷舊公式網站（北九州市）為準；對照表上 kanmon.gr.jp 的 ¥500 一致
+      id: "attr_FUK_012", name: "關門海峽博物館 (Kanmon Straits Museum)", aliases: ["Kanmon Straits Museum", "関門海峡ミュージアム", "海峡ドラマシップ"], cityName: "北九州",
+      description: "門司港懷舊區的海峽博物館，5 樓展望甲板可看關門海峽。",
+      officialWebsite: "https://mojiko-retoro9.jp/spot/kanmon_kaikyo_museum/",
+      location: { lat: 33.9475, lng: 130.9640 },
+      ticketOptions: [{ id: "tkt_KANMON_MUSEUM", name: "付費展區 (成人)", price: 500, description: "小學、中學生 ¥200。", provenance: official("門司港懷舊（關門海峽博物館）", "https://mojiko-retoro9.jp/spot/kanmon_kaikyo_museum/", CHECKED_1216), flags: [] }],
     },
   ],
   passes: [

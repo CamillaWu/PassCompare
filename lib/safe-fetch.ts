@@ -2,8 +2,8 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { BlockList, isIP } from "node:net";
-import { createGunzip, createInflate, createBrotliDecompress } from "node:zlib";
-import type { Readable } from "node:stream";
+import { createGunzip, createInflate, createInflateRaw, createBrotliDecompress } from "node:zlib";
+import { PassThrough, type Readable } from "node:stream";
 import { getStore, today } from "./limits";
 
 /**
@@ -163,10 +163,32 @@ export class SafeFetchError extends Error {
   constructor(public kind: "blocked_address" | "too_large" | "timeout" | "too_many_redirects" | "site_limit" | "network", message: string) { super(message); }
 }
 
+/**
+ * 「deflate」有兩種寫法：照規格是 zlib 包裝（開頭 0x78…），但不少伺服器（例 praguevisitorpass.eu，2026-12-16 每天比對官方頁抓到）
+ * 直接送沒包裝的 raw deflate，用 createInflate 會報「incorrect header check」。看第一段的兩個位元組決定用哪個
+ */
+export function inflateEither(res: Readable): Readable {
+  const out = new PassThrough();
+  let started = false;
+  res.once("data", (first: Buffer) => {
+    started = true;
+    const zlibHeader = first.length >= 2 && (first[0] & 0x0f) === 8 && ((first[0] << 8) | first[1]) % 31 === 0;
+    const z = zlibHeader ? createInflate() : createInflateRaw();
+    z.on("error", e => out.destroy(e));
+    z.pipe(out);
+    z.write(first);
+    res.pipe(z);
+  });
+  res.on("error", e => out.destroy(e));
+  // 空的回應不會有 data：直接結束，不然會一直等到逾時
+  res.once("end", () => { if (!started) out.end(); });
+  return out;
+}
+
 function decode(res: IncomingMessage): Readable {
   const enc = String(res.headers["content-encoding"] ?? "").toLowerCase();
   if (enc === "gzip" || enc === "x-gzip") return res.pipe(createGunzip());
-  if (enc === "deflate") return res.pipe(createInflate());
+  if (enc === "deflate") return inflateEither(res);
   if (enc === "br") return res.pipe(createBrotliDecompress());
   return res;
 }

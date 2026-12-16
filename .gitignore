@@ -45,6 +45,7 @@ next-env.d.ts
 
 # 驗收腳本的編譯輸出
 /.acceptance-build
+/.monitor-build
 
 # Camilla 的私人行程驗收（真實行程，不進倉庫）
 /scripts/private/
@@ -67,3 +68,4 @@ next-env.d.ts
 # NAVITIME 開發用存檔（只在 next dev 讀寫，不進倉庫）
 /.navitime-cache/
 /.places-ids-build
+__pycache__/

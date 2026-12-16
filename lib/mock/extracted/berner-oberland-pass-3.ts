@@ -6,15 +6,13 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish bop_3 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-bop_3-2026-12-09T11-30-24；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
- *   - 標不確定：業者：（不限）｜鐵路｜車站清單 2 站（完整）：Luzern、Interlaken｜寫清楚
- *   - 標不確定：業者：（不限）｜巴士｜車站清單 1 站（完整）：Bern｜寫清楚
- *   - 標不確定：業者：（不限）｜巴士｜車站清單 1 站（完整）：Lenk im Simmental｜寫清楚
  *   - 標不確定：業者：PostBus｜巴士｜只有這些路線：Pass trips Central Alps with 
  *   - 標不確定：業者：（不限）｜鐵路｜車站清單 2 站（完整）：Luzern、Engelberg｜寫清楚
  *   - 不加（只有第 2 次、沒確認）：業者：Luzern–Interlaken Express｜鐵路｜全線｜寫清楚
  *   - 不加（只有第 2 次、沒確認）：業者：Luzern–Engelberg Express｜鐵路｜全線｜寫清楚
  *   - 不加（只有第 2 次、沒確認）：業者：AirportBus Bern｜巴士｜全線｜寫清楚
  *   - 不加（只有第 2 次、沒確認）：業者：Autoverkehr Lenk im Simmental｜巴士｜全線｜寫清楚
+ *   - 效期：官網價格頁只寫到 2026 年底；NEWS 2027 寫 2027 價格不變（2026-12-16 查），用到 2027-12-31（Camilla 選乙）
  */
 export const BERNER_OBERLAND_PASS_3: Pass = PassSchema.parse({
   "id": "pass_TRN_CHE_BOP3",
@@ -24,7 +22,7 @@ export const BERNER_OBERLAND_PASS_3: Pass = PassSchema.parse({
   "validity": {
     "type": "consecutive_days",
     "days": 3,
-    "lastDate": "2026-12-31"
+    "lastDate": "2027-12-31"
   },
   "startTrigger": "specified_date",
   "coverage": [
@@ -698,8 +696,7 @@ export const BERNER_OBERLAND_PASS_3: Pass = PassSchema.parse({
           ],
           "incomplete": false
         },
-        "certainty": "unclear",
-        "certaintyNote": "程式檢查或 AI 核對沒通過：檔案 bop_lines 寫的是路線名稱 Luzern–Interlaken Express 為 Free travel，並非僅限特定兩個車站。",
+        "certainty": "stated",
         "evidence": [
           {
             "sourceId": "bop_lines",
@@ -773,8 +770,7 @@ export const BERNER_OBERLAND_PASS_3: Pass = PassSchema.parse({
           ],
           "incomplete": false
         },
-        "certainty": "unclear",
-        "certaintyNote": "程式檢查或 AI 核對沒通過：檔案 bop_lines 列的是路線或服務 AirportBus Bern，並非僅指 Bern 單一車站。",
+        "certainty": "stated",
         "evidence": [
           {
             "sourceId": "bop_lines",
@@ -796,8 +792,7 @@ export const BERNER_OBERLAND_PASS_3: Pass = PassSchema.parse({
           ],
           "incomplete": false
         },
-        "certainty": "unclear",
-        "certaintyNote": "程式檢查或 AI 核對沒通過：檔案 bop_lines 列的是客運業者或路線 Autoverkehr Lenk im Simmental，並非僅指 Lenk im Simmental 單一車站。",
+        "certainty": "stated",
         "evidence": [
           {
             "sourceId": "bop_lines",
@@ -1124,7 +1119,7 @@ export const BERNER_OBERLAND_PASS_3: Pass = PassSchema.parse({
   "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 3 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。",
   "review": {
     "model": "gemini-3.8-flash",
-    "checkedAt": "2026-12-09T12:25:55.042Z",
+    "checkedAt": "2026-12-16T06:58:33.211Z",
     "method": "autocheck+ai_verify"
   }
 });
