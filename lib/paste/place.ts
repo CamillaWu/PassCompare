@@ -10,7 +10,9 @@ import type { AiItem, AiOutput } from "./read";
 
 /**
  * 貼上行程：程式對地點（AI 說了不算，CLAUDE.md 規則 4）。做法照評測過關的版本（scripts/paste-itinerary-eval.mjs）：
- *  - 用 AI 給的搜尋名稱搜 Google，北海道範圍（MVP 只做北海道；本州有同名的住吉神社、元町公園）
+ *  - 用 AI 給的搜尋名稱搜 Google，範圍是 AI 讀出的「這天在哪個城市」附近約 150 公里的方框（限制，2026-12-16 Camilla 選丙）；城市在北海道就照舊整個北海道。
+ *    以前寫死北海道範圍（MVP 只做北海道；本州有同名的住吉神社、元町公園），貼維也納的行程就全部找錯。
+ *    AI 沒寫城市的天照舊用北海道範圍，跟評測過關的做法一樣
  *  - 帶當天範圍：當天結果座標的中位數當「當天在哪裡」，離那裡超過 50 公里的，偏好當天附近 30 公里再搜一次
  *  - 要確認（UJM 入口二，評測加的）：AI 名稱與原文寫法搜到不同地方 → name_mismatch；重搜後還是離當天很遠 → far_from_day
  * Google 的名稱與座標只放進回應、存在使用者瀏覽器的行程裡，伺服器不保存（Google 條款）
@@ -19,6 +21,12 @@ import type { AiItem, AiOutput } from "./read";
 export const HOKKAIDO = { rectangle: { low: { latitude: 41.3, longitude: 139.3 }, high: { latitude: 45.6, longitude: 146.0 } } };
 const FIELDS = "places.id,places.displayName,places.location,places.primaryType,places.types";
 const FAR_M = 50000, NEAR_DAY_M = 30000;
+/**
+ * 城市範圍（北海道以外）：城市中心上下 1.5 度、左右 2 度的方框（約 150～170 公里），用「限制」不用「偏好」。
+ * 2026-12-16 第一版用偏好 50 公里，F12 從 69 掉到 65／73（洞爺湖、大沼、紋別水族館跑到範圍外的同名地點）；
+ * 原本北海道用的就是限制，改回限制；第二版框約 65 公里又掉到 64／73（一日遊跑出框），所以北海道照舊整個北海道、其他地方框放大到一日遊的距離
+ */
+const BOX_LAT = 1.5, BOX_LNG = 2;
 /** 同名的區域（溫泉街）在 Google 上有好幾筆、彼此相距超過 300 公尺；同一品牌的分店相距幾十公尺。跟評測的 sameSpot 同一套 */
 const AREA_M = 2000, BRAND_M = 100, BRAND_LEN = 4;
 
@@ -40,7 +48,12 @@ const TRANSIT = ["airport", "international_airport", "ferry_terminal"];
 const isTransit = (h: Hit) => lodgingKind(h.types) === "station" || h.types.some(t => TRANSIT.includes(t));
 const isAirport = (h: Hit) => h.types.some(t => t === "airport" || t === "international_airport");
 
-export interface Searcher { search(q: string, near?: { lat: number; lng: number }): Promise<Hit | null>; calls: number }
+/**
+ * near：偏好這附近（radius 公尺，預設當天範圍 30 公里）；沒給就限制在北海道。
+ * box：near 當中心、限制在附近約 150 公里的方框內（城市範圍）。anywhere：不限範圍（只用來找城市本身在哪）。lang：Google 回的名稱語言，日本用日文（對得到景點資料的日文名），其他國家用中文
+ */
+export interface SearchOpts { radius?: number; anywhere?: boolean; lang?: string; box?: boolean }
+export interface Searcher { search(q: string, near?: { lat: number; lng: number }, opts?: SearchOpts): Promise<Hit | null>; calls: number }
 
 /** Google 地點文字搜尋，取第一筆。同一個查詢在同一份行程裡只搜一次 */
 /**
@@ -51,22 +64,25 @@ export function googleSearcher(key: string, take: () => Promise<boolean> = async
   const cache = new Map<string, Promise<Hit | null>>();
   const s: Searcher = {
     calls: 0,
-    search(q, near) {
-      const ck = near ? `${q}@${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : q;
+    search(q, near, opts = {}) {
+      const lang = opts.lang ?? "ja";
+      const ck = `${q}@${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)},${opts.box ? "box" : opts.radius ?? NEAR_DAY_M}` : opts.anywhere ? "any" : "hkd"}@${lang}`;
       if (!cache.has(ck)) {
         s.calls++;
         cache.set(ck, (async () => {
           if (!(await take())) throw new QuotaError();
           // 有當天範圍時用偏好（bias）而不是限制：偏好附近、但真的在別處的地點還找得到
-          const where = near
-            ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: NEAR_DAY_M } } }
-            : { locationRestriction: HOKKAIDO };
+          const where = near && opts.box
+            ? { locationRestriction: { rectangle: { low: { latitude: near.lat - BOX_LAT, longitude: near.lng - BOX_LNG }, high: { latitude: near.lat + BOX_LAT, longitude: near.lng + BOX_LNG } } } }
+            : near
+            ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: opts.radius ?? NEAR_DAY_M } } }
+            : opts.anywhere ? {} : { locationRestriction: HOKKAIDO };
           // 埋點：真的打出去一次就記一次。不等它記完，記帳失敗不影響讀行程
           void recordCall("text_search");
           const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELDS },
-            body: JSON.stringify({ textQuery: q, languageCode: "ja", pageSize: 1, ...where }),
+            body: JSON.stringify({ textQuery: q, languageCode: lang, pageSize: 1, ...where }),
             signal: AbortSignal.timeout(10000),
           });
           const json = await res.json().catch(() => ({}));
@@ -89,9 +105,9 @@ const median = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y); retu
 interface Found { ai: AiItem; hit: Hit | null; textHit?: Hit | null; far?: number }
 
 /** 一天的項目搜成地點，帶當天範圍（照評測腳本的 searchDay） */
-async function searchDay(items: AiItem[], s: Searcher): Promise<{ found: Found[]; center?: { lat: number; lng: number } }> {
+async function searchDay(items: AiItem[], s: Searcher, city?: Where): Promise<{ found: Found[]; center?: { lat: number; lng: number } }> {
   const found: Found[] = [];
-  for (const ai of items) found.push({ ai, hit: ai.searchName ? await s.search(ai.searchName) : null });
+  for (const ai of items) found.push({ ai, hit: ai.searchName ? await s.search(ai.searchName, city?.at, { box: true, lang: city?.lang }) : null });
   // 車站、機場、港口不拿來算「當天在哪裡」，也不判斷遠不遠：移動日從札幌站出發、到函館站，本來就離當天景點很遠
   // （評測版本不搜交通設施，2026-12-02 加了車站機場之後發現：只有小樽站與新千歲機場的那天，中心被算歪）
   const isSpot = (f: Found) => !(f.hit && isTransit(f.hit));
@@ -101,7 +117,7 @@ async function searchDay(items: AiItem[], s: Searcher): Promise<{ found: Found[]
   const center = { lat: median(pts.map(p => p.lat)), lng: median(pts.map(p => p.lng)) };
   for (const f of found) {
     if (!f.ai.searchName || !isSpot(f) || (f.hit && distM(f.hit, center) <= FAR_M)) continue;
-    const again = await s.search(f.ai.searchName, center);
+    const again = await s.search(f.ai.searchName, center, { lang: city?.lang });
     if (again) f.hit = again;
     if (f.hit && distM(f.hit, center) > FAR_M) f.far = distM(f.hit, center);
   }
@@ -112,9 +128,30 @@ async function searchDay(items: AiItem[], s: Searcher): Promise<{ found: Found[]
  * AI 名稱與原文寫法搜到不同地方（AI 會編名稱、拼錯）→ 請使用者確認。
  * 原文寫法跟 AI 名稱一樣就不用多搜。原文搜不到不算不一樣（原文常是中文俗名，搜不到很正常）
  */
-async function checkText(f: Found, s: Searcher, center?: { lat: number; lng: number }) {
+async function checkText(f: Found, s: Searcher, center?: { lat: number; lng: number }, city?: Where) {
   if (!f.hit || !f.ai.searchName || norm(f.ai.text) === norm(f.ai.searchName)) return;
-  f.textHit = await s.search(f.ai.text, center);
+  f.textHit = await s.search(f.ai.text, center ?? city?.at, { box: !center, lang: city?.lang });
+}
+
+/** AI 讀出的城市在哪裡、用什麼語言搜 */
+interface Where { at?: { lat: number; lng: number }; lang: string; japan: boolean }
+const JAPAN = /,\s*japan\s*$/i;
+/**
+ * 城市 → 搜尋範圍。找城市本身不限範圍（找到才知道在哪）；找不到就照舊北海道範圍。
+ * 日本的城市用日文搜：景點資料的名稱、別名是日文，對得到門票（評測過關的做法）
+ */
+async function whereOf(city: string | null | undefined, s: Searcher): Promise<Where | undefined> {
+  if (!city) return undefined;
+  const japan = JAPAN.test(city);
+  const hit = await s.search(city, undefined, { anywhere: true, lang: japan ? "ja" : "zh-TW" });
+  // 城市在北海道：照舊整個北海道範圍（at 留空）。評測過關的就是這個做法；
+  // 2026-12-16 試過用城市附近的範圍，F12 反而從 69 掉到 64～65／73（一日遊、城市寫成溫泉或島名時跑出範圍）
+  if (!hit || inHokkaido(hit)) return { lang: japan ? "ja" : "zh-TW", japan };
+  return { at: { lat: hit.lat, lng: hit.lng }, lang: japan ? "ja" : "zh-TW", japan };
+}
+const inHokkaido = (p: { lat: number; lng: number }) => {
+  const r = HOKKAIDO.rectangle;
+  return p.lat >= r.low.latitude && p.lat <= r.high.latitude && p.lng >= r.low.longitude && p.lng <= r.high.longitude;
 }
 
 /**
@@ -156,8 +193,12 @@ const PLACE_TYPES = new Set(["attraction", "food", "shop", "transport"]);
 const id = () => crypto.randomUUID();
 const clip = (s: string) => s.slice(0, 200);
 
-/** AI 讀到的行程 → 規劃頁的行程。data：這次比價的地區資料（MVP 只有北海道） */
-export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher): Promise<PasteResult> {
+/**
+ * AI 讀到的行程 → 規劃頁的行程。
+ * data：地點對到哪個地區的景點資料（對門票、找最近的城市）。給函式時依搜到的座標決定（跨國行程每個地點各自的地區）
+ */
+export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { lat: number; lng: number }) => SearchResults), s: Searcher): Promise<PasteResult> {
+  const dataAt = (at: { lat: number; lng: number }) => (typeof data === "function" ? data(at) : data);
   const summary: PasteSummary = { days: 0, places: 0, custom: 0, pending: 0, unscheduled: 0, transportLines: [], unsearched: 0 };
   const days: ItineraryDay[] = [];
   const unscheduled: ItineraryItem[] = [];
@@ -173,10 +214,12 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
     const toSearch = d.items.filter(it => PLACE_TYPES.has(it.type) && it.searchName);
     let found: Found[] = [];
     let center: { lat: number; lng: number } | undefined;
+    let city: Where | undefined;
     if (!quotaOut) {
       try {
-        ({ found, center } = await searchDay(toSearch, s));
-        for (const f of found) await checkText(f, s, center);
+        city = await whereOf(d.city, s);
+        ({ found, center } = await searchDay(toSearch, s, city));
+        for (const f of found) await checkText(f, s, center, city);
       } catch (e) {
         if (!(e instanceof QuotaError)) throw e;
         quotaOut = true;
@@ -198,11 +241,12 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
         const hit = f.hit;
         // 第一天開頭、最後一天結尾的機場：填進出發地／結束地（Camilla 2026-12-02），不放成景點
         if (isAirport(hit) && !ai.undated) {
-          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "place", countryCode: "JP" };
+          // 國碼只在確定是日本時填（城市寫 Japan，或沒寫城市＝北海道範圍）；別的國家不猜，留空
+          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "place", ...(!city || city.japan ? { countryCode: "JP" } : {}) };
           if (i === 0 && j === 0) { startFrom = ep; continue; }
           if (i === ai.days.length - 1 && j === d.items.length - 1) { endAt = ep; continue; }
         }
-        item = { ...pasteItem(data, hit), pastedText: clip(it.text) };
+        item = { ...pasteItem(dataAt(hit), hit), pastedText: clip(it.text) };
         summary.places++;
         if (f.textHit && !sameSpot(f.textHit, hit)) {
           item.pending = {
@@ -236,14 +280,14 @@ export async function toItinerary(ai: AiOutput, data: SearchResults, s: Searcher
     let lodging: Lodging | undefined;
     if (d.stay && !quotaOut) {
       try {
-        const hit = await s.search(d.stay, center);
+        const hit = await s.search(d.stay, center ?? city?.at, { box: !center, lang: city?.lang });
         const kind = hit ? lodgingKind(hit.types) : undefined;
         // 城市照座標判斷最近的城市（跟住宿搜尋框同一套，workspace 的 handleSetLodging）
-        const cityName = hit ? nearestCity(data, hit) : undefined;
+        const cityName = hit ? nearestCity(dataAt(hit), hit) : undefined;
         if (hit && kind === "station") {
           // 住宿寫成車站（「住函館車站附近」）：不填進住宿框，改填當天的結束地與隔天的出發地（Camilla 2026-12-07）。
           // 住宿框只放飯店；以前車站填在住宿框、又擺在每天開頭，看起來像「從函館站出發」，飯店也沒地方填
-          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "station", countryCode: "JP" };
+          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "station", ...(!city || city.japan ? { countryCode: "JP" } : {}) };
           endAt ??= ep;
           stationNight = ep;
         } else if (hit && kind && kind !== "place") lodging = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind, ...(cityName ? { cityName } : {}) };

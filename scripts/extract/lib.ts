@@ -118,8 +118,8 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
   "usableOn": 只有特定日子才能用時才填（例：只限週六、週日、國定假日），每天都能用就省略。
     {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
   "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},
-  "coverage": [票價已經包含的設施（免費入場，或任選 N 個）。出示票券才打折或送東西的不放這裡
-    {"mode":"full"|"quota", "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "quotaSlot":"選項編號"（quota 才有，而且條款的某一個選項本身又是「幾個裡選一個」時才填，例：7 個活動任選 5 個、第 7 項是 4 處景點選 1 處，那 4 處都寫 "7"；選中其中一處佔 1 個名額）, "nameInTerms":"設施名，照抄原文",
+  "coverage": [票價已經包含的設施（免費入場，或任選 N 個），以及持票買門票一律打固定折扣、沒有其他條件的設施（mode "discount"，例：登山鐵道 50% off）。有條件的折扣（限某些時段、限套餐、要另外出示東西）、送東西的不放這裡，放 perks
+    {"mode":"full"|"quota"|"discount", "discount":{"kind":"percent","value":折掉幾%} 或 {"kind":"amount","value":折抵金額}（discount 才有）, "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "quotaSlot":"選項編號"（quota 才有，而且條款的某一個選項本身又是「幾個裡選一個」時才填，例：7 個活動任選 5 個、第 7 項是 4 處景點選 1 處，那 4 處都寫 "7"；選中其中一處佔 1 個名額）, "nameInTerms":"設施名，照抄原文",
      "conditions":[使用這個設施的限制，下列其中一種；沒有限制就省略
         {"kind":"once_per_pass"}（效期內每處限用一次）
         | {"kind":"reservation_required","note":"…"}（照做就能用、只是提醒：要先預約、到指定窗口換票、出示護照、要跟導覽團參觀；
@@ -144,6 +144,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
              | {"kind":"map_area","note":"說明"}（條款只說「指定區間」「依路線圖」，沒列出路線或車站）,
       "certainty": "stated"（條款寫清楚）| "unclear"（有提到但沒寫清楚）| "conflicting"（不同檔案說法不同）,
       "certaintyNote": "unclear 或 conflicting 時，說明哪裡不清楚",
+      "discount": {"kind":"percent","value":折掉幾%}（條款寫搭這些車只打折、不是免費時才填，例：half price＝50、25% off＝25；免費就省略）,
       "maxRides": 效期內這條規則最多搭幾次（條款寫「單程」填 1、「去回／來回」填 2、「限搭 N 次」填 N；沒寫次數限制就省略）,
       "evidence":[引文]}],
     "exclusions":[{"nameInTerms":"不能搭或要補費的", "kind":"not_covered"|"surcharge", "note":"…", "evidence":[引文]}]
@@ -254,8 +255,18 @@ export async function callAI(contents: Content[], opts: CallOptions = { json: tr
   return PROVIDER === "claude" ? callClaudeGuarded(contents, opts) : callGemini(contents, opts);
 }
 
+/**
+ * 還在跑的 Claude 請求先「預扣」的錢。為什麼要預扣（2026-12-16 奧地利 F4 ①）：找票腳本 6 個請求同時送出，
+ * 送出時都還沒花錢，上限 US$2 一個也擋不住，結果花了 US$2.48。預扣讓同時送出的請求也算進上限。
+ * 預估值照 ① 實測：搜尋請求一次約 US$0.2～0.6（搜到的網頁全算輸入），一般讀取通常 US$0.2 以下
+ */
+let reservedUsd = 0;
+const reserveFor = (opts: CallOptions) => (opts.search ? 0.5 : 0.2);
+
 async function callClaudeGuarded(contents: Content[], opts: CallOptions): Promise<AIResult> {
-  if (spentUsd >= MAX_USD) throw new Error(`已達這次的花費上限 US$${MAX_USD}（估計已花 US$${spentUsd.toFixed(3)}），停止。要繼續請加 --max-usd=更高的數字`);
+  const hold = reserveFor(opts);
+  if (spentUsd + reservedUsd + hold > MAX_USD) throw new Error(`再送會超過這次的花費上限 US$${MAX_USD}（已花約 US$${spentUsd.toFixed(3)}、進行中預扣 US$${reservedUsd.toFixed(2)}），停止。要繼續請加 --max-usd=更高的數字`);
+  reservedUsd += hold;
   try {
     const r = await callClaude({ apiKey: CLAUDE_KEY ?? "", model: MODEL, effort: CLAUDE_EFFORT }, contents, opts);
     chargeClaude(r.usage, !!opts.search);
@@ -265,6 +276,8 @@ async function callClaudeGuarded(contents: Content[], opts: CallOptions): Promis
     const usage = (e as { usage?: ClaudeUsage }).usage;
     if (usage) chargeClaude(usage, !!opts.search);
     throw e;
+  } finally {
+    reservedUsd -= hold;
   }
 }
 
@@ -324,7 +337,7 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
  * Gemini 免費 key 不記（不花錢）；Claude 每次都記（沒有免費 key，每次都扣 US$100 額度）。
  * 失敗的 Gemini 付費請求拿不到用量，照樣漏記，所以金額仍以 AI Studio／Claude Console 為準。
  */
-function recordPaidUsage(r: { provider: "gemini" | "claude"; input: number; output: number; search: boolean; searches?: number }) {
+export function recordPaidUsage(r: { provider: "gemini" | "claude"; input: number; output: number; search: boolean; searches?: number; discount?: number }) {
   try {
     const dir = join(ROOT, "scripts/private");
     mkdirSync(dir, { recursive: true });

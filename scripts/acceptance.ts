@@ -227,6 +227,51 @@ console.log("\n幾天內任選幾天、金額上限（v3.20 決定 55、56，202
   check("計算前提寫出上限怎麼扣", run(make({ validity: { type: "calendar_days", days: 1 }, valueCap: { amount: 6000 } }), oneDay).assumptions.some(a => a.key === "value_cap"));
 }
 
+console.log("\n折扣算進價格（v3.22 決定 58，2026-12-09 Camilla 選乙：為了瑞士半價卡）");
+{
+  // 仿 Swiss Half Fare Card：晴空塔 ¥2,100、東京鐵塔 ¥1,200、teamLab ¥3,800 都打 5 折
+  const base = getMockData("tokyo");
+  const src = base.passes.find(p => p.id === "pass_ATT_TYO_01")!;
+  const ids = ["tkt_SKYTREE_02", "tkt_TOWER_01", "tkt_TEAMLAB_01"];
+  const off = (id: string, value: number) => ({ mode: "discount" as const, discount: { kind: "percent" as const, value }, nameInTerms: id, match: { ticketId: id, method: "exact" as const }, conditions: [] });
+  const make = (id: string, name: string, price: number, coverage: Pass["coverage"], extra: Partial<Pass> = {}): Pass =>
+    ({ ...src, id, name, groupName: undefined, price, priceByDate: undefined, validity: { type: "calendar_days", days: 3 }, coverage, perks: undefined, ...extra } as Pass);
+  const half = make("pass_TEST_HALF", "半價卡（測試用）", 1000, ids.map(id => off(id, 50)));
+  const quarter = make("pass_TEST_QUARTER", "75 折卡（測試用）", 100, ids.map(id => off(id, 25)));
+  const full = make("pass_TEST_FULL", "全包卡（測試用）", 500, [{ ...off("tkt_TEAMLAB_01", 0), mode: "full" as const, discount: undefined } as unknown as Pass["coverage"][number]]);
+  const data: SearchResults = { ...base, passes: [half, quarter, full] };
+  const days = [{ dayIndex: 1, items: ids.map(id => ticket(id)) }];
+  const out = run(data, days);
+  const plan = (names: string[]) => out.results.find(r => names.every(n => r.planName.includes(n)) && r.planName.split("＋").length === names.length);
+  const h = plan(["半價卡"])!;
+  check("半價卡：¥1,000 ＋ 三張門票半價 ¥3,550 ＝ ¥4,550", h?.price_total === 4550, `實際 ${h?.price_total}`);
+  check("收據寫「打 5 折，自付」", !!h?.components.find(c => c.id === "tkt_TEAMLAB_01")?.notes?.includes("打 5 折，自付"), h?.components.find(c => c.id === "tkt_TEAMLAB_01")?.notes);
+  const both = plan(["半價卡", "75 折卡"]);
+  // 疊加的話兩張一起買會更便宜而被列出來；不疊加時 75 折卡在組合裡用不到，組合不列
+  check("兩張折扣卡不疊加：沒有「半價卡＋75 折卡」組合", !both, both?.planName);
+  const hf = plan(["半價卡", "全包卡"]);
+  check("全額涵蓋優先於打折：teamLab 由全包卡、其餘半價", !!hf && hf.price_total === 1000 + 500 + 1650, `實際 ${hf?.price_total}`);
+  check("打折型方案可以當最划算（不帶 RULE_NOT_MODELLED）", !!h && !h.flags.includes("RULE_NOT_MODELLED"));
+
+  // 交通：仿 Swiss Travel Pass（火車免費、登山鐵道 5 折）與半價卡（全部 5 折）
+  const op = [{ nameInTerms: "SBB" }];
+  const rule = (modes: ("rail" | "ropeway")[], discount?: number) =>
+    ({ operators: op, modes, scope: { kind: "all_lines" as const }, ...(discount !== undefined ? { discount: { kind: "percent" as const, value: discount } } : {}) });
+  const stp = make("pass_TEST_STP", "全國通票（測試用）", 300, [], { category: "transport", transportCoverage: { rules: [rule(["rail"]), rule(["ropeway"], 50)], exclusions: [] } });
+  const hfc = make("pass_TEST_HFC", "半價交通卡（測試用）", 50, [], { category: "transport", transportCoverage: { rules: [rule(["rail", "ropeway"], 50)], exclusions: [] } });
+  const step = (mode: "rail" | "ropeway") => ({ mode, operatorName: "SBB", lineName: mode === "rail" ? "IC" : "登山纜車", minutes: 30 });
+  const legs: LegInput[] = [
+    { dayIndex: 1, fromName: "A", toName: "B", status: "ok", options: [{ minutes: 30, fare: 200, steps: [step("rail")] }] },
+    { dayIndex: 1, fromName: "B", toName: "C", status: "ok", options: [{ minutes: 60, fare: 100, steps: [step("rail"), step("ropeway")] }] },
+  ];
+  const tData: SearchResults = { ...base, passes: [stp, hfc] };
+  const tOut = run(tData, [{ dayIndex: 1, items: [] }], undefined, legs);
+  const tp = (n: string) => tOut.results.find(r => r.planName.includes(n) && !r.planName.includes("＋"));
+  check("全國通票：火車免費、火車＋纜車整段照 5 折算（寧可少算）＝ 300 ＋ 50", tp("全國通票")?.price_total === 350, `實際 ${tp("全國通票")?.price_total}`);
+  check("半價交通卡：兩段都 5 折 ＝ 50 ＋ 100 ＋ 50", tp("半價交通卡")?.price_total === 200, `實際 ${tp("半價交通卡")?.price_total}`);
+  check("路段收據寫「打折，自付」", JSON.stringify(tp("半價交通卡")).includes("打折，自付"));
+}
+
 // ------------------------------------------------------------
 // v3.31（決定 67）改了答案，看過結果才改：以前行程沒有時刻，「15:00 前入場免費」一律當不涵蓋、標 RULE_NOT_MODELLED。
 // 現在照推算到達時刻算：早上到算涵蓋，下午晚到自己付（不標旗標，因為算得出來）
@@ -1127,7 +1172,27 @@ console.log("\n首爾真資料：Discover Seoul Pass（2026-12-09 AI 讀官方�
   const day = { dayIndex: 1, items: ["tkt_GYEONGBOK", "tkt_CHANGDEOK", "tkt_NTOWER", "tkt_LOTTEWORLD", "tkt_COEXAQUA"].map(ticket) };
   const out = run(data, [day]);
   const best = out.results.find(r => r.isBestValue)!;
-  check("一天排五個（單買 ₩137,000）：最划算是 72 小時 ₩90,000", best.planName.includes("72 小時") && best.price_total < 137000, `${best.planName} ${best.price_total}`);
+  // 2026-12-16 Pick 3 主題樂園上線後最划算換人：樂天世界（主題樂園組）＋COEX、N 首爾塔（其他組選 2）免費，
+  // 只另付景福宮、昌德宮 ₩6,000 → ₩76,000，比 72 小時 ₩90,000 便宜
+  check("一天排五個（單買 ₩137,000）：最划算是 Pick 3 主題樂園 ₩76,000", best.planName.includes("Pick 3 主題樂園") && best.price_total === 76000, `${best.planName} ${best.price_total}`);
+  const p72 = out.results.find(r => r.planName.includes("72 小時"))!;
+  check("72 小時：五個全涵蓋，₩90,000", p72.price_total === 90000, `${p72.price_total}`);
+  const theme = out.results.find(r => r.planName.includes("Pick 3 主題樂園"))!;
+  check("Pick 3 主題樂園：主題樂園組只用 1 個（樂天世界），其他組選最貴 2 個（COEX、N首爾塔）", ["樂天世界", "COEX", "N首爾塔"].every(n => theme.daily[0].lines.find(l => l.name.startsWith(n))?.paid === 0) && theme.daily[0].lines.filter(l => l.paid === 0).length === 3, JSON.stringify(theme.daily[0].lines.map(l => [l.name, l.paid])));
+  // 區間說明的「涵蓋 ₩X」要扣額度（2026-12-16）：兩天行程，主題樂園票只用得到樂天＋COEX＋N 塔＝₩131,000，不是五個全加
+  {
+    const out2 = run(data, [day, { dayIndex: 2, items: ["tkt_DEOKSU"].map(ticket) }]);
+    const th = out2.results.find(r => r.planName.includes("Pick 3 主題樂園"));
+    const wc = th?.windowChoices?.find(w => w.passId === "pass_ATT_SEL_DSPP3T");
+    check("Pick 3 主題樂園的區間說明只算用得到的 3 個（₩131,000）", wc?.chosen.value === 131000, JSON.stringify(wc));
+  }
+  // 2026-12-16 Camilla 回答確認清單：AREX、機場巴士、兩條觀光巴士在 Pick 3 主題樂園票「其他」組、各限一次。
+  // 之前 publish 只認「包含」把它們拿掉（少算）；用人工修正檔加回，這題防止重新 publish 又掉
+  {
+    const th = pass("pass_ATT_SEL_DSPP3T").coverage;
+    const names = ["AREX", "K Limousine", "Tiger Bus", "Yellow Balloon"];
+    check("Pick 3 主題樂園：AREX、機場巴士、兩條觀光巴士在「其他」組，各限一次", names.every(n => th.some(c => c.nameInTerms.includes(n) && c.mode === "quota" && c.quotaGroup === "其他" && c.conditions?.some(k => k.kind === "once_per_pass"))), JSON.stringify(names.filter(n => !th.some(c => c.nameInTerms.includes(n)))));
+  }
   const p120 = out.results.find(r => r.planName.includes("120 小時"))!;
   check("120 小時：公休、換票處只是提醒，景福宮照樣涵蓋（付 0）", p120.daily[0].lines.find(l => l.name.startsWith("景福宮"))?.paid === 0, JSON.stringify(p120.daily[0].lines.map(l => [l.name, l.paid])));
   const p3 = out.results.find(r => r.planName.includes("Pick 3 Basic"))!;
@@ -1837,6 +1902,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("熱門景點：第 951 次不打 Google（改示範景點）", !(await gsearchTake("popular")) && !(await gsearchAllowed("popular")));
   check("貼上行程：還沒到上限時照常能讀", (await checkPaste("tester", false)).ok);
   const fakeKey = "x";
+  // 2026-12-16 Camilla 選丙：AI 讀出每天的城市，用城市當搜尋範圍（以前寫死北海道，維也納的地點找成札幌的同名店）
+  {
+    const calls: { q: string; near?: { lat: number; lng: number }; opts?: { radius?: number; anywhere?: boolean; lang?: string; box?: boolean } }[] = [];
+    const V: Record<string, { name: string; lat: number; lng: number; types: string[] }> = {
+      "Vienna, Austria": { name: "維也納", lat: 48.2082, lng: 16.3738, types: ["locality"] },
+      "美泉宮": { name: "美泉宮", lat: 48.1845, lng: 16.3122, types: ["tourist_attraction"] },
+      "維也納國際機場": { name: "維也納國際機場", lat: 48.1103, lng: 16.5697, types: ["international_airport"] },
+    };
+    const vs: Searcher = { calls: 0, async search(q, near, opts) { vs.calls++; calls.push({ q, near, opts }); const p = V[q]; return p ? { id: `id-${p.name}`, ...p } : null; } };
+    const vr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Vienna, Austria", items: [
+      { text: "抵達機場", searchName: "維也納國際機場", type: "transport" },
+      { text: "美泉宮", searchName: "美泉宮", type: "attraction" },
+    ] }] }), data, vs);
+    const cityCall = calls.find(c => c.q === "Vienna, Austria");
+    check("城市本身不限範圍找（找到才知道在哪）", !!cityCall?.opts?.anywhere, JSON.stringify(cityCall));
+    const spot = calls.find(c => c.q === "美泉宮");
+    check("當天的地點限制在城市附近的方框，不再限北海道", spot?.near?.lat === 48.2082 && spot?.opts?.box === true, JSON.stringify(spot));
+    check("日本以外的城市用中文搜（名稱不會變成日文）", spot?.opts?.lang === "zh-TW", JSON.stringify(spot?.opts));
+    const ep = vr.days[0].startFrom;
+    check("日本以外的機場不填國碼 JP", typeof ep === "object" && ep.name === "維也納國際機場" && ep.countryCode === undefined, JSON.stringify(ep));
+    const hk = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, fake());
+    check("AI 沒寫城市照舊（北海道範圍）", hk.summary.places === 1, JSON.stringify(hk.summary));
+    // 城市在北海道照舊整個北海道範圍（2026-12-16 城市附近的範圍讓 F12 掉分）
+    const hc: typeof calls = [];
+    const hs: Searcher = { calls: 0, async search(q, near, opts) { hc.push({ q, near, opts }); return q === "Hakodate, Japan" ? { id: "c", name: "函館市", lat: 41.77, lng: 140.73, types: ["locality"] } : null; } };
+    await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Hakodate, Japan", items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, hs);
+    const hspot = hc.find(c => c.q === "函館朝市");
+    check("城市在北海道：照舊整個北海道範圍、用日文搜", !!hspot && !hspot.near && hspot.opts?.lang === "ja", JSON.stringify(hspot));
+  }
   const stopped = await toItinerary(ai, data, googleSearcher(fakeKey, async () => false));
   check("讀到一半到上限：沒搜的地點變自訂項目，行程照樣讀完（不打 Google）", stopped.days.length === 2 && stopped.summary.unsearched > 0 && stopped.summary.places === 0, JSON.stringify(stopped.summary));
   for (let n = 0; n < GSEARCH_MONTHLY.paste; n++) await gsearchTake("paste");
@@ -1907,7 +2001,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   // 2026-12-07 北海道景點門票換成官網價後全部是真資料，不再警告（看板 MVP 第 4 張）
   const hkData = getMockData("hokkaido");
   check("北海道：全部換成真資料，不帶 MOCK_DATA、不顯示警告", !hkData.meta.flags.includes("MOCK_DATA") && demoNotice(hkData) === null, JSON.stringify(hkData.meta.flags));
-  const hk = demoNotice({ ...hkData, meta: { ...hkData.meta, flags: ["MOCK_DATA"] } });
+  // 門票要改成「非官方」才是這題要測的情況：北海道門票已全部官網價，直接套會走到「只缺長途火車」那條（2026-12-09 瑞士加的）
+  const hk = demoNotice({ ...hkData, meta: { ...hkData.meta, flags: ["MOCK_DATA"] }, attractions: hkData.attractions.map(a => ({ ...a, ticketOptions: a.ticketOptions.map(t => ({ ...t, provenance: { ...t.provenance, is_official: false } })) })) });
   check("通票讀自條款、門票還是手寫的地區：只警告景點門票還沒對過官網", !!hk && hk.title.includes("景點門票") && !hk.title.includes("請勿依此購票"), JSON.stringify(hk));
   const tk = demoNotice(getMockData("tokyo"));
   check("東京：整批手寫，照舊警告請勿依此購票", !!tk && tk.title.includes("請勿依此購票"), JSON.stringify(tk));
@@ -2055,6 +2150,57 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一份行程 Explorer 選 3（HK$1,081）比全包 2 天便宜，排第一", byPass(two, "pass_ATT_HKG_GCEX3")?.price_total === 1081 && byPass(two, "pass_ATT_HKG_GCEX3").isBestValue);
   }
 
+  console.log("\n瑞士（2026-12-09 新地區；通票 AI 讀官方條款，折扣用 v3.22 決定 58）");
+  {
+    const d = getMockData("switzerland");
+    // 長途火車換成 Camilla 在 SBB 官網查的價之後，全部有官方出處，不帶示範資料警告
+    check("瑞士是法郎、Google 路線、國家 CH、不帶 MOCK_DATA", d.locationInfo.currencyCode === "CHF" && d.locationInfo.routeProvider === "google" && d.locationInfo.countryCode === "CH" && !d.meta.flags.includes("MOCK_DATA") && demoNotice(d) === null);
+    check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
+    // 門票都是官網價、只缺長途火車時（瑞士查 SBB 價之前）：警告要點名長途火車，不能說門票沒對過
+    check("只缺長途火車時，警告點名火車、不說門票沒對過", (() => { const n = demoNotice({ ...d, meta: { ...d.meta, flags: ["MOCK_DATA"] }, manualRoutes: [] }); return !!n && n.title.includes("火車") && !n.title.includes("門票"); })());
+    check("22 張通票：STP 5、Flex 5、半價卡 1、少女峰區域票 6、BOP 5", d.passes.length === 22);
+    check("少女峰區域票當連續天數（官網沒寫，Camilla 選甲）、First 全包", (() => { const j = d.passes.find(p => p.id === "pass_TRN_CHE_JTP3")!; return j.validity.type === "consecutive_days" && j.validity.days === 3 && j.coverage.some(c => c.match?.ticketId === "tkt_GRINDELWALD_FIRST" && c.mode === "full"); })());
+    const hfc = d.passes.find(p => p.id === "pass_TRN_CHE_HFC")!;
+    check("半價卡對到少女峰、葛內拉特、瑞吉山，都是打 5 折", ["tkt_JUNGFRAUJOCH", "tkt_GORNERGRAT", "tkt_RIGI"].every(id => hfc.coverage.some(c => c.match?.ticketId === id && c.mode === "discount" && c.discount.kind === "percent" && c.discount.value === 50)));
+    const stp = d.passes.find(p => p.id === "pass_TRN_CHE_STP3")!;
+    check("STP：瑞吉山全包、少女峰 75 折", stp.coverage.some(c => c.match?.ticketId === "tkt_RIGI" && c.mode === "full") && stp.coverage.some(c => c.match?.ticketId === "tkt_JUNGFRAUJOCH" && c.mode === "discount" && c.discount.value === 25));
+    check("鐵力士（英格堡）、少女峰、葛內拉特都歸到瑞士地區", [{ lat: 46.772, lng: 8.437 }, { lat: 46.5475, lng: 7.9853 }, { lat: 45.9833, lng: 7.7845 }].every(p => findRegion(p)?.key === "switzerland"));
+    // 夏天三天：少女峰＋哈德昆、First、瑞吉山＋鐵力士。單買 270.40＋46＋86.40＋84＋102＝CHF 588.80
+    const out = run(d, [
+      { dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH"), ticket("tkt_HARDER_KULM")] },
+      { dayIndex: 2, items: [ticket("tkt_GRINDELWALD_FIRST")] },
+      { dayIndex: 3, items: [ticket("tkt_RIGI"), ticket("tkt_TITLIS")] },
+    ], "2027-06-10");
+    const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id))!;
+    check("單買門票合計 CHF 588.80", Math.abs(out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 588.8) < 0.01);
+    // 半價卡 CHF 150：少女峰 135.20、瑞吉 42 打折，哈德昆、First、鐵力士照原價（條款沒列＝不算，保守）
+    check("半價卡：150＋135.20＋46＋86.40＋42＋102＝CHF 561.60，最划算", Math.abs(byPass("pass_TRN_CHE_HFC")?.price_total - 561.6) < 0.01 && byPass("pass_TRN_CHE_HFC").isBestValue, String(byPass("pass_TRN_CHE_HFC")?.price_total));
+    // 交通涵蓋只算適用城市（v3.24，決定 60，Camilla 選丙）：BOP 條款寫 SBB 全線免費，但適用城市只有因特拉肯、琉森
+    const leg = (dayIndex: number, from: [string, number, number], to: [string, number, number], operatorName: string, fare: number): LegInput => ({
+      dayIndex, fromName: from[0], toName: to[0], status: "ok", from: { name: from[0], lat: from[1], lng: from[2] }, to: { name: to[0], lat: to[1], lng: to[2] },
+      options: [{ minutes: 50, fare, steps: [{ mode: "rail", operatorName, lineName: "IC", minutes: 45 }] }],
+    });
+    const ZH: [string, number, number] = ["蘇黎世", 47.3779, 8.5403], LU: [string, number, number] = ["琉森", 47.0502, 8.3102], IL: [string, number, number] = ["因特拉肯東站", 46.6904, 7.8691], SP: [string, number, number] = ["Spiez", 46.6863, 7.6806];
+    // 只留 BOP 3 天與 STP 3 天，免得被更便宜的票擠出列表
+    const area = run({ ...d, passes: d.passes.filter(p => ["pass_TRN_CHE_BOP3", "pass_TRN_CHE_STP3"].includes(p.id)) }, [{ dayIndex: 1, items: [ticket("tkt_GRINDELWALD_FIRST")] }], "2026-12-20", [leg(1, ZH, LU, "SBB", 28), leg(1, IL, SP, "BLS", 10)]);
+    const bop = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_BOP3"));
+    // 日期用 2026 年：BOP 讀到「價格只到 2026-12-31」（lastDate）。First 冬季價 82.40
+    // BOP 3 天 240＋蘇黎世→琉森 28 自付＋First 5 折 41.20；因特拉肯→Spiez 兩端都在因特拉肯 30 公里內，BLS 免費
+    check("BOP：蘇黎世→琉森在範圍外照付 CHF 28、因特拉肯→Spiez 免費，總共 CHF 309.20", !!bop && Math.abs(bop.price_total - 309.2) < 0.01, String(bop?.price_total));
+    const stpArea = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_STP3"));
+    check("STP 全瑞士（沒有限制城市）：兩段都免費，254＋First 82.40＝CHF 336.40", !!stpArea && Math.abs(stpArea.price_total - 336.4) < 0.01, String(stpArea?.price_total));
+    // 半價卡交通拆兩條（2026-12-16，Camilla 選乙）：火車公車船 5 折寫清楚 → 算錢；市區電車地鐵只寫「最高 5 折」→ 不確定、不算
+    const hfcOnly = (legs: LegInput[]) => run({ ...d, passes: d.passes.filter(p => p.id === "pass_TRN_CHE_HFC") }, [{ dayIndex: 1, items: [ticket("tkt_RIGI")] }], "2027-06-10", legs)
+      .results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_HFC"))?.components.find(c => c.name.startsWith("交通路段"))?.subtotal;
+    check("半價卡：蘇黎世→琉森 SBB CHF 28 打 5 折，自付 14", hfcOnly([leg(1, ZH, LU, "SBB", 28)]) === 14, String(hfcOnly([leg(1, ZH, LU, "SBB", 28)])));
+    const tram: LegInput = { dayIndex: 1, fromName: "蘇黎世車站", toName: "蘇黎世湖", status: "ok", from: { name: "蘇黎世車站", lat: 47.3779, lng: 8.5403 }, to: { name: "蘇黎世湖", lat: 47.3667, lng: 8.5450 },
+      options: [{ minutes: 10, fare: 2.8, steps: [{ mode: "tram", operatorName: "VBZ", lineName: "11", minutes: 8 }] }] };
+    check("半價卡：蘇黎世市區電車只寫最高 5 折，不算折扣，照付 2.80", hfcOnly([tram]) === 2.8, String(hfcOnly([tram])));
+    // 冬天：哈德昆停駛，少女峰改冬季價 225.60
+    const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH")] }], "2027-01-15");
+    check("冬天少女峰用冬季價 CHF 225.60", Math.abs(winter.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 225.6) < 0.01);
+  }
+
   console.log("\n東京接上網站（2026-12-11）：27 張官方條款通票、GRUTTO 80 處門票、箱根鎌倉河口湖歸東京");
   {
     const d = getLiveData("tokyo");
@@ -2140,6 +2286,54 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("周遊卡 1 日：¥3,500，是最划算", am?.price_total === 3500 && am.isBestValue, JSON.stringify([am?.price_total, am?.isBestValue]));
   }
 
+  console.log("\n沖繩（2026-12-16 接上網站；通票 18 張對話讀＋ゆいレール 2 張手寫；巴士主線手寫）");
+  {
+    const o = getMockData("okinawa");
+    check("日圓、NAVITIME、國家 JP、不帶 MOCK_DATA", o.locationInfo.currencyCode === "JPY" && o.locationInfo.routeProvider === "navitime" && o.locationInfo.countryCode === "JP" && !o.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標、有官網、出處是官網", o.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite && a.ticketOptions.every(t => t.provenance.is_official)));
+    check("美麗海、首里城、玉泉洞、古宇利都歸到沖繩；福岡還是福岡",
+      [{ lat: 26.6943, lng: 127.8779 }, { lat: 26.2170, lng: 127.7195 }, { lat: 26.1410, lng: 127.7486 }, { lat: 26.6968, lng: 128.0186 }].every(p => findRegion(p)?.key === "okinawa")
+      && findRegion({ lat: 33.5902, lng: 130.4017 })?.key === "fukuoka");
+    // 對話讀的 18 張誠實標 autocheck+session_read（決定 66）；FunPASS 7 張台幣標價（決定 61）
+    check("對話讀的通票 18 張都標 autocheck+session_read", o.passes.filter(p => p.review?.method === "autocheck+session_read").length === 18);
+    check("FunPASS 7 張都是台幣：美麗海 4合1 NT$1,330、超值 2合1 NT$750", o.passes.filter(p => p.currency === "TWD").length === 7
+      && o.passes.some(p => p.id === "pass_ATT_OKA_FUNC4" && p.price === 1330) && o.passes.some(p => p.id === "pass_ATT_OKA_FUNV2" && p.price === 750));
+    // 價格照官網原文（vault【評測】對話中讀條款（沖繩））：JTB 美ら海 5,900 是下期價、官網沒寫是促銷（12-16 查過）
+    check("價格照官網：JTB 美ら海 ¥5,900、とくとく3 ¥3,800、周遊パス 1日 ¥2,900、那覇バス 1日 ¥840、ゆいレール 1日 ¥1,000／2日 ¥1,800",
+      [["pass_ATT_OKA_JTBCHURA5", 5900], ["pass_ATT_OKA_JTB3", 3800], ["pass_TRN_OKA_BUS1", 2900], ["pass_TRN_OKA_NAHA1", 840], ["pass_TRN_OKA_YUI1", 1000], ["pass_TRN_OKA_YUI2", 1800]].every(([id, pr]) => o.passes.some(p => p.id === id && p.price === pr)));
+    // ゆいレール官網「購入後から24時間有効」：是連續小時、從購買起算，不是日曆日
+    check("ゆいレール 1日／2日：購買起 24／48 小時、手寫（沒有 review）", (() => { const a = o.passes.find(p => p.id === "pass_TRN_OKA_YUI1")!, b = o.passes.find(p => p.id === "pass_TRN_OKA_YUI2")!;
+      return a.validity.type === "continuous_hours" && a.validity.hours === 24 && b.validity.type === "continuous_hours" && b.validity.hours === 48 && a.startTrigger === "purchase" && !a.review && !b.review; })());
+    // 12-10 Camilla 四題選甲：オフ・ピーク券的巴士、周遊パス＋ゆいレール 3 日券的單軌標不確定；JTB ジャングリア票的 JUNGLIA 不算
+    check("オフ・ピーク券巴士、3 日＋ゆいレール的單軌都標不確定", o.passes.find(p => p.id === "pass_TRN_OKA_BUSOP1")!.transportCoverage!.rules.every(r => r.certainty === "unclear")
+      && o.passes.find(p => p.id === "pass_TRN_OKA_BUSYUI3")!.transportCoverage!.rules.some(r => r.modes.includes("monorail") && r.certainty === "unclear"));
+    check("JTB ジャングリア票：JUNGLIA 有對到門票，但帶「其他條件」（引擎當沒涵蓋）", (() => { const c = o.passes.find(p => p.id === "pass_ATT_OKA_JTBJG5")!.coverage.find(x => x.match?.ticketId === "tkt_JUNGLIA"); return !!c && (c.conditions ?? []).some(k => k.kind === "other"); })());
+    // 名稱比對：JTB 用日文、FunPASS 用中文商品名；FunPASS「東南植物樂園體驗館入場券」是另一個東西，不能對到植物園門票
+    const fun = o.passes.find(p => p.id === "pass_ATT_OKA_FUNC4")!;
+    check("FunPASS 中文商品名對得到門票；體驗館、夜間燈光秀不對到白天門票", fun.coverage.find(c => c.nameInTerms.startsWith("沖繩世界門票"))?.match?.ticketId === "tkt_OKINAWA_WORLD"
+      && fun.coverage.find(c => c.nameInTerms.startsWith("名護鳳梨園"))?.match?.ticketId === "tkt_NAGO_PINE"
+      && fun.coverage.filter(c => c.nameInTerms.includes("體驗館") || c.nameInTerms.includes("夜間燈光秀")).every(c => !c.match?.ticketId));
+    // 巴士主線手寫（NAVITIME 免費版沒有巴士，Camilla 12-16 選甲）：琉球巴士 83 番要被周遊パス認出來，117 高速線要被排除
+    const bus1 = o.passes.find(p => p.id === "pass_TRN_OKA_BUS1")!;
+    check("手寫路線 2 條：那霸機場⇄記念公園前 117、那霸巴士總站⇄玉泉洞前 83", o.manualRoutes?.length === 2);
+    check("琉球バス交通（手寫路線、NAVITIME 會回的名稱）對得到周遊パス的「琉球バス社」", matchOperator("琉球バス交通", bus1.transportCoverage!.rules[0].operators ?? []) !== "unmatched");
+    check("ゆいレール手寫票的業者對得到「沖縄都市モノレール」", matchOperator("沖縄都市モノレール", o.passes.find(p => p.id === "pass_TRN_OKA_YUI1")!.transportCoverage!.rules[0].operators ?? []) !== "unmatched");
+    check("周遊パス排除 117 番（高速巴士）", bus1.transportCoverage!.exclusions.some(x => x.nameInTerms === "117番"));
+    // 手算（2026-12-16，照官網價；匯率假設 ¥1＝NT$0.2，所以 NT$1＝¥5）：
+    //   單買 美麗海 2,180＋古宇利 1,000＋名護鳳梨園 1,500＋沖繩世界 2,000＝6,680
+    //   JTB 美ら海 5 パス ¥5,900：美麗海＋任選 4（剩 3 處都在清單）全含 → 5,900
+    //   FunPASS 美麗海 3合1 NT$1,080＝¥5,400：美麗海＋挑最貴的沖繩世界 2,000、鳳梨園 1,500，古宇利 1,000 另買 → 6,400
+    //   FunPASS 美麗海 4合1 NT$1,330＝¥6,650：四處全含 → 6,650
+    const fxo = { date: "2026-12-15", twdPer: { TWD: 1, JPY: 0.2 } };
+    const odays = [{ dayIndex: 1, items: [ticket("tkt_CHURAUMI"), ticket("tkt_KOURI_TOWER"), ticket("tkt_NAGO_PINE")] }, { dayIndex: 2, items: [ticket("tkt_OKINAWA_WORLD")] }];
+    const oseg = buildSegments(odays, "okinawa", fxo)[0];
+    const oout = run(oseg.data, oseg.days, "2027-01-10");
+    const oby = (id: string) => oout.results.find(r => r.components.some(c => c.id === id));
+    check("單買門票合計 ¥6,680", oout.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 6680);
+    check("FunPASS 美麗海 3合1 ¥6,400、4合1 ¥6,650（台幣換日圓）", oby("pass_ATT_OKA_FUNC3")?.price_total === 6400 && oby("pass_ATT_OKA_FUNC4")?.price_total === 6650, JSON.stringify([oby("pass_ATT_OKA_FUNC3")?.price_total, oby("pass_ATT_OKA_FUNC4")?.price_total]));
+    const jtb = oby("pass_ATT_OKA_JTBCHURA5");
+    check("JTB 美ら海とくとく5パス：¥5,900，是最划算", jtb?.price_total === 5900 && jtb.isBestValue, JSON.stringify([jtb?.price_total, jtb?.isBestValue]));
+  }
   console.log("\n名古屋高山奧飛驒、熊本阿蘇（2026-12-11 接上網站；通票 8 張對話讀＋10 張手寫）");
   {
     const n = getMockData("nagoya"), k = getMockData("kumamoto");
@@ -2275,6 +2469,102 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const vis = pick(run(only("pass_TRN_PAR_VISITE1"), rideDay, "2027-05-20", legs), "pass_TRN_PAR_VISITE1");
     check("Paris Visite 1 日含機場：地鐵、RER 都涵蓋，TGV 不含 → 30.6＋80＝€110.6", vis?.price_total === 110.6, String(vis?.price_total));
   }
+  console.log("\n布達佩斯、布拉格（2026-12-16 接上：通票對話讀 13 張＋API 盲讀核對、景點官網價）");
+  {
+    const bud = getMockData("budapest"), prg = getMockData("prague");
+    check("布達佩斯是福林、布拉格是克朗，都用 Google 路線、不帶 MOCK_DATA",
+      bud.locationInfo.currencyCode === "HUF" && prg.locationInfo.currencyCode === "CZK" && [bud, prg].every(d => d.locationInfo.routeProvider === "google" && !d.meta.flags.includes("MOCK_DATA")));
+    check("每個景點都通過契約格式檢查、有座標、有官網", [bud, prg].every(d => d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite)));
+    check("布達城堡、李斯特機場歸布達佩斯；布拉格城堡、哈維爾機場歸布拉格；維也納還是奧地利",
+      [{ lat: 47.4952, lng: 19.0396 }, { lat: 47.4369, lng: 19.2556 }].every(p => findRegion(p)?.key === "budapest") && [{ lat: 50.0911, lng: 14.4016 }, { lat: 50.1008, lng: 14.26 }].every(p => findRegion(p)?.key === "prague") && findRegion({ lat: 48.2082, lng: 16.3738 })?.key === "austria");
+    // 條款原名有「‒」「–」兩種破折號，名稱比對不把它們當成一樣：每種寫法都要放進別名
+    const terms: [SearchResults, string, string][] = [
+      [bud, "Budapest History Museum ‒ Castle Museum", "tkt_BUD_CASTLE_MUSEUM"], [bud, "Budapest History Museum – Castle Museum and the St. Stephen’s Hall", "tkt_BUD_CASTLE_MUSEUM"],
+      [bud, "Hungarian National Gallery", "tkt_BUD_MNG"], [bud, "Museum of Fine Arts", "tkt_BUD_MFAB"], [bud, "St. Lukács Thermal Bath and Swimming Pool", "tkt_BUD_LUKACS"],
+      [bud, "Lukács Thermal Bath", "tkt_BUD_LUKACS"], [bud, "Széchenyi Thermal Bath and Swimming Pool", "tkt_BUD_SZECHENYI"], [bud, "Buda Castle Funicular", "tkt_BUD_SIKLO"], [bud, "Memento Park ‒ Statue Park Museum", "tkt_BUD_MEMENTO"],
+      [prg, "Prague Castle", "tkt_PRG_CASTLE"], [prg, "Old Town Hall with Astronomical Clock", "tkt_PRG_OLD_TOWN_HALL"], [prg, "Petrin Lookout Tower", "tkt_PRG_PETRIN"],
+      [prg, "The Clementinum", "tkt_PRG_CLEMENTINUM"], [prg, "Prague Jewish Town Route", "tkt_PRG_JEWISH"], [prg, "Prague TV tower Zizkov Television Tower", "tkt_PRG_ZIZKOV"],
+    ];
+    const misses = terms.filter(([d, n, tid]) => matchName(n, d.attractions).ticketId !== tid);
+    check("Budapest Card、Prague Visitor Pass 條款原名對得到門票", misses.length === 0, JSON.stringify(misses.map(([, n]) => n)));
+    check("國家博物館（布拉格）不會被 National Museum of Agriculture 對到", matchName("National Museum of Agriculture", prg.attractions).ticketId !== "tkt_PRG_NM");
+    const read = [...bud.passes, ...prg.passes].filter(p => p.review?.method === "autocheck+session_read");
+    check("13 張都標 autocheck+session_read", read.length === 13, String(read.length));
+    check("Budapest Card 24／48／72／96h 17,990／23,990／29,990／38,990、PLUS 39,990、FLEXI 27,990、BKK 2,750／5,750 Ft（原價，不是 -10% 促銷價）",
+      [["_BC24", 17990], ["_BC48", 23990], ["_BC72", 29990], ["_BC96", 38990], ["_BC72P", 39990], ["_BC72F", 27990], ["_BKK24", 2750], ["_BKK72", 5750]].every(([k, pr]) => bud.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(bud.passes.map(p => [p.id, p.price])));
+    check("Prague Visitor Pass 48／72／120h 2,700／3,300／3,900、PID 24／72h 140／340 Kč",
+      [["_PVP48", 2700], ["_PVP72", 3300], ["_PVP120", 3900], ["_PID24", 140], ["_PID72", 340]].every(([k, pr]) => prg.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(prg.passes.map(p => [p.id, p.price])));
+
+    // 手算（布達佩斯，2027-03-18；Budapest Card 2026 版用到 2027-04-30，5 月的行程不能用）：第 1 天城堡博物館 3,800＋國家美術館 3,200＋城堡纜車 4,500；
+    // 第 2 天美術館 5,800＋盧卡奇溫泉 7,000＋塞切尼溫泉 13,200＋恐怖之屋 4,000 → 單買 41,500
+    const only = (d: SearchResults, id: string) => ({ ...d, passes: d.passes.filter(p => p.id === id) });
+    const pick = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
+    const budTrip: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_BUD_CASTLE_MUSEUM"), ticket("tkt_BUD_MNG"), ticket("tkt_BUD_SIKLO")] },
+      { dayIndex: 2, items: [ticket("tkt_BUD_MFAB"), ticket("tkt_BUD_LUKACS"), ticket("tkt_BUD_SZECHENYI"), ticket("tkt_BUD_TERROR")] },
+    ];
+    const b48 = run(only(bud, "pass_ATT_BUD_BC48"), budTrip, "2027-03-18");
+    const budBase = b48.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("布達佩斯全部單買 41,500 Ft", budBase.price_total === 41500, String(budBase.price_total));
+    // 48 小時卡含城堡博物館、國家美術館、美術館、盧卡奇；塞切尼打 8 折（20% Discount，契約 v3.22 決定 58 算錢；
+    // 對話讀原本放在只顯示的優惠，API 盲讀核對抓到，12-16 改）；纜車、恐怖之屋自付 → 23,990＋4,500＋10,560＋4,000＝43,050
+    const bc48 = pick(b48, "pass_ATT_BUD_BC48");
+    check("Budapest Card 48h：23,990＋纜車 4,500＋塞切尼 8 折 10,560＋恐怖之屋 4,000＝43,050 Ft", bc48?.price_total === 43050, String(bc48?.price_total));
+    // PLUS 多含纜車一趟 → 39,990＋10,560＋4,000＝54,550
+    const plus = pick(run(only(bud, "pass_ATT_BUD_BC72P"), budTrip, "2027-03-18"), "pass_ATT_BUD_BC72P");
+    check("Budapest Card 72h PLUS 多含城堡纜車：39,990＋塞切尼 8 折 10,560＋4,000＝54,550 Ft", plus?.price_total === 54550, String(plus?.price_total));
+    // FLEXI 7 選 5：盧卡奇（第 1 項）＋第 7 項 4 館選 1（選最貴的城堡博物館 3,800，國家美術館照付）。美術館不在 FLEXI 清單
+    // → 27,990＋國家美術館 3,200＋纜車 4,500＋美術館 5,800＋塞切尼 13,200＋恐怖之屋 4,000＝58,690
+    const flexi = pick(run(only(bud, "pass_ATT_BUD_BC72F"), budTrip, "2027-03-18"), "pass_ATT_BUD_BC72F");
+    check("FLEXI：第 7 項 4 館只能選 1（城堡博物館），國家美術館照付 → 58,690 Ft", flexi?.price_total === 58690, String(flexi?.price_total));
+
+    // 交通：BKK 地鐵 600、100E 機場快線 2,200（排除；Google 路線名只寫 100E，靠短名排除）
+    const budLegs: LegInput[] = [
+      { dayIndex: 1, fromName: "機場", toName: "飯店", status: "ok", options: [{ minutes: 40, fare: 2200, steps: [{ mode: "bus", operatorName: "BKK", lineName: "100E", minutes: 35, fromStop: { name: "Liszt Ferenc Airport", lat: 47.4386, lng: 19.2556 }, toStop: { name: "Deák Ferenc tér", lat: 47.4977, lng: 19.0545 } }] }] },
+      { dayIndex: 1, fromName: "飯店", toName: "英雄廣場", status: "ok", options: [{ minutes: 15, fare: 600, steps: [{ mode: "subway", operatorName: "BKV", lineName: "M1", minutes: 10, fromStop: { name: "Vörösmarty tér", lat: 47.4965, lng: 19.0503 }, toStop: { name: "Hősök tere", lat: 47.5146, lng: 19.0778 } }] }] },
+    ];
+    const rideDay: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }];
+    const bkk = pick(run(only(bud, "pass_TRN_BUD_BKK24"), rideDay, "2027-05-20", budLegs), "pass_TRN_BUD_BKK24");
+    check("BKK 24h：地鐵涵蓋（BKV 是 BKK 的別名），100E 機場快線不含 → 2,750＋2,200＝4,950 Ft", bkk?.price_total === 4950, String(bkk?.price_total));
+    // 條款寫「布達佩斯行政區界內」（API 盲讀核對抓到對話讀漏了邊界）：HÉV H5 開到市界外的聖安德烈，那段要自付。
+    // 市區 Batthyány tér → 市界內的 Békásmegyer 也是 H5，算涵蓋；Békásmegyer 離市界不到 500 公尺 → 不確定
+    const hev = (toName: string, lat: number, lng: number, fare: number): LegInput => ({ dayIndex: 1, fromName: "飯店", toName, status: "ok",
+      options: [{ minutes: 40, fare, steps: [{ mode: "rail", operatorName: "MÁV-HÉV", lineName: "H5", minutes: 40, fromStop: { name: "Batthyány tér", lat: 47.5068, lng: 19.0390 }, toStop: { name: toName, lat, lng } }] }] });
+    const szt = pick(run(only(bud, "pass_TRN_BUD_BKK24"), rideDay, "2027-05-20", [hev("Szentendre", 47.6694, 19.0756, 1000)]), "pass_TRN_BUD_BKK24");
+    check("BKK 24h：HÉV 開到市界外的聖安德烈不涵蓋（整段自付時票用不上、不列方案；列出就是 2,750＋1,000＝3,750 Ft）", !szt || szt.price_total === 3750, String(szt?.price_total));
+    const romai = pick(run(only(bud, "pass_TRN_BUD_BKK24"), rideDay, "2027-05-20", [hev("Rómaifürdő", 47.5732, 19.0485, 600)]), "pass_TRN_BUD_BKK24");
+    check("BKK 24h：HÉV 市界內（Rómaifürdő）涵蓋 → 2,750 Ft", romai?.price_total === 2750, String(romai?.price_total));
+
+    // 手算（布拉格，2027-05-20）：第 1 天城堡 450＋羅布科維茲宮 380＋羅瑞塔 280＋佩特任瞭望塔 250；
+    // 第 2 天舊市政廳 350＋猶太博物館 600＋克萊門特學院 380＋國家博物館 360 → 單買 3,050
+    const prgTrip: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_PRG_CASTLE"), ticket("tkt_PRG_LOBKOWICZ"), ticket("tkt_PRG_LORETA"), ticket("tkt_PRG_PETRIN")] },
+      { dayIndex: 2, items: [ticket("tkt_PRG_OLD_TOWN_HALL"), ticket("tkt_PRG_JEWISH"), ticket("tkt_PRG_CLEMENTINUM"), ticket("tkt_PRG_NM")] },
+    ];
+    const p48 = run(only(prg, "pass_ATT_PRG_PVP48"), prgTrip, "2027-05-20");
+    const prgBase = p48.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("布拉格全部單買 3,050 Kč", prgBase.price_total === 3050, String(prgBase.price_total));
+    // Prague Visitor Pass 48h 包下前 7 個，國家博物館不在清單 → 2,700＋360＝3,060（比單買貴 10，不該推薦）
+    const pvp = pick(p48, "pass_ATT_PRG_PVP48");
+    check("Prague Visitor Pass 48h：2,700＋國家博物館 360＝3,060 Kč（比單買貴，不推薦）", pvp?.price_total === 3060 && bestPlan(p48.results)?.planId === "baseline_pay_as_you_go", `${pvp?.price_total} / ${bestPlan(p48.results)?.planId}`);
+    // 交通：地鐵 36、AE 機場快線 100（PID 票不含；Google 路線名只寫 AE）
+    const prgLegs: LegInput[] = [
+      { dayIndex: 1, fromName: "機場", toName: "中央車站", status: "ok", options: [{ minutes: 35, fare: 100, steps: [{ mode: "bus", operatorName: "Dopravní podnik hl. m. Prahy", lineName: "AE", minutes: 30, fromStop: { name: "Letiště Václava Havla", lat: 50.1008, lng: 14.2632 }, toStop: { name: "Hlavní nádraží", lat: 50.0831, lng: 14.4353 } }] }] },
+      { dayIndex: 1, fromName: "中央車站", toName: "飯店", status: "ok", options: [{ minutes: 10, fare: 36, steps: [{ mode: "subway", operatorName: "Dopravní podnik hl. m. Prahy", lineName: "C", minutes: 5, fromStop: { name: "Hlavní nádraží", lat: 50.0831, lng: 14.4353 }, toStop: { name: "I. P. Pavlova", lat: 50.0753, lng: 14.4304 } }] }] },
+    ];
+    const pid = pick(run(only(prg, "pass_TRN_PRG_PID24"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-20", prgLegs), "pass_TRN_PRG_PID24");
+    check("PID 24h：地鐵涵蓋，AE 機場快線不含 → 140＋100＝240 Kč", pid?.price_total === 240, String(pid?.price_total));
+    const pvpRide = pick(run(only(prg, "pass_ATT_PRG_PVP48"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-20", prgLegs), "pass_ATT_PRG_PVP48");
+    // Prague Visitor Pass 含 AE 機場快線（條款另列一條「Airport Express」）。Google 路線名只寫 AE 時對不到那條，
+    // 但「Prague public transport 全線公車」那條已涵蓋 DPP 的 AE，結果一樣是涵蓋（跟官網說法相符）
+    check("Prague Visitor Pass 含交通（DPP 是別名）：地鐵、AE 機場快線都涵蓋 → 2,700 Kč", pvpRide?.price_total === 2700, String(pvpRide?.price_total));
+    // 布拉格市界外（卡爾修坦城堡方向的郊區公車）不涵蓋：PID 票、Prague Visitor Pass 都只限市內
+    const kst: LegInput = { dayIndex: 1, fromName: "飯店", toName: "卡爾修坦", status: "ok", options: [{ minutes: 50, fare: 60, steps: [{ mode: "bus", operatorName: "Dopravní podnik hl. m. Prahy", lineName: "311", minutes: 50, fromStop: { name: "Smíchovské nádraží", lat: 50.0606, lng: 14.4089 }, toStop: { name: "Karlštejn", lat: 49.9395, lng: 14.1886 } }] }] };
+    const pidOut = pick(run(only(prg, "pass_TRN_PRG_PID24"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-20", [kst]), "pass_TRN_PRG_PID24");
+    check("PID 24h：開到市界外（卡爾修坦）那段不涵蓋（票用不上、不列方案；列出就是 140＋60＝200 Kč）", !pidOut || pidOut.price_total === 200, String(pidOut?.price_total));
+    const late = run(only(bud, "pass_ATT_BUD_BC48"), budTrip, "2027-05-20");
+    check("2027-05 的行程用不了 Budapest Card 2026 版（卡片用到 2027-04-30）", !pick(late, "pass_ATT_BUD_BC48") || pick(late, "pass_ATT_BUD_BC48")!.price_total > 43050, String(pick(late, "pass_ATT_BUD_BC48")?.price_total));
+  }
   console.log("\n德國：慕尼黑＋新天鵝堡、柏林（2026-12-11 接進網站）");
   {
     const d = getMockData("germany");
@@ -2333,6 +2623,82 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const legs = (mvv?.components ?? []).filter(c => c.name.startsWith("交通路段"));
       check("MVV 一日票：Marienplatz→Odeonsplatz→Münchner Freiheit 涵蓋，到 Füssen 照單買 €30", legs.length === 1 && legs[0].subtotal === 30, JSON.stringify(legs.map(c => [c.name, c.subtotal])));
     }
+  }
+  console.log("\n阿姆斯特丹、巴塞隆納（2026-12-16 接上：通票 36 張對話讀、景點官網價）");
+  {
+    const a = getMockData("amsterdam"), b = getMockData("barcelona");
+    check("兩地都是歐元、Google 路線、國家 NL／ES、不帶 MOCK_DATA",
+      [[a, "NL"], [b, "ES"]].every(([d, cc]) => { const x = d as typeof a; return x.locationInfo.currencyCode === "EUR" && x.locationInfo.routeProvider === "google" && x.locationInfo.countryCode === cc && !x.meta.flags.includes("MOCK_DATA"); }));
+    check("每個景點都通過契約格式檢查、有座標、有官網", [...a.attractions, ...b.attractions].every(x => AttractionSchema.safeParse(x).success && x.location && x.officialWebsite));
+    check("國家博物館、史基浦機場歸到阿姆斯特丹；聖家堂、巴塞隆納機場歸到巴塞隆納",
+      [{ lat: 52.36, lng: 4.8852 }, { lat: 52.3105, lng: 4.7683 }].every(p => findRegion(p)?.key === "amsterdam") && [{ lat: 41.4036, lng: 2.1744 }, { lat: 41.2974, lng: 2.0833 }].every(p => findRegion(p)?.key === "barcelona"));
+    // I amsterdam 免費清單用活動標題、Barcelona Card 用加泰隆尼亞文、Family 與 Articket 用英文：三種寫法都要對得到門票
+    const terms: [typeof a, string, string][] = [[a, "Rijksmuseum", "tkt_RIJKS"], [a, "Stedelijk Museum - Modern and Contemporary Art and Design", "tkt_STEDELIJK"], [a, "Rembrandt House Museum", "tkt_REMBRANDTHUIS"],
+      [a, "NEMO Science Museum", "tkt_NEMO"], [a, "The National Maritime Museum", "tkt_SCHEEPVAART"], [a, "ARTIS-Park", "tkt_ARTIS"],
+      [b, "Museu Picasso", "tkt_PICASSO"], [b, "Picasso Museum", "tkt_PICASSO"], [b, "Museu Nacional d'Art de Catalunya", "tkt_MNAC"], [b, "National Art Museum of Catalonia (MNAC)", "tkt_MNAC"],
+      [b, "Fundació Miró Barcelona", "tkt_MIRO"], [b, "Joan Miró Foundation", "tkt_MIRO"], [b, "Castell de Montjuïc", "tkt_MONTJUIC_CASTLE"], [b, "Montjuïc Castle", "tkt_MONTJUIC_CASTLE"],
+      [b, "Museu de la Ciència CosmoCaixa", "tkt_COSMOCAIXA"], [b, "CosmoCaixa Science Museum", "tkt_COSMOCAIXA"], [b, "Barcelona Zoo", "tkt_ZOO_BCN"], [b, "Tibidabo Amusement Park", "tkt_TIBIDABO"],
+      [b, "Barcelona Aquarium", "tkt_AQUARIUM_BCN"], [b, "Sant Pau Art Nouveau Site", "tkt_SANTPAU"]];
+    const misses = terms.filter(([d, n, tid]) => matchName(n, d.attractions).ticketId !== tid);
+    check("I amsterdam、Barcelona Card、Family、Articket 的條款原名對得到門票", misses.length === 0, JSON.stringify(misses.map(([d, n]) => [n, matchName(n, d.attractions)])));
+    // 梵谷、安妮之家、聖家堂、奎爾公園官網或 FAQ 明寫不含：任何一張通票都不能對到
+    const notIn = [[a, "Van Gogh Museum"], [a, "Anne Frank House"], [b, "Sagrada Família"], [b, "Park Güell"]] as const;
+    // 聖家堂有兩種票（含不含登塔），只寫景點名對不到票：用景點的所有票種比
+    const ticketsOf = (d: typeof a, n: string) => d.attractions.find(x => x.aliases?.includes(n))?.ticketOptions.map(t => t.id) ?? [];
+    check("梵谷、安妮之家、聖家堂、奎爾公園不在任何一張通票的涵蓋清單", notIn.every(([d, n]) => ticketsOf(d, n).length > 0 && !d.passes.some(p => (p.coverage ?? []).some(c => ticketsOf(d, n).includes(matchName(c.nameInTerms, d.attractions).ticketId ?? "")))));
+    const all = [...a.passes, ...b.passes];
+    check("兩地對話讀的通票 36 張都標 autocheck+session_read", all.filter(p => p.review?.method === "autocheck+session_read").length === 36, String(all.length));
+    check("Total Experience 2 日 €94、Explorer 3 項 €44、GVB 1 日 €10.50、Barcelona Card 48h €39、Essential 72h €29、Articket €38、Hola 48h €18.70",
+      [["_IAT2", 94], ["_IAE3", 44], ["_GVB1", 10.5], ["_BC48", 39], ["_BCE72", 29], ["_ARTICKET", 38], ["_HOLA48", 18.7]].every(([k, pr]) => all.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(all.map(p => [p.id, p.price])));
+    const only = (d: typeof a, id: string) => ({ ...d, passes: d.passes.filter(p => p.id === id) });
+    const pick = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
+    // 阿姆斯特丹手算（2027-05-20）：第 1 天國家博物館 26.5＋市立 22.5＋梵谷 25、第 2 天林布蘭故居 24.5＋NEMO 17.5＋海事 20＝136
+    // Total Experience 2 日 94 包下梵谷以外 5 處 → 94＋25＝119
+    const ams: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_RIJKS"), ticket("tkt_STEDELIJK"), ticket("tkt_VANGOGH")] },
+      { dayIndex: 2, items: [ticket("tkt_REMBRANDTHUIS"), ticket("tkt_NEMO"), ticket("tkt_SCHEEPVAART")] },
+    ];
+    const t2 = run(only(a, "pass_ATT_AMS_IAT2"), ams, "2027-05-20");
+    check("阿姆斯特丹全部單買 €136", t2.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 136, String(t2.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total));
+    check("Total Experience 2 日：94＋梵谷 25＝€119", pick(t2, "pass_ATT_AMS_IAT2")?.price_total === 119, String(pick(t2, "pass_ATT_AMS_IAT2")?.price_total));
+    // Explorer 3 項：挑最貴的 3 處（國家博物館 26.5、林布蘭 24.5、市立 22.5）→ 44＋梵谷 25＋NEMO 17.5＋海事 20＝106.5
+    const e3 = pick(run(only(a, "pass_ATT_AMS_IAE3"), ams, "2027-05-20"), "pass_ATT_AMS_IAE3");
+    check("Explorer 3 項挑最貴 3 處：44＋25＋17.5＋20＝€106.5", e3?.price_total === 106.5, String(e3?.price_total));
+    // 巴塞隆納手算：第 1 天畢卡索 15＋MNAC 12＋米羅 18＋蒙特惠奇城堡 12、第 2 天聖家堂 26＋CosmoCaixa 8＝91
+    const bcn: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_PICASSO"), ticket("tkt_MNAC"), ticket("tkt_MIRO"), ticket("tkt_MONTJUIC_CASTLE")] },
+      { dayIndex: 2, items: [ticket("tkt_SAGRADA"), ticket("tkt_COSMOCAIXA")] },
+    ];
+    // 2026-12-20 還在 Barcelona Card 的年度內：48h（2 個日曆天）包下聖家堂以外 5 處 → 39＋26＝65
+    const bc = run(only(b, "pass_ATT_BCN_BC48"), bcn, "2026-12-20");
+    check("巴塞隆納全部單買 €91", bc.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 91, String(bc.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total));
+    check("2026-12-20 出發：Barcelona Card 48h 39＋聖家堂 26＝€65", pick(bc, "pass_ATT_BCN_BC48")?.price_total === 65, String(pick(bc, "pass_ATT_BCN_BC48")?.price_total));
+    // Camilla 12-10 選甲：卡片用到當年年底，2027 年的行程不算這張（等 2027 價公布）
+    const bc27 = pick(run(only(b, "pass_ATT_BCN_BC48"), bcn, "2027-05-20"), "pass_ATT_BCN_BC48");
+    check("2027 年出發：Barcelona Card 過了最晚日期，不會算成省錢", !bc27 || bc27.price_total >= 91, String(bc27?.price_total));
+    // Articket 只含畢卡索、MNAC、米羅 → 38＋城堡 12＋聖家堂 26＋CosmoCaixa 8＝84
+    const art = pick(run(only(b, "pass_ATT_BCN_ARTICKET"), bcn, "2027-05-20"), "pass_ATT_BCN_ARTICKET");
+    check("Articket：38＋12＋26＋8＝€84", art?.price_total === 84, String(art?.price_total));
+    // 2026-12-16 盲讀後補「少算」三項（Camilla 選乙）
+    // ① Barcelona Card 折扣清單改算錢：巴特略之家 -€7 → 第 2 天加巴特略：單買 91＋29＝120；BC48 39＋聖家堂 26＋巴特略 22＝87
+    const bcnB: ItineraryDay[] = [bcn[0], { dayIndex: 2, items: [ticket("tkt_SAGRADA"), ticket("tkt_COSMOCAIXA"), ticket("tkt_BATLLO")] }];
+    const bcB = pick(run(only(b, "pass_ATT_BCN_BC48"), bcnB, "2026-12-20"), "pass_ATT_BCN_BC48");
+    check("Barcelona Card 折扣算錢：巴特略之家 29－7＝22 → 39＋26＋22＝€87", bcB?.price_total === 87, String(bcB?.price_total));
+    // ② Amsterdam Travel Ticket：NS「Schiphol 與 Amsterdam 之間」改成區間。機場→中央車站 NS 6.90、GVB 電車 3.70 都涵蓋；
+    //    中央車站→Haarlem 的 NS 不在區間 → 21＋4.90＝25.90
+    const amsLegs: LegInput[] = [
+      { dayIndex: 1, fromName: "史基浦機場", toName: "飯店", status: "ok", options: [{ minutes: 20, fare: 6.9, steps: [{ mode: "rail", operatorName: "NS", lineName: "Sprinter", minutes: 15, fromStop: { name: "Schiphol Airport" }, toStop: { name: "Amsterdam Centraal" } }] }] },
+      { dayIndex: 1, fromName: "飯店", toName: "國家博物館", status: "ok", options: [{ minutes: 15, fare: 3.7, steps: [{ mode: "tram", operatorName: "GVB", lineName: "2", minutes: 12 }] }] },
+      { dayIndex: 1, fromName: "國家博物館", toName: "哈倫", status: "ok", options: [{ minutes: 25, fare: 4.9, steps: [{ mode: "rail", operatorName: "NS", lineName: "Intercity", minutes: 15, fromStop: { name: "Amsterdam Centraal" }, toStop: { name: "Haarlem" } }] }] },
+    ];
+    const ride: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }];
+    const att = pick(run(only(a, "pass_TRN_AMS_ATT1"), ride, "2027-05-20", amsLegs), "pass_TRN_AMS_ATT1");
+    check("Travel Ticket 1 日：機場 NS、GVB 電車涵蓋，去 Haarlem 的 NS 另付 → 21＋4.90＝€25.90", att?.price_total === 25.9, String(att?.price_total));
+    // ③ Barcelona Card Family：Family 頁寫「metro, bus, tram」，TMB、TRAM 改寫清楚 → 地鐵一段涵蓋
+    const bcnLegs: LegInput[] = [{ dayIndex: 1, fromName: "飯店", toName: "動物園", status: "ok", options: [{ minutes: 15, fare: 2.9, steps: [{ mode: "subway", operatorName: "TMB", lineName: "L4", minutes: 10 }] }] }];
+    const fam = run(only(b, "pass_ATT_BCN_BCF72"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [ticket("tkt_ZOO_BCN")] }], "2027-05-20", bcnLegs);
+    const famPick = pick(fam, "pass_ATT_BCN_BCF72");
+    check("Family 72 小時：動物園＋TMB 地鐵都涵蓋 → €112（不另付 €2.90）", famPick?.price_total === 112, String(famPick?.price_total));
   }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）");
   {

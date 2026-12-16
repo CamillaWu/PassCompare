@@ -18,7 +18,14 @@ import { JR_GEO_AREAS } from "./geo-areas-jr";
  */
 interface GeoScopeFix {
   rule: number;
-  was: "map_area" | "listed_stations";
+  /**
+   * all_lines、listed_lines（12-16 加）：條款寫「布達佩斯行政區界內的 BKK 全線、HÉV H5～H9」，
+   * 讀的人照記成全線／列出路線，邊界只留在引文裡。HÉV H5 會開出市界到聖安德烈（Szentendre），
+   * 不加範圍會把市界外那段也算成涵蓋（太樂觀，API 盲讀核對抓到的）
+   */
+  was: "map_area" | "listed_stations" | "all_lines" | "listed_lines";
+  /** 原規則沒有範圍說明（全線、列出路線）時，geo_area 的 note 用這句（照條款怎麼寫範圍） */
+  note?: string;
   areas: string[];
   exceptAreas?: string[];
   certainty: "stated" | "unclear";
@@ -90,6 +97,28 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   pass_RAIL_SSNK: [{ rule: 3, was: "map_area", areas: ["geo_jp_jr_ssnk"], certainty: "stated" }],
   // 北海道段是另一條規則（JR 北海道的站名清單），這裡只換 JR 東日本那條
   pass_RAIL_JRT_SHKD: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_tohoku_south_hokkaido"], certainty: "stated" }],
+  // ---- 布達佩斯（12-16，API 盲讀核對抓到）：BKK 交通票、Budapest Card 條款都寫「布達佩斯行政區界內」 ----
+  // 對話讀把 BKK 記成全線、HÉV 記成 H5～H9，邊界只在引文裡 → HÉV 開到市界外（聖安德烈、格德勒）那段會被算成涵蓋。
+  // HÉV 改成「HÉV 業者＋市界內」：H5～H9 就是全部的 HÉV 路線，不會多算
+  ...Object.fromEntries(["pass_TRN_BUD_BKK24", "pass_TRN_BUD_BKK72"].map(id => [id, [
+    { rule: 0, was: "all_lines" as const, areas: ["geo_hu_budapest"], certainty: "stated" as const, note: "布達佩斯行政區界內（Within the administrative boundaries of Budapest）" },
+    { rule: 1, was: "listed_lines" as const, areas: ["geo_hu_budapest"], certainty: "stated" as const, note: "布達佩斯行政區界內的 HÉV H5、H6、H7、H8、H9" },
+    { rule: 2, was: "map_area" as const, areas: ["geo_hu_budapest"], certainty: "stated" as const },
+    { rule: 3, was: "map_area" as const, areas: ["geo_hu_budapest"], certainty: "unclear" as const, why: "原文只寫「selected suburban buses by VOLÁN」，沒列是哪幾條" },
+  ]])),
+  ...Object.fromEntries(["pass_ATT_BUD_BC24", "pass_ATT_BUD_BC48", "pass_ATT_BUD_BC72", "pass_ATT_BUD_BC96", "pass_ATT_BUD_BC72P"].map(id => [id, [
+    { rule: 0, was: "all_lines" as const, areas: ["geo_hu_budapest"], certainty: "stated" as const, note: "布達佩斯行政區界內的大眾運輸" },
+    { rule: 1, was: "map_area" as const, areas: ["geo_hu_budapest"], certainty: "stated" as const },
+    { rule: 2, was: "map_area" as const, areas: ["geo_hu_budapest"], certainty: "stated" as const },
+  ]])),
+  pass_ATT_BUD_BC72F: [{ rule: 0, was: "all_lines", areas: ["geo_hu_budapest"], certainty: "stated", note: "布達佩斯行政區界內的大眾運輸" }],
+  // ---- 布拉格：PID 24／72 小時票是「布拉格」票（P、0、B 區）、Prague Visitor Pass 的交通也只限布拉格市內。
+  // 用市界當範圍：B 區有一小圈在市界外，那段當範圍外（保守）
+  pass_TRN_PRG_PID24: [{ rule: 0, was: "all_lines", areas: ["geo_cz_prague"], certainty: "stated", note: "布拉格（P、0、B 區）" }],
+  pass_TRN_PRG_PID72: [{ rule: 0, was: "all_lines", areas: ["geo_cz_prague"], certainty: "stated", note: "布拉格（P、0、B 區）" }],
+  ...Object.fromEntries(["pass_ATT_PRG_PVP48", "pass_ATT_PRG_PVP72", "pass_ATT_PRG_PVP120"].map(id => [id, [
+    { rule: 0, was: "all_lines" as const, areas: ["geo_cz_prague"], certainty: "stated" as const, note: "布拉格市內的大眾運輸（不含郊區巴士與火車）" },
+  ]])),
 };
 
 const ALL_AREAS = new Map([...ADMIN_GEO_AREAS, ...TRACED_GEO_AREAS, ...JR_GEO_AREAS].map(a => [a.id, a]));
@@ -129,7 +158,7 @@ export function applyGeoScopes(passes: Pass[]): { passes: Pass[]; geoAreas: GeoA
       rules[fix.rule] = {
         ...rest,
         ...(operators && !fix.dropOperators ? { operators } : {}),
-        scope: { kind: "geo_area", areas: fix.areas, ...(fix.exceptAreas ? { exceptAreas: fix.exceptAreas } : {}), note: noteOf(rule) },
+        scope: { kind: "geo_area", areas: fix.areas, ...(fix.exceptAreas ? { exceptAreas: fix.exceptAreas } : {}), note: noteOf(rule) || fix.note || "" },
         ...(fix.certainty === "unclear" ? { certainty: "unclear" as const, certaintyNote: fix.why } : {}),
       };
       if (fix.keepRest) rules.push({ ...rule, scope: { kind: "map_area", note: fix.keepRest } });

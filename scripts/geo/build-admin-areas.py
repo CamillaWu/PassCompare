@@ -11,7 +11,7 @@
     https://github.com/smartnews-smri/japan-topography  data/municipality/geojson/s0010/
       N03-21_210101.json、N03-21_210101_designated_city.json、prefectures.json
     授權：商用可、免費；要標「國土交通省 國土數值情報（行政區域）」
-  德國：Natural Earth 10m admin-1（公有領域）
+  德國、匈牙利、捷克：Natural Earth 10m admin-1（公有領域）
     https://github.com/nvkelso/natural-earth-vector  geojson/ne_10m_admin_1_states_provinces.geojson
 
 用法：python3 scripts/geo/build-admin-areas.py <下載資料夾>   （需要 shapely）
@@ -41,6 +41,9 @@ def municipality(pref_name, name):
 
 tokyo23 = g([f for f in muni if f["properties"]["N03_001"] == "東京都" and (f["properties"]["N03_004"] or "").endswith("区")])
 bayern = g([f for f in ne if f["properties"].get("name") == "Bayern" and f["properties"].get("adm0_a3") == "DEU"])
+# 布達佩斯、布拉格：首都本身就是一個一級行政區（Natural Earth admin-1 有），條款寫「布達佩斯行政區界內」「布拉格市內」
+budapest = g([f for f in ne if f["properties"].get("name") == "Budapest" and f["properties"].get("adm0_a3") == "HUN"])
+prague = g([f for f in ne if f["properties"].get("name") == "Prague" and f["properties"].get("adm0_a3") == "CZE"])
 
 MLIT = {"url": "https://nlftp.mlit.go.jp/ksj/", "license": "國土交通省 國土數值情報（行政區域），經 SmartNews Media Research Institute japan-topography 簡化；商用可，須標出處"}
 NE = {"url": "https://www.naturalearthdata.com/", "license": "Natural Earth（公有領域）"}
@@ -70,6 +73,9 @@ AREAS = [
          "北九州市", "中間市", "芦屋町", "水巻町", "岡垣町", "遠賀町", "行橋市", "豊前市", "苅田町", "みやこ町", "吉富町", "上毛町", "築上町")]).buffer(0.002)),
          prefecture("佐賀県")]), 0.003, 1000, 0.003, MLIT),
     ("geo_de_bayern", "巴伐利亞（Bayern）", bayern, 0.004, 1000, 0.005, NE),
+    # 城市範圍小、市界附近常有站（布達佩斯的 HÉV 終點站、布拉格的機場），簡化誤差與緩衝都比邦小
+    ("geo_hu_budapest", "布達佩斯（行政區界內）", budapest, 0.001, 500, 0.0003, NE),
+    ("geo_cz_prague", "布拉格（市界內）", prague, 0.001, 500, 0.0003, NE),
 ]
 
 # 邊界是「照官方示意圖對到市町村」的：basis 記成 traced，讓人知道不是條款文字寫的行政區
