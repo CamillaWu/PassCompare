@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, Plus, Share2, X } from "lucide-react";
 import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
+import { coldNote, coldResultText, coldTabLabel } from "@/lib/background/labels";
+import type { RegionStatus } from "@/lib/background/queue";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { findRegion, placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
@@ -251,6 +253,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     return passPicks(viewData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM, tripTicketIds);
   }, [viewData, viewKey, matchedIds, itineraryDays, viewFocus, viewRegion]);
   const handlePicked = (place: PickedPlace): string | void => {
+    // 冷門地區（UJM B 站背景讀取，2026-12-16 草圖流程①）：照樣加進行程，標在別的地區；排隊與說明條由下面的冷門說明處理
+    if (!place.region) {
+      requestAdd({ type: "place", name: place.name, reason: "other_region", regionName: place.coldName, placeId: place.placeId });
+      return `「${place.name}」在${place.coldName}，還沒有通票資料，已加進行程並排進讀取（上方說明排第幾、預計哪天好）`;
+    }
     // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
     if (place.isArea) {
       // 別區的城市（2026-12-09 甲）：左欄切到那個地區的分頁，熱門景點從這個城市開始列
@@ -322,6 +329,43 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 出發日期選填（契約 v3 決定 1）。有填才檢查限定日的票
   const [startDate, setStartDate] = useState<string>("");
+
+  // ---------- 冷門地區排隊（UJM B 站背景讀取，2026-12-16 Camilla 選乙：排隊、每天固定讀；通知選甲：只在網站上） ----------
+  // 行程裡有冷門地區就記一次「有人要這區」；同一個瀏覽器 7 天內再打開只查狀態、不再加人數，免得重新整理就把排隊順序灌上去
+  const [coldStatus, setColdStatus] = useState<Record<string, RegionStatus>>({});
+  const coldKey = colds.map(c => c.name).join("|");
+  useEffect(() => {
+    if (!coldKey) return;
+    const names = coldKey.split("|");
+    const sentKey = (n: string) => `passcompare.bgq.${n}`;
+    const fresh = (n: string) => {
+      try { const at = window.localStorage.getItem(sentKey(n)); return !at || Date.now() - Number(at) > 7 * 86400_000; } catch { return true; }
+    };
+    const toSend = names.filter(fresh);
+    const toAsk = names.filter(n => !toSend.includes(n));
+    const placeOf = (n: string) => {
+      for (const i of [...itineraryDays.flatMap(d => d.items), ...unscheduled]) {
+        if (i.type === "place" && i.reason === "other_region" && i.regionName === n && i.placeId) return i.placeId;
+      }
+      return undefined;
+    };
+    const take = (j: { regions?: RegionStatus[] }) => setColdStatus(prev => ({ ...prev, ...Object.fromEntries((j.regions ?? []).map(r => [r.name, r])) }));
+    if (toSend.length) {
+      fetch("/api/background", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ regions: toSend.map(n => ({ name: n, ...(startDate ? { startDate } : {}), ...(placeOf(n) ? { placeId: placeOf(n) } : {}) })) }),
+      }).then(r => r.json()).then((j: { regions?: RegionStatus[] }) => {
+        take(j);
+        // 真的排進去了才記「送過」：服務連不上時下次打開還會再送
+        for (const r of j.regions ?? []) if (r.status !== "unavailable") try { window.localStorage.setItem(sentKey(r.name), String(Date.now())); } catch { /* 存不了就下次再送 */ }
+      }).catch(() => {});
+    }
+    if (toAsk.length) {
+      fetch(`/api/background?${new URLSearchParams(toAsk.map(n => ["name", n]))}`).then(r => r.json()).then(take).catch(() => {});
+    }
+    // 只在冷門地區有變時送；行程其他地方改了不用重送（出發日、地點 ID 只是排序的參考，第一次送的就夠）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coldKey]);
 
   // 路段由這裡非同步查回來（沒住宿的天是景點之間，決定 44）；查到之前引擎以一趟估算
   const { legsByGroup } = useLegs(legGroups, startDate || undefined);
@@ -938,18 +982,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   return (
                     <button key={`cold-${c.name}`} role="tab" aria-selected={on} onClick={() => setViewCold(c.name)}
                       className={`rounded-full border border-dashed px-3 py-1 text-sm ${on ? "border-slate-500 bg-slate-100 text-slate-700" : "border-slate-300 bg-white text-slate-400 hover:bg-slate-50"}`}>
-                      {c.name}<span className="ml-1.5 text-xs">沒有通票資料</span>
+                      {c.name}<span className="ml-1.5 text-xs">{coldTabLabel(coldStatus[c.name])}</span>
                     </button>
                   );
                 })}
               </div>
             )}
-            {/* 冷門地區說明（乙）：一區一行。熱門地區照常比價，括號說清楚不影響它 */}
-            {colds.map(c => (
-              <p key={`cold-note-${c.name}`} className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                {c.name}還沒有通票資料，{dayRangeText(c.days)}在{c.name}的地點先不算進比價{hotNames.length ? `（不影響${hotNames.join("、")}的比價）` : ""}。其他地區之後會自動在背景查。
-              </p>
-            ))}
+            {/* 冷門地區說明（乙）：一區一行。熱門地區照常比價，說清楚不影響它；排第幾、預計哪天好也寫在這行（背景讀取，2026-12-16） */}
+            {colds.map(c => {
+              const note = coldNote(coldStatus[c.name], c.name, dayRangeText(c.days), hotNames);
+              return (
+                <p key={`cold-note-${c.name}`} className={`rounded-md border px-3 py-2 text-sm ${note.tone === "green" ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+                  {note.text}
+                </p>
+              );
+            })}
         </div>
         
         {/* 示範資料警告：說對哪些是真的、哪些還是手寫（lib/demo-notice.ts，2026-12-07 Camilla 選甲） */}
@@ -1236,7 +1283,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              </p>
            )}
          </div>
-         {comparisons.length ? (
+         {onlyCold ? (
+             // 整份都在冷門地區（2026-12-16 草圖流程②）：以前這裡用借來的北海道資料包算出 ¥0「全部單買最划算」，
+             // 冷門地點根本沒算進去，容易被當成結論。改說還在排隊、這段先不算
+             <div className="space-y-3">
+               {colds.map(c => {
+                 const t = coldResultText(coldStatus[c.name], c.name);
+                 return (
+                   <div key={`cold-result-${c.name}`} className="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-5">
+                     <p className="font-semibold text-slate-800">{t.title}</p>
+                     <p className="mt-1 text-sm text-slate-600">{t.body}</p>
+                   </div>
+                 );
+               })}
+             </div>
+         ) : comparisons.length ? (
              <div className="space-y-6">
                {/* 回來時價格有變（UJM H 站）：放最上面 */}
                {previous && changes.length > 0 && (

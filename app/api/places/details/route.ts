@@ -55,12 +55,26 @@ export async function GET(request: Request) {
     // 國家給起訖點用（v3.9 決定 43）：addressComponents 跟 location、types 同屬 Essentials，不多花錢
     const country = (json.addressComponents as { shortText?: string; types?: string[] }[] | undefined)
       ?.find(c => c.types?.includes("country"))?.shortText;
+    // 冷門地區的城市名（UJM B 站背景讀取，2026-12-16）：不在熱門地區時，用地址裡的城市當排隊的地區名。
+    // 跟貼上行程一樣「地區單位用城市」；addressComponents 本來就查了，不多花錢。沒有市就退到郡、縣
+    const coldName = region ? undefined : cityOf(json.addressComponents);
     return NextResponse.json({
       found: true, ...at, region: region ? { key: region.key, name: region.name } : null, kind: lodgingKind(json.types), foodShop: isFoodOrShop(json.types),
       ...(country ? { countryCode: country } : {}),
+      ...(coldName ? { coldName } : {}),
     });
   } catch (e) {
     fail(netReason(e));
     return NextResponse.json({ found: false, error: "連線失敗" });
   }
+}
+
+type AddressPart = { longText?: string; types?: string[] };
+/** 地址裡的城市：市 → 英國的 postal_town → 郡 → 縣／州 */
+function cityOf(parts: AddressPart[] | undefined): string | undefined {
+  for (const t of ["locality", "postal_town", "administrative_area_level_2", "administrative_area_level_1"]) {
+    const hit = parts?.find(c => c.types?.includes(t))?.longText;
+    if (hit) return hit.slice(0, 40);
+  }
+  return undefined;
 }
