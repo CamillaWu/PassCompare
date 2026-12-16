@@ -55,4 +55,8 @@ export const NO_AUTOMATED: Record<string, string> = {
  * （專案規矩「防機器人擋頁不改 UA 繞過」）。Mac 只補兩種：要跑 JavaScript 才有內容的、從美國連不上或逾時的
  */
 export const MAC_RETRY = (status: string, detail = "") =>
-  (status === "unwatchable" && detail.startsWith("內容太少")) || (status === "error" && /^(逾時|連不上)/.test(detail));
+  (status === "unwatchable" && (detail.startsWith("內容太少") || detail.startsWith("伺服器回 404"))) ||
+  (status === "error" && /^(逾時|連不上)/.test(detail)) ||
+  // 404／410 也讓 Chrome 再開一次（12-16 協調者查到）：單頁 App 對沒跑 JavaScript 的請求一律回 404，
+  // 用瀏覽器開內容正常。真的不見的頁，Chrome 開也是「找不到」，looksNotFound 會認出來、維持原通知。404 不是擋機器人，不算繞過
+  ((status === "error" || status === "changed") && detail.startsWith("頁面不見了"));
