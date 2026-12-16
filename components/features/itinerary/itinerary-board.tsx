@@ -1106,6 +1106,8 @@ function DaySorter({ days, ticketNames, onMove, onClose }: { days: ItineraryDay[
  * 為什麼只講一段共用的原因：沒收錄、餐飲商店、名稱對不上三種原因對使用者結果都一樣（不算進比價），
  * 要分開講得改資料契約，不值得。
  * 位置：手機在行程分頁頂端；桌機放左欄搜尋框下面（2026-12-08 Camilla：不想佔右邊行程的高度）
+ * 只數「已經在行程裡」的地點，不數左邊清單的候選景點。桌機放在左欄清單上方，使用者會以為在數下面那一排，
+ * 所以字面寫成「行程裡有 N 個」（2026-12-16 Camilla：清單明明很多個未查價，卻只寫 1）
  */
 export function UnpricedNote({ days, className = "" }: { days: ItineraryDay[]; className?: string }) {
   const [open, setOpen] = useState(false);
@@ -1115,7 +1117,7 @@ export function UnpricedNote({ days, className = "" }: { days: ItineraryDay[]; c
   return (
     <div className={`mx-1 lg:mx-0 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs leading-relaxed text-slate-500 ${className}`}>
       <p>
-        {n} 個地點「未查價」，不影響比價
+        行程裡有 {n} 個地點「未查價」，不影響比價
         <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="ml-1.5 text-teal-700 underline underline-offset-2">
           {open ? "收起" : "為什麼？"}
         </button>

@@ -96,7 +96,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
     // 冷門地區（UJM B 站背景讀取，2026-12-16 Camilla 選乙＋草圖流程①）：以前只說「沒資料」不讓加；
     // 改成照樣加進行程（標在別的地區），規劃頁會排進讀取、說排第幾。城市本身也照加：冷門地區沒有熱門景點清單可以改列
     if (!res.region) {
-      router.push(`/search?${new URLSearchParams({ q: COLD_HOST, place: s.mainText, pid: s.placeId, cold: res.coldName })}`);
+      router.push(`/search?${new URLSearchParams({ q: COLD_HOST, place: s.mainText, pid: s.placeId, cold: res.coldName, ...(Number.isFinite(res.lat) && Number.isFinite(res.lng) ? { lat: String(res.lat), lng: String(res.lng) } : {}) })}`);
       return;
     }
     // 首頁選到城市：不加進行程，打開地區、熱門景點先列這個城市的（near 只拿來挑城市，不存）
