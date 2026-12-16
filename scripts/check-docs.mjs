@@ -112,5 +112,12 @@ console.log("\n官網原文位置");
   else ok("vault 沒有 04 原文（原文在本機 scripts/private/sources/）");
 }
 
+// 2026-12-16 Camilla：「prompt 應該完整列在規劃書」。全文由 export-prompts 從程式抄進文件，這裡確認沒有落後
+console.log("\nAI 提示詞全文");
+{
+  try { execFileSync("node", [join(ROOT, "scripts/export-prompts.mjs"), "--check"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, VAULT_PROJECT_DIR: VAULT } }); ok("AI prompt 清單的全文跟程式一致"); }
+  catch { fail("AI prompt 清單的全文跟程式不一致（或找不到全文段）：跑 node scripts/export-prompts.mjs"); }
+}
+
 console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");
 process.exit(bad ? 1 : 0);
