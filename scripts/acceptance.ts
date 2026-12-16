@@ -2814,6 +2814,20 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("沒有別的貨幣通票的地區照舊：香港沒有 meta.fx", !buildSegments([{ dayIndex: 1, items: [ticket("tkt_OCEAN_PARK")] }], "hongkong", fxm)[0].data.meta.fx);
   }
 
+  console.log("\n同一天去兩次同一個景點（v3.35，決定 74，2026-12-16 Camilla 選乙）");
+  {
+    const d = getMockData("hokkaido");
+    const base = (out: ReturnType<typeof run>) => out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total;
+    // 五稜郭塔 ¥1,200 → 函館山纜車 ¥1,800 → 五稜郭塔：門票只算一次
+    const again = run(d, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ticket("tkt_HAKODATEYAMA"), ticket("tkt_GORYOKAKU")] }]);
+    check("同一天五稜郭塔去兩次：單買 ¥3,000（門票只算一次）", base(again) === 3000, String(base(again)));
+    const note = again.assumptions.find(a => a.key === "repeat_visit")?.value ?? "";
+    check("計算前提寫「第 1 天「五稜郭塔」去了兩次，門票只算一次」", note.includes("第 1 天") && note.includes("去了兩次") && note.includes("門票只算一次"), note);
+    // 不同天各去一次是兩次參觀，照舊各算
+    const twoDays = run(d, [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU")] }, { dayIndex: 2, items: [ticket("tkt_GORYOKAKU")] }]);
+    check("不同天各去一次：照算兩張 ¥2,400、不寫去兩次", base(twoDays) === 2400 && !twoDays.assumptions.some(a => a.key === "repeat_visit"), String(base(twoDays)));
+  }
+
   console.log("\n依日期的價格（v3.12，決定 46，2026-12-08 Camilla 選乙）");
   {
     const d = getMockData("austria");
