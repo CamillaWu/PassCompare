@@ -47,6 +47,10 @@ import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuo
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
+import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink } from "../lib/monitor/fingerprint";
+import { runMonitor, robotsAllows, type Fetched, type MonitorReport } from "../lib/monitor/run";
+import { monitorTargets } from "../lib/monitor/targets";
+import type { Store } from "../lib/limits";
 
 /**
  * 東京、大阪讀凍結的舊示範資料（2026-12-09）：這兩地門票換成官網價後，
@@ -3062,6 +3066,75 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const k2 = await kind("https://example.com/", { countToSiteLimit: true });
     check("全站每天次數用完：不抓", k2 === "site_limit", k2);
     delete process.env.FETCH_DAILY_SITE_LIMIT;
+  }
+
+  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）");
+  {
+    const page = (body: string) => `<html><head><script>var t=${Date.now()}</script></head><body><nav>ホーム</nav><p>本日 2026年12月16日 晴れ</p>${body}<p>${"お問い合わせ先はこちら。".repeat(40)}</p></body></html>`;
+    const v1 = page("<h2>1日乗車券</h2><p>大人 1,000円</p><p>小児 500円</p>");
+    const lines1 = fingerprintLines(monitorText(v1));
+    check("指紋只抽價格與票價相關的句子（日期、天氣、選單不算）", lines1.length === 2 && lines1.every(l => /円/.test(l)), lines1.join("｜"));
+    const sameDifferentDay = page("<h2>1日乗車券</h2><p>大人 1,000円</p><p>小児 500円</p>").replace("12月16日 晴れ", "12月17日 雨");
+    const d0 = diffFingerprint(lines1.map(lineHash), fingerprintLines(monitorText(sameDifferentDay)));
+    check("只有日期、天氣、script 變：不算有變（不誤報）", d0.addedCount === 0 && d0.removedCount === 0, JSON.stringify(d0));
+    const v2 = page("<h2>1日乗車券</h2><p>大人 1,200円</p><p>小児 500円</p><p>2027年4月1日より運賃を改定します</p>");
+    const d1 = diffFingerprint(lines1.map(lineHash), fingerprintLines(monitorText(v2)));
+    check("價格改了、多一句改定公告：算有變，列出新句子", d1.addedCount === 2 && d1.removedCount === 1 && d1.added.some(l => l.includes("1,200円")), JSON.stringify(d1));
+    const v3 = page("<p>1日乗車券は2027年3月31日をもって販売を終了します。大人 1,000円</p>");
+    check("新句子有「販売を終了」：標可能停售", diffFingerprint(lines1.map(lineHash), fingerprintLines(monitorText(v3))).ended);
+    const sjis = Buffer.from([0x91, 0xe5, 0x90, 0x6c, 0x20, 0x31, 0x2c, 0x30, 0x30, 0x30, 0x89, 0x7e]); // 「大人 1,000円」的 Shift_JIS
+    check("Shift_JIS 的日本官網照編碼解（不然指紋全是亂碼）", decodeHtml(sjis, "text/html; charset=Shift_JIS") === "大人 1,000円", decodeHtml(sjis, "text/html; charset=Shift_JIS"));
+    check("要跑 JS 才有內容的空殼頁：標「沒在盯」，不當作沒變", !!unwatchableReason(monitorText('<div id="root"></div>'), []));
+    check("被 Cloudflare 擋的頁：標被擋", unwatchableReason("Just a moment...", []).includes("Cloudflare"));
+    check("首頁找得到「お知らせ」連結", findNewsLink('<a href="/info/">お知らせ</a><a href="/x">会社案内</a>', "https://www.example.co.jp/") === "https://www.example.co.jp/info/");
+    check("robots.txt：Disallow 的路徑不抓、其他照抓", !robotsAllows("User-agent: *\nDisallow: /private/", "/private/a") && robotsAllows("User-agent: *\nDisallow: /private/", "/tickets/") && robotsAllows("User-agent: Googlebot\nDisallow: /", "/tickets/"));
+
+    const tg = monitorTargets();
+    check("要盯的網址直接用網站上通票存的官方來源（不用搜尋），每頁都對得到通票、網址不重複", tg.length >= 100 && tg.every(t => t.passes.length > 0) && new Set(tg.map(t => t.url)).size === tg.length, `${tg.length} 頁`);
+
+    // 假的官網與記錄：第一天建基準、第二天改價，報告要抓到；抓不到的頁保留舊指紋
+    const text = new Map<string, string>(); const hash = new Map<string, Record<string, string>>(); const nums = new Map<string, number>();
+    const mem: Store = {
+      async get(k) { return nums.get(k) ?? 0; }, async incr(k) { const n = (nums.get(k) ?? 0) + 1; nums.set(k, n); return n; }, async decr(k) { return 0; },
+      async hincr() {}, async hgetall() { return {}; }, async zadd() {}, async zlatest() { return []; },
+      async getText(k) { return text.get(k) ?? null; }, async setText(k, v) { text.set(k, v); },
+      async hgetallText(k) { return { ...(hash.get(k) ?? {}) }; }, async hsetMany(k, f) { hash.set(k, { ...(hash.get(k) ?? {}), ...f }); },
+    };
+    const site: Record<string, string> = {
+      "https://a.example.jp/robots.txt": "User-agent: *\nDisallow: /secret/",
+      "https://a.example.jp/": '<a href="/news/">お知らせ</a>',
+      "https://a.example.jp/news/": '<a href="/news/1">サイトリニューアルのお知らせ</a>',
+      "https://a.example.jp/pass": v1,
+      "https://a.example.jp/app": page('<div id="app"></div>').replace(/<p>[^<]*<\/p>/g, ""),
+    };
+    let down = false;
+    const fetcher = async (u: string): Promise<Fetched> => {
+      if (down && u.endsWith("/pass")) throw new Error("逾時");
+      const b = site[u];
+      return { status: b === undefined ? 404 : 200, url: u, contentType: "text/html; charset=utf-8", body: Buffer.from(b ?? "not found") };
+    };
+    const passes = [{ region: "test", passId: "p1", name: "テスト 1日乗車券" }];
+    const targets = ["pass", "app", "secret/x"].map(p => ({ url: `https://a.example.jp/${p}`, host: "a.example.jp", passes }));
+    const o = { store: mem, fetcher, targets, hostGapMs: 0 };
+    const r1 = await runMonitor({ ...o, now: new Date("2026-12-16T03:00:00Z") }) as MonitorReport;
+    const st = (r: MonitorReport, p: string) => r.pages.find(x => x.url.endsWith(p))?.status;
+    check("第一天：建基準；空殼頁標沒在盯；robots 不准的不抓", st(r1, "/pass") === "baseline" && st(r1, "/app") === "unwatchable" && st(r1, "/secret/x") === "robots" && r1.news[0].status === "baseline", JSON.stringify(r1.pages.map(p => p.status)));
+    site["https://a.example.jp/pass"] = v2;
+    site["https://a.example.jp/news/"] += '<a href="/news/2">2027年4月1日 運賃改定のお知らせ</a><a href="/news/3">年末年始の営業時間</a>';
+    const r2 = await runMonitor({ ...o, now: new Date("2026-12-17T03:00:00Z") }) as MonitorReport;
+    const ch = r2.pages.find(x => x.url.endsWith("/pass"));
+    check("第二天改價：報告列「有變」與新句子", ch?.status === "changed" && !!ch.added?.some(l => l.includes("1,200円")), JSON.stringify(ch));
+    check("新聞頁新標題有「運賃改定」才列出，沒關鍵字的只算數量", r2.news[0].status === "new" && r2.news[0].items?.length === 1 && r2.news[0].otherNew === 1, JSON.stringify(r2.news[0]));
+    down = true;
+    const r3 = await runMonitor({ ...o, now: new Date("2026-12-18T03:00:00Z") }) as MonitorReport;
+    check("抓不到：標錯誤與連續天數，不當作沒變", st(r3, "/pass") === "error" && r3.pages.find(x => x.url.endsWith("/pass"))?.errorDays === 1);
+    down = false;
+    const r4 = await runMonitor({ ...o, now: new Date("2026-12-19T03:00:00Z") }) as MonitorReport;
+    check("抓不到的那天保留舊指紋：隔天恢復跟最後一次好的比（沒變）", st(r4, "/pass") === "same", String(st(r4, "/pass")));
+    await runMonitor({ ...o, now: new Date("2026-12-19T05:00:00Z") });
+    const r6 = await runMonitor({ ...o, now: new Date("2026-12-19T06:00:00Z") });
+    check("同一天最多跑 2 次（防被拿來一直打官網）", "refused" in r6);
+    check("報告只存指紋雜湊與短句，不存整頁原文", ![...hash.values()].some(h => Object.values(h).some(v => v.includes("お問い合わせ"))));
   }
 
   console.log("\n分享連結（2026-12-09 Camilla 選甲：行程放在網址 # 後面）");

@@ -1,0 +1,142 @@
+import { createHash } from "node:crypto";
+
+/**
+ * 每天比對通票官方頁用的「指紋」（PRD 4.2 熱門通票每天比對官方頁，2026-12-16 Camilla 選甲：先只通知、量誤報率）。
+ *
+ * 為什麼不整頁比對：官網每天都有會變但跟票價無關的東西（日期、輪播、天氣、亂數），整頁雜湊幾乎天天「有變」，
+ * 誤報多到沒人會看。所以只抽出「跟錢或停售有關的句子」：有幣別的價格，或出現運賃、改定、販売終了這類字。
+ * 這些句子的集合就是指紋；指紋變了才算這頁有變。
+ *
+ * 只存每句的雜湊值，不存原文：倉庫公開、原文有版權（12-09 決定原文不進 git、不進 iCloud），
+ * 雜湊值夠判斷「有沒有變」，新增的句子在跑的當下就有原文，可以放幾句進報告給人看。
+ */
+
+/** 有幣別的價格。12 種貨幣：現在上線地區用到的（日圓、歐元、瑞郎、英鎊、美元、港幣、澳門幣、韓元、捷克克朗、匈牙利福林）＋台幣 */
+export const PRICE_RE = /[¥￥]\s?\d|\d[\d,]*\s?円|(NT|HK|US|MOP)\$\s?\d|\$\s?\d|€\s?\d|\d[\d.,]*\s?(€|EUR\b|歐元)|CHF\s?\d|\d[\d.,']*\s?CHF|£\s?\d|₩\s?\d|\d[\d,]*\s?원|\d[\d\s.,]*\s?(Kč|CZK\b)|\d[\d\s.,]*\s?(Ft|HUF\b)|\d[\d,]*\s?(日圓|日元)/;
+
+/** 停售、廢止的字（跟 scripts/extract/region-pages.ts 的 ENDED 同一組，再加德法義韓）。報告裡會另外標「可能停售」 */
+export const ENDED_RE = /販売(を)?終了|発売(を)?終了|販売(を)?停止|販売中止|発売中止|受付(を)?終了|取り?扱い?(を)?終了|取扱終了|廃止|停止販售|停售|已停止販售|已下架|no longer (available|sold|on sale)|discontinued|nicht mehr erhältlich|nicht mehr verfügbar|Verkauf eingestellt|n'est plus (disponible|vendu)|non (è|e') più (disponibile|in vendita)|판매\s?(종료|중단)/i;
+
+/** 價格要變的字（PRD 4.2 寫的「運賃、料金、改定、乗車券、フリー、パス」，加各語言的漲價、改價） */
+export const CHANGE_RE = /運賃|料金|改定|値上げ|価格変更|票價|漲價|調整|fare (change|increase)|price (change|increase)|new (fares|prices)|Tarifänderung|Preiserhöhung|neue (Preise|Tarife)|hausse des tarifs|nouveaux tarifs|aumento|nuove tariffe|요금\s?(인상|변경)/i;
+
+/** 新聞頁標題要看的字：照 PRD 4.2 的關鍵字，加票、通票的各語言說法 */
+export const NEWS_RE = new RegExp(`${CHANGE_RE.source}|${ENDED_RE.source}|乗車券|きっぷ|切符|フリー|パス|一日券|1日券|pass\\b|ticket|card\\b|Fahrkarte|Ticket|billet|biglietto|통합권|패스|乘車券|車票|通票`, "i");
+
+/** 依 HTTP 標頭或 <meta> 的編碼解碼。日本官網還有不少 Shift_JIS、EUC-JP，一律當 UTF-8 會變亂碼、指紋全錯 */
+export function decodeHtml(body: Buffer, contentType = ""): string {
+  const fromHeader = contentType.match(/charset=["']?([\w-]+)/i)?.[1];
+  const head = body.subarray(0, 4096).toString("latin1");
+  const fromMeta = head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1];
+  const label = (fromHeader || fromMeta || "utf-8").toLowerCase();
+  try { return new TextDecoder(label).decode(body); } catch { return new TextDecoder("utf-8").decode(body); }
+}
+
+const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", yen: "¥", euro: "€", pound: "£" };
+
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m)
+    .split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+}
+
+/** 防機器人頁（跟 region-pages 同一組）：擋下來的頁不是內容，不能當「沒變」 */
+export function blockedBy(text: string): string {
+  if (!text || text.length > 1500) return "";
+  if (/Incapsula incident|_Incapsula_Resource/i.test(text)) return "Incapsula";
+  if (/Pardon Our Interruption/i.test(text)) return "Imperva";
+  if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
+  if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
+  if (/Request unsuccessful/i.test(text)) return "防機器人系統";
+  return "";
+}
+
+/**
+ * 正規化：全形半形統一、空白壓成一個。不刪數字：價格本身就是要盯的東西。
+ * 一行太長（整段沒換行的說明）先用句號切開，不然一句小字改了整段都算新句子
+ */
+const norm = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim();
+
+export function fingerprintLines(text: string): string[] {
+  const out = new Set<string>();
+  for (const raw of text.split("\n")) {
+    for (const piece of raw.length > 200 ? raw.split(/(?<=[。．.!?！？])\s*/) : [raw]) {
+      const l = norm(piece);
+      if (l.length < 2 || l.length > 400) continue;
+      if (PRICE_RE.test(l) || ENDED_RE.test(l) || CHANGE_RE.test(l)) out.add(l);
+    }
+  }
+  return [...out].sort();
+}
+
+export const lineHash = (l: string) => createHash("sha256").update(l).digest("hex").slice(0, 16);
+export const urlKey = (u: string) => createHash("sha256").update(u).digest("hex").slice(0, 16);
+
+/**
+ * 這頁能不能盯：文字太少（要跑 JavaScript 才有內容的網站，伺服器抓到的只有空殼）或一句跟錢有關的都沒有。
+ * 為什麼要分出來：這種頁每天指紋都一樣（都是空的），不分出來會被當成「沒變」，等於默默沒在盯
+ */
+export function unwatchableReason(text: string, lines: string[]): string {
+  const b = blockedBy(text);
+  if (b) return `被防機器人系統擋（${b}）`;
+  if (text.length < 300) return "內容太少，可能要跑 JavaScript 才看得到";
+  if (!lines.length) return "頁面上沒有價格或票價相關的句子";
+  return "";
+}
+
+export interface FingerprintDiff {
+  /** 新出現的句子（原文，報告用；最多 5 句、每句 160 字） */
+  added: string[];
+  addedCount: number;
+  removedCount: number;
+  /** 新句子裡有停售、廢止的字 */
+  ended: boolean;
+}
+
+export function diffFingerprint(prev: string[], lines: string[]): FingerprintDiff {
+  const before = new Set(prev);
+  const now = new Map(lines.map(l => [lineHash(l), l]));
+  const addedAll = [...now].filter(([h]) => !before.has(h)).map(([, l]) => l);
+  const removedCount = prev.filter(h => !now.has(h)).length;
+  return {
+    added: addedAll.slice(0, 5).map(l => (l.length > 160 ? l.slice(0, 160) + "…" : l)),
+    addedCount: addedAll.length,
+    removedCount,
+    ended: addedAll.some(l => ENDED_RE.test(l)),
+  };
+}
+
+// ---------- 新聞頁 ----------
+
+export interface Link { href: string; title: string }
+
+/** 頁面上的連結（同網站的才要：新聞頁連到外站的通常是廣告或合作夥伴） */
+export function extractLinks(html: string, base: string): Link[] {
+  const out: Link[] = [];
+  let baseHost = "";
+  try { baseHost = new URL(base).hostname.replace(/^www\./, ""); } catch { return out; }
+  for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let href: string;
+    try { href = new URL(m[1], base).toString(); } catch { continue; }
+    if (!/^https?:/.test(href) || new URL(href).hostname.replace(/^www\./, "") !== baseHost) continue;
+    const title = norm(htmlToText(m[2]).replace(/\n/g, " "));
+    if (title) out.push({ href, title });
+  }
+  return out;
+}
+
+/** 首頁上「お知らせ／ニュース／News」那種連結：選文字最像的一個。找不到回 null，報告寫「找不到新聞頁」 */
+const NEWS_LINK = /^(お知らせ|新着情報|ニュース|最新情報|インフォメーション|ニュースリリース|プレスリリース|news|latest news|news ?& ?(updates|events)|topics|information|aktuelles|neuigkeiten|news ?& ?presse|actualités|notizie|novità|최신\s?소식|공지\s?사항|공지|新聞|最新消息|公告)$/i;
+export function findNewsLink(html: string, base: string): string | null {
+  const links = extractLinks(html, base);
+  const exact = links.find(l => NEWS_LINK.test(l.title));
+  if (exact) return exact.href;
+  const byPath = links.find(l => /\/(news|topics|information|info|notice|oshirase)\/?$/i.test(new URL(l.href).pathname));
+  return byPath?.href ?? null;
+}
