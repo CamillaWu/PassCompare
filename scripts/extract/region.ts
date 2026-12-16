@@ -313,7 +313,7 @@ const PASS_RULES = `要列的：周遊券、一日券、多日券、搭到飽的
 只列你在搜尋結果裡實際看到的票。舊頁面、論壇、第三方網站還在賣，不代表官方還在賣：官方頁找不到這張票、或有頁面寫停售時，status 照實寫。`;
 /**
  * 第二步每個請求查 3 家（2026-12-16 第三版清單實跑後改）：不搜尋的清單列了 198 家（博物館 78 家），
- * 一家一個請求要約 US$80。先去掉 AI 自己說「只賣單次票」的（issues_passes=no），剩下的 3 家併一個請求、搜 6 次
+ * 一家一個請求要約 US$80。先去掉 AI 自己說「只賣單次票」的（issues_passes=no），剩下的 3 家併一個請求、搜 5 次
  */
 const operatorPassPrompt = (q: string, ops: { name: string; domain?: string }[]) => `請用網路搜尋下面每一家的票價頁，優先看官網，列出旅客在「${q}」可以用的、這些單位發行或參與的票。每一家都要查：
 ${ops.map(op => `- ${op.name}${op.domain ? `（官網 ${op.domain}）` : ""}`).join("\n")}
@@ -363,7 +363,7 @@ async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[];
   if (process.argv.includes("--list-only")) return { calls: firsts, operators };
   const groups: any[][] = [];
   for (let k = 0; k < operators.length; k += 3) groups.push(operators.slice(k, k + 3));
-  const perOp = await pool(groups, 4, g => ask(operatorPassPrompt(q, g), 6));
+  const perOp = await pool(groups, 4, g => ask(operatorPassPrompt(q, g), 5));
   const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => ask(platformPassPrompt(q, pl), 5));
   return { calls: [...firsts, ...perOp, ...plats], operators };
 }
