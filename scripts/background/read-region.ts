@@ -128,7 +128,8 @@ const NOT_FOUND = /ページが見つかりません|404 Not Found|Page not foun
 
 /** 數字有沒有出現在原句裡（價格 12.50 也認 12,50、12.5） */
 function numberIn(quote: string, n: number): boolean {
-  const q = quote.replace(/\s/g, "");
+  // NFKC：日本官網常用全形數字（３１０円），不轉的話 310 對不上
+  const q = quote.normalize("NFKC").replace(/\s/g, "");
   const forms = new Set([String(n), n.toFixed(2), n.toFixed(2).replace(".", ","), String(n).replace(".", ","), n.toLocaleString("en-US"), n.toLocaleString("de-DE")]);
   return [...forms].some(f => q.includes(f.replace(/\s/g, "")));
 }
