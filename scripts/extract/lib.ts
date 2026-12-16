@@ -147,7 +147,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
       "discount": {"kind":"percent","value":折掉幾%}（條款寫搭這些車只打折、不是免費時才填，例：half price＝50、25% off＝25；免費就省略）,
       "maxRides": 效期內這條規則最多搭幾次（條款寫「單程」填 1、「去回／來回」填 2、「限搭 N 次」填 N；沒寫次數限制就省略）,
       "evidence":[引文]}],
-    "exclusions":[{"nameInTerms":"不能搭或要補費的", "kind":"not_covered"|"surcharge", "note":"…", "evidence":[引文]}]
+    "exclusions":[{"nameInTerms":"不能搭或要補費的", "kind":"not_covered"|"surcharge", "fee":每搭一趟另付的固定金額（surcharge 才填，例：高鐵訂位費；條款寫範圍填上限，沒寫金額就省略。nameInTerms 寫車種名如 TGV、Frecciarossa，一個車種一筆）, "note":"…", "evidence":[引文]}]
   },
   "perks": [出示票券才有的折扣或贈品（票價沒包含）
     {"nameInTerms":"店名或設施名，照抄原文",

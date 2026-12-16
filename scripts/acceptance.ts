@@ -22,7 +22,7 @@ import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
 import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
 import { explain } from "../lib/recommend/goals";
-import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
+import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
@@ -979,6 +979,27 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   const kr = planOnly("seoul", "pass_RAIL_KORAIL2", [step("rail", "코레일", seoulSt, busanSt, 59800), step("rail", "SR", busanSt, suseoSt, 52600)]);
   check("KORAIL PASS 2 日：首爾→釜山 KTX（코레일）涵蓋；釜山→水西 SRT 自付；釜山也掛、效期是 10 天內任選", legPart(kr)?.subtotal === 52600 && !kr?.uncertainSavings
     && getLiveData("busan").passes.some(p => p.id === "pass_RAIL_KORAIL5" && p.price === 275000) && JSON.stringify(getLiveData("seoul").passes.find(p => p.id === "pass_RAIL_KORAIL3")?.validity) === JSON.stringify({ type: "flexible_days", days: 3, withinDays: 10 }), JSON.stringify([kr?.uncertainSavings, legPart(kr)?.details]));
+  // 訂位費（v3.34，決定 73）：條款寫了金額的補費項目，涵蓋但另付；沒寫金額的照舊不涵蓋
+  {
+    const base = getLiveData("seoul").passes.find(p => p.id === "pass_RAIL_KORAIL2")!;
+    const ev = base.transportCoverage!.rules[0].evidence;
+    const withFee = (exclusions: NonNullable<Pass["transportCoverage"]>["exclusions"]): Pass => ({ ...base, id: "pass_TEST_FEE", name: "訂位費（測試）", transportCoverage: { ...base.transportCoverage!, exclusions } });
+    const ktx = (line: string, fare: number): LegInput => ({ dayIndex: 1, fromName: seoulSt.name, toName: busanSt.name, status: "ok", options: [
+      { minutes: 160, fare, steps: [{ mode: "rail", operatorName: "코레일", lineName: line, minutes: 160, fromStop: seoulSt, toStop: busanSt }] },
+    ] });
+    const feeRun = (pass: Pass, legs: LegInput[]) => { const d = getLiveData("seoul"); return run({ ...d, passes: [pass] }, [{ dayIndex: 1, items: [] }], undefined, legs); };
+    const one = feeRun(withFee([{ kind: "surcharge", nameInTerms: "KTX-이음", fee: 5000, evidence: ev }]), [ktx("KTX-이음", 59800), ktx("KTX", 59800)]);
+    const r1 = one.results.find(r => r.planId === "plan_pass_TEST_FEE"), l1 = legPart(r1);
+    check("訂位費：KTX-이음 涵蓋但另付 ₩5,000、一般 KTX 免費；明細寫「另付訂位費」；計算前提列出", l1?.subtotal === 5000 && !r1?.uncertainSavings
+      && l1!.details.some(d => d.includes("另付訂位費")) && one.assumptions.some(a => a.key === "reservation_fee"), JSON.stringify([r1?.uncertainSavings, l1?.details]));
+    const cap = legPart(feeRun(withFee([{ kind: "surcharge", nameInTerms: "KTX-이음", fee: 9000, evidence: ev }]), [ktx("KTX-이음", 6000)]).results.find(r => r.planId === "plan_pass_TEST_FEE"));
+    check("訂位費比票價貴：最多算到票價（₩6,000），不會比單買還貴", cap?.subtotal === 6000, JSON.stringify(cap?.details));
+    const noFee = legPart(feeRun(withFee([{ kind: "surcharge", nameInTerms: "KTX-이음", evidence: ev }]), [ktx("KTX-이음", 59800), ktx("KTX", 59800)]).results.find(r => r.planId === "plan_pass_TEST_FEE"));
+    check("補費沒寫金額：照舊當不涵蓋，KTX-이음 自付全額（一般 KTX 照樣涵蓋）", noFee?.subtotal === 59800, JSON.stringify(noFee?.details));
+    const eur = localizePasses({ ...getLiveData("seoul"), passes: [{ ...withFee([{ kind: "surcharge", nameInTerms: "TGV", fee: 10, evidence: ev }]), currency: "EUR", price: 100 }] },
+      { date: "2026-12-16", twdPer: { TWD: 1, EUR: 36, KRW: 0.024 } });
+    check("訂位費跟著票價換成當地貨幣（€10 → ₩15,000）", eur.data.passes[0].transportCoverage?.exclusions[0].fee === 15000, JSON.stringify(eur.data.passes[0].transportCoverage?.exclusions));
+  }
   check("JR 西日本 4 張售價照官網：¥17,000／19,000／26,000／15,000",
     [["kansai", "pass_RAIL_JRW_KH5", 17000], ["kansai", "pass_RAIL_JRW_KK7", 19000], ["fukuoka", "pass_RAIL_JRW_ALL7", 26000], ["fukuoka", "pass_RAIL_JRW_HY5", 15000]].every(([r, id, v]) => getLiveData(r as string).passes.find(p => p.id === id)?.price === v));
   const priceOf = (region: string, id: string) => getLiveData(region).passes.find(p => p.id === id)?.price;

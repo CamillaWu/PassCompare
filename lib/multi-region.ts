@@ -175,6 +175,8 @@ export function localizePasses(data: SearchResults, fx: FxRates | null | undefin
       // 金額上限與業者的單買價（v3.20）也是通票那個貨幣寫的
       ...(p.valueCap ? { valueCap: { ...p.valueCap, amount: conv(p.valueCap.amount) } } : {}),
       coverage: p.coverage.map(c => (c.capPrice === undefined ? c : { ...c, capPrice: conv(c.capPrice) })),
+      // 訂位費（v3.34）也是通票那個貨幣寫的
+      ...(p.transportCoverage?.exclusions.some(e => e.fee !== undefined) ? { transportCoverage: { ...p.transportCoverage, exclusions: p.transportCoverage.exclusions.map(e => (e.fee === undefined ? e : { ...e, fee: conv(e.fee) })) } } : {}),
     }];
   });
   return { data: { ...data, passes }, rates, names: [...names], skipped: [...skipped] };
