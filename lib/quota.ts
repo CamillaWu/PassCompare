@@ -11,7 +11,7 @@ import { distanceKm } from "./transport/legs";
  * 這裡把拒絕變成「還能用的退路」，不讓畫面壞掉：
  *   - 搜尋框、熱門景點：改用示範資料裡的地點（id 前面加 demo-，details 不查 Google 就能回答）
  *   - 交通路段：回 unavailable，引擎本來就會改用每趟估算
- *   - 冷門地區：背景讀取還沒做；做了之後也要接這裡
+ *   - 冷門地區：排隊只用地點詳情本來就查到的地址（不多查 Google）；讀取用 Claude 搜尋＋官網，不吃這裡的配額
  * 回應裡加 degraded，畫面可以據此顯示一句說明（文字在 DEGRADED.message）。
  */
 export const DEGRADED = {

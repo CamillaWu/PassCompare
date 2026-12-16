@@ -1,3 +1,4 @@
+import { INTERRAIL_ES, INTERRAIL_GLOBAL } from "./interrail";
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { ARTICKET_BARCELONA } from "./extracted/articket-barcelona";
@@ -164,5 +165,8 @@ export const BARCELONA_DATA: CityData = {
     BARCELONA_CARD_48H, BARCELONA_CARD_72H, BARCELONA_CARD_96H, BARCELONA_CARD_120H,
     BARCELONA_CARD_ESSENTIAL_72H, BARCELONA_CARD_ESSENTIAL_96H, BARCELONA_CARD_ESSENTIAL_120H,
     BARCELONA_CARD_FAMILY_72H, BARCELONA_CARD_FAMILY_96H, BARCELONA_CARD_FAMILY_120H,
-    ARTICKET_BARCELONA],
+    ARTICKET_BARCELONA,
+    // 2026-12-16 Interrail 全國鐵路通票（單國＋Global）
+    ...INTERRAIL_ES, ...INTERRAIL_GLOBAL,
+  ],
 };

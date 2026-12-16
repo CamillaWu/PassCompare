@@ -2,6 +2,8 @@ import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { ALPINE_TAKAYAMA } from "./extracted/alpine-takayama";
 import { TAKAYAMA_HOKURIKU } from "./extracted/takayama-hokuriku";
+import { ISE_KUMANO } from "./extracted/ise-kumano";
+import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { NAGOYA_HANDWRITTEN, TAKAYAMA_HANDWRITTEN } from "./nagoya-transport";
 import { NAGOYA_SIGHTSEEING_PASS } from "./extracted/nagoya-sightseeing-pass";
 import { HIDA_AREA_FREE_BUS } from "./extracted/hida-area-free-bus";
@@ -119,5 +121,7 @@ export const NAGOYA_DATA: CityData = {
     ...NAGOYA_HANDWRITTEN, ...TAKAYAMA_HANDWRITTEN,
     NAGOYA_SIGHTSEEING_PASS, HIDA_AREA_FREE_BUS, NOHI_TAKAYAMA_SHINHOTAKA_2DAY, NOHI_OKUHIDA_VALUE,
     ALPINE_TAKAYAMA, TAKAYAMA_HOKURIKU,
+    // 2026-12-16 區域型通票補缺口：伊勢熊野和歌山是從名古屋出發的票，原本只掛在關西；JR Pass 全國都能用
+    ISE_KUMANO, JAPAN_RAIL_PASS_7,
   ],
 };

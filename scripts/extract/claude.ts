@@ -26,7 +26,12 @@ export type Content = { role: "user" | "model"; parts: Part[] };
  * 預設 5。2026-12-16 奧地利 F4 錯誤分析：找票 6 個請求每個都用滿 5 次，漏的 14 個系列有 11 個一次都沒搜過，
  * 所以找票改成依步驟給不同上限（先列營運商 6 次、每家 3 次、售票平台 5 次）
  */
-export interface CallOptions { json?: boolean; search?: boolean; maxSearches?: number }
+export interface CallOptions { json?: boolean; search?: boolean; maxSearches?: number;
+  /**
+   * 讓 Claude 直接讀網頁（web_fetch，2026-12-16 Camilla 同意拿一區比「搜尋＋讀網頁」對「只搜尋」）。
+   * 不另外收工具費，但整頁內容算輸入 token；也是從 Anthropic 的伺服器連，擋伺服器的官網一樣讀不到
+   */
+  fetch?: boolean; maxFetches?: number }
 
 /** 跟 Gemini groundingMetadata 同形狀，下游只讀這兩個欄位 */
 export interface Grounding {
@@ -157,7 +162,10 @@ export async function callClaude(cfg: ClaudeConfig, contents: Content[], opts: C
   // SDK 自己會對 429、5xx、連線中斷重試（指數退避）；設 4 次，跟 Gemini 那邊等待重試的耐心差不多
   client ??= new Anthropic({ apiKey: cfg.apiKey, maxRetries: 4 });
   const messages = toMessages(contents);
-  const tools: Anthropic.ToolUnion[] = opts.search ? [{ type: "web_search_20260318", name: "web_search", max_uses: opts.maxSearches ?? 5 }] : [];
+  const tools: Anthropic.ToolUnion[] = [
+    ...(opts.search ? [{ type: "web_search_20260318" as const, name: "web_search" as const, max_uses: opts.maxSearches ?? 5 }] : []),
+    ...(opts.fetch ? [{ type: "web_fetch_20260318" as const, name: "web_fetch" as const, max_uses: opts.maxFetches ?? 5 }] : []),
+  ];
   let usage: ClaudeUsage | null = null;
   const content: Anthropic.ContentBlock[] = [];
   // 搜尋時伺服器可能回 pause_turn（工具迴圈跑太久先暫停），把目前的內容接回去再要一次；最多 3 輪

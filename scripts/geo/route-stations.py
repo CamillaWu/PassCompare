@@ -31,6 +31,23 @@ SPECS = {
     # 江之島鎌倉 Freepass：小田急只有藤澤～片瀨江之島（兩次讀取都是 OE 藤澤～片瀨江之島）
     "odakyu_fujisawa_enoshima": {"op": "小田急電鉄", "lines": ["江ノ島線"], "from": "藤沢", "to": "片瀬江ノ島",
                                  "note": "小田急江之島線 藤澤～片瀨江之島（官方範圍圖）"},
+    # JR 北海道 Sapporo-Noboribetsu／Sapporo-Furano Area Pass（2026-12-16 區域型通票補缺口）：手冊「Valid area」圖只畫主要站，
+    # 照圖上的線段兩端展開。札幌登別：小樽～岩見澤、札幌～北海道醫療大學、札幌～新千歲機場、南千歲～登別（不含洞爺）
+    "jrh_otaru_iwamizawa": {"op": "北海道旅客鉄道", "lines": ["函館線"], "from": "小樽", "to": "岩見沢",
+                            "note": "JR 函館線 小樽～岩見澤（JR 北海道 Area Pass 手冊範圍圖）"},
+    "jrh_sapporo_iryodaigaku": {"op": "北海道旅客鉄道", "lines": ["函館線", "札沼線"], "from": "札幌", "to": "北海道医療大学",
+                                "note": "JR 函館線＋札沼線 札幌～北海道醫療大學（札幌登別 Area Pass 手冊範圍圖）"},
+    "jrh_sapporo_airport": {"op": "北海道旅客鉄道", "lines": ["函館線", "千歳線"], "from": "札幌", "to": "新千歳空港",
+                            "note": "JR 函館線＋千歲線 札幌～新千歲機場（JR 北海道 Area Pass 手冊範圍圖）"},
+    "jrh_minamichitose_noboribetsu": {"op": "北海道旅客鉄道", "lines": ["千歳線", "室蘭線"], "from": "南千歳", "to": "登別",
+                                      "note": "JR 千歲線＋室蘭線 南千歲～登別（札幌登別 Area Pass 手冊範圍圖，不含洞爺）"},
+    # 札幌富良野：小樽～旭川、札幌～新千歲機場、瀧川～富良野、旭川～美瑛～富良野（不含 TOMAMU）
+    "jrh_otaru_asahikawa": {"op": "北海道旅客鉄道", "lines": ["函館線"], "from": "小樽", "to": "旭川",
+                            "note": "JR 函館線 小樽～旭川（札幌富良野 Area Pass 手冊範圍圖）"},
+    "jrh_takikawa_furano": {"op": "北海道旅客鉄道", "lines": ["根室線"], "from": "滝川", "to": "富良野",
+                            "note": "JR 根室線 瀧川～富良野（札幌富良野 Area Pass 手冊範圍圖）"},
+    "jrh_asahikawa_furano": {"op": "北海道旅客鉄道", "lines": ["富良野線"], "from": "旭川", "to": "富良野",
+                             "note": "JR 富良野線 旭川～美瑛～富良野（札幌富良野 Area Pass 手冊範圍圖）"},
 }
 
 def codes(name, spec):

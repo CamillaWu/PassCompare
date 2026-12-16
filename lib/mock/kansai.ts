@@ -1,11 +1,14 @@
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
-import { JAPAN_ACCESS } from "./japan-access";
 import { KANSAI_DAY_PASSES } from "./kansai-day-passes";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { TAKAYAMA_HOKURIKU } from "./extracted/takayama-hokuriku";
 import { ISE_KUMANO } from "./extracted/ise-kumano";
 import { SSNK } from "./extracted/ssnk";
+import { JRW_KANSAI_HIROSHIMA } from "./extracted/jrw-kansai-hiroshima";
+import { JRW_KANSAI_HOKURIKU } from "./extracted/jrw-kansai-hokuriku";
+import { JRW_ALL_AREA } from "./extracted/jrw-all-area";
+import { JRW_HOKURIKU_ARCH } from "./extracted/jrw-hokuriku-arch";
 import { OSAKA_AMAZING_1 } from "./extracted/osaka-amazing-1";
 import { OSAKA_AMAZING_2 } from "./extracted/osaka-amazing-2";
 import { OSAKA_AMAZING_KIX28 } from "./extracted/osaka-amazing-kix28";
@@ -91,7 +94,6 @@ export const KANSAI_DATA: CityData = {
     },
     {
       id: "attr_OSA_002", googlePlaceIds: ["ChIJJ_AZutLgAGARwYqBzSs8DkM"], cityName: "大阪",
-      access: JAPAN_ACCESS.attr_OSA_002,
       name: "大阪城天守閣 (Osaka Castle)", aliases: ["大阪城天守閣", "Osaka Castle Museum", "Osaka Castle Main Tower"],
       location: { lat: 34.6873, lng: 135.5262 },
       isPopular: true,
@@ -105,7 +107,6 @@ export const KANSAI_DATA: CityData = {
     },
     {
       id: "attr_OSA_003", googlePlaceIds: ["ChIJbyd0kIjmAGAR_crecCbjwlc"], cityName: "大阪",
-      access: JAPAN_ACCESS.attr_OSA_003,
       name: "梅田藍天大廈 (Umeda Sky Building)", aliases: ["梅田スカイビル 空中庭園展望台", "Umeda Sky Building KUCHU-TEIEN OBSERVATORY", "空中庭園展望台"],
       location: { lat: 34.7053, lng: 135.4903 },
       isPopular: true,
@@ -329,5 +330,10 @@ export const KANSAI_DATA: CityData = {
     TAKAYAMA_HOKURIKU,
     ISE_KUMANO,
     SSNK,
+    // 2026-12-16 區域型通票補缺口：JR 西日本的關西出發區域票（往廣島、往北陸、全區）。
+    // 全區票同時在福岡出現，關西＋福岡的行程會合成一段比（lib/multi-region.ts）
+    JRW_KANSAI_HIROSHIMA, JRW_KANSAI_HOKURIKU, JRW_ALL_AREA,
+    // 北陸拱型 Pass：東京經北陸到關西，同一張也掛東京，東京＋京都的行程會合成一段比
+    JRW_HOKURIKU_ARCH,
   ],
 };

@@ -35,6 +35,7 @@ import { z } from "zod";
  *  - v3.32（決定 69）：門票加居民價 residentPrice（歐洲經濟區 EEA 內外分價）；比價請求加使用者身分 residency
  *  - v3.33（決定 70）：涵蓋範圍加 geo_area（地理範圍），資料包加範圍表 geoAreas；範圍只寫行政區或只有區域圖的票改用它
  *  - v3.33.1（2026-12-12 程式審查）：欄位不變；time_window 的時刻限 HH:MM
+ *  - v3.34（決定 73，2026-12-16）：排除項目 surcharge 可填 fee（每趟訂位費），涵蓋的車段算「通票＋訂位費」
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
@@ -540,6 +541,12 @@ export const TransportCoverageSchema = z.object({
     nameInTerms: z.string(),
     kind: z.enum(["not_covered", "surcharge"]),
     note: z.string().optional(),
+    /**
+     * 每搭一趟要另付的固定金額（v3.34，決定 73）。只有 surcharge 才填，用通票標價的貨幣。
+     * 為什麼要有：歐洲全國鐵路通票搭高鐵（TGV、Frecciarossa）要另付訂位費，只能當「不涵蓋」會把通票算得太不划算。
+     * 條款寫範圍填上限（保守）；沒寫金額不填，照舊當不涵蓋
+     */
+    fee: z.number().nonnegative().optional(),
     evidence,
   })).default([]),
 });

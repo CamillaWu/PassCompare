@@ -10,6 +10,10 @@ import { FUKUOKA_JR_KYUSHU_NORTH_5 } from "./extracted/fukuoka-jr-kyushu-north-5
 import { FUKUOKA_SUNQ_NORTH_2 } from "./extracted/fukuoka-sunq-north-2";
 import { FUKUOKA_SUNQ_NORTH_3 } from "./extracted/fukuoka-sunq-north-3";
 import { SSNK } from "./extracted/ssnk";
+import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
+import { JR_KYUSHU_ALL_3 } from "./extracted/jr-kyushu-all-3";
+import { JR_KYUSHU_ALL_5 } from "./extracted/jr-kyushu-all-5";
+import { JR_KYUSHU_ALL_7 } from "./extracted/jr-kyushu-all-7";
 
 // ==========================================
 // 熊本＋阿蘇
@@ -79,5 +83,7 @@ export const KUMAMOTO_DATA: CityData = {
     ...KUMAMOTO_HANDWRITTEN,
     WAKUWAKU_1DAY_1, WAKUWAKU_1DAY_KENAI, JR_KYUSHU_SOUTH_3, SUNQ_SOUTH_3,
     FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_2, FUKUOKA_SUNQ_NORTH_3, SSNK,
+    // 2026-12-16 區域型通票補缺口：JR Pass 全國都能用；全九州 3／5／7 日
+    JAPAN_RAIL_PASS_7, JR_KYUSHU_ALL_3, JR_KYUSHU_ALL_5, JR_KYUSHU_ALL_7,
   ],
 };
