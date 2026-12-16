@@ -1,3 +1,4 @@
+import { INTERRAIL_AT, INTERRAIL_GLOBAL } from "./interrail";
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { WIEN_24H } from "./extracted/wien-24h";
@@ -271,5 +272,8 @@ export const AUSTRIA_DATA: CityData = {
       ],
     },
   ],
-  passes: [WIEN_24H, WIEN_7D, VIENNA_CITY_CARD_24H, SALZBURG_CARD_24, SALZBURG_CARD_48, SALZBURG_CARD_72],
+  passes: [WIEN_24H, WIEN_7D, VIENNA_CITY_CARD_24H, SALZBURG_CARD_24, SALZBURG_CARD_48, SALZBURG_CARD_72,
+    // 2026-12-16 Interrail 全國鐵路通票（單國＋Global）
+    ...INTERRAIL_AT, ...INTERRAIL_GLOBAL,
+  ],
 };

@@ -195,6 +195,8 @@ interface LegChoice {
   /** 為什麼不確定 */
   uncertainNotes?: string[];
   fastestMinutes?: number;
+  /** 通票涵蓋但另付的訂位費合計（v3.34，已算進 cost） */
+  fee?: number;
 }
 
 interface EvalContext {
@@ -1118,12 +1120,12 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         // 這個走法自己用掉的次數：同一走法兩段都靠同一條單程規則，第二段就不算涵蓋
         const pending = new Map<string, number>();
         // ratio：這一小段要付票價的幾成（免費 0、5 折 0.5），v3.22
-        const steps = option.steps.map((step): { state: StepState; by?: PreparedPass; ratio?: number } => {
+        const steps = option.steps.map((step): { state: StepState; by?: PreparedPass; ratio?: number; fee?: number } => {
           let state: StepState = "no";
           let by: PreparedPass | undefined;
-          let capped: { p: PreparedPass; key: string } | undefined;
+          let capped: { p: PreparedPass; key: string; fee?: number } | undefined;
           // 只打折的票先記著，看有沒有別張免費或折更多；折扣不疊加，取最便宜的一張（決定 58）
-          let cheapest: { p: PreparedPass; ratio: number } | undefined;
+          let cheapest: { p: PreparedPass; ratio: number; fee?: number } | undefined;
           for (const p of usable) {
             const rules = p.pass.transportCoverage!.rules;
             const exhausted = new Set<number>();
@@ -1137,21 +1139,24 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
               const off = rules[s.rule!].discount?.value;
               if (off !== undefined) {
                 const ratio = (100 - off) / 100;
-                if (ratio < 1 && (!cheapest || ratio < cheapest.ratio)) cheapest = { p, ratio };
+                if (ratio < 1 && (!cheapest || ratio < cheapest.ratio)) cheapest = { p, ratio, fee: s.fee };
                 continue;
               }
               // 同一段兩張票都能涵蓋時，先用沒有次數上限的，把有限的次數留著
-              if (rules[s.rule!].maxRides === undefined) return { state: s.state, by: p, ratio: 0 };
-              if (!capped) capped = { p, key: ruleKey(p, s.rule!) };
+              // 不用訂位費的票優先（v3.34）：同一段一張免費、一張要付訂位費，用免費那張
+              if (rules[s.rule!].maxRides === undefined && !s.fee) return { state: s.state, by: p, ratio: 0 };
+              if (!capped || (capped.fee && !s.fee)) capped = { p, key: ruleKey(p, s.rule!), fee: s.fee };
               continue;
             }
             if (s.state === "uncertain" && state === "no") { state = s.state; by = p; }
           }
           if (capped) {
-            pending.set(capped.key, (pending.get(capped.key) ?? 0) + 1);
-            return { state: "covered" as StepState, by: capped.p, ratio: 0 };
+            // 要付訂位費、沒有次數上限的票不佔次數（key 只對有上限的規則有意義）
+            if (capped.p.pass.transportCoverage!.rules.some((r, i) => ruleKey(capped!.p, i) === capped!.key && r.maxRides !== undefined))
+              pending.set(capped.key, (pending.get(capped.key) ?? 0) + 1);
+            return { state: "covered" as StepState, by: capped.p, ratio: 0, fee: capped.fee };
           }
-          if (cheapest) return { state: "covered" as StepState, by: cheapest.p, ratio: cheapest.ratio };
+          if (cheapest) return { state: "covered" as StepState, by: cheapest.p, ratio: cheapest.ratio, fee: cheapest.fee };
           return { state, by };
         });
         const allCovered = option.steps.length > 0 && steps.every(s => s.state === "covered");
@@ -1160,13 +1165,17 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）。
         // 有打折的小段：票價只有整段一個數字，整段照折最少的那段算（v3.22，決定 58，寧可少算）
         const ratio = Math.max(0, ...steps.map(st => st.ratio ?? 0));
-        const optionCost = option.steps.length === 0 ? 0 : allCovered ? fare * ratio : fare;
-        const optimisticCost = option.steps.length === 0 ? 0 : noneMissing ? fare * ratio : fare;
+        // 訂位費（v3.34）：涵蓋的小段各付各的，加總；不會超過整趟單買票價（比票還貴的話使用者會直接買票）
+        const fees = steps.reduce((sum, st) => sum + (st.state === "covered" ? st.fee ?? 0 : 0), 0);
+        const withFee = Math.min(fare, fare * ratio + fees);
+        const optionCost = option.steps.length === 0 ? 0 : allCovered ? withFee : fare;
+        const optimisticCost = option.steps.length === 0 ? 0 : noneMissing ? withFee : fare;
         const choice: LegChoice = {
           leg,
           option,
           cost: optionCost,
           coveredBy: allCovered ? [...new Set(steps.map(s => s.by!.pass.id))] : undefined,
+          fee: allCovered && fees > 0 ? fees : undefined,
         };
         if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) {
           best = choice;
@@ -1239,7 +1248,8 @@ function capSelfPaid(legChoices: LegChoice[], ridesCoveredBy: Map<number, string
 /** 一段搭車對一張票的判斷：涵蓋、不確定（v3.3，決定 26）、不涵蓋 */
 type StepState = "covered" | "uncertain" | "no";
 /** rule：涵蓋時是哪一條規則（第幾條），扣次數上限用 */
-interface StepResult { state: StepState; rule?: number }
+/** fee：這段涵蓋但要另付的訂位費（v3.34，決定 73） */
+interface StepResult { state: StepState; rule?: number; fee?: number }
 
 
 /** 公車站附近的範圍：兩端離清單上的站多近才算在範圍內 */
@@ -1366,7 +1376,7 @@ function coversStepCached(
   }
   for (const x of hit.unmatched) unmatched.add(x);
   for (const x of hit.notes) uncertainNotes.add(x);
-  return { state: hit.state, rule: hit.rule };
+  return { state: hit.state, rule: hit.rule, fee: hit.fee };
 }
 
 /**
@@ -1389,7 +1399,10 @@ function coversStep(
 ): StepResult {
   const tc = pass.transportCoverage!;
   const text = normalizeName(`${step.operatorName}${step.lineName}`);
-  if (tc.exclusions.some(e => text.includes(normalizeName(e.nameInTerms)))) return { state: "no" };
+  // 排除項目：不能搭、或要補費但沒寫多少錢 → 不涵蓋；要補費而且有金額（v3.34 訂位費）→ 照規則判斷，涵蓋的話另付這筆
+  const hits = tc.exclusions.filter(e => text.includes(normalizeName(e.nameInTerms)));
+  if (hits.some(e => e.kind === "not_covered" || e.fee === undefined)) return { state: "no" };
+  const fee = hits.length > 0 ? Math.max(...hits.map(e => e.fee!)) : undefined;
 
   let operatorMatched = false;
   let operatorMissed = false;
@@ -1449,7 +1462,7 @@ function coversStep(
     }
     if (!inScope) continue;
     if (!rule.certainty || rule.certainty === "stated") {
-      if (!rule.discount) return { state: "covered", rule: ruleIndex };
+      if (!rule.discount) return { state: "covered", rule: ruleIndex, fee };
       if (discounted === undefined || rule.discount.value > tc.rules[discounted].discount!.value) discounted = ruleIndex;
       continue;
     }
@@ -1457,7 +1470,7 @@ function coversStep(
     const why = rule.certainty === "conflicting" ? "不同官方來源說法不一致" : "條款沒寫清楚";
     uncertainNotes.add(`「${name}」對「${segment}」${why}${rule.certaintyNote ? `：${rule.certaintyNote}` : ""}`);
   }
-  if (discounted !== undefined) return { state: "covered", rule: discounted };
+  if (discounted !== undefined) return { state: "covered", rule: discounted, fee };
   if (uncertain) return { state: "uncertain" };
   // 只有「同交通方式的規則都對不上業者」才算業者對不上；業者對上但範圍外，不是名稱問題
   if (operatorMissed && !operatorMatched) unmatched.add(step.operatorName);
@@ -1666,7 +1679,8 @@ function buildResult(a: BuildArgs): ComparisonResult {
         ? `（比最快多 ${c.option.minutes - c.fastestMinutes} 分）` : "";
       const byNames = c.coveredBy?.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、");
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
-        ? c.cost > 0 ? `用「${byNames}」打折，自付 ${sym}${amountText(c.cost)}` : `由「${byNames}」涵蓋`
+        ? c.fee ? `由「${byNames}」涵蓋，另付訂位費 ${sym}${amountText(c.cost)}`
+          : c.cost > 0 ? `用「${byNames}」打折，自付 ${sym}${amountText(c.cost)}` : `由「${byNames}」涵蓋`
         : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : c.option.fareNote ? `（${c.option.fareNote}）` : ""}`;
       const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
       return `${label}：${how}，${c.option.minutes} 分${slower}，${paid}${maybe}`;
@@ -1986,6 +2000,14 @@ function buildAssumptions(
       key: "flexible_days",
       label: "幾天內任選幾天的通票",
       value: "一天以日曆日算（不是 24 小時），第一次使用那天一定算第 1 天；其他日子挑這張票能省最多的幾天，只看這張票自己，沒有跟其他通票一起挑",
+    });
+  }
+  // 訂位費（v3.34，決定 73）：靠路線名稱辨認車種，路線資料沒寫車種的段沒加，可能算少，要讓使用者看得到（規則 3）
+  if (prepared.some(p => p.pass.transportCoverage?.exclusions.some(e => e.fee !== undefined))) {
+    list.push({
+      key: "reservation_fee",
+      label: "高鐵訂位費",
+      value: "必須訂位的列車（例：TGV、Frecciarossa）靠路線名稱辨認，用通票搭要另付條款寫的訂位費（寫範圍的照上限算）；路線資料沒寫車種的那段沒加訂位費，實際可能多付",
     });
   }
   if (prepared.some(p => p.pass.valueCap)) {
