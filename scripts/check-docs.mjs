@@ -129,8 +129,8 @@ console.log("\n功能規格 ↔ 驗收題");
     const rules = new Map(); // 編號 → 驗收欄寫什麼
     for (const f of readdirSync(join(VAULT, dir)).filter(n => n.endsWith(".md"))) {
       const text = read(`${dir}/${f}`);
-      // 寫法一：### 規則 N.M：標題 ……（下面一行 - **驗收**：…）
-      for (const m of text.matchAll(/^### 規則 (\d+\.\d+)[：:][^\n]*\n([\s\S]*?)(?=^### |^## |^---$|(?![\s\S]))/gm)) {
+      // 寫法一：#### 規則 N.M：標題（照 Project Note 模板放在「2.2 業務規則」底下） ……（下面一行 - **驗收**：…）
+      for (const m of text.matchAll(/^#{3,4} 規則 (\d+\.\d+)[：:][^\n]*\n([\s\S]*?)(?=^#{2,4} |^\*\*〈|^---$|(?![\s\S]))/gm)) {
         const v = m[2].match(/^- \*\*驗收\*\*：(.*)$/m);
         rules.set(m[1], v ? v[1] : "");
       }
