@@ -86,6 +86,19 @@ const SUIZENJI = ["水前寺成趣園 官網", "https://www.suizenji.or.jp/"] as
 const DMM = ["DMM Kariyushi 水族館 官網 交通", "https://kariyushi-aquarium.com/access/"] as const;
 const RYUKYUMURA = ["琉球村 官網 交通", "https://www.ryukyumura.co.jp/information/"] as const;
 
+const FUK_TOWER = ["福岡塔 官網 交通", "https://www.fukuokatower.co.jp/access/"] as const;
+const FUK_MARINE = ["海之中道海洋世界 官網 交通", "https://marine-world.jp/access/"] as const;
+const FUK_KYUHAKU = ["九州國立博物館 官網 交通", "https://www.kyuhaku.jp/visit/visit_map.html"] as const;
+const FUK_YANAGAWA = ["柳川觀光開發（松月乘船場）官網", "https://www.yanagawakk.co.jp/"] as const;
+const FUK_KRHM = ["九州鐵道紀念館 官網 交通", "https://www.k-rhm.jp/access/"] as const;
+const FUK_CHINOIKE = ["血池地獄 官網 交通", "https://chinoike.com/access"] as const;
+const FUK_KOKURA = ["小倉城 官網 交通（巴士沒寫業者，不放）", "https://kokura-castle.jp/access/"] as const;
+const FUK_MUSEUM = ["福岡市博物館 官網 交通（地下鐵沒寫下車站，不放）", "https://museum.city.fukuoka.jp/about/access.html"] as const;
+const FUK_FAAM = ["福岡亞洲美術館 官網 交通", "https://faam.city.fukuoka.lg.jp/guidance/access/"] as const;
+const FUK_MACHIYA = ["博多町家故鄉館 官網 交通", "https://hakatamachiya.com/access/"] as const;
+const FUK_UMINAKA = ["海之中道海濱公園 官網 交通", "https://uminaka-park.jp/other/access/"] as const;
+const FUK_KANMON = ["關門海峽博物館（門司港懷舊官網）", "https://mojiko-retoro9.jp/spot/kanmon_kaikyo_museum/"] as const;
+
 export const JAPAN_ACCESS: Record<string, Access[]> = {
   // ---- 東京 ----
   attr_TYO_001: [
@@ -350,6 +363,44 @@ export const JAPAN_ACCESS: Record<string, Access[]> = {
     a("bus", "函館バス", "96系統", "熱帯植物園前", ...HKD_ECO),
     a("tram", "函館市電", "市電", "湯の川", ...HKD_ECO),
   ],
+  // ---- 福岡（2026-12-16，改票價的串合併後補）：各景點官網交通頁照抄 ----
+  attr_FUK_001: [
+    a("bus", "西日本鉄道", "306", "TNC放送会館前", ...FUK_TOWER),
+    a("bus", "西日本鉄道", "306", "福岡タワー南口", ...FUK_TOWER),
+    a("subway", "福岡市交通局", "空港線", "西新駅", ...FUK_TOWER),
+  ],
+  attr_FUK_002: [a("rail", "JR九州", "香椎線", "海ノ中道駅", ...FUK_MARINE)],
+  attr_FUK_003: [a("rail", "西日本鉄道", "太宰府線", "西鉄太宰府駅", ...FUK_KYUHAKU)],
+  attr_FUK_004: [a("rail", "西日本鉄道", "天神大牟田線", "西鉄柳川駅", ...FUK_YANAGAWA)],
+  attr_FUK_005: [a("rail", "JR九州", "鹿児島本線", "門司港駅", ...FUK_KRHM)],
+  attr_FUK_006: [
+    a("rail", "JR九州", "日豊本線", "亀川駅", ...FUK_CHINOIKE),
+    a("bus", "亀の井バス", "26", "血の池地獄前", ...FUK_CHINOIKE),
+  ],
+  attr_FUK_007: [
+    a("rail", "JR九州", undefined, "小倉駅", ...FUK_KOKURA),
+    a("rail", "JR九州", undefined, "西小倉駅", ...FUK_KOKURA),
+  ],
+  attr_FUK_008: [
+    a("bus", "西日本鉄道", undefined, "博物館北口", ...FUK_MUSEUM),
+    a("bus", "西日本鉄道", undefined, "博物館南口", ...FUK_MUSEUM),
+  ],
+  attr_FUK_009: [
+    a("subway", "福岡市交通局", "空港線", "中洲川端駅", ...FUK_FAAM),
+    a("bus", "西日本鉄道", undefined, "川端町・博多座前", ...FUK_FAAM),
+  ],
+  attr_FUK_010: [
+    a("subway", "福岡市交通局", "空港線", "祇園駅", ...FUK_MACHIYA),
+    a("subway", "福岡市交通局", "七隈線", "櫛田神社前駅", ...FUK_MACHIYA),
+    a("rail", "JR九州", undefined, "博多駅", ...FUK_MACHIYA),
+    a("bus", "西日本鉄道", undefined, "祇園町", ...FUK_MACHIYA),
+    a("bus", "西日本鉄道", undefined, "キャナルシティ博多前", ...FUK_MACHIYA),
+  ],
+  attr_FUK_011: [
+    a("rail", "JR九州", "香椎線", "海ノ中道駅", ...FUK_UMINAKA),
+    a("rail", "JR九州", "香椎線", "西戸崎駅", ...FUK_UMINAKA),
+  ],
+  attr_FUK_012: [a("rail", "JR九州", "鹿児島本線", "門司港駅", ...FUK_KANMON)],
   // ---- 東京 GRUTTO Pass 設施（資料在 tokyo-grutto-access.ts，這裡轉成 Access 並補座標）----
   ...Object.fromEntries(Object.entries(GRUTTO_ACCESS_ROWS).map(([no, f]) => [
     `attr_TYO_G${no}`,
@@ -464,4 +515,26 @@ export const JAPAN_HUB_ACCESS: Record<string, Access[]> = {
   阿蘇站: [a("rail", "JR九州", "豊肥本線", "阿蘇駅", ...N02)],
   // ---- 沖繩 ----
   那霸機場: [a("monorail", "沖縄都市モノレール", "ゆいレール", "那覇空港駅", ...N02)],
+  // ---- 福岡（N02）----
+  福岡機場: [a("subway", "福岡市交通局", "空港線", "福岡空港駅", ...N02)],
+  博多站: [
+    a("rail", "JR九州", "鹿児島本線", "博多駅", ...N02),
+    a("subway", "福岡市交通局", "空港線", "博多駅", ...N02),
+    a("subway", "福岡市交通局", "七隈線", "博多駅", ...N02),
+  ],
+  "西鐵福岡（天神）站": [
+    a("rail", "西日本鉄道", "天神大牟田線", "西鉄福岡（天神）駅", ...N02),
+    a("subway", "福岡市交通局", "空港線", "天神駅", ...N02),
+    a("subway", "福岡市交通局", "七隈線", "天神南駅", ...N02),
+  ],
+  西鐵太宰府站: [a("rail", "西日本鉄道", "太宰府線", "西鉄太宰府駅", ...N02)],
+  西鐵柳川站: [a("rail", "西日本鉄道", "天神大牟田線", "西鉄柳川駅", ...N02)],
+  門司港站: [a("rail", "JR九州", "鹿児島本線", "門司港駅", ...N02)],
+  小倉站: [
+    a("rail", "JR九州", "鹿児島本線", "小倉駅", ...N02),
+    a("rail", "JR九州", "日豊本線", "小倉駅", ...N02),
+    a("monorail", "北九州高速鉄道", "小倉線", "小倉駅", ...N02),
+  ],
+  由布院站: [a("rail", "JR九州", "久大本線", "由布院駅", ...N02)],
+  別府站: [a("rail", "JR九州", "日豊本線", "別府駅", ...N02)],
 };
