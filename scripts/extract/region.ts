@@ -265,6 +265,83 @@ ${scopeText ?? SCOPE[focus]}
 只輸出 JSON，不要其他文字：
 {"passes":[{"name":"票的正式名稱（當地語言）","name_zh":"中文名稱（有的話）","issuer":"發行單位","kind":"transport（交通）| attraction（景點套票）| combo（交通＋景點）","price":"大人價格與幣別，查不到寫空字串","urls":["你在搜尋結果裡看到、介紹這張票的網址"],"note":"補充"}]}`;
 
+/**
+ * --operators（2026-12-16 Camilla 選乙）：先列發票單位，再逐家查官網，最後用售票平台目錄補漏。
+ *
+ * 為什麼：奧地利 ① 用 Claude 跑 17／31，漏的 14 個系列有 11 個是「整家營運商一次都沒被搜到」（ÖBB、機場快線、
+ * 區域交通聯盟、景點集團），不是搜到又丟掉。一次問「列出所有通票」，模型只會搜最熱門的幾家；人查第一輪也是照營運商
+ * 一家一家查才找全，這裡把同一個做法寫成程式。
+ *
+ * 類別清單只寫所有地區都通用的類別（國鐵、交通聯盟、機場、觀光局…），不寫任何票名或公司名：
+ * 寫了就等於把標準答案告訴 AI（見檔頭）。「住宿客拿到的卡」是範圍對齊（標準答案算 Guest Mobility Ticket，
+ * 舊問法寫「買來省錢」把它排除了），跟 159 行把來回票、回數券補進問法是同一種情況。
+ *
+ * 售票平台依地區挑（規則層，不算插手）：Jorudan 只賣日本的票，奧地利那次 5 次搜尋 0 筆；GetYourGuide 是歐美主要平台。
+ */
+const OPERATOR_KINDS = `1. 國家鐵路、私人鐵路
+2. 城市與區域的大眾運輸公司，以及好幾家公司共用票價的交通聯盟
+3. 機場進市區的鐵路與巴士
+4. 觀光局、旅遊局（城市卡、地區卡、住宿客拿到的卡）
+5. 博物館集團、宮殿、主要景點的經營單位（看有沒有聯票）
+6. 纜車、登山鐵道、遊船公司
+7. 觀光巴士公司
+8. 全國或跨國的火車通票`;
+const operatorListPrompt = (q: string) => `請用網路搜尋，列出「${q}」這個地區所有可能發行旅客票券的單位，越完整越好。下面每一類都要查，沒有就略過：
+${OPERATOR_KINDS}
+
+同一個單位只列一次。只列你在搜尋結果裡實際看到的。
+
+只輸出 JSON，不要其他文字：
+{"operators":[{"name":"單位的正式名稱（當地語言）","category":"上面的類別編號","domain":"官網網域，查不到寫空字串","why":"旅客會在這個地區用到它的什麼票或設施"}]}`;
+
+/** 第二步、第三步共用的輸出格式。多了 status：① 就把停售講清楚，② 直接沿用（奧地利停售 0／2，AI 其實在備註寫了「已停售」，只是程式讀不到） */
+const PASS_JSON = `只輸出 JSON，不要其他文字：
+{"passes":[{"name":"票的正式名稱（當地語言）","name_zh":"中文名稱（有的話）","issuer":"發行單位","kind":"transport（交通）| attraction（景點套票）| combo（交通＋景點）","price":"大人價格與幣別，查不到寫空字串","urls":["你在搜尋結果裡看到、介紹這張票的網址"],"status":"on_sale（官方寫現在有賣）| discontinued（有頁面寫已停售、停止販售、不再提供）| unsure（看不出來）","status_evidence":"status 的根據：網址＋頁面上的原句；unsure 寫空字串","note":"補充"}]}`;
+const PASS_RULES = `要列的：周遊券、一日券、多日券、搭到飽的票、來回優惠票、回數券、涵蓋好幾個景點或設施的聯票、交通＋景點的組合票、住宿客免費或優惠拿到的卡。
+不要列的：IC 卡（儲值卡）、單一景點的單次門票、一日遊行程、通勤用的月票與年票。
+同一個系列有好幾個版本（1 日、3 日、加購其他交通）時，每個版本各列一筆。
+只列你在搜尋結果裡實際看到的票。舊頁面、論壇、第三方網站還在賣，不代表官方還在賣：官方頁找不到這張票、或有頁面寫停售時，status 照實寫。`;
+const operatorPassPrompt = (q: string, op: { name: string; domain?: string }) => `請用網路搜尋「${op.name}」${op.domain ? `（官網 ${op.domain}）` : ""}的票價頁，優先看官網，列出旅客在「${q}」可以用的、這個單位發行或主要經營的票。
+
+${PASS_RULES}
+
+${PASS_JSON}`;
+const PLATFORMS_V2 = [
+  { name: "Klook", domain: "klook.com" },
+  { name: "KKday", domain: "kkday.com" },
+  { name: "GetYourGuide", domain: "getyourguide.com" },
+  { name: "ジョルダン（乗換案内のチケット）", domain: "jorudan.co.jp", onlyIf: /日本/ },
+];
+const platformPassPrompt = (q: string, pl: { name: string; domain: string }) => `請搜尋售票平台「${pl.name}」（site:${pl.domain}）上「${q}」這個地區的票。urls 填平台上那張票的頁面。
+
+${PASS_RULES}
+
+${PASS_JSON}`;
+
+/** 同時最多送幾個請求：每家營運商一個請求，一次全送會撞限流，花費上限的預扣也會一下子扣滿 */
+async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (i < items.length) { const k = i++; out[k] = await fn(items[k]); }
+  }));
+  return out;
+}
+
+/** 乙的三步。一步失敗（例如超過花費上限）不整批丟掉：失敗的請求記成空回答，報告會寫出來 */
+async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[]; operators: any[] }> {
+  const ask = (text: string, maxSearches: number) => callAI([{ role: "user", parts: [{ text }] }], { search: true, maxSearches })
+    .catch((e: any) => ({ text: "", usage: e.usage ?? null, error: String(e.message ?? e), grounding: {} } as any));
+  const first = await ask(operatorListPrompt(q), 6);
+  let operators: any[] = [];
+  try { operators = JSON.parse(first.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).operators ?? []; } catch { /* 格式錯：只剩售票平台那步 */ }
+  operators = operators.slice(0, maxOps);
+  console.log(`  營運商 ${operators.length} 家：${operators.map((o: any) => o.name).join("、")}`);
+  const perOp = await pool(operators, 4, op => ask(operatorPassPrompt(q, op), 3));
+  const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => ask(platformPassPrompt(q, pl), 5));
+  return { calls: [first, ...perOp, ...plats], operators };
+}
+
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 
 /** Google 搜尋回的來源是轉址連結，拿到真正的網址（同 search.ts） */
@@ -273,6 +350,15 @@ async function resolveRedirect(uri: string): Promise<string> {
     const r = await safeFetch(uri, { followRedirects: false, headers: { "User-Agent": UA }, countToSiteLimit: false });
     return r.headers["location"] ?? uri;
   } catch { return uri; }
+}
+
+/**
+ * AI 有沒有說這張票停售了。新問法（--operators）有 status 欄位；舊批次沒有，退而看備註的停售字樣，
+ * 讓舊批次也能用 --recheck 免費重算（奧地利 48／72 Stunden WIEN、Go City 的備註都寫了停售）
+ */
+export function flaggedEnded(p: any): boolean {
+  if (p.status) return p.status === "discontinued";
+  return /已停售|停售|停止販售|販売(を)?終了|discontinued|no longer (available|sold)|nicht mehr (erhältlich|verfügbar)/i.test(String(p.note ?? ""));
 }
 
 /** 對到哪個系列：名字（當地＋中文）全部 match 才算；都對不到回 null，交給人判斷 */
@@ -290,8 +376,10 @@ async function main() {
   const split3 = process.argv.includes("--split3");
   const split = process.argv.includes("--split") && !split3;
   const withPlatforms = process.argv.includes("--platforms");
+  const byOperator = process.argv.includes("--operators");
+  const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 20);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const runName = `region-${key}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
+  const runName = `region-${key}${byOperator ? "-operators" : ""}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
   const dir = join(ROOT, ".search-runs", runName);
   mkdirSync(dir, { recursive: true });
 
@@ -313,13 +401,16 @@ async function main() {
     // --split：交通、套票各問一次；--split3：分三類；--platforms：每個售票平台再問一次。全部清單合起來算這一次的結果
     const focuses: Focus[] = split3 ? ["t3_pass", "t3_attraction", "t3_combo"] : split ? ["transport", "attraction"] : ["all"];
     const prompts = [...focuses.map(f => prompt(region.query, f)), ...(withPlatforms ? PLATFORMS.map(pl => prompt(region.query, "all", platformScope(pl))) : [])];
+    let operators: any[] = old?.operators ?? [];
     const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
+      : byOperator ? await operatorCalls(region.query, maxOps).then(r => { operators = r.operators; return r.calls; })
       // 經過 callAI 而不是直接叫 Gemini（2026-12-16 Camilla 選：奧地利 ① 改用 Claude 跑，因為 Gemini 付費額度暫停）。
       // 預設仍是 Gemini；加 --provider=claude 才換。換了模型分數就不能直接跟沖繩、東京比，報告標題會寫出用哪家
       : await Promise.all(prompts.map(t => callAI([{ role: "user", parts: [{ text: t }] }], { search: true })));
     const passes: any[] = [];
     let parseError = "";
     for (const c of calls) {
+      if (c.error || !c.text) continue; // 失敗的請求（例如超過花費上限）不算格式錯，failedCalls 另外記
       try { passes.push(...(JSON.parse(c.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).passes ?? [])); } catch (e: any) { parseError = String(e.message ?? e); }
     }
     const r = {
@@ -335,15 +426,17 @@ async function main() {
     const missedMain = mainIds.filter(id => !hit.has(id));
     const wrong = rows.filter(x => x.fam?.score === "wrong");
     const unknown = rows.filter(x => !x.fam);
+    // AI 自己標「已停售」的：產品會把它藏起來，等於答對（門檻要不要照這樣算，2026-12-16 待 Camilla 決定；先分開列）
+    const wrongFlagged = wrong.filter(x => flaggedEnded(x.p));
     found.push(hit.size);
-    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, provider: PROVIDER, model: MODEL, split, split3, withPlatforms, usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
+    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, provider: PROVIDER, model: MODEL, split, split3, withPlatforms, byOperator, operators, failedCalls: calls.filter(c => c.error).map(c => c.error), usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, error: c.error, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
 
-    summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length} | ${unknown.length} |`);
+    summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length}（AI 自己標停售 ${wrongFlagged.length}） | ${unknown.length} |`);
     detail.push(`## 第 ${n} 次`, ``, `搜尋了：${(r.grounding?.webSearchQueries ?? []).join("、") || "（沒有紀錄）"}`, ``);
-    detail.push(`| AI 列的票 | 中文 | 發行 | 價格 | 對到的系列 | 網址 |`, `|---|---|---|---|---|---|`);
+    detail.push(`| AI 列的票 | 中文 | 發行 | 價格 | AI 標的狀態 | 對到的系列 | 網址 |`, `|---|---|---|---|---|---|---|`);
     for (const { p, fam } of rows) {
       const cell = (v: any) => String(v ?? "").replace(/\|/g, "／").replace(/\n/g, " ");
-      detail.push(`| ${cell(p.name)} | ${cell(p.name_zh)} | ${cell(p.issuer)} | ${cell(p.price)} | ${fam ? fam.name : "❓ 待人工判斷"} | ${(p.urls ?? []).map(cell).join("<br>")} |`);
+      detail.push(`| ${cell(p.name)} | ${cell(p.name_zh)} | ${cell(p.issuer)} | ${cell(p.price)} | ${flaggedEnded(p) ? "🚫 停售" : cell(p.status)} | ${fam ? fam.name : "❓ 待人工判斷"} | ${(p.urls ?? []).map(cell).join("<br>")} |`);
     }
     detail.push(``, `**沒找到的系列**：${ids.filter(id => !hit.has(id)).map(id => `${nameOf(id)}${mainIds.includes(id) ? "（主要）" : ""}`).join("、") || "無"}`, ``);
     detail.push(`搜尋引擎回傳的來源（轉址解開後）：`, ...groundingUrls.map((g: any) => `- ${g.title}：${g.url}`), ``);
