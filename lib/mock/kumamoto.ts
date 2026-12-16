@@ -54,14 +54,14 @@ export const KUMAMOTO_DATA: CityData = {
   ],
   attractions: [
     {
-      id: "attr_KMJ_001", name: "熊本城 (Kumamoto Castle)", aliases: ["Kumamoto Castle", "熊本城"], cityName: "熊本", isPopular: true,
+      id: "attr_KMJ_001", googlePlaceIds: ["ChIJWco6Ag70QDURMOTNdshmi14"], name: "熊本城 (Kumamoto Castle)", aliases: ["Kumamoto Castle", "熊本城"], cityName: "熊本", isPopular: true,
       description: "天守閣 2021 年修復完成開放；和熊本城博物館わくわく座有共通券。",
       officialWebsite: "https://castle.kumamoto-guide.jp/",
       location: { lat: 32.8063, lng: 130.7058 },
       ticketOptions: [{ id: "tkt_KUMAMOTO_CASTLE", name: "入園 (高校生以上)", price: 800, description: "熊本城＋わくわく座 2 館共通券 ¥850。", provenance: official("熊本城", "https://castle.kumamoto-guide.jp/info/"), flags: [] }],
     },
     {
-      id: "attr_KMJ_002", name: "水前寺成趣園 (Suizenji Jojuen Garden)", aliases: ["Suizenji Jojuen", "Suizenji Garden", "水前寺成趣園", "水前寺公園"], cityName: "熊本", isPopular: true,
+      id: "attr_KMJ_002", googlePlaceIds: ["ChIJXwNXserzQDURa0oFRXtvugQ"], name: "水前寺成趣園 (Suizenji Jojuen Garden)", aliases: ["Suizenji Jojuen", "Suizenji Garden", "水前寺成趣園", "水前寺公園"], cityName: "熊本", isPopular: true,
       description: "細川家的桃山式迴遊庭園，市電水前寺公園站旁。",
       officialWebsite: "https://www.suizenji.or.jp/",
       location: { lat: 32.7905, lng: 130.7347 },

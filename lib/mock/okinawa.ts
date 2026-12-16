@@ -101,7 +101,7 @@ export const OKINAWA_DATA: CityData = {
   ],
   attractions: [
     {
-      id: "attr_OKA_001", name: "沖繩美麗海水族館 (Okinawa Churaumi Aquarium)", aliases: ["Okinawa Churaumi Aquarium", "沖縄美ら海水族館", "美ら海水族館", "美麗海水族館"], cityName: "北部", isPopular: true,
+      id: "attr_OKA_001", googlePlaceIds: ["ChIJPZ5hUjH65DQR_p_dD3CmCOo"], name: "沖繩美麗海水族館 (Okinawa Churaumi Aquarium)", aliases: ["Okinawa Churaumi Aquarium", "沖縄美ら海水族館", "美ら海水族館", "美麗海水族館"], cityName: "北部", isPopular: true,
       description: "海洋博公園內，黑潮之海大水槽的鯨鯊。",
       officialWebsite: "https://churaumi.okinawa/",
       location: { lat: 26.6943, lng: 127.8779 },
@@ -138,7 +138,7 @@ export const OKINAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KOURI_TOWER", name: "入園 (16 歲以上)", price: 1000, provenance: official("古宇利オーシャンタワー", "https://www.kouri-oceantower.com/facility.html", CHECKED_1209), flags: [] }],
     },
     {
-      id: "attr_OKA_006", name: "名護鳳梨園 (Nago Pineapple Park)", aliases: ["Nago Pineapple Park", "ナゴパイナップルパーク", "名護鳳梨園門票"], cityName: "北部",
+      id: "attr_OKA_006", googlePlaceIds: ["ChIJpRkTRFL_5DQRaoYquVrISOQ"], name: "名護鳳梨園 (Nago Pineapple Park)", aliases: ["Nago Pineapple Park", "ナゴパイナップルパーク", "名護鳳梨園門票"], cityName: "北部",
       description: "坐自動鳳梨車逛園區，有試吃。",
       officialWebsite: "https://www.nagopine.com/",
       location: { lat: 26.6170, lng: 127.9706 },

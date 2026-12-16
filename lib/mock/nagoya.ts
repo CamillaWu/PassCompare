@@ -56,7 +56,7 @@ export const NAGOYA_DATA: CityData = {
   ],
   attractions: [
     {
-      id: "attr_NGO_001", name: "名古屋城 (Nagoya Castle)", aliases: ["Nagoya Castle", "名古屋城"], cityName: "名古屋", isPopular: true,
+      id: "attr_NGO_001", googlePlaceIds: ["ChIJse-wx8t2A2ARd6Z1knjp07k"], name: "名古屋城 (Nagoya Castle)", aliases: ["Nagoya Castle", "名古屋城"], cityName: "名古屋", isPopular: true,
       description: "本丸御殿與庭園；天守閣木造復原工程中不開放。",
       officialWebsite: "https://www.nagoyajo.city.nagoya.jp/",
       location: { lat: 35.1856, lng: 136.8992 },
@@ -64,14 +64,14 @@ export const NAGOYA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_NAGOYA_CASTLE", name: "觀覽券 (大人)", price: 1000, provenance: official("名古屋城", "https://www.nagoyajo.city.nagoya.jp/info/fee"), flags: [] }],
     },
     {
-      id: "attr_NGO_002", name: "名古屋港水族館 (Port of Nagoya Public Aquarium)", aliases: ["Nagoya Port Aquarium", "Port of Nagoya Public Aquarium", "名古屋港水族館"], cityName: "名古屋", isPopular: true,
+      id: "attr_NGO_002", googlePlaceIds: ["ChIJsyTJ06B5A2ARvt6FJ9xiqaE"], name: "名古屋港水族館 (Port of Nagoya Public Aquarium)", aliases: ["Nagoya Port Aquarium", "Port of Nagoya Public Aquarium", "名古屋港水族館"], cityName: "名古屋", isPopular: true,
       description: "名古屋港的大型水族館，有虎鯨、海豚表演。",
       officialWebsite: "https://nagoyaaqua.jp/",
       location: { lat: 35.0908, lng: 136.8783 },
       ticketOptions: [{ id: "tkt_NAGOYA_AQUARIUM", name: "入館 (大人)", price: 2030, provenance: official("名古屋港水族館", "https://nagoyaaqua.jp/guide/fee/"), flags: [] }],
     },
     {
-      id: "attr_NGO_003", name: "磁浮鐵道館 (SCMAGLEV and Railway Park)", aliases: ["SCMAGLEV and Railway Park", "リニア・鉄道館", "磁浮鐵道館"], cityName: "名古屋", isPopular: true,
+      id: "attr_NGO_003", googlePlaceIds: ["ChIJ9W5bFM94A2ARkrOUnGq06Ew"], name: "磁浮鐵道館 (SCMAGLEV and Railway Park)", aliases: ["SCMAGLEV and Railway Park", "リニア・鉄道館", "磁浮鐵道館"], cityName: "名古屋", isPopular: true,
       description: "JR 東海的鐵道博物館，金城埠頭站旁。",
       officialWebsite: "https://museum.jr-central.co.jp/",
       location: { lat: 35.0466, lng: 136.8517 },
@@ -85,21 +85,21 @@ export const NAGOYA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_HIGASHIYAMA_ZOO", name: "觀覽券 (大人)", price: 800, description: "含動物園與植物園，不含東山天空塔。", provenance: official("東山動植物園", "https://www.higashiyama.city.nagoya.jp/01_annai/01_01kaien"), flags: [] }],
     },
     {
-      id: "attr_NGO_005", name: "中部電力 MIRAI TOWER (Chubu Electric Power MIRAI TOWER)", aliases: ["Chubu Electric Power MIRAI TOWER", "MIRAI TOWER", "名古屋テレビ塔", "名古屋電視塔"], cityName: "名古屋", isPopular: true,
+      id: "attr_NGO_005", googlePlaceIds: ["ChIJRQSoYtZwA2ARwpz475VYYeo"], name: "中部電力 MIRAI TOWER (Chubu Electric Power MIRAI TOWER)", aliases: ["Chubu Electric Power MIRAI TOWER", "MIRAI TOWER", "名古屋テレビ塔", "名古屋電視塔"], cityName: "名古屋", isPopular: true,
       description: "榮的舊名古屋電視塔展望台。",
       officialWebsite: "https://www.nagoya-tv-tower.co.jp/",
       location: { lat: 35.1723, lng: 136.9083 },
       ticketOptions: [{ id: "tkt_MIRAI_TOWER", name: "展望台 (大人)", price: 1300, provenance: official("中部電力 MIRAI TOWER", "https://www.nagoya-tv-tower.co.jp/fee/"), flags: [] }],
     },
     {
-      id: "attr_NGO_006", name: "德川美術館 (Tokugawa Art Museum)", aliases: ["Tokugawa Art Museum", "徳川美術館"], cityName: "名古屋",
+      id: "attr_NGO_006", googlePlaceIds: ["ChIJp-eMF_1wA2ARC_ohxjLyXbY"], name: "德川美術館 (Tokugawa Art Museum)", aliases: ["Tokugawa Art Museum", "徳川美術館"], cityName: "名古屋",
       description: "尾張德川家的收藏，與蓬左文庫共用一張票。",
       officialWebsite: "https://www.tokugawa-art-museum.jp/",
       location: { lat: 35.1858, lng: 136.9336 },
       ticketOptions: [{ id: "tkt_TOKUGAWA_ART", name: "觀覽券 (一般)", price: 2000, description: "含蓬左文庫。", provenance: official("德川美術館", "https://www.tokugawa-art-museum.jp/visit/"), flags: [] }],
     },
     {
-      id: "attr_TKY_001", name: "高山陣屋 (Takayama Jinya)", aliases: ["Takayama Jinya", "高山陣屋"], cityName: "高山", isPopular: true,
+      id: "attr_TKY_001", googlePlaceIds: ["ChIJj29EXtm6AmAR4ZH1chH39Zg"], name: "高山陣屋 (Takayama Jinya)", aliases: ["Takayama Jinya", "高山陣屋"], cityName: "高山", isPopular: true,
       description: "江戶時代的代官所，日本唯一留存的郡代役所建築。",
       officialWebsite: "https://jinya.gifu.jp/",
       location: { lat: 36.1393, lng: 137.2572 },
@@ -107,7 +107,7 @@ export const NAGOYA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_TAKAYAMA_JINYA", name: "入場 (個人)", price: 500, provenance: official("高山陣屋", "https://jinya.gifu.jp/guide/info/"), flags: [] }],
     },
     {
-      id: "attr_OKH_001", name: "新穗高纜車 (Shinhotaka Ropeway)", aliases: ["Shinhotaka Ropeway", "Shin-Hotaka Ropeway", "新穂高ロープウェイ", "新穗高空中纜車"], cityName: "奧飛驒", isPopular: true,
+      id: "attr_OKH_001", googlePlaceIds: ["ChIJLUAe875PHWARkR1e5ffwR9k"], name: "新穗高纜車 (Shinhotaka Ropeway)", aliases: ["Shinhotaka Ropeway", "Shin-Hotaka Ropeway", "新穂高ロープウェイ", "新穗高空中纜車"], cityName: "奧飛驒", isPopular: true,
       description: "第 1、第 2 纜車接駁到西穗高口站（海拔 2,156 公尺）的展望台。",
       officialWebsite: "https://shinhotaka-ropeway.jp/",
       location: { lat: 36.2866, lng: 137.5735 },

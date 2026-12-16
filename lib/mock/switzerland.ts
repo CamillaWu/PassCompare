@@ -171,7 +171,7 @@ export const SWITZERLAND_DATA: CityData = {
       }],
     },
     {
-      id: "attr_CHE_002", name: "格林德瓦 First (Grindelwald-First)", aliases: ["Grindelwald-First", "Grindelwald First", "First", "Firstbahn", "菲斯特"], cityName: "因特拉肯", isPopular: true,
+      id: "attr_CHE_002", googlePlaceIds: ["ChIJ4-iBiSyaj0cRFCxn9EvXdoo"], name: "格林德瓦 First (Grindelwald-First)", aliases: ["Grindelwald-First", "Grindelwald First", "First", "Firstbahn", "菲斯特"], cityName: "因特拉肯", isPopular: true,
       description: "從格林德瓦搭纜車上 First，有懸崖步道、可健行到 Bachalpsee。",
       officialWebsite: "https://www.jungfrau.ch/en-gb/grindelwaldfirst/",
       location: { lat: 46.6593, lng: 8.0546 },
@@ -205,14 +205,14 @@ export const SWITZERLAND_DATA: CityData = {
       ticketOptions: [{ id: "tkt_GORNERGRAT", name: "策馬特來回 (成人)", price: 113, description: "2026-11-28 ～ 2027-04-18 冬季價；夏季價官網還沒公布。", buyUrl: "https://www.gornergrat.ch/en/products/gornergrat-rundfahrt", provenance: official("Gornergrat Bahn 官方", "https://www.gornergrat.ch/en/products/gornergrat-rundfahrt"), flags: [] }],
     },
     {
-      id: "attr_CHE_005", name: "瑞吉山 (Rigi)", aliases: ["Rigi", "Rigi Kulm", "Mount Rigi", "Rigi Bahnen", "瑞吉峰"], cityName: "琉森", isPopular: true,
+      id: "attr_CHE_005", googlePlaceIds: ["ChIJZauAc3hWhUcRqa2XjSFbHQU"], name: "瑞吉山 (Rigi)", aliases: ["Rigi", "Rigi Kulm", "Mount Rigi", "Rigi Bahnen", "瑞吉峰"], cityName: "琉森", isPopular: true,
       description: "「山中女王」，歐洲最早的登山齒軌鐵路，從 Vitznau 或 Arth-Goldau 上山。",
       officialWebsite: "https://www.rigi.ch/",
       location: { lat: 47.0565, lng: 8.4851 },
       ticketOptions: [{ id: "tkt_RIGI", name: "Vitznau–Rigi Kulm 來回 (成人)", price: 84, description: "2026-06-01 起的價格；Arth-Goldau 來回、一日券也是 CHF 84。", buyUrl: "https://www.rigi.ch/en/inform/prices", provenance: official("Rigi Bahnen 官方", "https://www.rigi.ch/en/inform/prices"), flags: [] }],
     },
     {
-      id: "attr_CHE_006", name: "皮拉圖斯山 (Pilatus)", aliases: ["Pilatus", "Pilatus Kulm", "Mount Pilatus", "Pilatus-Bahnen"], cityName: "琉森", isPopular: true,
+      id: "attr_CHE_006", googlePlaceIds: ["ChIJPbgAuhTwj0cREOvEQPqZL3Q"], name: "皮拉圖斯山 (Pilatus)", aliases: ["Pilatus", "Pilatus Kulm", "Mount Pilatus", "Pilatus-Bahnen"], cityName: "琉森", isPopular: true,
       description: "琉森的山，坐空中纜車（Kriens）或全世界最陡的齒軌鐵路（Alpnachstad，夏季）上山。",
       officialWebsite: "https://www.pilatus.ch/",
       location: { lat: 46.9789, lng: 8.255 },
@@ -220,7 +220,7 @@ export const SWITZERLAND_DATA: CityData = {
       ticketOptions: [{ id: "tkt_PILATUS", name: "Kriens 纜車來回 (成人)", price: 84, priceByDate: [{ from: "2026-12-01", to: "2027-04-30", price: 60, note: "冬季價" }], description: "夏季 CHF 84（5～11 月）、冬季 CHF 60。黃金環遊（含遊船、齒軌鐵路，5～10 月）CHF 119.80。", buyUrl: "https://pilatus.ch/en/railway-cableways/prices", provenance: official("Pilatus-Bahnen 官方", "https://pilatus.ch/en/railway-cableways/prices"), flags: [] }],
     },
     {
-      id: "attr_CHE_007", name: "鐵力士山 (Titlis)", aliases: ["Titlis", "TITLIS", "Engelberg - Titlis / Jochpass", "Engelberg-TITLIS", "Mount Titlis"], cityName: "英格堡", isPopular: true,
+      id: "attr_CHE_007", googlePlaceIds: ["ChIJ10ZILTxhhUcRBWrwTcxh9so"], name: "鐵力士山 (Titlis)", aliases: ["Titlis", "TITLIS", "Engelberg - Titlis / Jochpass", "Engelberg-TITLIS", "Mount Titlis"], cityName: "英格堡", isPopular: true,
       description: "英格堡搭旋轉纜車上 3,020 公尺，有冰川公園、懸索橋。",
       officialWebsite: "https://www.titlis.ch/",
       location: { lat: 46.772, lng: 8.437 },
