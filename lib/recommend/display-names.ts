@@ -40,3 +40,15 @@ export function agencyRetailNote(pass: { provenance: { source_url: string } }): 
   try { host = new URL(pass.provenance.source_url).hostname; } catch { return undefined; }
   return AGENCY_HOSTS.some(h => host === h || host.endsWith(`.${h}`)) ? "零售價；Klook 常有折扣，實際可能更便宜" : undefined;
 }
+
+/** 通票說明（rawTerms）開頭那句 AI 讀條款的出處 */
+// 寫法有好幾種：「由 AI 讀…，經程式檢查與 AI 核對…」「由對話中的 Claude 讀…（尚無 AI 獨立核對）…」「…影響金額的欄位已人工確認」。
+// 以前只認第一種，對話中讀的 78 張票卡片說明開頭整句都是出處，真正的涵蓋範圍被擠掉（2026-12-16 Camilla 發現）
+export const AI_NOTE = /^由(?: AI|對話中的 Claude) 讀官方條款產生（[^）]*）[^。]*。/;
+export function stripAiNote(text: string | undefined): string {
+  return (text ?? "").replace(AI_NOTE, "");
+}
+/** 出處那一句（沒有就 undefined）；空的模型括號「（）」拿掉 */
+export function aiNoteOf(text: string | undefined): string | undefined {
+  return (text ?? "").match(AI_NOTE)?.[0].replace("（）", "");
+}
