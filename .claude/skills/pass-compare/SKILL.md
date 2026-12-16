@@ -59,6 +59,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
   | 結果還在雲端專案檔案 | 搬進 vault 對應的【評測】／【對照表】（專案指示第 9 條） |
   | 花了 Gemini | 【成本】紀錄（`log-cost.mjs` 自動；沒經過 `scripts/extract/` 的手記） |
   | 產品決定 | PRD 4.2 決策紀錄；動到契約就改【資料契約】 |
+  | 改了或新增網站的規則（門檻、退路、顯示、出錯文案） | **先**改 `01 產品/功能規格/` 對應那一份（新規則接在最後，編號 N.M 不重用，寫假設／當／就＋為什麼＋出處＋驗收）→ `scripts/acceptance.ts` 加題、段名標［規則 N.M］→ 再改程式。check-docs 會檢查兩邊編號對得上（決定 75，2026-12-17） |
   | PR 合併、功能上線或改成不做 | 【範疇】MVP 完成定義、【UJM】對應的站、看板卡；新環境變數、配額寫【清單】上線檢查清單；新 API 寫【技術規格】 |
   | 抓外部網頁、上傳、個資、分享 | 【資安】對應那條的「現在做到哪」 |
   | 改了給 AI 的 prompt | 跑 `node scripts/export-prompts.mjs` 更新【清單】AI prompt 清單的全文，並改那一段的白話與原因表（新提示詞要加進腳本的 PARTS）；讀條款的 prompt 另在【技術規格】版本表加一列（改了什麼、分數，沒量就寫沒量）；貼上行程的要同步改評測副本 `scripts/paste-itinerary-eval.mjs` |
@@ -66,7 +67,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 
   《【台帳紀錄】假設驗證過程紀錄》2026-12-09 已凍結封存（Camilla 選甲），不要再寫
 - 新文件一定要放進 vault 對的資料夾（評測、標準答案放 `03 驗證/評測/`，門票價格對照表放 `03 驗證/對照表/`，各地區【清單】通票清單放 `02 規格/通票清單/`），frontmatter 寫 `Summary`（一句話：這份是什麼、什麼時候讀），地圖就自動列出；要她勾或選的加 `待Camilla: 要她做什麼`，她處理完就刪掉這行。只放雲端 project-files 她看不到
-- 做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、每份文件有沒有 Summary）
+- 做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、每份文件有沒有 Summary、功能規格的規則編號和驗收題對不對得上）
 - 碰過原文或 `scripts/private/` 的串，收尾再跑 `npm run check-sources`（要在 Mac 主資料夾或設好 `F8_DOCS_DIR`）：沒被 tickets.json、各分支程式、`scripts/private` 文字檔、vault 引用，也不在待讀清單的原文，和 `tmp-` 暫存檔，搬到 `scripts/private/_to_delete/<日期>/`，只搬不刪。`--dry` 先看。回報時把搬走的檔名列給她
 
 ## 怎麼跟她做決定

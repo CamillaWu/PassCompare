@@ -119,5 +119,43 @@ console.log("\nAI 提示詞全文");
   catch { fail("AI prompt 清單的全文跟程式不一致（或找不到全文段）：跑 node scripts/export-prompts.mjs"); }
 }
 
+// 2026-12-17 Camilla 選乙（決定 75）：功能規格是規則的唯一出處，每條規則編號；驗收題段名標［規則 N.M］。
+// 為什麼要查：編號是規格和驗收題之間唯一的線，一邊改了另一邊沒跟上，就會出現「沒人驗的規則」或「驗一條不存在的規則」。
+console.log("\n功能規格 ↔ 驗收題");
+{
+  const dir = "01 產品/功能規格";
+  if (!existsSync(join(VAULT, dir))) fail(`找不到 ${dir}`);
+  else {
+    const rules = new Map(); // 編號 → 驗收欄寫什麼
+    for (const f of readdirSync(join(VAULT, dir)).filter(n => n.endsWith(".md"))) {
+      const text = read(`${dir}/${f}`);
+      // 寫法一：### 規則 N.M：標題 ……（下面一行 - **驗收**：…）
+      for (const m of text.matchAll(/^### 規則 (\d+\.\d+)[：:][^\n]*\n([\s\S]*?)(?=^### |^## |^---$|(?![\s\S]))/gm)) {
+        const v = m[2].match(/^- \*\*驗收\*\*：(.*)$/m);
+        rules.set(m[1], v ? v[1] : "");
+      }
+      // 寫法二：表格一列一條（出錯時那份），第一欄是編號、最後一欄是驗收
+      for (const m of text.matchAll(/^\| (\d+\.\d+) \|(.*)\|\s*$/gm)) {
+        const cells = m[2].split("|").map(s => s.trim());
+        rules.set(m[1], cells[cells.length - 1]);
+      }
+    }
+    const acc = readFileSync(join(ROOT, "scripts/acceptance.ts"), "utf8");
+    const tagged = new Set([...acc.matchAll(/［規則 ([\d., ]+)］/g)].flatMap(m => m[1].split(/[, ]+/).filter(Boolean)));
+    const noField = [...rules].filter(([, v]) => !v).map(([k]) => k);
+    const saysButNone = [...rules].filter(([k, v]) => v.startsWith("驗收題") && !tagged.has(k)).map(([k]) => k);
+    const ghost = [...tagged].filter(k => !rules.has(k));
+    const untaggedSection = [...acc.matchAll(/console\.log\("\\n([^"]*)"\)/g)].filter(m => !m[1].includes("［規則 ")).map(m => m[1].slice(0, 30));
+    if (noField.length) fail(`這些規則沒寫「驗收」：${noField.join("、")}`);
+    if (saysButNone.length) fail(`規格寫有驗收題，但 acceptance.ts 沒有段落標這個編號：${saysButNone.join("、")}`);
+    if (ghost.length) fail(`acceptance.ts 標了規格裡沒有的編號：${ghost.join("、")}`);
+    if (untaggedSection.length) fail(`acceptance.ts 有段落沒標［規則 N.M］：${untaggedSection.join("、")}`);
+    if (!noField.length && !saysButNone.length && !ghost.length && !untaggedSection.length) {
+      const none = [...rules].filter(([, v]) => v.startsWith("無")).length;
+      ok(`${rules.size} 條規則：${rules.size - none} 條有驗收題或評測，${none} 條寫明沒有（原因在規格裡）`);
+    }
+  }
+}
+
 console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");
 process.exit(bad ? 1 : 0);
