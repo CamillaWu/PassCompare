@@ -25,9 +25,10 @@ export function coldNote(st: RegionStatus | undefined, name: string, dayText: st
   const comeBack = "這份行程已自動存在這台裝置，好了回來打開就會更新。";
   switch (st?.status) {
     case "queued":
-      return { tone: "amber", text: `${name}的通票排隊讀取中（第 ${st.position} 位，預計 ${md(st.eta)} 前好）。${notCounted}。${comeBack}` };
+      // 不寫預計日期（2026-12-16 Camilla 改成每區等她同意才讀，沒有固定節奏）
+      return { tone: "amber", text: `${name}還沒有通票資料，已排進讀取（第 ${st.position} 位）。${notCounted}。${comeBack}` };
     case "reading":
-      return { tone: "amber", text: `正在讀${name}的通票，預計 ${md(st.eta)} 前好。${notCounted}。${comeBack}` };
+      return { tone: "amber", text: `正在讀${name}的通票。${notCounted}。${comeBack}` };
     case "failed":
       return { tone: "amber", text: `${name}的通票這次沒讀成（${st.failReason ?? "官網讀不到"}），${st.retryOn ? `${md(st.retryOn)} 會再試` : "之後會再試"}。${notCounted}。` };
     case "done":
@@ -56,7 +57,7 @@ export function coldTabLabel(st: RegionStatus | undefined): string {
  */
 export function coldResultText(st: RegionStatus | undefined, name: string): { title: string; body: string } {
   if (st?.status === "queued" || st?.status === "reading") {
-    return { title: `${name}的票還在排隊，這段先不算`, body: `預計 ${md(st.eta)} 前讀好。讀好之前不顯示「最划算」，免得把沒算到的當成結論。` };
+    return { title: `${name}的票還在排隊，這段先不算`, body: "讀好之前不顯示「最划算」，免得把沒算到的當成結論。讀好了回來打開這份行程就會更新。" };
   }
   if (st?.status === "failed") return { title: `${name}的票這次沒讀成，這段先不算`, body: st.retryOn ? `${md(st.retryOn)} 會再試。` : "之後會再試。" };
   return { title: `${name}還沒有通票資料，這段先不算`, body: "沒有資料之前不顯示「最划算」，免得把沒算到的當成結論。" };

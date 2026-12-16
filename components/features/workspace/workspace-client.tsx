@@ -15,6 +15,7 @@ import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import { coldNote, coldResultText, coldTabLabel } from "@/lib/background/labels";
 import type { RegionStatus } from "@/lib/background/queue";
+import { BG_REGISTRY, isRegistered, registerColdPack, resolveColdDays, resolveColdItems } from "@/lib/background/packs";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { findRegion, placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
@@ -221,7 +222,10 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const [viewKeyRaw, setViewKey] = useState(homeKey);
   // 冷門地區（UJM B 站「地區判斷」，2026-12-16 Camilla 選乙）：貼上行程時不在熱門地區的地點，標「在別的地區」＋城市名。
   // 地區按鈕多一顆灰色虛線「○○ 沒有通票資料」，上方一行說明。之後背景讀取的進度也顯示在這行
-  const colds = useMemo(() => coldTabs(itineraryDays, unscheduled, REGIONS.map(r => r.name)), [itineraryDays, unscheduled]);
+  // 冷門地區資料包登記的次數：地區清單在 lib 裡、React 看不到它變，靠這個重算（下面「讀好的冷門地區接進比價」）
+  const [packVer, setPackVer] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const colds = useMemo(() => coldTabs(itineraryDays, unscheduled, REGIONS.map(r => r.name)), [itineraryDays, unscheduled, packVer]);
   // 整份都在冷門地區：規劃頁借了北海道的資料包才打開得了（貼上行程 mainRegion），北海道分頁藏起來，免得左邊列札幌的熱門景點
   const onlyCold = colds.length > 0 && !itineraryDays.some(d => d.items.some(i => itemRegion(i)));
   const hotTabs = onlyCold ? [] : tabKeys;
@@ -288,7 +292,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     fetch("/api/fx").then(r => r.json()).then(j => { setFx(j.rates ?? null); setFxFailed(!j.rates); }).catch(() => { setFx(null); setFxFailed(true); });
   }, []);
   // 匯率也是切段的輸入（決定 52）：跨區通票連到不同貨幣時，有匯率才合成一段換匯比，沒有就先分開比
-  const segments = useMemo(() => buildSegments(itineraryDays, primaryKey, fx), [itineraryDays, primaryKey, fx]);
+  // packVer：冷門地區資料包登記之後要重算（地區清單在 lib 裡，React 看不到它變）
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const segments = useMemo(() => buildSegments(itineraryDays, primaryKey, fx), [itineraryDays, primaryKey, fx, packVer]);
   const legGroups = useMemo(() => segments.map(sg => ({ days: sg.days, data: sg.data })), [segments]);
 
   // 地點的提示（v3.6，決定 40）：去這裡常用某張票，只提示、不自動加；同一天已經有那張票就不再提示
@@ -366,6 +372,41 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     // 只在冷門地區有變時送；行程其他地方改了不用重送（出發日、地點 ID 只是排序的參考，第一次送的就夠）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coldKey]);
+
+  // ---------- 讀好的冷門地區接進比價（草圖流程③） ----------
+  // 讀好了就拿資料包、登記成一個地區，行程裡那區的地點改對門票；之後比價、分頁跟熱門地區一樣。
+  // 這個瀏覽器用過的資料包記在 BG_REGISTRY：重新打開時行程裡已經是那區的票，要先把資料包拿回來，票名、價格才對得上
+  const [justRead, setJustRead] = useState<{ name: string; passCount: number }[]>([]);
+  const loadingPacks = useRef(new Set<string>());
+  const loadPack = useCallback(async (name: string, announce: boolean) => {
+    if (isRegistered(name) || loadingPacks.current.has(name)) return;
+    loadingPacks.current.add(name);
+    try {
+      const j = await fetch(`/api/background/pack?${new URLSearchParams({ name })}`).then(r => r.json()) as { found?: boolean; data?: SearchResults };
+      if (!j.found || !j.data) return;
+      registerColdPack(name, j.data);
+      setItineraryDays(prev => { const r = resolveColdDays(prev, name, j.data!); return r.changed ? r.days : prev; });
+      setUnscheduled(prev => { const r = resolveColdItems(prev, name, j.data!); return r.changed ? r.items : prev; });
+      try {
+        const list = JSON.parse(window.localStorage.getItem(BG_REGISTRY) ?? "[]") as string[];
+        if (!list.includes(name)) window.localStorage.setItem(BG_REGISTRY, JSON.stringify([...list, name].slice(-50)));
+      } catch { /* 存不了只是下次要重新對一次 */ }
+      if (announce) setJustRead(prev => prev.some(x => x.name === name) ? prev : [...prev, { name, passCount: j.data!.passes.length }]);
+      setPackVer(v => v + 1);
+    } catch { /* 拿不到就照舊顯示排隊狀態，下次打開再試 */ } finally {
+      loadingPacks.current.delete(name);
+    }
+  }, [setItineraryDays, setUnscheduled]);
+  // 打開時：先把以前用過的資料包拿回來（不宣告「讀好了」，使用者已經看過）
+  useEffect(() => {
+    let names: string[] = [];
+    try { names = JSON.parse(window.localStorage.getItem(BG_REGISTRY) ?? "[]"); } catch { /* 沒有就算了 */ }
+    for (const n of Array.isArray(names) ? names : []) void loadPack(n, false);
+  }, [loadPack]);
+  // 排隊狀態變成「讀好了」：拿資料包，結果區上面顯示綠色說明（通知甲：只在網站上）
+  useEffect(() => {
+    for (const st of Object.values(coldStatus)) if (st.status === "done") void loadPack(st.name, true);
+  }, [coldStatus, loadPack]);
 
   // 路段由這裡非同步查回來（沒住宿的天是景點之間，決定 44）；查到之前引擎以一趟估算
   const { legsByGroup } = useLegs(legGroups, startDate || undefined);
@@ -927,7 +968,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 桌機行程上方的摘要條：跟手機底部那條同一個說法（第一段的最划算方案）。
   // 沒有方案被標最划算時退回「不買通票」，不拿最便宜的：那可能是規則沒算進去的方案（CLAUDE.md 規則 3）
   const desktopBest = (() => {
-    const first = comparisons[0];
+    // 整份都在冷門地區：比價是拿借來的資料包算的 ¥0，不能寫成「最省錢」（2026-12-16 草圖流程②）
+    const first = onlyCold ? undefined : comparisons[0];
     const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
     if (!first || !best) return "";
     return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${fmtFor(first.currency)(best.price_total)}（${best.planName}）`;
@@ -1283,6 +1325,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              </p>
            )}
          </div>
+         {/* 這次打開才讀好的冷門地區（通知甲：只在網站上，回來打開才看到）。已經看過的下次不再說 */}
+         {justRead.map(j => (
+           <div key={j.name} className="mb-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+             {j.name}讀好了：多了 {j.passCount} 張通票，比價已經把{j.name}算進去。
+           </div>
+         ))}
          {onlyCold ? (
              // 整份都在冷門地區（2026-12-16 草圖流程②）：以前這裡用借來的北海道資料包算出 ¥0「全部單買最划算」，
              // 冷門地點根本沒算進去，容易被當成結論。改說還在排隊、這段先不算
@@ -1339,7 +1387,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       
       {/* 手機版底部：三個分頁（2026-11-27 Camilla 同意），比價結果分頁上寫最省錢金額 */}
       {(() => {
-        const first = comparisons[0];
+        const first = onlyCold ? undefined : comparisons[0];
         const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
         const fmtBest = best && first ? fmtFor(first.currency)(comparisons.length > 1 ? best.price_total : best.price_total) : "";
         const tabs = [

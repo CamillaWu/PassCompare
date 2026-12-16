@@ -9,6 +9,7 @@ import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } fr
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
 import type { AdminMonitor, Verdict } from "@/lib/monitor/verdict";
 import type { WatchedPass } from "@/lib/monitor/targets";
+import type { QueueEntry } from "@/lib/background/queue";
 
 interface Failures { days: string[]; rows: FailureRow[] }
 
@@ -23,6 +24,7 @@ export default function AdminPage() {
   const [feedback, setFeedback] = useState<FeedbackEntry[] | null | undefined>(undefined);
   const [pasteRuns, setPasteRuns] = useState<PasteRunRow[] | null | undefined>(undefined);
   const [monitor, setMonitor] = useState<AdminMonitor | null | undefined>(undefined);
+  const [coldQueue, setColdQueue] = useState<QueueEntry[] | null | undefined>(undefined);
 
   const load = useCallback(() => fetch("/api/admin").then(r => r.json()).catch(() => ({ admin: false })).then(j => {
     setAdmin(!!j.admin);
@@ -31,6 +33,7 @@ export default function AdminPage() {
     setFeedback(j.admin ? j.feedback : undefined);
     setPasteRuns(j.admin ? j.pasteRuns : undefined);
     setMonitor(j.admin ? j.monitor : undefined);
+    setColdQueue(j.admin ? j.coldQueue : undefined);
   }), []);
   // 寫成 fetch().then() 而不是 async/await：做的事一樣（等回應後才設狀態），
   // 但 lint 才看得出 setState 是在回應回來之後，不會誤判成「effect 裡同步 setState」
@@ -52,6 +55,7 @@ export default function AdminPage() {
     setFeedback(undefined);
     setPasteRuns(undefined);
     setMonitor(undefined);
+    setColdQueue(undefined);
   };
   return (
     <main className={`mx-auto px-4 py-16 space-y-4 ${admin ? "max-w-3xl" : "max-w-sm"}`}>
@@ -64,7 +68,7 @@ export default function AdminPage() {
         </form>
       )}
       {msg && <p className="text-sm text-slate-600">{msg}</p>}
-      {admin && <AdminTabs feedback={feedback} pasteRuns={pasteRuns} monitor={monitor} track={track} failures={failures} reload={load} />}
+      {admin && <AdminTabs feedback={feedback} pasteRuns={pasteRuns} monitor={monitor} track={track} failures={failures} coldQueue={coldQueue} reload={load} />}
       <div className="flex justify-between text-sm">
         <button onClick={logout} className="text-slate-500 hover:underline">登出</button>
         <Link href="/" className="text-primary hover:underline">回首頁</Link>
@@ -82,6 +86,7 @@ const TABS = [
   { key: "feedback", label: "回報" },
   { key: "paste", label: "貼上行程" },
   { key: "monitor", label: "通票比對" },
+  { key: "cold", label: "冷門地區" },
   { key: "numbers", label: "使用數字" },
   { key: "failures", label: "失敗" },
 ] as const;
@@ -104,9 +109,9 @@ function failureSpikes(f: Failures | null | undefined) {
 /** 回報沒有「已處理」的狀態，所以「要處理」放最近 7 天的；更早的到「回報」分頁看 */
 const recentFeedback = (fb: FeedbackEntry[] | null | undefined) => (fb ?? []).filter(f => Date.now() - Date.parse(f.at) < 7 * 864e5);
 
-function AdminTabs({ feedback, pasteRuns, monitor, track, failures, reload }: {
+function AdminTabs({ feedback, pasteRuns, monitor, track, failures, coldQueue, reload }: {
   feedback: FeedbackEntry[] | null | undefined; pasteRuns: PasteRunRow[] | null | undefined; monitor: AdminMonitor | null | undefined;
-  track: TrackSummary | null | undefined; failures: Failures | null | undefined; reload: () => void;
+  track: TrackSummary | null | undefined; failures: Failures | null | undefined; coldQueue: QueueEntry[] | null | undefined; reload: () => void;
 }) {
   const [tab, setTab] = useState<TabKey>("todo");
   // 「真的有變／誤報」放在這一層：兩個分頁共用，按了另一邊馬上看得到，「要處理」的件數也跟著少
@@ -121,7 +126,9 @@ function AdminTabs({ feedback, pasteRuns, monitor, track, failures, reload }: {
   const pasteBad = pasteRuns ? pasteMetrics(pasteRuns.filter(r => !r.admin)).filter(m => m.bad) : [];
   const spikes = failureSpikes(failures);
   const fb = recentFeedback(feedback);
-  const todo = monitorTodo + fb.length + spikes.length + pasteBad.length;
+  // 冷門地區：排隊中、還沒同意的（2026-12-16 Camilla：每區等她同意才讀）
+  const coldWaiting = (coldQueue ?? []).filter(e => e.status === "queued" && !e.approvedAt);
+  const todo = monitorTodo + fb.length + spikes.length + pasteBad.length + (coldWaiting.length ? 1 : 0);
   const when = (iso: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
   const go = (k: TabKey) => <button onClick={() => setTab(k)} className="text-xs text-primary hover:underline">看完整 →</button>;
   return (
@@ -170,14 +177,73 @@ function AdminTabs({ feedback, pasteRuns, monitor, track, failures, reload }: {
               {pasteBad.map(m => <p key={m.label} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">{m.label}：{m.text}<span className="ml-2 text-xs text-slate-500">{m.note}</span></p>)}
             </section>
           )}
+          {coldWaiting.length > 0 && (
+            <section className="space-y-1">
+              <p className="flex justify-between text-sm font-semibold text-slate-900">冷門地區排隊等你同意（{coldWaiting.length} 區）{go("cold")}</p>
+              <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">{coldWaiting.slice(0, 5).map(e => `${e.name}（${e.count} 人）`).join("、")}{coldWaiting.length > 5 ? "…" : ""}</p>
+            </section>
+          )}
           <p className="text-xs text-slate-500">失敗「變多」＝今天至少 {FAIL_SPIKE.min} 次，而且是前 7 天平均的 {FAIL_SPIKE.times} 倍以上</p>
         </div>
       )}
       {tab === "feedback" && <FeedbackList feedback={feedback} />}
       {tab === "paste" && <PasteMonitor runs={pasteRuns} />}
       {tab === "monitor" && <PassPageMonitor monitor={mon} mark={mark} reload={reload} />}
+      {tab === "cold" && <ColdQueue queue={coldQueue} reload={reload} />}
       {tab === "numbers" && <TrackTables track={track} />}
       {tab === "failures" && <FailureTable failures={failures} />}
+    </div>
+  );
+}
+
+const COLD_STATUS: Record<QueueEntry["status"], string> = { queued: "排隊中", reading: "讀取中", done: "讀好了", failed: "沒讀成" };
+
+/**
+ * 冷門地區排隊（UJM B 站背景讀取，2026-12-16 Camilla：先不自動，每區等她同意才讀）。
+ * 按「同意讀」只是排到最前面、標已同意；真的讀要她叫對話中的 Claude 讀（用訂閱額度，不花 API）。
+ * 順序跟讀取程式一樣：已同意 → 插隊 → 出發日近 → 要的人多
+ */
+function ColdQueue({ queue, reload }: { queue: QueueEntry[] | null | undefined; reload: () => void }) {
+  const [busy, setBusy] = useState("");
+  if (queue === undefined) return <p className="text-sm text-slate-500">讀取中…</p>;
+  if (queue === null) return <p className="text-sm text-slate-500">讀不到排隊名單（Upstash 連不上）</p>;
+  if (!queue.length) return <p className="text-sm text-slate-600">還沒有人查過冷門地區</p>;
+  const act = async (name: string, action: string) => {
+    setBusy(name);
+    await fetch("/api/admin/background", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, action }) }).catch(() => {});
+    setBusy("");
+    reload();
+  };
+  const btn = (name: string, action: string, label: string, primary = false) => (
+    <button disabled={busy === name} onClick={() => act(name, action)}
+      className={`rounded px-2 py-0.5 text-xs ${primary ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700"} disabled:opacity-50`}>{label}</button>
+  );
+  const day = (iso?: string) => iso ? iso.slice(5, 10).replace("-", "/") : "";
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-slate-500">按「同意讀」之後，跟 Claude 說「讀排隊裡已同意的冷門地區」。每區對話讀約用掉一串對話的額度，不花 API</p>
+      <table className="w-full text-sm">
+        <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="py-1">地區</th><th>人數</th><th>出發</th><th>狀態</th><th></th></tr></thead>
+        <tbody>
+          {queue.map(e => (
+            <tr key={e.name} className="border-b border-slate-100 align-top">
+              <td className="py-1.5 pr-2 text-slate-900">{e.name}{e.boost && <span className="ml-1 text-xs text-amber-700">插隊</span>}</td>
+              <td className="tabular-nums">{e.count}</td>
+              <td className="tabular-nums text-slate-600">{day(e.startDate)}</td>
+              <td className="text-slate-700">
+                {e.status === "queued" && e.approvedAt ? "已同意，等讀" : COLD_STATUS[e.status]}
+                {e.status === "done" && e.passCount !== undefined && <span className="text-xs text-slate-500">（{e.passCount} 張，{day(e.doneAt)}）</span>}
+                {e.status === "failed" && e.failReason && <span className="block text-xs text-slate-500">{e.failReason}</span>}
+              </td>
+              <td className="space-x-1 whitespace-nowrap py-1 text-right">
+                {e.status === "queued" && (e.approvedAt ? btn(e.name, "unapprove", "收回同意") : btn(e.name, "approve", "同意讀", true))}
+                {e.status === "queued" && !e.approvedAt && (e.boost ? btn(e.name, "unboost", "取消插隊") : btn(e.name, "boost", "插隊"))}
+                {(e.status === "failed" || e.status === "done") && btn(e.name, "requeue", e.status === "done" ? "重讀" : "重新排隊")}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

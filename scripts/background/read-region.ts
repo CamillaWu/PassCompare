@@ -1,0 +1,389 @@
+/**
+ * 冷門地區背景讀取：每天讀一區（UJM B 站「背景讀取與進度」）
+ *
+ * Camilla 的決定（2026-12-16，PRD 4.2）：
+ *  - 乙＝排隊、每天固定讀，不當場讀（實測一區成本是原估的 10 倍以上）
+ *  - 通知甲＝只在網站上（行程自動存在瀏覽器，回來打開就更新）
+ *  - 範圍丙＝精簡自動版：只找「官方城市卡」與「市區交通一日／多日票」，景點門票價由 AI 查官網、附原句給程式核對，
+ *    檢查全過自動上線、標 AI 讀取；之後再擴大成完整找票（F4）
+ *
+ * 一區的流程：
+ *   ① 找票：AI 搭搜尋，列這個城市的官方城市卡與市區交通票（每類最多 3 種），附官網網址與城市基本資料
+ *   ② 抓官網：跟 F4 同一套（擋內部位址、慢慢抓、被擋用 Mac 的 Chrome、往下多看一層條款頁）。停售、找不到頁面的丟掉
+ *   ③ 讀條款：跟上線流程同一個 prompt，每張讀兩次
+ *   ④ 程式檢查：跟上線流程同一套（兩次一致、原文在官網上、數字在原文裡、條款寫清楚）。沒過的保守處理：
+ *        售價、效期、可用日沒過 → 整張不上；涵蓋的設施沒過 → 當沒涵蓋；交通規則沒過 → 標不確定（可能再省）；
+ *        排除沒過 → 照樣排除（寧可少算）。起算方式沒過 → 留空（引擎算錢不看它，跟 pipeline 12-09 同一個理由）
+ *   ⑤ 景點門票價、單程車資：AI 搭搜尋查官網，附原句；程式抓那一頁核對原句真的在頁面上、數字在原句裡，沒過的不收
+ *   ⑥ 組成地區資料包，用契約檢查，存進 Upstash，排隊標「讀好了」；這次花了多少記進每月花費
+ *
+ * 為什麼在 Mac 跑：有些官網擋伺服器，要 Mac 上的 Chrome；金鑰只在 Mac 的 .env.local。
+ * 為什麼名稱比對不交給 AI：CLAUDE.md 規則 4。景點資料用條款原名＋官網原名當別名，由 name-match 比對
+ *
+ * 誰來做 AI 那幾步（2026-12-16 Camilla：先不自動，每區等她同意；能用訂閱的對話做就不用 API）：
+ *  - 預設 --session：對話中的 Claude 做。程式跑到要 AI 的那一步就停，把題目寫成 <批次>/ask/<步驟>.md，
+ *    請對話中的 Claude 照題目寫出 <批次>/answer/<步驟>.json，再跑同一個指令，程式從停下的地方接著做。
+ *    條款讀兩次：第二次要開一個新的子代理（不看第一次的答案）讀，才算兩次獨立讀取
+ *  - --api：用 API（callAI）一路跑完。排程用；每月上限 BG_MONTHLY_USD 預設 0＝不跑
+ *
+ * 執行（在 Mac 的 worktree 跑，要 Chrome 與 .env.local）：
+ *   npm run background:read -- --dry                    看排隊、這個月 API 花了多少（不呼叫 AI）
+ *   npm run background:read -- --name=金澤             對話讀：第一次跑建批次；之後每寫好一個答案就再跑一次
+ *   npm run background:read -- --name=金澤 --api --provider=claude --max-usd=6   用 API 一路跑完
+ *   加 --fetch：API 找票、查價時讓 AI 也能直接讀網頁（web_fetch，比較用）
+  */
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "fs";
+import { join } from "path";
+import { createHash } from "crypto";
+import { ROOT, MODEL, TICKETS, buildPrompt, callAI, requireEnv, toPass, spent, type RawJson, type Part, type CallOptions } from "../extract/lib";
+import { checkUnits, norm, type Unit } from "../extract/autocheck";
+import { ITEMS } from "../extract/pipeline";
+import { fetchPage, termsLinks } from "../extract/region-pages";
+import { toSearchResults, type CityData } from "../../lib/mock/data";
+import { SearchResultsSchema, type Attraction, type Pass } from "../../lib/types/schema";
+import { today, thisMonth } from "../../lib/limits";
+
+// .env.local（Upstash、Claude 金鑰），跟 monitor-mac.ts 同一個做法；值不印出來
+const envFile = join(ROOT, ".env.local");
+if (existsSync(envFile)) {
+  for (const line of readFileSync(envFile, "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*"?([^"\n]*)"?\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+  }
+}
+// queue.ts 讀 process.env，所以上面載入完才引用
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const Q = require("../../lib/background/queue") as typeof import("../../lib/background/queue");
+
+const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+const DRY = process.argv.includes("--dry");
+const FETCH = process.argv.includes("--fetch");
+/** 一區最多讀幾張票（每張讀兩次）。丙的範圍：城市卡＋交通票，各系列的天數版本加起來 */
+const MAX_TICKETS = Number(arg("max-tickets") ?? 6);
+/** 一區最多查幾個景點的門票價 */
+const MAX_ATTRACTIONS = 25;
+
+type Found = {
+  city: { nameZh: string; country: string; countryCode: string; currency: string; currencySymbol: string; utcOffsetMinutes: number;
+    center: { lat: number; lng: number }; hub: { name: string; lat: number; lng: number } };
+  passes: { kind: "city_card" | "transit_pass"; name: string; issuer: string; variants: string[]; urls: string[] }[];
+  singleFare?: { price: number; quote: string; url: string };
+};
+
+/**
+ * ① 找票的問法。只寫所有城市都通用的話（F4 的原則：不提示答案，不然量不出真實的漏票）。
+ * 只要官方發行單位自己的網址：資安清單「只採官方網域」，售票平台與部落格程式另外擋
+ */
+function findPrompt(name: string): string {
+  return `城市：${name}
+
+請用搜尋找這個城市「現在還在賣」的兩類票，給外國觀光客用的：
+① 官方城市卡（city card／city pass／welcome card）：由市政府、觀光局或其委託單位發行，含景點免費入場（可以也含交通）
+② 市區大眾運輸的一日或多日乘車券（day ticket／24-hour ticket／tourist ticket）：由當地交通業者或交通聯盟發行，一般旅客能買；不要月票、通勤票、學生票
+
+每類最多 3 個系列。同一個系列只差天數或小時數的，列成一個系列，variants 寫出各種天數（例："24 小時"、"48 小時"）。
+urls 只放發行單位自己的網站（例：市觀光局、交通局、交通業者官網），要能看到價格、效期、涵蓋範圍或使用條款的頁面；不要放售票平台（Klook、KKday、GetYourGuide 等）、旅遊部落格、新聞。找不到官方網址的系列不要列。
+這個城市如果沒有這兩類票，passes 給空陣列，不要拿鄰近城市或全國性的票充數。
+
+另外給城市基本資料（你知道的就好，座標到小數點後 3 位）與市區單程票：
+- singleFare：市區大眾運輸「成人單程票」最便宜的一般票價，quote 逐字照抄官網上寫這個價格的那一句（保留原文語言），url 是那一頁。找不到官網寫的就省略 singleFare
+
+只輸出一個 JSON 物件：
+{"city":{"nameZh":"城市的繁體中文名","country":"國家（繁體中文）","countryCode":"ISO 3166-1 二碼","currency":"ISO 4217","currencySymbol":"€ 之類","utcOffsetMinutes":當地現在的 UTC 時差（分鐘）,"center":{"lat":0,"lng":0},"hub":{"name":"主要火車站或交通樞紐（繁體中文）","lat":0,"lng":0}},
+ "passes":[{"kind":"city_card"|"transit_pass","name":"官方名稱，照抄原文","issuer":"發行單位","variants":["…"],"urls":["https://…"]}],
+ "singleFare":{"price":數字,"quote":"…","url":"https://…"}}`;
+}
+
+/** ⑤ 景點門票價的問法：一次問完，名稱照條款原名給，AI 回官網原名與價格原句 */
+function pricePrompt(city: string, names: string[]): string {
+  return `城市：${city}
+
+下面是這個城市的城市卡條款裡列的設施（照條款原名）。請用搜尋找每個設施「自己的官網」上寫的成人一般門票價（不用城市卡時要付的錢）。
+- priceQuote 逐字照抄官網上寫這個價格的那一句（保留原文語言），url 是那一頁；只找得到售票平台或部落格的價格就整筆省略
+- 免費入場的設施 price 填 0，priceQuote 照抄官網寫免費的那一句
+- 有好幾種票（含特展、含導覽）時，填最基本的成人入場票
+- officialName 是設施官網上的正式名稱（當地語言），nameEn 是英文名（官網有寫才填），nameZh 是繁體中文名
+- lat、lng 是設施的大約位置（你知道的就好，小數點後 3 位）
+
+設施：
+${names.map((n, i) => `${i + 1}. ${n}`).join("\n")}
+
+只輸出一個 JSON 物件：{"items":[{"nameInTerms":"照上面原樣","officialName":"…","nameEn":"…","nameZh":"…","price":數字,"priceQuote":"…","url":"https://…","lat":0,"lng":0}]}`;
+}
+
+/** 不採用的網站：售票平台、部落格（跟 region-pages 的名單同一個想法，這裡再加歐美常見的平台） */
+const NOT_OFFICIAL = /(^|\.)(klook|kkday|getyourguide|viator|tiqets|headout|musement|civitatis|trip|expedia|tripadvisor|booking|agoda|blogspot|medium|pixnet|ameblo|note|wikipedia|wikivoyage)\./i;
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const isOfficialUrl = (u: string) => { try { return new URL(u).protocol === "https:" && !NOT_OFFICIAL.test(`.${hostOf(u)}`); } catch { return false; } };
+
+/** 停售、找不到頁面（只看前段，跟 region-pages 同一個理由：後段常是別的商品） */
+const ENDED = /販売(を)?終了|販売(を)?停止|停止販售|停售|已停止販售|no longer (available|sold)|discontinued|nicht mehr erhältlich|Verkauf eingestellt|plus disponible|non più disponibile|ya no está disponible/i;
+const NOT_FOUND = /ページが見つかりません|404 Not Found|Page not found|找不到頁面|Seite nicht gefunden|page introuvable|pagina non trovata|página no encontrada/i;
+
+/** 數字有沒有出現在原句裡（價格 12.50 也認 12,50、12.5） */
+function numberIn(quote: string, n: number): boolean {
+  const q = quote.replace(/\s/g, "");
+  const forms = new Set([String(n), n.toFixed(2), n.toFixed(2).replace(".", ","), String(n).replace(".", ","), n.toLocaleString("en-US"), n.toLocaleString("de-DE")]);
+  return [...forms].some(f => q.includes(f.replace(/\s/g, "")));
+}
+
+/** 原句是不是真的在那一頁上：程式抓頁面比對（正規化後包含），不信 AI 說的 */
+async function quoteOnPage(url: string, quote: string): Promise<boolean> {
+  if (!isOfficialUrl(url) || !quote || quote.length < 4) return false;
+  const page = norm((await cachedPage(url)).text);
+  const q = norm(quote);
+  return q.length >= 4 && page.includes(q);
+}
+
+/** ④ 沒通過的規則保守處理，回傳能上線的 Pass；售價、效期、可用日沒過就回 null */
+function conservative(key: string, parsed: RawJson, units: Unit[], log: string[]): Pass | null {
+  const failed = (field: string) => units.some(u => u.field === field && !u.passed);
+  for (const f of ["price", "validity", "usableOn"]) if (failed(f)) { log.push(`${f} 沒通過檢查，整張不上`); return null; }
+  const r = JSON.parse(JSON.stringify(parsed));
+  if (failed("startTrigger")) { delete r.startTrigger; log.push("起算方式沒通過，留空"); }
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  for (const u of units.filter(u => !u.passed)) {
+    if (u.field === "coverage") { r.coverage = (r.coverage ?? []).filter((c: unknown) => !same(c, u.value)); log.push(`設施當沒涵蓋：${u.text.slice(0, 40)}`); }
+    if (u.field === "rules") {
+      const rule = (r.transportCoverage?.rules ?? []).find((x: unknown) => same(x, u.value));
+      if (rule) { rule.certainty = "unclear"; rule.certaintyNote = `背景自動讀取，程式檢查沒通過：${u.reasons.join("；")}`; log.push(`交通規則標不確定：${u.text.slice(0, 40)}`); }
+    }
+  }
+  if (r.transportCoverage && !(r.transportCoverage.rules ?? []).length && !(r.transportCoverage.exclusions ?? []).length) delete r.transportCoverage;
+  // 出處那一句：畫面的 ⓘ 認這個開頭（lib/recommend/display-names.ts AI_NOTE）
+  const note = `由 AI 讀官方條款產生（claude-background/${MODEL}），經程式檢查（冷門地區背景自動讀取，尚無 AI 獨立核對與人工確認），每條規則附原文。`;
+  r.rawTerms = `${note}${r.rawTerms ? String(r.rawTerms) : ""}`;
+  const { pass, error } = toPass(key, r);
+  if (!pass) { log.push(`格式不合格：${error}`); return null; }
+  return pass;
+}
+
+// ───────── AI 那幾步：對話中的 Claude（預設）或 API ─────────
+
+const API = process.argv.includes("--api");
+/** 程式停下來等對話中的 Claude 寫答案（不是錯誤） */
+class Pause extends Error {}
+let RUN = "";
+
+/**
+ * 問 AI。答案檔已經有了就直接用（對話寫的、或 API 上次跑到一半存的），所以同一個指令可以一直重跑、從停下的地方接著做。
+ * 對話模式：把題目（含附的官網原文）寫成 ask/<步驟>.md，停下來
+ */
+async function ask(step: string, parts: Part[], opts: CallOptions): Promise<string> {
+  const ans = join(RUN, "answer", `${step}.json`);
+  if (existsSync(ans)) return readFileSync(ans, "utf8");
+  mkdirSync(join(RUN, "answer"), { recursive: true });
+  if (API) {
+    const r = await callAI([{ role: "user", parts }], opts);
+    writeFileSync(ans, r.text);
+    return r.text;
+  }
+  mkdirSync(join(RUN, "ask"), { recursive: true });
+  const body = parts.map(x => ("text" in x ? x.text : "（附件）")).join("\n\n");
+  const how = opts.search
+    ? "這一步要用搜尋（WebSearch／WebFetch）查。"
+    : "這一步只根據上面附的官網原文回答，不要搜尋、不要用原文以外的知識。";
+  writeFileSync(join(RUN, "ask", `${step}.md`), `${body}\n\n---\n${how}答案只寫一個 JSON 物件，存成 ${ans}，然後再跑一次同一個指令。`);
+  throw new Pause(step);
+}
+
+/** 讀條款的答案要合格（JSON 物件＋契約格式）；不合格就把答案改名留著、題目加上錯誤，請重寫一次 */
+async function askRead(step: string, key: string, parts: Part[]): Promise<RawJson | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const text = await ask(attempt ? `${step}-fix` : step, attempt ? [...parts, { text: `（上一次的答案格式不合格，請修正後重新輸出完整 JSON）` }] : parts, { json: true });
+    let parsed: RawJson | null = null;
+    let error: string | null = null;
+    try { const j: unknown = JSON.parse(text); if (j && typeof j === "object" && !Array.isArray(j)) parsed = j as RawJson; else error = "不是 JSON 物件"; } catch { error = "不是合法 JSON"; }
+    if (parsed) error = toPass(key, parsed).error;
+    if (!error) return parsed;
+    writeFileSync(join(RUN, "answer", `${attempt ? `${step}-fix` : step}.error.txt`), error);
+    if (attempt) return null;
+    parts = [...parts, { text: `你上一次的輸出不符合格式規定：${error}` }];
+  }
+  return null;
+}
+
+/** 抓官網：存進批次資料夾，重跑時不再抓（對話模式會重跑好幾次） */
+async function cachedPage(url: string): Promise<{ text: string; html: string; error?: string }> {
+  const dir = join(RUN, "pages");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${Buffer.from(url).toString("base64url").slice(0, 120)}.json`);
+  if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"));
+  const p = await fetchPage(url);
+  const out = { text: p.text, html: p.html, ...(p.error ? { error: p.error } : {}) };
+  writeFileSync(file, JSON.stringify(out));
+  return out;
+}
+
+/**
+ * 這一區的 id 前綴：BG＋地區名雜湊前 6 碼。好幾個冷門地區的資料包會同時接進一份行程，
+ * 票 id 一樣的話引擎認不出是哪一區（ticketRegion 照 id 找地區），所以每區要不一樣、而且重讀同一區要一樣
+ */
+let TAG = "BG";
+const tagOf = (region: string) => `BG${createHash("sha1").update(region).digest("hex").slice(0, 6)}`;
+
+async function readOne(fam: Found["passes"][number], variant: string | undefined, idx: number, log: string[]): Promise<Pass | null> {
+  const key = `bg_${idx}`;
+  const name = variant ? `${fam.name}（${variant}）` : fam.name;
+  // ② 抓官網＋往下一層條款頁
+  const queue = [...new Set(fam.urls.filter(isOfficialUrl))].slice(0, 3);
+  const pages: { id: string; url: string; text: string }[] = [];
+  for (let i = 0; i < queue.length && pages.length < 6; i++) {
+    const p = await cachedPage(queue[i]);
+    if (!p.text) { log.push(`${name}：${queue[i]} 抓不到（${p.error ?? "沒內容"}）`); continue; }
+    const head = p.text.slice(0, 3000);
+    if (NOT_FOUND.test(head)) { log.push(`${name}：${queue[i]} 找不到頁面`); continue; }
+    if (ENDED.test(head)) { log.push(`${name}：${queue[i]} 寫停售，整張不讀`); return null; }
+    if (pages.some(q => q.text === p.text)) continue;
+    pages.push({ id: `page_${pages.length + 1}`, url: queue[i], text: p.text });
+    if (i < 3 && p.html) for (const l of termsLinks(p.html, queue[i])) if (!queue.includes(l) && isOfficialUrl(l)) queue.push(l);
+  }
+  if (!pages.length) { log.push(`${name}：官網一頁都抓不到，不讀`); return null; }
+  // 註冊成一張臨時的票（跟 region-contracts 同一個做法），lib 的 buildPrompt／toPass 才能照常用
+  TICKETS[key] = {
+    name, fetched_at: new Date().toISOString(),
+    focus: variant ? `頁面上可能有好幾種天數或版本，只填「${variant}」大人這一種。` : `頁面上可能有好幾種版本，只填「${fam.name}」基本版大人這一種。`,
+    files: pages.map(p => ({ id: p.id, tier: "terms" as const, name: p.url, url: p.url, file: "(背景讀取：抓到的官網頁)" })),
+  };
+  const fileList = pages.map(p => `- ${p.id}：${p.url}（條款）`).join("\n");
+  const parts: Part[] = [...pages.map(p => ({ text: `【檔案代號：${p.id}】\n${p.text.slice(0, 60000)}` })), { text: buildPrompt(TICKETS[key], fileList, false) }];
+  // ③ 讀兩次（對話模式：第二次要開新的子代理讀，不看第一次）
+  const a = await askRead(`read-${idx}-1`, key, parts);
+  const b = await askRead(`read-${idx}-2`, key, parts);
+  if (!a || !b) { log.push(`${name}：讀取合格 ${[a, b].filter(Boolean).length}／2，不上`); return null; }
+  // ④ 程式檢查
+  const texts = new Map(pages.map(p => [p.id, norm(p.text)] as [string, string | null]));
+  const units = checkUnits(a, b, texts, ITEMS);
+  log.push(`${name}：規則 ${units.length} 條，檢查全過 ${units.filter(u => u.passed).length} 條`);
+  const pass = conservative(key, a, units, log);
+  if (!pass) return null;
+  return { ...pass, id: `pass_${TAG}_${idx}`, name: pass.name || name, category: fam.kind === "transit_pass" && pass.transportCoverage ? "transport" : pass.category };
+}
+
+async function readRegion(region: string, log: string[]): Promise<{ data: CityData; passCount: number } | { fail: string; retryDays: number | null }> {
+  TAG = tagOf(region);
+  // ① 找票
+  const fText = await ask("find", [{ text: findPrompt(region) }], { json: true, search: true, maxSearches: 6, ...(FETCH ? { fetch: true, maxFetches: 6 } : {}) });
+  let found: Found;
+  try { found = JSON.parse(fText) as Found; } catch { return { fail: "找票結果格式不對", retryDays: 1 }; }
+  if (!found.city?.center || !found.city.currency) return { fail: "認不出是哪個城市", retryDays: null };
+  const fams = (found.passes ?? []).filter(p => p.urls?.some(isOfficialUrl));
+  log.push(`① 找到 ${found.passes?.length ?? 0} 個系列，有官方網址的 ${fams.length} 個：${fams.map(p => `${p.name}（${p.variants?.join("／") || "—"}）`).join("、")}`);
+  if (!fams.length) return { fail: "沒找到官方的城市卡或市區交通票", retryDays: null };
+
+  // ②③④ 每個系列的每種天數各讀一張，總數有上限（每張讀兩次）
+  const jobs = fams.flatMap(fam => (fam.variants?.length ? fam.variants : [undefined]).map(v => ({ fam, v }))).slice(0, MAX_TICKETS);
+  const passes: Pass[] = [];
+  for (const [i, j] of jobs.entries()) {
+    const p = await readOne(j.fam, j.v, i + 1, log);
+    if (p) passes.push(p);
+  }
+  if (!passes.length) return { fail: "官網讀不到或條款檢查沒過", retryDays: 7 };
+
+  // ⑤ 景點門票價：城市卡涵蓋的設施（免費入場、任選的），名稱照條款原名
+  const facilityNames = [...new Set(passes.flatMap(p => (p.coverage ?? []).filter(c => c.mode !== "discount").map(c => c.nameInTerms)))].slice(0, MAX_ATTRACTIONS);
+  const attractions: Attraction[] = [];
+  const fetchedAt = new Date().toISOString();
+  if (facilityNames.length) {
+    const prText = await ask("prices", [{ text: pricePrompt(found.city.nameZh || region, facilityNames) }], { json: true, search: true, maxSearches: 10, ...(FETCH ? { fetch: true, maxFetches: 10 } : {}) });
+    let items: { nameInTerms: string; officialName?: string; nameEn?: string; nameZh?: string; price: number; priceQuote: string; url: string; lat?: number; lng?: number }[] = [];
+    try { items = (JSON.parse(prText) as { items: typeof items }).items ?? []; } catch { log.push("⑤ 景點價格式不對，全部不收"); }
+    for (const [k, it] of items.entries()) {
+      if (!facilityNames.includes(it.nameInTerms) || typeof it.price !== "number" || it.price < 0) continue;
+      // 價格要在原句裡、原句要在官網頁上：兩個都過才收（AI 自己說的不算數）
+      const ok = numberIn(it.priceQuote ?? "", it.price) || (it.price === 0 && /free|kostenlos|gratuit|gratis|無料|免費/i.test(it.priceQuote ?? ""));
+      if (!ok || !(await quoteOnPage(it.url, it.priceQuote))) { log.push(`⑤ 不收：${it.nameInTerms}（價格原句對不上官網）`); continue; }
+      const display = it.nameZh && it.officialName && it.nameZh !== it.officialName ? `${it.nameZh} (${it.officialName})` : it.officialName || it.nameInTerms;
+      attractions.push({
+        id: `attr_${TAG}_${k + 1}`, name: display,
+        aliases: [...new Set([it.nameInTerms, it.officialName, it.nameEn, it.nameZh].filter((x): x is string => !!x))],
+        cityName: found.city.nameZh || region,
+        officialWebsite: it.url,
+        ...(Number.isFinite(it.lat) && Number.isFinite(it.lng) ? { location: { lat: it.lat!, lng: it.lng! } } : {}),
+        ticketOptions: [{ id: `tkt_${TAG}_${k + 1}`, name: "一般入場 (成人)", price: it.price, rawTerms: it.priceQuote,
+          provenance: { source_name: `${it.officialName ?? it.nameInTerms} 官網`, source_url: it.url, fetched_at: fetchedAt, is_official: true }, flags: [] }],
+      });
+    }
+    log.push(`⑤ 景點門票價：問 ${facilityNames.length} 個，核對通過收 ${attractions.length} 個`);
+  }
+  // 單程車資：一樣要核對原句。沒過就填 0：交通費估算會偏低，交通票看起來不划算（保守，規則 3）
+  let fare = 0;
+  if (found.singleFare && numberIn(found.singleFare.quote, found.singleFare.price) && await quoteOnPage(found.singleFare.url, found.singleFare.quote)) fare = found.singleFare.price;
+  log.push(`單程車資：${fare || "沒核對到，填 0"}`);
+
+  const c = found.city;
+  const data: CityData = {
+    locationInfo: {
+      cityName: c.nameZh || region, countryName: c.country, countryCode: c.countryCode, currencyCode: c.currency, currencySymbol: c.currencySymbol,
+      utcOffsetMinutes: c.utcOffsetMinutes,
+      // 日本的大眾運輸 Google 查不到（跟熱門地區一樣用 NAVITIME）；其他國家用 Google
+      routeProvider: c.countryCode === "JP" ? "navitime" : "google",
+    },
+    singleRideFare: fare,
+    cities: [{ cityName: c.nameZh || region, center: c.center, hub: c.hub, singleRideFare: fare }],
+    hubs: [{ id: `${TAG}_HUB`, ...c.hub }],
+    attractions,
+    passes,
+  };
+  return { data, passCount: passes.length };
+}
+
+async function main() {
+  const month = thisMonth();
+  const cap = Q.monthlyCapUsd();
+  const used = await Q.spentThisMonth(month);
+  const manual = arg("name");
+  console.log(`這個月（${month}）背景讀取的 API 花了 US$${used.toFixed(2)}，上限 US$${cap}（BG_MONTHLY_USD）`);
+  if (DRY || (!manual && !API)) {
+    const snap = await Q.queueSnapshot();
+    console.log(snap.length ? snap.map((e, i) => `${i + 1}. ${e.name}　${e.status}${e.approvedAt ? "（已同意）" : ""}　${e.count} 人要${e.startDate ? `　出發 ${e.startDate}` : ""}${e.boost ? "　插隊" : ""}`).join("\n") : "排隊是空的");
+    if (!DRY) console.log("\n對話讀要指定地區：--name=<地區>");
+    return;
+  }
+  // API 排程照每月上限；手動指定的不看上限（Camilla 看過報價才會叫我跑）
+  if (API && !manual && used >= cap) { console.log("這個月的 API 上限到了，今天不讀（排隊照排）"); return; }
+  if (API) requireEnv();
+  let entry = manual ? (await Q.queueSnapshot()).find(e => e.name === manual) ?? null : await Q.takeNext();
+  if (manual && !entry) {
+    await Q.enqueue([{ name: manual }]);
+    entry = (await Q.queueSnapshot()).find(e => e.name === manual) ?? null;
+  }
+  if (!entry) { console.log("排隊是空的，今天不讀"); return; }
+  const region = entry.name;
+  // 同一區沿用最近一次還沒跑完的批次（對話模式要重跑好幾次）；加 --new 重開
+  const base = join(ROOT, ".search-runs", "background");
+  mkdirSync(base, { recursive: true });
+  const safe = region.replace(/[\\/:*?"<>|\s]+/g, "_");
+  const prev = readdirSync(base).filter(d => d.startsWith(`${safe}-`) && !existsSync(join(base, d, "報告.md"))).sort().at(-1);
+  RUN = join(base, prev && !process.argv.includes("--new") ? prev : `${safe}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`);
+  mkdirSync(RUN, { recursive: true });
+  if (manual) await Q.setStatus(region, "reading");
+  const log: string[] = [`# 背景讀取：${region}`, ``, `${API ? `API（${MODEL}${FETCH ? "＋web_fetch" : ""}）` : "對話中的 Claude 讀（訂閱，不花 API）"}　${today()}`, ``];
+  console.log(`讀「${region}」，批次 ${RUN.replace(ROOT + "/", "")}`);
+  try {
+    const r = await readRegion(region, log);
+    if ("fail" in r) {
+      await Q.markFailed(region, r.fail, r.retryDays);
+      log.push(``, `**沒讀成**：${r.fail}`);
+    } else {
+      const pack = SearchResultsSchema.parse(toSearchResults(r.data, true));
+      await Q.markDone(region, JSON.stringify(pack), r.passCount);
+      writeFileSync(join(RUN, "pack.json"), JSON.stringify(pack, null, 2));
+      log.push(``, `**讀好了**：通票 ${r.passCount} 張、景點 ${pack.attractions.length} 個，已存進網站`);
+    }
+  } catch (e) {
+    if (e instanceof Pause) {
+      console.log(`\n停在「${e.message}」：請對話中的 Claude 照 ${join(RUN, "ask", `${e.message}.md`).replace(ROOT + "/", "")} 寫答案，再跑一次同一個指令`);
+      return;
+    }
+    await Q.markFailed(region, "讀取時出錯", 1).catch(() => {});
+    log.push(``, `**出錯**：${(e as Error).message}`);
+  }
+  const usd = spent();
+  const total = usd ? await Q.addSpent(month, usd) : used;
+  log.push(``, API ? `這次 API 花 US$${usd.toFixed(2)}，這個月累計 US$${total.toFixed(2)}` : `這次沒用 API`);
+  writeFileSync(join(RUN, "報告.md"), log.join("\n"));
+  console.log(log.join("\n"));
+}
+
+if (require.main === module) main().catch(e => { console.error(e.message ?? e); process.exit(1); });

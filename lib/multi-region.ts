@@ -31,7 +31,7 @@ export interface Segment {
   fx?: { currency: string; dayRate: Record<number, number> };
 }
 
-/** 資料包快取：示範資料在前端就拿得到（之後換成背景讀取） */
+/** 資料包快取：熱門地區的在前端就拿得到；冷門地區讀好的由 lib/background/packs.ts 放進來 */
 const packs = new Map<string, SearchResults>();
 /** 驗收測試用：換掉某個地區的資料包（例如造一張跨區通票） */
 export function setRegionDataForTest(key: string, data: SearchResults | undefined) {

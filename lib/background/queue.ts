@@ -15,8 +15,6 @@ import { getStore, today, type Store } from "../limits";
  */
 
 export const QUEUE_KEY = "bg:queue";
-/** 每天讀幾區（2026-12-16 乙：每天 1 區） */
-export const READS_PER_DAY = 1;
 /** 排隊中的地區最多幾個：超過就不收新的（舊的照排）。排隊不花錢，這是擋亂送名字塞爆 Upstash */
 export const QUEUE_MAX = 200;
 /** 一次請求最多送幾個地區 */
@@ -39,6 +37,11 @@ export interface QueueEntry {
   placeIds: string[];
   /** 管理者按了插隊 */
   boost?: boolean;
+  /**
+   * Camilla 在 /admin 按了「讀這區」的時間（2026-12-16 她改決定：先不自動，每區等她同意才讀）。
+   * 沒同意的只排隊，不會被讀
+   */
+  approvedAt?: string;
   /** 讀好或失敗的時間 */
   doneAt?: string;
   /** 讀好了幾張通票 */
@@ -54,8 +57,6 @@ export interface RegionStatus {
   status: QueueStatus | "unavailable" | "full";
   /** 排第幾（1 起算）；只有 queued 有 */
   position?: number;
-  /** 預計哪天前好（YYYY-MM-DD）；只有 queued、reading 有 */
-  eta?: string;
   doneAt?: string;
   passCount?: number;
   failReason?: string;
@@ -71,12 +72,13 @@ export function cleanName(name: string): string | null {
 }
 
 /**
- * 排隊順序：管理者插隊的先；再來出發日近的先（快出發的人最需要）；沒出發日的排在有的後面；
+ * 排隊順序：已同意的先、再來管理者插隊的；再來出發日近的先（快出發的人最需要）；沒出發日的排在有的後面；
  * 一樣的話要的人多的先；再一樣就先來的先。只排 queued 的。
  */
 export function rankQueue(entries: QueueEntry[]): QueueEntry[] {
   return entries.filter(e => e.status === "queued").sort((a, b) =>
-    Number(!!b.boost) - Number(!!a.boost)
+    Number(!!b.approvedAt) - Number(!!a.approvedAt)
+    || Number(!!b.boost) - Number(!!a.boost)
     || (a.startDate ?? "9999").localeCompare(b.startDate ?? "9999")
     || b.count - a.count
     || a.firstAt.localeCompare(b.firstAt));
@@ -89,22 +91,17 @@ export function addDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/**
- * 預計哪天前好：每天讀 READS_PER_DAY 區，排第 p 位要等 ceil(p / 每天幾區) 天。
- * 寫「預計○月○日前」而不是「○天後」：使用者隔幾天回來看還對得上
- */
-export function etaFor(position: number, day = today()): string {
-  return addDays(day, Math.ceil(position / READS_PER_DAY));
-}
-
 /** 一區的狀態（給畫面）。ranked 是 rankQueue 的結果 */
-export function statusOf(entry: QueueEntry | undefined, name: string, ranked: QueueEntry[], day = today()): RegionStatus {
+/**
+ * 不給「預計哪天好」：2026-12-16 Camilla 改成每區等她同意才讀，沒有固定讀的節奏，寫日期會說到做不到
+ */
+export function statusOf(entry: QueueEntry | undefined, name: string, ranked: QueueEntry[]): RegionStatus {
   if (!entry) return { name, status: "unavailable" };
   if (entry.status === "queued") {
     const position = ranked.findIndex(e => e.name === entry.name) + 1;
-    return { name, status: "queued", position, eta: etaFor(position, day) };
+    return { name, status: "queued", position };
   }
-  if (entry.status === "reading") return { name, status: "reading", eta: addDays(day, 1) };
+  if (entry.status === "reading") return { name, status: "reading" };
   if (entry.status === "done") return { name, status: "done", doneAt: entry.doneAt, passCount: entry.passCount };
   return { name, status: "failed", failReason: entry.failReason, retryOn: entry.retryOn };
 }
@@ -156,17 +153,17 @@ export async function enqueue(reqs: EnqueueInput[], now = new Date()): Promise<R
   }
   if (Object.keys(write).length) await store.hsetMany(QUEUE_KEY, write);
   const ranked = rankQueue(Object.values(all));
-  return names.map(r => (full.has(r.name) ? { name: r.name, status: "full" } : statusOf(all[r.name], r.name, ranked, today(now))));
+  return names.map(r => (full.has(r.name) ? { name: r.name, status: "full" } : statusOf(all[r.name], r.name, ranked)));
 }
 
 /** 只查狀態，不加人數（重新整理頁面、回來看用） */
-export async function regionStatuses(rawNames: string[], now = new Date()): Promise<RegionStatus[]> {
+export async function regionStatuses(rawNames: string[]): Promise<RegionStatus[]> {
   const store = getStore();
   const names = rawNames.map(cleanName).filter((n): n is string => !!n).slice(0, PER_REQUEST_MAX);
   if (!store) return names.map(name => ({ name, status: "unavailable" }));
   const all = await readAll(store);
   const ranked = rankQueue(Object.values(all));
-  return names.map(name => statusOf(all[name], name, ranked, today(now)));
+  return names.map(name => statusOf(all[name], name, ranked));
 }
 
 /** /admin 看整個排隊 */
@@ -178,13 +175,99 @@ export async function queueSnapshot(): Promise<QueueEntry[]> {
   return [...ranked, ...all.filter(e => e.status !== "queued").sort((a, b) => (b.doneAt ?? "").localeCompare(a.doneAt ?? ""))];
 }
 
-/** 管理者插隊／取消插隊 */
-export async function setBoost(name: string, boost: boolean): Promise<boolean> {
+/** 改一筆（管理者按鈕、對話讀開始時標讀取中） */
+async function patch(name: string, f: (e: QueueEntry) => QueueEntry): Promise<boolean> {
   const store = getStore();
   const n = cleanName(name);
   if (!store || !n) return false;
   const all = await readAll(store);
   if (!all[n]) return false;
-  await store.hsetMany(QUEUE_KEY, { [n]: JSON.stringify({ ...all[n], boost }) });
+  await store.hsetMany(QUEUE_KEY, { [n]: JSON.stringify(f(all[n])) });
   return true;
+}
+
+/** 管理者：同意讀這區／收回同意 */
+export const setApproved = (name: string, on: boolean, now = new Date()) =>
+  patch(name, e => ({ ...e, approvedAt: on ? now.toISOString() : undefined }));
+/** 管理者插隊／取消插隊 */
+export const setBoost = (name: string, boost: boolean) => patch(name, e => ({ ...e, boost }));
+/** 改狀態（對話讀開始時標讀取中；管理者把失敗的重新排隊） */
+export const setStatus = (name: string, status: QueueStatus) => patch(name, e => ({ ...e, status }));
+
+// ---------- 每天讀一區的排程用（Mac 上的 scripts/background/read-region.ts 直接連同一份 Upstash） ----------
+
+/** 讀好的資料包存這裡（我們自己讀官方條款產生的資料，可以存；不含 Google 的座標與名稱） */
+export const packKey = (name: string) => `bg:pack:${name}`;
+/** 存多久：一年多。PRD 4.2「超過 30 天先顯示舊資料並標抓取日期、同時背景重讀」之後做，資料本身不會因為過期就消失 */
+export const PACK_TTL_S = 400 * 86400;
+/** 每月花了多少（美金，台灣時間的月份） */
+export const spentKey = (month: string) => `bg:spent:${month}`;
+
+/**
+ * 每月花費上限（美金）。Camilla 定，改 .env.local／Vercel 的 BG_MONTHLY_USD；沒設定＝0＝不讀。
+ * 為什麼預設 0：排程是自動花錢的，上限沒人設就不能默默開始花（跟貼上行程「上限不能默默失效」同一個原則）
+ */
+export const monthlyCapUsd = () => Number(process.env.BG_MONTHLY_USD ?? 0);
+
+/** 這個月花了多少 */
+export async function spentThisMonth(month: string): Promise<number> {
+  const store = getStore();
+  if (!store) return 0;
+  return Number((await store.getText(spentKey(month))) ?? 0);
+}
+
+/** 記一筆花費（跑完一區記一次） */
+export async function addSpent(month: string, usd: number): Promise<number> {
+  const store = getStore();
+  if (!store) return 0;
+  const total = (await spentThisMonth(month)) + usd;
+  await store.setText(spentKey(month), total.toFixed(4), 62 * 86400);
+  return total;
+}
+
+/** 拿排最前面的一區、標成讀取中；沒有就 null。失敗過、到了重試日的也算進來（排在最後） */
+export async function takeNext(now = new Date()): Promise<QueueEntry | null> {
+  const store = getStore();
+  if (!store) return null;
+  const all = Object.values(await readAll(store));
+  const retry = all.filter(e => e.status === "failed" && e.retryOn && e.retryOn <= today(now));
+  const next = rankQueue(all)[0] ?? retry[0];
+  if (!next) return null;
+  const reading: QueueEntry = { ...next, status: "reading" };
+  await store.hsetMany(QUEUE_KEY, { [next.name]: JSON.stringify(reading) });
+  return reading;
+}
+
+/** 讀好了：存資料包、標成讀好 */
+export async function markDone(name: string, packJson: string, passCount: number, now = new Date()): Promise<void> {
+  const store = getStore();
+  if (!store) throw new Error("沒有設定 Upstash");
+  const all = await readAll(store);
+  const e = all[name];
+  if (!e) throw new Error(`排隊裡沒有「${name}」`);
+  await store.setText(packKey(name), packJson, PACK_TTL_S);
+  const done: QueueEntry = { ...e, status: "done", doneAt: now.toISOString(), passCount, failReason: undefined, retryOn: undefined };
+  await store.hsetMany(QUEUE_KEY, { [name]: JSON.stringify(done) });
+}
+
+/**
+ * 沒讀成：寫原因（給使用者看的一句話）與重試日。retryDays 不給＝不再自動重試（例：找不到任何官方通票，
+ * 這時畫面照實說「沒找到」比一直排隊好）
+ */
+export async function markFailed(name: string, reason: string, retryDays: number | null, now = new Date()): Promise<void> {
+  const store = getStore();
+  if (!store) throw new Error("沒有設定 Upstash");
+  const all = await readAll(store);
+  const e = all[name];
+  if (!e) return;
+  const failed: QueueEntry = { ...e, status: "failed", doneAt: now.toISOString(), failReason: reason.slice(0, 80), retryOn: retryDays === null ? undefined : addDays(today(now), retryDays) };
+  await store.hsetMany(QUEUE_KEY, { [name]: JSON.stringify(failed) });
+}
+
+/** 讀好的資料包（JSON 字串）；沒有就 null */
+export async function getPackText(name: string): Promise<string | null> {
+  const store = getStore();
+  const n = cleanName(name);
+  if (!store || !n) return null;
+  return store.getText(packKey(n));
 }

@@ -27,6 +27,7 @@ import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, p
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { cleanName, mergeRequest, rankQueue, statusOf, type QueueEntry } from "../lib/background/queue";
 import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels";
+import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
@@ -3698,19 +3699,39 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     ];
     const order = rankQueue(q).map(e => e.name).join(",");
     check("排序：插隊的先、再來出發日近的、沒出發日的排後面要的人多的先；讀好的不排", order === "台南,金澤,廣島,清邁", order);
-    const st = statusOf(q[1], "廣島", rankQueue(q), "2026-12-16");
-    check("排第 3 位、每天讀 1 區：預計 12/19 前好", st.status === "queued" && st.position === 3 && st.eta === "2026-12-19", JSON.stringify(st));
+    const approved = rankQueue([...q.slice(0, 4), base("首里", { approvedAt: "2026-12-16T00:00:00Z" })]).map(e => e.name)[0];
+    check("Camilla 同意讀的排最前面（12-16：每區等她同意）", approved === "首里", approved);
+    const st = statusOf(q[1], "廣島", rankQueue(q));
+    check("排第 3 位；不給預計日期（沒有固定讀的節奏）", st.status === "queued" && st.position === 3 && !("eta" in st), JSON.stringify(st));
     const m1 = mergeRequest(undefined, { name: "廣島", startDate: "2027-01-05", placeId: "ChIJ_hiroshima_1" }, now);
     const m2 = mergeRequest(m1, { name: "廣島", startDate: "2026-12-30", placeId: "ChIJ_hiroshima_2" }, now);
     const m3 = mergeRequest(m2, { name: "廣島", startDate: "2026-01-01" }, now);
     check("同一區再有人要：人數加一、取還沒過的最早出發日、地點 ID 併起來；過期的出發日不拿來插隊", m3.count === 3 && m3.startDate === "2026-12-30" && m3.placeIds.length === 2, JSON.stringify(m3));
     check("地區名：太長、有角括號的不收；連續空白合成一個", cleanName("x".repeat(41)) === null && cleanName("<script>") === null && cleanName("  Chiang   Mai ") === "Chiang Mai");
     const queued = coldNote(st, "廣島", "第 4～5 天", ["東京"]).text;
-    check("說明條：排第幾、預計哪天、不影響熱門地區、回來打開會更新", queued.includes("第 3 位") && queued.includes("12/19 前好") && queued.includes("不影響東京") && queued.includes("回來打開就會更新"), queued);
+    check("說明條：排第幾、不寫預計日期、不影響熱門地區、回來打開會更新", queued.includes("第 3 位") && !queued.includes("預計") && queued.includes("不影響東京") && queued.includes("回來打開就會更新"), queued);
     const down = coldNote({ name: "廣島", status: "unavailable" }, "廣島", "第 4 天", []).text;
     check("排隊服務連不上：不說「已排進」，只說沒資料", !down.includes("排") && down.includes("還沒有通票資料"), down);
     check("整份冷門時比價區：不顯示最划算，說還在排隊", coldResultText(st, "廣島").title === "廣島的票還在排隊，這段先不算");
-    check("讀好了：綠色、說多了幾張", coldNote(statusOf(q[4], "峴港", [], "2026-12-16"), "峴港", "第 1 天", []).tone === "green" && coldTabLabel(statusOf(q[4], "峴港", [], "2026-12-16")) === "新");
+    check("讀好了：綠色、說多了幾張", coldNote(statusOf(q[4], "峴港", []), "峴港", "第 1 天", []).tone === "green" && coldTabLabel(statusOf(q[4], "峴港", [])) === "新");
+  }
+
+  console.log("\n讀好的冷門地區接進比價（草圖流程③）");
+  {
+    // 拿東京資料包假裝是讀好的「測試市」：id 換掉，免得跟東京自己的票撞在一起（讀取程式每區用不同前綴，同一個理由）
+    const pack = JSON.parse(JSON.stringify(getLiveData("tokyo")).replace(/"(tkt|attr|pass)_/g, '"$1_ZZ_')) as SearchResults;
+    const a = pack.attractions.find(x => x.ticketOptions.length && x.location)!;
+    const days: ItineraryDay[] = [{ dayIndex: 1, items: [
+      { instanceId: "c1", type: "place", name: a.name, reason: "other_region", regionName: "測試市", lat: a.location!.lat, lng: a.location!.lng, stayMinutes: 90 },
+      { instanceId: "c2", type: "place", name: "別區的地點", reason: "other_region", regionName: "別的市" },
+    ] }];
+    const key = registerColdPack("測試市", pack);
+    const r = resolveColdDays(days, "測試市", pack);
+    const first = r.days[0].items[0];
+    check("讀好了：那區的地點改對門票，順序與停留時間不動", r.changed === 1 && first.type === "ticket" && first.instanceId === "c1" && first.stayMinutes === 90, JSON.stringify(first));
+    check("讀好了：別區的冷門地點不動", r.days[0].items[1].type === "place");
+    const segs = buildSegments(r.days, "tokyo");
+    check("讀好了：比價多一段，用讀好的資料包", key === bgKey("測試市") && segs.some(sg => sg.regionKeys.includes(key)), segs.map(sg => sg.name).join("、"));
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
