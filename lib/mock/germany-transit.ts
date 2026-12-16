@@ -54,7 +54,8 @@ function mvv(key: string, name: string, price: number, validity: Pass["validity"
 /** Single-Tageskarte Zone M：2026 €10.10 → 2027 €10.80（新聞稿「steigt um 0,70 Euro auf künftig 10,80 Euro」） */
 export const MVV_DAY = mvv("MVVDAY", "單人一日票 Single-Tageskarte（Zone M）", 10.8, { type: "calendar_days", days: 1 },
   "打票（或手機票選定）那一刻起到隔天早上 6:00。2026 年價 €10.10，2027-01-01 起 €10.80。",
-  "https://www.mvv-muenchen.de/en/tickets-abos-preise/single-ticket-1-2/");
+  // 12-16 官網改版：舊網址 /en/tickets-abos-preise/single-ticket-1-2/ 回 404（通票官方頁監控抓到），換成新路徑；效期「到隔天 6:00」與 2026 年價 €10.10 跟新頁一致
+  "https://www.mvv-muenchen.de/en/tickets-subscriptions-prices/single-day-ticket/");
 /** Wochenkarte Zone M：2026 €23.80 → 2027 €25.80（新聞稿「kostet künftig 25,80 Euro statt bisher 23,80 Euro」） */
 export const MVV_WEEK = mvv("MVVWEEK", "週票 Wochenkarte（Zone M）", 25.8, { type: "calendar_days", days: 7 },
   "起始日自己選，連續 7 天，最後一天的隔天 12:00 前也能用。可轉讓（手機票不可）。2026 年價 €23.80，2027-01-01 起 €25.80。",
