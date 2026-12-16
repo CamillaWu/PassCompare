@@ -13,7 +13,7 @@
  *   npm run extract:region-contracts -- --pages=<② 的批次> --dry              抓頁面、組 prompt，不呼叫 AI
  *   npm run extract:region-contracts -- --pages=<② 的批次> --free-then-paid   正式跑：5 張 × 2 次
  *   npm run extract:region-contracts -- --reuse=<這支的批次>                   用存下來的讀取重跑檢查與報告（不花錢）
- *   加 --only=A,C 只跑某幾張；加 --region=tokyo 跑東京（預設沖繩）
+ *   加 --only=A,C 只跑某幾張；加 --region=tokyo／austria 跑東京、奧地利（預設沖繩）
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
 import { join } from "path";
@@ -55,8 +55,25 @@ const TOKYO: Target[] = [
     focus: "頁面上有 1、2、3 日與好幾種加購方案，只填基本方案「1 日」大人這一種。" },
 ];
 
+/**
+ * 奧地利 5 張（vault《評測：給地區找出有哪些票（奧地利）》標準合約 A～E，2026-12-09 Camilla 確認）。
+ * focus 照東京：只寫「填哪一個版本」，不提陷阱（機場不在核心區、折扣不是免費、平日 9 點前不能用）
+ */
+const AUSTRIA: Target[] = [
+  { id: "A", key: "wien_7_tage", family: "7 Tage WIEN", name: "7 Tage WIEN",
+    focus: "頁面上有 24 小時、7 天、31 天等好幾種，只填「7 Tage WIEN」大人這一種。" },
+  { id: "B", key: "vienna_city_card_48h", family: "Vienna City Card", name: "Vienna City Card 48h",
+    focus: "頁面上有 24、48、72 小時、7 天與好幾種加購方案，只填基本卡「48 小時」大人這一種。" },
+  { id: "C", key: "salzburg_card_48h", family: "Salzburg Card", name: "Salzburg Card 48 Stunden",
+    focus: "頁面上有 24、48、72 小時好幾種，只填「48 小時」大人這一種。" },
+  { id: "D", key: "einfach_raus_ticket", family: "ÖBB Einfach-Raus-Ticket", name: "ÖBB Einfach-Raus-Ticket",
+    focus: "只填「Einfach-Raus-Ticket」本身，不是帶腳踏車的版本。" },
+  { id: "E", key: "sisi_pass", family: "Sisi Pass", name: "Sisi Pass",
+    focus: "只填「Sisi Pass」大人這一張。" },
+];
+
 /** 地區用 --region= 選，預設沖繩（之前的指令照常能跑） */
-const TARGETS_BY_REGION: Record<string, Target[]> = { okinawa: OKINAWA, tokyo: TOKYO };
+const TARGETS_BY_REGION: Record<string, Target[]> = { okinawa: OKINAWA, tokyo: TOKYO, austria: AUSTRIA };
 
 const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
 
