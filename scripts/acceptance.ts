@@ -25,7 +25,7 @@ import { explain } from "../lib/recommend/goals";
 import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
-import { currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
+import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
@@ -1951,6 +1951,44 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Hakodate, Japan", items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, hs);
     const hspot = hc.find(c => c.q === "函館朝市");
     check("城市在北海道：照舊整個北海道範圍、用日文搜", !!hspot && !hspot.near && hspot.opts?.lang === "ja", JSON.stringify(hspot));
+  }
+  // UJM B 站「地區判斷」（2026-12-16 Camilla 選乙）：不在熱門地區的地點歸到當天城市（冷門地區），不對門票
+  {
+    const C: Record<string, { name: string; lat: number; lng: number; types: string[] }> = {
+      "Chiang Mai, Thailand": { name: "清邁", lat: 18.7883, lng: 98.9853, types: ["locality"] },
+      "素帖寺": { name: "素帖寺", lat: 18.8048, lng: 98.9216, types: ["tourist_attraction"] },
+      // 跟北海道景點同名、但在清邁：不能對成北海道的門票
+      "五稜郭タワー": { name: "五稜郭タワー", lat: 18.7900, lng: 98.9900, types: ["tourist_attraction"] },
+      "Hakodate, Japan": { name: "函館市", lat: 41.77, lng: 140.73, types: ["locality"] },
+      "函館朝市": P["函館朝市"] ?? { name: "函館朝市", lat: 41.7737, lng: 140.7265, types: ["tourist_attraction"] },
+    };
+    const cs: Searcher = { calls: 0, async search(q) { cs.calls++; const p = C[q]; return p ? { id: `id-${p.name}`, ...p } : null; } };
+    const hotPack = (at: { lat: number; lng: number }) => (findRegion(at) ? data : null);
+    const cr = await toItinerary(AiOutputSchema.parse({ days: [
+      { day: 1, city: "Hakodate, Japan", items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] },
+      { day: 2, city: "Chiang Mai, Thailand", items: [{ text: "素帖寺", searchName: "素帖寺", type: "attraction" }, { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }] },
+      { day: 3, city: "Chiang Mai, Thailand", items: [{ text: "素帖寺", searchName: "素帖寺", type: "attraction" }] },
+    ] }), hotPack, cs);
+    check("冷門地區：清邁的地點照城市分成一個冷門地區，記第 2～3 天、3 個地點", cr.coldRegions.length === 1 && cr.coldRegions[0].name === "清邁" && cr.coldRegions[0].days.join() === "2,3" && cr.coldRegions[0].places === 3, JSON.stringify(cr.coldRegions));
+    const coldIds = cr.days.flatMap(d => d.items).filter(i => i.type === "place" && i.reason === "other_region" && i.regionName === "清邁").length;
+    check("冷門地區的地點標「在別的地區」＋地區名，函館的不算", coldIds === 3 && !(cr.days[0].items[0]?.type === "place" && cr.days[0].items[0].reason === "other_region"), JSON.stringify(cr.days.map(d => d.items)));
+    const fake5 = cr.days[1].items.find(i => i.pastedText === "五稜郭塔");
+    check("冷門地區：跟北海道景點同名的地點不對成北海道門票", fake5?.type === "place" && fake5.reason === "other_region", JSON.stringify(fake5));
+    const hot = ["北海道", "東京"];
+    const tabs = coldTabs(cr.days, [], hot);
+    check("灰色地區按鈕：照行程即時算天數", tabs.length === 1 && tabs[0].name === "清邁" && tabs[0].days.join() === "2,3" && dayRangeText(tabs[0].days) === "第 2～3 天", JSON.stringify(tabs));
+    const moved = coldTabs(cr.days.filter(d => d.dayIndex !== 3), [], hot);
+    check("灰色地區按鈕：刪掉一天，說明跟著變", moved[0]?.days.join() === "2" && moved[0].places === 2, JSON.stringify(moved));
+    check("灰色地區按鈕：地點都刪掉就不列", coldTabs([cr.days[0]], [], hot).length === 0);
+    check("舊的「不在這次比價的地區（熱門地區）」不算冷門", coldTabs([{ dayIndex: 1, items: [{ instanceId: "x", type: "place", name: "景福宮", reason: "other_region", regionName: "首爾" }] }], [], ["首爾"]).length === 0);
+    check("冷門地區的項目通過契約格式檢查（沒改契約）", cr.days.every(d => ItineraryDaySchema.safeParse(d).success));
+    // 北海道城市中心只有幾個：旭山動物園在 30 公里外，但這天在北海道，照舊用北海道對門票、不算冷門
+    const asa = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Asahikawa, Japan", items: [{ text: "旭山動物園", searchName: "旭山動物園", type: "attraction" }] }] }), hotPack,
+      { calls: 0, async search(q) { return q === "旭山動物園" ? { id: "asa", name: "旭山動物園", lat: 43.7686, lng: 142.4797, types: ["zoo"] } : q.startsWith("Asahikawa") ? { id: "c", name: "旭川市", lat: 43.77, lng: 142.36, types: ["locality"] } : null; } });
+    check("北海道 30 公里外的景點（旭山動物園）：不算冷門地區", asa.coldRegions.length === 0 && asa.days[0].items[0]?.type !== "place" || (asa.days[0].items[0]?.type === "place" && asa.days[0].items[0].reason !== "other_region"), JSON.stringify(asa));
+    check("不連續的天寫成「第 2、5 天」", dayRangeText([2, 5]) === "第 2、5 天");
+    const noCity = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Pai, Thailand", items: [{ text: "素帖寺", searchName: "素帖寺", type: "attraction" }] }] }), hotPack, cs);
+    check("城市搜不到：用 AI 寫的城市名當地區名", noCity.coldRegions[0]?.name === "Pai", JSON.stringify(noCity.coldRegions));
   }
   const stopped = await toItinerary(ai, data, googleSearcher(fakeKey, async () => false));
   check("讀到一半到上限：沒搜的地點變自訂項目，行程照樣讀完（不打 Google）", stopped.days.length === 2 && stopped.summary.unsearched > 0 && stopped.summary.places === 0, JSON.stringify(stopped.summary));
