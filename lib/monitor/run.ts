@@ -108,8 +108,14 @@ export function robotsAllows(robots: string, path: string): boolean {
 
 // ---------- 存的東西 ----------
 
-export interface PageState { h: string[]; first: string; last: string; errs?: number }
+/**
+ * spa：伺服器抓回 404、Mac 的 Chrome 打開卻有正常內容的單頁 App（12-16 Discover Seoul Pass 4 頁）。
+ * Mac 補抓成功時記下來，之後伺服器再看到 404 就不當「頁面不見了」通知，直接交給 Mac
+ */
+export interface PageState { h: string[]; first: string; last: string; errs?: number; spa?: boolean }
 interface NewsState { url: string | null; foundAt: string; seen: string[] }
+/** 已知單頁 App 的 404，報告上的說明（MAC_RETRY 靠開頭認） */
+export const SPA_404 = "伺服器回 404 但瀏覽器看得到（單頁 App），交給 Mac 的 Chrome";
 export const FP_KEY = "monitor:fp";
 const NEWS_KEY = "monitor:news";
 export const reportKey = (date: string) => `monitor:report:${date}`;
@@ -233,10 +239,13 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
         if (j.state) fpOut[k] = JSON.stringify(j.state);
       } catch (e) {
         if ((e as Error).message === "__skip__") { pages.push({ url: t.url, passes: t.passes, status: "skipped", detail: "時間或次數不夠，明天再抓" }); continue; }
+        const msg0 = errText(e);
+        // 已知是單頁 App：伺服器的 404 不算數，留給 Mac 的 Chrome 判斷（指紋與失敗天數都不動）
+        if (prev?.spa && /^頁面不見了/.test(msg0)) { pages.push({ url: t.url, passes: t.passes, status: "unwatchable", detail: `${SPA_404}（${msg0}）` }); continue; }
         // 抓不到時保留上次的指紋（不覆蓋），只記連續失敗天數：明天抓到時還能跟最後一次好的比
         const errs = (prev?.errs ?? 0) + 1;
         if (prev) fpOut[k] = JSON.stringify({ ...prev, errs } satisfies PageState);
-        const msg = errText(e);
+        const msg = msg0;
         // 頁面不見了（404／410）是很強的訊號：改網址、改版或停售（12-16 實跑：首爾 Discover Seoul Pass 4 頁、MVV 1 頁）。
         // 第一天當「有變」列進要處理，之後幾天只記錯誤，不天天重複通知
         if (/^頁面不見了/.test(msg) && errs === 1) pages.push({ url: t.url, passes: t.passes, status: "changed", detail: `${msg}：可能改網址、改版或停售，要重找來源`, gone: true, errorDays: errs });

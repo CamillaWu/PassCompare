@@ -4,7 +4,7 @@
  * 為什麼要 Mac：伺服器在美國、沒有瀏覽器。12-16 第一次實跑有 14 頁要跑 JavaScript 才有內容（Roma Pass、Venezia Unica…），
  * 幾頁從美國逾時或連不上（福岡、熊本）。Mac 在台灣、有真的 Chrome，兩種都抓得到。
  *
- * 只補這兩種（lib/monitor/targets.ts MAC_RETRY）。不補的：
+ * 只補這兩種，加上伺服器拿到 404 的頁（可能是單頁 App，見 lib/monitor/targets.ts MAC_RETRY）。不補的：
  *  - 被防機器人系統擋（403／429）的：網站明確不要機器抓，用真瀏覽器過關就是繞過（專案規矩）
  *  - robots.txt 不准、網站條款不允許（NO_AUTOMATED）的
  * 一天跑一次、同網站間隔 5 秒、不存原文（只存指紋雜湊，跟伺服器同一份 Upstash），結果併進當天的報告，/admin 看得到。
@@ -20,7 +20,7 @@ import { getStore, today } from "../lib/limits";
 import { safeFetch } from "../lib/safe-fetch";
 import { latestMonitorReport, judgePage, robotsAllows, reportKey, FP_KEY, MONITOR_UA, type PageState, type MonitorReport } from "../lib/monitor/run";
 import { MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
-import { urlKey } from "../lib/monitor/fingerprint";
+import { urlKey, looksNotFound } from "../lib/monitor/fingerprint";
 
 const ROOT = process.cwd();
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -85,9 +85,18 @@ async function main() {
     const k = urlKey(p.url);
     const prev: PageState | null = fp[k] ? JSON.parse(fp[k]) : null;
     if (!html) { results.set(p.url, { ...p, detail: `${p.detail}；Mac 的 Chrome 也抓不到`, via: "mac" }); continue; }
+    const was404 = /^(頁面不見了|伺服器回 404)/.test(p.detail ?? "");
+    // 伺服器 404、Chrome 開也是「找不到頁面」：真的不見了，維持原本的通知；已知單頁 App 卻變成找不到的，改成「不見了」通知
+    if (was404 && looksNotFound(html)) {
+      results.set(p.url, p.status === "unwatchable"
+        ? { ...p, status: "changed", gone: true, detail: "頁面不見了（Chrome 開也找不到）：可能改網址、改版或停售，要重找來源", via: "mac" }
+        : { ...p, detail: `${p.detail}；Chrome 開也找不到`, via: "mac" });
+      continue;
+    }
     const j = judgePage({ url: p.url, passes: p.passes, body: Buffer.from(html), contentType: "text/html; charset=utf-8", prev, date: report.date, via: "mac" });
     results.set(p.url, j.result);
-    if (j.state) updates[k] = JSON.stringify(j.state);
+    // Chrome 看得到內容：記成單頁 App，之後伺服器的 404 就不再通知
+    if (j.state) updates[k] = JSON.stringify(was404 ? { ...j.state, spa: true } : j.state);
     console.log(`  ${j.result.status}　${p.url}${j.result.detail ? `（${j.result.detail}）` : ""}`);
   }
   await store.hsetMany(FP_KEY, updates);
