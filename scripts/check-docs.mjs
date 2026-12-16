@@ -157,5 +157,51 @@ console.log("\n功能規格 ↔ 驗收題");
   }
 }
 
+// 2026-12-17 Camilla 同意「照改動大小走流程」（分級表在功能規格總覽）：改規則要先改規格、再改驗收題和程式。
+// 為什麼交給程式擋：順序靠人記一定會鬆掉；這裡看這條分支改了哪幾段驗收題，對應的規格當天以後有沒有更新。
+// 判斷用「規格 updated 日期 ≥ 分支開始那天」：粗，但不用把 vault 放進 git 也比得出來。
+// 小修（重構、修錯字、驗收題本身寫錯）不算改規則：commit 訊息寫［小修］就略過，跟分級表的第一級一致。
+console.log("\n改規則的順序（規格要先改）");
+{
+  const git = args => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+  let base = "";
+  try { base = git(["merge-base", "origin/main", "HEAD"]); } catch { /* 沒有 origin/main（例如淺複製）就不查 */ }
+  if (!base) warn("找不到 origin/main，略過這項");
+  else {
+    const msgs = git(["log", "--format=%B", `${base}..HEAD`]);
+    // 分支開始那天，用台北時間（她寫 updated 用的是本地時間）
+    const startDay = new Date(Number(git(["show", "-s", "--format=%ct", base])) * 1000)
+      .toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+    const changedFiles = git(["diff", "--name-only", base]).split("\n").filter(Boolean);
+    const diff = git(["diff", "-U0", base, "--", "scripts/acceptance.ts"]);
+    // 改到的行號（以現在的檔案算）
+    const lines = [...diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)]
+      .flatMap(m => { const s = +m[1], n = m[2] === undefined ? 1 : +m[2]; return n ? Array.from({ length: n }, (_, i) => s + i) : [s]; });
+    const acc = readFileSync(join(ROOT, "scripts/acceptance.ts"), "utf8").split("\n");
+    // 每一行屬於哪一段：往上找最近的段名，取它標的規則編號
+    const touched = new Set();
+    for (const ln of lines) {
+      for (let i = Math.min(ln, acc.length) - 1; i >= 0; i--) {
+        const m = acc[i].match(/console\.log\("\\n[^"]*［規則 ([\d., ]+)］/);
+        if (m) { m[1].split(/[, ]+/).filter(Boolean).forEach(r => touched.add(r)); break; }
+      }
+    }
+    // 規則在哪份規格、那份規格的 updated 是哪天
+    const dir = "01 產品/功能規格";
+    const ruleDay = new Map();
+    for (const f of readdirSync(join(VAULT, dir)).filter(n => n.endsWith(".md"))) {
+      const text = read(`${dir}/${f}`);
+      const day = (text.match(/^updated: (\d{4}-\d{2}-\d{2})/m) ?? [])[1] ?? "";
+      for (const m of text.matchAll(/^#{3,4} 規則 (\d+\.\d+)[：:]|^\| (\d+\.\d+) \|/gm)) ruleDay.set(m[1] ?? m[2], { f, day });
+    }
+    const stale = [...touched].filter(r => ruleDay.has(r) && ruleDay.get(r).day < startDay);
+    const engineTouched = changedFiles.some(f => /^lib\/(algorithm|paste)\//.test(f));
+    if (msgs.includes("［小修］")) ok("commit 標了［小修］，不查");
+    else if (stale.length) fail(`這條分支改了這些規則的驗收題，但規格從 ${startDay} 起沒更新：${stale.map(r => `${r}（${ruleDay.get(r).f.replace(/^【功能規格】比價王 ?/, "").replace(/\.md$/, "")}）`).join("、")}。先改規格；只是小修就在 commit 寫［小修］`);
+    else if (engineTouched && !touched.size) warn("改了引擎或讀行程的程式，卻沒動任何驗收題：行為有變就要先改規格和驗收題；沒變就在 commit 寫［小修］");
+    else ok(touched.size ? `改到的 ${touched.size} 條規則，規格都在分支開始後更新過` : "這條分支沒改到規則");
+  }
+}
+
 console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");
 process.exit(bad ? 1 : 0);
