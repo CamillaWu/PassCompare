@@ -170,6 +170,9 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
     families: [
       // 範圍外（12-09 範圍乙）：鷹巢 Camilla 說忽略；其他城市、邦的票
       { id: 0, name: "範圍外：鷹巢、其他城市與地區的票（不計分）", main: false, score: "none", match: [/kehlstein|eagle'?s nest|鷹巢|12 ?peaks|innsbruck|tirol|tyrol|graz|kärnten|carinthia|zell am see|kaprun|gro(ß|ss)glockner|wachau|budapest|münchen|munich|mvv|steiermark|styria|vorarlberg/i] },
+      // 12-16 Camilla 勾「算」：Claude 跑 ① 時列出、前兩輪都漏的真票（放前面：Salzburg Card 的規則不會吃到 SalzburgerLand，但保險起見先比）
+      { id: 30, name: "SalzburgerLand Card", main: false, match: [/salzburger ?land ?card|薩爾斯堡(地區|邦)卡/i] },
+      { id: 31, name: "Klook Vienna E-pass", main: false, match: [/\be-?pass\b/i, /vienna|wien|維也納/i] },
       { id: 4, name: "Vienna City Card", main: true, match: [/vienna city ?card|wien.?karte|wien ?card|維也納(城市)?卡/i] },
       { id: 26, name: "Big Bus Best of Vienna Pass", main: false, match: [/best of vienna/i] },
       { id: 3, name: "EasyCityPass（含 QueerCityPass）", main: true, match: [/easy ?city ?pass|queer ?city ?pass/i] },
@@ -199,6 +202,8 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 0, name: "觀光巴士（不計分）", main: false, score: "none", match: [/hop.?on|big bus|sightseeing|觀光巴士/i] },
       { id: 17, name: "ÖBB Einfach-Raus-Ticket", main: true, match: [/einfach.?raus/i] },
       { id: 29, name: "ÖBB Sommer-Ticket", main: false, match: [/sommer.?ticket|summer ?ticket/i] },
+      // 12-16 Camilla 勾「不算」：同一景點的門票版本、回數券、腳踏車一日券（產品目前不算腳踏車）。放最後，避免吃到真的通票
+      { id: 0, name: "要塞門票版本、纜車回數券、Lokalbahn 腳踏車一日券（Camilla 勾不算，不計分）", main: false, score: "none", match: [/festungs ?card|panorama ?ticket|10er|回數|lokalbahn|fahrrad|bike|腳踏車/i] },
       { id: 18, name: "Interrail Austria Pass（舊名 Eurail）", main: true, match: [/interrail|eurail/i, /austria|(ö|oe)sterreich|one ?country|奧地利|單國/i] },
       { id: 28, name: "Interrail Global Pass", main: false, match: [/interrail|eurail/i, /global|全歐/i] },
       { id: 19, name: "Bayern-Ticket", main: false, match: [/bayern.?ticket|bavaria(n)? ?ticket|巴伐利亞/i] },
