@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * JR 西日本／JR 東日本 Hokuriku Arch Pass 7 日：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish rp_jrw_hokuriku_arch 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-rp_jrw_hokuriku_arch-2026-12-16T15-06-54；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-rp_jrw_hokuriku_arch-2026-12-16T15-36-24；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：JR-WEST、JR-EAST｜鐵路｜依範圍判斷（關西（大阪、京都、神戶、奈良、關西機場）經敦
  *   - 標不確定：業者：JR-WEST、JR-EAST｜鐵路｜依範圍判斷（有效範圍內特急列車的對號座）｜沒寫清楚：原文
@@ -83,6 +83,68 @@ export const JRW_HOKURIKU_ARCH: Pass = PassSchema.parse({
           {
             "sourceId": "jrw_arch",
             "quote": "Reserved seats on HOKURIKU SHINKANSEN (Tsuruga⇔Tokyo)"
+          }
+        ]
+      },
+      {
+        "operators": [
+          {
+            "nameInTerms": "JR-EAST"
+          }
+        ],
+        "modes": [
+          "rail"
+        ],
+        "scope": {
+          "kind": "listed_stations",
+          "label": "section",
+          "stations": [
+            {
+              "nameInTerms": "Omiya"
+            },
+            {
+              "nameInTerms": "Tokyo"
+            }
+          ],
+          "incomplete": false
+        },
+        "certainty": "stated",
+        "certaintyNote": "東北／山形新幹線大宮～東京可搭（HAYABUSA、KOMACHI 另付特急券）。",
+        "evidence": [
+          {
+            "sourceId": "jrw_arch",
+            "quote": "Bullet Train \"TOHOKU/YAMAGATA SHINKANSEN\" in the valid area (Omiya⇔Tokyo)"
+          }
+        ]
+      },
+      {
+        "operators": [
+          {
+            "nameInTerms": "JR-EAST"
+          }
+        ],
+        "modes": [
+          "rail"
+        ],
+        "scope": {
+          "kind": "listed_stations",
+          "label": "section",
+          "stations": [
+            {
+              "nameInTerms": "Takasaki"
+            },
+            {
+              "nameInTerms": "Tokyo"
+            }
+          ],
+          "incomplete": false
+        },
+        "certainty": "stated",
+        "certaintyNote": "上越新幹線高崎～東京可搭。",
+        "evidence": [
+          {
+            "sourceId": "jrw_arch",
+            "quote": "Bullet Train \"JOETSU SHINKANSEN\" in the valid area (Takasaki⇔Tokyo)"
           }
         ]
       },
@@ -388,7 +450,21 @@ export const JRW_HOKURIKU_ARCH: Pass = PassSchema.parse({
     "activationDeadline": {
       "monthsAfterPurchase": 3
     },
-    "note": "只有持外國政府護照、以「短期滯在」入境的旅客能用；日本國籍（含在國外有永住權）不能用。領票要出示護照；同一個使用期間不能買或換超過一張。兒童（6～11 歲）¥17,500。兌換券開出後 3 個月內要換票。開始使用後或過期不能退；之前退要扣 10%（每張最少 ¥220）手續費。",
+    "refund": {
+      "kind": "not_after_activation",
+      "note": "開始使用前可退，扣 10%（每張最少 ¥220）手續費；開始使用後或過期不能退",
+      "evidence": [
+        {
+          "sourceId": "jrw_arch",
+          "quote": "Refund price: the sale price minus a handling fee (10% of the price: Minimum 220 yen per one rail pass)"
+        },
+        {
+          "sourceId": "jrw_arch",
+          "quote": "No refund will be given after a rail pass starts to be used or expires"
+        }
+      ]
+    },
+    "note": "只有持外國政府護照、以「短期滯在」入境的旅客能用；日本國籍（含在國外有永住權）不能用。領票要出示護照；同一個使用期間不能買或換超過一張。兒童（6～11 歲）¥17,500。兌換券開出後 3 個月內要換票。開始使用後或過期不能退；之前退要扣 10%（每張最少 ¥220）手續費。JR 西日本頁寫資訊（含價格）是 2026-01-28 的版本。",
     "evidence": [
       {
         "sourceId": "jrw_arch",
@@ -401,6 +477,10 @@ export const JRW_HOKURIKU_ARCH: Pass = PassSchema.parse({
       {
         "sourceId": "jrw_arch",
         "quote": "Refund price: the sale price minus a handling fee (10% of the price: Minimum 220 yen per one rail pass)"
+      },
+      {
+        "sourceId": "jrw_arch",
+        "quote": "Displayed information (including prices) is current as of January 28, 2026"
       }
     ]
   },
@@ -477,7 +557,7 @@ export const JRW_HOKURIKU_ARCH: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。東京經北陸新幹線、金澤、福井到關西的 JR 東日本、JR 西日本連續 7 天（範圍依地圖，不含東海道、山陽新幹線）；要外國護照、短期滯在。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T15:06:57.963Z",
+    "checkedAt": "2026-12-16T15:36:24.988Z",
     "method": "autocheck+session_read"
   }
 });
