@@ -1,0 +1,9 @@
+{
+  "_說明": "Camilla 2026-12-16 回答確認清單：這 4 項第二次搭都要另外付錢＝每處限一次，跟讀出的條件一致，所以照用（不是拿掉）。為什麼要人工檔：這 4 題選項是「要／不用另外付錢」，publish 對涵蓋設施只認「包含」，沒這個檔會整項拿掉（12-16 上線版少算）。",
+  "rules": [
+    { "match": "AREX (Airport Railroad Express)｜", "action": "keep", "why": "Camilla 回答：回程要另外付錢＝單程一次，條件已有 once_per_pass" },
+    { "match": "K Limousine (Airport Bus)｜", "action": "keep", "why": "Camilla 回答：回程要另外付錢＝單程一次，條件已有 once_per_pass" },
+    { "match": "Seoul City Tour Bus (Tiger Bus)｜", "action": "keep", "why": "Camilla 回答：日夜各搭要另外付錢＝一次，條件已有 once_per_pass" },
+    { "match": "Seoul City Tour Bus (Yellow Balloon)｜", "action": "keep", "why": "Camilla 回答：日夜各搭要另外付錢＝一次，條件已有 once_per_pass" }
+  ]
+}

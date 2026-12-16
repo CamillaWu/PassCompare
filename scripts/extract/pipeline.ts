@@ -73,7 +73,7 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 為什麼：官網只寫「3 to 8 days」，沒寫連續或任選；連續比任選限制多，猜錯只會低估這張票，不會推薦錯。
    * 有這個設定，效期沒通過檢查也放行，效期改用這裡的值
    */
-  validityDecided?: { value: { type: string; days: number }; note: string };
+  validityDecided?: { value: { type: string; days: number; lastDate?: string }; note: string };
   /**
    * 這些業者的「依路線圖（map_area）」規則改成全線（2026-12-08 Camilla 選甲）。
    * 為什麼：維也納三張票都寫「核心區內有效」，引擎看不懂路線圖，每趟都當不確定，7 日券永遠不會被推薦。
@@ -501,7 +501,10 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   jtp_8: { file: "jungfrau-travel-pass-8.ts", exportName: "JUNGFRAU_TRAVEL_PASS_8", id: "pass_TRN_CHE_JTP8", cities: ["因特拉肯"], category: "transport",
     groupName: "Jungfrau Travel Pass", passName: "8 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 8 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 330, validity: { type: "consecutive_days", days: 8 } } },
   bop_3: { file: "berner-oberland-pass-3.ts", exportName: "BERNER_OBERLAND_PASS_3", id: "pass_TRN_CHE_BOP3", cities: ["因特拉肯", "琉森"], category: "transport",
-    groupName: "Berner Oberland Pass", passName: "3 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 3 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。" },
+    groupName: "Berner Oberland Pass", passName: "3 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 3 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。",
+    // 官網價格頁寫「Prices are valid until December 31, 2026」，AI 讀成效期，2027 行程 BOP 就不出現。
+    // 2026-12-16 Camilla 選乙：先查官網新價。NEWS 2027 頁寫「Prices remain unchanged」，所以價格照舊、最後一天延到 2027 年底
+    validityDecided: { value: { type: "consecutive_days", days: 3, lastDate: "2027-12-31" }, note: "官網價格頁只寫到 2026 年底；NEWS 2027 寫 2027 價格不變（2026-12-16 查），用到 2027-12-31（Camilla 選乙）" } },
   bop_4: { file: "berner-oberland-pass-4.ts", exportName: "BERNER_OBERLAND_PASS_4", id: "pass_TRN_CHE_BOP4", cities: ["因特拉肯", "琉森"], category: "transport",
     groupName: "Berner Oberland Pass", passName: "4 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 4 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。", variantOf: { key: "bop_3", price: 280, validity: { type: "consecutive_days", days: 4 } } },
   bop_6: { file: "berner-oberland-pass-6.ts", exportName: "BERNER_OBERLAND_PASS_6", id: "pass_TRN_CHE_BOP6", cities: ["因特拉肯", "琉森"], category: "transport",
