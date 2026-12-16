@@ -24,68 +24,10 @@ from shapely.ops import unary_union
 SRC = sys.argv[1]
 STATION_R = 0.008   # 約 800 公尺
 HOLE_R = 0.004      # 約 400 公尺
-stations = json.load(open(os.path.join(SRC, "N02-24_Station.geojson")))["features"]
-sections = json.load(open(os.path.join(SRC, "N02-24_RailroadSection.geojson")))["features"]
 
-# ---- 車站：同一個車站代碼（N02_005c）可能有好幾段月台，合成一個點
-st = {}
-for f in stations:
-    p = f["properties"]; g = shape(f["geometry"])
-    c = p["N02_005c"]
-    st.setdefault(c, {"code": c, "name": p["N02_005"], "line": p["N02_003"], "op": p["N02_004"], "group": p["N02_005g"], "geoms": []})["geoms"].append(g)
-for s in st.values():
-    s["pt"] = unary_union(s["geoms"]).centroid
-
-# ---- 路線：同業者同路線的軌道拆成「座標點」的網路，從每個車站沿著軌道往外走，碰到的第一個車站就是相鄰站
-# （以前試過把軌道接成一條線再排序，分岐多的路線會斷掉，大阪站、天王寺站找不到鄰站）
-by_line = defaultdict(list)
-for f in sections:
-    p = f["properties"]; by_line[(p["N02_004"], p["N02_003"])].append(f["geometry"])
-adj = defaultdict(set)
-R = lambda c: (round(c[0], 5), round(c[1], 5))
-def coords_of(g):
-    return [g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]
-for (op, line), geoms in by_line.items():
-    net = defaultdict(set)
-    for g in geoms:
-        for cs in coords_of(g):
-            for a, b in zip(cs, cs[1:]):
-                net[R(a)].add(R(b)); net[R(b)].add(R(a))
-    nodes = list(net)
-    # 車站 → 軌道上的點：車站幾何（月台那段線）的每個座標都算這站的點
-    at = defaultdict(set)
-    for s in st.values():
-        if s["op"] != op or s["line"] != line: continue
-        for g in s["geoms"]:
-            for c in g.coords:
-                if R(c) in net: at[R(c)].add(s["code"])
-        if not any(s["code"] in v for v in at.values()):
-            # 月台座標沒落在軌道點上（資料偶爾差一點）：找最近的軌道點
-            x, y = s["pt"].x, s["pt"].y
-            best = min(nodes, key=lambda n: (n[0] - x) ** 2 + (n[1] - y) ** 2)
-            if (best[0] - x) ** 2 + (best[1] - y) ** 2 < 0.002 ** 2: at[best].add(s["code"])
-    start_nodes = defaultdict(set)
-    for n, cs in at.items():
-        for c in cs: start_nodes[c].add(n)
-    for code, starts in start_nodes.items():
-        seen = set(starts); q = deque(starts)
-        while q:
-            n = q.popleft()
-            for m in net[n]:
-                if m in seen: continue
-                seen.add(m)
-                others = at.get(m, set()) - {code}
-                if others:
-                    for o in others: adj[code].add(o); adj[o].add(code)
-                    continue  # 碰到別的站就停，不再往外
-                if code in at.get(m, set()): q.append(m); continue
-                q.append(m)
-groups = defaultdict(list)
-for s in st.values(): groups[s["group"]].append(s["code"])
-for codes in groups.values():
-    for a in codes:
-        for b in codes:
-            if a != b: adj[a].add(b)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from n02_graph import load
+st, adj, groups = load(SRC)
 
 def find(name, op=None, line=None):
     hit = [s for s in st.values() if s["name"] == name and (op is None or s["op"] in op) and (line is None or s["line"] == line)]
@@ -194,6 +136,18 @@ SPECS = [
         "cuts": [("白坂", "豊原"), ("新白河", "那須塩原"), ("勿来", "大津港"), ("矢祭山", "下野宮"), ("只見", "大白川"),
                  ("徳沢", "豊実"), ("小国", "越後金丸"), ("村上", "岩船町")],
         "exclude_lines": [],
+    },
+    {
+        "id": "geo_jp_jr_east_south_hokkaido", "name": "JR 東日本・南北海道 Rail Pass 的 JR 東日本範圍（輕井澤、熱海、大月以外）",
+        "url": "https://www.jreast.co.jp/multi/en/pass/eastpass_s.html",
+        "ops": [EAST], "seeds": ["東京"],
+        # 官方圖只寫「輕井澤、熱海、大月在範圍外」，其他 JR 東日本路線都畫在淡紫色範圍裡。
+        # 切點就是那三站前一站：東海道線湯河原、中央線猿橋、北陸新幹線高崎（往安中榛名切）。
+        # 長野、松本一帶的 JR 東日本路線只能經過大月或輕井澤接過去，切掉後自然不在範圍內
+        # 北陸新幹線（往輕井澤、長野）整條不走；飯山線在新潟長野縣界（足滝～森宮野原）切：長野縣那段圖上沒有塗色，
+        # 不切的話會從飯山站換到北陸新幹線、一路走到長野、松本、甲府
+        "cuts": [("湯河原", "熱海"), ("猿橋", "大月"), ("高崎", "安中榛名"), ("足滝", "森宮野原")],
+        "exclude_lines": ["北陸新幹線"],
     },
 ]
 

@@ -37,6 +37,7 @@ import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from 
 import { ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
+import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { CoverageConditionSchema } from "../lib/types/schema";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
@@ -927,6 +928,23 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   const sendaiSt = { name: "仙台駅", lat: 38.2601, lng: 140.8822 }, aomoriSt = { name: "青森駅", lat: 40.8287, lng: 140.7347 }, tokyoSt = { name: "東京駅", lat: 35.6812, lng: 139.7671 };
   const tohoku = planOf("hokkaido", "pass_RAIL_JRT_SHKD", [step("rail", "JR東日本", sendaiSt, aomoriSt, 5720), step("rail", "JR東日本", sendaiSt, tokyoSt, 6380)]);
   check("JR 東北南北海道：仙台→青森涵蓋；仙台→東京（新白河以南）自付", legPart(tohoku)?.subtotal === 6380 && !tohoku?.uncertainSavings, JSON.stringify([tohoku?.uncertainSavings, legPart(tohoku)?.details]));
+  // 業者名先用條款寫法：東京這幾家的日文名別名等 1 月 NAVITIME 實測再補（已知缺口），這裡只考範圍判斷
+  // 路線圖展開成站清單（2026-12-16，決定 70）：讀兩次一致的區間，中間站用國土數值情報補齊，兩端都在清單上才涵蓋
+  const gion = { name: "祇園四条", lat: 35.0033, lng: 135.7720 }, inari = { name: "伏見稲荷", lat: 34.9679, lng: 135.7719 }, kyobashiK = { name: "京橋", lat: 34.6965, lng: 135.5332 };
+  const khk = planOnly("kansai", "pass_TRN_KYO_KHK1", [step("rail", "京阪電気鉄道", gion, inari, 220), step("rail", "京阪電気鉄道", gion, kyobashiK, 420)]);
+  check("京阪京都一日券：祇園四條→伏見稻荷（中間站，圖上沒畫）涵蓋；祇園四條→京橋（石清水八幡宮以南）自付", legPart(khk)?.subtotal === 420 && !khk?.uncertainSavings, JSON.stringify([khk?.uncertainSavings, legPart(khk)?.details]));
+  const nakanoshima = { name: "中之島", lat: 34.6923, lng: 135.4866 }, temmabashi = { name: "天満橋", lat: 34.6898, lng: 135.5146 };
+  const kho = planOnly("kansai", "pass_TRN_KSI_KHKO1", [step("rail", "京阪電気鉄道", temmabashi, nakanoshima, 180)]);
+  check("京阪京都大阪一日券：天滿橋→中之島（中之島線）涵蓋，不再是不確定", legPart(kho)?.subtotal === 0 && !kho?.uncertainSavings, JSON.stringify([kho?.uncertainSavings, legPart(kho)?.details]));
+  const fujisawa = { name: "藤沢", lat: 35.3389, lng: 139.4874 }, katase = { name: "片瀬江ノ島", lat: 35.3108, lng: 139.4823 }, shonandai = { name: "湘南台", lat: 35.3963, lng: 139.4669 };
+  const eno = planOnly("tokyo", "pass_TRN_KMK_ENO_FJS", [step("rail", "Odakyu", fujisawa, katase, 200), step("rail", "Odakyu", fujisawa, shonandai, 200)]);
+  check("江之島鎌倉 Freepass：小田急藤澤→片瀨江之島涵蓋；藤澤→湘南台（圖外）自付", legPart(eno)?.subtotal === 200 && !eno?.uncertainSavings, JSON.stringify([eno?.uncertainSavings, legPart(eno)?.details]));
+  const shinjukuT = { name: "新宿", lat: 35.6909, lng: 139.7003 }, asakusa = { name: "浅草", lat: 35.7106, lng: 139.7977 };
+  const gt = planOnly("tokyo", "pass_TRN_TYO_GREATER5D", [step("rail", "東京地鐵株式會社", shinjukuT, asakusa, 260), step("rail", "JR東日本", shinjukuT, asakusa, 210)]);
+  check("Greater Tokyo Pass：東京地鐵確定涵蓋；JR 自付", legPart(gt)?.subtotal === 210 && !gt?.uncertainSavings, JSON.stringify([gt?.uncertainSavings, legPart(gt)?.details]));
+  const atamiSt = { name: "熱海駅", lat: 35.1040, lng: 139.0777 }, matsumotoSt = { name: "松本駅", lat: 36.2309, lng: 137.9645 };
+  const jre = planOnly("hokkaido", "pass_RAIL_JRE_SHKD", [step("rail", "JR東日本", tokyoSt, sendaiSt, 11410), step("rail", "JR東日本", tokyoSt, atamiSt, 1980), step("rail", "JR東日本", tokyoSt, matsumotoSt, 6620)]);
+  check("JR 東日本南北海道：東京→仙台涵蓋；東京→熱海、東京→松本（官方圖範圍外）自付，不再當全線", legPart(jre)?.subtotal === 8600 && !jre?.uncertainSavings, JSON.stringify([jre?.uncertainSavings, legPart(jre)?.details]));
   check("只帶這個地區用得到的範圍：熊本有、首爾沒有", (getLiveData("kumamoto").geoAreas ?? []).some(a => a.id === "geo_jp_kyushu_south_3") && !getLiveData("seoul").geoAreas?.length);
 }
 
@@ -1976,6 +1994,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const allPasses = new Map(REGIONS.flatMap(r => getLiveData(r.key).passes).map(p => [p.id, p]));
     const notApplied = GEO_FIX_RULES().filter(f => allPasses.get(f.passId)?.transportCoverage?.rules[f.rule]?.scope.kind !== "geo_area");
     check("低8：地理範圍對照表每一筆都套上去了（沒有因為票重讀而對不上）", notApplied.length === 0, JSON.stringify(notApplied));
+    const routeNotApplied = ROUTE_FIX_RULES().filter(f => allPasses.get(f.passId)?.transportCoverage?.rules[f.rule]?.scope.kind !== (f.stations ? "listed_stations" : "all_lines"));
+    check("路線圖對照表（決定 70）每一筆都套上去了（沒有因為票重讀而對不上）", routeNotApplied.length === 0, JSON.stringify(routeNotApplied));
 
     // 低6：查不到路線的段，用那天所在城市的單程價
     const at = getLiveData("austria");
