@@ -46,8 +46,10 @@ import { charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPas
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
-import { checkUrlShape, guardedLookup, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
-import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink } from "../lib/monitor/fingerprint";
+import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
+import { PassThrough } from "node:stream";
+import { deflateRawSync, deflateSync } from "node:zlib";
+import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE } from "../lib/monitor/fingerprint";
 import { runMonitor, robotsAllows, type Fetched, type MonitorReport } from "../lib/monitor/run";
 import { monitorTargets } from "../lib/monitor/targets";
 import type { Store } from "../lib/limits";
@@ -3087,6 +3089,15 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("要跑 JS 才有內容的空殼頁：標「沒在盯」，不當作沒變", !!unwatchableReason(monitorText('<div id="root"></div>'), []));
     check("被 Cloudflare 擋的頁：標被擋", unwatchableReason("Just a moment...", []).includes("Cloudflare"));
     check("首頁找得到「お知らせ」連結", findNewsLink('<a href="/info/">お知らせ</a><a href="/x">会社案内</a>', "https://www.example.co.jp/") === "https://www.example.co.jp/info/");
+    const en = ["Adult: 50,000 yen", "EUR 8.00", "KRW 15,000", "Price JPY 3,000"];
+    check("英文頁的價格寫法也認（50,000 yen、EUR 8.00、KRW 15,000）：12-16 實跑 46 頁被誤判沒有價格", en.every(x => PRICE_RE.test(x)), en.filter(x => !PRICE_RE.test(x)).join("｜"));
+    const list = "Hungarian National Museum\nMuseum of Fine Arts\nHouse of Terror Museum\nUpdated 2026.12.16\nHome";
+    const wl = wholePageLines(list);
+    check("沒有價格的清單頁改比整頁句子：館名都算、日期與選單不算", wl.length === 3 && !wl.some(l => /Updated|Home/.test(l)), wl.join("｜"));
+    const inflated = async (buf: Buffer) => { const src = new PassThrough(); const out = inflateEither(src); const parts: Buffer[] = []; out.on("data", (c: Buffer) => parts.push(c)); const done = new Promise(r => out.on("end", r)); src.end(buf); await done; return Buffer.concat(parts).toString(); };
+    const rawOk = await inflated(deflateRawSync(Buffer.from("大人 1,000円")));
+    const zOk = await inflated(deflateSync(Buffer.from("大人 1,000円")));
+    check("deflate 兩種寫法都解得開（照規格的 zlib 包裝、伺服器直接送的 raw）：12-16 布拉格官網報 incorrect header check", rawOk === "大人 1,000円" && zOk === "大人 1,000円", `${rawOk}｜${zOk}`);
     check("robots.txt：Disallow 的路徑不抓、其他照抓", !robotsAllows("User-agent: *\nDisallow: /private/", "/private/a") && robotsAllows("User-agent: *\nDisallow: /private/", "/tickets/") && robotsAllows("User-agent: Googlebot\nDisallow: /", "/tickets/"));
 
     const tg = monitorTargets();
@@ -3131,6 +3142,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     down = false;
     const r4 = await runMonitor({ ...o, now: new Date("2026-12-19T03:00:00Z") }) as MonitorReport;
     check("抓不到的那天保留舊指紋：隔天恢復跟最後一次好的比（沒變）", st(r4, "/pass") === "same", String(st(r4, "/pass")));
+    delete site["https://a.example.jp/pass"];
+    const r5 = await runMonitor({ ...o, store: mem, now: new Date("2026-12-20T03:00:00Z") }) as MonitorReport;
+    const gone = r5.pages.find(x => x.url.endsWith("/pass"));
+    check("頁面不見了（404）第一天列進「有變」：可能改網址或停售", gone?.status === "changed" && !!gone.gone, JSON.stringify(gone));
+    const r5b = await runMonitor({ ...o, now: new Date("2026-12-21T03:00:00Z") }) as MonitorReport;
+    check("404 第二天起只記錯誤，不天天重複通知", st(r5b, "/pass") === "error" && r5b.pages.find(x => x.url.endsWith("/pass"))?.errorDays === 2);
+    site["https://a.example.jp/pass"] = v2;
     await runMonitor({ ...o, now: new Date("2026-12-19T05:00:00Z") });
     const r6 = await runMonitor({ ...o, now: new Date("2026-12-19T06:00:00Z") });
     check("同一天最多跑 2 次（防被拿來一直打官網）", "refused" in r6);

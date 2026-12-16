@@ -3,7 +3,7 @@ import { getStore, today, type Store } from "../limits";
 import { monitorTargets, monitorHosts, type Target, type WatchedPass } from "./targets";
 import {
   decodeHtml, htmlToText, fingerprintLines, lineHash, urlKey, unwatchableReason, diffFingerprint,
-  extractLinks, findNewsLink, NEWS_RE, ENDED_RE,
+  extractLinks, findNewsLink, NEWS_RE, ENDED_RE, wholePageLines,
 } from "./fingerprint";
 
 /**
@@ -45,6 +45,10 @@ export interface PageResult {
   ended?: boolean;
   /** 連續幾天抓不到（第一次失敗是 1） */
   errorDays?: number;
+  /** price＝比價格句子；whole＝頁面沒有價格、改比整頁句子；pdf＝整份檔案比雜湊 */
+  mode?: "price" | "whole" | "pdf";
+  /** 頁面不見了（404／410）的第一天 */
+  gone?: boolean;
 }
 export interface NewsResult {
   host: string;
@@ -183,13 +187,20 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
         if (r.status >= 400) throw new Error(r.status === 404 || r.status === 410 ? `頁面不見了（${r.status}）` : r.status === 403 || r.status === 429 ? `擋自動抓取（${r.status}）` : `HTTP ${r.status}`);
         let lines: string[];
         let why = "";
+        let mode: "price" | "whole" | "pdf" = "price";
         if (/pdf/i.test(r.contentType) || r.body.subarray(0, 5).toString() === "%PDF-") {
           // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
           lines = [`PDF:${lineHash(r.body.toString("base64"))}`];
+          mode = "pdf";
         } else {
           const text = htmlToText(decodeHtml(r.body, r.contentType));
           lines = fingerprintLines(text);
           why = unwatchableReason(text, lines);
+          // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
+          if (why === "頁面上沒有價格或票價相關的句子") {
+            const whole = wholePageLines(text);
+            if (whole.length >= 3) { lines = whole.map(l => `W:${l}`); why = ""; mode = "whole"; }
+          }
         }
         if (why) {
           pages.push({ url: t.url, passes: t.passes, status: "unwatchable", detail: why });
@@ -197,17 +208,17 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
         }
         const hashes = lines.map(lineHash);
         if (!prev) {
-          pages.push({ url: t.url, passes: t.passes, status: "baseline", detail: `第一次抓，記下 ${lines.length} 句當基準` });
+          pages.push({ url: t.url, passes: t.passes, status: "baseline", mode, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` });
         } else {
           const d = diffFingerprint(prev.h, lines);
           if (d.addedCount || d.removedCount) {
-            const pdf = lines[0]?.startsWith("PDF:");
+            const pdf = mode === "pdf";
             pages.push({
-              url: t.url, passes: t.passes, status: "changed",
-              detail: pdf ? "PDF 檔案換了" : `新增 ${d.addedCount} 句、少了 ${d.removedCount} 句`,
-              added: pdf ? [] : d.added, addedCount: d.addedCount, removedCount: d.removedCount, ended: d.ended,
+              url: t.url, passes: t.passes, status: "changed", mode,
+              detail: pdf ? "PDF 檔案換了" : `新增 ${d.addedCount} 句、少了 ${d.removedCount} 句${mode === "whole" ? "（整頁句子）" : ""}`,
+              added: pdf ? [] : d.added.map(l => l.replace(/^W:/, "")), addedCount: d.addedCount, removedCount: d.removedCount, ended: d.ended,
             });
-          } else pages.push({ url: t.url, passes: t.passes, status: "same" });
+          } else pages.push({ url: t.url, passes: t.passes, status: "same", mode });
         }
         fpOut[k] = JSON.stringify({ h: hashes, first: prev?.first ?? date, last: date } satisfies PageState);
       } catch (e) {
@@ -215,7 +226,11 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
         // 抓不到時保留上次的指紋（不覆蓋），只記連續失敗天數：明天抓到時還能跟最後一次好的比
         const errs = (prev?.errs ?? 0) + 1;
         if (prev) fpOut[k] = JSON.stringify({ ...prev, errs } satisfies PageState);
-        pages.push({ url: t.url, passes: t.passes, status: "error", detail: errText(e), errorDays: errs });
+        const msg = errText(e);
+        // 頁面不見了（404／410）是很強的訊號：改網址、改版或停售（12-16 實跑：首爾 Discover Seoul Pass 4 頁、MVV 1 頁）。
+        // 第一天當「有變」列進要處理，之後幾天只記錯誤，不天天重複通知
+        if (/^頁面不見了/.test(msg) && errs === 1) pages.push({ url: t.url, passes: t.passes, status: "changed", detail: `${msg}：可能改網址、改版或停售，要重找來源`, gone: true, errorDays: errs });
+        else pages.push({ url: t.url, passes: t.passes, status: "error", detail: msg, errorDays: errs });
       }
     }
 

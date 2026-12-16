@@ -400,6 +400,15 @@ const passLine = (ps: WatchedPass[]) => {
   const names = ps.slice(0, 3).map(p => p.name).join("、") + (ps.length > 3 ? ` 等 ${ps.length} 張` : "");
   return `${ps[0]?.regionName ?? ps[0]?.region ?? ""}｜${names}`;
 };
+/**
+ * 沒在盯的原因各幾頁（12-16 第一次實跑 101 頁沒在盯，要看分佈才知道先修哪種）。
+ * 括號裡的細節（HTTP 碼、錯誤訊息）拿掉再數，不然每頁都是自己一類
+ */
+function reasonTally(details: (string | undefined)[]): string {
+  const m = new Map<string, number>();
+  for (const d of details) { const k = (d ?? "不明").replace(/（.*$/, ""); m.set(k, (m.get(k) ?? 0) + 1); }
+  return [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join("、");
+}
 const hostOf = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "");
 
 /**
@@ -486,7 +495,7 @@ function PassPageMonitor({ monitor, mark, reload }: { monitor: AdminMonitor | nu
           <MonitorAlerts monitor={monitor} mark={mark} />
           {!changed.length && !newsHits.length && <p className="text-sm text-slate-600">今天沒有要看的</p>}
           <details className="text-sm text-slate-600">
-            <summary className="cursor-pointer">沒在盯的 {notWatched.length} 頁（要跑 JavaScript、被擋、抓不到、robots.txt 不准）</summary>
+            <summary className="cursor-pointer">沒在盯的 {notWatched.length} 頁：{reasonTally(notWatched.map(p => p.detail))}</summary>
             <ul className="mt-1 space-y-1 text-xs">
               {notWatched.map(p => (
                 <li key={p.url} className="break-all">{passLine(p.passes)}：<a href={p.url} target="_blank" rel="noreferrer" className="underline">{host(p.url)}</a>・{p.detail}{p.errorDays && p.errorDays > 1 ? `（連續 ${p.errorDays} 天）` : ""}</li>
@@ -495,7 +504,7 @@ function PassPageMonitor({ monitor, mark, reload }: { monitor: AdminMonitor | nu
           </details>
           {/* 每個網站用哪個新聞頁：程式從首頁沿連結找，找錯了看不出來（例：News 連到集團新聞稿），要人看這張表才知道 */}
           <details className="text-sm text-slate-600">
-            <summary className="cursor-pointer">新聞頁：{r.news.length} 個網站，找不到 {r.counts.newsNotFound} 個（點開看每個網站用哪一頁）</summary>
+            <summary className="cursor-pointer">新聞頁 {r.news.length} 個網站：{reasonTally(r.news.map(n => ({ baseline: "有找到", same: "有找到", new: "有找到" } as Record<string, string>)[n.status] ?? n.detail))}</summary>
             <ul className="mt-1 space-y-1 text-xs">
               {r.news.map(n => (
                 <li key={n.host} className="break-all">{n.host}：{n.newsUrl ? <a href={n.newsUrl} target="_blank" rel="noreferrer" className="underline">{host(n.newsUrl)}</a> : "找不到"}{n.detail ? `・${n.detail}` : ""}</li>

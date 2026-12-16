@@ -11,8 +11,11 @@ import { createHash } from "node:crypto";
  * 雜湊值夠判斷「有沒有變」，新增的句子在跑的當下就有原文，可以放幾句進報告給人看。
  */
 
-/** 有幣別的價格。12 種貨幣：現在上線地區用到的（日圓、歐元、瑞郎、英鎊、美元、港幣、澳門幣、韓元、捷克克朗、匈牙利福林）＋台幣 */
-export const PRICE_RE = /[¥￥]\s?\d|\d[\d,]*\s?円|(NT|HK|US|MOP)\$\s?\d|\$\s?\d|€\s?\d|\d[\d.,]*\s?(€|EUR\b|歐元)|CHF\s?\d|\d[\d.,']*\s?CHF|£\s?\d|₩\s?\d|\d[\d,]*\s?원|\d[\d\s.,]*\s?(Kč|CZK\b)|\d[\d\s.,]*\s?(Ft|HUF\b)|\d[\d,]*\s?(日圓|日元)/;
+/**
+ * 有幣別的價格。2026-12-16 第一次實跑補上英文寫法（50,000 yen、EUR 8.00、KRW 15,000）：日本、歐洲官網的英文頁常這樣寫，
+ * 原本只認符號，46 頁被判成「沒有價格句子」
+ * 原本：12 種貨幣：現在上線地區用到的（日圓、歐元、瑞郎、英鎊、美元、港幣、澳門幣、韓元、捷克克朗、匈牙利福林）＋台幣 */
+export const PRICE_RE = /[¥￥]\s?\d|\d[\d,]*\s?円|(NT|HK|US|MOP)\$\s?\d|\$\s?\d|€\s?\d|\d[\d.,]*\s?(€|EUR\b|歐元)|CHF\s?\d|\d[\d.,']*\s?CHF|£\s?\d|₩\s?\d|\d[\d,]*\s?원|\d[\d\s.,]*\s?(Kč|CZK\b)|\d[\d\s.,]*\s?(Ft|HUF\b)|\d[\d,]*\s?(日圓|日元)|\b(JPY|EUR|USD|GBP|KRW|CZK|HUF|HKD|MOP|TWD)\s?\d|\d[\d,.]*\s?(yen|won|JPY|KRW|USD|GBP|HKD)\b/i;
 
 /** 停售、廢止的字（跟 scripts/extract/region-pages.ts 的 ENDED 同一組，再加德法義韓）。報告裡會另外標「可能停售」 */
 export const ENDED_RE = /販売(を)?終了|発売(を)?終了|販売(を)?停止|販売中止|発売中止|受付(を)?終了|取り?扱い?(を)?終了|取扱終了|廃止|停止販售|停售|已停止販售|已下架|no longer (available|sold|on sale)|discontinued|nicht mehr erhältlich|nicht mehr verfügbar|Verkauf eingestellt|n'est plus (disponible|vendu)|non (è|e') più (disponibile|in vendita)|판매\s?(종료|중단)/i;
@@ -88,6 +91,22 @@ export function unwatchableReason(text: string, lines: string[]): string {
   if (text.length < 300) return "內容太少，可能要跑 JavaScript 才看得到";
   if (!lines.length) return "頁面上沒有價格或票價相關的句子";
   return "";
+}
+
+/**
+ * 沒有價格句子的頁改比「整頁句子」（2026-12-16 第一次實跑：46 頁沒有價格句子，多半是設施清單、路線範圍頁）。
+ * 這種頁本來就不寫價格，但清單少一個館、範圍少一段一樣影響比價，不能因為沒價格就不盯。
+ * 會天天變的拿掉：有日期、時間的句子（更新日、營業時間公告），太短的（選單、按鈕）。誤報率另外看 /admin 的判斷累計
+ */
+const DATE_LIKE = /(20\d{2})\s*[年\/.\-]\s*\d{1,2}|\d{1,2}\s*[:：]\s*\d{2}|\d{1,2}\/\d{1,2}\/(20)?\d{2}|\b(today|yesterday|updated?)\b|今日|本日|更新/i;
+export function wholePageLines(text: string): string[] {
+  const out = new Set<string>();
+  for (const raw of text.split("\n")) {
+    const l = norm(raw);
+    if (l.length < 6 || l.length > 400 || DATE_LIKE.test(l)) continue;
+    out.add(l);
+  }
+  return [...out].sort();
 }
 
 export interface FingerprintDiff {
