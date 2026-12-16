@@ -785,6 +785,18 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   rp_jre_pass_10: { file: "jr-east-pass-10.ts", exportName: "JR_EAST_PASS_10", id: "pass_RAIL_JRE_PASS10", cities: ["東京", "仙台", "青森", "長野", "新潟"], region: "東日本", category: "transport",
     groupName: "JR EAST PASS", passName: "10 日", summary: "JR 東日本全線（含新幹線、BRT）、東京單軌電車、青い森、IGR、三陸鐵道、北越急行等連續 10 天；不含東海道新幹線。",
     variantOf: { key: "rp_jre_pass_5", price: 50000, validity: { type: "consecutive_days", days: 10 } } },
+  // 2026-12-16 KORAIL PASS：韓國全國鐵路（KTX）10 天內任選 2～5 天，掛首爾、釜山
+  rp_korail_pass_2: { file: "korail-pass-2.ts", exportName: "KORAIL_PASS_2", id: "pass_RAIL_KORAIL2", cities: ["首爾", "釜山"], region: "韓國", category: "transport",
+    groupName: "KORAIL PASS", passName: "2 日（10 天內任選）", summary: "KORAIL 旅客列車（含 KTX）10 天內任選 2 天；不含 SRT、首都圈地鐵、觀光列車。限外國人。" },
+  rp_korail_pass_3: { file: "korail-pass-3.ts", exportName: "KORAIL_PASS_3", id: "pass_RAIL_KORAIL3", cities: ["首爾", "釜山"], region: "韓國", category: "transport",
+    groupName: "KORAIL PASS", passName: "3 日（10 天內任選）", summary: "KORAIL 旅客列車（含 KTX）10 天內任選 3 天；不含 SRT、首都圈地鐵、觀光列車。限外國人。",
+    variantOf: { key: "rp_korail_pass_2", price: 186000, validity: { type: "flexible_days", days: 3, withinDays: 10 } } },
+  rp_korail_pass_4: { file: "korail-pass-4.ts", exportName: "KORAIL_PASS_4", id: "pass_RAIL_KORAIL4", cities: ["首爾", "釜山"], region: "韓國", category: "transport",
+    groupName: "KORAIL PASS", passName: "4 日（10 天內任選）", summary: "KORAIL 旅客列車（含 KTX）10 天內任選 4 天；不含 SRT、首都圈地鐵、觀光列車。限外國人。",
+    variantOf: { key: "rp_korail_pass_2", price: 234000, validity: { type: "flexible_days", days: 4, withinDays: 10 } } },
+  rp_korail_pass_5: { file: "korail-pass-5.ts", exportName: "KORAIL_PASS_5", id: "pass_RAIL_KORAIL5", cities: ["首爾", "釜山"], region: "韓國", category: "transport",
+    groupName: "KORAIL PASS", passName: "5 日（10 天內任選）", summary: "KORAIL 旅客列車（含 KTX）10 天內任選 5 天；不含 SRT、首都圈地鐵、觀光列車。限外國人。",
+    variantOf: { key: "rp_korail_pass_2", price: 275000, validity: { type: "flexible_days", days: 5, withinDays: 10 } } },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────

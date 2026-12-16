@@ -974,6 +974,11 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   const shinOsakaSt = { name: "新大阪駅", lat: 34.7334, lng: 135.5001 };
   const jep = planOnly("tokyo", "pass_RAIL_JRE_PASS5", [step("rail", "JR東日本", tokyoSt, sendaiSt, 11410), step("rail", "JR東海", tokyoSt, shinOsakaSt, 14720)]);
   check("JR EAST PASS 5 日：東京→仙台涵蓋；東京→新大阪（東海道新幹線）自付；價格 ¥35,000／10 日 ¥50,000", legPart(jep)?.subtotal === 14720 && !jep?.uncertainSavings && getLiveData("tokyo").passes.find(p => p.id === "pass_RAIL_JRE_PASS10")?.price === 50000 && getLiveData("tokyo").passes.find(p => p.id === "pass_RAIL_JRE_PASS5")?.price === 35000, JSON.stringify([jep?.uncertainSavings, legPart(jep)?.details]));
+  // KORAIL PASS（2026-12-16）：KORAIL 旅客列車（KTX）涵蓋，SRT 是另一家公司、自付；首爾、釜山都掛
+  const seoulSt = { name: "서울역", lat: 37.5547, lng: 126.9707 }, busanSt = { name: "부산역", lat: 35.1151, lng: 129.0422 }, suseoSt = { name: "수서역", lat: 37.4876, lng: 127.1013 };
+  const kr = planOnly("seoul", "pass_RAIL_KORAIL2", [step("rail", "코레일", seoulSt, busanSt, 59800), step("rail", "SR", busanSt, suseoSt, 52600)]);
+  check("KORAIL PASS 2 日：首爾→釜山 KTX（코레일）涵蓋；釜山→水西 SRT 自付；釜山也掛、效期是 10 天內任選", legPart(kr)?.subtotal === 52600 && !kr?.uncertainSavings
+    && getLiveData("busan").passes.some(p => p.id === "pass_RAIL_KORAIL5" && p.price === 275000) && JSON.stringify(getLiveData("seoul").passes.find(p => p.id === "pass_RAIL_KORAIL3")?.validity) === JSON.stringify({ type: "flexible_days", days: 3, withinDays: 10 }), JSON.stringify([kr?.uncertainSavings, legPart(kr)?.details]));
   check("JR 西日本 4 張售價照官網：¥17,000／19,000／26,000／15,000",
     [["kansai", "pass_RAIL_JRW_KH5", 17000], ["kansai", "pass_RAIL_JRW_KK7", 19000], ["fukuoka", "pass_RAIL_JRW_ALL7", 26000], ["fukuoka", "pass_RAIL_JRW_HY5", 15000]].every(([r, id, v]) => getLiveData(r as string).passes.find(p => p.id === id)?.price === v));
   const priceOf = (region: string, id: string) => getLiveData(region).passes.find(p => p.id === id)?.price;
@@ -2148,7 +2153,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
     check("4 張 Visit Busan Pass 都在、都是景點票（不含交通）", ["pass_ATT_PUS_VBP24", "pass_ATT_PUS_VBP48", "pass_ATT_PUS_BIG3", "pass_ATT_PUS_BIG5"].every(id => d.passes.some(p => p.id === id && p.category === "attraction" && !p.transportCoverage)));
     // 9 個景點的條款原名都要對到門票，不然通票省的錢算不出來
-    const unmatched = d.passes.flatMap(p => d.attractions.flatMap(a => a.ticketOptions.map(t => t.id)).filter(id => !p.coverage.some(c => c.match?.ticketId === id)).map(id => `${p.id}:${id}`));
+    // 2026-12-16 釜山另掛 KORAIL PASS（交通票，沒有景點），不在這題
+    const unmatched = d.passes.filter(p => p.category === "attraction").flatMap(p => d.attractions.flatMap(a => a.ticketOptions.map(t => t.id)).filter(id => !p.coverage.some(c => c.match?.ticketId === id)).map(id => `${p.id}:${id}`));
     check("4 張通票都對得到 9 個景點的門票", unmatched.length === 0, JSON.stringify(unmatched));
     // 「每處限免費入場一次」換成每處限一次，不能留成「其他條件」（留著引擎會整條不算）
     check("24H、48H 沒有留下「其他條件」", d.passes.every(p => p.coverage.every(c => c.conditions.every(k => k.kind !== "other"))));

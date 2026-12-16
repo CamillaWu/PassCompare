@@ -1,5 +1,9 @@
 import { CONTRACT_VERSION } from "../types/schema";
 import type { SearchResults, Provenance, TransportCoverage } from "../types/schema";
+import { KORAIL_PASS_2 } from "./extracted/korail-pass-2";
+import { KORAIL_PASS_3 } from "./extracted/korail-pass-3";
+import { KORAIL_PASS_4 } from "./extracted/korail-pass-4";
+import { KORAIL_PASS_5 } from "./extracted/korail-pass-5";
 import { resolveCoverageMatches } from "../algorithm/name-match";
 import { applyGeoScopes } from "./geo-scopes";
 import { applyRouteScopes } from "./route-scopes";
@@ -451,6 +455,9 @@ export const SEOUL_DATA: CityData = {
     DSP_120H,
     DSP_PICK3_BASIC,
     DSP_PICK3_THEME,
+    // 2026-12-16 區域型通票補缺口：KORAIL PASS（10 天內任選 2～5 天的全國鐵路票），首爾出發往釜山等地的 KTX 行程。
+    // 首都圈地鐵不能搭，所以首爾市內的移動不受影響；釜山也掛同一組，首爾＋釜山的行程會合成一段比
+    KORAIL_PASS_2, KORAIL_PASS_3, KORAIL_PASS_4, KORAIL_PASS_5,
     {
       id: "pass_TRN_SEL_CC1",
       name: "1日券",

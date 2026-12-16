@@ -140,6 +140,19 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "水間鉄道": ["水間鉄道", "MIZUMA RAILWAY", "Mizuma Railway"],
   "伊賀鉄道": ["伊賀鉄道", "Iga Tetsudo", "Iga Railway"],
   "西日本ジェイアールバス": ["西日本ジェイアールバス", "西日本JRバス", "WEST JAPAN JR BUS", "West Japan JR Bus"],
+  // 2026-12-16 區域型通票：JR 西日本區域票與 JR EAST PASS 條款寫英文名，路線資料回日文正式名稱
+  "JR西日本宮島フェリー": ["JR西日本宮島フェリー", "JR West Miyajima Ferry", "JR宮島フェリー", "宮島渡輪"],
+  "IRいしかわ鉄道": ["IRいしかわ鉄道", "IR Ishikawa Railway", "IRいしかわ鐵道"],
+  "あいの風とやま鉄道": ["あいの風とやま鉄道", "Ainokaze Toyama Railway", "あいの風とやま鐵道"],
+  "ハピラインふくい": ["ハピラインふくい", "Hapi-Line Fukui", "HAPI-LINE FUKUI"],
+  "青い森鉄道": ["青い森鉄道", "Aoimori Railway", "青い森鐵道"],
+  "IGRいわて銀河鉄道": ["IGRいわて銀河鉄道", "Iwate Galaxy Railway", "IGR", "IGR岩手銀河鐵道"],
+  "仙台空港鉄道": ["仙台空港鉄道", "Sendai Airport Transit", "仙台空港アクセス線", "仙台機場鐵道"],
+  "三陸鉄道": ["三陸鉄道", "Sanriku Railway", "三陸鐵道"],
+  "北越急行": ["北越急行", "Hokuetsu Express", "ほくほく線"],
+  "えちごトキめき鉄道": ["えちごトキめき鉄道", "Echigo Tokimeki Railway", "越後心動鐵道"],
+  // 韓國（2026-12-16 KORAIL PASS）：Google 路線資料常回「코레일」或「Korail」
+  "한국철도공사": ["한국철도공사", "코레일", "KORAIL", "Korail", "Korea Railroad", "Korea Railroad Corporation", "韓國鐵道公社"],
 };
 const operatorIndex = new Map<string, string>();
 for (const [id, names] of Object.entries(OPERATOR_GROUPS)) for (const n of names) operatorIndex.set(normalizeName(n), id);

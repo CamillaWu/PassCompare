@@ -1,3 +1,7 @@
+import { KORAIL_PASS_2 } from "./extracted/korail-pass-2";
+import { KORAIL_PASS_3 } from "./extracted/korail-pass-3";
+import { KORAIL_PASS_4 } from "./extracted/korail-pass-4";
+import { KORAIL_PASS_5 } from "./extracted/korail-pass-5";
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { VISIT_BUSAN_PASS_24H } from "./extracted/visit-busan-pass-24h";
@@ -115,5 +119,6 @@ export const BUSAN_DATA: CityData = {
       ticketOptions: [{ id: "tkt_MUSEUM_OF_MOVIES", name: "入館 (成人)", price: 10000, description: "週一休館。", provenance: vbp(), flags: [] }],
     },
   ],
-  passes: [VISIT_BUSAN_PASS_24H, VISIT_BUSAN_PASS_48H, VISIT_BUSAN_PASS_BIG3, VISIT_BUSAN_PASS_BIG5],
+  // 2026-12-16 KORAIL PASS 2～5 日（全國鐵路，KTX 往首爾等地）；首爾也掛同一組
+  passes: [VISIT_BUSAN_PASS_24H, VISIT_BUSAN_PASS_48H, VISIT_BUSAN_PASS_BIG3, VISIT_BUSAN_PASS_BIG5, KORAIL_PASS_2, KORAIL_PASS_3, KORAIL_PASS_4, KORAIL_PASS_5],
 };

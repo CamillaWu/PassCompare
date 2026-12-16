@@ -5990,5 +5990,19 @@
       }
     ],
     "fetched_at": "2026-12-16T14:10:00Z"
+  },
+  "rp_korail_pass_2": {
+    "name": "KORAIL PASS 2 日（10 天內任選）",
+    "focus": "同一頁有 2／3／4／5 day select pass，只填 2 日成人。檔案後半段是同站的公告（不能搭 SRT、首都圈地鐵、觀光列車）與購買頁注意事項。",
+    "files": [
+      {
+        "id": "korail_pass",
+        "tier": "terms",
+        "name": "KORAIL Pass Information and User Guide | KORAIL Official Website（＋公告、購買頁）",
+        "url": "https://www.korail.com/global/eng/passengerGuide/ticketTypes/korailpass",
+        "file": "【大範圍】KORAIL PASS（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T14:20:00Z"
   }
 }
