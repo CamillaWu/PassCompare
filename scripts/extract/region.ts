@@ -344,7 +344,7 @@ async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): P
 }
 
 /** 乙的三步。一步失敗（例如超過花費上限）不整批丟掉：失敗的請求記成空回答，報告會寫出來 */
-async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[]; operators: any[] }> {
+async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[]; operators: any[]; dropped: any[] }> {
   const ask = (text: string, maxSearches: number) => callAI([{ role: "user", parts: [{ text }] }], { search: maxSearches > 0, maxSearches })
     .catch((e: any) => ({ text: "", usage: e.usage ?? null, error: String(e.message ?? e), grounding: {} } as any));
   const firsts = [await ask(operatorListPrompt(q), 0)];
@@ -356,16 +356,29 @@ async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[];
   // 同一家可能出現在兩類（例：國鐵也賣機場快線）：用網域或名稱去重
   const seen = new Set<string>();
   operators = operators.filter(o => { const k = (o.domain || o.name || "").toLowerCase().replace(/^www\./, ""); if (!k || seen.has(k)) return false; seen.add(k); return true; });
-  if (operators.length > maxOps) console.log(`  ⚠️ 營運商 ${operators.length} 家，只查前 ${maxOps} 家（--max-operators 可調）`);
-  operators = operators.slice(0, maxOps);
+  // 超過上限時怎麼挑（2026-12-16 Camilla 問「怎麼保證前 60 家有包含主要熱門的票」）：原本照清單順序切，
+  // 清單是照類別排的，會把纜車、觀光巴士、全國火車通票整類切掉。改成：第 1～4 類（鐵路、交通、機場、觀光局）全留，
+  // 奧地利 10 個主要系列都出自這四類；第 5～8 類各類輪流挑，每類都有名額。熱門的套票另外有售票平台那步兜底。
+  // 被切掉的寫進紀錄，報告看得到漏查了誰
+  let dropped: any[] = [];
+  if (operators.length > maxOps) {
+    const core = operators.filter(o => Number(o.category) <= 4);
+    const rest = [5, 6, 7, 8].map(c => operators.filter(o => Number(o.category) === c));
+    const picked = core.slice(0, maxOps);
+    for (let r = 0; picked.length < maxOps && rest.some(l => l.length > r); r++)
+      for (const l of rest) if (l[r] && picked.length < maxOps) picked.push(l[r]);
+    dropped = operators.filter(o => !picked.includes(o));
+    console.log(`  ⚠️ 營運商 ${operators.length} 家，只查 ${maxOps} 家（--max-operators 可調）；沒查的 ${dropped.length} 家寫在紀錄 droppedOperators`);
+    operators = picked;
+  }
   console.log(`  營運商 ${operators.length} 家：${operators.map((o: any) => `${o.name}（${o.category}）`).join("、")}`);
   // --list-only：只跑第一步，先看營運商清單齊不齊再決定要不要花錢跑完（每家一個請求）
-  if (process.argv.includes("--list-only")) return { calls: firsts, operators };
+  if (process.argv.includes("--list-only")) return { calls: firsts, operators, dropped };
   const groups: any[][] = [];
   for (let k = 0; k < operators.length; k += 3) groups.push(operators.slice(k, k + 3));
   const perOp = await pool(groups, 4, g => ask(operatorPassPrompt(q, g), 5));
   const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => ask(platformPassPrompt(q, pl), 5));
-  return { calls: [...firsts, ...perOp, ...plats], operators };
+  return { calls: [...firsts, ...perOp, ...plats], operators, dropped };
 }
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
@@ -428,8 +441,9 @@ async function main() {
     const focuses: Focus[] = split3 ? ["t3_pass", "t3_attraction", "t3_combo"] : split ? ["transport", "attraction"] : ["all"];
     const prompts = [...focuses.map(f => prompt(region.query, f)), ...(withPlatforms ? PLATFORMS.map(pl => prompt(region.query, "all", platformScope(pl))) : [])];
     let operators: any[] = old?.operators ?? [];
+    let droppedOperators: any[] = old?.droppedOperators ?? [];
     const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
-      : byOperator ? await operatorCalls(region.query, maxOps).then(r => { operators = r.operators; return r.calls; })
+      : byOperator ? await operatorCalls(region.query, maxOps).then(r => { operators = r.operators; droppedOperators = r.dropped; return r.calls; })
       // 經過 callAI 而不是直接叫 Gemini（2026-12-16 Camilla 選：奧地利 ① 改用 Claude 跑，因為 Gemini 付費額度暫停）。
       // 預設仍是 Gemini；加 --provider=claude 才換。換了模型分數就不能直接跟沖繩、東京比，報告標題會寫出用哪家
       : await Promise.all(prompts.map(t => callAI([{ role: "user", parts: [{ text: t }] }], { search: true })));
@@ -455,10 +469,11 @@ async function main() {
     // AI 自己標「已停售」的：產品會把它藏起來，等於答對（門檻要不要照這樣算，2026-12-16 待 Camilla 決定；先分開列）
     const wrongFlagged = wrong.filter(x => flaggedEnded(x.p));
     found.push(hit.size);
-    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, provider: PROVIDER, model: MODEL, split, split3, withPlatforms, byOperator, operators, failedCalls: calls.filter(c => c.error).map(c => c.error), usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, error: c.error, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
+    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, provider: PROVIDER, model: MODEL, split, split3, withPlatforms, byOperator, operators, droppedOperators, failedCalls: calls.filter(c => c.error).map(c => c.error), usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, error: c.error, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
 
     summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length}（AI 自己標停售 ${wrongFlagged.length}） | ${unknown.length} |`);
     detail.push(`## 第 ${n} 次`, ``, `搜尋了：${(r.grounding?.webSearchQueries ?? []).join("、") || "（沒有紀錄）"}`, ``);
+    if (byOperator) detail.push(`查了 ${operators.length} 家營運商：${operators.map((o: any) => o.name).join("、")}`, ``, `**沒查（超過上限）**：${droppedOperators.map((o: any) => `${o.name}（第 ${o.category} 類）`).join("、") || "無"}`, ``);
     detail.push(`| AI 列的票 | 中文 | 發行 | 價格 | AI 標的狀態 | 對到的系列 | 網址 |`, `|---|---|---|---|---|---|---|`);
     for (const { p, fam } of rows) {
       const cell = (v: any) => String(v ?? "").replace(/\|/g, "／").replace(/\n/g, " ");
