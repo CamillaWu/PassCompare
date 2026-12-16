@@ -68,7 +68,7 @@ export const KUMAMOTO_DATA: CityData = {
       ticketOptions: [{ id: "tkt_SUIZENJI", name: "拜觀 (大人)", price: 500, provenance: official("水前寺成趣園", "https://www.suizenji.or.jp/"), flags: [] }],
     },
     {
-      id: "attr_ASO_001", name: "阿蘇火山博物館 (Aso Volcano Museum)", aliases: ["Aso Volcano Museum", "阿蘇火山博物館"], cityName: "阿蘇", isPopular: true,
+      id: "attr_ASO_001", googlePlaceIds: ["ChIJGW7MlcbYQDURwE_RxgUfcpY"], name: "阿蘇火山博物館 (Aso Volcano Museum)", aliases: ["Aso Volcano Museum", "阿蘇火山博物館"], cityName: "阿蘇", isPopular: true,
       description: "草千里旁的火山博物館，可看火山口即時影像。",
       officialWebsite: "https://asomuse.jp/",
       location: { lat: 32.8853, lng: 131.0587 },

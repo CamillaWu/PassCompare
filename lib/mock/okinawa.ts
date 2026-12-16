@@ -108,7 +108,7 @@ export const OKINAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_CHURAUMI", name: "入館 (大人)", price: 2180, provenance: official("沖繩美麗海水族館", "https://churaumi.okinawa/guide/info/", CHECKED_1209), flags: [] }],
     },
     {
-      id: "attr_OKA_002", name: "首里城公園 (Shurijo Castle Park)", aliases: ["Shurijo Castle", "首里城", "首里城公園"], cityName: "那霸", isPopular: true,
+      id: "attr_OKA_002", googlePlaceIds: ["ChIJ1UIZCwBr5TQRZOX1l6uqqRc"], name: "首里城公園 (Shurijo Castle Park)", aliases: ["Shurijo Castle", "首里城", "首里城公園"], cityName: "那霸", isPopular: true,
       description: "2026-11-23 正殿重新開放並改價；看正殿內部要先上網預約時段。",
       officialWebsite: "https://oki-park.jp/shurijo/",
       location: { lat: 26.2170, lng: 127.7195 },
@@ -116,7 +116,7 @@ export const OKINAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_SHURIJO", name: "有料區域 (大人)", price: 1000, provenance: official("首里城公園", "https://oki-park.jp/shurijo/ticket_guide/11416", CHECKED_1209), flags: [] }],
     },
     {
-      id: "attr_OKA_003", name: "沖繩世界・玉泉洞 (Okinawa World)", aliases: ["Okinawa World", "おきなわワールド", "おきなわワールド・文化王国玉泉洞", "沖繩世界門票(玉泉洞)※新增語音導覽服務", "玉泉洞"], cityName: "那霸", isPopular: true,
+      id: "attr_OKA_003", googlePlaceIds: ["ChIJa3ifUYVp5TQR3QZD1tyLml4"], name: "沖繩世界・玉泉洞 (Okinawa World)", aliases: ["Okinawa World", "おきなわワールド", "おきなわワールド・文化王国玉泉洞", "沖繩世界門票(玉泉洞)※新增語音導覽服務", "玉泉洞"], cityName: "那霸", isPopular: true,
       description: "南城市的鐘乳石洞與琉球文化村。",
       officialWebsite: "https://www.gyokusendo.co.jp/okinawaworld/",
       location: { lat: 26.1410, lng: 127.7486 },
@@ -124,14 +124,14 @@ export const OKINAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_OKINAWA_WORLD", name: "入園 (15 歲以上)", price: 2000, provenance: official("おきなわワールド", "https://www.gyokusendo.co.jp/okinawaworld/fee/", CHECKED_1209), flags: [] }],
     },
     {
-      id: "attr_OKA_004", name: "DMM Kariyushi 水族館 (DMM Kariyushi Aquarium)", aliases: ["DMM Kariyushi Aquarium", "DMMかりゆし水族館", "DMM Kariyushi水族館門票"], cityName: "那霸",
+      id: "attr_OKA_004", googlePlaceIds: ["ChIJx5aUc7Rp5TQRd7FStKxoa24"], name: "DMM Kariyushi 水族館 (DMM Kariyushi Aquarium)", aliases: ["DMM Kariyushi Aquarium", "DMMかりゆし水族館", "DMM Kariyushi水族館門票"], cityName: "那霸",
       description: "豐見城 iias 購物中心內。依日期三種價 ¥3,100～3,500，這裡放最低價（通票省多少寧可低估）；前一天網路買 9 折。",
       officialWebsite: "https://kariyushi-aquarium.com/",
       location: { lat: 26.1745, lng: 127.6488 },
       ticketOptions: [{ id: "tkt_DMM_KARIYUSHI", name: "入館 (18 歲以上)", price: 3100, description: "依日期 ¥3,100～3,500。", provenance: official("DMMかりゆし水族館", "https://kariyushi-aquarium.com/fee-ticket/", CHECKED_1209), flags: [] }],
     },
     {
-      id: "attr_OKA_005", name: "古宇利海洋塔 (Kouri Ocean Tower)", aliases: ["Kouri Ocean Tower", "古宇利オーシャンタワー", "古宇利海洋塔門票"], cityName: "北部",
+      id: "attr_OKA_005", googlePlaceIds: ["ChIJEx3cOjJY5DQRJM-BcuwWU-g"], name: "古宇利海洋塔 (Kouri Ocean Tower)", aliases: ["Kouri Ocean Tower", "古宇利オーシャンタワー", "古宇利海洋塔門票"], cityName: "北部",
       description: "古宇利島上的展望塔與貝殼博物館。",
       officialWebsite: "https://www.kouri-oceantower.com/",
       location: { lat: 26.6968, lng: 128.0186 },
@@ -145,21 +145,21 @@ export const OKINAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_NAGO_PINE", name: "入園 (16 歲以上)", price: 1500, provenance: official("ナゴパイナップルパーク", "https://www.nagopine.com/access"), flags: [] }],
     },
     {
-      id: "attr_OKA_007", name: "東南植物樂園 (Southeast Botanical Gardens)", aliases: ["Southeast Botanical Gardens", "東南植物楽園", "美らヤシパークオキナワ・東南植物楽園", "東南植物樂園門票"], cityName: "中部",
+      id: "attr_OKA_007", googlePlaceIds: ["ChIJ12iS29gR5TQRCznHnqmdqpc"], name: "東南植物樂園 (Southeast Botanical Gardens)", aliases: ["Southeast Botanical Gardens", "東南植物楽園", "美らヤシパークオキナワ・東南植物楽園", "東南植物樂園門票"], cityName: "中部",
       description: "沖繩市的熱帶植物園；這裡是白天場（9:30～17:00），夜間燈光秀另收。",
       officialWebsite: "https://www.southeast-botanical.jp/",
       location: { lat: 26.3517, lng: 127.8027 },
       ticketOptions: [{ id: "tkt_SE_BOTANICAL", name: "白天場入園 (15 歲以上)", price: 2000, description: "夜間場 ¥2,500、全日 ¥2,850。", provenance: official("東南植物楽園", "https://www.southeast-botanical.jp/information/"), flags: [] }],
     },
     {
-      id: "attr_OKA_008", name: "琉球村 (Ryukyu Mura)", aliases: ["Ryukyu Mura", "琉球村", "琉球村門票"], cityName: "中部",
+      id: "attr_OKA_008", googlePlaceIds: ["ChIJMdJgznoQ5TQR7jfRwP4C0o0"], name: "琉球村 (Ryukyu Mura)", aliases: ["Ryukyu Mura", "琉球村", "琉球村門票"], cityName: "中部",
       description: "恩納村的琉球古民家與傳統表演。",
       officialWebsite: "https://www.ryukyumura.co.jp/",
       location: { lat: 26.4245, lng: 127.7590 },
       ticketOptions: [{ id: "tkt_RYUKYU_MURA", name: "入村 (大人)", price: 2000, provenance: official("琉球村", "https://www.ryukyumura.co.jp/information/#anchor_admission"), flags: [] }],
     },
     {
-      id: "attr_OKA_009", name: "BIOS 之丘 (Bios no Oka)", aliases: ["Bios no Oka", "ビオスの丘"], cityName: "中部",
+      id: "attr_OKA_009", googlePlaceIds: ["ChIJ6QGtahAQ5TQRNzWbOSJf9P8"], name: "BIOS 之丘 (Bios no Oka)", aliases: ["Bios no Oka", "ビオスの丘"], cityName: "中部",
       description: "亞熱帶森林與湖上遊船；官網只賣含遊船的入園票。",
       officialWebsite: "https://www.bios-hill.co.jp/",
       location: { lat: 26.4423, lng: 127.8231 },
@@ -173,7 +173,7 @@ export const OKINAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_OKZM", name: "入園 (16 歲以上)", price: 1000, provenance: official("沖縄こどもの国", "https://www.okzm.jp/fee/"), flags: [] }],
     },
     {
-      id: "attr_OKA_011", name: "JUNGLIA 沖繩 (JUNGLIA OKINAWA)", aliases: ["JUNGLIA OKINAWA", "ジャングリア沖縄", "Junglia Okinawa 一日門票(叢林亞樂園)", "叢林亞樂園"], cityName: "北部", isPopular: true,
+      id: "attr_OKA_011", googlePlaceIds: ["ChIJk4Nn0Rj55DQRspSwLGXjC18"], name: "JUNGLIA 沖繩 (JUNGLIA OKINAWA)", aliases: ["JUNGLIA OKINAWA", "ジャングリア沖縄", "Junglia Okinawa 一日門票(叢林亞樂園)", "叢林亞樂園"], cityName: "北部", isPopular: true,
       description: "2025 年開幕的主題樂園。外國旅客一日券 ¥8,800（英文官網）；日本國內居住者 ¥6,930。",
       officialWebsite: "https://junglia.jp/",
       location: { lat: 26.6512, lng: 127.9870 },

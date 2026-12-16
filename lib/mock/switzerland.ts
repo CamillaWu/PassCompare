@@ -154,7 +154,7 @@ export const SWITZERLAND_DATA: CityData = {
   // 別名：通票條款寫的原名（例「Interlaken - Harder Kulm」「Engelberg - Titlis / Jochpass」）一定要放，名稱比對要正規化後完全相同才算
   attractions: [
     {
-      id: "attr_CHE_001", name: "少女峰 (Jungfraujoch – Top of Europe)", aliases: ["Jungfraujoch", "Jungfraujoch - Top of Europe", "Top of Europe", "少女峰車站"], cityName: "因特拉肯", isPopular: true,
+      id: "attr_CHE_001", googlePlaceIds: ["ChIJD0fyund1j0cRfoQA56PiQpY"], name: "少女峰 (Jungfraujoch – Top of Europe)", aliases: ["Jungfraujoch", "Jungfraujoch - Top of Europe", "Top of Europe", "少女峰車站"], cityName: "因特拉肯", isPopular: true,
       description: "歐洲最高的火車站（海拔 3,454 公尺），從因特拉肯東站搭火車或經格林德瓦搭 Eiger Express 上山。",
       officialWebsite: "https://www.jungfrau.ch/en-gb/jungfraujoch-top-of-europe/",
       location: { lat: 46.5475, lng: 7.9853 },
@@ -183,7 +183,7 @@ export const SWITZERLAND_DATA: CityData = {
       }],
     },
     {
-      id: "attr_CHE_003", name: "哈德昆 (Harder Kulm)", aliases: ["Harder Kulm", "Interlaken - Harder Kulm", "Harderbahn", "哈德庫爾姆"], cityName: "因特拉肯",
+      id: "attr_CHE_003", googlePlaceIds: ["ChIJp7eXvbmkj0cROLDEoe4HFGg"], name: "哈德昆 (Harder Kulm)", aliases: ["Harder Kulm", "Interlaken - Harder Kulm", "Harderbahn", "哈德庫爾姆"], cityName: "因特拉肯",
       description: "因特拉肯的小山，搭纜索鐵道 10 分鐘，可看圖恩湖與布里恩茨湖。",
       officialWebsite: "https://www.jungfrau.ch/en-gb/harder-kulm/",
       location: { lat: 46.6974, lng: 7.8612 },
@@ -196,7 +196,7 @@ export const SWITZERLAND_DATA: CityData = {
       }],
     },
     {
-      id: "attr_CHE_004", name: "葛內拉特觀景台 (Gornergrat)", aliases: ["Gornergrat", "Gornergrat Bahn", "Gornergrat round trip"], cityName: "策馬特", isPopular: true,
+      id: "attr_CHE_004", googlePlaceIds: ["ChIJ_8pig8dLj0cR8MABICHFFrY"], name: "葛內拉特觀景台 (Gornergrat)", aliases: ["Gornergrat", "Gornergrat Bahn", "Gornergrat round trip"], cityName: "策馬特", isPopular: true,
       description: "從策馬特搭齒軌火車上 3,089 公尺，看馬特洪峰。",
       officialWebsite: "https://www.gornergrat.ch/",
       location: { lat: 45.9833, lng: 7.7845 },

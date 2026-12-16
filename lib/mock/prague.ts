@@ -66,7 +66,7 @@ export const PRAGUE_DATA: CityData = {
       location: { lat: 50.0911, lng: 14.4016 },
     }, { id: "tkt_PRG_CASTLE", name: "基本路線 (成人)", price: 450, description: "舊皇宮＋聖喬治教堂＋聖維特大教堂＋黃金巷與達利波塔。", provenance: off("Prague City Tourism 官方（布拉格城堡頁）", "https://prague.eu/en/objevujte/prague-castle-prazsky-hrad/") }),
     one({
-      id: "attr_PRG_002", name: "舊市政廳與天文鐘 (Old Town Hall)", isPopular: true,
+      id: "attr_PRG_002", googlePlaceIds: ["ChIJVTa4MOmUC0cR1WjVAxfAAws", "ChIJSS_AOemUC0cRlgaiWrJEe_E"], name: "舊市政廳與天文鐘 (Old Town Hall)", isPopular: true,
       aliases: ["Old Town Hall with Astronomical Clock", "Old Town Hall", "Staroměstská radnice", "Astronomical Clock", "天文鐘"],
       description: "登塔看老城廣場。",
       officialWebsite: "https://prague.eu/en/objevujte/old-town-hall/",

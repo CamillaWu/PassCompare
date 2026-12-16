@@ -78,7 +78,7 @@ export const NAGOYA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_SCMAGLEV", name: "入館 (大人)", price: 1200, provenance: official("リニア・鉄道館", "https://museum.jr-central.co.jp/facilities/index.html"), flags: [] }],
     },
     {
-      id: "attr_NGO_004", name: "東山動植物園 (Higashiyama Zoo and Botanical Gardens)", aliases: ["Higashiyama Zoo and Botanical Gardens", "東山動植物園", "東山動物園"], cityName: "名古屋", isPopular: true,
+      id: "attr_NGO_004", googlePlaceIds: ["ChIJt7ZD20plA2ARbRV7VnfVBnA"], name: "東山動植物園 (Higashiyama Zoo and Botanical Gardens)", aliases: ["Higashiyama Zoo and Botanical Gardens", "東山動植物園", "東山動物園"], cityName: "名古屋", isPopular: true,
       description: "動物園與植物園共用一張票；東山天空塔另收（共通券 ¥880）。",
       officialWebsite: "https://www.higashiyama.city.nagoya.jp/",
       location: { lat: 35.1567, lng: 136.9757 },
