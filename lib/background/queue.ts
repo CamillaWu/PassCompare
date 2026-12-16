@@ -61,6 +61,8 @@ export interface RegionStatus {
   passCount?: number;
   failReason?: string;
   retryOn?: string;
+  /** 讀好的資料包叫什麼名字：地點離那份資料包的城市中心 30 公里內就用它，不看城市名寫法（Google 回 Kanazawa、讀取程式存金澤，名字對不上，2026-12-16 Camilla 選乙：用座標認） */
+  packName?: string;
 }
 
 /** 地區名整理：去頭尾空白、把連續空白變一個。比對同一區用整理後的名字 */
@@ -106,7 +108,43 @@ export function statusOf(entry: QueueEntry | undefined, name: string, ranked: Qu
   return { name, status: "failed", failReason: entry.failReason, retryOn: entry.retryOn };
 }
 
-export interface EnqueueInput { name: string; startDate?: string; placeId?: string }
+/** lat／lng 只用來找「已經讀好的哪份資料包在附近」，不存進排隊（Google 條款：只存地點 ID，不存座標） */
+export interface EnqueueInput { name: string; startDate?: string; placeId?: string; lat?: number; lng?: number }
+
+// ---------- 用座標認城市（2026-12-16 Camilla 選乙） ----------
+
+/** 資料包的城市中心：<資料包名> → {lat,lng}。中心是我們自己讀資料時給的（不是 Google 的座標），可以存 */
+export const GEO_KEY = "bg:geo";
+/** 地點離城市中心多遠算同一個地區：跟 lib/regions 的 REGION_RADIUS_KM（30 公里）同一個理由 */
+export const PACK_RADIUS_M = 30_000;
+type LatLng = { lat: number; lng: number };
+
+/** 離這個地點最近、而且在 30 公里內的資料包名；沒有就 null（純函式，驗收題測） */
+export function nearestPack(geo: Record<string, LatLng>, at: LatLng, radiusM = PACK_RADIUS_M): string | null {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dist = (a: LatLng, b: LatLng) => {
+    const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.sqrt(h));
+  };
+  let best: { name: string; d: number } | null = null;
+  for (const [name, c] of Object.entries(geo)) {
+    if (!Number.isFinite(c?.lat) || !Number.isFinite(c?.lng)) continue;
+    const d = dist(at, c);
+    if (d <= radiusM && (!best || d < best.d)) best = { name, d };
+  }
+  return best?.name ?? null;
+}
+
+async function readGeo(store: Store): Promise<Record<string, LatLng>> {
+  const out: Record<string, LatLng> = {};
+  for (const [k, v] of Object.entries(await store.hgetallText(GEO_KEY))) {
+    try { out[k] = JSON.parse(v) as LatLng; } catch { /* 壞掉的一筆跳過 */ }
+  }
+  return out;
+}
+
+const validAt = (r: { lat?: number; lng?: number }): LatLng | null =>
+  typeof r.lat === "number" && typeof r.lng === "number" && Math.abs(r.lat) <= 90 && Math.abs(r.lng) <= 180 ? { lat: r.lat, lng: r.lng } : null;
 
 /**
  * 把新要求併進排隊（純函式，方便驗收測）：已經有的加一次人數、更新最早出發日與地點 ID；沒有的新增。
@@ -142,8 +180,14 @@ export async function enqueue(reqs: EnqueueInput[], now = new Date()): Promise<R
   const waiting = Object.values(all).filter(e => e.status === "queued").length;
   const write: Record<string, string> = {};
   const full = new Set<string>();
+  const hit = new Map<string, string>();
   let added = 0;
+  const geo = names.some(r => validAt(r)) ? await readGeo(store) : {};
   for (const r of names) {
+    // 附近已經有讀好的資料包：直接用，不新開一筆排隊（名字不同也一樣）
+    const at = validAt(r);
+    const packName = at ? nearestPack(geo, at) : null;
+    if (packName && all[packName]?.status === "done") { hit.set(r.name, packName); continue; }
     const old = all[r.name];
     if (!old && waiting + added >= QUEUE_MAX) { full.add(r.name); continue; }
     if (old && old.status !== "queued") continue;
@@ -153,17 +197,30 @@ export async function enqueue(reqs: EnqueueInput[], now = new Date()): Promise<R
   }
   if (Object.keys(write).length) await store.hsetMany(QUEUE_KEY, write);
   const ranked = rankQueue(Object.values(all));
-  return names.map(r => (full.has(r.name) ? { name: r.name, status: "full" } : statusOf(all[r.name], r.name, ranked)));
+  return names.map(r => {
+    if (hit.has(r.name)) return doneNearby(r.name, hit.get(r.name)!, all[hit.get(r.name)!]);
+    return full.has(r.name) ? { name: r.name, status: "full" } : statusOf(all[r.name], r.name, ranked);
+  });
 }
 
-/** 只查狀態，不加人數（重新整理頁面、回來看用） */
-export async function regionStatuses(rawNames: string[]): Promise<RegionStatus[]> {
+const doneNearby = (name: string, packName: string, e: QueueEntry): RegionStatus =>
+  ({ name, status: "done", doneAt: e.doneAt, passCount: e.passCount, packName });
+
+/** 只查狀態，不加人數（重新整理頁面、回來看用）。給了座標就先找附近讀好的資料包 */
+export async function regionStatuses(rawReqs: (string | { name: string; lat?: number; lng?: number })[]): Promise<RegionStatus[]> {
   const store = getStore();
-  const names = rawNames.map(cleanName).filter((n): n is string => !!n).slice(0, PER_REQUEST_MAX);
-  if (!store) return names.map(name => ({ name, status: "unavailable" }));
+  const reqs = rawReqs.map(r => (typeof r === "string" ? { name: r } : r))
+    .map(r => ({ ...r, name: cleanName(r.name) })).filter((r): r is { name: string; lat?: number; lng?: number } => !!r.name).slice(0, PER_REQUEST_MAX);
+  if (!store) return reqs.map(r => ({ name: r.name, status: "unavailable" }));
   const all = await readAll(store);
   const ranked = rankQueue(Object.values(all));
-  return names.map(name => statusOf(all[name], name, ranked));
+  const geo = reqs.some(r => validAt(r)) ? await readGeo(store) : {};
+  return reqs.map(r => {
+    const at = validAt(r);
+    const packName = at ? nearestPack(geo, at) : null;
+    if (packName && all[packName]?.status === "done") return doneNearby(r.name, packName, all[packName]);
+    return statusOf(all[r.name], r.name, ranked);
+  });
 }
 
 /** /admin 看整個排隊 */
@@ -246,6 +303,11 @@ export async function markDone(name: string, packJson: string, passCount: number
   const e = all[name];
   if (!e) throw new Error(`排隊裡沒有「${name}」`);
   await store.setText(packKey(name), packJson, PACK_TTL_S);
+  // 城市中心：之後用座標認「這個地點在不在這份資料包的城市」
+  try {
+    const c = (JSON.parse(packJson) as { cities?: { center?: LatLng }[] }).cities?.[0]?.center;
+    if (c && validAt(c)) await store.hsetMany(GEO_KEY, { [name]: JSON.stringify(c) });
+  } catch { /* 資料包格式不對不會走到這裡（上面已用契約檢查） */ }
   const done: QueueEntry = { ...e, status: "done", doneAt: now.toISOString(), passCount, failReason: undefined, retryOn: undefined };
   await store.hsetMany(QUEUE_KEY, { [name]: JSON.stringify(done) });
 }
