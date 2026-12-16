@@ -18,7 +18,9 @@ import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, Searc
 import { REGIONS, findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
-import { passPicks } from "../lib/recommend/pass-picks";
+import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
+import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
+import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
 import { explain } from "../lib/recommend/goals";
 import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
@@ -904,6 +906,27 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   check("Bayern-Ticket：慕尼黑→Salzburg Hbf 算不確定（可能再省），原因是不承認路線的清單", by?.uncertainSavings === 40 && legPart(by)!.details.some(d => d.includes("不承認")), JSON.stringify([by?.uncertainSavings, legPart(by)?.details]));
   const at = planOf("germany", "pass_RAIL_BAV_BYT", [step("rail", "Bayerische Regiobahn", munich, salzburg, 40), step("rail", "ÖBB", munich, innsbruck, 50)]);
   check("Bayern-Ticket：慕尼黑→因斯布魯克（州界外、沒點名）確定不涵蓋", at?.uncertainSavings === 40, JSON.stringify([at?.uncertainSavings, legPart(at)?.details]));
+  // JR 區域票（2026-12-16 決定 72）：路線圖讀不穩，改用 JR 站描範圍。圈內涵蓋、圈外自付；切點那站靠緩衝判不確定
+  const osakaSt = { name: "大阪駅", lat: 34.7025, lng: 135.4959 }, kyotoSt = { name: "京都駅", lat: 34.9858, lng: 135.7588 }, naraSt = { name: "奈良駅", lat: 34.6806, lng: 135.8196 }, otsuSt = { name: "大津駅", lat: 35.0036, lng: 135.8644 }, himejiSt = { name: "姫路駅", lat: 34.8267, lng: 134.6906 };
+  const miniIn = planOf("kansai", "pass_RAIL_KSI_JRMINI", [step("rail", "JR西日本", osakaSt, kyotoSt, 580), step("rail", "JR西日本", kyotoSt, naraSt, 720)]);
+  check("JR 關西 Mini：大阪→京都→奈良（圈內）JR 涵蓋", legPart(miniIn)?.subtotal === 0 && !miniIn?.uncertainSavings, JSON.stringify([miniIn?.uncertainSavings, legPart(miniIn)?.details]));
+  const miniOut = planOf("kansai", "pass_RAIL_KSI_JRMINI", [step("rail", "JR西日本", osakaSt, kyotoSt, 580), step("rail", "JR西日本", kyotoSt, otsuSt, 200), step("rail", "JR西日本", osakaSt, himejiSt, 1520)]);
+  check("JR 關西 Mini：京都→大津、大阪→姬路（圈外）自付", legPart(miniOut)?.subtotal === 1720 && !miniOut?.uncertainSavings, JSON.stringify([miniOut?.uncertainSavings, legPart(miniOut)?.details]));
+  const hakataSt = { name: "博多駅", lat: 33.5897, lng: 130.4207 }, kumaJr = { name: "熊本駅", lat: 32.7898, lng: 130.6886 }, kagoJr = { name: "鹿児島中央駅", lat: 31.5838, lng: 130.5413 }, nagasakiSt = { name: "長崎駅", lat: 32.7523, lng: 129.8696 };
+  const kn = planOf("fukuoka", "pass_RAIL_JRKYUSHU_NORTH3", [step("rail", "JR九州", hakataSt, nagasakiSt, 5520), step("rail", "JR九州", hakataSt, kumaJr, 5030), step("rail", "JR九州", kumaJr, kagoJr, 6960)]);
+  check("JR 九州北部：博多→長崎、博多→熊本涵蓋；熊本→鹿兒島中央（圈外）自付", legPart(kn)?.subtotal === 6960 && !kn?.uncertainSavings, JSON.stringify([kn?.uncertainSavings, legPart(kn)?.details]));
+  const ks = planOf("kumamoto", "pass_RAIL_KYU_S3", [step("rail", "JR九州", kumaJr, kagoJr, 6960), step("rail", "JR九州", hakataSt, kumaJr, 5030)]);
+  check("JR 南九州：熊本→鹿兒島中央涵蓋；博多→熊本（圈外）自付", legPart(ks)?.subtotal === 5030 && !ks?.uncertainSavings, JSON.stringify([ks?.uncertainSavings, legPart(ks)?.details]));
+  // 關西通票多，貴的票可能排不進結果前幾名：只留這一張票來比
+  const planOnly = (region: string, passId: string, legs: LegInput[]) => { const d = getLiveData(region); return run({ ...d, passes: d.passes.filter(p => p.id === passId) }, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === `plan_${passId}`); };
+  const kinosaki = { name: "城崎温泉駅", lat: 35.6275, lng: 134.8125 }, hiroshimaSt = { name: "広島駅", lat: 34.3976, lng: 132.4754 }, fukuiSt = { name: "福井駅", lat: 36.0619, lng: 136.2229 };
+  const wide = planOnly("kansai", "pass_RAIL_KSI_JRWIDE", [step("rail", "JR西日本", osakaSt, kinosaki, 3080), step("rail", "JR西日本", osakaSt, hiroshimaSt, 5720)]);
+  check("JR 關西 Wide：大阪→城崎溫泉涵蓋；大阪→廣島（圈外）自付", legPart(wide)?.subtotal === 5720 && !wide?.uncertainSavings, JSON.stringify([wide?.uncertainSavings, legPart(wide)?.details]));
+  const ssnk = planOnly("kansai", "pass_RAIL_SSNK", [step("rail", "JR西日本", osakaSt, hiroshimaSt, 5720), step("rail", "JR九州", hakataSt, nagasakiSt, 5520), step("rail", "JR西日本", osakaSt, fukuiSt, 3740)]);
+  check("山陽山陰北九州：大阪→廣島、博多→長崎涵蓋；大阪→福井（敦賀以北）自付", legPart(ssnk)?.subtotal === 3740 && !ssnk?.uncertainSavings, JSON.stringify([ssnk?.uncertainSavings, legPart(ssnk)?.details]));
+  const sendaiSt = { name: "仙台駅", lat: 38.2601, lng: 140.8822 }, aomoriSt = { name: "青森駅", lat: 40.8287, lng: 140.7347 }, tokyoSt = { name: "東京駅", lat: 35.6812, lng: 139.7671 };
+  const tohoku = planOf("hokkaido", "pass_RAIL_JRT_SHKD", [step("rail", "JR東日本", sendaiSt, aomoriSt, 5720), step("rail", "JR東日本", sendaiSt, tokyoSt, 6380)]);
+  check("JR 東北南北海道：仙台→青森涵蓋；仙台→東京（新白河以南）自付", legPart(tohoku)?.subtotal === 6380 && !tohoku?.uncertainSavings, JSON.stringify([tohoku?.uncertainSavings, legPart(tohoku)?.details]));
   check("只帶這個地區用得到的範圍：熊本有、首爾沒有", (getLiveData("kumamoto").geoAreas ?? []).some(a => a.id === "geo_jp_kyushu_south_3") && !getLiveData("seoul").geoAreas?.length);
 }
 
@@ -3480,6 +3503,30 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const nyCap = ny.cities[0].fareCaps?.[0];
     check("紐約 OMNY 首刷起 7 天 $35，地鐵＋公車", nyCap?.period === "rolling_7_days" && nyCap.tiers[0].amount === 35 && nyCap.modes?.join() === "subway,bus");
     check("美金顯示成 US$（跟台幣分得出來）", formatMoney(46, "USD").startsWith("US$"), formatMoney(46, "USD"));
+  }
+
+  console.log("\n通票清單：同系列合併成一張卡（2026-12-16 Camilla 選丙）");
+  {
+    const desc = (p: { rawTerms?: string }) => stripAiNote(p.rawTerms);
+    const at = getMockData("austria").passes;
+    const salz = groupPassSeries(at.filter(p => p.category === "attraction"), desc).find(s => s.groupName === "Salzburg Card");
+    check("Salzburg Card 24／48／72 小時合併成一張卡", salz?.passes.length === 3, String(salz?.passes.length));
+    check("只差數字的說明寫一次，不同的數字換成 N", !!salz?.sharedDescription?.includes("開始後 N 小時"), salz?.sharedDescription ?? "");
+    const dsp = groupPassSeries(getMockData("seoul").passes, desc).find(s => s.groupName === "Discover Seoul Pass");
+    check("說明不只差數字（Pick 3 不含主題樂園）就不寫共用說明，每行寫自己的", !!dsp && dsp.passes.length > 1 && dsp.sharedDescription === undefined);
+    const ny = groupPassSeries(getMockData("newyork").passes, desc).find(s => s.groupName === "Go City 紐約");
+    check("Go City 紐約：全包 1～10 天併成一段、說明寫一次（不是每行重複）", !!ny && ny.blocks.length < ny.passes.length && ny.blocks[0].passes.length === 10, ny?.blocks.map(b => b.passes.length).join(","));
+    // 用資料裡實際的寫法當題目（東京 Tokyo Subway Ticket 24 小時）
+    const tk = "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。東京 Metro 與都營地下鐵全線，第一次使用起 24 小時無限搭；限訪日旅客等指定對象購買。";
+    check("對話中讀的票：卡片說明拿掉出處那句（2026-12-16 Camilla：統一放 ⓘ）", stripAiNote(tk).startsWith("東京 Metro") && !!aiNoteOf(tk)?.includes("尚無 AI 獨立核對"), stripAiNote(tk).slice(0, 30));
+    check("空的模型括號「（）」不出現在 ⓘ", aiNoteOf("由 AI 讀官方條款產生（），經程式檢查與 AI 核對，每條規則附原文。X") === "由 AI 讀官方條款產生，經程式檢查與 AI 核對，每條規則附原文。");
+    const ldnData = getMockData("london");
+    const belfast = ldnData.attractions.find(a => a.name.includes("貝爾法斯特"));
+    const bl = belfast ? coverageLabel(ldnData, belfast) : "";
+    check("景點卡涵蓋那行：同系列任選版本併成一句「Explorer 可選（任選 2～7 個）」", bl.includes("The London Pass Explorer 可選（任選 2～7 個）") && !bl.includes("選 3 個可選"), bl);
+    check("各句一樣的數字照留", mergeByNumbers(["34 個景點，24 小時", "34 個景點，48 小時"]) === "34 個景點，N 小時");
+    const all = groupPassSeries(at, desc);
+    check("合併只改顯示：每張票都還在、沒有重複", all.flatMap(s => s.passes).length === at.length && new Set(all.flatMap(s => s.passes.map(p => p.id))).size === at.length);
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);

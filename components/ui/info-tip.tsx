@@ -1,30 +1,57 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 
 /**
  * ⓘ 說明氣泡（2026-12-11 Camilla：「i 就氣泡顯示就好，網站上其他類似功能也這樣」）。
  * 滑鼠移上去或鍵盤移到就顯示，離開就收；手機沒有滑過，點一下開、點別處就收。
  * 點擊只「打開」不「切換」：手機點一下會先觸發 focus 再觸發 click，切換的話會一開就關
- * 氣泡浮在下方（absolute），不推動下面的內容：以前點了會多一行字，整頁往下跳。
+ * 氣泡浮在下方，不推動下面的內容：以前點了會多一行字，整頁往下跳。
  * align：氣泡從 ⓘ 往哪邊展開。放在畫面右側的用 "right"（往左長），左側的用 "left"
  */
 export function InfoTip({ label, children, align = "right" }: { label: string; children: React.ReactNode; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const bubble = useRef<HTMLSpanElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; arrow: number } | null>(null);
+
+  // 氣泡掛到 body、用 fixed 定位，再夾在畫面裡（2026-12-16 Camilla：左欄的氣泡被切掉）。
+  // 為什麼：左欄、行程區都是自己捲動的框（overflow），氣泡放在框裡面，超出框的部分會被裁掉
+  useLayoutEffect(() => {
+    if (!open || !btn.current || !bubble.current) { setPos(null); return; }
+    const r = btn.current.getBoundingClientRect();
+    const w = bubble.current.offsetWidth;
+    const want = align === "right" ? r.right + 8 - w : r.left - 8;
+    const left = Math.max(8, Math.min(want, window.innerWidth - w - 8));
+    setPos({ left, top: r.bottom + 8, arrow: r.left + r.width / 2 - left });
+  }, [open, align]);
+
+  // fixed 定位不會跟著捲動走：一捲動就收起來，不留一個飄在原處的氣泡
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [open]);
+
   return (
     <span className="relative inline-flex">
-      <button type="button" onClick={() => setOpen(true)} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+      <button ref={btn} type="button" onClick={() => setOpen(true)} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
         onFocus={e => { if (e.currentTarget.matches(":focus-visible")) setOpen(true); }} onBlur={() => setOpen(false)}
         className="p-1 -m-1 text-slate-400 hover:text-slate-600" aria-label={label} aria-expanded={open}>
         <Info className="w-3.5 h-3.5" />
       </button>
-      {open && (
-        <span role="tooltip" className={`absolute top-full z-30 mt-2 w-max max-w-[18rem] whitespace-normal rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-normal leading-relaxed text-white shadow-md ${align === "right" ? "-right-2" : "-left-2"}`}>
+      {open && createPortal(
+        <span ref={bubble} role="tooltip" style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? "visible" : "hidden" }}
+          className="fixed z-50 w-max max-w-[18rem] whitespace-normal rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-normal leading-relaxed text-white shadow-md">
           {/* 小尖角對著 ⓘ */}
-          <span className={`absolute -top-1 h-2 w-2 rotate-45 bg-slate-800 ${align === "right" ? "right-3" : "left-3"}`} />
+          <span className="absolute -top-1 h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-800" style={{ left: pos?.arrow ?? 0 }} />
           {children}
-        </span>
+        </span>,
+        document.body,
       )}
     </span>
   );

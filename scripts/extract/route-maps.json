@@ -1,0 +1,20 @@
+{
+  "_說明": "路線圖讀取清單（PRD 決定 70：AI 只讀「哪幾條線、從哪站到哪站」，中間站之後用車站資料展開）。url 是官方圖或 PDF；file 是已存在 F8_DOCS_DIR 的檔名。passes 是這張圖管到的通票 id。",
+  "maps": [
+    { "key": "greater-tokyo", "passes": ["pass_TRN_TYO_GREATER5D"], "label": "Greater Tokyo Pass 適用路線（電車）", "url": "https://greater-tokyo-pass.jp/assets/images/rosen/line_tch.png" },
+    { "key": "enoshima-kamakura", "passes": ["pass_TRN_KMK_ENO_SJK", "pass_TRN_KMK_ENO_FJS"], "label": "Enoshima-Kamakura Freepass Available Area", "url": "https://odakyu-global.com/_wp/wp-content/uploads/2025/08/enokama_rosen_en-1-1351x1080.png" },
+    { "key": "fuji-hakone", "passes": ["pass_TRN_KGC_FUJIHAKONE"], "label": "Fuji Hakone Pass Available Area", "url": "https://odakyu-global.com/_wp/wp-content/uploads/2025/08/fujihako_rosen_en-1-1350x1080.png" },
+    { "key": "mt-fuji-pass", "passes": ["pass_TRN_KGC_MTFUJI1", "pass_TRN_KGC_MTFUJI2", "pass_TRN_KGC_MTFUJI3"], "label": "Mt. Fuji Pass 官方手冊", "url": "https://bus.fujikyu.co.jp/pdf/otoku/mt-fuji-pass.pdf" },
+    { "key": "jr-kansai-mini", "passes": ["pass_RAIL_KSI_JRMINI"], "label": "JR-WEST Kansai Mini Pass valid area", "url": "https://www.westjr.co.jp/travel-information/en/assets/img/tickets-passes/jrwest-rail-pass/kansaimini_map.jpg" },
+    { "key": "jr-kansai-wide", "passes": ["pass_RAIL_KSI_JRWIDE"], "label": "JR-WEST Kansai WIDE Area Pass valid area（含西日本 JR 巴士）", "url": "https://www.westjr.co.jp/travel-information/en/assets/img/tickets-passes/jrwest-rail-pass/kansai_wide_map.jpg" },
+    { "key": "ssnk", "passes": ["pass_RAIL_SSNK"], "label": "Sanyo-San'in Northern Kyushu Pass valid area", "url": "https://www.westjr.co.jp/travel-information/en/assets/img/tickets-passes/other/ssnk_map.jpg" },
+    { "key": "jr-kyushu-north", "passes": ["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5"], "label": "JR Kyushu Rail Pass Northern Kyushu area", "url": "https://www.jrkyushu.co.jp/lang/assets/img/railpass/common/img_northern-kyushu.png" },
+    { "key": "jr-kyushu-south", "passes": ["pass_RAIL_KYU_S3"], "label": "JR Kyushu Rail Pass Southern Kyushu area", "url": "https://www.jrkyushu.co.jp/lang/assets/img/railpass/common/img_southern-kyushu.png" },
+    { "key": "jr-tohoku-south-hokkaido", "passes": ["pass_RAIL_JRT_SHKD"], "label": "JR Tohoku-South Hokkaido Rail Pass area", "url": "https://www.jreast.co.jp/multi/pass/img/tohokuhokkaido/map_available-area_en.png" },
+    { "key": "jr-east-south-hokkaido", "passes": ["pass_RAIL_JRE_SHKD"], "label": "JR East-South Hokkaido Rail Pass area", "url": "https://www.jreast.co.jp/multi/pass/img/easthokkaido/map_available-area_en.png" },
+    { "key": "nara-park-bus", "passes": ["pass_TRN_NAR_PARK1"], "label": "奈良交通 奈良公園・西ノ京 1-Day Pass 路線圖", "url": "https://ticket.jorudan.co.jp/narakotsu/nara-1d/ja/file/JorudanMobileTicket_Narakotsu_busmap_1d_20261001.pdf" },
+    { "key": "keihan-kyoto-osaka", "passes": ["pass_TRN_KSI_KHKO1", "pass_TRN_KSI_KHKO24"], "label": "京阪 KYOTO-OSAKA SIGHTSEEING PASS 範圍圖", "file": "【F8 關西】京阪 KYOTO-OSAKA SIGHTSEEING PASS 範圍圖（英文官網原文）.pdf" },
+    { "key": "keihan-kyoto", "passes": ["pass_TRN_KYO_KHK1", "pass_TRN_KYO_KHK24"], "label": "京阪 KYOTO SIGHTSEEING PASS 範圍圖", "file": "【F8 京都】京阪 KYOTO SIGHTSEEING PASS 範圍圖（英文官網原文）.pdf" },
+    { "key": "hakodate-bus", "passes": ["pass_TRN_HKD_1DAY"], "label": "函館巴士 共通券利用範圍圖", "file": "【補不確定 函館】函館バス 共通券利用範囲図（2026-11-25）.jpg" }
+  ]
+}

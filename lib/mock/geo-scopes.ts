@@ -1,6 +1,7 @@
 import type { GeoArea, Pass, TransportRule } from "../types/schema";
 import { ADMIN_GEO_AREAS } from "./geo-areas-admin";
 import { TRACED_GEO_AREAS } from "./geo-areas-traced";
+import { JR_GEO_AREAS } from "./geo-areas-jr";
 
 /**
  * 哪張票的哪條交通規則，範圍對到哪塊地（契約 v3.33，決定 70）。
@@ -80,6 +81,22 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   pass_TRN_KMJ_WK1: [{ rule: 2, was: "map_area", areas: ["geo_jp_kumamoto_wakuwaku1"], certainty: "stated" }],
   pass_TRN_KMJ_WKKEN: [{ rule: 3, was: "map_area", areas: ["geo_jp_kumamoto_pref"], certainty: "unclear", why: "官網寫「熊本縣內幾乎全域（一部分不能用）」，不能用的區塊只畫在地圖上" }],
   pass_TRN_KYU_SUNQS3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_south_3"], certainty: "unclear", why: "官網只寫縣市範圍與「高速巴士、市內路線巴士」，沒列是哪幾家業者與路線能搭；部分高速巴士要預約座位" }],
+  // ---- JR 區域票（決定 72：路線圖讀兩次不一致，改照官方範圍圖用 JR 站描成一塊地）----
+  // 範圍由 scripts/geo/jr-pass-areas.py 從國土數值情報鐵道資料（N02）的 JR 站點算出；邊界站寧可少圈（規則 3 保守）
+  pass_RAIL_KSI_JRMINI: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kansai_mini"], certainty: "stated" }],
+  pass_RAIL_JRKYUSHU_NORTH3: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kyushu_north"], certainty: "stated" }],
+  pass_RAIL_JRKYUSHU_NORTH5: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kyushu_north"], certainty: "stated" }],
+  // 鹿兒島本線熊本～八代在官方圖上有含，但站點太靠北九州範圍的切點，先不圈（保守當自付）
+  pass_RAIL_KYU_S3: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kyushu_south"], certainty: "stated" }],
+  // 官網文字寫範圍含 JR 四國（兒島～高松），但條款的業者只寫 JR-WEST，四國段不圈（保守）
+  // 第 2 條是「範圍內的特急對號座」，範圍跟第 0 條同一塊
+  pass_RAIL_KSI_JRWIDE: [
+    { rule: 0, was: "map_area", areas: ["geo_jp_jr_kansai_wide"], certainty: "stated" },
+    { rule: 2, was: "map_area", areas: ["geo_jp_jr_kansai_wide"], certainty: "stated" },
+  ],
+  pass_RAIL_SSNK: [{ rule: 3, was: "map_area", areas: ["geo_jp_jr_ssnk"], certainty: "stated" }],
+  // 北海道段是另一條規則（JR 北海道的站名清單），這裡只換 JR 東日本那條
+  pass_RAIL_JRT_SHKD: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_tohoku_south_hokkaido"], certainty: "stated" }],
   // ---- 布達佩斯（12-16，API 盲讀核對抓到）：BKK 交通票、Budapest Card 條款都寫「布達佩斯行政區界內」 ----
   // 對話讀把 BKK 記成全線、HÉV 記成 H5～H9，邊界只在引文裡 → HÉV 開到市界外（聖安德烈、格德勒）那段會被算成涵蓋。
   // HÉV 改成「HÉV 業者＋市界內」：H5～H9 就是全部的 HÉV 路線，不會多算
@@ -104,7 +121,7 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   ]])),
 };
 
-const ALL_AREAS = new Map([...ADMIN_GEO_AREAS, ...TRACED_GEO_AREAS].map(a => [a.id, a]));
+const ALL_AREAS = new Map([...ADMIN_GEO_AREAS, ...TRACED_GEO_AREAS, ...JR_GEO_AREAS].map(a => [a.id, a]));
 
 function noteOf(rule: TransportRule): string {
   const s = rule.scope;
