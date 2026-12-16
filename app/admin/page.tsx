@@ -366,7 +366,16 @@ function PassPageMonitor({ monitor, reload }: { monitor: AdminMonitor | null | u
               ))}
             </ul>
           </details>
-          <p className="text-xs text-slate-500">新聞頁：{r.news.length} 個網站，找不到新聞頁的 {r.counts.newsNotFound} 個。抓 {r.fetches} 次、{Math.round(r.ms / 1000)} 秒</p>
+          {/* 每個網站用哪個新聞頁：程式從首頁沿連結找，找錯了看不出來（例：News 連到集團新聞稿），要人看這張表才知道 */}
+          <details className="text-sm text-slate-600">
+            <summary className="cursor-pointer">新聞頁：{r.news.length} 個網站，找不到 {r.counts.newsNotFound} 個（點開看每個網站用哪一頁）</summary>
+            <ul className="mt-1 space-y-1 text-xs">
+              {r.news.map(n => (
+                <li key={n.host} className="break-all">{n.host}：{n.newsUrl ? <a href={n.newsUrl} target="_blank" rel="noreferrer" className="underline">{host(n.newsUrl)}</a> : "找不到"}{n.detail ? `・${n.detail}` : ""}</li>
+              ))}
+            </ul>
+          </details>
+          <p className="text-xs text-slate-500">抓 {r.fetches} 次、{Math.round(r.ms / 1000)} 秒</p>
         </>
       )}
       <p className="text-sm text-slate-600">到目前：判過 {judged} 則{judged ? `，誤報 ${tally.false}（${Math.round((tally.false / judged) * 100)}%）` : ""}</p>
