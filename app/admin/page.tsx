@@ -6,6 +6,9 @@ import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-la
 import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
 import { PASTE_EVENTS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteRunRow } from "@/lib/paste-monitor-labels";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
+// 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
+import type { AdminMonitor, Verdict } from "@/lib/monitor/verdict";
+import type { WatchedPass } from "@/lib/monitor/targets";
 
 interface Failures { days: string[]; rows: FailureRow[] }
 
@@ -19,6 +22,7 @@ export default function AdminPage() {
   const [track, setTrack] = useState<TrackSummary | null | undefined>(undefined);
   const [feedback, setFeedback] = useState<FeedbackEntry[] | null | undefined>(undefined);
   const [pasteRuns, setPasteRuns] = useState<PasteRunRow[] | null | undefined>(undefined);
+  const [monitor, setMonitor] = useState<AdminMonitor | null | undefined>(undefined);
 
   const load = useCallback(() => fetch("/api/admin").then(r => r.json()).catch(() => ({ admin: false })).then(j => {
     setAdmin(!!j.admin);
@@ -26,6 +30,7 @@ export default function AdminPage() {
     setTrack(j.admin ? j.track : undefined);
     setFeedback(j.admin ? j.feedback : undefined);
     setPasteRuns(j.admin ? j.pasteRuns : undefined);
+    setMonitor(j.admin ? j.monitor : undefined);
   }), []);
   // 寫成 fetch().then() 而不是 async/await：做的事一樣（等回應後才設狀態），
   // 但 lint 才看得出 setState 是在回應回來之後，不會誤判成「effect 裡同步 setState」
@@ -46,6 +51,7 @@ export default function AdminPage() {
     setTrack(undefined);
     setFeedback(undefined);
     setPasteRuns(undefined);
+    setMonitor(undefined);
   };
   return (
     <main className={`mx-auto px-4 py-16 space-y-4 ${admin ? "max-w-3xl" : "max-w-sm"}`}>
@@ -60,6 +66,7 @@ export default function AdminPage() {
       {msg && <p className="text-sm text-slate-600">{msg}</p>}
       {admin && <FeedbackList feedback={feedback} />}
       {admin && <PasteMonitor runs={pasteRuns} />}
+      {admin && <PassPageMonitor monitor={monitor} reload={load} />}
       {admin && <TrackTables track={track} />}
       {admin && <FailureTable failures={failures} />}
       <div className="flex justify-between text-sm">
@@ -264,6 +271,109 @@ function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
         每次讀行程一筆，只有數字與種類，不記行程內容、地點、網址與 IP，留 90 天。使用者之後的動作只記同一個分頁裡發生的。
         欄位：{Object.entries(PASTE_EVENTS).map(([, v]) => v).join("、")}。金鑰「?」＝Vercel 沒設 GEMINI_KEY_TIER
       </p>
+    </section>
+  );
+}
+
+/**
+ * 每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）。
+ * 只列今天有事的（官方頁有變、新聞有關鍵字標題），每則按「真的有變／誤報」累計誤報率；沒在盯的頁收在最下面，
+ * 因為「沒在盯」不能被當成「沒變」，要看得到才知道哪些票其實沒人盯。
+ * 真的有變的處理：開讀條款串重讀那張票（甲的範圍：網站資料不自動改）
+ */
+function PassPageMonitor({ monitor, reload }: { monitor: AdminMonitor | null | undefined; reload: () => void }) {
+  const [local, setLocal] = useState<Record<string, Verdict>>({});
+  const [running, setRunning] = useState("");
+  if (monitor === undefined) return <p className="text-sm text-slate-500">讀取中…</p>;
+  if (monitor === null) return <p className="text-sm text-amber-800">讀不到通票官方頁比對：記帳的 Upstash 可能連不上</p>;
+  const verdicts = { ...monitor.verdicts, ...local };
+  const mark = async (id: string, verdict: Verdict) => {
+    setLocal(v => ({ ...v, [id]: verdict }));
+    await fetch("/api/admin/monitor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, verdict }) });
+  };
+  const runNow = async () => {
+    setRunning("跑一次約 2～4 分鐘，跑完自動更新…");
+    const j = await fetch("/api/cron/pass-monitor").then(r => r.json()).catch(() => ({ ok: false, reason: "連不上" }));
+    setRunning(j.ok ? `跑完了：抓 ${j.fetches} 次、${Math.round(j.ms / 1000)} 秒` : `沒跑：${j.reason ?? "不明原因"}`);
+    reload();
+  };
+  // 累計：伺服器的數字加上這次在畫面上新按的（重新整理前不重算）
+  const tally = { ...monitor.tally };
+  for (const [id, v] of Object.entries(local)) {
+    const before = monitor.verdicts[id];
+    if (before === v) continue;
+    if (before) tally[before]--;
+    tally[v]++;
+  }
+  const judged = tally.real + tally.false;
+  const r = monitor.report;
+  const passLine = (ps: WatchedPass[]) => {
+    const names = ps.slice(0, 3).map(p => p.name).join("、") + (ps.length > 3 ? ` 等 ${ps.length} 張` : "");
+    return `${ps[0]?.regionName ?? ps[0]?.region ?? ""}｜${names}`;
+  };
+  const host = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "");
+  const Buttons = ({ id }: { id: string }) => (
+    <div className="flex items-center gap-2 pt-1">
+      {(["real", "false"] as const).map(v => (
+        <button key={v} onClick={() => mark(id, v)}
+          className={`rounded px-2 py-0.5 text-xs ${verdicts[id] === v ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700"}`}>
+          {v === "real" ? "真的有變" : "誤報"}
+        </button>
+      ))}
+    </div>
+  );
+  const changed = r?.pages.filter(p => p.status === "changed") ?? [];
+  const newsHits = r?.news.filter(n => n.status === "new") ?? [];
+  const notWatched = r?.pages.filter(p => ["unwatchable", "error", "robots", "skipped"].includes(p.status)) ?? [];
+  const watched = r ? r.pages.length - notWatched.length : 0;
+  const ranAt = r ? new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(r.startedAt)) : "";
+  return (
+    <section className="space-y-2">
+      <h2 className="text-base font-semibold text-slate-900">通票官方頁每天比對{r ? `（${ranAt} 跑）` : ""}</h2>
+      {!r ? <p className="text-sm text-slate-600">還沒跑過。正式網站每天台灣時間凌晨 3 點自動跑</p> : (
+        <>
+          <p className="text-sm text-slate-600">
+            盯得到 {watched}／{r.pages.length} 頁・今天有變 <b className={changed.length ? "text-amber-700" : ""}>{changed.length}</b>
+            ・新聞命中 <b className={r.counts.newsHits ? "text-amber-700" : ""}>{r.counts.newsHits}</b>・沒在盯 {notWatched.length} 頁
+            {r.counts.baseline ? `・第一次抓 ${r.counts.baseline} 頁（建基準，明天起才比得出變化）` : ""}
+          </p>
+          {changed.map(p => (
+            <div key={p.url} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-1">
+              <p className="font-medium text-slate-900">{passLine(p.passes)}{p.ended ? <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">可能停售</span> : null}</p>
+              <p className="text-xs text-slate-500 break-all"><a href={p.url} target="_blank" rel="noreferrer" className="underline">{host(p.url)}</a>・{p.detail}</p>
+              {p.added?.length ? <p className="text-xs text-slate-800 whitespace-pre-wrap">{p.added.map(l => `＋ ${l}`).join("\n")}</p> : null}
+              {p.id && <Buttons id={p.id} />}
+            </div>
+          ))}
+          {newsHits.map(n => (
+            <div key={n.host} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-1">
+              <p className="font-medium text-slate-900">新聞｜{n.host}<span className="ml-2 text-xs font-normal text-slate-500">{passLine(n.passes)}</span></p>
+              {n.items?.map(i => (
+                <div key={i.id} className="space-y-0.5">
+                  <p className="text-xs"><a href={i.url} target="_blank" rel="noreferrer" className="underline">・{i.title}</a>{i.ended ? <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-red-800">可能停售</span> : null}</p>
+                  <Buttons id={i.id} />
+                </div>
+              ))}
+              {n.otherNew ? <p className="text-xs text-slate-500">另有 {n.otherNew} 則新標題沒關鍵字</p> : null}
+            </div>
+          ))}
+          {!changed.length && !newsHits.length && <p className="text-sm text-slate-600">今天沒有要看的</p>}
+          <details className="text-sm text-slate-600">
+            <summary className="cursor-pointer">沒在盯的 {notWatched.length} 頁（要跑 JavaScript、被擋、抓不到、robots.txt 不准）</summary>
+            <ul className="mt-1 space-y-1 text-xs">
+              {notWatched.map(p => (
+                <li key={p.url} className="break-all">{passLine(p.passes)}：<a href={p.url} target="_blank" rel="noreferrer" className="underline">{host(p.url)}</a>・{p.detail}{p.errorDays && p.errorDays > 1 ? `（連續 ${p.errorDays} 天）` : ""}</li>
+              ))}
+            </ul>
+          </details>
+          <p className="text-xs text-slate-500">新聞頁：{r.news.length} 個網站，找不到新聞頁的 {r.counts.newsNotFound} 個。抓 {r.fetches} 次、{Math.round(r.ms / 1000)} 秒</p>
+        </>
+      )}
+      <p className="text-sm text-slate-600">到目前：判過 {judged} 則{judged ? `，誤報 ${tally.false}（${Math.round((tally.false / judged) * 100)}%）` : ""}</p>
+      <div className="flex items-center gap-3 text-xs">
+        <button onClick={runNow} disabled={!!running && running.startsWith("跑一次")} className="rounded border border-slate-300 px-2 py-1 text-slate-700 disabled:opacity-50">現在跑一次</button>
+        <span className="text-slate-500">{running || "每天最多跑 2 次（排程一次＋手動一次）"}</span>
+      </div>
     </section>
   );
 }

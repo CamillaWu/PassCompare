@@ -6,7 +6,8 @@ import { REGIONS } from "../regions";
  * 為什麼直接用 sources：讀條款時就存下來了，不用另外找、不用搜尋（Google 搜尋配額絕對不能超過，這裡完全不用）。
  * 非官方來源（Klook 這類售票平台）不盯：價格常有促銷、每天變，盯了只會誤報；通票價一律照官方原價（12-11 決定）。
  */
-export interface WatchedPass { region: string; passId: string; name: string }
+/** regionName 是畫面用的中文地區名（/admin 不載入整份地區資料，所以在這裡就帶上） */
+export interface WatchedPass { region: string; regionName?: string; passId: string; name: string }
 export interface Target { url: string; host: string; passes: WatchedPass[] }
 
 const clean = (u: string) => { try { const x = new URL(u); x.hash = ""; return x.toString(); } catch { return null; } };
@@ -21,7 +22,7 @@ export function monitorTargets(): Target[] {
         if (!url) continue;
         const t = byUrl.get(url) ?? { url, host: new URL(url).hostname, passes: [] };
         // 同一張票可能在兩個地區都出現（大範圍通票），同一張只記一次
-        if (!t.passes.some(x => x.passId === p.id)) t.passes.push({ region: r.key, passId: p.id, name: p.name });
+        if (!t.passes.some(x => x.passId === p.id)) t.passes.push({ region: r.key, regionName: r.name, passId: p.id, name: p.name });
         byUrl.set(url, t);
       }
     }
