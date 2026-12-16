@@ -42,7 +42,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     // 不對門票：拿借來的資料包比名稱會對錯、算錯錢
     const cold = one(p.cold)?.replace(/\s+/g, " ").trim().slice(0, 40);
     const item: ItineraryItem = cold
-      ? { instanceId: crypto.randomUUID(), type: "place", name: name.slice(0, 100), reason: "other_region", regionName: cold, ...(placeId ? { placeId } : {}) }
+      ? { instanceId: crypto.randomUUID(), type: "place", name: name.slice(0, 100), reason: "other_region", regionName: cold, ...(placeId ? { placeId } : {}), ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) }
       : placeToItem(searchData, { name: name.slice(0, 100), placeId, foodShop: one(p.fs) === "1", ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) });
     initialDays = [{ dayIndex: 1, items: [item] }, { dayIndex: 2, items: [] }, { dayIndex: 3, items: [] }];
   }

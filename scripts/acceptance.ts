@@ -25,7 +25,7 @@ import { explain } from "../lib/recommend/goals";
 import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
-import { cleanName, mergeRequest, rankQueue, statusOf, type QueueEntry } from "../lib/background/queue";
+import { cleanName, mergeRequest, nearestPack, rankQueue, statusOf, type QueueEntry } from "../lib/background/queue";
 import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels";
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
@@ -3733,6 +3733,11 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   {
     // 拿東京資料包假裝是讀好的「測試市」：id 換掉，免得跟東京自己的票撞在一起（讀取程式每區用不同前綴，同一個理由）
     const pack = JSON.parse(JSON.stringify(getLiveData("tokyo")).replace(/"(tkt|attr|pass)_/g, '"$1_ZZ_')) as SearchResults;
+    // 座標認城市（12-16 Camilla 選乙）：Google 把金澤寫成 Kanazawa，資料包叫「金澤」，名字對不上時改看座標
+    const geo = { "金澤": { lat: 36.5613, lng: 136.6562 }, "廣島": { lat: 34.3853, lng: 132.4553 } };
+    check("座標認城市：兼六園（Kanazawa）離金澤資料包的城市中心 30 公里內 → 金澤", nearestPack(geo, { lat: 36.5621, lng: 136.6627 }, 30000) === "金澤");
+    check("座標認城市：離所有資料包都超過 30 公里 → 不算（不會誤借別區的資料包）", nearestPack(geo, { lat: 35.6762, lng: 139.6503 }, 30000) === null);
+    check("座標認城市：還沒有任何資料包 → 不算", nearestPack({}, { lat: 36.56, lng: 136.66 }, 30000) === null);
     const a = pack.attractions.find(x => x.ticketOptions.length && x.location)!;
     const days: ItineraryDay[] = [{ dayIndex: 1, items: [
       { instanceId: "c1", type: "place", name: a.name, reason: "other_region", regionName: "測試市", lat: a.location!.lat, lng: a.location!.lng, stayMinutes: 90 },

@@ -15,7 +15,7 @@ import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
 import { coldNote, coldResultText, coldTabLabel } from "@/lib/background/labels";
 import type { RegionStatus } from "@/lib/background/queue";
-import { BG_REGISTRY, isRegistered, registerColdPack, resolveColdDays, resolveColdItems } from "@/lib/background/packs";
+import { BG_REGISTRY, bgKey, isRegistered, registerColdPack, resolveColdDays, resolveColdItems } from "@/lib/background/packs";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
 import { PopularPlaces } from "@/components/features/discovery/popular-places";
 import { findRegion, placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/regions";
@@ -266,7 +266,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const handlePicked = (place: PickedPlace): string | void => {
     // 冷門地區（UJM B 站背景讀取，2026-12-16 草圖流程①）：照樣加進行程，標在別的地區；排隊與說明條由下面的冷門說明處理
     if (!place.region) {
-      requestAdd({ type: "place", name: place.name, reason: "other_region", regionName: place.coldName, placeId: place.placeId });
+      requestAdd({ type: "place", name: place.name, reason: "other_region", regionName: place.coldName, placeId: place.placeId, ...(Number.isFinite(place.lat) && Number.isFinite(place.lng) ? { lat: place.lat, lng: place.lng } : {}) });
       return `「${place.name}」在${place.coldName}，還沒有通票資料，已加進行程並排進讀取（上方說明排第幾、預計哪天好）`;
     }
     // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
@@ -356,17 +356,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     };
     const toSend = names.filter(fresh);
     const toAsk = names.filter(n => !toSend.includes(n));
-    const placeOf = (n: string) => {
-      for (const i of [...itineraryDays.flatMap(d => d.items), ...unscheduled]) {
-        if (i.type === "place" && i.reason === "other_region" && i.regionName === n && i.placeId) return i.placeId;
-      }
-      return undefined;
-    };
+    const coldItem = (n: string) => [...itineraryDays.flatMap(d => d.items), ...unscheduled].find(i => i.type === "place" && i.reason === "other_region" && i.regionName === n);
+    const placeOf = (n: string) => { const i = coldItem(n); return i?.type === "place" ? i.placeId : undefined; };
+    // 座標只送去對「附近有沒有讀好的資料包」，伺服器不存（Google 條款：只存地點 ID）。行程的座標 30 天後本來就會清掉
+    const coordsOf = (n: string) => { const i = coldItem(n); return i?.type === "place" && i.lat !== undefined && i.lng !== undefined ? { lat: i.lat, lng: i.lng } : {}; };
     const take = (j: { regions?: RegionStatus[] }) => setColdStatus(prev => ({ ...prev, ...Object.fromEntries((j.regions ?? []).map(r => [r.name, r])) }));
     if (toSend.length) {
       fetch("/api/background", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ regions: toSend.map(n => ({ name: n, ...(startDate ? { startDate } : {}), ...(placeOf(n) ? { placeId: placeOf(n) } : {}) })) }),
+        body: JSON.stringify({ regions: toSend.map(n => ({ name: n, ...(startDate ? { startDate } : {}), ...(placeOf(n) ? { placeId: placeOf(n) } : {}), ...coordsOf(n) })) }),
       }).then(r => r.json()).then((j: { regions?: RegionStatus[] }) => {
         take(j);
         // 真的排進去了才記「送過」：服務連不上時下次打開還會再送
@@ -374,7 +372,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       }).catch(() => {});
     }
     if (toAsk.length) {
-      fetch(`/api/background?${new URLSearchParams(toAsk.map(n => ["name", n]))}`).then(r => r.json()).then(take).catch(() => {});
+      fetch(`/api/background?${new URLSearchParams({ q: JSON.stringify(toAsk.map(n => ({ name: n, ...coordsOf(n) }))) })}`).then(r => r.json()).then(take).catch(() => {});
     }
     // 只在冷門地區有變時送；行程其他地方改了不用重送（出發日、地點 ID 只是排序的參考，第一次送的就夠）
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -385,23 +383,32 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 這個瀏覽器用過的資料包記在 BG_REGISTRY：重新打開時行程裡已經是那區的票，要先把資料包拿回來，票名、價格才對得上
   const [justRead, setJustRead] = useState<{ name: string; passCount: number }[]>([]);
   const loadingPacks = useRef(new Set<string>());
-  const loadPack = useCallback(async (name: string, announce: boolean) => {
-    if (isRegistered(name) || loadingPacks.current.has(name)) return;
-    loadingPacks.current.add(name);
+  // name＝資料包的名字；forName＝行程裡地點標的城市名（座標對到別名的資料包時兩個不同，例如 Google 寫 Kanazawa、資料包叫金澤）
+  const loadPack = useCallback(async (name: string, announce: boolean, forName: string = name) => {
+    const key = `${name}<-${forName}`;
+    if (loadingPacks.current.has(key)) return;
+    loadingPacks.current.add(key);
     try {
-      const j = await fetch(`/api/background/pack?${new URLSearchParams({ name })}`).then(r => r.json()) as { found?: boolean; data?: SearchResults };
-      if (!j.found || !j.data) return;
-      registerColdPack(name, j.data);
-      setItineraryDays(prev => { const r = resolveColdDays(prev, name, j.data!); return r.changed ? r.days : prev; });
-      setUnscheduled(prev => { const r = resolveColdItems(prev, name, j.data!); return r.changed ? r.items : prev; });
+      let data: SearchResults | undefined;
+      if (isRegistered(name)) data = regionData(bgKey(name));
+      else {
+        const j = await fetch(`/api/background/pack?${new URLSearchParams({ name })}`).then(r => r.json()) as { found?: boolean; data?: SearchResults };
+        if (!j.found || !j.data) return;
+        data = j.data;
+        registerColdPack(name, data);
+      }
+      if (!data) return;
+      const d = data;
+      setItineraryDays(prev => { const r = resolveColdDays(prev, forName, d); return r.changed ? r.days : prev; });
+      setUnscheduled(prev => { const r = resolveColdItems(prev, forName, d); return r.changed ? r.items : prev; });
       try {
         const list = JSON.parse(window.localStorage.getItem(BG_REGISTRY) ?? "[]") as string[];
         if (!list.includes(name)) window.localStorage.setItem(BG_REGISTRY, JSON.stringify([...list, name].slice(-50)));
       } catch { /* 存不了只是下次要重新對一次 */ }
-      if (announce) setJustRead(prev => prev.some(x => x.name === name) ? prev : [...prev, { name, passCount: j.data!.passes.length }]);
+      if (announce) setJustRead(prev => prev.some(x => x.name === name) ? prev : [...prev, { name, passCount: d.passes.length }]);
       setPackVer(v => v + 1);
     } catch { /* 拿不到就照舊顯示排隊狀態，下次打開再試 */ } finally {
-      loadingPacks.current.delete(name);
+      loadingPacks.current.delete(key);
     }
   }, [setItineraryDays, setUnscheduled]);
   // 打開時：先把以前用過的資料包拿回來（不宣告「讀好了」，使用者已經看過）
@@ -412,7 +419,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   }, [loadPack]);
   // 排隊狀態變成「讀好了」：拿資料包，結果區上面顯示綠色說明（通知甲：只在網站上）
   useEffect(() => {
-    for (const st of Object.values(coldStatus)) if (st.status === "done") void loadPack(st.name, true);
+    for (const st of Object.values(coldStatus)) if (st.status === "done") void loadPack(st.packName ?? st.name, true, st.name);
   }, [coldStatus, loadPack]);
 
   // 路段由這裡非同步查回來（沒住宿的天是景點之間，決定 44）；查到之前引擎以一趟估算
