@@ -1165,6 +1165,13 @@ console.log("\n首爾真資料：Discover Seoul Pass（2026-12-09 AI 讀官方�
     const wc = th?.windowChoices?.find(w => w.passId === "pass_ATT_SEL_DSPP3T");
     check("Pick 3 主題樂園的區間說明只算用得到的 3 個（₩131,000）", wc?.chosen.value === 131000, JSON.stringify(wc));
   }
+  // 2026-12-16 Camilla 回答確認清單：AREX、機場巴士、兩條觀光巴士在 Pick 3 主題樂園票「其他」組、各限一次。
+  // 之前 publish 只認「包含」把它們拿掉（少算）；用人工修正檔加回，這題防止重新 publish 又掉
+  {
+    const th = pass("pass_ATT_SEL_DSPP3T").coverage;
+    const names = ["AREX", "K Limousine", "Tiger Bus", "Yellow Balloon"];
+    check("Pick 3 主題樂園：AREX、機場巴士、兩條觀光巴士在「其他」組，各限一次", names.every(n => th.some(c => c.nameInTerms.includes(n) && c.mode === "quota" && c.quotaGroup === "其他" && c.conditions?.some(k => k.kind === "once_per_pass"))), JSON.stringify(names.filter(n => !th.some(c => c.nameInTerms.includes(n)))));
+  }
   const p120 = out.results.find(r => r.planName.includes("120 小時"))!;
   check("120 小時：公休、換票處只是提醒，景福宮照樣涵蓋（付 0）", p120.daily[0].lines.find(l => l.name.startsWith("景福宮"))?.paid === 0, JSON.stringify(p120.daily[0].lines.map(l => [l.name, l.paid])));
   const p3 = out.results.find(r => r.planName.includes("Pick 3 Basic"))!;
