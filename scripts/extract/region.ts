@@ -286,13 +286,17 @@ const OPERATOR_KINDS = `1. 國家鐵路、私人鐵路
 6. 纜車、登山鐵道、遊船公司
 7. 觀光巴士公司
 8. 全國或跨國的火車通票`;
-const operatorListPrompt = (q: string) => `請用網路搜尋，列出「${q}」這個地區所有可能發行旅客票券的單位，越完整越好。下面每一類都要查，沒有就略過：
-${OPERATOR_KINDS}
+/**
+ * 第一步改成每一類各問一次（2026-12-16 乙第一次實跑後改）：一次問 8 類，AI 只列了 6 家，全是鐵路與市區交通（第 1、2 類），
+ * 觀光局、景點、纜車、觀光巴士一家都沒列，結果比舊做法還少（14／31）。每類分開問，每類都有自己的搜尋次數
+ */
+const OPERATOR_KIND_LIST = OPERATOR_KINDS.split("\n").map(l => l.replace(/^\d+\.\s*/, ""));
+const operatorListPrompt = (q: string, kind: string) => `請用網路搜尋，列出「${q}」這個地區裡，屬於「${kind}」的單位，越完整越好。地區裡每個城市、每個小區域都要查，不要只列最大的幾家。沒有就回空清單。
 
-同一個單位只列一次。只列你在搜尋結果裡實際看到的。
+只列你在搜尋結果裡實際看到的。
 
 只輸出 JSON，不要其他文字：
-{"operators":[{"name":"單位的正式名稱（當地語言）","category":"上面的類別編號","domain":"官網網域，查不到寫空字串","why":"旅客會在這個地區用到它的什麼票或設施"}]}`;
+{"operators":[{"name":"單位的正式名稱（當地語言）","domain":"官網網域，查不到寫空字串","why":"旅客會在這個地區用到它的什麼票或設施"}]}`;
 
 /** 第二步、第三步共用的輸出格式。多了 status：① 就把停售講清楚，② 直接沿用（奧地利停售 0／2，AI 其實在備註寫了「已停售」，只是程式讀不到） */
 const PASS_JSON = `只輸出 JSON，不要其他文字：
@@ -332,14 +336,22 @@ async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): P
 async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[]; operators: any[] }> {
   const ask = (text: string, maxSearches: number) => callAI([{ role: "user", parts: [{ text }] }], { search: true, maxSearches })
     .catch((e: any) => ({ text: "", usage: e.usage ?? null, error: String(e.message ?? e), grounding: {} } as any));
-  const first = await ask(operatorListPrompt(q), 6);
+  const firsts = await pool(OPERATOR_KIND_LIST, 4, kind => ask(operatorListPrompt(q, kind), 3));
   let operators: any[] = [];
-  try { operators = JSON.parse(first.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).operators ?? []; } catch { /* 格式錯：只剩售票平台那步 */ }
+  firsts.forEach((f, k) => {
+    try { operators.push(...(JSON.parse(f.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).operators ?? []).map((o: any) => ({ ...o, category: k + 1 }))); } catch { /* 格式錯：這類跳過 */ }
+  });
+  // 同一家可能出現在兩類（例：國鐵也賣機場快線）：用網域或名稱去重
+  const seen = new Set<string>();
+  operators = operators.filter(o => { const k = (o.domain || o.name || "").toLowerCase().replace(/^www\./, ""); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  if (operators.length > maxOps) console.log(`  ⚠️ 營運商 ${operators.length} 家，只查前 ${maxOps} 家（--max-operators 可調）`);
   operators = operators.slice(0, maxOps);
-  console.log(`  營運商 ${operators.length} 家：${operators.map((o: any) => o.name).join("、")}`);
+  console.log(`  營運商 ${operators.length} 家：${operators.map((o: any) => `${o.name}（${o.category}）`).join("、")}`);
+  // --list-only：只跑第一步，先看營運商清單齊不齊再決定要不要花錢跑完（每家一個請求）
+  if (process.argv.includes("--list-only")) return { calls: firsts, operators };
   const perOp = await pool(operators, 4, op => ask(operatorPassPrompt(q, op), 3));
   const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => ask(platformPassPrompt(q, pl), 5));
-  return { calls: [first, ...perOp, ...plats], operators };
+  return { calls: [...firsts, ...perOp, ...plats], operators };
 }
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
@@ -377,7 +389,7 @@ async function main() {
   const split = process.argv.includes("--split") && !split3;
   const withPlatforms = process.argv.includes("--platforms");
   const byOperator = process.argv.includes("--operators");
-  const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 20);
+  const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 30);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const runName = `region-${key}${byOperator ? "-operators" : ""}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
   const dir = join(ROOT, ".search-runs", runName);
