@@ -302,7 +302,7 @@ ${OPERATOR_KINDS}
 同一個單位只列一次。
 
 只輸出 JSON，不要其他文字：
-{"operators":[{"name":"單位的正式名稱（當地語言）","category":"上面的類別編號","area":"在哪個城市或小區域","domain":"官網網域，不確定寫空字串","why":"旅客會用到它的什麼票或設施"}]}`;
+{"operators":[{"name":"單位的正式名稱（當地語言）","category":"上面的類別編號","area":"在哪個城市或小區域","domain":"官網網域，不確定寫空字串","why":"旅客會用到它的什麼票或設施","issues_passes":"yes（你知道它發行或參與通票、聯票、組合票、一日券、多日券、客卡）| maybe（不確定）| no（只賣單次車票或單一景點門票）"}]}`;
 
 /** 第二步、第三步共用的輸出格式。多了 status：① 就把停售講清楚，② 直接沿用（奧地利停售 0／2，AI 其實在備註寫了「已停售」，只是程式讀不到） */
 const PASS_JSON = `只輸出 JSON，不要其他文字：
@@ -311,7 +311,12 @@ const PASS_RULES = `要列的：周遊券、一日券、多日券、搭到飽的
 不要列的：IC 卡（儲值卡）、單一景點的單次門票、一日遊行程、通勤用的月票與年票。
 同一個系列有好幾個版本（1 日、3 日、加購其他交通）時，每個版本各列一筆。
 只列你在搜尋結果裡實際看到的票。舊頁面、論壇、第三方網站還在賣，不代表官方還在賣：官方頁找不到這張票、或有頁面寫停售時，status 照實寫。`;
-const operatorPassPrompt = (q: string, op: { name: string; domain?: string }) => `請用網路搜尋「${op.name}」${op.domain ? `（官網 ${op.domain}）` : ""}的票價頁，優先看官網，列出旅客在「${q}」可以用的、這個單位發行或主要經營的票。
+/**
+ * 第二步每個請求查 3 家（2026-12-16 第三版清單實跑後改）：不搜尋的清單列了 198 家（博物館 78 家），
+ * 一家一個請求要約 US$80。先去掉 AI 自己說「只賣單次票」的（issues_passes=no），剩下的 3 家併一個請求、搜 6 次
+ */
+const operatorPassPrompt = (q: string, ops: { name: string; domain?: string }[]) => `請用網路搜尋下面每一家的票價頁，優先看官網，列出旅客在「${q}」可以用的、這些單位發行或參與的票。每一家都要查：
+${ops.map(op => `- ${op.name}${op.domain ? `（官網 ${op.domain}）` : ""}`).join("\n")}
 
 ${PASS_RULES}
 
@@ -345,6 +350,9 @@ async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[];
   const firsts = [await ask(operatorListPrompt(q), 0)];
   let operators: any[] = [];
   try { operators = JSON.parse(firsts[0].text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).operators ?? []; } catch { /* 格式錯：只剩售票平台那步 */ }
+  const before = operators.length;
+  operators = operators.filter(o => o.issues_passes !== "no");
+  console.log(`  清單 ${before} 家，去掉只賣單次票的剩 ${operators.length} 家`);
   // 同一家可能出現在兩類（例：國鐵也賣機場快線）：用網域或名稱去重
   const seen = new Set<string>();
   operators = operators.filter(o => { const k = (o.domain || o.name || "").toLowerCase().replace(/^www\./, ""); if (!k || seen.has(k)) return false; seen.add(k); return true; });
@@ -353,7 +361,9 @@ async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[];
   console.log(`  營運商 ${operators.length} 家：${operators.map((o: any) => `${o.name}（${o.category}）`).join("、")}`);
   // --list-only：只跑第一步，先看營運商清單齊不齊再決定要不要花錢跑完（每家一個請求）
   if (process.argv.includes("--list-only")) return { calls: firsts, operators };
-  const perOp = await pool(operators, 4, op => ask(operatorPassPrompt(q, op), 3));
+  const groups: any[][] = [];
+  for (let k = 0; k < operators.length; k += 3) groups.push(operators.slice(k, k + 3));
+  const perOp = await pool(groups, 4, g => ask(operatorPassPrompt(q, g), 6));
   const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => ask(platformPassPrompt(q, pl), 5));
   return { calls: [...firsts, ...perOp, ...plats], operators };
 }
@@ -393,7 +403,7 @@ async function main() {
   const split = process.argv.includes("--split") && !split3;
   const withPlatforms = process.argv.includes("--platforms");
   const byOperator = process.argv.includes("--operators");
-  const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 40);
+  const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 60);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const runName = `region-${key}${byOperator ? "-operators" : ""}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
   const dir = join(ROOT, ".search-runs", runName);
