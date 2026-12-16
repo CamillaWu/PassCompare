@@ -959,6 +959,19 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   const kokuraSt = { name: "小倉駅", lat: 33.8868, lng: 130.8826 };
   const kyuAll = planOnly("fukuoka", "pass_RAIL_KYU_ALL3", [step("rail", "JR九州", hakataSt, kagoJr, 10450), step("rail", "JR西日本", kokuraSt, hakataSt, 2160)]);
   check("全九州 3 日：博多→鹿兒島中央涵蓋；小倉→博多的山陽新幹線（JR 西日本）自付", legPart(kyuAll)?.subtotal === 2160 && !kyuAll?.uncertainSavings, JSON.stringify([kyuAll?.uncertainSavings, legPart(kyuAll)?.details]));
+  // JR 西日本 4 張（2026-12-16）：範圍照官方圖端點算（決定 72）。圈內涵蓋、圈外自付
+  const kanazawaSt = { name: "金沢駅", lat: 36.5781, lng: 136.6478 }, toyamaSt = { name: "富山駅", lat: 36.7013, lng: 137.2133 }, okayamaSt = { name: "岡山駅", lat: 34.6664, lng: 133.9180 };
+  const iwakuniSt = { name: "岩国駅", lat: 34.1718, lng: 132.2256 }, hagiSt = { name: "萩駅", lat: 34.3937, lng: 131.4016 };
+  const jkh = planOnly("kansai", "pass_RAIL_JRW_KH5", [step("rail", "JR西日本", osakaSt, hiroshimaSt, 10570), step("rail", "JR西日本", osakaSt, kinosaki, 3080), step("rail", "JR西日本", osakaSt, fukuiSt, 3740), step("rail", "JR西日本", hiroshimaSt, hakataSt, 9000)]);
+  check("關西廣島 5 日：大阪→廣島、大阪→城崎涵蓋；大阪→福井、廣島→博多（圈外）自付", legPart(jkh)?.subtotal === 12740 && !jkh?.uncertainSavings, JSON.stringify([jkh?.uncertainSavings, legPart(jkh)?.details]));
+  const jkk = planOnly("kansai", "pass_RAIL_JRW_KK7", [step("rail", "JR西日本", osakaSt, kanazawaSt, 7000), step("rail", "JR西日本", kanazawaSt, toyamaSt, 2860), step("rail", "JR西日本", osakaSt, okayamaSt, 6000), step("rail", "JR西日本", osakaSt, hiroshimaSt, 10570)]);
+  check("關西北陸 7 日：大阪→金澤、金澤→富山（北陸新幹線）、大阪→岡山涵蓋；大阪→廣島（岡山以西）自付", legPart(jkk)?.subtotal === 10570 && !jkk?.uncertainSavings, JSON.stringify([jkk?.uncertainSavings, legPart(jkk)?.details]));
+  const jall = planOnly("fukuoka", "pass_RAIL_JRW_ALL7", [step("rail", "JR西日本", osakaSt, hiroshimaSt, 10570), step("rail", "JR西日本", hiroshimaSt, hakataSt, 9000), step("rail", "JR西日本", osakaSt, kanazawaSt, 7000), step("rail", "JR九州", hakataSt, nagasakiSt, 5520)]);
+  check("JR 西日本全區 7 日：大阪→廣島→博多、大阪→金澤涵蓋；博多→長崎（JR 九州）自付", legPart(jall)?.subtotal === 5520 && !jall?.uncertainSavings, JSON.stringify([jall?.uncertainSavings, legPart(jall)?.details]));
+  const jhy = planOnly("fukuoka", "pass_RAIL_JRW_HY5", [step("rail", "JR西日本", hakataSt, hiroshimaSt, 9000), step("rail", "JR西日本", hiroshimaSt, iwakuniSt, 770), step("rail", "JR西日本", hiroshimaSt, hagiSt, 3000), step("rail", "JR西日本", hiroshimaSt, okayamaSt, 6000)]);
+  check("廣島山口 5 日：博多→廣島、廣島→岩國、廣島→萩涵蓋；廣島→岡山（尾道以東）自付", legPart(jhy)?.subtotal === 6000 && !jhy?.uncertainSavings, JSON.stringify([jhy?.uncertainSavings, legPart(jhy)?.details]));
+  check("JR 西日本 4 張售價照官網：¥17,000／19,000／26,000／15,000",
+    [["kansai", "pass_RAIL_JRW_KH5", 17000], ["kansai", "pass_RAIL_JRW_KK7", 19000], ["fukuoka", "pass_RAIL_JRW_ALL7", 26000], ["fukuoka", "pass_RAIL_JRW_HY5", 15000]].every(([r, id, v]) => getLiveData(r as string).passes.find(p => p.id === id)?.price === v));
   const priceOf = (region: string, id: string) => getLiveData(region).passes.find(p => p.id === id)?.price;
   check("售價照官網：全九州 ¥22,000／24,000／26,000、北海道 7／10 日 ¥28,000／37,000、札幌登別 ¥10,000、札幌富良野 ¥11,000（事先購買）",
     [["kumamoto", "pass_RAIL_KYU_ALL3", 22000], ["kumamoto", "pass_RAIL_KYU_ALL5", 24000], ["fukuoka", "pass_RAIL_KYU_ALL7", 26000], ["hokkaido", "pass_RAIL_HOKKAIDO7", 28000], ["hokkaido", "pass_RAIL_HOKKAIDO10", 37000], ["hokkaido", "pass_RAIL_HKD_NOBO4", 10000], ["hokkaido", "pass_RAIL_HKD_FURA4", 11000]].every(([r, id, v]) => priceOf(r as string, id as string) === v));
@@ -2321,9 +2334,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個景點都通過契約格式檢查、有座標、有官網、出處是官網", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite && a.ticketOptions.every(t => t.provenance.is_official)));
     check("大阪城、二條城、東大寺、神戶港塔都歸到關西",
       [{ lat: 34.6873, lng: 135.5262 }, { lat: 35.0142, lng: 135.7481 }, { lat: 34.6890, lng: 135.8398 }, { lat: 34.6826, lng: 135.1867 }].every(p => findRegion(p)?.key === "kansai"));
-    // 對話讀的 19 張要誠實標 autocheck+session_read（決定 66）
+    // 對話讀的 19 張要誠實標 autocheck+session_read（決定 66）；2026-12-16 再加 JR 西日本 3 張（關西廣島、關西北陸、全區）
     const read = d.passes.filter(p => p.review?.method === "autocheck+session_read");
-    check("對話讀的通票 19 張都標 autocheck+session_read", read.length === 19, String(read.length));
+    check("對話讀的通票 22 張都標 autocheck+session_read", read.length === 22, String(read.length));
     // 手寫 8 張（規則只是「某公司全線一日」，2026-12-10 Camilla 選的範圍規則）：沒有 review 欄位，出處都是官網
     const hand = d.passes.filter(p => !p.review);
     check("手寫一日券 8 張，出處都是官網", hand.length === 8 && hand.every(p => p.provenance.is_official), hand.map(p => p.id).join(","));

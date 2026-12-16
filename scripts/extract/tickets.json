@@ -5920,5 +5920,61 @@
       }
     ],
     "fetched_at": "2026-11-26T00:00:00Z"
+  },
+  "rp_jrw_kansai_hiroshima": {
+    "name": "JR 西日本 Kansai-Hiroshima Area Pass 5 日",
+    "focus": "只填 Kansai-Hiroshima Area Pass 成人 5 日。範圍只畫在官網地圖圖片（https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansai_hiroshima/ 頁上的地圖）；頁尾「See also other passes」是其他票，不要讀。",
+    "files": [
+      {
+        "id": "jrw_kh",
+        "tier": "terms",
+        "name": "Kansai-Hiroshima Area Pass Information | West Japan Railway Company",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansai_hiroshima/",
+        "file": "【大範圍】JR西日本 Kansai-Hiroshima Area Pass（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T13:51:00Z"
+  },
+  "rp_jrw_kansai_hokuriku": {
+    "name": "JR 西日本 Kansai-Hokuriku Area Pass 7 日",
+    "focus": "只填 Kansai-Hokuriku Area Pass 成人 7 日。範圍只畫在官網地圖圖片（https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansai_hokuriku/ 頁上的地圖）；頁尾「See also other passes」是其他票，不要讀。",
+    "files": [
+      {
+        "id": "jrw_kk",
+        "tier": "terms",
+        "name": "Kansai-Hokuriku Area Pass Information | West Japan Railway Company",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansai_hokuriku/",
+        "file": "【大範圍】JR西日本 Kansai-Hokuriku Area Pass（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T13:51:00Z"
+  },
+  "rp_jrw_all_area": {
+    "name": "JR 西日本 JR-WEST All Area Pass 7 日",
+    "focus": "只填 JR-WEST All Area Pass 成人 7 日。範圍只畫在官網地圖圖片（https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/all/ 頁上的地圖）；頁尾「See also other passes」是其他票，不要讀。",
+    "files": [
+      {
+        "id": "jrw_all",
+        "tier": "terms",
+        "name": "JR-WEST All Area Pass Information | West Japan Railway Company",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/all/",
+        "file": "【大範圍】JR西日本 JR-WEST All Area Pass（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T13:51:00Z"
+  },
+  "rp_jrw_hiroshima_yamaguchi": {
+    "name": "JR 西日本 Hiroshima-Yamaguchi Area Pass 5 日",
+    "focus": "只填 Hiroshima-Yamaguchi Area Pass 成人 5 日。範圍只畫在官網地圖圖片（https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/hiroshima_yamaguchi/ 頁上的地圖）；頁尾「See also other passes」是其他票，不要讀。",
+    "files": [
+      {
+        "id": "jrw_hy",
+        "tier": "terms",
+        "name": "Hiroshima-Yamaguchi Area Pass Information | West Japan Railway Company",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/hiroshima_yamaguchi/",
+        "file": "【大範圍】JR西日本 Hiroshima-Yamaguchi Area Pass（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T13:51:00Z"
   }
 }

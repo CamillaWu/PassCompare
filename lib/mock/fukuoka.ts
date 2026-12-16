@@ -2,6 +2,8 @@ import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { KANMON_CLOVER } from "./fukuoka-kanmon";
 import { SSNK } from "./extracted/ssnk";
+import { JRW_ALL_AREA } from "./extracted/jrw-all-area";
+import { JRW_HIROSHIMA_YAMAGUCHI } from "./extracted/jrw-hiroshima-yamaguchi";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { JR_KYUSHU_ALL_3 } from "./extracted/jr-kyushu-all-3";
 import { JR_KYUSHU_ALL_5 } from "./extracted/jr-kyushu-all-5";
@@ -134,5 +136,7 @@ export const FUKUOKA_DATA: CityData = {
     FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_2, FUKUOKA_SUNQ_NORTH_3, FUKUOKA_JR_MOBILE_WIDE, FUKUOKA_NISHITETSU_BUS_CITY,
     // 2026-12-16 區域型通票補缺口：JR Pass 全國都能用（博多～關西的新幹線行程要能跟 SSNK 一起比）；全九州 3／5／7 日（福岡＋鹿兒島、宮崎這種跨南北的行程）
     JAPAN_RAIL_PASS_7, JR_KYUSHU_ALL_3, JR_KYUSHU_ALL_5, JR_KYUSHU_ALL_7,
+    // JR 西日本：廣島山口票（博多出發往山口、廣島，新幹線三原～博多）、全區票（福岡＋關西）
+    JRW_HIROSHIMA_YAMAGUCHI, JRW_ALL_AREA,
   ],
 };

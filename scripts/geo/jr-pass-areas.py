@@ -149,6 +149,45 @@ SPECS = [
         "cuts": [("湯河原", "熱海"), ("猿橋", "大月"), ("高崎", "安中榛名"), ("足滝", "森宮野原")],
         "exclude_lines": ["北陸新幹線"],
     },
+    # ---- 2026-12-16 JR 西日本 4 張（區域型通票補缺口第 3 步）。切點都是看官網地圖圖片抄的端點＋端點外下一站 ----
+    {
+        "id": "geo_jp_jr_kansai_hiroshima", "name": "JR Kansai-Hiroshima Area Pass 的範圍（關西到廣島、鳥取、城崎一帶 JR 西日本）",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansai_hiroshima/",
+        "ops": [WEST], "seeds": ["大阪"],
+        # 官方圖的端點：岩國（山陽線往南岩國、岩徳線往西岩國切）、新幹線到廣島、三次、府中、総社、鳥取、津山、草津、木津。
+        # 兒島往高松是 JR 四國，這張票只寫 JR-WEST，不圈（保守）
+        "cuts": [("岩国", "南岩国"), ("岩国", "西岩国"), ("広島", "新岩国"), ("三次", "八次"), ("府中", "下川辺"),
+                 ("総社", "豪渓"), ("鳥取", "湖山"), ("鳥取", "津ノ井"), ("東津山", "高野"), ("津山", "院庄"),
+                 ("草津", "手原"), ("木津", "加茂")],
+        "exclude_lines": ["北陸新幹線"],
+    },
+    {
+        "id": "geo_jp_jr_kansai_hokuriku", "name": "JR Kansai-Hokuriku Area Pass 的範圍（關西、岡山到北陸 JR 西日本）",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansai_hokuriku/",
+        # 北陸的 JR 西日本支線（七尾線、氷見線、城端線、高山線、大糸線、越美北線）跟關西不相連（中間是 IR、あいの風、ハピライン），
+        # 所以每條支線各放一個起點站；北陸新幹線敦賀～上越妙高本身也是 JR 西日本
+        "ops": [WEST], "seeds": ["大阪", "金沢", "津幡", "高岡", "新高岡", "富山", "糸魚川", "越前花堂", "福井"],
+        "cuts": [("倉敷", "西阿知"), ("倉敷", "清音"), ("総社", "豪渓"), ("岡山", "新倉敷"), ("津山", "院庄"), ("東津山", "高野"),
+                 ("鳥取", "湖山"), ("鳥取", "津ノ井"), ("草津", "手原"), ("木津", "加茂")],
+        "exclude_lines": [],
+    },
+    {
+        "id": "geo_jp_jr_west_all", "name": "JR-WEST All Area Pass 的範圍（JR 西日本全線）",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/all/",
+        # 官方圖是 JR 西日本全路網：每條不相連的路網都放起點（關西＋山陽山陰、博多南線、北陸各支線）
+        "ops": [WEST], "seeds": ["大阪", "博多", "金沢", "津幡", "高岡", "新高岡", "富山", "糸魚川", "越前花堂", "福井"],
+        "cuts": [],
+        "exclude_lines": [],
+    },
+    {
+        "id": "geo_jp_jr_hiroshima_yamaguchi", "name": "JR Hiroshima-Yamaguchi Area Pass 的範圍（廣島、山口一帶 JR 西日本，新幹線到博多）",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/hiroshima_yamaguchi/",
+        "ops": [WEST], "seeds": ["広島"],
+        # 官方圖的端點：尾道（往東尾道切）、新幹線三原（往新尾道切）、三次、益田（山陰線往島根的石見津田切；往萩、長門、下關那段在範圍內）。
+        # 岩徳線、博多南線圖上沒畫，不圈（保守）
+        "cuts": [("尾道", "東尾道"), ("三原", "新尾道"), ("三次", "八次"), ("益田", "石見津田")],
+        "exclude_lines": ["岩徳線", "博多南線"],
+    },
 ]
 
 out = []

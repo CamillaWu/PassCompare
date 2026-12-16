@@ -6,6 +6,9 @@ import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { TAKAYAMA_HOKURIKU } from "./extracted/takayama-hokuriku";
 import { ISE_KUMANO } from "./extracted/ise-kumano";
 import { SSNK } from "./extracted/ssnk";
+import { JRW_KANSAI_HIROSHIMA } from "./extracted/jrw-kansai-hiroshima";
+import { JRW_KANSAI_HOKURIKU } from "./extracted/jrw-kansai-hokuriku";
+import { JRW_ALL_AREA } from "./extracted/jrw-all-area";
 import { OSAKA_AMAZING_1 } from "./extracted/osaka-amazing-1";
 import { OSAKA_AMAZING_2 } from "./extracted/osaka-amazing-2";
 import { OSAKA_AMAZING_KIX28 } from "./extracted/osaka-amazing-kix28";
@@ -329,5 +332,8 @@ export const KANSAI_DATA: CityData = {
     TAKAYAMA_HOKURIKU,
     ISE_KUMANO,
     SSNK,
+    // 2026-12-16 區域型通票補缺口：JR 西日本的關西出發區域票（往廣島、往北陸、全區）。
+    // 全區票同時在福岡出現，關西＋福岡的行程會合成一段比（lib/multi-region.ts）
+    JRW_KANSAI_HIROSHIMA, JRW_KANSAI_HOKURIKU, JRW_ALL_AREA,
   ],
 };

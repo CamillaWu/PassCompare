@@ -770,6 +770,15 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "JR 北海道 Area Pass", passName: "札幌登別 4 日", summary: "新千歲機場、札幌、小樽、岩見澤、登別一帶 JR 北海道連續 4 天（不含洞爺）；不含 JR 北海道巴士、札幌市電與地下鐵。" },
   rp_sapporo_furano: { file: "sapporo-furano-area.ts", exportName: "SAPPORO_FURANO_AREA", id: "pass_RAIL_HKD_FURA4", cities: ["札幌", "小樽", "富良野", "美瑛", "旭川"], region: "北海道", category: "transport",
     groupName: "JR 北海道 Area Pass", passName: "札幌富良野 4 日", summary: "新千歲機場、札幌、小樽、旭川、美瑛、富良野一帶 JR 北海道連續 4 天（不含 TOMAMU）；不含 JR 北海道巴士、札幌市電與地下鐵。" },
+  // 2026-12-16 JR 西日本 4 張（區域型通票補缺口第 3 步）：範圍只畫在官網地圖，鐵路範圍用 scripts/geo/jr-pass-areas.py 照圖的端點算（決定 72）
+  rp_jrw_kansai_hiroshima: { file: "jrw-kansai-hiroshima.ts", exportName: "JRW_KANSAI_HIROSHIMA", id: "pass_RAIL_JRW_KH5", cities: ["大阪", "京都", "神戶", "岡山", "廣島"], region: "關西＋岡山＋廣島", category: "transport",
+    groupName: "JR 西日本 Kansai-Hiroshima Area Pass", passName: "5 日", summary: "關西到廣島的 JR 西日本在來線、山陽新幹線新大阪－廣島、宮島渡輪連續 5 天（範圍依地圖）；要外國護照、短期滯在。" },
+  rp_jrw_kansai_hokuriku: { file: "jrw-kansai-hokuriku.ts", exportName: "JRW_KANSAI_HOKURIKU", id: "pass_RAIL_JRW_KK7", cities: ["大阪", "京都", "金澤", "富山", "福井"], region: "關西＋北陸", category: "transport",
+    groupName: "JR 西日本 Kansai-Hokuriku Area Pass", passName: "7 日", summary: "關西到北陸的 JR 西日本在來線、北陸新幹線敦賀－上越妙高、山陽新幹線新大阪－岡山連續 7 天（範圍依地圖）；要外國護照、短期滯在。" },
+  rp_jrw_all_area: { file: "jrw-all-area.ts", exportName: "JRW_ALL_AREA", id: "pass_RAIL_JRW_ALL7", cities: ["大阪", "京都", "金澤", "廣島", "福岡"], region: "JR 西日本全區", category: "transport",
+    groupName: "JR-WEST All Area Pass", passName: "7 日", summary: "JR 西日本全區在來線、山陽新幹線新大阪－博多、北陸新幹線敦賀－上越妙高、宮島渡輪連續 7 天；要外國護照、短期滯在。" },
+  rp_jrw_hiroshima_yamaguchi: { file: "jrw-hiroshima-yamaguchi.ts", exportName: "JRW_HIROSHIMA_YAMAGUCHI", id: "pass_RAIL_JRW_HY5", cities: ["廣島", "福岡"], region: "廣島＋山口＋福岡", category: "transport",
+    groupName: "JR 西日本 Hiroshima-Yamaguchi Area Pass", passName: "5 日", summary: "廣島、山口的 JR 西日本在來線、山陽新幹線三原－博多、宮島渡輪連續 5 天（範圍依地圖）；要外國護照、短期滯在。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
