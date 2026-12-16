@@ -134,7 +134,7 @@ async function checkText(f: Found, s: Searcher, center?: { lat: number; lng: num
 }
 
 /** AI 讀出的城市在哪裡、用什麼語言搜 */
-interface Where { at?: { lat: number; lng: number }; lang: string; japan: boolean }
+interface Where { at?: { lat: number; lng: number }; lang: string; japan: boolean; name?: string }
 const JAPAN = /,\s*japan\s*$/i;
 /**
  * 城市 → 搜尋範圍。找城市本身不限範圍（找到才知道在哪）；找不到就照舊北海道範圍。
@@ -147,8 +147,10 @@ async function whereOf(city: string | null | undefined, s: Searcher): Promise<Wh
   // 城市在北海道：照舊整個北海道範圍（at 留空）。評測過關的就是這個做法；
   // 2026-12-16 試過用城市附近的範圍，F12 反而從 69 掉到 64～65／73（一日遊、城市寫成溫泉或島名時跑出範圍）
   if (!hit || inHokkaido(hit)) return { lang: japan ? "ja" : "zh-TW", japan };
-  return { at: { lat: hit.lat, lng: hit.lng }, lang: japan ? "ja" : "zh-TW", japan };
+  return { at: { lat: hit.lat, lng: hit.lng }, lang: japan ? "ja" : "zh-TW", japan, name: hit.name };
 }
+/** 札幌：北海道方框內、30 公里外的地點拿它找北海道的資料 */
+const SAPPORO = { lat: 43.0687, lng: 141.3508 };
 const inHokkaido = (p: { lat: number; lng: number }) => {
   const r = HOKKAIDO.rectangle;
   return p.lat >= r.low.latitude && p.lat <= r.high.latitude && p.lng >= r.low.longitude && p.lng <= r.high.longitude;
@@ -182,11 +184,31 @@ export interface PasteSummary {
   unsearched: number;
 }
 
+/**
+ * 冷門地區（UJM B 站「地區判斷」，2026-12-16）：搜到的地點不在任何熱門地區 30 公里內、這天的城市也不在熱門地區（packAt），就歸到「這天在哪個城市」。
+ * 地區單位用城市：城市通票最多；大範圍的 JR、跨國票照 PRD 4.2 走固定清單，不靠這裡判斷。
+ * 城市名稱用讀行程時本來就會搜的那一次（whereOf），不多打 Google；搜不到城市才退回 AI 寫的英文城市名。
+ * 之後背景讀取要讀的就是這個地區
+ */
+export interface ColdRegion {
+  /** 畫面顯示的名稱（Google 回的城市名，例：清邁） */
+  name: string;
+  /** 城市中心；之後背景讀取、地點歸區用 */
+  lat: number;
+  lng: number;
+  /** 有這個地區地點的天（第幾天） */
+  days: number[];
+  /** 這個地區有幾個地點 */
+  places: number;
+}
+
 export interface PasteResult {
   days: ItineraryDay[];
   unscheduled: ItineraryItem[];
   summary: PasteSummary;
   googleCalls: number;
+  /** 不在網站熱門地區的地點，照城市分組；沒有就是空陣列 */
+  coldRegions: ColdRegion[];
 }
 
 const PLACE_TYPES = new Set(["attraction", "food", "shop", "transport"]);
@@ -197,8 +219,18 @@ const clip = (s: string) => s.slice(0, 200);
  * AI 讀到的行程 → 規劃頁的行程。
  * data：地點對到哪個地區的景點資料（對門票、找最近的城市）。給函式時依搜到的座標決定（跨國行程每個地點各自的地區）
  */
-export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { lat: number; lng: number }) => SearchResults), s: Searcher): Promise<PasteResult> {
+export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { lat: number; lng: number }) => SearchResults | null), s: Searcher): Promise<PasteResult> {
+  // null＝這個座標不在任何熱門地區（冷門地區）
   const dataAt = (at: { lat: number; lng: number }) => (typeof data === "function" ? data(at) : data);
+  const cold = new Map<string, ColdRegion>();
+  /**
+   * 地點用哪個熱門地區的資料：地點本身在熱門地區 30 公里內就用那區；不在的話，看這天的城市。
+   * 北海道的城市中心只有幾個，旭山動物園、美瑛、小樽都在 30 公里外，但以前整份行程都照北海道對門票、評測也是這樣過的，
+   * 所以「這天在北海道」（城市沒搜到時，看地點在不在北海道方框）照舊用北海道，不算冷門。
+   * 城市本身在熱門地區（例：城市寫東京、景點在 30 公里外的日光）也照那區對門票；城市跟地點都不在熱門地區才是冷門
+   */
+  const packAt = (hit: Hit, city: Where | undefined): SearchResults | null =>
+    dataAt(hit) ?? (city?.at ? dataAt(city.at) : inHokkaido(hit) ? dataAt(SAPPORO) : null);
   const summary: PasteSummary = { days: 0, places: 0, custom: 0, pending: 0, unscheduled: 0, transportLines: [], unsearched: 0 };
   const days: ItineraryDay[] = [];
   const unscheduled: ItineraryItem[] = [];
@@ -246,7 +278,13 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
           if (i === 0 && j === 0) { startFrom = ep; continue; }
           if (i === ai.days.length - 1 && j === d.items.length - 1) { endAt = ep; continue; }
         }
-        item = { ...pasteItem(dataAt(hit), hit), pastedText: clip(it.text) };
+        const pack = packAt(hit, city);
+        // 冷門地區的地點不對門票：拿熱門地區的景點清單比名稱，會把清邁的「元町公園」對成北海道的門票，算錯錢（CLAUDE.md 規則 3）。
+        // 標成「在別的地區」（other_region，決定 39a 原本就有的）＋地區名：規劃頁的灰色按鈕照地區名分組；
+        // 路段不算（不會用日圓估清邁的車資）、引擎寫「不在這次比價的地區（清邁），價格未查，不算進比價」。不用改契約
+        item = pack
+          ? { ...pasteItem(pack, hit), pastedText: clip(it.text) }
+          : { instanceId: id(), type: "place", name: hit.name, reason: "other_region", regionName: addCold(cold, city, d.city, hit, dayIndex, !(it.optional || ai.undated)), lat: hit.lat, lng: hit.lng, placeId: hit.id, pastedText: clip(it.text) };
         summary.places++;
         if (f.textHit && !sameSpot(f.textHit, hit)) {
           item.pending = {
@@ -283,7 +321,8 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
         const hit = await s.search(d.stay, center ?? city?.at, { box: !center, lang: city?.lang });
         const kind = hit ? lodgingKind(hit.types) : undefined;
         // 城市照座標判斷最近的城市（跟住宿搜尋框同一套，workspace 的 handleSetLodging）
-        const cityName = hit ? nearestCity(dataAt(hit), hit) : undefined;
+        const lodgingPack = hit ? packAt(hit, city) : null;
+        const cityName = hit && lodgingPack ? nearestCity(lodgingPack, hit) : undefined;
         if (hit && kind === "station") {
           // 住宿寫成車站（「住函館車站附近」）：不填進住宿框，改填當天的結束地與隔天的出發地（Camilla 2026-12-07）。
           // 住宿框只放飯店；以前車站填在住宿框、又擺在每天開頭，看起來像「從函館站出發」，飯店也沒地方填
@@ -304,7 +343,24 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
   // 沒分天：給 3 個空的天讓使用者排（跟首頁加第一個地點時一樣）
   if (ai.undated || days.length === 0) days.splice(0, days.length, ...[1, 2, 3].map(n => ({ dayIndex: n, items: [] })));
   summary.days = ai.undated ? 0 : days.length;
-  return { days, unscheduled, summary, googleCalls: s.calls };
+  // 地點多的地區排前面
+  const coldRegions = [...cold.values()].sort((a, b) => b.places - a.places);
+  return { days, unscheduled, summary, googleCalls: s.calls, coldRegions };
+}
+
+/**
+ * 冷門地點歸到哪個冷門地區：這天讀出的城市（whereOf 搜到的名稱與中心）；城市沒搜到就用 AI 寫的「城市, 國家」的城市部分；
+ * 都沒有就叫「其他地區」，中心用地點本身。同名的合成一個
+ */
+function addCold(cold: Map<string, ColdRegion>, city: Where | undefined, aiCity: string | null | undefined, hit: Hit, dayIndex: number, scheduled: boolean): string {
+  const name = (city?.at && city.name) || aiCity?.split(",")[0].trim() || "其他地區";
+  const at = city?.at ?? { lat: hit.lat, lng: hit.lng };
+  const c = cold.get(name) ?? { name, lat: at.lat, lng: at.lng, days: [], places: 0 };
+  c.places++;
+  // 還沒排的（備選、沒分天）不算在哪一天
+  if (scheduled && !c.days.includes(dayIndex)) c.days.push(dayIndex);
+  cold.set(name, c);
+  return name;
 }
 
 /**

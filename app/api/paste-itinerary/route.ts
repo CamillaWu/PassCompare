@@ -177,8 +177,9 @@ export async function POST(request: Request) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new PlaceTimeout()), Math.max(0, msLeft)); });
   try {
-    // 地點依座標對到所在地區的資料（2026-12-16 起不再只限北海道，見 lib/paste/place.ts）
-    const result = await Promise.race([toItinerary(out, at => regionData(findRegion(at)?.key ?? "hokkaido"), searcher), timeout]);
+    // 地點依座標對到所在地區的資料（2026-12-16 起不再只限北海道，見 lib/paste/place.ts）。
+    // 不在熱門地區的回 null：不對門票，歸到冷門地區（coldRegions，UJM B 站「地區判斷」）
+    const result = await Promise.race([toItinerary(out, at => { const r = findRegion(at); return r ? regionData(r.key) : null; }, searcher), timeout]);
     logUsage({ status: "ok", chars: length, ...fileLog, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
     monitor("ok", length, { ...ai, ...readCounts(result) });
     // runId 給規劃頁：使用者之後確認黃色、刪地點、復原時，加回這一筆（只綁這次讀行程，跟人無關）
@@ -312,5 +313,8 @@ function mainRegion(r: PasteResult): { key: string; name: string } {
   for (const d of r.days) for (const it of d.items) add(it);
   for (const it of r.unscheduled) add(it);
   const best = [...count.entries()].sort((a, b) => b[1].n - a[1].n)[0];
-  return best ? { key: best[0], name: best[1].name } : { key: "hokkaido", name: regionData("hokkaido").locationInfo.cityName };
+  if (best) return { key: best[0], name: best[1].name };
+  // 整份都在冷門地區（2026-12-16 Camilla 選乙）：規劃頁還是要一個熱門地區的資料包才能打開，先借北海道的；
+  // 名稱用冷門地區的，規劃頁再把北海道的分頁藏起來、預設看冷門地區。以前名稱也寫北海道，使用者以為讀錯了
+  return { key: "hokkaido", name: r.coldRegions.map(c => c.name).join("・") || regionData("hokkaido").locationInfo.cityName };
 }
