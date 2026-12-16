@@ -23,6 +23,7 @@
     "extract:compare": "npm run -s extract:build && node .extract-build/scripts/extract/compare.js",
     "extract:blind": "npm run -s extract:build && node .extract-build/scripts/extract/blind.js --provider=claude",
     "places-ids": "rm -rf .places-ids-build && tsc scripts/places-ids.ts --outDir .places-ids-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict && node .places-ids-build/scripts/places-ids.js",
+    "monitor-mac": "rm -rf .monitor-build && tsc scripts/monitor-mac.ts --outDir .monitor-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict && node .monitor-build/scripts/monitor-mac.js",
     "station-test": "rm -rf .station-build && tsc scripts/station-test.ts --outDir .station-build --module commonjs --moduleResolution node --target es2020 --esModuleInterop --skipLibCheck --strict && node .station-build/scripts/station-test.js"
   },
   "dependencies": {

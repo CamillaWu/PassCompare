@@ -40,3 +40,19 @@ export function monitorHosts(targets = monitorTargets()): { host: string; home: 
   }
   return [...m.values()];
 }
+
+/**
+ * 網站條款不允許自動抓取或用電子系統處理內容的，伺服器與 Mac 都不抓，報告列「條款不允許」（2026-12-16，專案協調者提醒：
+ * 用 Mac 的 Chrome 補抓前要確認條款）。依據寫在值裡，換條款時回來改。
+ * 只查了伺服器抓不到、要用 Chrome 補抓的網站；其他網站的條款還沒逐一查（見 vault 資安清單第 4 條）
+ */
+export const NO_AUTOMATED: Record<string, string> = {
+  "www.wienerlinien.at": "法律聲明（rechtliche-hinweise）寫內容只限私人非商業使用，不得以電子系統儲存、處理",
+};
+
+/**
+ * 被防機器人系統擋（403／429）的網站，Mac 也不用 Chrome 補抓：網站明確表示不要機器來抓，用真瀏覽器過關就是繞過
+ * （專案規矩「防機器人擋頁不改 UA 繞過」）。Mac 只補兩種：要跑 JavaScript 才有內容的、從美國連不上或逾時的
+ */
+export const MAC_RETRY = (status: string, detail = "") =>
+  (status === "unwatchable" && detail.startsWith("內容太少")) || (status === "error" && /^(逾時|連不上)/.test(detail));

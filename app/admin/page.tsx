@@ -440,7 +440,7 @@ function MonitorAlerts({ monitor, mark, onlyUnjudged = false }: { monitor: Admin
       {changed.map(p => (
         <div key={p.url} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-1">
           <p className="font-medium text-slate-900">{passLine(p.passes)}{p.ended ? <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">可能停售</span> : null}</p>
-          <p className="text-xs text-slate-500 break-all"><a href={p.url} target="_blank" rel="noreferrer" className="underline">{hostOf(p.url)}</a>・{p.detail}</p>
+          <p className="text-xs text-slate-500 break-all"><a href={p.url} target="_blank" rel="noreferrer" className="underline">{hostOf(p.url)}</a>・{p.detail}{p.via === "mac" ? "・Mac 補抓" : ""}</p>
           {p.added?.length ? <p className="text-xs text-slate-800 whitespace-pre-wrap">{p.added.map(l => `＋ ${l}`).join("\n")}</p> : null}
           {p.id && <Buttons id={p.id} />}
         </div>
@@ -479,7 +479,7 @@ function PassPageMonitor({ monitor, mark, reload }: { monitor: AdminMonitor | nu
   const host = hostOf;
   const changed = r?.pages.filter(p => p.status === "changed") ?? [];
   const newsHits = r?.news.filter(n => n.status === "new") ?? [];
-  const notWatched = r?.pages.filter(p => ["unwatchable", "error", "robots", "skipped"].includes(p.status)) ?? [];
+  const notWatched = r?.pages.filter(p => ["unwatchable", "error", "robots", "terms", "skipped"].includes(p.status)) ?? [];
   const watched = r ? r.pages.length - notWatched.length : 0;
   const ranAt = r ? new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(r.startedAt)) : "";
   return (

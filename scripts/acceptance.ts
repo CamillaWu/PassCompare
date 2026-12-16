@@ -51,7 +51,7 @@ import { PassThrough } from "node:stream";
 import { deflateRawSync, deflateSync } from "node:zlib";
 import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE } from "../lib/monitor/fingerprint";
 import { runMonitor, robotsAllows, type Fetched, type MonitorReport } from "../lib/monitor/run";
-import { monitorTargets } from "../lib/monitor/targets";
+import { monitorTargets, MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
 import type { Store } from "../lib/limits";
 
 /**
@@ -3152,6 +3152,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     await runMonitor({ ...o, now: new Date("2026-12-19T05:00:00Z") });
     const r6 = await runMonitor({ ...o, now: new Date("2026-12-19T06:00:00Z") });
     check("同一天最多跑 2 次（防被拿來一直打官網）", "refused" in r6);
+    check("Mac 只補抓要跑 JS 的、逾時／連不上的；被防機器人擋（403）的不繞過", MAC_RETRY("unwatchable", "內容太少，可能要跑 JavaScript 才看得到") && MAC_RETRY("error", "逾時") && !MAC_RETRY("error", "擋自動抓取（403），不繞過") && !MAC_RETRY("error", "頁面不見了（404）"));
+    const noAuto = Object.keys(NO_AUTOMATED)[0];
+    const rT = await runMonitor({ store: mem, fetcher, hostGapMs: 0, now: new Date("2026-12-22T03:00:00Z"), targets: [{ url: `https://${noAuto}/x`, host: noAuto, passes }] }) as MonitorReport;
+    check("網站條款不允許的：伺服器不抓，報告列「條款不允許」", rT.pages[0]?.status === "terms" && rT.fetches <= 1, JSON.stringify(rT.pages[0]));
     check("報告只存指紋雜湊與短句，不存整頁原文", ![...hash.values()].some(h => Object.values(h).some(v => v.includes("お問い合わせ"))));
   }
 

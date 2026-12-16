@@ -1,6 +1,6 @@
 import { safeFetch, SafeFetchError } from "../safe-fetch";
 import { getStore, today, type Store } from "../limits";
-import { monitorTargets, monitorHosts, type Target, type WatchedPass } from "./targets";
+import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
   decodeHtml, htmlToText, fingerprintLines, lineHash, urlKey, unwatchableReason, diffFingerprint,
   extractLinks, findNewsLink, NEWS_RE, ENDED_RE, wholePageLines,
@@ -31,7 +31,7 @@ const REPORT_TTL = 120 * 86400;
 /** 同一天最多跑幾次（排程一次＋管理者手動一次）。防止網址外流後被拿來一直觸發、替別人打官網 */
 const RUNS_PER_DAY = 2;
 
-export type PageStatus = "baseline" | "same" | "changed" | "unwatchable" | "error" | "robots" | "skipped";
+export type PageStatus = "baseline" | "same" | "changed" | "unwatchable" | "error" | "robots" | "terms" | "skipped";
 export interface PageResult {
   url: string;
   passes: WatchedPass[];
@@ -49,6 +49,8 @@ export interface PageResult {
   mode?: "price" | "whole" | "pdf";
   /** 頁面不見了（404／410）的第一天 */
   gone?: boolean;
+  /** mac＝伺服器抓不到、由 Camilla 的 Mac 用 Chrome 補抓的（12-16 她選乙） */
+  via?: "mac";
 }
 export interface NewsResult {
   host: string;
@@ -106,9 +108,9 @@ export function robotsAllows(robots: string, path: string): boolean {
 
 // ---------- 存的東西 ----------
 
-interface PageState { h: string[]; first: string; last: string; errs?: number }
+export interface PageState { h: string[]; first: string; last: string; errs?: number }
 interface NewsState { url: string | null; foundAt: string; seen: string[] }
-const FP_KEY = "monitor:fp";
+export const FP_KEY = "monitor:fp";
 const NEWS_KEY = "monitor:news";
 export const reportKey = (date: string) => `monitor:report:${date}`;
 export const LATEST_KEY = "monitor:latest";
@@ -117,6 +119,46 @@ const NEWS_REFIND_DAYS = 30;
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const errText = (e: unknown) => e instanceof SafeFetchError ? ({ timeout: "逾時", too_large: "檔案太大", blocked_address: "不是公開網址", too_many_redirects: "轉址太多次", network: `連不上（${e.message}）`, site_limit: "次數用完" } as const)[e.kind] : String((e as Error)?.message ?? e).slice(0, 80);
+
+/**
+ * 一頁抓到之後怎麼判斷（伺服器每天跑、Mac 用 Chrome 補抓共用，2026-12-16）：
+ * PDF 比整份雜湊；網頁先比價格句子，沒有價格句子改比整頁句子；內容太少或被擋就是「沒在盯」。
+ * 回傳 state＝要存的新指紋（沒在盯時是 null：保留上次的，不覆蓋）
+ */
+export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState | null } {
+  const { url, passes, body, contentType, prev, date, via } = a;
+  let lines: string[];
+  let why = "";
+  let mode: "price" | "whole" | "pdf" = "price";
+  if (/pdf/i.test(contentType) || body.subarray(0, 5).toString() === "%PDF-") {
+    // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
+    lines = [`PDF:${lineHash(body.toString("base64"))}`];
+    mode = "pdf";
+  } else {
+    const text = htmlToText(decodeHtml(body, contentType));
+    lines = fingerprintLines(text);
+    why = unwatchableReason(text, lines);
+    // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
+    if (why === "頁面上沒有價格或票價相關的句子") {
+      const whole = wholePageLines(text);
+      if (whole.length >= 3) { lines = whole.map(l => `W:${l}`); why = ""; mode = "whole"; }
+    }
+  }
+  if (why) return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
+  const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date };
+  if (!prev) return { result: { url, passes, status: "baseline", mode, via, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` }, state };
+  const d = diffFingerprint(prev.h, lines);
+  if (!d.addedCount && !d.removedCount) return { result: { url, passes, status: "same", mode, via }, state };
+  const pdf = mode === "pdf";
+  return {
+    result: {
+      url, passes, status: "changed", mode, via,
+      detail: pdf ? "PDF 檔案換了" : `新增 ${d.addedCount} 句、少了 ${d.removedCount} 句${mode === "whole" ? "（整頁句子）" : ""}`,
+      added: pdf ? [] : d.added.map(l => l.replace(/^W:/, "")), addedCount: d.addedCount, removedCount: d.removedCount, ended: d.ended,
+    },
+    state,
+  };
+}
 
 export interface RunOptions {
   store?: Store;
@@ -182,45 +224,13 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
       const k = urlKey(t.url);
       const prev: PageState | null = fp[k] ? JSON.parse(fp[k]) : null;
       if (!allowed(t.url)) { pages.push({ url: t.url, passes: t.passes, status: "robots", detail: "robots.txt 不准自動抓，不盯" }); continue; }
+      if (NO_AUTOMATED[host]) { pages.push({ url: t.url, passes: t.passes, status: "terms", detail: `網站條款不允許：${NO_AUTOMATED[host]}` }); continue; }
       try {
         const r = await get(t.url, lastAt);
-        if (r.status >= 400) throw new Error(r.status === 404 || r.status === 410 ? `頁面不見了（${r.status}）` : r.status === 403 || r.status === 429 ? `擋自動抓取（${r.status}）` : `HTTP ${r.status}`);
-        let lines: string[];
-        let why = "";
-        let mode: "price" | "whole" | "pdf" = "price";
-        if (/pdf/i.test(r.contentType) || r.body.subarray(0, 5).toString() === "%PDF-") {
-          // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
-          lines = [`PDF:${lineHash(r.body.toString("base64"))}`];
-          mode = "pdf";
-        } else {
-          const text = htmlToText(decodeHtml(r.body, r.contentType));
-          lines = fingerprintLines(text);
-          why = unwatchableReason(text, lines);
-          // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
-          if (why === "頁面上沒有價格或票價相關的句子") {
-            const whole = wholePageLines(text);
-            if (whole.length >= 3) { lines = whole.map(l => `W:${l}`); why = ""; mode = "whole"; }
-          }
-        }
-        if (why) {
-          pages.push({ url: t.url, passes: t.passes, status: "unwatchable", detail: why });
-          continue;
-        }
-        const hashes = lines.map(lineHash);
-        if (!prev) {
-          pages.push({ url: t.url, passes: t.passes, status: "baseline", mode, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` });
-        } else {
-          const d = diffFingerprint(prev.h, lines);
-          if (d.addedCount || d.removedCount) {
-            const pdf = mode === "pdf";
-            pages.push({
-              url: t.url, passes: t.passes, status: "changed", mode,
-              detail: pdf ? "PDF 檔案換了" : `新增 ${d.addedCount} 句、少了 ${d.removedCount} 句${mode === "whole" ? "（整頁句子）" : ""}`,
-              added: pdf ? [] : d.added.map(l => l.replace(/^W:/, "")), addedCount: d.addedCount, removedCount: d.removedCount, ended: d.ended,
-            });
-          } else pages.push({ url: t.url, passes: t.passes, status: "same", mode });
-        }
-        fpOut[k] = JSON.stringify({ h: hashes, first: prev?.first ?? date, last: date } satisfies PageState);
+        if (r.status >= 400) throw new Error(r.status === 404 || r.status === 410 ? `頁面不見了（${r.status}）` : r.status === 403 || r.status === 429 ? `擋自動抓取（${r.status}），不繞過` : `HTTP ${r.status}`);
+        const j = judgePage({ url: t.url, passes: t.passes, body: r.body, contentType: r.contentType, prev, date });
+        pages.push(j.result);
+        if (j.state) fpOut[k] = JSON.stringify(j.state);
       } catch (e) {
         if ((e as Error).message === "__skip__") { pages.push({ url: t.url, passes: t.passes, status: "skipped", detail: "時間或次數不夠，明天再抓" }); continue; }
         // 抓不到時保留上次的指紋（不覆蓋），只記連續失敗天數：明天抓到時還能跟最後一次好的比
@@ -235,6 +245,7 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
     }
 
     // 新聞頁
+    if (NO_AUTOMATED[host]) { news.push({ host, passes: h.passes, status: "robots", detail: "網站條款不允許，不抓" }); return; }
     const ns: NewsState | null = newsState[host] ? JSON.parse(newsState[host]) : null;
     try {
       let newsUrl = ns?.url ?? null;
@@ -283,10 +294,10 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
   await store.hsetMany(FP_KEY, fpOut);
   await store.hsetMany(NEWS_KEY, newsOut);
 
-  const counts = { baseline: 0, same: 0, changed: 0, unwatchable: 0, error: 0, robots: 0, skipped: 0, newsHits: 0, newsNotFound: 0 };
+  const counts = { baseline: 0, same: 0, changed: 0, unwatchable: 0, error: 0, robots: 0, terms: 0, skipped: 0, newsHits: 0, newsNotFound: 0 };
   for (const p of pages) counts[p.status]++;
   for (const n of news) { if (n.status === "new") counts.newsHits += n.items?.length ?? 0; if (n.status === "not_found") counts.newsNotFound++; }
-  const order: PageStatus[] = ["changed", "error", "unwatchable", "robots", "skipped", "baseline", "same"];
+  const order: PageStatus[] = ["changed", "error", "unwatchable", "robots", "terms", "skipped", "baseline", "same"];
   pages.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.url.localeCompare(b.url));
   news.sort((a, b) => a.host.localeCompare(b.host));
   const report: MonitorReport = { date, startedAt: new Date(t0).toISOString(), ms: Date.now() - t0, fetches, pages, news, counts };
