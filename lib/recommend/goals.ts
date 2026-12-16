@@ -66,13 +66,15 @@ const join = (a: string, b: string) => `${a}${/^[0-9]/.test(b) ? " " : ""}${b}`;
 const dayRange = (from: number, to: number) => (from === to ? `第 ${from} 天` : `第 ${from}～${to} 天`);
 
 /** 被這張通票涵蓋的東西，寫成「12 趟車、樂天世界」 */
-function coveredSummary(r: ComparisonResult, passId: string): { text: string; value: number } {
+function coveredSummary(r: ComparisonResult, passId: string): { text: string; value: number; saved: number; discounted: boolean } {
   const lines = r.daily.flatMap(d => d.lines).filter(l => l.coveredBy?.split("、").includes(passId));
   const rides = lines.filter(l => l.kind === "rides").reduce((n, l) => n + Number(l.name.match(/\d+/)?.[0] ?? 0), 0);
   const legs = lines.filter(l => l.kind === "leg").length;
   const names = [...new Set(lines.filter(l => l.kind === "ticket").map(l => l.name))];
   const parts = [...(rides ? [`${rides} 趟車`] : []), ...(legs ? [`${legs} 段路`] : []), ...names];
-  return { text: parts.join("、"), value: lines.reduce((n, l) => n + l.single, 0) };
+  // 打折票（半價卡）不是包含，是少付：有任何一行還要付錢就算打折，另外算實際省多少（2026-12-16 Camilla 選甲）
+  const discounted = lines.some(l => l.paid > 0);
+  return { text: parts.join("、"), value: lines.reduce((n, l) => n + l.single, 0), saved: lines.reduce((n, l) => n + l.single - l.paid, 0), discounted };
 }
 
 /**
@@ -91,7 +93,10 @@ export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: numbe
       const parts = closest.passWindows.map(w => {
         const p = data.passes.find(x => x.id === w.passId);
         const c = coveredSummary(closest, w.passId);
-        return p ? `${closest.passWindows.length > 1 ? passName(data, p.id) + " " : "票價 "}${fmt(p.price)}，但涵蓋的${c.text ? join("", c.text) : "東西"}單買只要 ${fmt(c.value)}` : "";
+        // 打折票寫「只省 X」：寫「單買只要 354」會讓人以為比票價 150 划算，其實只省一半（2026-12-16 Camilla 選甲；全包票照舊）
+        const what = c.text ? join("", c.text) : "東西";
+        const tail = c.discounted ? `在${what}只省 ${fmt(c.saved)}` : `涵蓋的${what}單買只要 ${fmt(c.value)}`;
+        return p ? `${closest.passWindows.length > 1 ? passName(data, p.id) + " " : "票價 "}${fmt(p.price)}，但${tail}` : "";
       }).filter(Boolean);
       out.push(`沒有通票划算。最接近的是${closest.passWindows.map(w => passName(data, w.passId)).join("＋")}，貴 ${fmt(closest.price_total - r.price_total)}${parts.length ? `：${parts.join("；")}` : ""}`);
     }

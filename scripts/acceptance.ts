@@ -19,6 +19,7 @@ import { REGIONS, findRegion, placeToItem, sampleItinerary } from "../lib/region
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { passPicks } from "../lib/recommend/pass-picks";
+import { explain } from "../lib/recommend/goals";
 import { buildSegments, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
@@ -2175,6 +2176,17 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const tram: LegInput = { dayIndex: 1, fromName: "蘇黎世車站", toName: "蘇黎世湖", status: "ok", from: { name: "蘇黎世車站", lat: 47.3779, lng: 8.5403 }, to: { name: "蘇黎世湖", lat: 47.3667, lng: 8.5450 },
       options: [{ minutes: 10, fare: 2.8, steps: [{ mode: "tram", operatorName: "VBZ", lineName: "11", minutes: 8 }] }] };
     check("半價卡：蘇黎世市區電車只寫最高 5 折，不算折扣，照付 2.80", hfcOnly([tram]) === 2.8, String(hfcOnly([tram])));
+    // BOP 官網價格頁只寫到 2026 年底，NEWS 2027 寫價格不變（2026-12-16 Camilla 選乙）：2027 年的行程也要比到 BOP
+    const bop27 = run({ ...d, passes: d.passes.filter(p => p.id === "pass_TRN_CHE_BOP3") }, [{ dayIndex: 1, items: [ticket("tkt_GRINDELWALD_FIRST")] }], "2027-06-10", [leg(1, IL, SP, "BLS", 10)]);
+    check("BOP 2027 年行程也會出現（價格不變，用到 2027-12-31）", bop27.results.some(r => r.components.some(c => c.id === "pass_TRN_CHE_BOP3")));
+    // 打折票說明寫「只省 X」，不寫「單買只要 X」（2026-12-16 Camilla 選甲）：只去瑞吉山 84，半價卡 150＋42＝192 比單買貴，只省 42
+    {
+      const only = { ...d, passes: d.passes.filter(p => p.id === "pass_TRN_CHE_HFC") };
+      const o = run(only, [{ dayIndex: 1, items: [ticket("tkt_RIGI")] }], "2027-06-10");
+      const base = o.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+      const text = explain(base, only, n => `CHF ${n}`, base, o.results).join("\n");
+      check("最接近的是半價卡時寫「只省 CHF 42」，不寫「單買只要」", text.includes("只省 CHF 42") && !text.includes("單買只要"), text);
+    }
     // 冬天：哈德昆停駛，少女峰改冬季價 225.60
     const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH")] }], "2027-01-15");
     check("冬天少女峰用冬季價 CHF 225.60", Math.abs(winter.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 225.6) < 0.01);
