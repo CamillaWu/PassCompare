@@ -6,11 +6,11 @@ import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema"
 
 /**
  * 地點 → 地區（PRD 4.2「地點怎麼對到地區」，2026-11-25 Camilla 選乙：照距離）。
- * 現在只有預先讀好的熱門地區；冷門地區的背景讀取還沒做（UJM A 站第一步）。
+ * 現在只有預先讀好的熱門地區；冷門地區排隊、等 Camilla 同意後讀，讀好的資料包由 lib/background/packs.ts 加進這份清單（2026-12-16）。
  */
 export const REGION_RADIUS_KM = 30;
 
-interface Region { key: string; name: string; centers: { lat: number; lng: number }[] }
+export interface Region { key: string; name: string; centers: { lat: number; lng: number }[] }
 
 /** 城市資料有中心點就用它；資料沒有城市清單的地區在這裡補車站座標（東京 2026-12-11 有了城市清單，不用再補，目前沒有要補的） */
 const EXTRA_CENTERS: Record<string, { lat: number; lng: number }[]> = {

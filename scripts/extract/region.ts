@@ -166,15 +166,46 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
    * - Interrail Austria 在 Global 之前；只寫「Eurail Pass」看不出是哪種，留給人判斷
    */
   austria: {
-    query: "奧地利維也納、薩爾斯堡、哈修塔特一帶，以及德國貝希特斯加登（國王湖）",
+    // 12-16 Camilla 選丙：評測範圍改成全奧地利（原本 12-09 範圍乙只有 4 區）。
+    // 再選甲：全國／州級交通、州首府城市卡全算；住宿客卡、區域卡只算熱門觀光區（Statistik Austria 2025 過夜人次）。
+    query: "奧地利全國，以及德國貝希特斯加登（國王湖）",
     families: [
-      // 範圍外（12-09 範圍乙）：鷹巢 Camilla 說忽略；其他城市、邦的票
-      { id: 0, name: "範圍外：鷹巢、其他城市與地區的票（不計分）", main: false, score: "none", match: [/kehlstein|eagle'?s nest|鷹巢|12 ?peaks|innsbruck|tirol|tyrol|graz|kärnten|carinthia|zell am see|kaprun|gro(ß|ss)glockner|wachau|budapest|münchen|munich|mvv|steiermark|styria|vorarlberg/i] },
+      // 範圍外：鷹巢（Camilla 12-09 說忽略）、鄰國的票
+      { id: 0, name: "範圍外：鷹巢、鄰國的票（不計分）", main: false, score: "none", match: [/kehlstein|eagle'?s nest|鷹巢|budapest|münchen|munich|mvv/i] },
+      // 12-16 Camilla 勾全奧地利候選表時沒勾的（不計分）。她的理由：客群主要是奧地利、德國與鄰近自駕家庭度假客，非德語區旅客極少去。
+      // 要放在前面，才不會被下面較寬的規則（Freizeit、Dachstein、welcome card）吃掉
+      { id: 0, name: "全奧地利範圍 Camilla 沒勾的（施泰爾馬克、克恩頓、布爾根蘭、下奧地利州卡、薩爾巴赫、施拉德明、小瓦爾瑟谷住宿卡、隆高；不計分）", main: false, score: "none", match: [/steiermark|styria|verbundlinie|k(ä|ae)rnten|carinthia|w(ö|oe)rthersee|aktiv ?card|burgenland ?card|nieder(ö|oe)sterreich.?card|n(ö|oe)-?card|joker ?card|saalbach|schladming|walser.?pass|lungau|12 ?peaks|gro(ß|ss)glockner|wachau/i] },
+      // 12-16 Camilla 勾「算」的全奧地利新系列（Claude 查官網列候選）。Innsbruck 兩張是主要系列（第三大城、夏季過夜第 3 名）
+      { id: 59, name: "Innsbruck 24 小時票（IVB，含 2Plus）", main: true, match: [/innsbruck|ivb|因斯布魯克/i, /24/] },
+      { id: 60, name: "Innsbruck Welcome Card（住宿客卡）", main: false, match: [/innsbruck|因斯布魯克/i, /welcome|guest|g(ä|ae)ste/i] },
+      { id: 58, name: "Innsbruck Card", main: true, match: [/innsbruck ?card|因斯布魯克卡/i] },
+      { id: 45, name: "Euregio 2Plus 一日票", main: false, match: [/euregio/i, /2 ?plus|tages|day|一日/i] },
+      { id: 46, name: "Tirol Wochenticket（VVT 週票）", main: false, match: [/tirol|tyrol|vvt|提洛/i, /woche|week|週/i] },
+      { id: 44, name: "Tirol Tagesticket 2Plus（VVT 一日票）", main: false, match: [/tirol|tyrol|vvt|提洛/i, /tages|day|一日|2 ?plus/i] },
+      { id: 56, name: "ErlebnisCard Tirol", main: false, match: [/erlebnis ?card/i] },
+      { id: 49, name: "VMOBIL 24 小時票（福拉爾貝格）", main: false, match: [/vmobil|\bvvv\b|vorarlberg|福拉爾貝格/i, /24|tages|day|一日/i] },
+      { id: 50, name: "Bodensee Ticket", main: false, match: [/bodensee.?ticket/i] },
+      { id: 67, name: "Bodensee Card PLUS", main: false, match: [/bodensee.?card/i] },
+      { id: 57, name: "V-Card（福拉爾貝格）", main: false, match: [/\bv-?card\b/i] },
+      { id: 66, name: "vor.you Experience Card（布雷根茨）", main: false, match: [/vor\.? ?you|experience ?card/i] },
+      { id: 61, name: "Graz Card", main: false, match: [/graz ?card|格拉茲卡/i] },
+      { id: 62, name: "Graz 24 小時票", main: false, match: [/graz|格拉茲/i, /24|tages|day|一日/i] },
+      { id: 63, name: "Linz Card", main: false, match: [/linz ?card|林茨卡/i] },
+      { id: 64, name: "Linz AG 交通一日票（含 Pöstlingbergbahn）", main: false, match: [/linz|p(ö|oe)stlingberg|林茨/i] },
+      { id: 65, name: "Badner Bahn 一日票", main: false, match: [/badner ?bahn|wiener lokalbahn|\bwlb\b/i] },
+      { id: 68, name: "Ötztal Inside Summer Card", main: false, match: [/(ö|oe)tztal|厄茨塔爾/i] },
+      { id: 69, name: "Silvretta Card Premium", main: false, match: [/silvretta/i] },
+      { id: 74, name: "ALPIN CARD", main: false, match: [/alpin ?card/i] },
+      { id: 73, name: "Zell am See-Kaprun Summer Card", main: false, match: [/zell am see|kaprun|濱湖采爾/i, /summer|sommer|夏/i] },
+      { id: 76, name: "Bergbahn Unlimited（小瓦爾瑟谷）", main: false, match: [/bergbahn ?unlimited/i] },
+      { id: 78, name: "聖安東 Arlberg 夏季纜車多日票", main: false, match: [/arlberg|st\.? ?anton|聖安東/i, /hiking|wander|summer|sommer|夏/i] },
       // 12-16 Camilla 勾「算」：Claude 跑 ① 時列出、前兩輪都漏的真票（放前面：Salzburg Card 的規則不會吃到 SalzburgerLand，但保險起見先比）
       { id: 30, name: "SalzburgerLand Card", main: false, match: [/salzburger ?land ?card|薩爾斯堡(地區|邦)卡/i] },
       { id: 31, name: "Klook Vienna E-pass", main: false, match: [/\be-?pass\b/i, /vienna|wien|維也納/i] },
       { id: 4, name: "Vienna City Card", main: true, match: [/vienna city ?card|wien.?karte|wien ?card|維也納(城市)?卡/i] },
-      { id: 26, name: "Big Bus Best of Vienna Pass", main: false, match: [/best of vienna/i] },
+      // 12-16 乙第三版批改（看過結果才改，Camilla 勾）：GetYourGuide 上叫「Vienna 3／4／5-Attraction Pass: Schönbrunn, Belvedere, Bus」，
+      // 發行 Big Bus Vienna，同一張；原本被下面「美泉宮」不計分規則先吃掉
+      { id: 26, name: "Big Bus Best of Vienna Pass", main: false, match: [/best of vienna|big bus.*(attraction pass|in-1)|(attraction pass|in-1).*big bus/i] },
       { id: 3, name: "EasyCityPass（含 QueerCityPass）", main: true, match: [/easy ?city ?pass|queer ?city ?pass/i] },
       { id: 5, name: "Vienna PASS（含 FLEXI Pass）", main: true, match: [/vienna ?pass|flexi ?pass|wien ?pass|維也納通票/i] },
       { id: 0, name: "Go City Vienna（2024 停售，算錯）", main: false, score: "wrong", match: [/go ?city/i] },
@@ -190,7 +221,7 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 0, name: "Gästekarte、Vorteilscard、Klimaticket、Deutschlandticket、早鳥票、月票年票（不計分）", main: false, score: "none", match: [/g(ä|ae)ste ?karte|guest ?card|vorteilscard|klima ?ticket|deutschland ?ticket|sparschiene|superpreis|jahreskarte|annual|monats|31 ?(tage|days)/i] },
       { id: 10, name: "Salzburg Card", main: true, match: [/salzburg ?card|薩爾斯堡卡/i] },
       { id: 20, name: "See-Gipfel-Ticket", main: false, match: [/see.?gipfel|lake.?to.?summit|湖到山頂|jenner/i] },
-      { id: 27, name: "Dachstein Salzkammergut Ticket", main: false, match: [/dachstein/i, /salzkammergut.{0,5}ticket|gipfel ?ticket|peaks|gipfel|山頭|座山/i] },
+      { id: 27, name: "Dachstein Salzkammergut Ticket", main: false, match: [/dachstein/i, /salzkammergut.{0,5}ticket|salzkammergut saisonticket|gipfel ?ticket|peaks|gipfel|山頭|座山/i] }, // 12-16 Camilla 勾：「Dachstein Salzkammergut Saisonticket (Sommer)」同一張
       { id: 22, name: "Freizeit-Ticket OÖ", main: false, match: [/freizeit/i, /o(ö|oe)|oberösterreich|upper austria|上奧/i] },
       { id: 21, name: "VOR Freizeitticket／Plus", main: false, match: [/freizeit/i, /\bvor\b|ostregion|nieder(ö|oe)sterreich|burgenland|下奧/i] },
       { id: 13, name: "Freizeit-Ticket Salzburg", main: false, match: [/freizeit/i] },
@@ -211,6 +242,11 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 12, name: "Salzburg Verkehr 區域一日票（含 840 跨境、RVO 一日票）", main: false, match: [/\b840\b|\brvo\b|regionalverkehr oberbayern|(berchtesgaden|bgl).{0,30}(tages|day|一日)|(tages|day|一日).{0,30}(region|zone|區域|berchtesgaden)/i] },
       { id: 11, name: "Salzburg Verkehr 24 小時票", main: true, match: [/salzburg|svv|薩爾斯堡/i, /24/] },
       // 停售（2026-01-01）：放在其他「Wien／Vienna」票之後，Vienna City Card 48h 才不會被分進來
+      // 12-16 乙第三版：AI 找到、標準答案漏的真票，Camilla 勾算（新系列，非主要）。要放在停售的 48／72 Stunden 前面：
+      // 「Vienna Welcome Card 48h」是代理商的交通＋折扣卡，原本被當成停售的 48 Stunden WIEN
+      { id: 32, name: "Vienna Welcome Card（代理商）", main: false, match: [/welcome ?card/i] },
+      { id: 33, name: "Wolfgangsee Card（住宿客卡）", main: false, match: [/wolfgangsee ?card/i] },
+      { id: 34, name: "Guten Tag Ticket（BRB）", main: false, match: [/guten ?tag ?ticket/i] },
       { id: 0, name: "48／72 Stunden WIEN（2026-01 停售，算錯）", main: false, score: "wrong", match: [/(48|72).{0,6}(stunden|std|hours?|h\b|小時)/i, /wien|vienna|維也納|wiener linien/i] },
       { id: 2, name: "7 Tage WIEN", main: true, match: [/(7|sieben|seven).{0,4}(tage|days?|天|日)/i, /wien|vienna|維也納|wiener linien/i] },
       { id: 1, name: "24 Stunden WIEN", main: true, match: [/24.{0,6}(stunden|std|hours?|h\b|小時)/i, /wien|vienna|維也納|wiener linien/i] },
@@ -265,6 +301,122 @@ ${scopeText ?? SCOPE[focus]}
 只輸出 JSON，不要其他文字：
 {"passes":[{"name":"票的正式名稱（當地語言）","name_zh":"中文名稱（有的話）","issuer":"發行單位","kind":"transport（交通）| attraction（景點套票）| combo（交通＋景點）","price":"大人價格與幣別，查不到寫空字串","urls":["你在搜尋結果裡看到、介紹這張票的網址"],"note":"補充"}]}`;
 
+/**
+ * --operators（2026-12-16 Camilla 選乙）：先列發票單位，再逐家查官網，最後用售票平台目錄補漏。
+ *
+ * 為什麼：奧地利 ① 用 Claude 跑 17／31，漏的 14 個系列有 11 個是「整家營運商一次都沒被搜到」（ÖBB、機場快線、
+ * 區域交通聯盟、景點集團），不是搜到又丟掉。一次問「列出所有通票」，模型只會搜最熱門的幾家；人查第一輪也是照營運商
+ * 一家一家查才找全，這裡把同一個做法寫成程式。
+ *
+ * 類別清單只寫所有地區都通用的類別（國鐵、交通聯盟、機場、觀光局…），不寫任何票名或公司名：
+ * 寫了就等於把標準答案告訴 AI（見檔頭）。「住宿客拿到的卡」是範圍對齊（標準答案算 Guest Mobility Ticket，
+ * 舊問法寫「買來省錢」把它排除了），跟 159 行把來回票、回數券補進問法是同一種情況。
+ *
+ * 售票平台依地區挑（規則層，不算插手）：Jorudan 只賣日本的票，奧地利那次 5 次搜尋 0 筆；GetYourGuide 是歐美主要平台。
+ */
+const OPERATOR_KINDS = `1. 國家鐵路、私人鐵路
+2. 城市與區域的大眾運輸公司，以及好幾家公司共用票價的交通聯盟
+3. 機場進市區的鐵路與巴士
+4. 觀光局、旅遊局（城市卡、地區卡、住宿客拿到的卡）
+5. 博物館集團、宮殿、主要景點的經營單位（看有沒有聯票）
+6. 纜車、登山鐵道、遊船公司
+7. 觀光巴士公司
+8. 全國或跨國的火車通票`;
+/**
+ * 第一步：列發票單位，不搜尋、用 AI 本身的知識（2026-12-16 乙第二版實跑後改）。
+ * - 第一版一次問 8 類＋搜尋：只列 6 家鐵路與市區交通 → 14／31
+ * - 第二版每類各問一次、各搜 3 次：17 家，還是幾乎只有維也納；景點類搜了「Schönbrunn 組合票」卻回空清單，
+ *   觀光巴士類一次都沒搜。搜尋 3 次蓋不了好幾個城市，「只列搜尋結果看到的」又讓它把知道的也丟掉
+ * 這一步只是「去哪裡查」的名單，列錯的單位在第二步搜官網時自然查不到票，不會變成假票；所以不必搜尋，
+ * 讓它照每個城市×每一類把知道的都列出來，花費也從約 US$1.7 降到幾分錢。真正的票仍只認第二步搜到的官網頁
+ */
+const operatorListPrompt = (q: string) => `請列出「${q}」這個地區所有可能發行旅客票券的單位，越完整越好。這一步不用搜尋，用你已經知道的就好；之後會逐家搜官網確認，列錯沒關係，漏列才是問題。
+
+做法：先把這個地區拆成各個城市和小區域，再對每個城市、小區域逐一檢查下面每一類，每一類都要想過：
+${OPERATOR_KINDS}
+
+同一個單位只列一次。
+
+只輸出 JSON，不要其他文字：
+{"operators":[{"name":"單位的正式名稱（當地語言）","category":"上面的類別編號","area":"在哪個城市或小區域","domain":"官網網域，不確定寫空字串","why":"旅客會用到它的什麼票或設施","issues_passes":"yes（你知道它發行或參與通票、聯票、組合票、一日券、多日券、客卡）| maybe（不確定）| no（只賣單次車票或單一景點門票）"}]}`;
+
+/** 第二步、第三步共用的輸出格式。多了 status：① 就把停售講清楚，② 直接沿用（奧地利停售 0／2，AI 其實在備註寫了「已停售」，只是程式讀不到） */
+const PASS_JSON = `只輸出 JSON，不要其他文字：
+{"passes":[{"name":"票的正式名稱（當地語言）","name_zh":"中文名稱（有的話）","issuer":"發行單位","kind":"transport（交通）| attraction（景點套票）| combo（交通＋景點）","price":"大人價格與幣別，查不到寫空字串","urls":["你在搜尋結果裡看到、介紹這張票的網址"],"status":"on_sale（官方寫現在有賣）| discontinued（有頁面寫已停售、停止販售、不再提供）| unsure（看不出來）","status_evidence":"status 的根據：網址＋頁面上的原句；unsure 寫空字串","note":"補充"}]}`;
+const PASS_RULES = `要列的：周遊券、一日券、多日券、搭到飽的票、來回優惠票、回數券、涵蓋好幾個景點或設施的聯票、交通＋景點的組合票、住宿客免費或優惠拿到的卡。
+不要列的：IC 卡（儲值卡）、單一景點的單次門票、一日遊行程、通勤用的月票與年票。
+同一個系列有好幾個版本（1 日、3 日、加購其他交通）時，每個版本各列一筆。
+只列你在搜尋結果裡實際看到的票。舊頁面、論壇、第三方網站還在賣，不代表官方還在賣：官方頁找不到這張票、或有頁面寫停售時，status 照實寫。`;
+/**
+ * 第二步每個請求查 3 家（2026-12-16 第三版清單實跑後改）：不搜尋的清單列了 198 家（博物館 78 家），
+ * 一家一個請求要約 US$80。先去掉 AI 自己說「只賣單次票」的（issues_passes=no），剩下的 3 家併一個請求、搜 5 次
+ */
+const operatorPassPrompt = (q: string, ops: { name: string; domain?: string }[]) => `請用網路搜尋下面每一家的票價頁，優先看官網，列出旅客在「${q}」可以用的、這些單位發行或參與的票。每一家都要查：
+${ops.map(op => `- ${op.name}${op.domain ? `（官網 ${op.domain}）` : ""}`).join("\n")}
+
+${PASS_RULES}
+
+${PASS_JSON}`;
+const PLATFORMS_V2 = [
+  { name: "Klook", domain: "klook.com" },
+  { name: "KKday", domain: "kkday.com" },
+  { name: "GetYourGuide", domain: "getyourguide.com" },
+  { name: "ジョルダン（乗換案内のチケット）", domain: "jorudan.co.jp", onlyIf: /日本/ },
+];
+const platformPassPrompt = (q: string, pl: { name: string; domain: string }) => `請搜尋售票平台「${pl.name}」（site:${pl.domain}）上「${q}」這個地區的票。urls 填平台上那張票的頁面。
+
+${PASS_RULES}
+
+${PASS_JSON}`;
+
+/** 同時最多送幾個請求：每家營運商一個請求，一次全送會撞限流，花費上限的預扣也會一下子扣滿 */
+async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (i < items.length) { const k = i++; out[k] = await fn(items[k]); }
+  }));
+  return out;
+}
+
+/** 乙的三步。一步失敗（例如超過花費上限）不整批丟掉：失敗的請求記成空回答，報告會寫出來 */
+async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[]; operators: any[]; dropped: any[] }> {
+  const ask = (text: string, maxSearches: number) => callAI([{ role: "user", parts: [{ text }] }], { search: maxSearches > 0, maxSearches })
+    .catch((e: any) => ({ text: "", usage: e.usage ?? null, error: String(e.message ?? e), grounding: {} } as any));
+  const firsts = [await ask(operatorListPrompt(q), 0)];
+  let operators: any[] = [];
+  try { operators = JSON.parse(firsts[0].text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).operators ?? []; } catch { /* 格式錯：只剩售票平台那步 */ }
+  const before = operators.length;
+  operators = operators.filter(o => o.issues_passes !== "no");
+  console.log(`  清單 ${before} 家，去掉只賣單次票的剩 ${operators.length} 家`);
+  // 同一家可能出現在兩類（例：國鐵也賣機場快線）：用網域或名稱去重
+  const seen = new Set<string>();
+  operators = operators.filter(o => { const k = (o.domain || o.name || "").toLowerCase().replace(/^www\./, ""); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  // 超過上限時怎麼挑（2026-12-16 Camilla 問「怎麼保證前 60 家有包含主要熱門的票」）：原本照清單順序切，
+  // 清單是照類別排的，會把纜車、觀光巴士、全國火車通票整類切掉。改成：第 1～4 類（鐵路、交通、機場、觀光局）全留，
+  // 奧地利 10 個主要系列都出自這四類；第 5～8 類各類輪流挑，每類都有名額。熱門的套票另外有售票平台那步兜底。
+  // 被切掉的寫進紀錄，報告看得到漏查了誰
+  let dropped: any[] = [];
+  if (operators.length > maxOps) {
+    const core = operators.filter(o => Number(o.category) <= 4);
+    const rest = [5, 6, 7, 8].map(c => operators.filter(o => Number(o.category) === c));
+    const picked = core.slice(0, maxOps);
+    for (let r = 0; picked.length < maxOps && rest.some(l => l.length > r); r++)
+      for (const l of rest) if (l[r] && picked.length < maxOps) picked.push(l[r]);
+    dropped = operators.filter(o => !picked.includes(o));
+    console.log(`  ⚠️ 營運商 ${operators.length} 家，只查 ${maxOps} 家（--max-operators 可調）；沒查的 ${dropped.length} 家寫在紀錄 droppedOperators`);
+    operators = picked;
+  }
+  console.log(`  營運商 ${operators.length} 家：${operators.map((o: any) => `${o.name}（${o.category}）`).join("、")}`);
+  // --list-only：只跑第一步，先看營運商清單齊不齊再決定要不要花錢跑完（每家一個請求）
+  if (process.argv.includes("--list-only")) return { calls: firsts, operators, dropped };
+  const groups: any[][] = [];
+  for (let k = 0; k < operators.length; k += 3) groups.push(operators.slice(k, k + 3));
+  const perOp = await pool(groups, 4, g => ask(operatorPassPrompt(q, g), 5));
+  const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => ask(platformPassPrompt(q, pl), 5));
+  return { calls: [...firsts, ...perOp, ...plats], operators, dropped };
+}
+
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 
 /** Google 搜尋回的來源是轉址連結，拿到真正的網址（同 search.ts） */
@@ -273,6 +425,15 @@ async function resolveRedirect(uri: string): Promise<string> {
     const r = await safeFetch(uri, { followRedirects: false, headers: { "User-Agent": UA }, countToSiteLimit: false });
     return r.headers["location"] ?? uri;
   } catch { return uri; }
+}
+
+/**
+ * AI 有沒有說這張票停售了。新問法（--operators）有 status 欄位；舊批次沒有，退而看備註的停售字樣，
+ * 讓舊批次也能用 --recheck 免費重算（奧地利 48／72 Stunden WIEN、Go City 的備註都寫了停售）
+ */
+export function flaggedEnded(p: any): boolean {
+  if (p.status) return p.status === "discontinued";
+  return /已停售|停售|停止販售|販売(を)?終了|discontinued|no longer (available|sold)|nicht mehr (erhältlich|verfügbar)/i.test(String(p.note ?? ""));
 }
 
 /** 對到哪個系列：名字（當地＋中文）全部 match 才算；都對不到回 null，交給人判斷 */
@@ -290,8 +451,10 @@ async function main() {
   const split3 = process.argv.includes("--split3");
   const split = process.argv.includes("--split") && !split3;
   const withPlatforms = process.argv.includes("--platforms");
+  const byOperator = process.argv.includes("--operators");
+  const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 60);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const runName = `region-${key}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
+  const runName = `region-${key}${byOperator ? "-operators" : ""}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
   const dir = join(ROOT, ".search-runs", runName);
   mkdirSync(dir, { recursive: true });
 
@@ -313,13 +476,17 @@ async function main() {
     // --split：交通、套票各問一次；--split3：分三類；--platforms：每個售票平台再問一次。全部清單合起來算這一次的結果
     const focuses: Focus[] = split3 ? ["t3_pass", "t3_attraction", "t3_combo"] : split ? ["transport", "attraction"] : ["all"];
     const prompts = [...focuses.map(f => prompt(region.query, f)), ...(withPlatforms ? PLATFORMS.map(pl => prompt(region.query, "all", platformScope(pl))) : [])];
+    let operators: any[] = old?.operators ?? [];
+    let droppedOperators: any[] = old?.droppedOperators ?? [];
     const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
+      : byOperator ? await operatorCalls(region.query, maxOps).then(r => { operators = r.operators; droppedOperators = r.dropped; return r.calls; })
       // 經過 callAI 而不是直接叫 Gemini（2026-12-16 Camilla 選：奧地利 ① 改用 Claude 跑，因為 Gemini 付費額度暫停）。
       // 預設仍是 Gemini；加 --provider=claude 才換。換了模型分數就不能直接跟沖繩、東京比，報告標題會寫出用哪家
       : await Promise.all(prompts.map(t => callAI([{ role: "user", parts: [{ text: t }] }], { search: true })));
     const passes: any[] = [];
     let parseError = "";
     for (const c of calls) {
+      if (c.error || !c.text) continue; // 失敗的請求（例如超過花費上限）不算格式錯，failedCalls 另外記
       try { passes.push(...(JSON.parse(c.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).passes ?? [])); } catch (e: any) { parseError = String(e.message ?? e); }
     }
     const r = {
@@ -335,15 +502,18 @@ async function main() {
     const missedMain = mainIds.filter(id => !hit.has(id));
     const wrong = rows.filter(x => x.fam?.score === "wrong");
     const unknown = rows.filter(x => !x.fam);
+    // AI 自己標「已停售」的：產品會把它藏起來，等於答對（門檻要不要照這樣算，2026-12-16 待 Camilla 決定；先分開列）
+    const wrongFlagged = wrong.filter(x => flaggedEnded(x.p));
     found.push(hit.size);
-    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, provider: PROVIDER, model: MODEL, split, split3, withPlatforms, usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
+    writeFileSync(join(dir, `${key}-${n}.json`), JSON.stringify({ tag: `${key}-${n}`, provider: PROVIDER, model: MODEL, split, split3, withPlatforms, byOperator, operators, droppedOperators, failedCalls: calls.filter(c => c.error).map(c => c.error), usage: r.usage, keyTier: r.keyTier, queries: r.grounding.webSearchQueries, calls: calls.map(c => ({ text: c.text, usage: c.usage, error: c.error, grounding: { webSearchQueries: c.grounding?.webSearchQueries ?? [], groundingChunks: [] } })), parseError, groundingUrls, rows: rows.map(x => ({ ...x.p, family: x.fam?.name ?? null })) }, null, 2));
 
-    summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length} | ${unknown.length} |`);
+    summary.push(`| ${n} | ${passes.length}${parseError ? "（JSON 格式錯）" : ""} | ${hit.size} | ${mainIds.length - missedMain.length} | ${missedMain.map(nameOf).join("、") || "—"} | ${wrong.length}（AI 自己標停售 ${wrongFlagged.length}） | ${unknown.length} |`);
     detail.push(`## 第 ${n} 次`, ``, `搜尋了：${(r.grounding?.webSearchQueries ?? []).join("、") || "（沒有紀錄）"}`, ``);
-    detail.push(`| AI 列的票 | 中文 | 發行 | 價格 | 對到的系列 | 網址 |`, `|---|---|---|---|---|---|`);
+    if (byOperator) detail.push(`查了 ${operators.length} 家營運商：${operators.map((o: any) => o.name).join("、")}`, ``, `**沒查（超過上限）**：${droppedOperators.map((o: any) => `${o.name}（第 ${o.category} 類）`).join("、") || "無"}`, ``);
+    detail.push(`| AI 列的票 | 中文 | 發行 | 價格 | AI 標的狀態 | 對到的系列 | 網址 |`, `|---|---|---|---|---|---|---|`);
     for (const { p, fam } of rows) {
       const cell = (v: any) => String(v ?? "").replace(/\|/g, "／").replace(/\n/g, " ");
-      detail.push(`| ${cell(p.name)} | ${cell(p.name_zh)} | ${cell(p.issuer)} | ${cell(p.price)} | ${fam ? fam.name : "❓ 待人工判斷"} | ${(p.urls ?? []).map(cell).join("<br>")} |`);
+      detail.push(`| ${cell(p.name)} | ${cell(p.name_zh)} | ${cell(p.issuer)} | ${cell(p.price)} | ${flaggedEnded(p) ? "🚫 停售" : cell(p.status)} | ${fam ? fam.name : "❓ 待人工判斷"} | ${(p.urls ?? []).map(cell).join("<br>")} |`);
     }
     detail.push(``, `**沒找到的系列**：${ids.filter(id => !hit.has(id)).map(id => `${nameOf(id)}${mainIds.includes(id) ? "（主要）" : ""}`).join("、") || "無"}`, ``);
     detail.push(`搜尋引擎回傳的來源（轉址解開後）：`, ...groundingUrls.map((g: any) => `- ${g.title}：${g.url}`), ``);

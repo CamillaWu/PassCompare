@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Map } from "lucide-react";
 import { placeToItem, sampleItinerary } from "@/lib/regions";
-import type { ItineraryDay } from "@/lib/types/schema";
+import type { ItineraryDay, ItineraryItem } from "@/lib/types/schema";
 
 interface SearchPageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -38,7 +38,12 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     // 網址帶進來的地點 ID 只收 Google 的格式（英數、底線、連字號），其他丟掉
     const pid = one(p.pid);
     const placeId = pid && /^[A-Za-z0-9_-]{10,300}$/.test(pid) ? pid : undefined;
-    const item = placeToItem(searchData, { name: name.slice(0, 100), placeId, foodShop: one(p.fs) === "1", ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) });
+    // 冷門地區（UJM B 站背景讀取，2026-12-16）：首頁搜尋框選到不在熱門地區的地點，照樣加進行程、標在別的地區（城市名＝排隊的地區名）。
+    // 不對門票：拿借來的資料包比名稱會對錯、算錯錢
+    const cold = one(p.cold)?.replace(/\s+/g, " ").trim().slice(0, 40);
+    const item: ItineraryItem = cold
+      ? { instanceId: crypto.randomUUID(), type: "place", name: name.slice(0, 100), reason: "other_region", regionName: cold, ...(placeId ? { placeId } : {}), ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) }
+      : placeToItem(searchData, { name: name.slice(0, 100), placeId, foodShop: one(p.fs) === "1", ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) });
     initialDays = [{ dayIndex: 1, items: [item] }, { dayIndex: 2, items: [] }, { dayIndex: 3, items: [] }];
   }
 

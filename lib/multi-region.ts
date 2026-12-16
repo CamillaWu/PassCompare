@@ -31,7 +31,7 @@ export interface Segment {
   fx?: { currency: string; dayRate: Record<number, number> };
 }
 
-/** 資料包快取：示範資料在前端就拿得到（之後換成背景讀取） */
+/** 資料包快取：熱門地區的在前端就拿得到；冷門地區讀好的由 lib/background/packs.ts 放進來 */
 const packs = new Map<string, SearchResults>();
 /** 驗收測試用：換掉某個地區的資料包（例如造一張跨區通票） */
 export function setRegionDataForTest(key: string, data: SearchResults | undefined) {
@@ -175,6 +175,8 @@ export function localizePasses(data: SearchResults, fx: FxRates | null | undefin
       // 金額上限與業者的單買價（v3.20）也是通票那個貨幣寫的
       ...(p.valueCap ? { valueCap: { ...p.valueCap, amount: conv(p.valueCap.amount) } } : {}),
       coverage: p.coverage.map(c => (c.capPrice === undefined ? c : { ...c, capPrice: conv(c.capPrice) })),
+      // 訂位費（v3.34）也是通票那個貨幣寫的
+      ...(p.transportCoverage?.exclusions.some(e => e.fee !== undefined) ? { transportCoverage: { ...p.transportCoverage, exclusions: p.transportCoverage.exclusions.map(e => (e.fee === undefined ? e : { ...e, fee: conv(e.fee) })) } } : {}),
     }];
   });
   return { data: { ...data, passes }, rates, names: [...names], skipped: [...skipped] };

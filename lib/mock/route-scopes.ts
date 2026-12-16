@@ -13,8 +13,11 @@ import { ROUTE_STATIONS } from "./route-stations";
 interface RouteScopeFix {
   rule: number;
   was: TransportRule["scope"]["kind"];
-  /** 換成 route-stations.ts 的哪一段站清單；不給就是換成全線（all_lines） */
-  stations?: keyof typeof ROUTE_STATIONS;
+  /**
+   * 換成 route-stations.ts 的哪一段站清單；不給就是換成全線（all_lines）。
+   * 給好幾段（陣列）＝一整片範圍（JR 北海道 Area Pass）：幾段的站合成一份清單、label 寫 area，範圍內任兩站之間都算涵蓋
+   */
+  stations?: keyof typeof ROUTE_STATIONS | (keyof typeof ROUTE_STATIONS)[];
   /** 為什麼可以確定：寫給收據與審查看 */
   why: string;
 }
@@ -34,6 +37,14 @@ const FIXES: Record<string, RouteScopeFix[]> = {
   // Greater Tokyo Pass：圖上這 12 家的路線（含沒標線名的支線）都畫成有效色，只有 JR 是灰色虛線；兩次讀取都這樣判讀。
   // 北總線圖上也畫成有效，但業者清單沒有北總鐵道，照業者清單不算（保守）
   pass_TRN_TYO_GREATER5D: [{ rule: 2, was: "map_area", why: "官方適用路線圖：這幾家的路線全部畫成可搭，只有 JR 不能搭" }],
+  // JR 北海道 Area Pass（2026-12-16 區域型通票補缺口）：文字頁只寫主要城市，範圍畫在手冊「Valid area」圖上，
+  // 讀的時候每段照圖抄兩端、標沒寫清楚；這裡用車站資料把兩端之間每一站補齊
+  // 範圍是一整片（圖上任兩站之間都能搭，例：札幌→登別一班特急跨兩段線），所以幾段的站合成一份「範圍」清單
+  pass_RAIL_HKD_NOBO4: [{ rule: 0, was: "listed_stations", stations: ["jrh_otaru_iwamizawa", "jrh_sapporo_iryodaigaku", "jrh_sapporo_airport", "jrh_minamichitose_noboribetsu"],
+    why: "官方手冊範圍圖：函館線小樽～岩見澤、札沼線札幌～北海道醫療大學、札幌～新千歲機場、南千歲～登別（不含洞爺）" }],
+  pass_RAIL_HKD_FURA4: [{ rule: 0, was: "listed_stations", stations: ["jrh_otaru_asahikawa", "jrh_sapporo_airport", "jrh_takikawa_furano", "jrh_asahikawa_furano"],
+    why: "官方手冊範圍圖：函館線小樽～旭川、札幌～新千歲機場、根室線瀧川～富良野、富良野線旭川～美瑛～富良野（不含 TOMAMU）" }],
+
 };
 
 /** 對照表上每一筆。驗收題用它檢查每一筆都真的套上去了 */
@@ -50,10 +61,14 @@ export function applyRouteScopes(passes: Pass[]): { passes: Pass[]; problems: st
     for (const fix of fixes) {
       // 舊的「沒寫清楚」原因一起拿掉，換成這次確定的依據，收據才不會說錯原因
       const { certainty: _c, certaintyNote: _n, ...rest } = rules[fix.rule];
-      const seg = fix.stations ? ROUTE_STATIONS[fix.stations] : undefined;
+      const keys = fix.stations === undefined ? [] : Array.isArray(fix.stations) ? fix.stations : [fix.stations];
+      const segs = keys.map(k => ROUTE_STATIONS[k]);
+      // 幾段共用的轉乘站（札幌、南千歲）只留一次
+      const stations = segs.flatMap(s => s.stations).filter((st, i, all) => all.findIndex(x => x.nameInTerms === st.nameInTerms) === i);
       rules[fix.rule] = {
         ...rest,
-        scope: seg ? { kind: "listed_stations", label: "section", stations: seg.stations, note: seg.note } : { kind: "all_lines" },
+        scope: segs.length === 0 ? { kind: "all_lines" }
+          : { kind: "listed_stations", label: segs.length > 1 ? "area" : "section", stations, note: segs.map(s => s.note).join("；") },
       };
     }
     return { ...pass, transportCoverage: { ...pass.transportCoverage, rules } };

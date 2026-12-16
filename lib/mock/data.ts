@@ -1,10 +1,18 @@
 import { CONTRACT_VERSION } from "../types/schema";
 import type { SearchResults, Provenance, TransportCoverage } from "../types/schema";
+import { KORAIL_PASS_2 } from "./extracted/korail-pass-2";
+import { KORAIL_PASS_3 } from "./extracted/korail-pass-3";
+import { KORAIL_PASS_4 } from "./extracted/korail-pass-4";
+import { KORAIL_PASS_5 } from "./extracted/korail-pass-5";
 import { resolveCoverageMatches } from "../algorithm/name-match";
 import { applyGeoScopes } from "./geo-scopes";
 import { applyRouteScopes } from "./route-scopes";
 import { HAKODATE_1DAY } from "./extracted/hakodate-1day";
 import { HOKKAIDO_RAIL_PASS_5 } from "./extracted/hokkaido-rail-pass-5";
+import { HOKKAIDO_RAIL_PASS_7 } from "./extracted/hokkaido-rail-pass-7";
+import { HOKKAIDO_RAIL_PASS_10 } from "./extracted/hokkaido-rail-pass-10";
+import { SAPPORO_NOBORIBETSU_AREA } from "./extracted/sapporo-noboribetsu-area";
+import { SAPPORO_FURANO_AREA } from "./extracted/sapporo-furano-area";
 import { JR_EAST_SOUTH_HOKKAIDO } from "./extracted/jr-east-south-hokkaido";
 import { JR_TOHOKU_SOUTH_HOKKAIDO } from "./extracted/jr-tohoku-south-hokkaido";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
@@ -444,6 +452,9 @@ export const SEOUL_DATA: CityData = {
     DSP_120H,
     DSP_PICK3_BASIC,
     DSP_PICK3_THEME,
+    // 2026-12-16 區域型通票補缺口：KORAIL PASS（10 天內任選 2～5 天的全國鐵路票），首爾出發往釜山等地的 KTX 行程。
+    // 首都圈地鐵不能搭，所以首爾市內的移動不受影響；釜山也掛同一組，首爾＋釜山的行程會合成一段比
+    KORAIL_PASS_2, KORAIL_PASS_3, KORAIL_PASS_4, KORAIL_PASS_5,
     {
       id: "pass_TRN_SEL_CC1",
       name: "1日券",
@@ -748,6 +759,11 @@ export const HOKKAIDO_DATA: CityData = {
   passes: [
     // 2026-11-26：大範圍通票改由 AI 讀官方條款產生（程式檢查＋AI 核對，PRD 4.2），取代原本手寫的 Hokkaido Rail Pass
     HOKKAIDO_RAIL_PASS_5,
+    // 2026-12-16 區域型通票補缺口：同一頁的 7／10 日（只差價格與效期）與札幌兩張 Area Pass（範圍照手冊圖展開成站清單，route-scopes.ts）
+    HOKKAIDO_RAIL_PASS_7,
+    HOKKAIDO_RAIL_PASS_10,
+    SAPPORO_NOBORIBETSU_AREA,
+    SAPPORO_FURANO_AREA,
     JR_EAST_SOUTH_HOKKAIDO,
     JR_TOHOKU_SOUTH_HOKKAIDO,
     JAPAN_RAIL_PASS_7,
@@ -864,7 +880,11 @@ function withJapanAccess(data: CityData): CityData {
   return { ...data, attractions, ...(cities ? { cities } : {}), ...(hubs ? { hubs } : {}) };
 }
 
-export function toSearchResults(input: CityData): SearchResults {
+/**
+ * real：冷門地區背景讀到的資料（scripts/background/read-region.ts，2026-12-16）是讀官方條款產生的真資料，不帶示範資料旗標。
+ * 它們不在 REAL_DATA_REGIONS（那是程式裡寫死的熱門地區），所以由呼叫端說明
+ */
+export function toSearchResults(input: CityData, real = false): SearchResults {
   const data = withJapanAccess(input);
   // 地理範圍（v3.33）：範圍對到哪塊地是獨立的對照表，這裡才套上去；只帶這個地區用得到的範圍
   // 路線圖展開的站清單（決定 70）先套，再套地理範圍；兩張表管的是不同的規則
@@ -881,7 +901,7 @@ export function toSearchResults(input: CityData): SearchResults {
       generated_at: new Date().toISOString(),
       source_count: countSources(data),
       // 示範地區的資料是編造的，這個旗標要一路傳到畫面上；真資料的地區不帶
-      flags: REAL_DATA_REGIONS.has(input) ? [] : ["MOCK_DATA"],
+      flags: real || REAL_DATA_REGIONS.has(input) ? [] : ["MOCK_DATA"],
     },
   };
 }

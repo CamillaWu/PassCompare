@@ -1,3 +1,4 @@
+import { INTERRAIL_GLOBAL } from "./interrail";
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { SWISS_TRAVEL_PASS_3 } from "./extracted/swiss-travel-pass-3";
@@ -234,5 +235,7 @@ export const SWITZERLAND_DATA: CityData = {
     // 少女峰區域票：官網沒寫連續或任選，2026-12-09 Camilla 選甲＝當連續 N 天（保守）
     JUNGFRAU_TRAVEL_PASS_3, JUNGFRAU_TRAVEL_PASS_4, JUNGFRAU_TRAVEL_PASS_5, JUNGFRAU_TRAVEL_PASS_6, JUNGFRAU_TRAVEL_PASS_7, JUNGFRAU_TRAVEL_PASS_8,
     BERNER_OBERLAND_PASS_3, BERNER_OBERLAND_PASS_4, BERNER_OBERLAND_PASS_6, BERNER_OBERLAND_PASS_8, BERNER_OBERLAND_PASS_10,
+    // 2026-12-16 Interrail 全國鐵路通票（Global）
+    ...INTERRAIL_GLOBAL,
   ],
 };
