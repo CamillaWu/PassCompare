@@ -1,3 +1,4 @@
+import { INTERRAIL_CZ, INTERRAIL_GLOBAL } from "./interrail";
 import type { Attraction, Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { PRAGUE_VISITOR_PASS_48H } from "./extracted/prague-visitor-pass-48h";
@@ -150,5 +151,8 @@ export const PRAGUE_DATA: CityData = {
       location: { lat: 50.0790, lng: 14.4307 },
     }, { id: "tkt_PRG_NM", name: "博物館群 (成人)", price: 360, provenance: off("National Museum 官方", "https://nm.cz/en/visit-us/buildings/museum-complex-of-the-national-museum") }),
   ],
-  passes: [PID_24H, PID_72H, PRAGUE_VISITOR_PASS_48H, PRAGUE_VISITOR_PASS_72H, PRAGUE_VISITOR_PASS_120H],
+  passes: [PID_24H, PID_72H, PRAGUE_VISITOR_PASS_48H, PRAGUE_VISITOR_PASS_72H, PRAGUE_VISITOR_PASS_120H,
+    // 2026-12-16 Interrail 全國鐵路通票（單國＋Global）
+    ...INTERRAIL_CZ, ...INTERRAIL_GLOBAL,
+  ],
 };

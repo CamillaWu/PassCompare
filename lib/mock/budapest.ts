@@ -1,3 +1,4 @@
+import { INTERRAIL_HU, INTERRAIL_GLOBAL } from "./interrail";
 import type { Attraction, Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { BUDAPEST_CARD_24H } from "./extracted/budapest-card-24h";
@@ -126,5 +127,8 @@ export const BUDAPEST_DATA: CityData = {
       location: { lat: 47.5068, lng: 19.0652 },
     }, { id: "tkt_BUD_TERROR", name: "全票 (成人)", price: 4000, provenance: off("House of Terror 官方票價頁", "https://www.terrorhaza.hu/en/visitor-information/jegyarak") }),
   ],
-  passes: [BKK_24H, BKK_72H, BUDAPEST_CARD_24H, BUDAPEST_CARD_48H, BUDAPEST_CARD_72H, BUDAPEST_CARD_96H, BUDAPEST_CARD_72H_PLUS, BUDAPEST_CARD_72H_FLEXI],
+  passes: [BKK_24H, BKK_72H, BUDAPEST_CARD_24H, BUDAPEST_CARD_48H, BUDAPEST_CARD_72H, BUDAPEST_CARD_96H, BUDAPEST_CARD_72H_PLUS, BUDAPEST_CARD_72H_FLEXI,
+    // 2026-12-16 Interrail 全國鐵路通票（單國＋Global）
+    ...INTERRAIL_HU, ...INTERRAIL_GLOBAL,
+  ],
 };

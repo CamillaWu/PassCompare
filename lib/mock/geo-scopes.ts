@@ -94,6 +94,29 @@ const FIXES: Record<string, GeoScopeFix[]> = {
     { rule: 0, was: "map_area", areas: ["geo_jp_jr_kansai_wide"], certainty: "stated" },
     { rule: 2, was: "map_area", areas: ["geo_jp_jr_kansai_wide"], certainty: "stated" },
   ],
+  // ---- 2026-12-16 JR 西日本 4 張：第 0 條是在來線範圍、另一條是「範圍內的特急對號座」，都對到同一塊（照官方圖端點算） ----
+  // 官方圖上的京都丹後鐵道、和歌山電鐵、JR 四國（兒島～高松）只在圖例出現、條款文字沒寫能搭，不圈（保守）
+  pass_RAIL_JRW_KH5: [
+    { rule: 0, was: "map_area", areas: ["geo_jp_jr_kansai_hiroshima"], certainty: "stated" },
+    { rule: 2, was: "map_area", areas: ["geo_jp_jr_kansai_hiroshima"], certainty: "stated" },
+  ],
+  pass_RAIL_JRW_KK7: [
+    { rule: 0, was: "map_area", areas: ["geo_jp_jr_kansai_hokuriku"], certainty: "stated" },
+    { rule: 6, was: "map_area", areas: ["geo_jp_jr_kansai_hokuriku"], certainty: "stated" },
+  ],
+  // 北陸拱型 Pass（2026-12-16）：範圍照 JR 東日本頁有站名的地圖算；第 0 條在來線、第 4 條範圍內特急對號座
+  pass_RAIL_JRW_ARCH7: [
+    { rule: 0, was: "map_area", areas: ["geo_jp_jr_hokuriku_arch"], certainty: "stated" },
+    { rule: 4, was: "map_area", areas: ["geo_jp_jr_hokuriku_arch"], certainty: "stated" },
+  ],
+  pass_RAIL_JRW_ALL7: [
+    { rule: 0, was: "map_area", areas: ["geo_jp_jr_west_all"], certainty: "stated" },
+    { rule: 6, was: "map_area", areas: ["geo_jp_jr_west_all"], certainty: "stated" },
+  ],
+  pass_RAIL_JRW_HY5: [
+    { rule: 0, was: "map_area", areas: ["geo_jp_jr_hiroshima_yamaguchi"], certainty: "stated" },
+    { rule: 2, was: "map_area", areas: ["geo_jp_jr_hiroshima_yamaguchi"], certainty: "stated" },
+  ],
   pass_RAIL_SSNK: [{ rule: 3, was: "map_area", areas: ["geo_jp_jr_ssnk"], certainty: "stated" }],
   // 北海道段是另一條規則（JR 北海道的站名清單），這裡只換 JR 東日本那條
   pass_RAIL_JRT_SHKD: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_tohoku_south_hokkaido"], certainty: "stated" }],

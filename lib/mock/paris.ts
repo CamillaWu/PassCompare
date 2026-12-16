@@ -1,3 +1,4 @@
+import { INTERRAIL_FR, INTERRAIL_GLOBAL } from "./interrail";
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { PARIS_CITY_PASS_DISCOVER } from "./extracted/paris-city-pass-discover";
@@ -170,5 +171,8 @@ export const PARIS_DATA: CityData = {
     },
   ],
   passes: [PARIS_VISITE_1, PARIS_VISITE_2, PARIS_VISITE_3, PARIS_VISITE_5, NAVIGO_JOUR,
-    PARIS_MUSEUM_PASS_2, PARIS_MUSEUM_PASS_4, PARIS_MUSEUM_PASS_6, PARIS_CITY_PASS_DISCOVER],
+    PARIS_MUSEUM_PASS_2, PARIS_MUSEUM_PASS_4, PARIS_MUSEUM_PASS_6, PARIS_CITY_PASS_DISCOVER,
+    // 2026-12-16 Interrail 全國鐵路通票（單國＋Global）
+    ...INTERRAIL_FR, ...INTERRAIL_GLOBAL,
+  ],
 };
