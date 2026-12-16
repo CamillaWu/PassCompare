@@ -21,7 +21,12 @@ import Anthropic from "@anthropic-ai/sdk";
 export type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
 export type Content = { role: "user" | "model"; parts: Part[] };
 /** json：要求輸出 JSON；search：讓 AI 自己上網搜尋 */
-export interface CallOptions { json?: boolean; search?: boolean }
+/**
+ * maxSearches：這個請求最多搜幾次（只有 Claude 用得到；Gemini 的 Google 搜尋次數由它自己決定）。
+ * 預設 5。2026-12-16 奧地利 F4 錯誤分析：找票 6 個請求每個都用滿 5 次，漏的 14 個系列有 11 個一次都沒搜過，
+ * 所以找票改成依步驟給不同上限（先列營運商 6 次、每家 3 次、售票平台 5 次）
+ */
+export interface CallOptions { json?: boolean; search?: boolean; maxSearches?: number }
 
 /** 跟 Gemini groundingMetadata 同形狀，下游只讀這兩個欄位 */
 export interface Grounding {
@@ -152,7 +157,7 @@ export async function callClaude(cfg: ClaudeConfig, contents: Content[], opts: C
   // SDK 自己會對 429、5xx、連線中斷重試（指數退避）；設 4 次，跟 Gemini 那邊等待重試的耐心差不多
   client ??= new Anthropic({ apiKey: cfg.apiKey, maxRetries: 4 });
   const messages = toMessages(contents);
-  const tools: Anthropic.ToolUnion[] = opts.search ? [{ type: "web_search_20260318", name: "web_search", max_uses: 5 }] : [];
+  const tools: Anthropic.ToolUnion[] = opts.search ? [{ type: "web_search_20260318", name: "web_search", max_uses: opts.maxSearches ?? 5 }] : [];
   let usage: ClaudeUsage | null = null;
   const content: Anthropic.ContentBlock[] = [];
   // 搜尋時伺服器可能回 pause_turn（工具迴圈跑太久先暫停），把目前的內容接回去再要一次；最多 3 輪
