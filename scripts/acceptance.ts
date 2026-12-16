@@ -973,6 +973,15 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   check("JR 西日本全區 7 日：大阪→廣島→博多、大阪→金澤涵蓋；博多→長崎（JR 九州）自付", legPart(jall)?.subtotal === 5520 && !jall?.uncertainSavings, JSON.stringify([jall?.uncertainSavings, legPart(jall)?.details]));
   const jhy = planOnly("fukuoka", "pass_RAIL_JRW_HY5", [step("rail", "JR西日本", hakataSt, hiroshimaSt, 9000), step("rail", "JR西日本", hiroshimaSt, iwakuniSt, 770), step("rail", "JR西日本", hiroshimaSt, hagiSt, 3000), step("rail", "JR西日本", hiroshimaSt, okayamaSt, 6000)]);
   check("廣島山口 5 日：博多→廣島、廣島→岩國、廣島→萩涵蓋；廣島→岡山（尾道以東）自付", legPart(jhy)?.subtotal === 6000 && !jhy?.uncertainSavings, JSON.stringify([jhy?.uncertainSavings, legPart(jhy)?.details]));
+  // 北陸拱型 Pass（2026-12-16）：範圍照 JR 東日本頁有站名的地圖算。東京→金澤→大阪這一圈涵蓋；東海道新幹線、仙台（圖外）自付
+  {
+    const naritaApSt = { name: "成田空港駅", lat: 35.7647, lng: 140.3862 }, naganoSt = { name: "長野駅", lat: 36.6431, lng: 138.1887 };
+    const arch = planOnly("tokyo", "pass_RAIL_JRW_ARCH7", [step("rail", "JR東日本", naritaApSt, tokyoSt, 3070), step("rail", "JR東日本", tokyoSt, naganoSt, 8340), step("rail", "JR西日本", naganoSt, kanazawaSt, 9000),
+      step("rail", "JR西日本", kanazawaSt, osakaSt, 7000), step("rail", "JR東海", osakaSt, tokyoSt, 14720), step("rail", "JR東日本", tokyoSt, sendaiSt, 11410)]);
+    check("北陸拱型 Pass 7 日：成田機場→東京→長野→金澤→大阪涵蓋；東海道新幹線、東京→仙台（圖外）自付；¥35,000，東京、關西都有",
+      legPart(arch)?.subtotal === 26130 && !arch?.uncertainSavings && getLiveData("kansai").passes.some(p => p.id === "pass_RAIL_JRW_ARCH7")
+      && getLiveData("tokyo").passes.find(p => p.id === "pass_RAIL_JRW_ARCH7")?.price === 35000, JSON.stringify([arch?.uncertainSavings, legPart(arch)?.details]));
+  }
   // JR EAST PASS（2026-12-16）：JR 東日本全線，東海道新幹線（JR 東海）不行
   const shinOsakaSt = { name: "新大阪駅", lat: 34.7334, lng: 135.5001 };
   const jep = planOnly("tokyo", "pass_RAIL_JRE_PASS5", [step("rail", "JR東日本", tokyoSt, sendaiSt, 11410), step("rail", "JR東海", tokyoSt, shinOsakaSt, 14720)]);
@@ -2347,7 +2356,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   {
     const d = getLiveData("tokyo");
     // 2026-12-16 東京另外掛了早就讀好的大範圍 JR 通票（JR Pass、富士山靜岡 Mini），讀法不同，不算在這 27 張
-    const wide = new Set(["pass_RAIL_JRP7", "pass_RAIL_FUJI_SHIZUOKA", "pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10"]);
+    const wide = new Set(["pass_RAIL_JRP7", "pass_RAIL_FUJI_SHIZUOKA", "pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10", "pass_RAIL_JRW_ARCH7"]);
     const own = d.passes.filter(p => !wide.has(p.id));
     check("東京 27 張通票都是對話讀、標 autocheck+session_read，不冒充 AI 核對", own.length === 27 && own.every(p => p.review?.method === "autocheck+session_read" && !p.rawTerms?.includes("AI 核對，")), JSON.stringify(own.filter(p => p.review?.method !== "autocheck+session_read").map(p => p.id)));
     // 售價照官網原文（2026-12-10 讀、12-11 抽樣稽核對過官網）
@@ -2412,9 +2421,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個景點都通過契約格式檢查、有座標、有官網、出處是官網", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite && a.ticketOptions.every(t => t.provenance.is_official)));
     check("大阪城、二條城、東大寺、神戶港塔都歸到關西",
       [{ lat: 34.6873, lng: 135.5262 }, { lat: 35.0142, lng: 135.7481 }, { lat: 34.6890, lng: 135.8398 }, { lat: 34.6826, lng: 135.1867 }].every(p => findRegion(p)?.key === "kansai"));
-    // 對話讀的 19 張要誠實標 autocheck+session_read（決定 66）；2026-12-16 再加 JR 西日本 3 張（關西廣島、關西北陸、全區）
+    // 對話讀的 19 張要誠實標 autocheck+session_read（決定 66）；2026-12-16 再加 JR 西日本 3 張（關西廣島、關西北陸、全區）＋北陸拱型 Pass
     const read = d.passes.filter(p => p.review?.method === "autocheck+session_read");
-    check("對話讀的通票 22 張都標 autocheck+session_read", read.length === 22, String(read.length));
+    check("對話讀的通票 23 張都標 autocheck+session_read", read.length === 23, String(read.length));
     // 手寫 8 張（規則只是「某公司全線一日」，2026-12-10 Camilla 選的範圍規則）：沒有 review 欄位，出處都是官網
     const hand = d.passes.filter(p => !p.review);
     check("手寫一日券 8 張，出處都是官網", hand.length === 8 && hand.every(p => p.provenance.is_official), hand.map(p => p.id).join(","));

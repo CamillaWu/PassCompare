@@ -775,6 +775,9 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "JR 西日本 Kansai-Hiroshima Area Pass", passName: "5 日", summary: "關西到廣島的 JR 西日本在來線、山陽新幹線新大阪－廣島、宮島渡輪連續 5 天（範圍依地圖）；要外國護照、短期滯在。" },
   rp_jrw_kansai_hokuriku: { file: "jrw-kansai-hokuriku.ts", exportName: "JRW_KANSAI_HOKURIKU", id: "pass_RAIL_JRW_KK7", cities: ["大阪", "京都", "金澤", "富山", "福井"], region: "關西＋北陸", category: "transport",
     groupName: "JR 西日本 Kansai-Hokuriku Area Pass", passName: "7 日", summary: "關西到北陸的 JR 西日本在來線、北陸新幹線敦賀－上越妙高、山陽新幹線新大阪－岡山連續 7 天（範圍依地圖）；要外國護照、短期滯在。" },
+  // 2026-12-16 北陸拱型 Pass（JR 西日本＋JR 東日本合賣）：範圍照 JR 東日本頁的地圖端點算（scripts/geo/jr-pass-areas.py）
+  rp_jrw_hokuriku_arch: { file: "jrw-hokuriku-arch.ts", exportName: "JRW_HOKURIKU_ARCH", id: "pass_RAIL_JRW_ARCH7", cities: ["東京", "金澤", "富山", "福井", "京都", "大阪"], region: "東京＋北陸＋關西", category: "transport",
+    groupName: "Hokuriku Arch Pass", passName: "7 日", summary: "東京經北陸新幹線、金澤、福井到關西的 JR 東日本、JR 西日本連續 7 天（範圍依地圖，不含東海道、山陽新幹線）；要外國護照、短期滯在。" },
   rp_jrw_all_area: { file: "jrw-all-area.ts", exportName: "JRW_ALL_AREA", id: "pass_RAIL_JRW_ALL7", cities: ["大阪", "京都", "金澤", "廣島", "福岡"], region: "JR 西日本全區", category: "transport",
     groupName: "JR-WEST All Area Pass", passName: "7 日", summary: "JR 西日本全區在來線、山陽新幹線新大阪－博多、北陸新幹線敦賀－上越妙高、宮島渡輪連續 7 天；要外國護照、短期滯在。" },
   rp_jrw_hiroshima_yamaguchi: { file: "jrw-hiroshima-yamaguchi.ts", exportName: "JRW_HIROSHIMA_YAMAGUCHI", id: "pass_RAIL_JRW_HY5", cities: ["廣島", "福岡"], region: "廣島＋山口＋福岡", category: "transport",

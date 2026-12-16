@@ -104,6 +104,11 @@ const FIXES: Record<string, GeoScopeFix[]> = {
     { rule: 0, was: "map_area", areas: ["geo_jp_jr_kansai_hokuriku"], certainty: "stated" },
     { rule: 6, was: "map_area", areas: ["geo_jp_jr_kansai_hokuriku"], certainty: "stated" },
   ],
+  // 北陸拱型 Pass（2026-12-16）：範圍照 JR 東日本頁有站名的地圖算；第 0 條在來線、第 2 條範圍內特急對號座
+  pass_RAIL_JRW_ARCH7: [
+    { rule: 0, was: "map_area", areas: ["geo_jp_jr_hokuriku_arch"], certainty: "stated" },
+    { rule: 2, was: "map_area", areas: ["geo_jp_jr_hokuriku_arch"], certainty: "stated" },
+  ],
   pass_RAIL_JRW_ALL7: [
     { rule: 0, was: "map_area", areas: ["geo_jp_jr_west_all"], certainty: "stated" },
     { rule: 6, was: "map_area", areas: ["geo_jp_jr_west_all"], certainty: "stated" },

@@ -6333,5 +6333,26 @@
       }
     ],
     "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "rp_jrw_hokuriku_arch": {
+    "name": "JR 西日本／JR 東日本 Hokuriku Arch Pass 7 日",
+    "focus": "只填 Hokuriku Arch Pass 成人 7 日。範圍只畫在地圖圖片（JR 東日本頁的地圖有站名）；JR 西日本頁尾「See also other passes」是其他票，不要讀。",
+    "files": [
+      {
+        "id": "jrw_arch",
+        "tier": "terms",
+        "name": "Hokuriku Arch Pass | West Japan Railway Company",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/other/hokuriku-arch-pass/",
+        "file": "【大範圍】JR西日本 Hokuriku Arch Pass（2026-12-16）.html"
+      },
+      {
+        "id": "jre_arch",
+        "tier": "terms",
+        "name": "Hokuriku Arch Pass | Find Your Pass | JR-EAST",
+        "url": "https://www.jreast.co.jp/en/multi/pass/hokurikuarch.html",
+        "file": "【大範圍】JR東日本 Hokuriku Arch Pass（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:05:00Z"
   }
 }
