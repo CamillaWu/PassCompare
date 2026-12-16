@@ -95,6 +95,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 換日時間與每天可用時段（契約 v3.31，決定 67）。讀條款的 prompt 還沒教 AI 填這兩欄（AI prompt 清單），
    * 所以照契約第三十二節「四張票怎麼寫」寫在這裡，publish 時寫進去；時段的引文照樣要逐字在原文裡
    */
+  /**
+   * 排除的路線在 Google 路線資料裡的短名（2026-12-16 布達佩斯、布拉格加）。
+   * 為什麼：引擎比排除用「業者＋路線名」包含條款原名，條款寫「100E Airport Express」，Google 給的路線名多半只有「100E」，
+   * 對不到就會把機場快線當成涵蓋（過度樂觀）。這裡照原文裡出現的短名，多放一筆同引文的排除；key 是條款的排除原名
+   */
+  exclusionShortNames?: Record<string, string[]>;
   dayBoundary?: string;
   hoursOfUse?: { from?: string; until?: string; weekdays?: number[]; evidence?: { sourceId: string; quote: string }[] }[] }> = {
   hakodate: {
@@ -711,6 +717,35 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "河口湖・西湖・本栖湖周遊巴士", passName: "1 日", summary: "河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士 1 天；手機票。" },
   kg_lake_bus_2d: { file: "kawaguchiko-lake-bus-2d.ts", exportName: "KAWAGUCHIKO_LAKE_BUS_2D", id: "pass_TRN_KGC_LAKEBUS2", cities: ["河口湖"], category: "transport",
     groupName: "河口湖・西湖・本栖湖周遊巴士", passName: "2 日", summary: "河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士連續 2 天；手機票。" },
+  // 2026-12-16 布達佩斯＋布拉格（12-09 照規則挑官方票：BKK 發行的 Budapest Card、市府觀光局的 Prague Visitor Pass、兩市交通局的 24／72 小時票）。
+  // 12-10 對話中的 Sonnet 5.5 讀（決定 66），程式檢查只有 BKK 交通票的 VOLÁN 郊區巴士沒過（讀的人標「沒寫清楚」，照 tolerate 放行＝當不確定）。
+  // 上線前另用 Claude API 盲讀核對一次（12-16 Camilla 要求：只讀過一次的不直接上線）。價格一律原價（官網 -10% 是 2027-01-04 前的促銷）
+  bp_card_24h: { file: "budapest-card-24h.ts", exportName: "BUDAPEST_CARD_24H", id: "pass_ATT_BUD_BC24", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "24 小時", summary: "布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 24 小時。2026 版卡用到 2027-04-30。" },
+  bp_card_48h: { file: "budapest-card-48h.ts", exportName: "BUDAPEST_CARD_48H", id: "pass_ATT_BUD_BC48", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "48 小時", summary: "布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 48 小時。2026 版卡用到 2027-04-30。" },
+  bp_card_72h: { file: "budapest-card-72h.ts", exportName: "BUDAPEST_CARD_72H", id: "pass_ATT_BUD_BC72", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "72 小時", summary: "布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 72 小時。2026 版卡用到 2027-04-30。" },
+  bp_card_96h: { file: "budapest-card-96h.ts", exportName: "BUDAPEST_CARD_96H", id: "pass_ATT_BUD_BC96", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "96 小時", summary: "布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 96 小時。2026 版卡用到 2027-04-30。" },
+  bp_card_72h_plus: { file: "budapest-card-72h-plus.ts", exportName: "BUDAPEST_CARD_72H_PLUS", id: "pass_ATT_BUD_BC72P", cities: ["布達佩斯"], category: "attraction",
+    groupName: "Budapest Card", passName: "72 小時 PLUS", summary: "72 小時卡的全部內容，再加 100E 機場快線 2 趟、布達城堡纜車一次。2026 版卡用到 2027-04-30。" },
+  bp_card_72h_flexi: { file: "budapest-card-72h-flexi.ts", exportName: "BUDAPEST_CARD_72H_FLEXI", id: "pass_ATT_BUD_BC72F", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "72 小時 FLEXI", summary: "BKK 大眾運輸 72 小時，加 7 項任選 5 項（盧卡奇溫泉、徒步導覽、民俗晚餐秀、城堡巴士、遊船 4 選 1、景點 4 選 1；100E 機場快線那項不算錢）。" },
+  bkk_24h: { file: "bkk-24h.ts", exportName: "BKK_24H", id: "pass_TRN_BUD_BKK24", cities: ["布達佩斯"], exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "BKK 布達佩斯交通票", passName: "24 小時", summary: "布達佩斯 BKK 地鐵、電車、公車與市內 HÉV、MÁV 火車 24 小時無限搭；不含 100E 機場快線。" },
+  bkk_72h: { file: "bkk-72h.ts", exportName: "BKK_72H", id: "pass_TRN_BUD_BKK72", cities: ["布達佩斯"], exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "BKK 布達佩斯交通票", passName: "72 小時", summary: "布達佩斯 BKK 地鐵、電車、公車與市內 HÉV、MÁV 火車 72 小時無限搭；不含 100E 機場快線。" },
+  pvp_48h: { file: "prague-visitor-pass-48h.ts", exportName: "PRAGUE_VISITOR_PASS_48H", id: "pass_ATT_PRG_PVP48", cities: ["布拉格"], category: "attraction",
+    groupName: "Prague Visitor Pass", passName: "48 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 48 小時。" },
+  pvp_72h: { file: "prague-visitor-pass-72h.ts", exportName: "PRAGUE_VISITOR_PASS_72H", id: "pass_ATT_PRG_PVP72", cities: ["布拉格"], category: "attraction",
+    groupName: "Prague Visitor Pass", passName: "72 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 72 小時。" },
+  pvp_120h: { file: "prague-visitor-pass-120h.ts", exportName: "PRAGUE_VISITOR_PASS_120H", id: "pass_ATT_PRG_PVP120", cities: ["布拉格"], category: "attraction",
+    groupName: "Prague Visitor Pass", passName: "120 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 120 小時。" },
+  pid_24h: { file: "pid-24h.ts", exportName: "PID_24H", id: "pass_TRN_PRG_PID24", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
+    groupName: "PID 布拉格交通票", passName: "24 小時", summary: "布拉格市內地鐵、電車、公車、渡輪、火車與佩特任纜車 24 小時無限搭（App 價）；不含 AE 機場快線、歷史電車。" },
+  pid_72h: { file: "pid-72h.ts", exportName: "PID_72H", id: "pass_TRN_PRG_PID72", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
+    groupName: "PID 布拉格交通票", passName: "72 小時", summary: "布拉格市內地鐵、電車、公車、渡輪、火車與佩特任纜車 72 小時無限搭（App 價）；不含 AE 機場快線、歷史電車。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -1131,6 +1166,16 @@ function publish(key: string) {
     }
     if (action === "keep" && !inA) log.push(`加進來（只有第 2 次讀到、已確認）：${u.text.slice(0, 50)}`);
     if (!inA) list.push(target);
+  }
+  // 排除路線的短名（見 OUTPUT 的 exclusionShortNames）：短名一定要逐字出現在原本的引文裡，才不是自己編的
+  for (const [full, shorts] of Object.entries(cfg.exclusionShortNames ?? {})) {
+    const ex = (tc.exclusions ?? []).find((e: any) => e.nameInTerms === full);
+    if (!ex) throw new Error(`exclusionShortNames：找不到排除「${full}」`);
+    for (const short of shorts) {
+      if (!ex.evidence?.some((ev: any) => ev.quote.includes(short))) throw new Error(`exclusionShortNames：「${short}」不在「${full}」的引文裡`);
+      if (!tc.exclusions.some((e: any) => e.nameInTerms === short)) tc.exclusions.push({ ...ex, nameInTerms: short, note: `${ex.note ?? full}（Google 路線名多半只寫「${short}」）` });
+    }
+    log.push(`排除加短名：${full} → ${shorts.join("、")}`);
   }
   // 業者的當地名稱（路線資料用日文）
   for (const r of tc.rules ?? []) for (const op of r.operators ?? [])

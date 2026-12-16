@@ -2441,6 +2441,102 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const vis = pick(run(only("pass_TRN_PAR_VISITE1"), rideDay, "2027-05-20", legs), "pass_TRN_PAR_VISITE1");
     check("Paris Visite 1 日含機場：地鐵、RER 都涵蓋，TGV 不含 → 30.6＋80＝€110.6", vis?.price_total === 110.6, String(vis?.price_total));
   }
+  console.log("\n布達佩斯、布拉格（2026-12-16 接上：通票對話讀 13 張＋API 盲讀核對、景點官網價）");
+  {
+    const bud = getMockData("budapest"), prg = getMockData("prague");
+    check("布達佩斯是福林、布拉格是克朗，都用 Google 路線、不帶 MOCK_DATA",
+      bud.locationInfo.currencyCode === "HUF" && prg.locationInfo.currencyCode === "CZK" && [bud, prg].every(d => d.locationInfo.routeProvider === "google" && !d.meta.flags.includes("MOCK_DATA")));
+    check("每個景點都通過契約格式檢查、有座標、有官網", [bud, prg].every(d => d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite)));
+    check("布達城堡、李斯特機場歸布達佩斯；布拉格城堡、哈維爾機場歸布拉格；維也納還是奧地利",
+      [{ lat: 47.4952, lng: 19.0396 }, { lat: 47.4369, lng: 19.2556 }].every(p => findRegion(p)?.key === "budapest") && [{ lat: 50.0911, lng: 14.4016 }, { lat: 50.1008, lng: 14.26 }].every(p => findRegion(p)?.key === "prague") && findRegion({ lat: 48.2082, lng: 16.3738 })?.key === "austria");
+    // 條款原名有「‒」「–」兩種破折號，名稱比對不把它們當成一樣：每種寫法都要放進別名
+    const terms: [SearchResults, string, string][] = [
+      [bud, "Budapest History Museum ‒ Castle Museum", "tkt_BUD_CASTLE_MUSEUM"], [bud, "Budapest History Museum – Castle Museum and the St. Stephen’s Hall", "tkt_BUD_CASTLE_MUSEUM"],
+      [bud, "Hungarian National Gallery", "tkt_BUD_MNG"], [bud, "Museum of Fine Arts", "tkt_BUD_MFAB"], [bud, "St. Lukács Thermal Bath and Swimming Pool", "tkt_BUD_LUKACS"],
+      [bud, "Lukács Thermal Bath", "tkt_BUD_LUKACS"], [bud, "Széchenyi Thermal Bath and Swimming Pool", "tkt_BUD_SZECHENYI"], [bud, "Buda Castle Funicular", "tkt_BUD_SIKLO"], [bud, "Memento Park ‒ Statue Park Museum", "tkt_BUD_MEMENTO"],
+      [prg, "Prague Castle", "tkt_PRG_CASTLE"], [prg, "Old Town Hall with Astronomical Clock", "tkt_PRG_OLD_TOWN_HALL"], [prg, "Petrin Lookout Tower", "tkt_PRG_PETRIN"],
+      [prg, "The Clementinum", "tkt_PRG_CLEMENTINUM"], [prg, "Prague Jewish Town Route", "tkt_PRG_JEWISH"], [prg, "Prague TV tower Zizkov Television Tower", "tkt_PRG_ZIZKOV"],
+    ];
+    const misses = terms.filter(([d, n, tid]) => matchName(n, d.attractions).ticketId !== tid);
+    check("Budapest Card、Prague Visitor Pass 條款原名對得到門票", misses.length === 0, JSON.stringify(misses.map(([, n]) => n)));
+    check("國家博物館（布拉格）不會被 National Museum of Agriculture 對到", matchName("National Museum of Agriculture", prg.attractions).ticketId !== "tkt_PRG_NM");
+    const read = [...bud.passes, ...prg.passes].filter(p => p.review?.method === "autocheck+session_read");
+    check("13 張都標 autocheck+session_read", read.length === 13, String(read.length));
+    check("Budapest Card 24／48／72／96h 17,990／23,990／29,990／38,990、PLUS 39,990、FLEXI 27,990、BKK 2,750／5,750 Ft（原價，不是 -10% 促銷價）",
+      [["_BC24", 17990], ["_BC48", 23990], ["_BC72", 29990], ["_BC96", 38990], ["_BC72P", 39990], ["_BC72F", 27990], ["_BKK24", 2750], ["_BKK72", 5750]].every(([k, pr]) => bud.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(bud.passes.map(p => [p.id, p.price])));
+    check("Prague Visitor Pass 48／72／120h 2,700／3,300／3,900、PID 24／72h 140／340 Kč",
+      [["_PVP48", 2700], ["_PVP72", 3300], ["_PVP120", 3900], ["_PID24", 140], ["_PID72", 340]].every(([k, pr]) => prg.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(prg.passes.map(p => [p.id, p.price])));
+
+    // 手算（布達佩斯，2027-03-18；Budapest Card 2026 版用到 2027-04-30，5 月的行程不能用）：第 1 天城堡博物館 3,800＋國家美術館 3,200＋城堡纜車 4,500；
+    // 第 2 天美術館 5,800＋盧卡奇溫泉 7,000＋塞切尼溫泉 13,200＋恐怖之屋 4,000 → 單買 41,500
+    const only = (d: SearchResults, id: string) => ({ ...d, passes: d.passes.filter(p => p.id === id) });
+    const pick = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
+    const budTrip: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_BUD_CASTLE_MUSEUM"), ticket("tkt_BUD_MNG"), ticket("tkt_BUD_SIKLO")] },
+      { dayIndex: 2, items: [ticket("tkt_BUD_MFAB"), ticket("tkt_BUD_LUKACS"), ticket("tkt_BUD_SZECHENYI"), ticket("tkt_BUD_TERROR")] },
+    ];
+    const b48 = run(only(bud, "pass_ATT_BUD_BC48"), budTrip, "2027-03-18");
+    const budBase = b48.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("布達佩斯全部單買 41,500 Ft", budBase.price_total === 41500, String(budBase.price_total));
+    // 48 小時卡含城堡博物館、國家美術館、美術館、盧卡奇；塞切尼打 8 折（20% Discount，契約 v3.22 決定 58 算錢；
+    // 對話讀原本放在只顯示的優惠，API 盲讀核對抓到，12-16 改）；纜車、恐怖之屋自付 → 23,990＋4,500＋10,560＋4,000＝43,050
+    const bc48 = pick(b48, "pass_ATT_BUD_BC48");
+    check("Budapest Card 48h：23,990＋纜車 4,500＋塞切尼 8 折 10,560＋恐怖之屋 4,000＝43,050 Ft", bc48?.price_total === 43050, String(bc48?.price_total));
+    // PLUS 多含纜車一趟 → 39,990＋10,560＋4,000＝54,550
+    const plus = pick(run(only(bud, "pass_ATT_BUD_BC72P"), budTrip, "2027-03-18"), "pass_ATT_BUD_BC72P");
+    check("Budapest Card 72h PLUS 多含城堡纜車：39,990＋塞切尼 8 折 10,560＋4,000＝54,550 Ft", plus?.price_total === 54550, String(plus?.price_total));
+    // FLEXI 7 選 5：盧卡奇（第 1 項）＋第 7 項 4 館選 1（選最貴的城堡博物館 3,800，國家美術館照付）。美術館不在 FLEXI 清單
+    // → 27,990＋國家美術館 3,200＋纜車 4,500＋美術館 5,800＋塞切尼 13,200＋恐怖之屋 4,000＝58,690
+    const flexi = pick(run(only(bud, "pass_ATT_BUD_BC72F"), budTrip, "2027-03-18"), "pass_ATT_BUD_BC72F");
+    check("FLEXI：第 7 項 4 館只能選 1（城堡博物館），國家美術館照付 → 58,690 Ft", flexi?.price_total === 58690, String(flexi?.price_total));
+
+    // 交通：BKK 地鐵 600、100E 機場快線 2,200（排除；Google 路線名只寫 100E，靠短名排除）
+    const budLegs: LegInput[] = [
+      { dayIndex: 1, fromName: "機場", toName: "飯店", status: "ok", options: [{ minutes: 40, fare: 2200, steps: [{ mode: "bus", operatorName: "BKK", lineName: "100E", minutes: 35, fromStop: { name: "Liszt Ferenc Airport", lat: 47.4386, lng: 19.2556 }, toStop: { name: "Deák Ferenc tér", lat: 47.4977, lng: 19.0545 } }] }] },
+      { dayIndex: 1, fromName: "飯店", toName: "英雄廣場", status: "ok", options: [{ minutes: 15, fare: 600, steps: [{ mode: "subway", operatorName: "BKV", lineName: "M1", minutes: 10, fromStop: { name: "Vörösmarty tér", lat: 47.4965, lng: 19.0503 }, toStop: { name: "Hősök tere", lat: 47.5146, lng: 19.0778 } }] }] },
+    ];
+    const rideDay: ItineraryDay[] = [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }];
+    const bkk = pick(run(only(bud, "pass_TRN_BUD_BKK24"), rideDay, "2027-05-20", budLegs), "pass_TRN_BUD_BKK24");
+    check("BKK 24h：地鐵涵蓋（BKV 是 BKK 的別名），100E 機場快線不含 → 2,750＋2,200＝4,950 Ft", bkk?.price_total === 4950, String(bkk?.price_total));
+    // 條款寫「布達佩斯行政區界內」（API 盲讀核對抓到對話讀漏了邊界）：HÉV H5 開到市界外的聖安德烈，那段要自付。
+    // 市區 Batthyány tér → 市界內的 Békásmegyer 也是 H5，算涵蓋；Békásmegyer 離市界不到 500 公尺 → 不確定
+    const hev = (toName: string, lat: number, lng: number, fare: number): LegInput => ({ dayIndex: 1, fromName: "飯店", toName, status: "ok",
+      options: [{ minutes: 40, fare, steps: [{ mode: "rail", operatorName: "MÁV-HÉV", lineName: "H5", minutes: 40, fromStop: { name: "Batthyány tér", lat: 47.5068, lng: 19.0390 }, toStop: { name: toName, lat, lng } }] }] });
+    const szt = pick(run(only(bud, "pass_TRN_BUD_BKK24"), rideDay, "2027-05-20", [hev("Szentendre", 47.6694, 19.0756, 1000)]), "pass_TRN_BUD_BKK24");
+    check("BKK 24h：HÉV 開到市界外的聖安德烈不涵蓋（整段自付時票用不上、不列方案；列出就是 2,750＋1,000＝3,750 Ft）", !szt || szt.price_total === 3750, String(szt?.price_total));
+    const romai = pick(run(only(bud, "pass_TRN_BUD_BKK24"), rideDay, "2027-05-20", [hev("Rómaifürdő", 47.5732, 19.0485, 600)]), "pass_TRN_BUD_BKK24");
+    check("BKK 24h：HÉV 市界內（Rómaifürdő）涵蓋 → 2,750 Ft", romai?.price_total === 2750, String(romai?.price_total));
+
+    // 手算（布拉格，2027-05-20）：第 1 天城堡 450＋羅布科維茲宮 380＋羅瑞塔 280＋佩特任瞭望塔 250；
+    // 第 2 天舊市政廳 350＋猶太博物館 600＋克萊門特學院 380＋國家博物館 360 → 單買 3,050
+    const prgTrip: ItineraryDay[] = [
+      { dayIndex: 1, items: [ticket("tkt_PRG_CASTLE"), ticket("tkt_PRG_LOBKOWICZ"), ticket("tkt_PRG_LORETA"), ticket("tkt_PRG_PETRIN")] },
+      { dayIndex: 2, items: [ticket("tkt_PRG_OLD_TOWN_HALL"), ticket("tkt_PRG_JEWISH"), ticket("tkt_PRG_CLEMENTINUM"), ticket("tkt_PRG_NM")] },
+    ];
+    const p48 = run(only(prg, "pass_ATT_PRG_PVP48"), prgTrip, "2027-05-20");
+    const prgBase = p48.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+    check("布拉格全部單買 3,050 Kč", prgBase.price_total === 3050, String(prgBase.price_total));
+    // Prague Visitor Pass 48h 包下前 7 個，國家博物館不在清單 → 2,700＋360＝3,060（比單買貴 10，不該推薦）
+    const pvp = pick(p48, "pass_ATT_PRG_PVP48");
+    check("Prague Visitor Pass 48h：2,700＋國家博物館 360＝3,060 Kč（比單買貴，不推薦）", pvp?.price_total === 3060 && bestPlan(p48.results)?.planId === "baseline_pay_as_you_go", `${pvp?.price_total} / ${bestPlan(p48.results)?.planId}`);
+    // 交通：地鐵 36、AE 機場快線 100（PID 票不含；Google 路線名只寫 AE）
+    const prgLegs: LegInput[] = [
+      { dayIndex: 1, fromName: "機場", toName: "中央車站", status: "ok", options: [{ minutes: 35, fare: 100, steps: [{ mode: "bus", operatorName: "Dopravní podnik hl. m. Prahy", lineName: "AE", minutes: 30, fromStop: { name: "Letiště Václava Havla", lat: 50.1008, lng: 14.2632 }, toStop: { name: "Hlavní nádraží", lat: 50.0831, lng: 14.4353 } }] }] },
+      { dayIndex: 1, fromName: "中央車站", toName: "飯店", status: "ok", options: [{ minutes: 10, fare: 36, steps: [{ mode: "subway", operatorName: "Dopravní podnik hl. m. Prahy", lineName: "C", minutes: 5, fromStop: { name: "Hlavní nádraží", lat: 50.0831, lng: 14.4353 }, toStop: { name: "I. P. Pavlova", lat: 50.0753, lng: 14.4304 } }] }] },
+    ];
+    const pid = pick(run(only(prg, "pass_TRN_PRG_PID24"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-20", prgLegs), "pass_TRN_PRG_PID24");
+    check("PID 24h：地鐵涵蓋，AE 機場快線不含 → 140＋100＝240 Kč", pid?.price_total === 240, String(pid?.price_total));
+    const pvpRide = pick(run(only(prg, "pass_ATT_PRG_PVP48"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-20", prgLegs), "pass_ATT_PRG_PVP48");
+    // Prague Visitor Pass 含 AE 機場快線（條款另列一條「Airport Express」）。Google 路線名只寫 AE 時對不到那條，
+    // 但「Prague public transport 全線公車」那條已涵蓋 DPP 的 AE，結果一樣是涵蓋（跟官網說法相符）
+    check("Prague Visitor Pass 含交通（DPP 是別名）：地鐵、AE 機場快線都涵蓋 → 2,700 Kč", pvpRide?.price_total === 2700, String(pvpRide?.price_total));
+    // 布拉格市界外（卡爾修坦城堡方向的郊區公車）不涵蓋：PID 票、Prague Visitor Pass 都只限市內
+    const kst: LegInput = { dayIndex: 1, fromName: "飯店", toName: "卡爾修坦", status: "ok", options: [{ minutes: 50, fare: 60, steps: [{ mode: "bus", operatorName: "Dopravní podnik hl. m. Prahy", lineName: "311", minutes: 50, fromStop: { name: "Smíchovské nádraží", lat: 50.0606, lng: 14.4089 }, toStop: { name: "Karlštejn", lat: 49.9395, lng: 14.1886 } }] }] };
+    const pidOut = pick(run(only(prg, "pass_TRN_PRG_PID24"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-20", [kst]), "pass_TRN_PRG_PID24");
+    check("PID 24h：開到市界外（卡爾修坦）那段不涵蓋（票用不上、不列方案；列出就是 140＋60＝200 Kč）", !pidOut || pidOut.price_total === 200, String(pidOut?.price_total));
+    const late = run(only(bud, "pass_ATT_BUD_BC48"), budTrip, "2027-05-20");
+    check("2027-05 的行程用不了 Budapest Card 2026 版（卡片用到 2027-04-30）", !pick(late, "pass_ATT_BUD_BC48") || pick(late, "pass_ATT_BUD_BC48")!.price_total > 43050, String(pick(late, "pass_ATT_BUD_BC48")?.price_total));
+  }
   console.log("\n德國：慕尼黑＋新天鵝堡、柏林（2026-12-11 接進網站）");
   {
     const d = getMockData("germany");

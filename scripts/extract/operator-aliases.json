@@ -164,5 +164,49 @@
   ],
   "那覇バス": [
     "那覇バス株式会社"
+  ],
+  "BKK": [
+    "BKV",
+    "BKV Zrt.",
+    "Budapesti Közlekedési Központ",
+    "Budapesti Közlekedési Zrt.",
+    "Budapest Transport Centre"
+  ],
+  "HÉV": [
+    "MÁV-HÉV",
+    "MÁV-HÉV Zrt.",
+    "HÉV"
+  ],
+  "MÁV": [
+    "MÁV-START",
+    "MÁV Személyszállítási Zrt.",
+    "MÁV-csoport",
+    "MÁV Group"
+  ],
+  "GYSEV": [
+    "GYSEV Zrt.",
+    "Győr-Sopron-Ebenfurti Vasút"
+  ],
+  "VOLÁN": [
+    "Volánbusz",
+    "Volánbusz Zrt."
+  ],
+  "Prague public transport": [
+    "PID",
+    "Pražská integrovaná doprava",
+    "DPP",
+    "Dopravní podnik hl. m. Prahy",
+    "Dopravní podnik hlavního města Prahy",
+    "Prague Integrated Transport",
+    "Prague Public Transport Company"
+  ],
+  "PID": [
+    "PID",
+    "Pražská integrovaná doprava",
+    "DPP",
+    "Dopravní podnik hl. m. Prahy",
+    "Dopravní podnik hlavního města Prahy",
+    "Prague Integrated Transport",
+    "Prague Public Transport Company"
   ]
 }
