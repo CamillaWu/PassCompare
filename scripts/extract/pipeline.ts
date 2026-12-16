@@ -749,6 +749,27 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "PID 布拉格交通票", passName: "24 小時", summary: "布拉格市內地鐵、電車、公車、渡輪、火車與佩特任纜車 24 小時無限搭（App 價）；不含 AE 機場快線、歷史電車。" },
   pid_72h: { file: "pid-72h.ts", exportName: "PID_72H", id: "pass_TRN_PRG_PID72", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
     groupName: "PID 布拉格交通票", passName: "72 小時", summary: "布拉格市內地鐵、電車、公車、渡輪、火車與佩特任纜車 72 小時無限搭（App 價）；不含 AE 機場快線、歷史電車。" },
+  // 2026-12-16 區域型通票補缺口（Camilla 選乙，PRD 4.2）：對話中的 Claude 讀官方原文。
+  // 全九州 5／7 日、北海道 7／10 日跟已讀的那張同一頁、規則一字不差，只差價格與效期，用 variantOf（同瑞士）。
+  // 北海道 5 日那份上線檔的說明是後來翻成中文的（批次裡留的是英文），7／10 日 publish 後照 5 日那份換成中文，只改天數、價格、車站價
+  rp_jr_kyushu_all_3: { file: "jr-kyushu-all-3.ts", exportName: "JR_KYUSHU_ALL_3", id: "pass_RAIL_KYU_ALL3", cities: ["福岡", "北九州", "由布院", "別府", "熊本", "阿蘇"], region: "九州", category: "transport",
+    groupName: "JR 九州鐵路周遊券", passName: "全九州 3 日", summary: "九州全區 JR 九州（含九州新幹線博多～鹿兒島中央、西九州新幹線）連續 3 天；不含博多～小倉的山陽新幹線。限外國旅客。" },
+  rp_jr_kyushu_all_5: { file: "jr-kyushu-all-5.ts", exportName: "JR_KYUSHU_ALL_5", id: "pass_RAIL_KYU_ALL5", cities: ["福岡", "北九州", "由布院", "別府", "熊本", "阿蘇"], region: "九州", category: "transport",
+    groupName: "JR 九州鐵路周遊券", passName: "全九州 5 日", summary: "九州全區 JR 九州（含九州新幹線博多～鹿兒島中央、西九州新幹線）連續 5 天；不含博多～小倉的山陽新幹線。限外國旅客。",
+    variantOf: { key: "rp_jr_kyushu_all_3", price: 24000, validity: { type: "consecutive_days", days: 5 } } },
+  rp_jr_kyushu_all_7: { file: "jr-kyushu-all-7.ts", exportName: "JR_KYUSHU_ALL_7", id: "pass_RAIL_KYU_ALL7", cities: ["福岡", "北九州", "由布院", "別府", "熊本", "阿蘇"], region: "九州", category: "transport",
+    groupName: "JR 九州鐵路周遊券", passName: "全九州 7 日", summary: "九州全區 JR 九州（含九州新幹線博多～鹿兒島中央、西九州新幹線）連續 7 天；不含博多～小倉的山陽新幹線。限外國旅客。",
+    variantOf: { key: "rp_jr_kyushu_all_3", price: 26000, validity: { type: "consecutive_days", days: 7 } } },
+  rp_hokkaido_rail_7: { file: "hokkaido-rail-pass-7.ts", exportName: "HOKKAIDO_RAIL_PASS_7", id: "pass_RAIL_HOKKAIDO7", cities: ["札幌", "函館", "洞爺湖"], region: "北海道",
+    groupName: "北海道鐵路周遊券 (Hokkaido Rail Pass)", passName: "連續7日", summary: "JR 北海道全線（不含北海道新幹線、道南漁火鐵道）與部分 JR 北海道巴士，連續 7 天。",
+    variantOf: { key: "hokkaido_rail", price: 28000, validity: { type: "consecutive_days", days: 7 } } },
+  rp_hokkaido_rail_10: { file: "hokkaido-rail-pass-10.ts", exportName: "HOKKAIDO_RAIL_PASS_10", id: "pass_RAIL_HOKKAIDO10", cities: ["札幌", "函館", "洞爺湖"], region: "北海道",
+    groupName: "北海道鐵路周遊券 (Hokkaido Rail Pass)", passName: "連續10日", summary: "JR 北海道全線（不含北海道新幹線、道南漁火鐵道）與部分 JR 北海道巴士，連續 10 天。",
+    variantOf: { key: "hokkaido_rail", price: 37000, validity: { type: "consecutive_days", days: 10 } } },
+  rp_sapporo_noboribetsu: { file: "sapporo-noboribetsu-area.ts", exportName: "SAPPORO_NOBORIBETSU_AREA", id: "pass_RAIL_HKD_NOBO4", cities: ["札幌", "小樽", "登別"], region: "北海道", category: "transport",
+    groupName: "JR 北海道 Area Pass", passName: "札幌登別 4 日", summary: "新千歲機場、札幌、小樽、岩見澤、登別一帶 JR 北海道連續 4 天（不含洞爺）；不含 JR 北海道巴士、札幌市電與地下鐵。" },
+  rp_sapporo_furano: { file: "sapporo-furano-area.ts", exportName: "SAPPORO_FURANO_AREA", id: "pass_RAIL_HKD_FURA4", cities: ["札幌", "小樽", "富良野", "美瑛", "旭川"], region: "北海道", category: "transport",
+    groupName: "JR 北海道 Area Pass", passName: "札幌富良野 4 日", summary: "新千歲機場、札幌、小樽、旭川、美瑛、富良野一帶 JR 北海道連續 4 天（不含 TOMAMU）；不含 JR 北海道巴士、札幌市電與地下鐵。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────

@@ -5,6 +5,10 @@ import { applyGeoScopes } from "./geo-scopes";
 import { applyRouteScopes } from "./route-scopes";
 import { HAKODATE_1DAY } from "./extracted/hakodate-1day";
 import { HOKKAIDO_RAIL_PASS_5 } from "./extracted/hokkaido-rail-pass-5";
+import { HOKKAIDO_RAIL_PASS_7 } from "./extracted/hokkaido-rail-pass-7";
+import { HOKKAIDO_RAIL_PASS_10 } from "./extracted/hokkaido-rail-pass-10";
+import { SAPPORO_NOBORIBETSU_AREA } from "./extracted/sapporo-noboribetsu-area";
+import { SAPPORO_FURANO_AREA } from "./extracted/sapporo-furano-area";
 import { JR_EAST_SOUTH_HOKKAIDO } from "./extracted/jr-east-south-hokkaido";
 import { JR_TOHOKU_SOUTH_HOKKAIDO } from "./extracted/jr-tohoku-south-hokkaido";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
@@ -766,6 +770,11 @@ export const HOKKAIDO_DATA: CityData = {
   passes: [
     // 2026-11-26：大範圍通票改由 AI 讀官方條款產生（程式檢查＋AI 核對，PRD 4.2），取代原本手寫的 Hokkaido Rail Pass
     HOKKAIDO_RAIL_PASS_5,
+    // 2026-12-16 區域型通票補缺口：同一頁的 7／10 日（只差價格與效期）與札幌兩張 Area Pass（範圍照手冊圖展開成站清單，route-scopes.ts）
+    HOKKAIDO_RAIL_PASS_7,
+    HOKKAIDO_RAIL_PASS_10,
+    SAPPORO_NOBORIBETSU_AREA,
+    SAPPORO_FURANO_AREA,
     JR_EAST_SOUTH_HOKKAIDO,
     JR_TOHOKU_SOUTH_HOKKAIDO,
     JAPAN_RAIL_PASS_7,

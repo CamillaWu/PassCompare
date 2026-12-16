@@ -3,6 +3,9 @@ import type { CityData } from "./data";
 import { KANMON_CLOVER } from "./fukuoka-kanmon";
 import { SSNK } from "./extracted/ssnk";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
+import { JR_KYUSHU_ALL_3 } from "./extracted/jr-kyushu-all-3";
+import { JR_KYUSHU_ALL_5 } from "./extracted/jr-kyushu-all-5";
+import { JR_KYUSHU_ALL_7 } from "./extracted/jr-kyushu-all-7";
 import { FUKUOKA_CITYPASS_CITY } from "./extracted/fukuoka-citypass-city";
 import { FUKUOKA_CITYPASS_DAZAIFU } from "./extracted/fukuoka-citypass-dazaifu";
 import { FUKUOKA_SUBWAY_1DAY } from "./extracted/fukuoka-subway-1day";
@@ -129,7 +132,7 @@ export const FUKUOKA_DATA: CityData = {
     KANMON_CLOVER, SSNK,
     FUKUOKA_CITYPASS_CITY, FUKUOKA_CITYPASS_DAZAIFU, FUKUOKA_SUBWAY_1DAY, FUKUOKA_NISHITETSU_DAZAIFU_YANAGAWA, FUKUOKA_NISHITETSU_1DAY,
     FUKUOKA_JR_KYUSHU_NORTH_3, FUKUOKA_JR_KYUSHU_NORTH_5, FUKUOKA_SUNQ_NORTH_2, FUKUOKA_SUNQ_NORTH_3, FUKUOKA_JR_MOBILE_WIDE, FUKUOKA_NISHITETSU_BUS_CITY,
-    // 2026-12-16 區域型通票補缺口：JR Pass 全國都能用（博多～關西的新幹線行程要能跟 SSNK 一起比）
-    JAPAN_RAIL_PASS_7,
+    // 2026-12-16 區域型通票補缺口：JR Pass 全國都能用（博多～關西的新幹線行程要能跟 SSNK 一起比）；全九州 3／5／7 日（福岡＋鹿兒島、宮崎這種跨南北的行程）
+    JAPAN_RAIL_PASS_7, JR_KYUSHU_ALL_3, JR_KYUSHU_ALL_5, JR_KYUSHU_ALL_7,
   ],
 };

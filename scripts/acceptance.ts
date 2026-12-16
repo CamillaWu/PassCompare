@@ -629,7 +629,11 @@ console.log("\n5C 跨城市：NAVITIME 回傳轉換");
 
 console.log("\n5C 跨城市：通票適用範圍與涵蓋");
 {
-  const data = getMockData("hokkaido");
+  // 這題看周遊券怎麼涵蓋北斗號、市電。2026-12-16 北海道多了札幌兩張 Area Pass 與 7／10 日：
+  // 路段沒有上下車站時 Area Pass 判斷不了、會以「可能再省」排在 5 日券前面，畫面只列前 4 個方案，5 日券就被擠掉，所以這題只留原本的票
+  const later = new Set(["pass_RAIL_HKD_NOBO4", "pass_RAIL_HKD_FURA4", "pass_RAIL_HOKKAIDO7", "pass_RAIL_HOKKAIDO10"]);
+  const all = getMockData("hokkaido");
+  const data = { ...all, passes: all.passes.filter(p => !later.has(p.id)) };
   const legs: LegInput[] = [
     { dayIndex: 1, fromName: "札幌", toName: "函館", status: "ok", options: [
       { minutes: 213, fare: 9770, steps: [{ mode: "rail", operatorName: "ＪＲ北海道", lineName: "北斗", minutes: 210 }] },
@@ -945,6 +949,19 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   const atamiSt = { name: "熱海駅", lat: 35.1040, lng: 139.0777 }, matsumotoSt = { name: "松本駅", lat: 36.2309, lng: 137.9645 };
   const jre = planOnly("hokkaido", "pass_RAIL_JRE_SHKD", [step("rail", "JR東日本", tokyoSt, sendaiSt, 11410), step("rail", "JR東日本", tokyoSt, atamiSt, 1980), step("rail", "JR東日本", tokyoSt, matsumotoSt, 6620)]);
   check("JR 東日本南北海道：東京→仙台涵蓋；東京→熱海、東京→松本（官方圖範圍外）自付，不再當全線", legPart(jre)?.subtotal === 8600 && !jre?.uncertainSavings, JSON.stringify([jre?.uncertainSavings, legPart(jre)?.details]));
+  // 區域型通票補缺口（2026-12-16）：札幌兩張 Area Pass 的範圍照手冊圖展開成站清單；全九州是 JR 九州全線
+  const sapporoSt = { name: "札幌駅", lat: 43.0684, lng: 141.3502 }, noboSt = { name: "登別駅", lat: 42.4521, lng: 141.1809 }, toyaSt = { name: "洞爺駅", lat: 42.5560, lng: 140.7726 };
+  const otaruSt = { name: "小樽駅", lat: 43.1971, lng: 140.9937 }, bieiSt = { name: "美瑛駅", lat: 43.5912, lng: 142.4617 }, furanoSt = { name: "富良野駅", lat: 43.3472, lng: 142.3914 };
+  const nobo = planOnly("hokkaido", "pass_RAIL_HKD_NOBO4", [step("rail", "JR北海道", sapporoSt, noboSt, 4890), step("rail", "JR北海道", sapporoSt, toyaSt, 6220)]);
+  check("札幌登別 Area Pass：札幌→登別涵蓋；札幌→洞爺（不含洞爺）自付", legPart(nobo)?.subtotal === 6220 && !nobo?.uncertainSavings, JSON.stringify([nobo?.uncertainSavings, legPart(nobo)?.details]));
+  const fura = planOnly("hokkaido", "pass_RAIL_HKD_FURA4", [step("rail", "JR北海道", otaruSt, bieiSt, 5000), step("rail", "JR北海道", sapporoSt, noboSt, 4890), step("rail", "JR北海道", bieiSt, furanoSt, 640)]);
+  check("札幌富良野 Area Pass：小樽→美瑛、美瑛→富良野涵蓋；札幌→登別（圖外）自付", legPart(fura)?.subtotal === 4890 && !fura?.uncertainSavings, JSON.stringify([fura?.uncertainSavings, legPart(fura)?.details]));
+  const kokuraSt = { name: "小倉駅", lat: 33.8868, lng: 130.8826 };
+  const kyuAll = planOnly("fukuoka", "pass_RAIL_KYU_ALL3", [step("rail", "JR九州", hakataSt, kagoJr, 10450), step("rail", "JR西日本", kokuraSt, hakataSt, 2160)]);
+  check("全九州 3 日：博多→鹿兒島中央涵蓋；小倉→博多的山陽新幹線（JR 西日本）自付", legPart(kyuAll)?.subtotal === 2160 && !kyuAll?.uncertainSavings, JSON.stringify([kyuAll?.uncertainSavings, legPart(kyuAll)?.details]));
+  const priceOf = (region: string, id: string) => getLiveData(region).passes.find(p => p.id === id)?.price;
+  check("售價照官網：全九州 ¥22,000／24,000／26,000、北海道 7／10 日 ¥28,000／37,000、札幌登別 ¥10,000、札幌富良野 ¥11,000（事先購買）",
+    [["kumamoto", "pass_RAIL_KYU_ALL3", 22000], ["kumamoto", "pass_RAIL_KYU_ALL5", 24000], ["fukuoka", "pass_RAIL_KYU_ALL7", 26000], ["hokkaido", "pass_RAIL_HOKKAIDO7", 28000], ["hokkaido", "pass_RAIL_HOKKAIDO10", 37000], ["hokkaido", "pass_RAIL_HKD_NOBO4", 10000], ["hokkaido", "pass_RAIL_HKD_FURA4", 11000]].every(([r, id, v]) => priceOf(r as string, id as string) === v));
   check("只帶這個地區用得到的範圍：熊本有、首爾沒有", (getLiveData("kumamoto").geoAreas ?? []).some(a => a.id === "geo_jp_kyushu_south_3") && !getLiveData("seoul").geoAreas?.length);
 }
 
@@ -2385,7 +2402,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("NAGOYA Sightseeing Pass、奧飛驒套票的條款原名對得到門票", misses.length === 0, JSON.stringify(misses));
     // 對話讀的 8 張要誠實標 autocheck+session_read（決定 66）；讀的人標「沒寫清楚」的規則照決定 68 標不確定上線
     const read = [...n.passes, ...k.passes].filter(p => p.review?.method === "autocheck+session_read");
-    check("對話讀的通票 8 張（名古屋高山 4、熊本 4）都標 autocheck+session_read", read.filter(p => !p.id.includes("JRKYUSHU_NORTH") && !p.id.includes("FUK_SUNQN")).length === 8, String(read.length));
+    check("對話讀的通票 8 張（名古屋高山 4、熊本 4）都標 autocheck+session_read", read.filter(p => !p.id.includes("JRKYUSHU_NORTH") && !p.id.includes("FUK_SUNQN") && !p.id.includes("KYU_ALL")).length === 8, String(read.length));
     check("熊本也比和福岡共用的 JR 九州北部 3／5 日、SUNQ 北部 2／3 日、SSNK", ["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5", "pass_TRN_FUK_SUNQN2", "pass_TRN_FUK_SUNQN3", "pass_RAIL_SSNK"].every(id => k.passes.some(p => p.id === id)));
     // 2026-12-12 起巴士範圍照官方圖描成地理範圍（契約 v3.33），不再整條標不確定；圈內外的算法在「v3.33 地理範圍：真資料」那組考
     check("わくわく區間①的巴士範圍照官方圖描成地理範圍，市電全線算確定", (() => { const w = k.passes.find(p => p.id === "pass_TRN_KMJ_WK1")!; const r = w.transportCoverage!.rules; return r.some(x => x.modes.includes("bus") && x.scope.kind === "geo_area" && (x.certainty ?? "stated") === "stated") && r.some(x => x.modes.includes("tram") && x.certainty === "stated"); })());

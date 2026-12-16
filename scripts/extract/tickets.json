@@ -5864,5 +5864,61 @@
       }
     ],
     "fetched_at": "2026-12-09T00:00:00Z"
+  },
+  "rp_jr_kyushu_all_3": {
+    "name": "JR KYUSHU RAIL PASS 全九州 3 日",
+    "focus": "同一頁有全九州、北部九州、南九州三種，只填「All Kyushu」3 Days 大人這一張。北部九州、南九州已另外讀過；全九州 5、7 日只差價格與效期。",
+    "files": [
+      {
+        "id": "jrk",
+        "tier": "terms",
+        "name": "All Kyushu / Northern Kyushu / Southern Kyushu｜JR KYUSHU RAILWAY COMPANY",
+        "url": "https://www.jrkyushu.co.jp/english/railpass/railpass.html",
+        "file": "【F8 熊本】JR KYUSHU RAIL PASS 全九州・北部九州・南九州（英文官網原文）.html"
+      }
+    ],
+    "fetched_at": "2026-12-10T00:00:00Z"
+  },
+  "rp_sapporo_noboribetsu": {
+    "name": "Sapporo-Noboribetsu Area Pass（成人，事先購買）",
+    "focus": "同一頁有 Sapporo-Noboribetsu Area Pass、Sapporo-Furano Area Pass、Hokkaido Rail Pass 5／7／10 日，只填「Sapporo-Noboribetsu Area Pass」成人事先購買價這一張，車站價寫進購買須知。範圍只畫在手冊路線圖。",
+    "files": [
+      {
+        "id": "hrp_page",
+        "tier": "terms",
+        "name": "JR 北海道 Rail Pass 官方頁",
+        "url": "https://www.jrhokkaido.co.jp/global/english/ticket/railpass/index.html",
+        "file": "【大範圍】JR北海道 Rail Pass 官方頁（2026-11-26）.html"
+      },
+      {
+        "id": "hrp_pamphlet",
+        "tier": "terms",
+        "name": "JR 北海道 Rail Pass 手冊",
+        "url": "https://www.jrhokkaido.co.jp/global/pdf/e-railpass_pamphlet.pdf",
+        "file": "【大範圍】JR北海道 Rail Pass 手冊（2026-11-26）.pdf"
+      }
+    ],
+    "fetched_at": "2026-11-26T00:00:00Z"
+  },
+  "rp_sapporo_furano": {
+    "name": "Sapporo-Furano Area Pass（成人，事先購買）",
+    "focus": "同一頁有 Sapporo-Noboribetsu Area Pass、Sapporo-Furano Area Pass、Hokkaido Rail Pass 5／7／10 日，只填「Sapporo-Furano Area Pass」成人事先購買價這一張，車站價寫進購買須知。範圍只畫在手冊路線圖。",
+    "files": [
+      {
+        "id": "hrp_page",
+        "tier": "terms",
+        "name": "JR 北海道 Rail Pass 官方頁",
+        "url": "https://www.jrhokkaido.co.jp/global/english/ticket/railpass/index.html",
+        "file": "【大範圍】JR北海道 Rail Pass 官方頁（2026-11-26）.html"
+      },
+      {
+        "id": "hrp_pamphlet",
+        "tier": "terms",
+        "name": "JR 北海道 Rail Pass 手冊",
+        "url": "https://www.jrhokkaido.co.jp/global/pdf/e-railpass_pamphlet.pdf",
+        "file": "【大範圍】JR北海道 Rail Pass 手冊（2026-11-26）.pdf"
+      }
+    ],
+    "fetched_at": "2026-11-26T00:00:00Z"
   }
 }
