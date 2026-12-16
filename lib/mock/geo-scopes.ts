@@ -1,6 +1,7 @@
 import type { GeoArea, Pass, TransportRule } from "../types/schema";
 import { ADMIN_GEO_AREAS } from "./geo-areas-admin";
 import { TRACED_GEO_AREAS } from "./geo-areas-traced";
+import { JR_GEO_AREAS } from "./geo-areas-jr";
 
 /**
  * 哪張票的哪條交通規則，範圍對到哪塊地（契約 v3.33，決定 70）。
@@ -73,9 +74,16 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   pass_TRN_KMJ_WK1: [{ rule: 2, was: "map_area", areas: ["geo_jp_kumamoto_wakuwaku1"], certainty: "stated" }],
   pass_TRN_KMJ_WKKEN: [{ rule: 3, was: "map_area", areas: ["geo_jp_kumamoto_pref"], certainty: "unclear", why: "官網寫「熊本縣內幾乎全域（一部分不能用）」，不能用的區塊只畫在地圖上" }],
   pass_TRN_KYU_SUNQS3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_south_3"], certainty: "unclear", why: "官網只寫縣市範圍與「高速巴士、市內路線巴士」，沒列是哪幾家業者與路線能搭；部分高速巴士要預約座位" }],
+  // ---- JR 區域票（決定 72：路線圖讀兩次不一致，改照官方範圍圖用 JR 站描成一塊地）----
+  // 範圍由 scripts/geo/jr-pass-areas.py 從國土數值情報鐵道資料（N02）的 JR 站點算出；邊界站寧可少圈（規則 3 保守）
+  pass_RAIL_KSI_JRMINI: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kansai_mini"], certainty: "stated" }],
+  pass_RAIL_JRKYUSHU_NORTH3: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kyushu_north"], certainty: "stated" }],
+  pass_RAIL_JRKYUSHU_NORTH5: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kyushu_north"], certainty: "stated" }],
+  // 鹿兒島本線熊本～八代在官方圖上有含，但站點太靠北九州範圍的切點，先不圈（保守當自付）
+  pass_RAIL_KYU_S3: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kyushu_south"], certainty: "stated" }],
 };
 
-const ALL_AREAS = new Map([...ADMIN_GEO_AREAS, ...TRACED_GEO_AREAS].map(a => [a.id, a]));
+const ALL_AREAS = new Map([...ADMIN_GEO_AREAS, ...TRACED_GEO_AREAS, ...JR_GEO_AREAS].map(a => [a.id, a]));
 
 function noteOf(rule: TransportRule): string {
   const s = rule.scope;

@@ -858,6 +858,17 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   check("Bayern-Ticket：慕尼黑→Salzburg Hbf 算不確定（可能再省），原因是不承認路線的清單", by?.uncertainSavings === 40 && legPart(by)!.details.some(d => d.includes("不承認")), JSON.stringify([by?.uncertainSavings, legPart(by)?.details]));
   const at = planOf("germany", "pass_RAIL_BAV_BYT", [step("rail", "Bayerische Regiobahn", munich, salzburg, 40), step("rail", "ÖBB", munich, innsbruck, 50)]);
   check("Bayern-Ticket：慕尼黑→因斯布魯克（州界外、沒點名）確定不涵蓋", at?.uncertainSavings === 40, JSON.stringify([at?.uncertainSavings, legPart(at)?.details]));
+  // JR 區域票（2026-12-16 決定 72）：路線圖讀不穩，改用 JR 站描範圍。圈內涵蓋、圈外自付；切點那站靠緩衝判不確定
+  const osakaSt = { name: "大阪駅", lat: 34.7025, lng: 135.4959 }, kyotoSt = { name: "京都駅", lat: 34.9858, lng: 135.7588 }, naraSt = { name: "奈良駅", lat: 34.6806, lng: 135.8196 }, otsuSt = { name: "大津駅", lat: 35.0036, lng: 135.8644 }, himejiSt = { name: "姫路駅", lat: 34.8267, lng: 134.6906 };
+  const miniIn = planOf("kansai", "pass_RAIL_KSI_JRMINI", [step("rail", "JR西日本", osakaSt, kyotoSt, 580), step("rail", "JR西日本", kyotoSt, naraSt, 720)]);
+  check("JR 關西 Mini：大阪→京都→奈良（圈內）JR 涵蓋", legPart(miniIn)?.subtotal === 0 && !miniIn?.uncertainSavings, JSON.stringify([miniIn?.uncertainSavings, legPart(miniIn)?.details]));
+  const miniOut = planOf("kansai", "pass_RAIL_KSI_JRMINI", [step("rail", "JR西日本", osakaSt, kyotoSt, 580), step("rail", "JR西日本", kyotoSt, otsuSt, 200), step("rail", "JR西日本", osakaSt, himejiSt, 1520)]);
+  check("JR 關西 Mini：京都→大津、大阪→姬路（圈外）自付", legPart(miniOut)?.subtotal === 1720 && !miniOut?.uncertainSavings, JSON.stringify([miniOut?.uncertainSavings, legPart(miniOut)?.details]));
+  const hakataSt = { name: "博多駅", lat: 33.5897, lng: 130.4207 }, kumaJr = { name: "熊本駅", lat: 32.7898, lng: 130.6886 }, kagoJr = { name: "鹿児島中央駅", lat: 31.5838, lng: 130.5413 }, nagasakiSt = { name: "長崎駅", lat: 32.7523, lng: 129.8696 };
+  const kn = planOf("fukuoka", "pass_RAIL_JRKYUSHU_NORTH3", [step("rail", "JR九州", hakataSt, nagasakiSt, 5520), step("rail", "JR九州", hakataSt, kumaJr, 5030), step("rail", "JR九州", kumaJr, kagoJr, 6960)]);
+  check("JR 九州北部：博多→長崎、博多→熊本涵蓋；熊本→鹿兒島中央（圈外）自付", legPart(kn)?.subtotal === 6960 && !kn?.uncertainSavings, JSON.stringify([kn?.uncertainSavings, legPart(kn)?.details]));
+  const ks = planOf("kumamoto", "pass_RAIL_KYU_S3", [step("rail", "JR九州", kumaJr, kagoJr, 6960), step("rail", "JR九州", hakataSt, kumaJr, 5030)]);
+  check("JR 南九州：熊本→鹿兒島中央涵蓋；博多→熊本（圈外）自付", legPart(ks)?.subtotal === 5030 && !ks?.uncertainSavings, JSON.stringify([ks?.uncertainSavings, legPart(ks)?.details]));
   check("只帶這個地區用得到的範圍：熊本有、首爾沒有", (getLiveData("kumamoto").geoAreas ?? []).some(a => a.id === "geo_jp_kyushu_south_3") && !getLiveData("seoul").geoAreas?.length);
 }
 
