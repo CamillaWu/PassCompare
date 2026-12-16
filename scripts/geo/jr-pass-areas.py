@@ -18,7 +18,7 @@ JR 區域票的地理範圍（PRD 決定 72，2026-12-16 Camilla 選甲）
 """
 import json, os, sys
 from collections import defaultdict, deque
-from shapely.geometry import shape, Point, LineString, MultiLineString, mapping
+from shapely.geometry import Polygon, shape, Point, LineString, MultiLineString, mapping
 from shapely.ops import unary_union
 
 SRC = sys.argv[1]
@@ -113,7 +113,8 @@ def area(spec):
     return seen
 
 def polygon(codes, ops):
-    inside = unary_union([st[c]["pt"].buffer(STATION_R) for c in codes])
+    # resolution=2：圓用 8 邊形就夠（範圍本來就是粗估），檔案小很多，網站載入快
+    inside = unary_union([st[c]["pt"].buffer(STATION_R, resolution=2) for c in codes])
     inside_pts = [st[c]["pt"] for c in codes]
     outside = [s for s in st.values() if s["op"] in ops and s["code"] not in codes]
     # 範圍外的站若跟範圍內的站在同一個轉乘群組（同一個車站），不挖：那是同一站的別條線
@@ -121,16 +122,21 @@ def polygon(codes, ops):
     # 挖洞的半徑不能大到吃掉範圍內的站：最多到最近的範圍內車站距離的四成
     def hole(s):
         d = min(s["pt"].distance(p) for p in inside_pts)
-        return s["pt"].buffer(min(HOLE_R, d * 0.4))
+        return s["pt"].buffer(min(HOLE_R, d * 0.4), resolution=2)
     holes = unary_union([hole(s) for s in outside if s["group"] not in in_groups and inside.contains(s["pt"])] or [Point(0, 0).buffer(1e-9)])
-    poly = inside.difference(holes).simplify(0.0005)
+    poly = inside.difference(holes).simplify(0.003)
     bad_in = [st[c]["name"] for c in codes if not poly.contains(st[c]["pt"])]
     bad_out = [s["name"] for s in outside if s["group"] not in in_groups and poly.contains(s["pt"])]
     assert not bad_in, f"範圍內的站判成範圍外：{bad_in[:10]}"
     assert not bad_out, f"範圍外的站判成範圍內：{bad_out[:10]}"
+    # 契約的 polygons 只有外框、沒有洞：輸出前再用「只留外框」的形狀檢查一次，洞被填回去的站要列出來
+    polys = list(poly.geoms) if poly.geom_type == "MultiPolygon" else [poly]
+    shell = unary_union([Polygon(p.exterior) for p in polys])
+    filled = [s["name"] for s in outside if s["group"] not in in_groups and shell.contains(s["pt"])]
+    assert not filled, f"只留外框後跑進範圍的站：{filled[:10]}"
     return poly
 
-WEST, KYUSHU = "西日本旅客鉄道", "九州旅客鉄道"
+WEST, KYUSHU, EAST = "西日本旅客鉄道", "九州旅客鉄道", "東日本旅客鉄道"
 SPECS = [
     {
         "id": "geo_jp_jr_kansai_mini", "name": "JR 關西 Mini Pass 的範圍（京都、大阪、神戶、奈良一帶 JR 西日本）",
@@ -138,8 +144,9 @@ SPECS = [
         "ops": [WEST], "seeds": ["大阪"],
         # 官方圖的端點：舞子、宝塚、保津峡、山科、桜島、関西空港、奈良、高田（櫻井線、和歌山線圍成的方框）
         "cuts": [("舞子", "朝霧"), ("宝塚", "生瀬"), ("保津峡", "馬堀"), ("山科", "大津"), ("山科", "大津京"),
-                 ("日根野", "長滝"), ("木津", "加茂"), ("高田", "大和新庄")],
-        "exclude_lines": ["JR東西線", "片町線", "東海道新幹線", "山陽新幹線", "北陸新幹線", "草津線"],
+                 ("日根野", "長滝"), ("木津", "加茂"), ("高田", "大和新庄"), ("放出", "鴻池新田")],
+        # 官方圖有畫 JR 東西線、片町線（京橋～放出）；放出以東的學研都市線沒畫
+        "exclude_lines": ["東海道新幹線", "山陽新幹線", "北陸新幹線", "草津線"],
     },
     {
         "id": "geo_jp_jr_kyushu_north", "name": "JR 九州 Rail Pass 北九州的範圍（熊本、三角、大分以北）",
@@ -159,6 +166,35 @@ SPECS = [
         "cuts": [("宇土", "松橋"), ("熊本", "上熊本"), ("熊本", "新玉名"), ("大分", "西大分"), ("大分", "古国府")],
         "exclude_lines": [],
     },
+    {
+        "id": "geo_jp_jr_kansai_wide", "name": "JR 關西 Wide Area Pass 的範圍（關西、岡山、鳥取、城崎、天橋立、敦賀、白濱一帶 JR 西日本）",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/kansaiwide/",
+        "ops": [WEST], "seeds": ["大阪"],
+        # 官方圖的端點：倉敷、宇野、児島（往高松是 JR 四國，這張票的業者只寫 JR-WEST，不圈）、津山、智頭、由良、
+        # 敦賀、近江今津、米原、草津、新宮。智頭急行、京都丹後鐵道、和歌山電鐵不是 JR，本來就不在
+        "cuts": [("倉敷", "西阿知"), ("倉敷", "清音"), ("岡山", "備前三門"), ("岡山", "新倉敷"), ("津山", "院庄"),
+                 ("東津山", "高野"), ("智頭", "土師"), ("由良", "浦安"), ("草津", "手原"), ("木津", "加茂")],
+        "exclude_lines": ["北陸新幹線"],
+    },
+    {
+        "id": "geo_jp_jr_ssnk", "name": "JR 山陽山陰北九州 Pass 的範圍（JR 西日本敦賀、草津以西＋JR 九州北部）",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/sanyo-sanin-northernkyushu/",
+        "ops": [WEST, KYUSHU], "seeds": ["大阪", "博多"],
+        # 官方圖：JR 西日本畫到敦賀、草津、和歌山（紀勢線往白濱沒畫）；北九州畫到三角、熊本、阿蘇、由布院、大分、佐世保、長崎。
+        # 圖上看不出有沒有畫的線（木次線、福塩線、呉線、岩徳線、小野田線）先不圈（規則 3 保守）；北陸的 JR 西日本支線不相連
+        "cuts": [("草津", "手原"), ("木津", "加茂"), ("和歌山", "宮前"), ("宇土", "松橋"), ("熊本", "新八代"),
+                 ("大分", "牧"), ("阿蘇", "いこいの村"), ("大分", "滝尾")],
+        "exclude_lines": ["北陸新幹線", "博多南線", "木次線", "福塩線", "呉線", "岩徳線", "小野田線"],
+    },
+    {
+        "id": "geo_jp_jr_tohoku_south_hokkaido", "name": "JR 東北・南北海道 Rail Pass 的 JR 東日本範圍（東北六縣，南到新白河、勿來、村上）",
+        "url": "https://www.jreast.co.jp/multi/en/pass/eastpass_t.html",
+        "ops": [EAST], "seeds": ["仙台"],
+        # 官方圖的南端：白坂、新白河（新幹線）、勿来、矢祭山、只見、徳沢、小国、村上。北海道段（JR 北海道）另一條規則，不在這塊
+        "cuts": [("白坂", "豊原"), ("新白河", "那須塩原"), ("勿来", "大津港"), ("矢祭山", "下野宮"), ("只見", "大白川"),
+                 ("徳沢", "豊実"), ("小国", "越後金丸"), ("村上", "岩船町")],
+        "exclude_lines": [],
+    },
 ]
 
 out = []
@@ -168,7 +204,7 @@ for spec in SPECS:
     print(f"## {spec['id']}：{len(names)} 站\n{'、'.join(names)}\n")
     poly = polygon(codes, set(spec["ops"]))
     polys = list(poly.geoms) if poly.geom_type == "MultiPolygon" else [poly]
-    rings = [[[round(x, 5), round(y, 5)] for x, y in p.exterior.coords] for p in polys]
+    rings = [[[round(x, 4), round(y, 4)] for x, y in p.exterior.coords] for p in polys]
     out.append({"id": spec["id"], "name": spec["name"], "basis": "traced", "edgeBufferM": 200, "polygons": rings,
                 "source": {"url": spec["url"], "license": "範圍照官方路線圖的端點；車站位置：國土交通省 國土數值情報（鐵道資料）N02-24，商用可，須標出處"}})
 

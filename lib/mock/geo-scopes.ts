@@ -81,6 +81,15 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   pass_RAIL_JRKYUSHU_NORTH5: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kyushu_north"], certainty: "stated" }],
   // 鹿兒島本線熊本～八代在官方圖上有含，但站點太靠北九州範圍的切點，先不圈（保守當自付）
   pass_RAIL_KYU_S3: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_kyushu_south"], certainty: "stated" }],
+  // 官網文字寫範圍含 JR 四國（兒島～高松），但條款的業者只寫 JR-WEST，四國段不圈（保守）
+  // 第 2 條是「範圍內的特急對號座」，範圍跟第 0 條同一塊
+  pass_RAIL_KSI_JRWIDE: [
+    { rule: 0, was: "map_area", areas: ["geo_jp_jr_kansai_wide"], certainty: "stated" },
+    { rule: 2, was: "map_area", areas: ["geo_jp_jr_kansai_wide"], certainty: "stated" },
+  ],
+  pass_RAIL_SSNK: [{ rule: 3, was: "map_area", areas: ["geo_jp_jr_ssnk"], certainty: "stated" }],
+  // 北海道段是另一條規則（JR 北海道的站名清單），這裡只換 JR 東日本那條
+  pass_RAIL_JRT_SHKD: [{ rule: 0, was: "map_area", areas: ["geo_jp_jr_tohoku_south_hokkaido"], certainty: "stated" }],
 };
 
 const ALL_AREAS = new Map([...ADMIN_GEO_AREAS, ...TRACED_GEO_AREAS, ...JR_GEO_AREAS].map(a => [a.id, a]));

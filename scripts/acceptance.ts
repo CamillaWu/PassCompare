@@ -869,6 +869,16 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   check("JR 九州北部：博多→長崎、博多→熊本涵蓋；熊本→鹿兒島中央（圈外）自付", legPart(kn)?.subtotal === 6960 && !kn?.uncertainSavings, JSON.stringify([kn?.uncertainSavings, legPart(kn)?.details]));
   const ks = planOf("kumamoto", "pass_RAIL_KYU_S3", [step("rail", "JR九州", kumaJr, kagoJr, 6960), step("rail", "JR九州", hakataSt, kumaJr, 5030)]);
   check("JR 南九州：熊本→鹿兒島中央涵蓋；博多→熊本（圈外）自付", legPart(ks)?.subtotal === 5030 && !ks?.uncertainSavings, JSON.stringify([ks?.uncertainSavings, legPart(ks)?.details]));
+  // 關西通票多，貴的票可能排不進結果前幾名：只留這一張票來比
+  const planOnly = (region: string, passId: string, legs: LegInput[]) => { const d = getLiveData(region); return run({ ...d, passes: d.passes.filter(p => p.id === passId) }, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === `plan_${passId}`); };
+  const kinosaki = { name: "城崎温泉駅", lat: 35.6275, lng: 134.8125 }, hiroshimaSt = { name: "広島駅", lat: 34.3976, lng: 132.4754 }, fukuiSt = { name: "福井駅", lat: 36.0619, lng: 136.2229 };
+  const wide = planOnly("kansai", "pass_RAIL_KSI_JRWIDE", [step("rail", "JR西日本", osakaSt, kinosaki, 3080), step("rail", "JR西日本", osakaSt, hiroshimaSt, 5720)]);
+  check("JR 關西 Wide：大阪→城崎溫泉涵蓋；大阪→廣島（圈外）自付", legPart(wide)?.subtotal === 5720 && !wide?.uncertainSavings, JSON.stringify([wide?.uncertainSavings, legPart(wide)?.details]));
+  const ssnk = planOnly("kansai", "pass_RAIL_SSNK", [step("rail", "JR西日本", osakaSt, hiroshimaSt, 5720), step("rail", "JR九州", hakataSt, nagasakiSt, 5520), step("rail", "JR西日本", osakaSt, fukuiSt, 3740)]);
+  check("山陽山陰北九州：大阪→廣島、博多→長崎涵蓋；大阪→福井（敦賀以北）自付", legPart(ssnk)?.subtotal === 3740 && !ssnk?.uncertainSavings, JSON.stringify([ssnk?.uncertainSavings, legPart(ssnk)?.details]));
+  const sendaiSt = { name: "仙台駅", lat: 38.2601, lng: 140.8822 }, aomoriSt = { name: "青森駅", lat: 40.8287, lng: 140.7347 }, tokyoSt = { name: "東京駅", lat: 35.6812, lng: 139.7671 };
+  const tohoku = planOf("hokkaido", "pass_RAIL_JRT_SHKD", [step("rail", "JR東日本", sendaiSt, aomoriSt, 5720), step("rail", "JR東日本", sendaiSt, tokyoSt, 6380)]);
+  check("JR 東北南北海道：仙台→青森涵蓋；仙台→東京（新白河以南）自付", legPart(tohoku)?.subtotal === 6380 && !tohoku?.uncertainSavings, JSON.stringify([tohoku?.uncertainSavings, legPart(tohoku)?.details]));
   check("只帶這個地區用得到的範圍：熊本有、首爾沒有", (getLiveData("kumamoto").geoAreas ?? []).some(a => a.id === "geo_jp_kyushu_south_3") && !getLiveData("seoul").geoAreas?.length);
 }
 
