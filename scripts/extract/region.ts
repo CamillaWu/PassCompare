@@ -174,7 +174,9 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 30, name: "SalzburgerLand Card", main: false, match: [/salzburger ?land ?card|薩爾斯堡(地區|邦)卡/i] },
       { id: 31, name: "Klook Vienna E-pass", main: false, match: [/\be-?pass\b/i, /vienna|wien|維也納/i] },
       { id: 4, name: "Vienna City Card", main: true, match: [/vienna city ?card|wien.?karte|wien ?card|維也納(城市)?卡/i] },
-      { id: 26, name: "Big Bus Best of Vienna Pass", main: false, match: [/best of vienna/i] },
+      // 12-16 乙第三版批改（看過結果才改，Camilla 勾）：GetYourGuide 上叫「Vienna 3／4／5-Attraction Pass: Schönbrunn, Belvedere, Bus」，
+      // 發行 Big Bus Vienna，同一張；原本被下面「美泉宮」不計分規則先吃掉
+      { id: 26, name: "Big Bus Best of Vienna Pass", main: false, match: [/best of vienna|big bus.*(attraction pass|in-1)|(attraction pass|in-1).*big bus/i] },
       { id: 3, name: "EasyCityPass（含 QueerCityPass）", main: true, match: [/easy ?city ?pass|queer ?city ?pass/i] },
       { id: 5, name: "Vienna PASS（含 FLEXI Pass）", main: true, match: [/vienna ?pass|flexi ?pass|wien ?pass|維也納通票/i] },
       { id: 0, name: "Go City Vienna（2024 停售，算錯）", main: false, score: "wrong", match: [/go ?city/i] },
@@ -190,7 +192,7 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 0, name: "Gästekarte、Vorteilscard、Klimaticket、Deutschlandticket、早鳥票、月票年票（不計分）", main: false, score: "none", match: [/g(ä|ae)ste ?karte|guest ?card|vorteilscard|klima ?ticket|deutschland ?ticket|sparschiene|superpreis|jahreskarte|annual|monats|31 ?(tage|days)/i] },
       { id: 10, name: "Salzburg Card", main: true, match: [/salzburg ?card|薩爾斯堡卡/i] },
       { id: 20, name: "See-Gipfel-Ticket", main: false, match: [/see.?gipfel|lake.?to.?summit|湖到山頂|jenner/i] },
-      { id: 27, name: "Dachstein Salzkammergut Ticket", main: false, match: [/dachstein/i, /salzkammergut.{0,5}ticket|gipfel ?ticket|peaks|gipfel|山頭|座山/i] },
+      { id: 27, name: "Dachstein Salzkammergut Ticket", main: false, match: [/dachstein/i, /salzkammergut.{0,5}ticket|salzkammergut saisonticket|gipfel ?ticket|peaks|gipfel|山頭|座山/i] }, // 12-16 Camilla 勾：「Dachstein Salzkammergut Saisonticket (Sommer)」同一張
       { id: 22, name: "Freizeit-Ticket OÖ", main: false, match: [/freizeit/i, /o(ö|oe)|oberösterreich|upper austria|上奧/i] },
       { id: 21, name: "VOR Freizeitticket／Plus", main: false, match: [/freizeit/i, /\bvor\b|ostregion|nieder(ö|oe)sterreich|burgenland|下奧/i] },
       { id: 13, name: "Freizeit-Ticket Salzburg", main: false, match: [/freizeit/i] },
@@ -211,6 +213,11 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 12, name: "Salzburg Verkehr 區域一日票（含 840 跨境、RVO 一日票）", main: false, match: [/\b840\b|\brvo\b|regionalverkehr oberbayern|(berchtesgaden|bgl).{0,30}(tages|day|一日)|(tages|day|一日).{0,30}(region|zone|區域|berchtesgaden)/i] },
       { id: 11, name: "Salzburg Verkehr 24 小時票", main: true, match: [/salzburg|svv|薩爾斯堡/i, /24/] },
       // 停售（2026-01-01）：放在其他「Wien／Vienna」票之後，Vienna City Card 48h 才不會被分進來
+      // 12-16 乙第三版：AI 找到、標準答案漏的真票，Camilla 勾算（新系列，非主要）。要放在停售的 48／72 Stunden 前面：
+      // 「Vienna Welcome Card 48h」是代理商的交通＋折扣卡，原本被當成停售的 48 Stunden WIEN
+      { id: 32, name: "Vienna Welcome Card（代理商）", main: false, match: [/welcome ?card/i] },
+      { id: 33, name: "Wolfgangsee Card（住宿客卡）", main: false, match: [/wolfgangsee ?card/i] },
+      { id: 34, name: "Guten Tag Ticket（BRB）", main: false, match: [/guten ?tag ?ticket/i] },
       { id: 0, name: "48／72 Stunden WIEN（2026-01 停售，算錯）", main: false, score: "wrong", match: [/(48|72).{0,6}(stunden|std|hours?|h\b|小時)/i, /wien|vienna|維也納|wiener linien/i] },
       { id: 2, name: "7 Tage WIEN", main: true, match: [/(7|sieben|seven).{0,4}(tage|days?|天|日)/i, /wien|vienna|維也納|wiener linien/i] },
       { id: 1, name: "24 Stunden WIEN", main: true, match: [/24.{0,6}(stunden|std|hours?|h\b|小時)/i, /wien|vienna|維也納|wiener linien/i] },
