@@ -26,7 +26,7 @@ export const today = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { ti
 /** 「本月」照台灣時間，例 2026-12 */
 export const thisMonth = (now = new Date()) => today(now).slice(0, 7);
 
-interface Store {
+export interface Store {
   get(key: string): Promise<number>;
   incr(key: string, ttlSeconds?: number): Promise<number>;
   decr(key: string): Promise<number>;
@@ -40,6 +40,15 @@ interface Store {
   zadd(key: string, score: number, member: string, minScore: number, ttlSeconds: number): Promise<void>;
   /** 分數 ≥ minScore 的，新的在前，最多 limit 筆 */
   zlatest(key: string, minScore: number, limit: number): Promise<string[]>;
+  /**
+   * 文字值（每天比對通票官方頁用，lib/monitor/run.ts，2026-12-16）：指紋、新聞頁看過的連結、每天的報告。
+   * 存的是雜湊值與短報告，不存網頁原文
+   */
+  getText(key: string): Promise<string | null>;
+  setText(key: string, value: string, ttlSeconds: number): Promise<void>;
+  hgetallText(key: string): Promise<Record<string, string>>;
+  /** 一次寫很多欄位（一百多頁的指紋一次送，不要一頁打一次 Upstash） */
+  hsetMany(key: string, fields: Record<string, string>): Promise<void>;
 }
 
 function upstash(url: string, token: string): Store {
@@ -72,13 +81,31 @@ function upstash(url: string, token: string): Store {
     async zlatest(key, minScore, limit) {
       return ((await call([["ZREVRANGEBYSCORE", key, "+inf", minScore, "LIMIT", 0, limit]]))[0]?.result ?? []) as string[];
     },
+    async getText(key) { return ((await call([["GET", key]]))[0]?.result ?? null) as string | null; },
+    async setText(key, value, ttl) { await call([["SET", key, value, "EX", ttl]]); },
+    async hgetallText(key) {
+      const flat = ((await call([["HGETALL", key]]))[0]?.result ?? []) as string[];
+      const out: Record<string, string> = {};
+      for (let i = 0; i + 1 < flat.length; i += 2) out[flat[i]] = flat[i + 1];
+      return out;
+    },
+    async hsetMany(key, fields) {
+      const flat = Object.entries(fields).flat();
+      if (flat.length) await call([["HSET", key, ...flat]]);
+    },
   };
 }
 
 const memory = new Map<string, number>();
 const memoryHash = new Map<string, Record<string, number>>();
 const memoryZ = new Map<string, { score: number; member: string }[]>();
+const memoryText = new Map<string, string>();
+const memoryTextHash = new Map<string, Record<string, string>>();
 const memoryStore: Store = {
+  async getText(key) { return memoryText.get(key) ?? null; },
+  async setText(key, value) { memoryText.set(key, value); },
+  async hgetallText(key) { return { ...(memoryTextHash.get(key) ?? {}) }; },
+  async hsetMany(key, fields) { memoryTextHash.set(key, { ...(memoryTextHash.get(key) ?? {}), ...fields }); },
   async zadd(key, score, member, minScore) { memoryZ.set(key, [...(memoryZ.get(key) ?? []), { score, member }].filter(x => x.score >= minScore)); },
   async zlatest(key, minScore, limit) {
     return (memoryZ.get(key) ?? []).filter(x => x.score >= minScore).sort((a, b) => b.score - a.score).slice(0, limit).map(x => x.member);

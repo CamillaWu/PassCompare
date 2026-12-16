@@ -6,6 +6,8 @@ import { failureSummary } from "@/lib/failure-log";
 import { trackSummary } from "@/lib/track";
 import { latestFeedback } from "@/lib/feedback";
 import { latestPasteRuns } from "@/lib/paste-monitor";
+import { adminMonitor } from "@/lib/monitor/verdict";
+import { queueSnapshot } from "@/lib/background/queue";
 
 /**
  * 管理者登入（資安清單「管理者不受上限」，2026-11-25 Camilla 決定乙）：
@@ -32,13 +34,16 @@ export async function POST(request: Request) {
  * 埋點（2026-12-08 Camilla 選甲）也一起回：最近 30 天每件事每天幾次。
  * 回報問題（2026-12-09 Camilla 選乙）：最近 90 天的回報內容，新的在前。
  * 貼上行程的上線監控（2026-12-11 Camilla 選乙）：最近 100 次讀行程的數字紀錄，新的在前
+ * 每天比對通票官方頁（2026-12-16 Camilla 選甲）：最近一次的報告與「真的有變／誤報」判斷
+ * 冷門地區排隊（2026-12-16 Camilla：每區等她同意才讀）：排隊名單，只有城市名、人數、出發日，沒有使用者資料
  */
 export async function GET() {
   if (!isAdmin((await cookies()).get(ADMIN_COOKIE)?.value)) return NextResponse.json({ admin: false });
-  const [failures, track, feedback, pasteRuns] = await Promise.all([
+  const [failures, track, feedback, pasteRuns, monitor, coldQueue] = await Promise.all([
     failureSummary(7).catch(() => null), trackSummary(30).catch(() => null), latestFeedback().catch(() => null), latestPasteRuns().catch(() => null),
+    adminMonitor().catch(() => null), queueSnapshot().catch(() => null),
   ]);
-  return NextResponse.json({ admin: true, failures, track, feedback, pasteRuns });
+  return NextResponse.json({ admin: true, failures, track, feedback, pasteRuns, monitor, coldQueue });
 }
 
 export async function DELETE() {

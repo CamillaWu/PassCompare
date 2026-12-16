@@ -11,7 +11,10 @@ interface Suggestion { placeId: string; mainText: string; secondaryText: string 
 
 /** 選定的地點：名稱用建議清單的，座標只拿來判斷地區與對景點，不存（PRD 4.2） */
 export interface PickedPlace {
-  name: string; placeId: string; lat: number; lng: number; region: { key: string; name: string };
+  name: string; placeId: string; lat: number; lng: number;
+  /** 熱門地區；null＝冷門地區（coldName 是排隊用的城市名，UJM B 站背景讀取 2026-12-16） */
+  region: { key: string; name: string } | null;
+  coldName?: string;
   /**
    * 選到的是城市或區域（2026-11-30 Camilla 選甲）。城市沒有門票可比，不能當景點加進行程；
    * 改打開那個城市的熱門景點清單讓使用者挑。判斷跟住宿搜尋框同一套（Google 類型，基本欄位，不多花錢）
@@ -20,6 +23,12 @@ export interface PickedPlace {
   /** 餐飲、商店（Google 類型判斷，不多花錢）：不對門票（2026-12-02 Camilla） */
   foodShop?: boolean;
 }
+
+/**
+ * 整份行程都在冷門地區時，規劃頁借哪個地區的資料包開（地區判斷 PR 129 的做法：借北海道、藏起北海道分頁）。
+ * 冷門地點不對門票、不算進比價，借來的資料不會被用到
+ */
+export const COLD_HOST = "hokkaido";
 
 /** 「試試看」（UJM A 站決定乙）：點了就加進行程。都是熱門地區、對得到景點清單的 */
 const EXAMPLES = [
@@ -72,17 +81,22 @@ export function PlaceSearch({ onPicked, compact = false }: {
     setSuggestions([]);
     // 服務出錯（連不上、逾時、HTTP 錯誤、配額）跟真的查不到座標分開說（2026-12-10 Camilla 選甲）：原本都說「換個寫法」，使用者會以為自己打錯
     if (!res.found) { setMessage(res.error ? PLACE_SERVICE_DOWN : "查不到這個地點的位置，請換個寫法再試一次"); return; }
-    if (!res.region) {
-      // 冷門地區的背景讀取還沒做（UJM A 站第一步決定 2）。做好就拿掉這段
-      // 地區清單手寫：從 lib/regions 拿會把所有示範資料打包進首頁。新增地區要記得補（2026-12-08 加奧地利、12-09 加釜山、香港、澳門、義大利、福岡、12-15 合入瑞士、12-11 加倫敦、紐約、德國、巴黎，大阪改成關西，東京加箱根、鎌倉、河口湖；12-11 加名古屋高山、熊本阿蘇；12-16 加沖繩、阿姆斯特丹、巴塞隆納、布達佩斯、布拉格）
-      setMessage(`「${s.mainText}」附近還沒有通票資料。目前有：東京（含箱根、鎌倉、河口湖）、關西（大阪、京都、奈良、神戶）、首爾、北海道、奧地利（維也納、哈修塔特、薩爾斯堡）、釜山、香港、澳門、義大利（羅馬、佛羅倫斯、威尼斯）、福岡（含太宰府、柳川、北九州、由布院、別府）、倫敦、紐約、德國（慕尼黑、新天鵝堡、柏林）、巴黎（含凡爾賽）、名古屋（含高山、奧飛驒）、熊本（含阿蘇）、瑞士（蘇黎世、琉森、因特拉肯、策馬特）、沖繩本島、阿姆斯特丹、巴塞隆納、布達佩斯、布拉格；其他地區之後會自動在背景查。`);
+    if (!res.region && !res.coldName) {
+      // 不在熱門地區、地址裡也找不到城市（海上、國界附近）：沒辦法排隊，只能老實說
+      setMessage(`「${s.mainText}」附近還沒有通票資料，也認不出在哪個城市，沒辦法排進讀取。`);
       return;
     }
-    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region, isArea: res.kind === "area", foodShop: !!res.foodShop };
+    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region ?? null, ...(res.region ? {} : { coldName: res.coldName }), isArea: res.kind === "area", foodShop: !!res.foodShop };
     if (onPicked) {
       // 畫面回傳一句話就顯示（例如換地區的說明），沒回傳就清空輸入框
       const note = onPicked(picked);
       if (note) setMessage(note); else setInput("");
+      return;
+    }
+    // 冷門地區（UJM B 站背景讀取，2026-12-16 Camilla 選乙＋草圖流程①）：以前只說「沒資料」不讓加；
+    // 改成照樣加進行程（標在別的地區），規劃頁會排進讀取、說排第幾。城市本身也照加：冷門地區沒有熱門景點清單可以改列
+    if (!res.region) {
+      router.push(`/search?${new URLSearchParams({ q: COLD_HOST, place: s.mainText, pid: s.placeId, cold: res.coldName })}`);
       return;
     }
     // 首頁選到城市：不加進行程，打開地區、熱門景點先列這個城市的（near 只拿來挑城市，不存）

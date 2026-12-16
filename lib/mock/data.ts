@@ -886,7 +886,11 @@ function countSources(data: CityData): number {
 const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, TOKYO_DATA, NAGOYA_DATA, KUMAMOTO_DATA, SWITZERLAND_DATA, OKINAWA_DATA, AMSTERDAM_DATA, BARCELONA_DATA, BUDAPEST_DATA, PRAGUE_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
-export function toSearchResults(data: CityData): SearchResults {
+/**
+ * real：冷門地區背景讀到的資料（scripts/background/read-region.ts，2026-12-16）是讀官方條款產生的真資料，不帶示範資料旗標。
+ * 它們不在 REAL_DATA_REGIONS（那是程式裡寫死的熱門地區），所以由呼叫端說明
+ */
+export function toSearchResults(data: CityData, real = false): SearchResults {
   // 地理範圍（v3.33）：範圍對到哪塊地是獨立的對照表，這裡才套上去；只帶這個地區用得到的範圍
   // 路線圖展開的站清單（決定 70）先套，再套地理範圍；兩張表管的是不同的規則
   const geo = applyGeoScopes(applyRouteScopes(data.passes).passes);
@@ -902,7 +906,7 @@ export function toSearchResults(data: CityData): SearchResults {
       generated_at: new Date().toISOString(),
       source_count: countSources(data),
       // 示範地區的資料是編造的，這個旗標要一路傳到畫面上；真資料的地區不帶
-      flags: REAL_DATA_REGIONS.has(data) ? [] : ["MOCK_DATA"],
+      flags: real || REAL_DATA_REGIONS.has(data) ? [] : ["MOCK_DATA"],
     },
   };
 }

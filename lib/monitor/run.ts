@@ -1,0 +1,325 @@
+import { safeFetch, SafeFetchError } from "../safe-fetch";
+import { getStore, today, type Store } from "../limits";
+import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
+import {
+  decodeHtml, htmlToText, fingerprintLines, lineHash, urlKey, unwatchableReason, diffFingerprint,
+  extractLinks, findNewsLink, NEWS_RE, ENDED_RE, wholePageLines,
+} from "./fingerprint";
+
+/**
+ * 每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率，網站不變）。
+ *
+ * 一天一次（Vercel 排程），做兩件事：
+ *  1. 每張通票的官方來源頁：抽價格指紋（lib/monitor/fingerprint.ts）跟上次比，有變就列進報告
+ *  2. 每個官方網站的新聞頁：只看「新出現的標題」，標題有運賃、改定、販売終了、パス這類字就列進報告
+ *     （為什麼要看新聞頁：業者常提前公告，函館巴士提前 11 天、定鐵 56 天；只看條款頁要等生效那天才知道）
+ *
+ * 不做的事（甲的範圍）：不改網站上的通票資料、不叫 AI。報告給 /admin 看，由讀條款的串去重讀。
+ * 跑兩三週後拿報告算誤報率，再決定要不要升級成乙（網站標核對中）或丙（AI 判斷再重讀）。
+ */
+
+export const MONITOR_UA = "PassCompareBot/1.0 (+https://passcompare.vercel.app/about; daily check of official pass pages)";
+/**
+ * 一次最多抓幾頁。目標是我們自己寫死的官方網址（不是使用者給的），所以不算進全站每天抓網頁的 300 次
+ * （那是給使用者觸發的背景抓取用的）；另外自己設上限，網址清單長大時不會無限制抓。改 Vercel 環境變數 MONITOR_MAX_FETCH
+ */
+export const monitorMaxFetch = () => Number(process.env.MONITOR_MAX_FETCH ?? 600);
+/** 每個網站兩次請求之間至少隔幾毫秒（禮貌：不要一秒內打同一個網站好幾次） */
+const HOST_GAP_MS = 1500;
+/** 報告留 120 天：要拿來算兩三週的誤報率，留長一點方便回頭看 */
+const REPORT_TTL = 120 * 86400;
+/** 同一天最多跑幾次（排程一次＋管理者手動一次）。防止網址外流後被拿來一直觸發、替別人打官網 */
+const RUNS_PER_DAY = 2;
+
+export type PageStatus = "baseline" | "same" | "changed" | "unwatchable" | "error" | "robots" | "terms" | "skipped";
+export interface PageResult {
+  url: string;
+  passes: WatchedPass[];
+  status: PageStatus;
+  /** 原因（抓不到、沒內容、被擋）或變了什麼的一句話 */
+  detail?: string;
+  added?: string[];
+  addedCount?: number;
+  removedCount?: number;
+  /** 新句子有停售、廢止的字 */
+  ended?: boolean;
+  /** 連續幾天抓不到（第一次失敗是 1） */
+  errorDays?: number;
+  /** price＝比價格句子；whole＝頁面沒有價格、改比整頁句子；pdf＝整份檔案比雜湊 */
+  mode?: "price" | "whole" | "pdf";
+  /** 頁面不見了（404／410）的第一天 */
+  gone?: boolean;
+  /** mac＝伺服器抓不到、由 Camilla 的 Mac 用 Chrome 補抓的（12-16 她選乙） */
+  via?: "mac";
+}
+export interface NewsResult {
+  host: string;
+  newsUrl?: string;
+  passes: WatchedPass[];
+  status: "baseline" | "same" | "new" | "not_found" | "error" | "robots" | "skipped";
+  detail?: string;
+  /** 新出現、而且標題有關鍵字的（hit），以及新出現但沒關鍵字的數量 */
+  items?: { title: string; url: string; ended: boolean }[];
+  otherNew?: number;
+}
+export interface MonitorReport {
+  date: string;
+  startedAt: string;
+  ms: number;
+  fetches: number;
+  pages: PageResult[];
+  news: NewsResult[];
+  counts: Record<PageStatus, number> & { newsHits: number; newsNotFound: number };
+}
+
+export interface Fetched { status: number; url: string; contentType: string; body: Buffer }
+export type Fetcher = (url: string) => Promise<Fetched>;
+
+const defaultFetcher: Fetcher = async url => {
+  const r = await safeFetch(url, { headers: { "User-Agent": MONITOR_UA, "Accept-Language": "ja,en;q=0.8,zh-TW;q=0.6" }, timeoutMs: 15000, countToSiteLimit: false });
+  return { status: r.status, url: r.url, contentType: r.headers["content-type"] ?? "", body: r.body };
+};
+
+// ---------- robots.txt ----------
+
+/** 只看 User-agent: * 與我們自己的名字，Disallow 前綴比對（官網的 robots.txt 都很簡單，不用完整實作） */
+export function robotsAllows(robots: string, path: string): boolean {
+  let applies = false, inGroup = false;
+  const disallow: string[] = [], allow: string[] = [];
+  for (const raw of robots.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, "").trim();
+    const m = line.match(/^([\w-]+)\s*:\s*(.*)$/);
+    if (!m) continue;
+    const [k, v] = [m[1].toLowerCase(), m[2].trim()];
+    if (k === "user-agent") {
+      if (!inGroup) applies = false;
+      inGroup = true;
+      if (v === "*" || /passcomparebot/i.test(v)) applies = true;
+    } else {
+      inGroup = false;
+      if (!applies) continue;
+      if (k === "disallow" && v) disallow.push(v);
+      if (k === "allow" && v) allow.push(v);
+    }
+  }
+  const longest = (xs: string[]) => Math.max(-1, ...xs.filter(x => path.startsWith(x.replace(/\*$/, ""))).map(x => x.length));
+  return longest(allow) >= longest(disallow);
+}
+
+// ---------- 存的東西 ----------
+
+/**
+ * spa：伺服器抓回 404、Mac 的 Chrome 打開卻有正常內容的單頁 App（12-16 Discover Seoul Pass 4 頁）。
+ * Mac 補抓成功時記下來，之後伺服器再看到 404 就不當「頁面不見了」通知，直接交給 Mac
+ */
+export interface PageState { h: string[]; first: string; last: string; errs?: number; spa?: boolean }
+interface NewsState { url: string | null; foundAt: string; seen: string[] }
+/** 已知單頁 App 的 404，報告上的說明（MAC_RETRY 靠開頭認） */
+export const SPA_404 = "伺服器回 404 但瀏覽器看得到（單頁 App），交給 Mac 的 Chrome";
+export const FP_KEY = "monitor:fp";
+const NEWS_KEY = "monitor:news";
+export const reportKey = (date: string) => `monitor:report:${date}`;
+export const LATEST_KEY = "monitor:latest";
+/** 新聞頁網址 30 天重找一次：網站改版後舊網址會 404，但也不要天天多抓一次首頁 */
+const NEWS_REFIND_DAYS = 30;
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const errText = (e: unknown) => e instanceof SafeFetchError ? ({ timeout: "逾時", too_large: "檔案太大", blocked_address: "不是公開網址", too_many_redirects: "轉址太多次", network: `連不上（${e.message}）`, site_limit: "次數用完" } as const)[e.kind] : String((e as Error)?.message ?? e).slice(0, 80);
+
+/**
+ * 一頁抓到之後怎麼判斷（伺服器每天跑、Mac 用 Chrome 補抓共用，2026-12-16）：
+ * PDF 比整份雜湊；網頁先比價格句子，沒有價格句子改比整頁句子；內容太少或被擋就是「沒在盯」。
+ * 回傳 state＝要存的新指紋（沒在盯時是 null：保留上次的，不覆蓋）
+ */
+export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState | null } {
+  const { url, passes, body, contentType, prev, date, via } = a;
+  let lines: string[];
+  let why = "";
+  let mode: "price" | "whole" | "pdf" = "price";
+  if (/pdf/i.test(contentType) || body.subarray(0, 5).toString() === "%PDF-") {
+    // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
+    lines = [`PDF:${lineHash(body.toString("base64"))}`];
+    mode = "pdf";
+  } else {
+    const text = htmlToText(decodeHtml(body, contentType));
+    lines = fingerprintLines(text);
+    why = unwatchableReason(text, lines);
+    // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
+    if (why === "頁面上沒有價格或票價相關的句子") {
+      const whole = wholePageLines(text);
+      if (whole.length >= 3) { lines = whole.map(l => `W:${l}`); why = ""; mode = "whole"; }
+    }
+  }
+  if (why) return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
+  const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date };
+  if (!prev) return { result: { url, passes, status: "baseline", mode, via, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` }, state };
+  const d = diffFingerprint(prev.h, lines);
+  if (!d.addedCount && !d.removedCount) return { result: { url, passes, status: "same", mode, via }, state };
+  const pdf = mode === "pdf";
+  return {
+    result: {
+      url, passes, status: "changed", mode, via,
+      detail: pdf ? "PDF 檔案換了" : `新增 ${d.addedCount} 句、少了 ${d.removedCount} 句${mode === "whole" ? "（整頁句子）" : ""}`,
+      added: pdf ? [] : d.added.map(l => l.replace(/^W:/, "")), addedCount: d.addedCount, removedCount: d.removedCount, ended: d.ended,
+    },
+    state,
+  };
+}
+
+export interface RunOptions {
+  store?: Store;
+  fetcher?: Fetcher;
+  now?: Date;
+  /** 幾毫秒後不再開始新的請求（Vercel 函式最長 300 秒，留 60 秒存檔） */
+  budgetMs?: number;
+  targets?: Target[];
+  hostGapMs?: number;
+  concurrency?: number;
+}
+
+export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport | { refused: string }> {
+  const store = opts.store ?? getStore();
+  if (!store) return { refused: "記錄用的 Upstash 沒設定，不跑（不能比對，也存不了報告）" };
+  const now = opts.now ?? new Date();
+  const date = today(now);
+  if ((await store.incr(`monitor:runs:${date}`)) > RUNS_PER_DAY) return { refused: `今天已經跑過 ${RUNS_PER_DAY} 次` };
+
+  const t0 = Date.now();
+  const deadline = t0 + (opts.budgetMs ?? 230_000);
+  const fetcher = opts.fetcher ?? defaultFetcher;
+  const gap = opts.hostGapMs ?? HOST_GAP_MS;
+  const targets = opts.targets ?? monitorTargets();
+  const hosts = monitorHosts(targets);
+  const fp = await store.hgetallText(FP_KEY);
+  const newsState = await store.hgetallText(NEWS_KEY);
+  const fpOut: Record<string, string> = {};
+  const newsOut: Record<string, string> = {};
+  const pages: PageResult[] = [];
+  const news: NewsResult[] = [];
+  let fetches = 0;
+  const maxFetch = monitorMaxFetch();
+
+  /** 每個網站自己排隊：同一網站一次一個、中間隔 gap；不同網站同時抓 */
+  const get = async (url: string, lastAt: { t: number }) => {
+    if (Date.now() > deadline || fetches >= maxFetch) throw new Error("__skip__");
+    const wait = lastAt.t + gap - Date.now();
+    if (wait > 0) await sleep(wait);
+    fetches++;
+    try { return await fetcher(url); } finally { lastAt.t = Date.now(); }
+  };
+
+  const doHost = async (host: string) => {
+    const lastAt = { t: 0 };
+    const hostTargets = targets.filter(t => t.host === host);
+    const h = hosts.find(x => x.host === host)!;
+    let robots = "";
+    try {
+      const r = await get(`${new URL(h.home).origin}/robots.txt`, lastAt);
+      if (r.status === 200 && !/<html/i.test(r.body.subarray(0, 500).toString())) robots = r.body.toString("utf-8");
+    } catch (e) {
+      if ((e as Error).message === "__skip__") {
+        for (const t of hostTargets) pages.push({ url: t.url, passes: t.passes, status: "skipped", detail: "時間或次數不夠，明天再抓" });
+        news.push({ host, passes: h.passes, status: "skipped" });
+        return;
+      }
+      // robots.txt 抓不到＝沒有限制（慣例），照常抓
+    }
+    const allowed = (u: string) => robots ? robotsAllows(robots, new URL(u).pathname + new URL(u).search) : true;
+
+    for (const t of hostTargets) {
+      const k = urlKey(t.url);
+      const prev: PageState | null = fp[k] ? JSON.parse(fp[k]) : null;
+      if (!allowed(t.url)) { pages.push({ url: t.url, passes: t.passes, status: "robots", detail: "robots.txt 不准自動抓，不盯" }); continue; }
+      if (NO_AUTOMATED[host]) { pages.push({ url: t.url, passes: t.passes, status: "terms", detail: `網站條款不允許：${NO_AUTOMATED[host]}` }); continue; }
+      try {
+        const r = await get(t.url, lastAt);
+        if (r.status >= 400) throw new Error(r.status === 404 || r.status === 410 ? `頁面不見了（${r.status}）` : r.status === 403 || r.status === 429 ? `擋自動抓取（${r.status}），不繞過` : `HTTP ${r.status}`);
+        const j = judgePage({ url: t.url, passes: t.passes, body: r.body, contentType: r.contentType, prev, date });
+        pages.push(j.result);
+        if (j.state) fpOut[k] = JSON.stringify(j.state);
+      } catch (e) {
+        if ((e as Error).message === "__skip__") { pages.push({ url: t.url, passes: t.passes, status: "skipped", detail: "時間或次數不夠，明天再抓" }); continue; }
+        const msg0 = errText(e);
+        // 已知是單頁 App：伺服器的 404 不算數，留給 Mac 的 Chrome 判斷（指紋與失敗天數都不動）
+        if (prev?.spa && /^頁面不見了/.test(msg0)) { pages.push({ url: t.url, passes: t.passes, status: "unwatchable", detail: `${SPA_404}（${msg0}）` }); continue; }
+        // 抓不到時保留上次的指紋（不覆蓋），只記連續失敗天數：明天抓到時還能跟最後一次好的比
+        const errs = (prev?.errs ?? 0) + 1;
+        if (prev) fpOut[k] = JSON.stringify({ ...prev, errs } satisfies PageState);
+        const msg = msg0;
+        // 頁面不見了（404／410）是很強的訊號：改網址、改版或停售（12-16 實跑：首爾 Discover Seoul Pass 4 頁、MVV 1 頁）。
+        // 第一天當「有變」列進要處理，之後幾天只記錯誤，不天天重複通知
+        if (/^頁面不見了/.test(msg) && errs === 1) pages.push({ url: t.url, passes: t.passes, status: "changed", detail: `${msg}：可能改網址、改版或停售，要重找來源`, gone: true, errorDays: errs });
+        else pages.push({ url: t.url, passes: t.passes, status: "error", detail: msg, errorDays: errs });
+      }
+    }
+
+    // 新聞頁
+    if (NO_AUTOMATED[host]) { news.push({ host, passes: h.passes, status: "robots", detail: "網站條款不允許，不抓" }); return; }
+    const ns: NewsState | null = newsState[host] ? JSON.parse(newsState[host]) : null;
+    try {
+      let newsUrl = ns?.url ?? null;
+      const stale = !ns || (Date.parse(date) - Date.parse(ns.foundAt)) / 864e5 >= NEWS_REFIND_DAYS;
+      if (stale) {
+        if (!allowed(h.home)) { news.push({ host, passes: h.passes, status: "robots", detail: "robots.txt 不准抓首頁" }); return; }
+        const home = await get(h.home, lastAt);
+        newsUrl = home.status < 400 ? findNewsLink(decodeHtml(home.body, home.contentType), home.url) : null;
+      }
+      if (!newsUrl) {
+        newsOut[host] = JSON.stringify({ url: null, foundAt: stale ? date : ns!.foundAt, seen: [] } satisfies NewsState);
+        news.push({ host, passes: h.passes, status: "not_found", detail: "首頁找不到新聞／お知らせ連結" });
+        return;
+      }
+      if (!allowed(newsUrl)) { news.push({ host, newsUrl, passes: h.passes, status: "robots", detail: "robots.txt 不准抓新聞頁" }); return; }
+      const r = await get(newsUrl, lastAt);
+      if (r.status >= 400) throw new Error(`新聞頁 HTTP ${r.status}`);
+      // 標題太短是選單（「一覧」「More」），太長是整段文字，都不是一則新聞
+      const items = extractLinks(decodeHtml(r.body, r.contentType), r.url).filter(l => l.title.length >= 6 && l.title.length <= 160);
+      const ids = [...new Set(items.map(l => lineHash(l.href)))];
+      // 換了新聞頁網址（30 天重找到不同頁）要重新建基準，不然整頁都算新的
+      const sameUrl = ns?.url === newsUrl && ns.seen.length > 0;
+      const seen = new Set(sameUrl ? ns!.seen : []);
+      const fresh = sameUrl ? items.filter(l => !seen.has(lineHash(l.href))) : [];
+      const uniqFresh = [...new Map(fresh.map(l => [l.href, l])).values()];
+      const hits = uniqFresh.filter(l => NEWS_RE.test(l.title));
+      // 看過的連結留最近 500 個：新聞頁通常一頁 20～50 則，夠記好幾個月
+      newsOut[host] = JSON.stringify({ url: newsUrl, foundAt: stale ? date : ns!.foundAt, seen: [...new Set([...ids, ...(sameUrl ? ns!.seen : [])])].slice(0, 500) } satisfies NewsState);
+      if (!sameUrl) news.push({ host, newsUrl, passes: h.passes, status: "baseline", detail: `第一次抓，記下 ${ids.length} 則當基準` });
+      else news.push({
+        host, newsUrl, passes: h.passes, status: hits.length ? "new" : "same",
+        items: hits.slice(0, 10).map(l => ({ title: l.title.slice(0, 120), url: l.href, ended: ENDED_RE.test(l.title) })),
+        otherNew: uniqFresh.length - hits.length,
+      });
+    } catch (e) {
+      if ((e as Error).message === "__skip__") { news.push({ host, passes: h.passes, status: "skipped" }); return; }
+      news.push({ host, newsUrl: ns?.url ?? undefined, passes: h.passes, status: "error", detail: errText(e) });
+    }
+  };
+
+  // 同時跑幾個網站：Vercel 300 秒內要跑完一百多頁；同一網站仍一次一個
+  const queue = hosts.map(h => h.host);
+  const workers = Array.from({ length: opts.concurrency ?? 8 }, async () => { for (let h; (h = queue.shift()); ) await doHost(h); });
+  await Promise.all(workers);
+
+  await store.hsetMany(FP_KEY, fpOut);
+  await store.hsetMany(NEWS_KEY, newsOut);
+
+  const counts = { baseline: 0, same: 0, changed: 0, unwatchable: 0, error: 0, robots: 0, terms: 0, skipped: 0, newsHits: 0, newsNotFound: 0 };
+  for (const p of pages) counts[p.status]++;
+  for (const n of news) { if (n.status === "new") counts.newsHits += n.items?.length ?? 0; if (n.status === "not_found") counts.newsNotFound++; }
+  const order: PageStatus[] = ["changed", "error", "unwatchable", "robots", "terms", "skipped", "baseline", "same"];
+  pages.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.url.localeCompare(b.url));
+  news.sort((a, b) => a.host.localeCompare(b.host));
+  const report: MonitorReport = { date, startedAt: new Date(t0).toISOString(), ms: Date.now() - t0, fetches, pages, news, counts };
+  await store.setText(reportKey(date), JSON.stringify(report), REPORT_TTL);
+  await store.setText(LATEST_KEY, date, REPORT_TTL);
+  return report;
+}
+
+/** 管理頁用：最近一次的報告 */
+export async function latestMonitorReport(store = getStore()): Promise<MonitorReport | null> {
+  if (!store) return null;
+  const d = await store.getText(LATEST_KEY);
+  if (!d) return null;
+  const s = await store.getText(reportKey(d));
+  return s ? (JSON.parse(s) as MonitorReport) : null;
+}

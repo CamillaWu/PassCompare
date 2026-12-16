@@ -19,7 +19,7 @@ import { spawn } from "child_process";
 import { tmpdir } from "os";
 import { existsSync, mkdtempSync, rmSync } from "fs";
 import { ROOT, MODEL, callAI, requireEnv, htmlToText } from "./lib";
-import { REGIONS } from "./region";
+import { REGIONS, flaggedEnded } from "./region";
 import { safeFetch, isPublicUrl, SafeFetchError } from "../../lib/safe-fetch";
 
 export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
@@ -305,9 +305,17 @@ async function aiRead(c: Check, name: string, issuer: string): Promise<void> {
  * 照原規則 7 張真票會被誤標停售，所以改成要有「頁面寫停售」的正面證據；網址壞了另外標「找不到頁面」。
  * 四種結論裡只有「可用」會被當成能買的票，其他三種在產品上都不能當成可以買。
  */
-type Verdict = "可用" | "可能停售" | "無法確認" | "找不到頁面";
-function verdict(cs: Check[]): Verdict {
-  if (cs.some(c => c.usable)) return "可用";
+type Verdict = "可用" | "有衝突" | "可能停售" | "無法確認" | "找不到頁面";
+/**
+ * 有衝突（2026-12-16 奧地利 F4 後加，Camilla 選乙時一起做）：① 的 AI 說這張票停售了，② 卻找到看起來還能買的頁面。
+ * 奧地利兩張停售考題都是這樣：48 Stunden WIEN 在 Wiener Linien 的舊鏡像站 tramwm. 還有頁面和價格，
+ * Go City 官網 404、headout 還在賣。只看「頁面打得開、有價格」分不出來，所以兩邊說法不同時不當成能買。
+ * 為什麼不直接判停售：F5、F8 的教訓是 AI 單方面的判斷不可靠，要兩步都同意才算定論；有衝突在產品上一樣不當成能買。
+ * 真票被標成有衝突會被藏起來，報告另外數，看誤標多不多
+ */
+function verdict(cs: Check[], firstEnded = false): Verdict {
+  if (cs.some(c => c.usable)) return firstEnded ? "有衝突" : "可用";
+  if (firstEnded) return "可能停售";
   // 停售的證據不採部落格平台（2026-12-02 Camilla 選甲：部落格、論壇只當線索；程式分不出官方與新聞，只能排除部落格名單）
   if (cs.some(c => c.ended && c.nameHit >= 0.6 && c.kind !== "不採用")) return "可能停售";
   if (cs.some(c => c.status.startsWith("擋") || c.status.startsWith("打不開"))) return "無法確認";
@@ -347,7 +355,7 @@ async function main() {
   // --only=系列名（逗號分隔）：只重跑這幾個系列，省得 35 張全跑（2026-12-08）
   const only = process.argv.find(a => a.startsWith("--only="))?.split("=")[1]?.split(",");
   if (only) for (const f of [...picked.keys()]) if (!only.includes(f)) picked.delete(f);
-  const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[] }));
+  const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[], firstEnded: flaggedEnded(r) }));
   // 地區從第 ① 步的批次名稱拿（region-<地區>-…）。原本寫死沖繩，東京加進來時改（2026-12-08）
   const regionKey = batch.match(/^region-([a-z]+)/)?.[1] ?? "";
   if (!REGIONS[regionKey]) throw new Error(`看不出第 ① 步批次是哪個地區：${batch}`);
@@ -378,7 +386,7 @@ async function main() {
     const checks = await Promise.all(urls.map(u => checkUrl(u, t.name)));
     if (aiReadMode) for (const c of checks) await aiRead(c, t.name, t.issuer);
     for (const c of checks) delete c._text;
-    const v = verdict(checks);
+    const v = verdict(checks, t.firstEnded);
     console.log(v);
     results.push({ ...t, urls, usage, checks, verdict: v });
   }
@@ -391,8 +399,9 @@ async function main() {
   const mainOk = real.filter(r => mainFamilies.test(r.family)).every(r => r.verdict === "可用");
   // 停售的票「沒被當成可用」就算標出（四種結論只有「可用」會被當成能買）；真票誤標只算「可能停售」（正面說它停售了）
   const staleHit = stale.filter(r => r.verdict !== "可用").length;
-  const realWrong = real.filter(r => r.verdict === "可能停售").length;
-  const dist = (rs: any[]) => (["可用", "可能停售", "無法確認", "找不到頁面"] as Verdict[]).map(v => `${v} ${rs.filter(r => r.verdict === v).length}`).join("、");
+  // 有衝突也算誤標：產品上一樣不當成能買，真票會被藏起來
+  const realWrong = real.filter(r => r.verdict === "可能停售" || r.verdict === "有衝突").length;
+  const dist = (rs: any[]) => (["可用", "有衝突", "可能停售", "無法確認", "找不到頁面"] as Verdict[]).map(v => `${v} ${rs.filter(r => r.verdict === v).length}`).join("、");
   const need = Math.ceil(real.length * 0.9);
   const lines = [
     `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI）" : `模型：${MODEL}`}`, ``,
@@ -408,6 +417,56 @@ async function main() {
   writeFileSync(join(dir, "報告.md"), lines.join("\n"));
   console.log("\n" + lines.slice(4, 11).join("\n") + `\n\n報告：.search-runs/${dir.split("/.search-runs/")[1]}/報告.md`);
 }
+
+
+// ───────── 抓頁面（2026-12-16 從 region-contracts.ts 搬來：冷門地區背景讀取 scripts/background/read-region.ts 也要用）─────────
+
+/** 被防機器人系統擋過的網站：之後只用 Chrome（直接抓最像機器人，會讓網站更快擋人） */
+const blockedHosts = new Set<string>();
+const hostKey = (u: string) => { try { return new URL(u).hostname; } catch { return ""; } };
+
+/** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結。
+ * 2026-12-08（Camilla 選甲）：認得防機器人擋頁，同網站放慢，被擋就等 30 秒、60 秒用 Chrome 重試；還是擋就回 blocked，
+ * 呼叫端在報告標明被擋頁。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
+export async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string }> {
+  if (!(await isPublic(url))) return { text: "", html: "", rendered: false, error: "內部位址，不抓" };
+  let html = "";
+  let blocked = "";
+  if (!blockedHosts.has(hostKey(url))) {
+    try {
+      await paceHost(url);
+      // safeFetch：轉址每一跳都擋內部位址、超過 5MB 中斷（SSRF，2026-12-09）。本機評測不算全站次數
+      const r = await safeFetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, timeoutMs: 15000, countToSiteLimit: false });
+      // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
+      if (r.ok && !/html|text\/plain/i.test(r.headers["content-type"] ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers["content-type"]}）` };
+      if (r.ok || [403, 429, 503].includes(r.status)) html = r.text();
+      blocked = blockedBy(htmlToText(html));
+      if (!r.ok && !blocked) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
+      if (blocked) { html = ""; blockedHosts.add(hostKey(url)); }
+    } catch { /* 連不上就試 Chrome */ }
+  }
+  const text = html ? htmlToText(html) : "";
+  if (text.length >= 1500) return { text, html, rendered: false };
+  // Chrome 最多 3 次：被擋就等 30 秒、再等 60 秒重試；沒被擋只是字少（真的很短的頁面），照舊只重試 1 次
+  let best = { text: "", html: "" };
+  let lastBlocked = "";
+  for (let n = 0; n < 3; n++) {
+    if (n > 0 && lastBlocked) await new Promise(res => setTimeout(res, BLOCK_WAIT_MS * n));
+    if (n > 1 && !lastBlocked) break;
+    await paceHost(url);
+    const h2 = await renderWithChrome(url);
+    const t2 = h2 ? htmlToText(h2) : "";
+    lastBlocked = blockedBy(t2);
+    if (lastBlocked) { blockedHosts.add(hostKey(url)); console.log(`  ${url} 被 ${lastBlocked} 擋（Chrome 第 ${n + 1} 次）`); continue; }
+    if (t2.length > best.text.length) best = { text: t2, html: h2 };
+    if (best.text.length >= 1500) break;
+  }
+  if (best.text.length > text.length) return { text: best.text, html: best.html, rendered: true };
+  blocked = lastBlocked || blocked;
+  if (blocked) return { text: "", html: "", rendered: false, error: `被網站防機器人系統擋（${blocked}），Chrome 重試 3 次還是擋`, blocked };
+  return { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
+}
+
 
 // 被 region-contracts.ts 引用時不要跑 main
 if (require.main === module) main().catch(e => { console.error(e.message ?? e); process.exit(1); });
