@@ -7,7 +7,6 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-hk_freepass_shinjuku_2d-2026-12-09T19-27-53；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：Hakone Tozan Bus、KANKO SHISETSU-MEGURI Bus、Odak
- *   - 起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）
  */
 export const HAKONE_FREEPASS_SHINJUKU_2D: Pass = PassSchema.parse({
   "id": "pass_TRN_HKN_FREE_SJK2",
@@ -18,6 +17,7 @@ export const HAKONE_FREEPASS_SHINJUKU_2D: Pass = PassSchema.parse({
     "type": "consecutive_days",
     "days": 2
   },
+  "startTrigger": "purchase",
   "coverage": [],
   "perks": [
     {
@@ -1122,7 +1122,7 @@ export const HAKONE_FREEPASS_SHINJUKU_2D: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。新宿⇔小田原來回小田急，加箱根登山電車、纜車、空中纜車、海賊船，連續 2 天；浪漫特快要另買特急券；箱根巴士只寫指定區域。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-11T13:15:15.310Z",
+    "checkedAt": "2026-12-15T18:54:50.844Z",
     "method": "autocheck+session_read"
   }
 });

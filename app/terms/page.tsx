@@ -57,7 +57,7 @@ export default function TermsPage() {
         <p>本站判斷「這一站在不在通票的範圍內」時，用到下列公開的邊界資料：</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>日本的市區町村與都道府縣邊界：出處為<Ext href="https://nlftp.mlit.go.jp/ksj/">國土交通省「國土數值情報（行政區域資料）」</Ext>，經 <Ext href="https://github.com/smartnews-smri/japan-topography">SmartNews Media Research Institute japan-topography</Ext> 簡化，本站再合併、簡化並把海岸線往外推後使用。</li>
-          <li>德國的邦界：<Ext href="https://www.naturalearthdata.com/">Natural Earth</Ext>（公有領域）。</li>
+          <li>德國的邦界、布達佩斯與布拉格的市界：<Ext href="https://www.naturalearthdata.com/">Natural Earth</Ext>（公有領域）。</li>
         </ul>
         <p>邊界經過簡化，跟實際界線有幾百公尺的誤差，所以邊界附近的車站本站會標成「不確定」，不會直接當作涵蓋。部分範圍是照通票官方的範圍圖描的近似值，以官方公告為準。</p>
       </Section>

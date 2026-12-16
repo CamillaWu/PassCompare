@@ -337,7 +337,7 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
  * Gemini 免費 key 不記（不花錢）；Claude 每次都記（沒有免費 key，每次都扣 US$100 額度）。
  * 失敗的 Gemini 付費請求拿不到用量，照樣漏記，所以金額仍以 AI Studio／Claude Console 為準。
  */
-function recordPaidUsage(r: { provider: "gemini" | "claude"; input: number; output: number; search: boolean; searches?: number }) {
+export function recordPaidUsage(r: { provider: "gemini" | "claude"; input: number; output: number; search: boolean; searches?: number; discount?: number }) {
   try {
     const dir = join(ROOT, "scripts/private");
     mkdirSync(dir, { recursive: true });
