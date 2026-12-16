@@ -41,6 +41,34 @@ export interface SavedTrip {
   sharedKey?: string;
 }
 
+/**
+ * 冷門地區（UJM B 站「地區判斷」，2026-12-16 Camilla 選乙）：貼上行程時不在熱門地區的地點，標「在別的地區」（other_region）＋地區名。
+ * 這裡照地區名分組、算現在還有哪幾天有地點（純函式，驗收測得到）。地區名就存在項目上，分享連結打開的副本也分得出來。
+ * 天數照行程即時算：使用者把地點拖到別天、刪掉，說明跟著變；一個地點都不剩的地區不列。
+ * hotNames：網站熱門地區的名稱。舊的「不在這次比價的地區（首爾）」是熱門地區，不算冷門
+ */
+export function coldTabs(days: ItineraryDay[], unscheduled: ItineraryItem[], hotNames: string[]): { name: string; days: number[]; places: number }[] {
+  const out = new Map<string, { name: string; days: number[]; places: number }>();
+  const isCold = (i: ItineraryItem) => i.type === "place" && i.reason === "other_region" && !!i.regionName && !hotNames.includes(i.regionName);
+  const add = (i: ItineraryItem, day?: number) => {
+    if (!isCold(i) || i.type !== "place") return;
+    const c = out.get(i.regionName!) ?? { name: i.regionName!, days: [], places: 0 };
+    c.places++;
+    if (day !== undefined && !c.days.includes(day)) c.days.push(day);
+    out.set(c.name, c);
+  };
+  for (const d of days) for (const i of d.items) add(i, d.dayIndex);
+  for (const i of unscheduled) add(i);
+  return [...out.values()].map(c => ({ ...c, days: [...c.days].sort((a, b) => a - b) }));
+}
+
+/** 「第 4～6 天」「第 2、5 天」 */
+export function dayRangeText(days: number[]): string {
+  if (!days.length) return "還沒排進哪一天";
+  const continuous = days.every((d, i) => i === 0 || d === days[i - 1] + 1);
+  return `第 ${days.length > 1 && continuous ? `${days[0]}～${days[days.length - 1]}` : days.join("、")} 天`;
+}
+
 // ---------- 存取（瀏覽器的 localStorage 可能被關掉，全部包 try/catch，失敗就當沒有） ----------
 
 export function listTrips(): SavedTrip[] {
