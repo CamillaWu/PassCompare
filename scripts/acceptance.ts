@@ -2238,7 +2238,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   console.log("\n東京接上網站（2026-12-11）：27 張官方條款通票、GRUTTO 80 處門票、箱根鎌倉河口湖歸東京");
   {
     const d = getLiveData("tokyo");
-    check("東京 27 張通票都是對話讀、標 autocheck+session_read，不冒充 AI 核對", d.passes.length === 27 && d.passes.every(p => p.review?.method === "autocheck+session_read" && !p.rawTerms?.includes("AI 核對，")), JSON.stringify(d.passes.filter(p => p.review?.method !== "autocheck+session_read").map(p => p.id)));
+    // 2026-12-16 東京另外掛了早就讀好的大範圍 JR 通票（JR Pass、富士山靜岡 Mini），讀法不同，不算在這 27 張
+    const wide = new Set(["pass_RAIL_JRP7", "pass_RAIL_FUJI_SHIZUOKA"]);
+    const own = d.passes.filter(p => !wide.has(p.id));
+    check("東京 27 張通票都是對話讀、標 autocheck+session_read，不冒充 AI 核對", own.length === 27 && own.every(p => p.review?.method === "autocheck+session_read" && !p.rawTerms?.includes("AI 核對，")), JSON.stringify(own.filter(p => p.review?.method !== "autocheck+session_read").map(p => p.id)));
     // 售價照官網原文（2026-12-10 讀、12-11 抽樣稽核對過官網）
     const price = (id: string) => d.passes.find(p => p.id === id)?.price;
     check("售價：Subway 24/48/72h ¥1,000/1,500/2,000、GRUTTO ¥2,500、Hakone Freepass 新宿 2 日 ¥7,100、JR TOKYO Wide ¥16,000、Tokyo City Pass 用平常價 ¥2,400（不是限時 ¥1,900）",
@@ -3547,6 +3550,23 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("各句一樣的數字照留", mergeByNumbers(["34 個景點，24 小時", "34 個景點，48 小時"]) === "34 個景點，N 小時");
     const all = groupPassSeries(at, desc);
     check("合併只改顯示：每張票都還在、沒有重複", all.flatMap(s => s.passes).length === at.length && new Set(all.flatMap(s => s.passes.map(p => p.id))).size === at.length);
+  }
+
+  console.log("\n區域型通票補缺口（2026-12-16 Camilla 選乙）：早就讀好的大範圍票掛進該用得到的地區");
+  {
+    const has = (key: string, id: string) => getLiveData(key).passes.some(p => p.id === id);
+    const jrpIn = ["hokkaido", "tokyo", "kansai", "nagoya", "fukuoka", "kumamoto"].filter(k => has(k, "pass_RAIL_JRP7"));
+    check("JR Pass 在北海道、東京、關西、名古屋、福岡、熊本都有", jrpIn.length === 6, jrpIn.join());
+    check("JR Pass 不掛沖繩（沒有 JR）", !has("okinawa", "pass_RAIL_JRP7"));
+    check("伊勢熊野和歌山掛名古屋（名古屋出發），關西照留", has("nagoya", "pass_RAIL_ISE_KUMANO") && has("kansai", "pass_RAIL_ISE_KUMANO"));
+    check("富士山靜岡 Mini 掛東京", has("tokyo", "pass_RAIL_FUJI_SHIZUOKA"));
+    // 同一張票在兩區 → 那兩區合成一段比價（lib/multi-region.ts）。東京玩完去京都，要能跟 JR Pass 一起比
+    const item = (refId: string) => ({ instanceId: crypto.randomUUID(), type: "ticket" as const, refId });
+    const firstTicket = (key: string) => getLiveData(key).attractions.find(a => a.ticketOptions.length)!.ticketOptions[0].id;
+    const tk = buildSegments([{ dayIndex: 1, items: [item(firstTicket("tokyo"))] }, { dayIndex: 2, items: [item(firstTicket("kansai"))] }], "tokyo");
+    check("東京＋關西：因為都有 JR Pass，合成一段，JR Pass 只出現一次", tk.length === 1 && tk[0].regionKeys.length === 2 && tk[0].data.passes.filter(p => p.id === "pass_RAIL_JRP7").length === 1, JSON.stringify(tk.map(x => x.regionKeys)));
+    const fk = buildSegments([{ dayIndex: 1, items: [item(firstTicket("fukuoka"))] }, { dayIndex: 2, items: [item(firstTicket("nagoya"))] }], "fukuoka");
+    check("福岡＋名古屋：合成一段", fk.length === 1 && fk[0].regionKeys.length === 2, JSON.stringify(fk.map(x => x.regionKeys)));
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
