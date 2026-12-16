@@ -270,13 +270,24 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const closedVisits: { dayIndex: number; name: string; note?: string }[] = [];
   // 有分居民價的門票：收據與計算前提要寫出用了哪一種、另一種多少（使用者才知道可以切換）
   const residentPriced = new Map<string, ResidentPriced>();
+  // 同一天同一張門票去第二次（v3.35，決定 74，2026-12-16 Camilla 選乙）：門票只算第一次，交通照算。
+  // 為什麼：行程「五稜郭 → 朝市 → 五稜郭」要分開列，中間那段車程才算得到；但門票每次都算會讓通票看起來更划算（規則 3 要保守）。
+  // 第二次以後的項目照樣留在行程裡推算時刻、產生路段，只是不變成「要付門票的一次參觀」
+  const repeatVisits: { dayIndex: number; name: string }[] = [];
   for (const day of itinerary.days) {
     const date = days.find(d => d.dayIndex === day.dayIndex)?.date;
     const timeline = dayTimeline(day);
+    const seenToday = new Set<string>();
     for (const item of day.items) {
       if (item.type !== "ticket") continue;
       const found = ticketIndex.get(item.refId);
       if (!found) { brokenTickets.push(item.refId); continue; }
+      if (seenToday.has(item.refId)) {
+        const name = found.attraction.name.replace(/\s*\(.*\)$/, "");
+        if (!repeatVisits.some(r => r.dayIndex === day.dayIndex && r.name === name)) repeatVisits.push({ dayIndex: day.dayIndex, name });
+        continue;
+      }
+      seenToday.add(item.refId);
       // 居民價（v3.32，決定 69）：使用者選了同一個身分，就拿居民價那組（自己的價格表）去查那天的價。
       // 休館、停售仍看門票本身的表：那是景點開不開，不分身分
       const rp = found.ticket.residentPrice;
@@ -398,6 +409,11 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       ...buildAssumptions(data, itinerary.startDate, prepared, results, blocked.map(p => ({ pass: p, issues: guard.get(p.id)! })), itinerary.days),
       ...notCountedNotes(request.itinerary),
       ...datePriceNotes(itinerary.startDate, seasonalNoDate, prepared, closedVisits),
+      ...repeatVisits.map(r => ({
+        key: "repeat_visit",
+        label: "同一天去兩次",
+        value: `第 ${r.dayIndex} 天「${r.name}」去了兩次，門票只算一次、來回的車程照算。如果第二次要另外買票，請自己加一筆自訂項目`,
+      })),
       ...residencyNotes(request.residency, residentPriced, currencySymbol),
       ...fareCapNotes(data, baselineEval),
       ...estimatedLegNotes(ctx.legs),

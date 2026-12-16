@@ -112,5 +112,96 @@ console.log("\n官網原文位置");
   else ok("vault 沒有 04 原文（原文在本機 scripts/private/sources/）");
 }
 
+// 2026-12-16 Camilla：「prompt 應該完整列在規劃書」。全文由 export-prompts 從程式抄進文件，這裡確認沒有落後
+console.log("\nAI 提示詞全文");
+{
+  try { execFileSync("node", [join(ROOT, "scripts/export-prompts.mjs"), "--check"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, VAULT_PROJECT_DIR: VAULT } }); ok("AI prompt 清單的全文跟程式一致"); }
+  catch { fail("AI prompt 清單的全文跟程式不一致（或找不到全文段）：跑 node scripts/export-prompts.mjs"); }
+}
+
+// 2026-12-17 Camilla 選乙（決定 75）：功能規格是規則的唯一出處，每條規則編號；驗收題段名標［規則 N.M］。
+// 為什麼要查：編號是規格和驗收題之間唯一的線，一邊改了另一邊沒跟上，就會出現「沒人驗的規則」或「驗一條不存在的規則」。
+console.log("\n功能規格 ↔ 驗收題");
+{
+  const dir = "01 產品/功能規格";
+  if (!existsSync(join(VAULT, dir))) fail(`找不到 ${dir}`);
+  else {
+    const rules = new Map(); // 編號 → 驗收欄寫什麼
+    for (const f of readdirSync(join(VAULT, dir)).filter(n => n.endsWith(".md"))) {
+      const text = read(`${dir}/${f}`);
+      // 寫法一：#### 規則 N.M：標題（照 Project Note 模板放在「2.2 業務規則」底下） ……（下面一行 - **驗收**：…）
+      for (const m of text.matchAll(/^#{3,4} 規則 (\d+\.\d+)[：:][^\n]*\n([\s\S]*?)(?=^#{2,4} |^\*\*〈|^---$|(?![\s\S]))/gm)) {
+        const v = m[2].match(/^- \*\*驗收\*\*：(.*)$/m);
+        rules.set(m[1], v ? v[1] : "");
+      }
+      // 寫法二：表格一列一條（出錯時那份），第一欄是編號、最後一欄是驗收
+      for (const m of text.matchAll(/^\| (\d+\.\d+) \|(.*)\|\s*$/gm)) {
+        const cells = m[2].split("|").map(s => s.trim());
+        rules.set(m[1], cells[cells.length - 1]);
+      }
+    }
+    const acc = readFileSync(join(ROOT, "scripts/acceptance.ts"), "utf8");
+    const tagged = new Set([...acc.matchAll(/［規則 ([\d., ]+)］/g)].flatMap(m => m[1].split(/[, ]+/).filter(Boolean)));
+    const noField = [...rules].filter(([, v]) => !v).map(([k]) => k);
+    const saysButNone = [...rules].filter(([k, v]) => v.startsWith("驗收題") && !tagged.has(k)).map(([k]) => k);
+    const ghost = [...tagged].filter(k => !rules.has(k));
+    const untaggedSection = [...acc.matchAll(/console\.log\("\\n([^"]*)"\)/g)].filter(m => !m[1].includes("［規則 ")).map(m => m[1].slice(0, 30));
+    if (noField.length) fail(`這些規則沒寫「驗收」：${noField.join("、")}`);
+    if (saysButNone.length) fail(`規格寫有驗收題，但 acceptance.ts 沒有段落標這個編號：${saysButNone.join("、")}`);
+    if (ghost.length) fail(`acceptance.ts 標了規格裡沒有的編號：${ghost.join("、")}`);
+    if (untaggedSection.length) fail(`acceptance.ts 有段落沒標［規則 N.M］：${untaggedSection.join("、")}`);
+    if (!noField.length && !saysButNone.length && !ghost.length && !untaggedSection.length) {
+      const none = [...rules].filter(([, v]) => v.startsWith("無")).length;
+      ok(`${rules.size} 條規則：${rules.size - none} 條有驗收題或評測，${none} 條寫明沒有（原因在規格裡）`);
+    }
+  }
+}
+
+// 2026-12-17 Camilla 同意「照改動大小走流程」（分級表在功能規格總覽）：改規則要先改規格、再改驗收題和程式。
+// 為什麼交給程式擋：順序靠人記一定會鬆掉；這裡看這條分支改了哪幾段驗收題，對應的規格當天以後有沒有更新。
+// 判斷用「規格 updated 日期 ≥ 分支開始那天」：粗，但不用把 vault 放進 git 也比得出來。
+// 小修（重構、修錯字、驗收題本身寫錯）不算改規則：commit 訊息寫［小修］就略過，跟分級表的第一級一致。
+console.log("\n改規則的順序（規格要先改）");
+{
+  const git = args => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+  let base = "";
+  try { base = git(["merge-base", "origin/main", "HEAD"]); } catch { /* 沒有 origin/main（例如淺複製）就不查 */ }
+  if (!base) warn("找不到 origin/main，略過這項");
+  else {
+    const msgs = git(["log", "--format=%B", `${base}..HEAD`]);
+    // 分支開始那天，用台北時間（她寫 updated 用的是本地時間）
+    const startDay = new Date(Number(git(["show", "-s", "--format=%ct", base])) * 1000)
+      .toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+    const changedFiles = git(["diff", "--name-only", base]).split("\n").filter(Boolean);
+    const diff = git(["diff", "-U0", base, "--", "scripts/acceptance.ts"]);
+    // 改到的行號（以現在的檔案算）
+    const lines = [...diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)]
+      .flatMap(m => { const s = +m[1], n = m[2] === undefined ? 1 : +m[2]; return n ? Array.from({ length: n }, (_, i) => s + i) : [s]; });
+    const acc = readFileSync(join(ROOT, "scripts/acceptance.ts"), "utf8").split("\n");
+    // 每一行屬於哪一段：往上找最近的段名，取它標的規則編號
+    const touched = new Set();
+    for (const ln of lines) {
+      for (let i = Math.min(ln, acc.length) - 1; i >= 0; i--) {
+        const m = acc[i].match(/console\.log\("\\n[^"]*［規則 ([\d., ]+)］/);
+        if (m) { m[1].split(/[, ]+/).filter(Boolean).forEach(r => touched.add(r)); break; }
+      }
+    }
+    // 規則在哪份規格、那份規格的 updated 是哪天
+    const dir = "01 產品/功能規格";
+    const ruleDay = new Map();
+    for (const f of readdirSync(join(VAULT, dir)).filter(n => n.endsWith(".md"))) {
+      const text = read(`${dir}/${f}`);
+      const day = (text.match(/^updated: (\d{4}-\d{2}-\d{2})/m) ?? [])[1] ?? "";
+      for (const m of text.matchAll(/^#{3,4} 規則 (\d+\.\d+)[：:]|^\| (\d+\.\d+) \|/gm)) ruleDay.set(m[1] ?? m[2], { f, day });
+    }
+    const stale = [...touched].filter(r => ruleDay.has(r) && ruleDay.get(r).day < startDay);
+    const engineTouched = changedFiles.some(f => /^lib\/(algorithm|paste)\//.test(f));
+    if (msgs.includes("［小修］")) ok("commit 標了［小修］，不查");
+    else if (stale.length) fail(`這條分支改了這些規則的驗收題，但規格從 ${startDay} 起沒更新：${stale.map(r => `${r}（${ruleDay.get(r).f.replace(/^【功能規格】比價王 ?/, "").replace(/\.md$/, "")}）`).join("、")}。先改規格；只是小修就在 commit 寫［小修］`);
+    else if (engineTouched && !touched.size) warn("改了引擎或讀行程的程式，卻沒動任何驗收題：行為有變就要先改規格和驗收題；沒變就在 commit 寫［小修］");
+    else ok(touched.size ? `改到的 ${touched.size} 條規則，規格都在分支開始後更新過` : "這條分支沒改到規則");
+  }
+}
+
 console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");
 process.exit(bad ? 1 : 0);

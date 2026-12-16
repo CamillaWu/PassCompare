@@ -136,7 +136,7 @@ export const FUKUOKA_DATA: CityData = {
     },
     // 2026-12-16 加：對照表「還要核對」那幾列，用 Camilla 的 Chrome 開各館官網核對（原文存 Mac scripts/private/sources/）。
     // 座標跟其他景點一樣是依地圖估的，Google 地點 ID 等 Place ID 腳本補。
-    // 這幾處官網都有「福岡市等市民 65 歲以上免費／減免」，只寫進說明，price 放外國觀光客付的一般價（契約三十三段）。
+    // 這幾處官網都有「福岡市等市民 65 歲以上免費／減免」，只寫進說明，price 放外國觀光客付的一般價（契約 v3.32（居民價））。
     {
       id: "attr_FUK_008", name: "福岡市博物館 (Fukuoka City Museum)", aliases: ["Fukuoka City Museum", "福岡市博物館"], cityName: "福岡",
       description: "百道濱、福岡塔附近的市立博物館，常設展有國寶金印。",
