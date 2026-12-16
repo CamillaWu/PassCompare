@@ -15,6 +15,36 @@ import type { Access } from "../types/schema";
 type Row = [mode: Access["mode"], operator: string, line: string | undefined, station: string];
 
 export const GRUTTO_ACCESS_ROWS: Record<string, { name: string; url: string; rows: Row[] }> = {
+  "001": { name: "したまちミュージアム（舊下町風俗資料館）官網 利用案內", url: "https://www.taitogeibun.net/shitamachi/kannai/riyou/", rows: [
+    ["rail", "JR東日本", undefined, "上野駅"],
+    ["rail", "京成電鉄", undefined, "京成上野駅"],
+    ["subway", "東京メトロ", "千代田線", "湯島駅"],
+    ["subway", "東京メトロ", "銀座線", "上野駅"],
+    ["subway", "東京メトロ", "日比谷線", "上野駅"],
+    ["subway", "東京都交通局", "大江戸線", "上野御徒町駅"],
+    ["subway", "東京メトロ", "銀座線", "上野広小路駅"],
+  ] },
+  "006": { name: "舊東京音樂學校奏樂堂 官網 交通（只寫從 JR 上野站走過來的地圖）", url: "https://www.taitogeibun.net/sougakudou/access/", rows: [
+    ["rail", "JR東日本", undefined, "上野駅"],
+  ] },
+  "012": { name: "書道博物館 官網 交通", url: "https://www.taitogeibun.net/shodou/riyou/access/", rows: [
+    ["rail", "JR東日本", undefined, "鶯谷駅"],
+  ] },
+  "013": { name: "一葉紀念館 官網 交通", url: "https://www.taitogeibun.net/ichiyo/riyou/access/", rows: [
+    ["subway", "東京メトロ", "日比谷線", "三ノ輪駅"],
+    ["bus", "東京都交通局", "都08", "竜泉"],
+    ["rail", "首都圏新都市鉄道", "つくばエクスプレス", "浅草駅"],
+  ] },
+  "044": { name: "東京都庭園美術館 官網 交通（交通圖）", url: "https://www.teien-art-museum.ne.jp/visit/", rows: [
+    ["rail", "JR東日本", "山手線", "目黒駅"],
+    ["rail", "東急電鉄", "目黒線", "目黒駅"],
+    ["subway", "東京メトロ", "南北線", "白金台駅"],
+    ["subway", "東京都交通局", "三田線", "白金台駅"],
+  ] },
+  "046": { name: "郷さくら美術館 官網 交通", url: "https://www.satosakura.jp/", rows: [
+    ["rail", "東急電鉄", "東横線", "中目黒駅"],
+    ["subway", "東京メトロ", "日比谷線", "中目黒駅"],
+  ] },
   "008": { name: "上野動物園 官網 交通", url: "https://www.tokyo-zoo.net/ueno/visitor-info/access/index.html", rows: [
     ["rail", "JR東日本", undefined, "上野駅"],
     ["rail", "京成電鉄", undefined, "京成上野駅"],
@@ -329,5 +359,79 @@ export const GRUTTO_ACCESS_ROWS: Record<string, { name: string; url: string; row
   "095": { name: "多摩動物公園 官網 交通", url: "https://www.tokyo-zoo.net/tama/visitor-info/access/index.html", rows: [
     ["rail", "京王電鉄", undefined, "多摩動物公園駅"],
     ["monorail", "多摩モノレール", "多摩モノレール", "多摩動物公園駅"],
+  ] },
+  "084": { name: "山本有三紀念館 官網 交通", url: "https://mitaka-sportsandculture.or.jp/yuzo/access/", rows: [
+    ["rail", "JR東日本", "中央線", "三鷹駅"],
+    ["rail", "JR東日本", "中央線", "吉祥寺駅"],
+    ["rail", "京王電鉄", "井の頭線", "吉祥寺駅"],
+    ["bus", "小田急バス", undefined, "万助橋"],
+  ] },
+  "085": { name: "吉村昭書齋 官網 交通", url: "https://mitaka-sportsandculture.or.jp/yoshimura/access/", rows: [
+    ["rail", "京王電鉄", "井の頭線", "井の頭公園駅"],
+  ] },
+  "086": { name: "武者小路實篤紀念館 官網 利用案內", url: "https://www.mushakoji.org/about/info.html", rows: [
+    ["rail", "京王電鉄", "京王線", "仙川駅"],
+    ["rail", "京王電鉄", "京王線", "つつじヶ丘駅"],
+  ] },
+  "088": { name: "府中市美術館 官網 交通", url: "https://www.city.fuchu.tokyo.jp/art/goriyou/fam_access.html", rows: [
+    ["bus", "京王バス", "武71", "天神町二丁目（府中市美術館）"],
+    ["bus", "京王バス", undefined, "天神町幼稚園"],
+    ["rail", "京王電鉄", "京王線", "東府中駅"],
+  ] },
+  "089": { name: "府中市鄉土之森博物館 官網 交通", url: "https://www.fuchu-cpf.or.jp/museum/access/1000442.html", rows: [
+    ["rail", "JR東日本", "武蔵野線", "府中本町駅"],
+    ["rail", "JR東日本", "南武線", "府中本町駅"],
+    ["rail", "京王電鉄", "京王線", "分倍河原駅"],
+    ["rail", "JR東日本", "南武線", "分倍河原駅"],
+    ["rail", "西武鉄道", "多摩川線", "是政駅"],
+  ] },
+  "090": { name: "多摩六都科學館 官網 交通（交通圖）", url: "https://www.tamarokuto.or.jp/access/", rows: [
+    ["rail", "西武鉄道", "新宿線", "花小金井駅"],
+    ["bus", "西武バス", undefined, "新青梅街道"],
+    ["bus", "西武バス", "吉64", "科学館南入口"],
+    ["bus", "西武バス", "田44", "西原グリーンハイツ"],
+    ["bus", "関東バス", "鷹03", "田無橋場"],
+  ] },
+  "091": { name: "江戶東京建築園 官網 交通（各站都要轉巴士，只放巴士站）", url: "https://www.tatemonoen.jp/raien/access.php", rows: [
+    ["bus", "西武バス", undefined, "小金井公園西口"],
+  ] },
+  "092": { name: "平櫛田中雕刻美術館 官網 交通", url: "https://www.city.kodaira.tokyo.jp/kurashi/061/061410.html", rows: [
+    ["rail", "西武鉄道", "多摩湖線", "一橋学園駅"],
+    ["bus", "西武バス", undefined, "一橋病院"],
+  ] },
+  "094": { name: "たましん美術館 官網 交通", url: "https://www.tamashinmuseum.org/blank-5", rows: [
+    ["rail", "JR東日本", undefined, "立川駅"],
+  ] },
+  "098": { name: "吉川英治紀念館 官網 交通", url: "https://ome-yoshikawaeiji.net/about.html#facility-access", rows: [
+    ["rail", "JR東日本", "青梅線", "二俣尾駅"],
+    ["bus", "東京都交通局", undefined, "柚木"],
+  ] },
+  "101": { name: "帆船日本丸 官網 交通", url: "https://www.nippon-maru.or.jp/access/", rows: [
+    ["rail", "JR東日本", "根岸線", "桜木町駅"],
+    ["subway", "横浜市交通局", "ブルーライン", "桜木町駅"],
+    ["rail", "横浜高速鉄道", "みなとみらい線", "みなとみらい駅"],
+    ["rail", "横浜高速鉄道", "みなとみらい線", "馬車道駅"],
+    ["bus", "横浜市交通局", undefined, "日本丸メモリアルパーク"],
+  ] },
+  "102": { name: "神奈川縣立歷史博物館 官網 利用案內", url: "https://ch.kanagawa-museum.jp/guide", rows: [
+    ["rail", "横浜高速鉄道", "みなとみらい線", "馬車道駅"],
+    ["subway", "横浜市交通局", undefined, "関内駅"],
+    ["rail", "JR東日本", undefined, "桜木町駅"],
+  ] },
+  "103": { name: "橫濱都市發展紀念館 官網 利用案內", url: "https://tohatsu.yokohama-history.org/visit/info/", rows: [
+    ["rail", "横浜高速鉄道", "みなとみらい線", "日本大通り駅"],
+    ["rail", "JR東日本", "根岸線", "関内駅"],
+    ["subway", "横浜市交通局", undefined, "関内駅"],
+    ["bus", "横浜市交通局", undefined, "日本大通り駅県庁前"],
+  ] },
+  "105": { name: "千葉市美術館 官網 交通", url: "https://www.ccma-net.jp/visit/access/", rows: [
+    ["rail", "JR東日本", undefined, "千葉駅"],
+    ["bus", "京成バス", undefined, "中央3丁目"],
+    ["bus", "京成バス", undefined, "大和橋"],
+    ["monorail", "千葉都市モノレール", undefined, "葭川公園駅"],
+    ["rail", "京成電鉄", undefined, "京成千葉中央駅"],
+  ] },
+  "107": { name: "埼玉縣立歷史與民俗博物館 官網 交通", url: "https://saitama-rekimin.spec.ed.jp/access", rows: [
+    ["rail", "東武鉄道", "アーバンパークライン", "大宮公園駅"],
   ] },
 };
