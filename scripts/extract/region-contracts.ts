@@ -20,8 +20,7 @@ import { join } from "path";
 import { ROOT, MODEL, TICKETS, buildPrompt, htmlToText, readTicket, requireEnv, type Part } from "./lib";
 import { checkUnits, norm, type Unit } from "./autocheck";
 import { ITEMS } from "./pipeline";
-import { UA, ACCEPT_LANG, isPublic, renderWithChrome, termsLinks, childLinks, FACILITY_PAGE, blockedBy, paceHost, BLOCK_WAIT_MS } from "./region-pages";
-import { safeFetch } from "../../lib/safe-fetch";
+import { termsLinks, childLinks, FACILITY_PAGE, fetchPage } from "./region-pages";
 
 /** 5 張標準合約的票（評測文件「標準合約：5 張」，Camilla 2026-12-01 確認）。family 對到 ② 結果的系列名 */
 type Target = { id: string; key: string; family: string; name: string; focus: string };
@@ -80,52 +79,6 @@ const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.spli
 const REGION = arg("region") ?? "okinawa";
 if (!TARGETS_BY_REGION[REGION]) throw new Error(`--region 只能是：${Object.keys(TARGETS_BY_REGION).join("、")}`);
 const TARGETS = TARGETS_BY_REGION[REGION];
-
-/** 被防機器人系統擋過的網站：之後只用 Chrome（直接抓最像機器人，會讓網站更快擋人） */
-const blockedHosts = new Set<string>();
-const hostKey = (u: string) => { try { return new URL(u).hostname; } catch { return ""; } };
-
-/** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結。
- * 2026-12-08（Camilla 選甲）：認得防機器人擋頁，同網站放慢，被擋就等 30 秒、60 秒用 Chrome 重試；還是擋就回 blocked，
- * 呼叫端在報告標明被擋頁。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
-async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string }> {
-  if (!(await isPublic(url))) return { text: "", html: "", rendered: false, error: "內部位址，不抓" };
-  let html = "";
-  let blocked = "";
-  if (!blockedHosts.has(hostKey(url))) {
-    try {
-      await paceHost(url);
-      // safeFetch：轉址每一跳都擋內部位址、超過 5MB 中斷（SSRF，2026-12-09）。本機評測不算全站次數
-      const r = await safeFetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, timeoutMs: 15000, countToSiteLimit: false });
-      // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
-      if (r.ok && !/html|text\/plain/i.test(r.headers["content-type"] ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers["content-type"]}）` };
-      if (r.ok || [403, 429, 503].includes(r.status)) html = r.text();
-      blocked = blockedBy(htmlToText(html));
-      if (!r.ok && !blocked) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
-      if (blocked) { html = ""; blockedHosts.add(hostKey(url)); }
-    } catch { /* 連不上就試 Chrome */ }
-  }
-  const text = html ? htmlToText(html) : "";
-  if (text.length >= 1500) return { text, html, rendered: false };
-  // Chrome 最多 3 次：被擋就等 30 秒、再等 60 秒重試；沒被擋只是字少（真的很短的頁面），照舊只重試 1 次
-  let best = { text: "", html: "" };
-  let lastBlocked = "";
-  for (let n = 0; n < 3; n++) {
-    if (n > 0 && lastBlocked) await new Promise(res => setTimeout(res, BLOCK_WAIT_MS * n));
-    if (n > 1 && !lastBlocked) break;
-    await paceHost(url);
-    const h2 = await renderWithChrome(url);
-    const t2 = h2 ? htmlToText(h2) : "";
-    lastBlocked = blockedBy(t2);
-    if (lastBlocked) { blockedHosts.add(hostKey(url)); console.log(`  ${url} 被 ${lastBlocked} 擋（Chrome 第 ${n + 1} 次）`); continue; }
-    if (t2.length > best.text.length) best = { text: t2, html: h2 };
-    if (best.text.length >= 1500) break;
-  }
-  if (best.text.length > text.length) return { text: best.text, html: best.html, rendered: true };
-  blocked = lastBlocked || blocked;
-  if (blocked) return { text: "", html: "", rendered: false, error: `被網站防機器人系統擋（${blocked}），Chrome 重試 3 次還是擋`, blocked };
-  return { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
-}
 
 type Saved = { id: string; key: string; name: string; pages: { id: string; url: string; chars: number; rendered: boolean; error?: string; text: string; from?: string }[];
   reads: { parsed: any; error: string | null; usage: any[]; fixes: number }[];
