@@ -159,3 +159,14 @@ export function findNewsLink(html: string, base: string): string | null {
   const byPath = links.find(l => /\/(news|topics|information|info|notice|oshirase)\/?$/i.test(new URL(l.href).pathname));
   return byPath?.href ?? null;
 }
+
+/**
+ * Chrome 開出來的頁是不是「找不到頁面」：看標題和正文開頭。
+ * 用途：伺服器拿到 404 時 Mac 再開一次，分辨「單頁 App（其實正常）」和「真的不見了」。
+ * 只看開頭，免得正常頁面裡某處寫到 404（例如巴士 404 路）就誤判
+ */
+export function looksNotFound(html: string): boolean {
+  const title = /<title[^>]*>([^<]*)/i.exec(html)?.[1] ?? "";
+  const head = `${title} ${htmlToText(html).slice(0, 300)}`;
+  return /\b404\b|not found|page (?:could not|cannot|can't) be found|ページが見つかりません|お探しのページ|찾을 수 없|존재하지 않는 페이지|seite nicht gefunden|pagina non trovata|page introuvable/i.test(head);
+}
