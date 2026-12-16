@@ -1,5 +1,6 @@
 import type { Access, Provenance } from "../types/schema";
 import type { CityData } from "./data";
+import { ACCESS_COORDS } from "./access-coords";
 import { OKINAWA_HANDWRITTEN } from "./okinawa-transport";
 import { JTB_OKINAWA_TOKUTOKU3 } from "./extracted/jtb-okinawa-tokutoku3";
 import { JTB_CHURAUMI_TOKUTOKU5 } from "./extracted/jtb-churaumi-tokutoku5";
@@ -47,7 +48,9 @@ function official(name: string, url: string, at = CHECKED): Provenance {
 
 /** 到達路線（契約 v3.29）：只在 NAVITIME 額度用完時用；只收官網交通頁寫得出的 */
 function access(mode: Access["mode"], operatorName: string, lineName: string | undefined, station: string, sourceName: string, url: string): Access {
-  return { mode, operatorName, ...(lineName ? { lineName } : {}), station: { name: station }, provenance: official(sourceName, url) };
+  // 下車站座標：國土交通省公開資料（access-coords.ts，產生的檔），地理範圍要看座標
+  const c = ACCESS_COORDS[`${operatorName}|${station}`];
+  return { mode, operatorName, ...(lineName ? { lineName } : {}), station: { name: station, ...(c ? { lat: c[0], lng: c[1] } : {}) }, provenance: official(sourceName, url) };
 }
 const YUI_OP = "沖縄都市モノレール";
 

@@ -3634,6 +3634,26 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("沒有估算的段：沒有這條前提、沒有旗標", !without.assumptions.some(a => a.key === "route_estimated") && !without.results.some(r => r.flags.includes("ROUTE_ESTIMATED")));
   }
 
+  console.log("\n日本景點到達路線資料（2026-12-16 補齊，下車站座標用國土交通省公開資料）");
+  {
+    const kansai = getMockData("kansai");
+    const kyotoHub = kansai.cities.find(c => c.hub.name === "京都站")!.hub.access;
+    const nijo = kansai.attractions.find(a => a.id === "attr_KYO_001")!.access;
+    const est = estimateFromAccess(preferSharedLine(kyotoHub, nijo), nijo);
+    const step = est?.steps[0];
+    check("京都站→二條城：兩端有同一條線（JR 嵯峨野線或市巴士 9 系統），拼成一段、上下車站都有座標（地理範圍判斷得了）",
+      est?.steps.length === 1 && step?.fromStop?.lat !== undefined && step?.toStop?.lat !== undefined,
+      JSON.stringify(step));
+    // 鐵道站一定對得到國土交通省鐵道資料；對不到通常是站名打錯，要回頭查（巴士站牌資料不全，不強制）
+    const noCoord: string[] = [];
+    for (const r of ["tokyo", "hokkaido", "kansai", "nagoya", "kumamoto", "okinawa"]) {
+      const d = getMockData(r);
+      const all = [...d.attractions.flatMap(a => a.access ?? []), ...d.cities.flatMap(c => c.hub.access ?? []), ...d.hubs.flatMap(h => h.access ?? [])];
+      for (const x of all) if (x.mode !== "bus" && x.station.lat === undefined) noCoord.push(`${r}:${x.operatorName}|${x.station.name}`);
+    }
+    check("日本到達路線的鐵道站都有座標", noCoord.length === 0, noCoord.join("、"));
+  }
+
   // ------------------------------------------------------------
   // 可用時段與換日時間（契約 v3.31，決定 67）。仿沖繩オフ・ピーク券（9:00～16:00 乘車）與 Bayern-Ticket
   // （平日 9:00 起、週末全天，到隔天 03:00）。票價、業者是測資
