@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { recordCall } from "../track";
 import { z } from "zod";
 
@@ -15,6 +16,8 @@ import { z } from "zod";
  *     取車、還車在哪由 AI 指出是第幾個項目，畫面上使用者可以改
  *  4. 規則 8：標題寫「札幌 → 函館」的移動日，最前面加出發站、到達站（2026-12-07 Camilla：
  *     北海道行程 10/27 標題寫了札幌 → 函館，AI 沒讀成車站，那天看起來像直接在函館開始）
+ *  6. 規則 10：每天在哪個城市（2026-12-16 Camilla 選丙）。找地點原本寫死「只在北海道範圍找」，貼維也納行程時
+ *     找不到的變自訂項目、找到的是札幌的同名店；改成用 AI 讀出的城市當搜尋範圍（place.ts），哪個國家都能用
  * 評測腳本用同一份 prompt（改這裡要一起改那裡）。
  */
 
@@ -40,8 +43,10 @@ export const PROMPT_HEAD = `你會收到一段旅客自己寫的旅遊行程原�
 
 9. 租車自駕：原文說哪幾天租車、自駕、開車（包括寫在行程最前面或備註的總說明，例如「Day4、5 會在旭川租車」），那幾天的 drive 填 true，其他天 false。那天如果先搭火車、巴士到某處才取車，pickUpItem 填取車地點在 items 裡的位置（從 0 數，通常是到達的車站）；開一段之後還車、再搭大眾運輸，dropOffItem 填還車地點的位置。整天都開車或原文沒寫在哪取還車，填 null。不要因為原文有「計程車」「包車」就填 true
 
+10. 每天另外填 city：這天主要在哪個城市，寫英文「城市, 國家」（例如 "Sapporo, Japan"、"Vienna, Austria"）。原文沒寫城市，就依當天地點所在的城市判斷；一天跨兩個城市寫停留比較久的那個；完全判斷不出來填 null
+
 只輸出 JSON，格式：
-{"undated":false,"days":[{"day":1,"date":"10/24","stay":"札幌","drive":false,"pickUpItem":null,"dropOffItem":null,"items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
+{"undated":false,"days":[{"day":1,"date":"10/24","city":"Sapporo, Japan","stay":"札幌","drive":false,"pickUpItem":null,"dropOffItem":null,"items":[{"text":"…","searchName":"…","type":"attraction","optional":false}]}]}
 `;
 
 /**
@@ -81,6 +86,7 @@ export const AiOutputSchema = z.object({
   days: z.array(z.object({
     day: z.number().int().positive().max(60).optional(),
     date: str(10).nullable().optional(),
+    city: str(100).nullable().optional(),
     stay: str(100).nullable().optional(),
     drive: z.boolean().optional(),
     pickUpItem: z.number().int().nonnegative().max(40).nullable().optional(),
@@ -93,17 +99,96 @@ export type AiItem = z.infer<typeof AiItemSchema>;
 
 export interface Usage { promptTokens: number; outputTokens: number; model: string }
 
-/** Gemini 那邊出錯（503、逾時、金鑰問題）：不算使用者的次數（資安第 6 條，2026-12-02） */
+/** 讀行程的 AI 出錯（503、逾時、金鑰問題；Claude 慢到來不及退回 Gemini 也算）：不算使用者的次數（資安第 6 條，2026-12-02） */
 export class GeminiError extends Error {}
 
-/** 3.8 Flash 付費價格（成本模型 2026-11）：輸入 $0.75、輸出（含思考）$3.75／百萬 tokens。2027-01-01 起加倍 */
-export const usd = (u: Usage) => (u.promptTokens * 0.75 + u.outputTokens * 3.75) / 1e6;
+/**
+ * 每百萬 tokens 美元價。Gemini 3.8 Flash（成本模型 2026-11）：輸入 $0.75、輸出（含思考）$3.75，2027-01-01 起加倍；
+ * Claude 跟 scripts/extract/claude.ts 同一份價目（Claude 的輸出已含思考）
+ */
+const CLAUDE_PRICE: Record<string, [number, number]> = { "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5], "claude-opus-5-5": [4, 20] };
+export const usd = (u: Usage) => {
+  // 不認得的 Claude 模型照 Opus 價算：寧可高估
+  const [i, o] = u.model.startsWith("claude-") ? (CLAUDE_PRICE[u.model] ?? CLAUDE_PRICE["claude-opus-5-5"]) : [0.75, 3.75];
+  return (u.promptTokens * i + u.outputTokens * o) / 1e6;
+};
+
+/** 取出 JSON：Claude 沒有「只輸出 JSON」的開關，偶爾會包 ```json 外框（同 scripts/extract/claude.ts extractJson） */
+function parseOutput(out: string): AiOutput | null {
+  const t = out.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  try {
+    const parsed = AiOutputSchema.safeParse(JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 讀行程改用 Claude 讀（2026-12-16 Camilla 選甲，先是截圖／PDF，同日擴大到文字）。
+ * 為什麼：F12 評測 Claude Sonnet 5.5 讀對 69／73（94.5%，過九成門檻），Haiku 5.5 只有 89.0% 沒過；
+ * 網站原本的 Gemini 讀檔沒有 F12 分數，而 Gemini 付費凍結、Claude 額度只有一個月（2027-01-09 到期）。
+ * 同日 Camilla 補充「包括文字」：只貼文字的也走 Claude（純文字的評測是 Gemini 過的，Claude 另外補跑 paste-itinerary-eval --ai=claude）。
+ * Vercel 設了 ANTHROPIC_API_KEY 才會用；額度用完時 Claude 會直接回錯，這裡就自動退回 Gemini，網站不會壞。
+ * 一個月後改回 Gemini：把 Vercel 的 ANTHROPIC_API_KEY 刪掉就好，不用改程式。
+ * 設定跟 F12 評測一模一樣（Sonnet 5.5、effort medium、prompt 一字不差），分數才算數
+ */
+export const PASTE_CLAUDE_MODEL = "claude-sonnet-5-5";
+/** Claude 很快就回錯（額度用完、金鑰失效、限流）才退回 Gemini：慢了再退，兩邊加起來會超過 Vercel 60 秒 */
+const FALLBACK_WITHIN_MS = 10_000;
+let anthropic: Anthropic | null = null;
+
+async function readWithClaude(key: string, text: string, files: PasteFile[]): Promise<{ output: AiOutput | null; usage: Usage }> {
+  // 不重試：SDK 預設會重試好幾次，網站要在 60 秒內回應，失敗就交給 Gemini
+  anthropic ??= new Anthropic({ apiKey: key, maxRetries: 0 });
+  void recordCall("claude");
+  const msg = await anthropic.messages.create({
+    model: PASTE_CLAUDE_MODEL,
+    // 評測最長一份輸出約 3,100 tokens；留寬一點
+    max_tokens: 16000,
+    thinking: { type: "adaptive" },
+    output_config: { effort: "medium" },
+    messages: [{
+      role: "user",
+      // 檔案放在說明後面，順序跟 Gemini、評測一樣
+      content: [
+        { type: "text", text: buildPrompt(text, files.length > 0) },
+        ...files.map((f): Anthropic.ContentBlockParam => f.mime === "application/pdf"
+          ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: f.data } }
+          : { type: "image", source: { type: "base64", media_type: "image/jpeg", data: f.data } }),
+      ],
+    }],
+  }, { timeout: 45000 });
+  const usage: Usage = { promptTokens: msg.usage.input_tokens ?? 0, outputTokens: msg.usage.output_tokens ?? 0, model: PASTE_CLAUDE_MODEL };
+  // 拒答或被截斷：Claude 已經讀過、會收錢，當讀不懂（算次數），跟 Gemini 回壞 JSON 一樣
+  if (msg.stop_reason !== "end_turn") return { output: null, usage };
+  return { output: parseOutput(msg.content.map(b => (b.type === "text" ? b.text : "")).join("")), usage };
+}
 
 /**
  * 呼叫 Gemini。不給任何工具（不搜尋、不抓網址），只回 JSON。截圖、PDF 跟文字同一次送（Gemini 本來就能讀圖）。
  * 回 null＝讀不懂（輸出不是 JSON 或格式不合）：這次算次數，因為 Gemini 已經讀過、會收錢
  */
-export async function readItinerary(text: string, files: PasteFile[] = []): Promise<{ output: AiOutput | null; usage: Usage }> {
+export async function readItinerary(text: string, files: PasteFile[] = []): Promise<{ output: AiOutput | null; usage: Usage; fellBack?: string }> {
+  // 設了 Claude 金鑰 → 先用 Claude（見 readWithClaude 的說明），文字、截圖、PDF 都一樣
+  const claudeKey = process.env.ANTHROPIC_API_KEY;
+  let fellBack: string | undefined;
+  if (claudeKey) {
+    const started = Date.now();
+    try {
+      return await readWithClaude(claudeKey, text, files);
+    } catch (e) {
+      const status = e instanceof Anthropic.APIError ? String(e.status ?? "?") : "network";
+      if (Date.now() - started > FALLBACK_WITHIN_MS) throw new GeminiError(`Claude 沒有回應（${status}）`);
+      fellBack = `claude ${status}`;
+    }
+  }
+  const r = await readWithGemini(text, files);
+  return fellBack ? { ...r, fellBack } : r;
+}
+
+async function readWithGemini(text: string, files: PasteFile[]): Promise<{ output: AiOutput | null; usage: Usage }> {
   const key = process.env.GEMINI_API_KEY;
   const model = process.env.GEMINI_MODEL;
   if (!key || !model) throw new GeminiError("伺服器沒有設定 Gemini 金鑰");
@@ -130,10 +215,5 @@ export async function readItinerary(text: string, files: PasteFile[] = []): Prom
   const u = body.usageMetadata ?? {};
   const usage: Usage = { promptTokens: u.promptTokenCount ?? 0, outputTokens: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), model };
   const out = (body.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-  try {
-    const parsed = AiOutputSchema.safeParse(JSON.parse(out));
-    return { output: parsed.success ? parsed.data : null, usage };
-  } catch {
-    return { output: null, usage };
-  }
+  return { output: parseOutput(out), usage };
 }

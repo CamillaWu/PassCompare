@@ -95,6 +95,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 換日時間與每天可用時段（契約 v3.31，決定 67）。讀條款的 prompt 還沒教 AI 填這兩欄（AI prompt 清單），
    * 所以照契約第三十二節「四張票怎麼寫」寫在這裡，publish 時寫進去；時段的引文照樣要逐字在原文裡
    */
+  /**
+   * 排除的路線在 Google 路線資料裡的短名（2026-12-16 布達佩斯、布拉格加）。
+   * 為什麼：引擎比排除用「業者＋路線名」包含條款原名，條款寫「100E Airport Express」，Google 給的路線名多半只有「100E」，
+   * 對不到就會把機場快線當成涵蓋（過度樂觀）。這裡照原文裡出現的短名，多放一筆同引文的排除；key 是條款的排除原名
+   */
+  exclusionShortNames?: Record<string, string[]>;
   dayBoundary?: string;
   hoursOfUse?: { from?: string; until?: string; weekdays?: number[]; evidence?: { sourceId: string; quote: string }[] }[] }> = {
   hakodate: {
@@ -200,6 +206,44 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "JR 九州鐵路周遊券", passName: "南九州 3 日", summary: "熊本、大分、宮崎、鹿兒島的 JR 九州（含九州新幹線熊本～鹿兒島中央）連續 3 天；限外國旅客。" },
   nk_sunq_south_3: { file: "sunq-south-3.ts", exportName: "SUNQ_SOUTH_3", id: "pass_TRN_KYU_SUNQS3", cities: ["熊本", "阿蘇"], region: "南九州",
     groupName: "SUNQ PASS", passName: "南部九州 3 日（數位）", summary: "南九州高速巴士與路線巴士連續 3 天無限搭（數位券）。" },
+  // 2026-12-16 沖繩（下一批熱門地區）：18 張由對話中的 Claude 讀（決定 66，12-10），12-16 接進網站。
+  // FunPASS 用台幣標價（契約 v3.25，決定 61：通票照原文貨幣存，比價時換匯）
+  oki_jtb_tokutoku3: { file: "jtb-okinawa-tokutoku3.ts", exportName: "JTB_OKINAWA_TOKUTOKU3", id: "pass_ATT_OKA_JTB3", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction",
+    groupName: "JTB とくとくパス", passName: "沖縄とくとく3パス", summary: "16 處設施任選 3 處各一次（不含美麗海水族館），第一次入場起連續 5 天，最晚 2027-04-04。" },
+  oki_jtb_chura5: { file: "jtb-churaumi-tokutoku5.ts", exportName: "JTB_CHURAUMI_TOKUTOKU5", id: "pass_ATT_OKA_JTBCHURA5", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction",
+    groupName: "JTB とくとくパス", passName: "美ら海とくとく5パス", summary: "美麗海水族館＋20 處設施任選 4 處各一次，第一次入場起連續 5 天，最晚 2027-04-04。" },
+  oki_jtb_junglia5: { file: "jtb-junglia-tokutoku5.ts", exportName: "JTB_JUNGLIA_TOKUTOKU5", id: "pass_ATT_OKA_JTBJG5", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction",
+    groupName: "JTB とくとくパス", passName: "とくとく5パス ジャングリア沖縄", summary: "JUNGLIA＋美麗海水族館＋21 處任選 3 處各一次；非日本居民進 JUNGLIA 可能要補差額，所以 JUNGLIA 不算進省下的錢。" },
+  oki_funpass_chura3: { file: "funpass-churaumi-3.ts", exportName: "FUNPASS_CHURAUMI_3", id: "pass_ATT_OKA_FUNC3", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction", currency: "TWD",
+    groupName: "Okinawa FunPASS", passName: "美麗海 3合1", summary: "美麗海水族館＋任選 2 個景點或餐飲，第 1 項用後 5 天內用完；台幣標價。" },
+  oki_funpass_chura3_junglia: { file: "funpass-churaumi-3-junglia.ts", exportName: "FUNPASS_CHURAUMI_3_JUNGLIA", id: "pass_ATT_OKA_FUNC3JG", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction", currency: "TWD",
+    groupName: "Okinawa FunPASS", passName: "美麗海 3合1 Junglia 版", summary: "美麗海水族館＋任選 2 個（可選 JUNGLIA），第 1 項用後 5 天內用完；台幣標價。" },
+  oki_funpass_chura4: { file: "funpass-churaumi-4.ts", exportName: "FUNPASS_CHURAUMI_4", id: "pass_ATT_OKA_FUNC4", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction", currency: "TWD",
+    groupName: "Okinawa FunPASS", passName: "美麗海 4合1", summary: "美麗海水族館＋任選 3 個景點或餐飲，第 1 項用後 5 天內用完；台幣標價。" },
+  oki_funpass_chura5: { file: "funpass-churaumi-5.ts", exportName: "FUNPASS_CHURAUMI_5", id: "pass_ATT_OKA_FUNC5", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction", currency: "TWD",
+    groupName: "Okinawa FunPASS", passName: "美麗海 5合1", summary: "美麗海水族館＋任選 4 個景點或餐飲，第 1 項用後 5 天內用完；台幣標價。" },
+  oki_funpass_value2: { file: "funpass-value-2.ts", exportName: "FUNPASS_VALUE_2", id: "pass_ATT_OKA_FUNV2", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction", currency: "TWD",
+    groupName: "Okinawa FunPASS", passName: "超值 2合1", summary: "任選 2 個景點或餐飲（不含美麗海水族館），第 1 項用後 5 天內用完；台幣標價。" },
+  oki_funpass_value3: { file: "funpass-value-3.ts", exportName: "FUNPASS_VALUE_3", id: "pass_ATT_OKA_FUNV3", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction", currency: "TWD",
+    groupName: "Okinawa FunPASS", passName: "超值 3合1", summary: "任選 3 個景點或餐飲（不含美麗海水族館），第 1 項用後 5 天內用完；台幣標價。" },
+  oki_funpass_value4: { file: "funpass-value-4.ts", exportName: "FUNPASS_VALUE_4", id: "pass_ATT_OKA_FUNV4", cities: ["那霸", "中部", "北部"], region: "沖繩", category: "attraction", currency: "TWD",
+    groupName: "Okinawa FunPASS", passName: "超值 4合1", summary: "任選 4 個景點或餐飲（不含美麗海水族館），第 1 項用後 5 天內用完；台幣標價。" },
+  oki_bus_1day: { file: "okinawa-bus-pass-1day.ts", exportName: "OKINAWA_BUS_PASS_1DAY", id: "pass_TRN_OKA_BUS1", cities: ["那霸", "中部", "北部"], region: "沖繩",
+    groupName: "沖縄路線バス周遊パス", passName: "1日パス", summary: "琉球、那霸、沖繩、東陽 4 家路線巴士全線一天無限搭；不含 111、117 高速線與機場利木津。" },
+  oki_bus_3day: { file: "okinawa-bus-pass-3day.ts", exportName: "OKINAWA_BUS_PASS_3DAY", id: "pass_TRN_OKA_BUS3", cities: ["那霸", "中部", "北部"], region: "沖繩",
+    groupName: "沖縄路線バス周遊パス", passName: "3日パス", summary: "4 家路線巴士全線 3 天無限搭；不含 111、117 高速線與機場利木津。" },
+  oki_bus_offpeak_1day: { file: "okinawa-bus-pass-offpeak.ts", exportName: "OKINAWA_BUS_PASS_OFFPEAK", id: "pass_TRN_OKA_BUSOP1", cities: ["那霸", "中部", "北部"], region: "沖繩",
+    groupName: "沖縄路線バス周遊パス", passName: "オフ・ピーク券 1日", summary: "4 家路線巴士只限 9:00～16:00 上車；時段引擎算不了，巴士當不確定。" },
+  oki_bus_yui_1day: { file: "okinawa-bus-yui-1day.ts", exportName: "OKINAWA_BUS_YUI_1DAY", id: "pass_TRN_OKA_BUSYUI1", cities: ["那霸", "中部", "北部"], region: "沖繩",
+    groupName: "沖縄路線バス周遊パス", passName: "1日パス＋ゆいレール", summary: "4 家路線巴士＋ゆいレール一天無限搭；不含 111、117 高速線。" },
+  oki_bus_yui_3day: { file: "okinawa-bus-yui-3day.ts", exportName: "OKINAWA_BUS_YUI_3DAY", id: "pass_TRN_OKA_BUSYUI3", cities: ["那霸", "中部", "北部"], region: "沖繩",
+    groupName: "沖縄路線バス周遊パス", passName: "3日パス＋ゆいレール", summary: "4 家路線巴士 3 天無限搭，另附ゆいレール 1 日券 1 張（單軌只有 1 天，當不確定）。" },
+  oki_naha_bus_1day: { file: "naha-bus-1day.ts", exportName: "NAHA_BUS_1DAY", id: "pass_TRN_OKA_NAHA1", cities: ["那霸"], region: "沖繩",
+    groupName: "那覇バス", passName: "1日乗り放題パスポート", summary: "那霸巴士那霸市內區間一天無限搭（市內區間官網沒列站，當不確定）。" },
+  oki_naha_busmono: { file: "naha-bus-monopass.ts", exportName: "NAHA_BUS_MONOPASS", id: "pass_TRN_OKA_BUSMONO", cities: ["那霸"], region: "沖繩",
+    groupName: "那覇バス", passName: "バスモノパス", summary: "那霸巴士那霸市內區間＋單軌一天無限搭（巴士市內區間當不確定）。" },
+  oki_ryubus_weekend1: { file: "ryubus-weekend-1day.ts", exportName: "RYUBUS_WEEKEND_1DAY", id: "pass_TRN_OKA_WKND1", cities: ["那霸", "中部", "北部"], region: "沖繩",
+    groupName: "那覇バス・琉球バス交通", passName: "土日祝1日限定フリー乗車券", summary: "週六日與假日，那霸巴士、琉球巴士交通全線一天無限搭；跟沖繩巴士共同運行的路線官網沒列，當不確定。" },
   // 商業卡照港澳的決定用原價（Camilla 2026-12-09 選甲＝這次一起讀）
   omnia_72h: { file: "omnia-72h.ts", exportName: "OMNIA_72H", id: "pass_ATT_ROM_OMNIA72", cities: ["羅馬"], category: "attraction",
     groupName: "OMNIA Card", passName: "72H", summary: "梵蒂岡博物館、拉特朗大殿等各一次，加 Roma Pass 72h（任選 2 館免費＋市區交通）；要先到 ORP 辦公室取卡。" },
@@ -224,6 +268,82 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Paris Museum Pass", passName: "6 日", summary: "巴黎與近郊 55 處博物館、古蹟各免費一次，第一次入館起 144 小時；8 處要先免費預約時段，不含交通。" },
   paris_city_discover: { file: "paris-city-pass-discover.ts", exportName: "PARIS_CITY_PASS_DISCOVER", id: "pass_ATT_PAR_PCPD", cities: ["巴黎"], category: "attraction",
     groupName: "Paris City Pass officiel", passName: "Discover", summary: "26 項景點、遊船、導覽任選 3 項，第一個預約的活動起 3 天；多數要在 App 裡預約，不含交通。" },
+  // 2026-12-10 阿姆斯特丹＋巴塞隆納（照規則挑官方票，PRD 4.2）。36 張由對話中的 Sonnet 讀官網原文（決定 66），2026-12-16 接上網站。
+  // 沒通過檢查而放行的只有效期：Barcelona Card／Essential 最晚 2026-12-31（Camilla 12-10 選甲：原文「用到當年年底」，2027 價公布前 2027 行程當用不了）、
+  // Articket「一年」照讀條款規則換算 365 天（同瑞士「N 個月」的換算，偏保守，不影響任何行程）
+  ams_ia_total_1d: { file: "iamsterdam-total-1d.ts", exportName: "IAMSTERDAM_TOTAL_1D", id: "pass_ATT_AMS_IAT1", cities: ["阿姆斯特丹"], category: "attraction",
+    groupName: "I amsterdam City Card Total Experience", passName: "1 日（24 小時）", summary: "87 處博物館、景點各免費一次（國家博物館、市立博物館等；梵谷美術館、安妮之家不含），運河遊船與腳踏車租借各一次，GVB 電車公車地鐵；啟用起連續 24 小時。" },
+  ams_ia_total_2d: { file: "iamsterdam-total-2d.ts", exportName: "IAMSTERDAM_TOTAL_2D", id: "pass_ATT_AMS_IAT2", cities: ["阿姆斯特丹"], category: "attraction",
+    groupName: "I amsterdam City Card Total Experience", passName: "2 日（48 小時）", summary: "87 處博物館、景點各免費一次（國家博物館、市立博物館等；梵谷美術館、安妮之家不含），運河遊船與腳踏車租借各一次，GVB 電車公車地鐵；啟用起連續 48 小時。" },
+  ams_ia_total_3d: { file: "iamsterdam-total-3d.ts", exportName: "IAMSTERDAM_TOTAL_3D", id: "pass_ATT_AMS_IAT3", cities: ["阿姆斯特丹"], category: "attraction",
+    groupName: "I amsterdam City Card Total Experience", passName: "3 日（72 小時）", summary: "87 處博物館、景點各免費一次（國家博物館、市立博物館等；梵谷美術館、安妮之家不含），運河遊船與腳踏車租借各一次，GVB 電車公車地鐵；啟用起連續 72 小時。" },
+  ams_ia_total_4d: { file: "iamsterdam-total-4d.ts", exportName: "IAMSTERDAM_TOTAL_4D", id: "pass_ATT_AMS_IAT4", cities: ["阿姆斯特丹"], category: "attraction",
+    groupName: "I amsterdam City Card Total Experience", passName: "4 日（96 小時）", summary: "87 處博物館、景點各免費一次（國家博物館、市立博物館等；梵谷美術館、安妮之家不含），運河遊船與腳踏車租借各一次，GVB 電車公車地鐵；啟用起連續 96 小時。" },
+  ams_ia_total_5d: { file: "iamsterdam-total-5d.ts", exportName: "IAMSTERDAM_TOTAL_5D", id: "pass_ATT_AMS_IAT5", cities: ["阿姆斯特丹"], category: "attraction",
+    groupName: "I amsterdam City Card Total Experience", passName: "5 日（120 小時）", summary: "87 處博物館、景點各免費一次（國家博物館、市立博物館等；梵谷美術館、安妮之家不含），運河遊船與腳踏車租借各一次，GVB 電車公車地鐵；啟用起連續 120 小時。" },
+  ams_ia_explorer_3: { file: "iamsterdam-explorer-3.ts", exportName: "IAMSTERDAM_EXPLORER_3", id: "pass_ATT_AMS_IAE3", cities: ["阿姆斯特丹"], category: "attraction",
+    groupName: "I amsterdam City Card Explorer", passName: "任選 3 項", summary: "87 處博物館、景點、遊船任選 3 處，啟用起連續 5 天；不含交通。" },
+  ams_ia_explorer_5: { file: "iamsterdam-explorer-5.ts", exportName: "IAMSTERDAM_EXPLORER_5", id: "pass_ATT_AMS_IAE5", cities: ["阿姆斯特丹"], category: "attraction",
+    groupName: "I amsterdam City Card Explorer", passName: "任選 5 項", summary: "87 處博物館、景點、遊船任選 5 處，啟用起連續 5 天；不含交通。" },
+  ams_ia_explorer_7: { file: "iamsterdam-explorer-7.ts", exportName: "IAMSTERDAM_EXPLORER_7", id: "pass_ATT_AMS_IAE7", cities: ["阿姆斯特丹"], category: "attraction",
+    groupName: "I amsterdam City Card Explorer", passName: "任選 7 項", summary: "87 處博物館、景點、遊船任選 7 處，啟用起連續 5 天；不含交通。" },
+  ams_gvb_day: { file: "gvb-day.ts", exportName: "GVB_DAY", id: "pass_TRN_AMS_GVB1", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "GVB 交通票", passName: "1 日（24 小時）", summary: "GVB 電車、公車（含夜間）、地鐵不限次數，24 小時。2027 價。" },
+  ams_gvb_multi_2d: { file: "gvb-multi-2d.ts", exportName: "GVB_MULTI_2D", id: "pass_TRN_AMS_GVB2", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "GVB 交通票", passName: "2 日（48 小時）", summary: "GVB 電車、公車（含夜間）、地鐵不限次數，48 小時。2027 價。" },
+  ams_gvb_multi_3d: { file: "gvb-multi-3d.ts", exportName: "GVB_MULTI_3D", id: "pass_TRN_AMS_GVB3", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "GVB 交通票", passName: "3 日（72 小時）", summary: "GVB 電車、公車（含夜間）、地鐵不限次數，72 小時。2027 價。" },
+  ams_gvb_multi_4d: { file: "gvb-multi-4d.ts", exportName: "GVB_MULTI_4D", id: "pass_TRN_AMS_GVB4", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "GVB 交通票", passName: "4 日（96 小時）", summary: "GVB 電車、公車（含夜間）、地鐵不限次數，96 小時。2027 價。" },
+  ams_gvb_multi_5d: { file: "gvb-multi-5d.ts", exportName: "GVB_MULTI_5D", id: "pass_TRN_AMS_GVB5", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "GVB 交通票", passName: "5 日（120 小時）", summary: "GVB 電車、公車（含夜間）、地鐵不限次數，120 小時。2027 價。" },
+  ams_gvb_multi_6d: { file: "gvb-multi-6d.ts", exportName: "GVB_MULTI_6D", id: "pass_TRN_AMS_GVB6", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "GVB 交通票", passName: "6 日（144 小時）", summary: "GVB 電車、公車（含夜間）、地鐵不限次數，144 小時。2027 價。" },
+  ams_gvb_multi_7d: { file: "gvb-multi-7d.ts", exportName: "GVB_MULTI_7D", id: "pass_TRN_AMS_GVB7", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "GVB 交通票", passName: "7 日（168 小時）", summary: "GVB 電車、公車（含夜間）、地鐵不限次數，168 小時。2027 價。" },
+  ams_travel_ticket_1d: { file: "amsterdam-travel-ticket-1d.ts", exportName: "AMSTERDAM_TRAVEL_TICKET_1D", id: "pass_TRN_AMS_ATT1", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "Amsterdam Travel Ticket", passName: "1 日", summary: "GVB 全線＋NS 火車 Schiphol 機場往返市區＋Connexxion 機場巴士，1 個日曆日（到隔天 04:00）。2027 價。" },
+  ams_travel_ticket_2d: { file: "amsterdam-travel-ticket-2d.ts", exportName: "AMSTERDAM_TRAVEL_TICKET_2D", id: "pass_TRN_AMS_ATT2", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "Amsterdam Travel Ticket", passName: "2 日", summary: "GVB 全線＋NS 火車 Schiphol 機場往返市區＋Connexxion 機場巴士，2 個日曆日（到隔天 04:00）。2027 價。" },
+  ams_travel_ticket_3d: { file: "amsterdam-travel-ticket-3d.ts", exportName: "AMSTERDAM_TRAVEL_TICKET_3D", id: "pass_TRN_AMS_ATT3", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "Amsterdam Travel Ticket", passName: "3 日", summary: "GVB 全線＋NS 火車 Schiphol 機場往返市區＋Connexxion 機場巴士，3 個日曆日（到隔天 04:00）。2027 價。" },
+  ams_region_ticket_1d: { file: "amsterdam-region-ticket-1d.ts", exportName: "AMSTERDAM_REGION_TICKET_1D", id: "pass_TRN_AMS_ART1", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "Amsterdam & Region Travel Ticket", passName: "1 日", summary: "GVB 全線＋周邊公車與 NS 火車（阿姆斯特丹區域，範圍只有地圖，周邊部分不算錢），1 個日曆日。2027 價。" },
+  ams_region_ticket_2d: { file: "amsterdam-region-ticket-2d.ts", exportName: "AMSTERDAM_REGION_TICKET_2D", id: "pass_TRN_AMS_ART2", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "Amsterdam & Region Travel Ticket", passName: "2 日", summary: "GVB 全線＋周邊公車與 NS 火車（阿姆斯特丹區域，範圍只有地圖，周邊部分不算錢），2 個日曆日。2027 價。" },
+  ams_region_ticket_3d: { file: "amsterdam-region-ticket-3d.ts", exportName: "AMSTERDAM_REGION_TICKET_3D", id: "pass_TRN_AMS_ART3", cities: ["阿姆斯特丹"], category: "transport",
+    groupName: "Amsterdam & Region Travel Ticket", passName: "3 日", summary: "GVB 全線＋周邊公車與 NS 火車（阿姆斯特丹區域，範圍只有地圖，周邊部分不算錢），3 個日曆日。2027 價。" },
+  bcn_card_48h: { file: "barcelona-card-48h.ts", exportName: "BARCELONA_CARD_48H", id: "pass_ATT_BCN_BC48", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Barcelona Card（含交通）", passName: "48 小時（2 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 2 個日曆天。目前只賣到 2026-12-31。" },
+  bcn_card_72h: { file: "barcelona-card-72h.ts", exportName: "BARCELONA_CARD_72H", id: "pass_ATT_BCN_BC72", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Barcelona Card（含交通）", passName: "72 小時（3 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 3 個日曆天。目前只賣到 2026-12-31。" },
+  bcn_card_96h: { file: "barcelona-card-96h.ts", exportName: "BARCELONA_CARD_96H", id: "pass_ATT_BCN_BC96", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Barcelona Card（含交通）", passName: "96 小時（4 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 4 個日曆天。目前只賣到 2026-12-31。" },
+  bcn_card_120h: { file: "barcelona-card-120h.ts", exportName: "BARCELONA_CARD_120H", id: "pass_ATT_BCN_BC120", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Barcelona Card（含交通）", passName: "120 小時（5 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 5 個日曆天。目前只賣到 2026-12-31。" },
+  bcn_essential_72h: { file: "barcelona-card-essential-72h.ts", exportName: "BARCELONA_CARD_ESSENTIAL_72H", id: "pass_ATT_BCN_BCE72", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Barcelona Card Essential（不含交通）", passName: "72 小時（3 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 3 個日曆天。目前只賣到 2026-12-31。" },
+  bcn_essential_96h: { file: "barcelona-card-essential-96h.ts", exportName: "BARCELONA_CARD_ESSENTIAL_96H", id: "pass_ATT_BCN_BCE96", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Barcelona Card Essential（不含交通）", passName: "96 小時（4 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 4 個日曆天。目前只賣到 2026-12-31。" },
+  bcn_essential_120h: { file: "barcelona-card-essential-120h.ts", exportName: "BARCELONA_CARD_ESSENTIAL_120H", id: "pass_ATT_BCN_BCE120", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Barcelona Card Essential（不含交通）", passName: "120 小時（5 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 5 個日曆天。目前只賣到 2026-12-31。" },
+  bcn_family_72h: { file: "barcelona-card-family-72h.ts", exportName: "BARCELONA_CARD_FAMILY_72H", id: "pass_ATT_BCN_BCF72", cities: ["巴塞隆納"], category: "attraction",
+    groupName: "Barcelona Card Family（大人）", passName: "72 小時", summary: "動物園、Tibidabo 遊樂園等 13 處親子景點，交通範圍原文沒寫清楚（不算錢），啟用起 72 小時。" },
+  bcn_family_96h: { file: "barcelona-card-family-96h.ts", exportName: "BARCELONA_CARD_FAMILY_96H", id: "pass_ATT_BCN_BCF96", cities: ["巴塞隆納"], category: "attraction",
+    groupName: "Barcelona Card Family（大人）", passName: "96 小時", summary: "動物園、Tibidabo 遊樂園等 13 處親子景點，交通範圍原文沒寫清楚（不算錢），啟用起 96 小時。" },
+  bcn_family_120h: { file: "barcelona-card-family-120h.ts", exportName: "BARCELONA_CARD_FAMILY_120H", id: "pass_ATT_BCN_BCF120", cities: ["巴塞隆納"], category: "attraction",
+    groupName: "Barcelona Card Family（大人）", passName: "120 小時", summary: "動物園、Tibidabo 遊樂園等 13 處親子景點，交通範圍原文沒寫清楚（不算錢），啟用起 120 小時。" },
+  bcn_articket: { file: "articket-barcelona.ts", exportName: "ARTICKET_BARCELONA", id: "pass_ATT_BCN_ARTICKET", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
+    groupName: "Articket Barcelona", passName: "6 館", summary: "畢卡索美術館、米羅基金會、MNAC 等 6 館各一次，一年內有效；不含交通。" },
+  bcn_hola_48h: { file: "hola-barcelona-48h.ts", exportName: "HOLA_BARCELONA_48H", id: "pass_TRN_BCN_HOLA48", cities: ["巴塞隆納"], category: "transport",
+    groupName: "Hola Barcelona Travel Card", passName: "48 小時", summary: "TMB 地鐵公車、夜間巴士、電車不限次數，含機場地鐵；FGC、Rodalies 只在市區範圍（只有地圖，不算錢），啟用起 48 小時。" },
+  bcn_hola_72h: { file: "hola-barcelona-72h.ts", exportName: "HOLA_BARCELONA_72H", id: "pass_TRN_BCN_HOLA72", cities: ["巴塞隆納"], category: "transport",
+    groupName: "Hola Barcelona Travel Card", passName: "72 小時", summary: "TMB 地鐵公車、夜間巴士、電車不限次數，含機場地鐵；FGC、Rodalies 只在市區範圍（只有地圖，不算錢），啟用起 72 小時。" },
+  bcn_hola_96h: { file: "hola-barcelona-96h.ts", exportName: "HOLA_BARCELONA_96H", id: "pass_TRN_BCN_HOLA96", cities: ["巴塞隆納"], category: "transport",
+    groupName: "Hola Barcelona Travel Card", passName: "96 小時", summary: "TMB 地鐵公車、夜間巴士、電車不限次數，含機場地鐵；FGC、Rodalies 只在市區範圍（只有地圖，不算錢），啟用起 96 小時。" },
+  bcn_hola_120h: { file: "hola-barcelona-120h.ts", exportName: "HOLA_BARCELONA_120H", id: "pass_TRN_BCN_HOLA120", cities: ["巴塞隆納"], category: "transport",
+    groupName: "Hola Barcelona Travel Card", passName: "120 小時", summary: "TMB 地鐵公車、夜間巴士、電車不限次數，含機場地鐵；FGC、Rodalies 只在市區範圍（只有地圖，不算錢），啟用起 120 小時。" },
+
   // 2026-12-11 倫敦＋紐約（12-10 Camilla 選乙＝封頂＋倫敦分區）。35 張由對話中的 Sonnet 讀官網原文（決定 66），程式檢查全部通過。
   // 兩地都沒有市府觀光卡，比照香港讀品牌官網；觀光通票都不含交通，地鐵公車另照感應卡封頂算（地區資料 fareCaps）
   ldn_pass_1d: { file: "london-pass-1d.ts", exportName: "LONDON_PASS_1D", id: "pass_ATT_LON_LP1", cities: ["倫敦"], category: "attraction",
@@ -597,6 +717,35 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "河口湖・西湖・本栖湖周遊巴士", passName: "1 日", summary: "河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士 1 天；手機票。" },
   kg_lake_bus_2d: { file: "kawaguchiko-lake-bus-2d.ts", exportName: "KAWAGUCHIKO_LAKE_BUS_2D", id: "pass_TRN_KGC_LAKEBUS2", cities: ["河口湖"], category: "transport",
     groupName: "河口湖・西湖・本栖湖周遊巴士", passName: "2 日", summary: "河口湖、西湖、鳴澤、精進湖、本栖湖地區的富士急巴士連續 2 天；手機票。" },
+  // 2026-12-16 布達佩斯＋布拉格（12-09 照規則挑官方票：BKK 發行的 Budapest Card、市府觀光局的 Prague Visitor Pass、兩市交通局的 24／72 小時票）。
+  // 12-10 對話中的 Sonnet 5.5 讀（決定 66），程式檢查只有 BKK 交通票的 VOLÁN 郊區巴士沒過（讀的人標「沒寫清楚」，照 tolerate 放行＝當不確定）。
+  // 上線前另用 Claude API 盲讀核對一次（12-16 Camilla 要求：只讀過一次的不直接上線）。價格一律原價（官網 -10% 是 2027-01-04 前的促銷）
+  bp_card_24h: { file: "budapest-card-24h.ts", exportName: "BUDAPEST_CARD_24H", id: "pass_ATT_BUD_BC24", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "24 小時", summary: "布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 24 小時。2026 版卡用到 2027-04-30。" },
+  bp_card_48h: { file: "budapest-card-48h.ts", exportName: "BUDAPEST_CARD_48H", id: "pass_ATT_BUD_BC48", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "48 小時", summary: "布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 48 小時。2026 版卡用到 2027-04-30。" },
+  bp_card_72h: { file: "budapest-card-72h.ts", exportName: "BUDAPEST_CARD_72H", id: "pass_ATT_BUD_BC72", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "72 小時", summary: "布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 72 小時。2026 版卡用到 2027-04-30。" },
+  bp_card_96h: { file: "budapest-card-96h.ts", exportName: "BUDAPEST_CARD_96H", id: "pass_ATT_BUD_BC96", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "96 小時", summary: "布達佩斯 BKK 地鐵、電車、公車無限搭（不含 100E 機場快線），市區內 MÁV、GYSEV 火車；20 多處博物館、盧卡奇溫泉、多瑙河遊船、徒步導覽各免費，第一次使用起 96 小時。2026 版卡用到 2027-04-30。" },
+  bp_card_72h_plus: { file: "budapest-card-72h-plus.ts", exportName: "BUDAPEST_CARD_72H_PLUS", id: "pass_ATT_BUD_BC72P", cities: ["布達佩斯"], category: "attraction",
+    groupName: "Budapest Card", passName: "72 小時 PLUS", summary: "72 小時卡的全部內容，再加 100E 機場快線 2 趟、布達城堡纜車一次。2026 版卡用到 2027-04-30。" },
+  bp_card_72h_flexi: { file: "budapest-card-72h-flexi.ts", exportName: "BUDAPEST_CARD_72H_FLEXI", id: "pass_ATT_BUD_BC72F", cities: ["布達佩斯"], category: "attraction", exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "Budapest Card", passName: "72 小時 FLEXI", summary: "BKK 大眾運輸 72 小時，加 7 項任選 5 項（盧卡奇溫泉、徒步導覽、民俗晚餐秀、城堡巴士、遊船 4 選 1、景點 4 選 1；100E 機場快線那項不算錢）。" },
+  bkk_24h: { file: "bkk-24h.ts", exportName: "BKK_24H", id: "pass_TRN_BUD_BKK24", cities: ["布達佩斯"], exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "BKK 布達佩斯交通票", passName: "24 小時", summary: "布達佩斯 BKK 地鐵、電車、公車與市內 HÉV、MÁV 火車 24 小時無限搭；不含 100E 機場快線。" },
+  bkk_72h: { file: "bkk-72h.ts", exportName: "BKK_72H", id: "pass_TRN_BUD_BKK72", cities: ["布達佩斯"], exclusionShortNames: { "100E Airport Express": ["100E"] },
+    groupName: "BKK 布達佩斯交通票", passName: "72 小時", summary: "布達佩斯 BKK 地鐵、電車、公車與市內 HÉV、MÁV 火車 72 小時無限搭；不含 100E 機場快線。" },
+  pvp_48h: { file: "prague-visitor-pass-48h.ts", exportName: "PRAGUE_VISITOR_PASS_48H", id: "pass_ATT_PRG_PVP48", cities: ["布拉格"], category: "attraction",
+    groupName: "Prague Visitor Pass", passName: "48 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 48 小時。" },
+  pvp_72h: { file: "prague-visitor-pass-72h.ts", exportName: "PRAGUE_VISITOR_PASS_72H", id: "pass_ATT_PRG_PVP72", cities: ["布拉格"], category: "attraction",
+    groupName: "Prague Visitor Pass", passName: "72 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 72 小時。" },
+  pvp_120h: { file: "prague-visitor-pass-120h.ts", exportName: "PRAGUE_VISITOR_PASS_120H", id: "pass_ATT_PRG_PVP120", cities: ["布拉格"], category: "attraction",
+    groupName: "Prague Visitor Pass", passName: "120 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 120 小時。" },
+  pid_24h: { file: "pid-24h.ts", exportName: "PID_24H", id: "pass_TRN_PRG_PID24", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
+    groupName: "PID 布拉格交通票", passName: "24 小時", summary: "布拉格市內地鐵、電車、公車、渡輪、火車與佩特任纜車 24 小時無限搭（App 價）；不含 AE 機場快線、歷史電車。" },
+  pid_72h: { file: "pid-72h.ts", exportName: "PID_72H", id: "pass_TRN_PRG_PID72", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
+    groupName: "PID 布拉格交通票", passName: "72 小時", summary: "布拉格市內地鐵、電車、公車、渡輪、火車與佩特任纜車 72 小時無限搭（App 價）；不含 AE 機場快線、歷史電車。" },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
@@ -1017,6 +1166,16 @@ function publish(key: string) {
     }
     if (action === "keep" && !inA) log.push(`加進來（只有第 2 次讀到、已確認）：${u.text.slice(0, 50)}`);
     if (!inA) list.push(target);
+  }
+  // 排除路線的短名（見 OUTPUT 的 exclusionShortNames）：短名一定要逐字出現在原本的引文裡，才不是自己編的
+  for (const [full, shorts] of Object.entries(cfg.exclusionShortNames ?? {})) {
+    const ex = (tc.exclusions ?? []).find((e: any) => e.nameInTerms === full);
+    if (!ex) throw new Error(`exclusionShortNames：找不到排除「${full}」`);
+    for (const short of shorts) {
+      if (!ex.evidence?.some((ev: any) => ev.quote.includes(short))) throw new Error(`exclusionShortNames：「${short}」不在「${full}」的引文裡`);
+      if (!tc.exclusions.some((e: any) => e.nameInTerms === short)) tc.exclusions.push({ ...ex, nameInTerms: short, note: `${ex.note ?? full}（Google 路線名多半只寫「${short}」）` });
+    }
+    log.push(`排除加短名：${full} → ${shorts.join("、")}`);
   }
   // 業者的當地名稱（路線資料用日文）
   for (const r of tc.rules ?? []) for (const op of r.operators ?? [])
