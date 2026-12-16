@@ -1,5 +1,6 @@
 import type { Access, Provenance } from "../types/schema";
 import { ACCESS_COORDS } from "./access-coords";
+import { GRUTTO_ACCESS_ROWS } from "./tokyo-grutto-access";
 
 /**
  * 日本景點與交通大站的「到達路線」（契約 v3.29，決定 65）。
@@ -349,6 +350,11 @@ export const JAPAN_ACCESS: Record<string, Access[]> = {
     a("bus", "函館バス", "96系統", "熱帯植物園前", ...HKD_ECO),
     a("tram", "函館市電", "市電", "湯の川", ...HKD_ECO),
   ],
+  // ---- 東京 GRUTTO Pass 設施（資料在 tokyo-grutto-access.ts，這裡轉成 Access 並補座標）----
+  ...Object.fromEntries(Object.entries(GRUTTO_ACCESS_ROWS).map(([no, f]) => [
+    `attr_TYO_G${no}`,
+    f.rows.map(([mode, op, line, station]) => a(mode, op, line, station, f.name, f.url)),
+  ])),
 };
 
 const N02 = ["國土交通省 國土數值情報（鐵道資料）N02-24", "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html"] as const;
