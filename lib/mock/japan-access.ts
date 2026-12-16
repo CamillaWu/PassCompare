@@ -505,6 +505,11 @@ export const JAPAN_HUB_ACCESS: Record<string, Access[]> = {
     a("rail", "JR東海", "高山線", "高山駅", ...N02),
     a("bus", "濃飛バス", undefined, "高山濃飛バスセンター", ...JINYA),
   ],
+  // 住宿端（cities[].hub）叫「高山站」，清單起訖點叫「高山站（濃飛巴士中心）」：同一地點，兩個名字都要對到
+  高山站: [
+    a("rail", "JR東海", "高山線", "高山駅", ...N02),
+    a("bus", "濃飛バス", undefined, "高山濃飛バスセンター", ...JINYA),
+  ],
   "新穗高溫泉（纜車站）": [a("bus", "濃飛バス", undefined, "新穂高温泉駅", ...SHINHOTAKA)],
   // ---- 熊本 ----
   熊本站: [
