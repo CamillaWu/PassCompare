@@ -5976,5 +5976,19 @@
       }
     ],
     "fetched_at": "2026-12-16T13:51:00Z"
+  },
+  "rp_jre_pass_5": {
+    "name": "JR 東日本 JR EAST PASS 5 日",
+    "focus": "同一頁有 5 日、10 日，只填 5 日成人。資格段落在 How to Buy a Pass 頁（同一個檔案後半段）。頁面下方的 JR East-South Hokkaido、Tohoku-South Hokkaido、TOKYO Wide 是其他票，不要讀。",
+    "files": [
+      {
+        "id": "jre_pass",
+        "tier": "terms",
+        "name": "JR EAST PASS | Find Your Pass | JR-EAST（＋How to Buy a Pass 的資格段落）",
+        "url": "https://www.jreast.co.jp/en/multi/pass/eastpass.html",
+        "file": "【大範圍】JR東日本 JR EAST PASS（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T14:10:00Z"
   }
 }

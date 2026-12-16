@@ -970,6 +970,10 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   check("JR 西日本全區 7 日：大阪→廣島→博多、大阪→金澤涵蓋；博多→長崎（JR 九州）自付", legPart(jall)?.subtotal === 5520 && !jall?.uncertainSavings, JSON.stringify([jall?.uncertainSavings, legPart(jall)?.details]));
   const jhy = planOnly("fukuoka", "pass_RAIL_JRW_HY5", [step("rail", "JR西日本", hakataSt, hiroshimaSt, 9000), step("rail", "JR西日本", hiroshimaSt, iwakuniSt, 770), step("rail", "JR西日本", hiroshimaSt, hagiSt, 3000), step("rail", "JR西日本", hiroshimaSt, okayamaSt, 6000)]);
   check("廣島山口 5 日：博多→廣島、廣島→岩國、廣島→萩涵蓋；廣島→岡山（尾道以東）自付", legPart(jhy)?.subtotal === 6000 && !jhy?.uncertainSavings, JSON.stringify([jhy?.uncertainSavings, legPart(jhy)?.details]));
+  // JR EAST PASS（2026-12-16）：JR 東日本全線，東海道新幹線（JR 東海）不行
+  const shinOsakaSt = { name: "新大阪駅", lat: 34.7334, lng: 135.5001 };
+  const jep = planOnly("tokyo", "pass_RAIL_JRE_PASS5", [step("rail", "JR東日本", tokyoSt, sendaiSt, 11410), step("rail", "JR東海", tokyoSt, shinOsakaSt, 14720)]);
+  check("JR EAST PASS 5 日：東京→仙台涵蓋；東京→新大阪（東海道新幹線）自付；價格 ¥35,000／10 日 ¥50,000", legPart(jep)?.subtotal === 14720 && !jep?.uncertainSavings && getLiveData("tokyo").passes.find(p => p.id === "pass_RAIL_JRE_PASS10")?.price === 50000 && getLiveData("tokyo").passes.find(p => p.id === "pass_RAIL_JRE_PASS5")?.price === 35000, JSON.stringify([jep?.uncertainSavings, legPart(jep)?.details]));
   check("JR 西日本 4 張售價照官網：¥17,000／19,000／26,000／15,000",
     [["kansai", "pass_RAIL_JRW_KH5", 17000], ["kansai", "pass_RAIL_JRW_KK7", 19000], ["fukuoka", "pass_RAIL_JRW_ALL7", 26000], ["fukuoka", "pass_RAIL_JRW_HY5", 15000]].every(([r, id, v]) => getLiveData(r as string).passes.find(p => p.id === id)?.price === v));
   const priceOf = (region: string, id: string) => getLiveData(region).passes.find(p => p.id === id)?.price;
@@ -2269,7 +2273,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   {
     const d = getLiveData("tokyo");
     // 2026-12-16 東京另外掛了早就讀好的大範圍 JR 通票（JR Pass、富士山靜岡 Mini），讀法不同，不算在這 27 張
-    const wide = new Set(["pass_RAIL_JRP7", "pass_RAIL_FUJI_SHIZUOKA"]);
+    const wide = new Set(["pass_RAIL_JRP7", "pass_RAIL_FUJI_SHIZUOKA", "pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10"]);
     const own = d.passes.filter(p => !wide.has(p.id));
     check("東京 27 張通票都是對話讀、標 autocheck+session_read，不冒充 AI 核對", own.length === 27 && own.every(p => p.review?.method === "autocheck+session_read" && !p.rawTerms?.includes("AI 核對，")), JSON.stringify(own.filter(p => p.review?.method !== "autocheck+session_read").map(p => p.id)));
     // 售價照官網原文（2026-12-10 讀、12-11 抽樣稽核對過官網）

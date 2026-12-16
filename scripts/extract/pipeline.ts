@@ -779,6 +779,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "JR-WEST All Area Pass", passName: "7 日", summary: "JR 西日本全區在來線、山陽新幹線新大阪－博多、北陸新幹線敦賀－上越妙高、宮島渡輪連續 7 天；要外國護照、短期滯在。" },
   rp_jrw_hiroshima_yamaguchi: { file: "jrw-hiroshima-yamaguchi.ts", exportName: "JRW_HIROSHIMA_YAMAGUCHI", id: "pass_RAIL_JRW_HY5", cities: ["廣島", "福岡"], region: "廣島＋山口＋福岡", category: "transport",
     groupName: "JR 西日本 Hiroshima-Yamaguchi Area Pass", passName: "5 日", summary: "廣島、山口的 JR 西日本在來線、山陽新幹線三原－博多、宮島渡輪連續 5 天（範圍依地圖）；要外國護照、短期滯在。" },
+  // 2026-12-16 JR EAST PASS（新版，2026 年起取代東北、長野新潟兩張）：JR 東日本全線＋幾家直通私鐵；購買頁寫這張不限外國旅客
+  rp_jre_pass_5: { file: "jr-east-pass-5.ts", exportName: "JR_EAST_PASS_5", id: "pass_RAIL_JRE_PASS5", cities: ["東京", "仙台", "青森", "長野", "新潟"], region: "東日本", category: "transport",
+    groupName: "JR EAST PASS", passName: "5 日", summary: "JR 東日本全線（含新幹線、BRT）、東京單軌電車、青い森、IGR、三陸鐵道、北越急行等連續 5 天；不含東海道新幹線。" },
+  rp_jre_pass_10: { file: "jr-east-pass-10.ts", exportName: "JR_EAST_PASS_10", id: "pass_RAIL_JRE_PASS10", cities: ["東京", "仙台", "青森", "長野", "新潟"], region: "東日本", category: "transport",
+    groupName: "JR EAST PASS", passName: "10 日", summary: "JR 東日本全線（含新幹線、BRT）、東京單軌電車、青い森、IGR、三陸鐵道、北越急行等連續 10 天；不含東海道新幹線。",
+    variantOf: { key: "rp_jre_pass_5", price: 50000, validity: { type: "consecutive_days", days: 10 } } },
 };
 
 // ───────── 欄位：怎麼比、怎麼顯示 ─────────
