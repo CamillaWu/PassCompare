@@ -16,6 +16,9 @@ import { failureSummary, netReason, recordFailure, reasonLabel, FAILURE_SERVICES
 import type { Access, CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, SearchResultsSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { REGIONS, findRegion, placeToItem, sampleItinerary } from "../lib/regions";
+/** Interrail 全國鐵路通票（2026-12-16）掛在每個歐洲地區：數各地區自己的票時先排除 */
+const notIR = (p: { id: string }) => !p.id.startsWith("pass_RAIL_IR_");
+const priceOfIR = (region: string, id: string) => getLiveData(region).passes.find(p => p.id === id)?.price;
 import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
@@ -999,6 +1002,29 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
     const eur = localizePasses({ ...getLiveData("seoul"), passes: [{ ...withFee([{ kind: "surcharge", nameInTerms: "TGV", fee: 10, evidence: ev }]), currency: "EUR", price: 100 }] },
       { date: "2026-12-16", twdPer: { TWD: 1, EUR: 36, KRW: 0.024 } });
     check("訂位費跟著票價換成當地貨幣（€10 → ₩15,000）", eur.data.passes[0].transportCoverage?.exclusions[0].fee === 15000, JSON.stringify(eur.data.passes[0].transportCoverage?.exclusions));
+  }
+  // Interrail 全國鐵路通票（2026-12-16，決定 73）：參與業者涵蓋，要訂位的車種另付訂位費；非參與業者、市區交通自付
+  {
+    type St = { name: string; lat: number; lng: number };
+    const lg = (op: string, line: string, a: St, b: St, fare: number): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
+      { minutes: 90, fare, steps: [{ mode: "rail", operatorName: op, lineName: line, minutes: 90, fromStop: a, toStop: b }] },
+    ] });
+    const roma = { name: "Roma Termini", lat: 41.9010, lng: 12.5018 }, firenze = { name: "Firenze S. M. Novella", lat: 43.7765, lng: 11.2480 }, venezia = { name: "Venezia S. Lucia", lat: 45.4410, lng: 12.3210 };
+    const it = planOnly("italy", "pass_RAIL_IR_IT3", [lg("Trenitalia", "Frecciarossa 9520", roma, firenze, 55), lg("Italo", "Italo 8911", firenze, venezia, 49.9), lg("Trenitalia", "Regionale Veloce", firenze, venezia, 25)]);
+    check("Interrail Italy：Frecciarossa 涵蓋但付訂位費 €13；Italo（非參與業者）自付 €49.9；區域車免費", legPart(it)?.subtotal === 62.9 && !it?.uncertainSavings
+      && legPart(it)!.details.some(d => d.includes("另付訂位費")), JSON.stringify([it?.uncertainSavings, legPart(it)?.details]));
+    const parisN = { name: "Paris Gare de Lyon", lat: 48.8443, lng: 2.3744 }, lyon = { name: "Lyon Part-Dieu", lat: 45.7606, lng: 4.8594 }, louvre = { name: "Louvre", lat: 48.8606, lng: 2.3376 };
+    const fr = planOnly("paris", "pass_RAIL_IR_FR3", [lg("SNCF", "TGV INOUI 6601", parisN, lyon, 95), lg("RATP", "Métro 1", parisN, louvre, 2.5)]);
+    check("Interrail France：TGV INOUI 訂位費照上限 €20；巴黎地鐵（RATP）自付", legPart(fr)?.subtotal === 22.5, JSON.stringify(legPart(fr)?.details));
+    const muc = { name: "München Hbf", lat: 48.1403, lng: 11.5600 }, ber = { name: "Berlin Hbf", lat: 52.5251, lng: 13.3694 };
+    const de = planOnly("germany", "pass_RAIL_IR_DE3", [lg("DB Fernverkehr", "ICE 1006", muc, ber, 150), lg("FlixTrain", "FLX 1240", ber, muc, 30)]);
+    check("German Rail Pass：DB 的 ICE 免訂位費涵蓋（別名 DB Fernverkehr）；FlixTrain 自付", legPart(de)?.subtotal === 30, JSON.stringify(legPart(de)?.details));
+    const pad = { name: "London Paddington", lat: 51.5154, lng: -0.1755 }, bath = { name: "Bath Spa", lat: 51.3776, lng: -2.3571 }, kx = { name: "King's Cross St. Pancras", lat: 51.5308, lng: -0.1238 };
+    const gl = planOnly("london", "pass_RAIL_IR_GL4", [lg("Great Western Railway", "GWR", pad, bath, 40), lg("Transport for London", "Circle line", pad, kx, 2.9)]);
+    check("Global Pass（倫敦）：GWR 涵蓋；倫敦地鐵（Transport for London）自付，不會被 NS 這種短名稱誤對", legPart(gl)?.subtotal === 2.9, JSON.stringify(legPart(gl)?.details));
+    check("售價照官網（EUR，成人二等）：Italy 3 日 €165、German Rail Pass 15 日 €507、Global 連續 15 日 €476；英國、瑞士單國票沒收（限歐洲居民）",
+      priceOfIR("italy", "pass_RAIL_IR_IT3") === 165 && priceOfIR("germany", "pass_RAIL_IR_DE15") === 507 && priceOfIR("switzerland", "pass_RAIL_IR_GL15C") === 476
+      && !getLiveData("london").passes.some(p => /^pass_RAIL_IR_(GB|CH)/.test(p.id)) && getLiveData("london").passes.some(p => p.id === "pass_RAIL_IR_GL4"));
   }
   check("JR 西日本 4 張售價照官網：¥17,000／19,000／26,000／15,000",
     [["kansai", "pass_RAIL_JRW_KH5", 17000], ["kansai", "pass_RAIL_JRW_KK7", 19000], ["fukuoka", "pass_RAIL_JRW_ALL7", 26000], ["fukuoka", "pass_RAIL_JRW_HY5", 15000]].every(([r, id, v]) => getLiveData(r as string).passes.find(p => p.id === id)?.price === v));
@@ -2242,7 +2268,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
     // 門票都是官網價、只缺長途火車時（瑞士查 SBB 價之前）：警告要點名長途火車，不能說門票沒對過
     check("只缺長途火車時，警告點名火車、不說門票沒對過", (() => { const n = demoNotice({ ...d, meta: { ...d.meta, flags: ["MOCK_DATA"] }, manualRoutes: [] }); return !!n && n.title.includes("火車") && !n.title.includes("門票"); })());
-    check("22 張通票：STP 5、Flex 5、半價卡 1、少女峰區域票 6、BOP 5", d.passes.length === 22);
+    // 2026-12-16 另掛 Interrail Global Pass（全歐洲共用），不算在這題
+    check("22 張通票：STP 5、Flex 5、半價卡 1、少女峰區域票 6、BOP 5", d.passes.filter(notIR).length === 22);
     check("少女峰區域票當連續天數（官網沒寫，Camilla 選甲）、First 全包", (() => { const j = d.passes.find(p => p.id === "pass_TRN_CHE_JTP3")!; return j.validity.type === "consecutive_days" && j.validity.days === 3 && j.coverage.some(c => c.match?.ticketId === "tkt_GRINDELWALD_FIRST" && c.mode === "full"); })());
     const hfc = d.passes.find(p => p.id === "pass_TRN_CHE_HFC")!;
     check("半價卡對到少女峰、葛內拉特、瑞吉山，都是打 5 折", ["tkt_JUNGFRAUJOCH", "tkt_GORNERGRAT", "tkt_RIGI"].every(id => hfc.coverage.some(c => c.match?.ticketId === id && c.mode === "discount" && c.discount.kind === "percent" && c.discount.value === 50)));
@@ -2515,7 +2542,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("佛羅倫斯 → 威尼斯：用手寫火車（高鐵 €59、區域車 €22.65）", legReqs.some(r => r.dayIndex === 3 && r.manual?.options.some(o => o.fare === 59) && r.manual?.options.some(o => o.fare === 22.65)));
     check("城際火車都有官方出處", (d.manualRoutes ?? []).every(r => r.provenance.is_official));
     // 對話讀的 16 張（契約 v3.30，決定 66）：檢查方式要誠實標「程式檢查+對話讀」，不能冒充 AI 核對過
-    const read16 = d.passes.filter(p => p.review?.method === "autocheck+session_read");
+    const read16 = d.passes.filter(notIR).filter(p => p.review?.method === "autocheck+session_read");
     check("義大利對話讀的通票 16 張都標 autocheck+session_read", read16.length === 16, String(read16.length));
     check("Roma Pass 48H €38、72H €62.90；Firenzecard €85；MUVE €50；OMNIA €149", [["_RP48", 38], ["_RP72", 62.9], ["_FC72", 85], ["_MUVE", 50], ["_OMNIA72", 149]].every(([k, pr]) => d.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(d.passes.map(p => [p.id, p.price])));
   }
@@ -2530,7 +2557,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const misses = terms.filter(([n, tid]) => matchName(n, d.attractions).ticketId !== tid);
     check("Museum Pass、City Pass 條款原名對得到門票（羅浮宮、奧賽、凡爾賽、凱旋門、聖禮拜堂、塔樓、軍事博物館、羅丹、布朗利、橘園）", misses.length === 0, JSON.stringify(misses.map(([n]) => [n, matchName(n, d.attractions)])));
     // 對話讀的 4 張（契約 v3.30，決定 66）：檢查方式要誠實標「程式檢查+對話讀」
-    const read4 = d.passes.filter(p => p.review?.method === "autocheck+session_read");
+    const read4 = d.passes.filter(notIR).filter(p => p.review?.method === "autocheck+session_read");
     check("巴黎對話讀的通票 4 張都標 autocheck+session_read", read4.length === 4, String(read4.length));
     check("Museum Pass 2／4／6 日 €85／105／125、City Pass Discover €65、Paris Visite 1／2／3／5 日 €30.60／45.40／63.80／78、Navigo Jour €12.30",
       [["_PMP2", 85], ["_PMP4", 105], ["_PMP6", 125], ["_PCPD", 65], ["_VISITE1", 30.6], ["_VISITE2", 45.4], ["_VISITE3", 63.8], ["_VISITE5", 78], ["_NAVIGOJOUR", 12.3]].every(([k, pr]) => d.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(d.passes.map(p => [p.id, p.price])));
@@ -2586,7 +2613,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const misses = terms.filter(([d, n, tid]) => matchName(n, d.attractions).ticketId !== tid);
     check("Budapest Card、Prague Visitor Pass 條款原名對得到門票", misses.length === 0, JSON.stringify(misses.map(([, n]) => n)));
     check("國家博物館（布拉格）不會被 National Museum of Agriculture 對到", matchName("National Museum of Agriculture", prg.attractions).ticketId !== "tkt_PRG_NM");
-    const read = [...bud.passes, ...prg.passes].filter(p => p.review?.method === "autocheck+session_read");
+    const read = [...bud.passes, ...prg.passes].filter(notIR).filter(p => p.review?.method === "autocheck+session_read");
     check("13 張都標 autocheck+session_read", read.length === 13, String(read.length));
     check("Budapest Card 24／48／72／96h 17,990／23,990／29,990／38,990、PLUS 39,990、FLEXI 27,990、BKK 2,750／5,750 Ft（原價，不是 -10% 促銷價）",
       [["_BC24", 17990], ["_BC48", 23990], ["_BC72", 29990], ["_BC96", 38990], ["_BC72P", 39990], ["_BC72F", 27990], ["_BKK24", 2750], ["_BKK72", 5750]].every(([k, pr]) => bud.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(bud.passes.map(p => [p.id, p.price])));
@@ -2670,7 +2697,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個景點都通過契約格式檢查、有座標、有官網", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location && a.officialWebsite));
     check("慕尼黑王宮、新天鵝堡、柏林電視塔都歸到德國；薩爾斯堡還是奧地利", [{ lat: 48.1414, lng: 11.5781 }, { lat: 47.5576, lng: 10.7498 }, { lat: 52.5208, lng: 13.4094 }].every(p => findRegion(p)?.key === "germany") && findRegion({ lat: 47.8, lng: 13.04 })?.key === "austria");
     // 對話讀的 24 張（契約 v3.30，決定 66）：檢查方式要誠實標，說明文字不能寫「經 AI 核對」
-    const read24 = d.passes.filter(p => p.review?.method === "autocheck+session_read");
+    const read24 = d.passes.filter(notIR).filter(p => p.review?.method === "autocheck+session_read");
     check("對話讀的通票 24 張都標 autocheck+session_read、說明沒寫經 AI 核對", read24.length === 24 && read24.every(p => !p.rawTerms?.includes("AI 核對，")), String(read24.length));
     // 官網價（12-09 即時，vault【分析】下一批熱門地區候選清單）
     const price = (id: string) => d.passes.find(p => p.id === id)?.price;
@@ -2744,7 +2771,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // 聖家堂有兩種票（含不含登塔），只寫景點名對不到票：用景點的所有票種比
     const ticketsOf = (d: typeof a, n: string) => d.attractions.find(x => x.aliases?.includes(n))?.ticketOptions.map(t => t.id) ?? [];
     check("梵谷、安妮之家、聖家堂、奎爾公園不在任何一張通票的涵蓋清單", notIn.every(([d, n]) => ticketsOf(d, n).length > 0 && !d.passes.some(p => (p.coverage ?? []).some(c => ticketsOf(d, n).includes(matchName(c.nameInTerms, d.attractions).ticketId ?? "")))));
-    const all = [...a.passes, ...b.passes];
+    const all = [...a.passes, ...b.passes].filter(notIR);
     check("兩地對話讀的通票 36 張都標 autocheck+session_read", all.filter(p => p.review?.method === "autocheck+session_read").length === 36, String(all.length));
     check("Total Experience 2 日 €94、Explorer 3 項 €44、GVB 1 日 €10.50、Barcelona Card 48h €39、Essential 72h €29、Articket €38、Hola 48h €18.70",
       [["_IAT2", 94], ["_IAE3", 44], ["_GVB1", 10.5], ["_BC48", 39], ["_BCE72", 29], ["_ARTICKET", 38], ["_HOLA48", 18.7]].every(([k, pr]) => all.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(all.map(p => [p.id, p.price])));
@@ -2871,7 +2898,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   {
     const d = getMockData("austria");
     const ids = d.passes.map(p => p.id);
-    check("通票都有 AI 讀條款的檢查紀錄（不是手寫）", d.passes.length >= 5 && d.passes.every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(ids));
+    // Interrail（2026-12-16 對話讀，autocheck+session_read）另有題目，這題只看奧地利自己的票
+    check("通票都有 AI 讀條款的檢查紀錄（不是手寫）", d.passes.length >= 5 && d.passes.filter(notIR).every(p => p.review?.method === "autocheck+ai_verify"), JSON.stringify(ids));
     check("維也納 48／72 小時票 2026 起停售：資料裡沒有", !d.passes.some(p => /48|72/.test(p.name) && p.groupName === "Wiener Linien"));
     const sc = d.passes.find(p => p.id === "pass_ATT_SZG_CARD24")!;
     check("Salzburg Card 24h：旺季價 €38，淡季 €35 寫成依日期的價格表", sc.price === 38 && (sc.priceByDate ?? []).every(e => e.price === 35) && sc.priceByDate?.length === 2);
@@ -3551,7 +3579,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   {
     const ldn = getMockData("london"), ny = getMockData("newyork");
     check("倫敦、紐約是真資料：不帶 MOCK_DATA", !ldn.meta.flags.includes("MOCK_DATA") && !ny.meta.flags.includes("MOCK_DATA"));
-    check("倫敦 16 張通票（London Pass 8、Explorer 6、Uber Boat 2）、紐約 21 張", ldn.passes.length === 16 && ny.passes.length === 21, `${ldn.passes.length}/${ny.passes.length}`);
+    check("倫敦 16 張通票（London Pass 8、Explorer 6、Uber Boat 2）、紐約 21 張", ldn.passes.filter(notIR).length === 16 && ny.passes.length === 21, `${ldn.passes.filter(notIR).length}/${ny.passes.length}`);
     const price = (id: string) => ny.passes.find(p => p.id === id)?.price;
     check("CityPASS 系列售價含每張 US$2 手續費：149→151、109→111、259→261", price("pass_ATT_NYC_CP") === 151 && price("pass_ATT_NYC_C3") === 111 && price("pass_ATT_NYC_CALL") === 261, `${price("pass_ATT_NYC_CP")}/${price("pass_ATT_NYC_C3")}/${price("pass_ATT_NYC_CALL")}`);
     check("Go City 紐約沒有手續費：全包 1 天照官網價", ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price === 169, String(ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price));

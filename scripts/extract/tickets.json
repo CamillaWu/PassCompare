@@ -6004,5 +6004,327 @@
       }
     ],
     "fetched_at": "2026-12-16T14:20:00Z"
+  },
+  "ir_austria_3": {
+    "name": "Interrail Austria Pass（成人二等，首張天數）",
+    "focus": "只填 Interrail Austria Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_at",
+        "tier": "terms",
+        "name": "Trains in Austria | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-austria",
+        "file": "【大範圍】Interrail Trains in austria（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "ir_benelux_3": {
+    "name": "Interrail Benelux Pass（成人二等，首張天數）",
+    "focus": "只填 Interrail Benelux Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_nl",
+        "tier": "terms",
+        "name": "Trains in the Netherlands | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-netherlands",
+        "file": "【大範圍】Interrail Trains in netherlands（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "ir_czechia_3": {
+    "name": "Interrail Czechia Pass（成人二等，首張天數）",
+    "focus": "只填 Interrail Czechia Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_cz",
+        "tier": "terms",
+        "name": "Trains in Czechia | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-czechia",
+        "file": "【大範圍】Interrail Trains in czechia（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "ir_france_3": {
+    "name": "Interrail France Pass（成人二等，首張天數）",
+    "focus": "只填 Interrail France Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_fr",
+        "tier": "terms",
+        "name": "Trains in France | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-france",
+        "file": "【大範圍】Interrail Trains in france（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "ir_germany_3": {
+    "name": "German Rail Pass（成人二等，首張天數）",
+    "focus": "只填 German Rail Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_de",
+        "tier": "terms",
+        "name": "Trains in Germany | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-germany",
+        "file": "【大範圍】Interrail Trains in germany（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "ir_hungary_3": {
+    "name": "Interrail Hungary Pass（成人二等，首張天數）",
+    "focus": "只填 Interrail Hungary Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_hu",
+        "tier": "terms",
+        "name": "Trains in Hungary | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-hungary",
+        "file": "【大範圍】Interrail Trains in hungary（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "ir_italy_3": {
+    "name": "Interrail Italy Pass（成人二等，首張天數）",
+    "focus": "只填 Interrail Italy Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_it",
+        "tier": "terms",
+        "name": "Trains in Italy | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-italy",
+        "file": "【大範圍】Interrail Trains in italy（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "ir_spain_3": {
+    "name": "Interrail Spain Pass（成人二等，首張天數）",
+    "focus": "只填 Interrail Spain Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_es",
+        "tier": "terms",
+        "name": "Trains in Spain | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-spain",
+        "file": "【大範圍】Interrail Trains in spain（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
+  },
+  "ir_global_4": {
+    "name": "Interrail Global Pass（成人二等，首張天數）",
+    "focus": "只填 Interrail Global Pass 成人（Adult）二等（2nd class）、非促銷、天數最少那一版。價格用 EUR。範圍：Conditions of Use Appendix 1 的參與業者＋Trains in 頁；要訂位的車種把國內訂位費頁的二等金額填進排除的 fee（寫範圍填上限）。",
+    "files": [
+      {
+        "id": "ir_price",
+        "tier": "terms",
+        "name": "Interrail Pass prices (pass_innovator.settings JSON)",
+        "url": "https://www.interrail.com/en-int/interrail-passes/one-country-pass",
+        "file": "【大範圍】Interrail 通票價格 JSON 摘錄（2026-12-16）.html"
+      },
+      {
+        "id": "ir_fees",
+        "tier": "terms",
+        "name": "Domestic train reservation fees | Interrail.com",
+        "url": "https://www.interrail.com/en-int/book-reservations/reservation-fees/domestic-train-reservation-fees",
+        "file": "【大範圍】Interrail 國內列車訂位費（2026-12-16）.html"
+      },
+      {
+        "id": "ir_cond",
+        "tier": "terms",
+        "name": "Interrail Pass Conditions of Use v19",
+        "url": "https://www.interrail.com/content/dam/_new-structure/doc/terms/v19_interrail_pass_conditions_of_use.pdf",
+        "file": "【大範圍】Interrail Pass Conditions of Use v19（2026-12-16）.pdf"
+      },
+      {
+        "id": "ir_gb",
+        "tier": "terms",
+        "name": "Trains in Great Britain | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-great-britain",
+        "file": "【大範圍】Interrail Trains in great-britain（2026-12-16）.html"
+      },
+      {
+        "id": "ir_it",
+        "tier": "terms",
+        "name": "Trains in Italy | Interrail.com",
+        "url": "https://www.interrail.com/en-int/plan-your-trip/tips-and-tricks/trains-europe/trains-country/trains-italy",
+        "file": "【大範圍】Interrail Trains in italy（2026-12-16）.html"
+      }
+    ],
+    "fetched_at": "2026-12-16T15:30:00Z"
   }
 }
