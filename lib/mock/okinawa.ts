@@ -177,7 +177,7 @@ export const OKINAWA_DATA: CityData = {
       description: "2025 年開幕的主題樂園。外國旅客一日券 ¥8,800（英文官網）；日本國內居住者 ¥6,930。",
       officialWebsite: "https://junglia.jp/",
       location: { lat: 26.6512, lng: 127.9870 },
-      // 照契約三十三段：price 填外國觀光客價（英文官網），日本居住者價只寫說明
+      // 照契約 v3.32（居民價）：price 填外國觀光客價（英文官網），日本居住者價只寫說明
       ticketOptions: [{ id: "tkt_JUNGLIA", name: "1 Day Ticket (12 歲以上)", price: 8800, description: "日本國內居住者 ¥6,930。", provenance: official("JUNGLIA OKINAWA", "https://junglia.jp/en/ticket/"), flags: [] }],
     },
   ],
