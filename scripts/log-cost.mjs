@@ -8,8 +8,8 @@
  *
  * 做什麼：
  * 1. 讀 scripts/private/cost-pending.jsonl（scripts/extract/lib.ts 每次付費請求成功就記一行）
- * 2. 合成一列，加進 vault《03 驗證/【成本】比價王：成本模型》「### 紀錄」表的最後
- * 3. 把金額加進「### 每月累計」那個月的合計（沒有那個月就新增一列）
+ * 2. 合成一列，加進 vault《03 驗證/【帳本】比價王：開發花費紀錄》「## 紀錄」表的最後
+ * 3. 把金額加進「## 每月累計」那個月的合計（沒有那個月就新增一列）
  * 4. 寫成功才把 pending 改名成 cost-logged-<時間>.jsonl 留底，不會重複記
  *
  * 為什麼要有這支：以前付費步驟由 Camilla 自己貼指令，AI 事後補記帳，容易漏（12 月累計漏過 F6 的 0.44）。
@@ -25,7 +25,8 @@ const ROOT = process.cwd();
 const PENDING = join(ROOT, "scripts/private/cost-pending.jsonl");
 const VAULT = process.env.VAULT_PROJECT_DIR
   ?? join(homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王");
-const COST_DOC = join(VAULT, "03 驗證/【成本】比價王：成本模型.md");
+// 2026-12-17 Camilla 同意照業界分法：成本模型只放預估，實際花費拆成帳本，所以記帳改寫這份
+const COST_DOC = join(VAULT, "03 驗證/【帳本】比價王：開發花費紀錄.md");
 
 /**
  * 每百萬 tokens 的美元價（來源：成本模型「價目」表，2026-11-26 查的官方頁）。
@@ -77,7 +78,7 @@ for (const r of rows) {
   if (!p.known) guessed = true;
 }
 
-// 台灣時間（成本模型的日期欄用台灣時間）
+// 台灣時間（帳本的日期欄用台灣時間）
 const tw = d => new Date(new Date(d).getTime() + 8 * 3600e3).toISOString();
 const first = tw(rows[0].at), last = tw(rows[rows.length - 1].at);
 const date = `${first.slice(5, 10)} ${first.slice(11, 16)}`;
@@ -93,20 +94,20 @@ const note = [
 const payer = allClaude ? "Claude API 額度（以 Claude Console 為準）" : anyClaude ? "Gemini 每月額度＋Claude API 額度（各以 AI Studio／Claude Console 為準）" : "每月額度（以 AI Studio 為準）";
 const row = `| ${date} | ${what}（指令：${cmds}；到 ${last.slice(11, 16)}） | ${rows.length} | 約 ${amount}（${note}） | ${payer} |`;
 
-console.log("要加進成本模型的一列：\n" + row);
+console.log("要加進開發花費紀錄的一列：\n" + row);
 if (dry) process.exit(0);
 
 if (!existsSync(COST_DOC)) {
-  console.error(`找不到成本模型：${COST_DOC}\n（不在 Camilla 的 Mac 上？可設 VAULT_PROJECT_DIR）。pending 保留，之後再記。`);
+  console.error(`找不到開發花費紀錄：${COST_DOC}\n（不在 Camilla 的 Mac 上？可設 VAULT_PROJECT_DIR）。pending 保留，之後再記。`);
   process.exit(1);
 }
 
 let doc = readFileSync(COST_DOC, "utf8");
 
-// 1. 紀錄表：加在「### 紀錄」之後第一張表的最後一列後面
-const recAt = doc.indexOf("### 紀錄");
-const sumAt = doc.indexOf("### 每月累計");
-if (recAt < 0 || sumAt < 0) { console.error("成本模型裡找不到「### 紀錄」或「### 每月累計」，格式變了，請手補。"); process.exit(1); }
+// 1. 紀錄表：加在「## 紀錄」之後第一張表的最後一列後面
+const recAt = doc.indexOf("## 紀錄");
+const sumAt = doc.indexOf("## 每月累計");
+if (recAt < 0 || sumAt < 0) { console.error("開發花費紀錄裡找不到「## 紀錄」或「## 每月累計」，格式變了，請手補。"); process.exit(1); }
 const recPart = doc.slice(recAt, sumAt);
 const lines = recPart.split("\n");
 let lastRow = -1;
@@ -116,7 +117,7 @@ doc = doc.slice(0, recAt) + lines.join("\n") + doc.slice(sumAt);
 
 // 2. 每月累計：「| 2026-12…| … | 約 US$10.03（…） |」把金額加上去、括號裡補一筆
 const month = first.slice(0, 7);
-const sumStart = doc.indexOf("### 每月累計");
+const sumStart = doc.indexOf("## 每月累計");
 const sumLines = doc.slice(sumStart).split("\n");
 const mi = sumLines.findIndex(l => l.startsWith(`| ${month}`));
 const label = `${first.slice(5, 10)} ${anyClaude ? "Claude " : ""}${what.slice(0, 20)} ${amount}（自動）`;
@@ -147,4 +148,4 @@ doc = doc.replace(/^updated: .*$/m, `updated: ${last.slice(0, 10)} ${last.slice(
 writeFileSync(COST_DOC, doc);
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 renameSync(PENDING, join(ROOT, `scripts/private/cost-logged-${stamp}.jsonl`));
-console.log(`已記進成本模型，本次約 US$${amount}。`);
+console.log(`已記進開發花費紀錄，本次約 US$${amount}。`);

@@ -223,7 +223,7 @@ async function callClaude(text, files = []) {
   claudeUsd += ((u.input_tokens ?? 0) * pi + (u.output_tokens ?? 0) * po) / 1e6;
   try {
     appendFileSync("scripts/private/cost-pending.jsonl", JSON.stringify({ at: new Date().toISOString(), cmd: ["paste-itinerary-eval", ...process.argv.slice(2)].join(" "), model: CLAUDE_MODEL, provider: "claude", input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, search: false }) + "\n");
-  } catch (e) { console.log(`  記帳失敗（要手補成本模型）：${String(e).slice(0, 80)}`); }
+  } catch (e) { console.log(`  記帳失敗（要手補開發花費紀錄）：${String(e).slice(0, 80)}`); }
   if (msg.stop_reason !== "end_turn") throw new Error(`Claude 沒有正常結束（${msg.stop_reason}）`);
   const raw = msg.content.map(b => (b.type === "text" ? b.text : "")).join("").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
