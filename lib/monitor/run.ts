@@ -1,8 +1,9 @@
+import { pairChanges, type ChangePair } from "./word-diff";
 import { safeFetch, SafeFetchError } from "../safe-fetch";
 import { getStore, today, type Store } from "../limits";
 import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
-  decodeHtml, htmlToText, fingerprintLines, lineHash, urlKey, unwatchableReason, diffFingerprint,
+  decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, diffFingerprint,
   extractLinks, findNewsLink, NEWS_RE, ENDED_RE, wholePageLines,
 } from "./fingerprint";
 
@@ -39,6 +40,8 @@ export interface PageResult {
   /** 原因（抓不到、沒內容、被擋）或變了什麼的一句話 */
   detail?: string;
   added?: string[];
+  /** 之前 → 現在的對照（舊句子有存短原文才配得出來；12-18 以前存的指紋沒有舊句子） */
+  pairs?: ChangePair[];
   addedCount?: number;
   removedCount?: number;
   /** 新句子有停售、廢止的字 */
@@ -112,7 +115,16 @@ export function robotsAllows(robots: string, path: string): boolean {
  * spa：伺服器抓回 404、Mac 的 Chrome 打開卻有正常內容的單頁 App（12-16 Discover Seoul Pass 4 頁）。
  * Mac 補抓成功時記下來，之後伺服器再看到 404 就不當「頁面不見了」通知，直接交給 Mac
  */
-export interface PageState { h: string[]; first: string; last: string; errs?: number; spa?: boolean; v?: number }
+export interface PageState {
+  h: string[]; first: string; last: string; errs?: number; spa?: boolean; v?: number;
+  /**
+   * 雜湊 → 句子短原文（每句最多 160 字）。2026-12-18 Camilla 選乙：卡片要「之前 → 現在」對照，
+   * 少掉的句子要看得到原文才對照得出來。只存在 Upstash（不進 git），PDF 不存
+   */
+  t?: Record<string, string>;
+  /** 這次用哪種方式比（價格句／整頁句子／PDF）。換方式時少掉的舊句子不算，不然整頁都像不見了 */
+  m?: "price" | "whole" | "pdf";
+}
 /**
  * 指紋規則的版本。改了切句或拿掉雜訊的規則（例如 12-18 規則 8.3.1），舊指紋跟新算法比會整頁都像變了，
  * 所以版本不同時只默默重記基準，不通知
@@ -156,17 +168,22 @@ export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer;
     }
   }
   if (why) return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
-  const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date, v: FP_VERSION };
+  // 句子太多的頁（整頁模式）只存前 300 句的短原文，免得一頁就塞爆存放空間
+  const t = mode === "pdf" ? undefined : Object.fromEntries(lines.slice(0, 300).map(l => [lineHash(l), shortText(l)]));
+  const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date, v: FP_VERSION, t, m: mode };
   if (prev && (prev.v ?? 1) !== FP_VERSION) return { result: { url, passes, status: "same", mode, via, detail: "比對規則更新，重記基準" }, state: { ...state, spa: prev.spa } };
   if (!prev) return { result: { url, passes, status: "baseline", mode, via, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` }, state };
-  const d = diffFingerprint(prev.h, lines);
+  const d = diffFingerprint(prev.h, lines, prev.t);
+  // 換比對方式（例如原本沒價格、比整頁句子，今天出現價格句）：舊方式的句子全都對不上，只看新增的
+  const switched = !!prev.m && prev.m !== mode;
+  if (switched) { d.removed = []; d.removedCount = 0; }
   if (!d.addedCount && !d.removedCount) return { result: { url, passes, status: "same", mode, via }, state };
   const pdf = mode === "pdf";
   return {
     result: {
       url, passes, status: "changed", mode, via,
-      detail: pdf ? "PDF 檔案換了" : `新增 ${d.addedCount} 句、少了 ${d.removedCount} 句${mode === "whole" ? "（整頁句子）" : ""}`,
-      added: pdf ? [] : d.added.map(l => l.replace(/^W:/, "")), addedCount: d.addedCount, removedCount: d.removedCount, ended: d.ended,
+      detail: pdf ? "PDF 檔案換了" : `${switched ? (mode === "price" ? "這頁開始出現價格句子：" : "這頁的價格句子不見了，改比整頁句子：") : ""}新增 ${d.addedCount} 句、少了 ${d.removedCount} 句${mode === "whole" ? "（整頁句子）" : ""}`,
+      added: pdf ? [] : d.added, pairs: pdf ? undefined : pairChanges(d.removed, d.added), addedCount: d.addedCount, removedCount: d.removedCount, ended: d.ended,
     },
     state,
   };

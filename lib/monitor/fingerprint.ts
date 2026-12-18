@@ -137,19 +137,26 @@ export interface FingerprintDiff {
   added: string[];
   addedCount: number;
   removedCount: number;
+  /** 少掉的句子（上次存了短原文的才有；最多 5 句） */
+  removed: string[];
   /** 新句子裡有停售、廢止的字 */
   ended: boolean;
 }
 
-export function diffFingerprint(prev: string[], lines: string[]): FingerprintDiff {
+/** 句子存成短原文的長度上限：卡片對照用，只存價格句這類短句，不存整頁（倉庫公開＋原文版權） */
+export const SHORT_TEXT = 160;
+export const shortText = (l: string) => { const s = l.replace(/^W:/, ""); return s.length > SHORT_TEXT ? s.slice(0, SHORT_TEXT) + "…" : s; };
+
+export function diffFingerprint(prev: string[], lines: string[], prevText: Record<string, string> = {}): FingerprintDiff {
   const before = new Set(prev);
   const now = new Map(lines.map(l => [lineHash(l), l]));
   const addedAll = [...now].filter(([h]) => !before.has(h)).map(([, l]) => l);
-  const removedCount = prev.filter(h => !now.has(h)).length;
+  const removedH = prev.filter(h => !now.has(h));
   return {
-    added: addedAll.slice(0, 5).map(l => (l.length > 160 ? l.slice(0, 160) + "…" : l)),
+    added: addedAll.slice(0, 5).map(shortText),
     addedCount: addedAll.length,
-    removedCount,
+    removedCount: removedH.length,
+    removed: removedH.map(h => prevText[h]).filter((t): t is string => !!t).slice(0, 5),
     ended: addedAll.some(l => ENDED_RE.test(l)),
   };
 }
