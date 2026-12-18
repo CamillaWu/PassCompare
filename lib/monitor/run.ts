@@ -112,7 +112,12 @@ export function robotsAllows(robots: string, path: string): boolean {
  * spa：伺服器抓回 404、Mac 的 Chrome 打開卻有正常內容的單頁 App（12-16 Discover Seoul Pass 4 頁）。
  * Mac 補抓成功時記下來，之後伺服器再看到 404 就不當「頁面不見了」通知，直接交給 Mac
  */
-export interface PageState { h: string[]; first: string; last: string; errs?: number; spa?: boolean }
+export interface PageState { h: string[]; first: string; last: string; errs?: number; spa?: boolean; v?: number }
+/**
+ * 指紋規則的版本。改了切句或拿掉雜訊的規則（例如 12-18 規則 8.3.1），舊指紋跟新算法比會整頁都像變了，
+ * 所以版本不同時只默默重記基準，不通知
+ */
+export const FP_VERSION = 2;
 interface NewsState { url: string | null; foundAt: string; seen: string[] }
 /** 已知單頁 App 的 404，報告上的說明（MAC_RETRY 靠開頭認） */
 export const SPA_404 = "伺服器回 404 但瀏覽器看得到（單頁 App），交給 Mac 的 Chrome";
@@ -151,7 +156,8 @@ export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer;
     }
   }
   if (why) return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
-  const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date };
+  const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date, v: FP_VERSION };
+  if (prev && (prev.v ?? 1) !== FP_VERSION) return { result: { url, passes, status: "same", mode, via, detail: "比對規則更新，重記基準" }, state: { ...state, spa: prev.spa } };
   if (!prev) return { result: { url, passes, status: "baseline", mode, via, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` }, state };
   const d = diffFingerprint(prev.h, lines);
   if (!d.addedCount && !d.removedCount) return { result: { url, passes, status: "same", mode, via }, state };

@@ -1,5 +1,5 @@
 import { getStore } from "../limits";
-import { lineHash, urlKey } from "./fingerprint";
+import { isNoiseLine, lineHash, urlKey } from "./fingerprint";
 import { latestMonitorReport, type MonitorReport, type PageResult, type NewsResult } from "./run";
 
 /**
@@ -36,11 +36,23 @@ export async function adminMonitor(): Promise<AdminMonitor | null> {
   return {
     report: {
       ...report,
-      pages: report.pages.map(p => (p.status === "changed" ? { ...p, id: pageAlertId(report.date, p) } : p)),
+      pages: report.pages.map(p => (p.status !== "changed" ? p : onlyNoise(p)
+        ? { ...p, status: "same" as const, detail: "只差 IP、UUID、網址這類每次載入都會變的字，自動略過（規則 8.3.1）" }
+        : { ...p, id: pageAlertId(report.date, p) })),
       news: report.news.map(n => ({ ...n, items: n.items?.map(i => ({ ...i, id: newsAlertId(i.url) })) })),
     },
     verdicts, tally,
   };
+}
+
+/**
+ * 規則 8.3.1 上線前就存好的報告：新句子全是雜訊、而且少掉的句子不比新增的多（就是雜訊換了一組），當成沒變。
+ * 少掉的句子只存雜湊、看不到原文，所以少掉的比新增的多時照樣通知，寧可多問一次
+ */
+function onlyNoise(p: PageResult): boolean {
+  const added = p.added ?? [];
+  return !p.gone && !p.ended && p.mode !== "pdf" && added.length > 0 && (p.addedCount ?? 0) <= added.length
+    && (p.removedCount ?? 0) <= (p.addedCount ?? 0) && added.every(isNoiseLine);
 }
 
 export async function setVerdict(id: string, v: Verdict): Promise<boolean> {

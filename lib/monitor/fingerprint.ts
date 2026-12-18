@@ -66,11 +66,34 @@ export function blockedBy(text: string): string {
  */
 const norm = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim();
 
+/**
+ * 規則 8.3.1：頁面每次載入都會變的字，比對前先拿掉（2026-12-18 Camilla 回報）。
+ * 起因：羅馬 ATAC 4 頁每天「有變」，差的只是訪客 IP 和一串 UUID；VBB 多了一行網址。她判不出改了什麼。
+ * 拿掉的：IPv4／IPv6、UUID、16 碼以上的十六進位雜湊、24 字以上沒空白的亂碼（token）、網址。
+ * 拿掉後剩不到 3 個字母或數字的行，整行不算
+ */
+const NOISE_TOKENS = [
+  /\bhttps?:\/\/\S+/gi,
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,
+  /\b(?:\d{1,3}\.){3}\d{1,3}\b/g,
+  /\b(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}\b/gi,
+  /\b[0-9a-f]{16,}\b/gi,
+  /\b[A-Za-z0-9_\-+/=]{24,}\b/g,
+];
+export function stripNoise(line: string): string {
+  let s = line;
+  for (const re of NOISE_TOKENS) s = s.replace(re, " ");
+  s = norm(s);
+  return (s.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 3 ? "" : s;
+}
+/** 這行拿掉雜訊後什麼都不剩（例如只有 IP 或只有網址） */
+export const isNoiseLine = (line: string) => stripNoise(line) === "";
+
 export function fingerprintLines(text: string): string[] {
   const out = new Set<string>();
   for (const raw of text.split("\n")) {
     for (const piece of raw.length > 200 ? raw.split(/(?<=[。．.!?！？])\s*/) : [raw]) {
-      const l = norm(piece);
+      const l = stripNoise(norm(piece));
       if (l.length < 2 || l.length > 400) continue;
       if (PRICE_RE.test(l) || ENDED_RE.test(l) || CHANGE_RE.test(l)) out.add(l);
     }
@@ -102,7 +125,7 @@ const DATE_LIKE = /(20\d{2})\s*[年\/.\-]\s*\d{1,2}|\d{1,2}\s*[:：]\s*\d{2}|\d{
 export function wholePageLines(text: string): string[] {
   const out = new Set<string>();
   for (const raw of text.split("\n")) {
-    const l = norm(raw);
+    const l = stripNoise(norm(raw));
     if (l.length < 6 || l.length > 400 || DATE_LIKE.test(l)) continue;
     out.add(l);
   }
