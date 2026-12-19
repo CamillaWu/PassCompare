@@ -34,6 +34,15 @@ export interface Store {
   hincr(key: string, field: string, ttlSeconds: number, by?: number): Promise<void>;
   hgetall(key: string): Promise<Record<string, number>>;
   /**
+   * 很多個雜湊表一次讀（2026-12-19 使用數字存 13 個月，規則 7.7）：400 天一天一個 HTTP 請求太慢，
+   * 這裡全部塞進同一個 pipeline 送一次。Upstash 的指令數照樣一個鍵算一次
+   */
+  hgetallMany(keys: string[]): Promise<Record<string, number>[]>;
+  /** 一次加很多欄位，同一個請求順便設保存期限（分頁漏斗一步要寫 2～3 欄，規則 7.6） */
+  hincrMany(key: string, fields: Record<string, number>, ttlSeconds: number): Promise<void>;
+  /** 某欄在不在、整張表有幾欄（分頁漏斗的每天上限用，規則 7.6） */
+  hhasLen(key: string, field: string): Promise<{ has: boolean; len: number }>;
+  /**
    * 回報問題用（2026-12-09 Camilla 選乙）：有分數（時間）的清單。加一筆時順便刪掉分數低於 minScore 的舊資料，
    * 不用另外排程清理；整個鍵 ttlSeconds 沒人寫就整包刪
    */
@@ -75,6 +84,24 @@ function upstash(url: string, token: string): Store {
       for (let i = 0; i + 1 < flat.length; i += 2) out[flat[i]] = Number(flat[i + 1]);
       return out;
     },
+    async hgetallMany(keys) {
+      if (!keys.length) return [];
+      const res = await call(keys.map(k => ["HGETALL", k]));
+      return res.map(r => {
+        const flat = (r?.result ?? []) as string[];
+        const out: Record<string, number> = {};
+        for (let i = 0; i + 1 < flat.length; i += 2) out[flat[i]] = Number(flat[i + 1]);
+        return out;
+      });
+    },
+    async hincrMany(key, fields, ttl) {
+      const cmds: (string | number)[][] = Object.entries(fields).map(([f, by]) => ["HINCRBY", key, f, by]);
+      if (cmds.length) await call([...cmds, ["EXPIRE", key, ttl]]);
+    },
+    async hhasLen(key, field) {
+      const [a, b] = await call([["HEXISTS", key, field], ["HLEN", key]]);
+      return { has: Number(a?.result) === 1, len: Number(b?.result ?? 0) };
+    },
     async zadd(key, score, member, minScore, ttl) {
       await call([["ZADD", key, score, member], ["ZREMRANGEBYSCORE", key, "-inf", `(${minScore}`], ["EXPIRE", key, ttl]]);
     },
@@ -112,6 +139,9 @@ const memoryStore: Store = {
   },
   async hincr(key, field, _ttl, by = 1) { const h = memoryHash.get(key) ?? {}; h[field] = (h[field] ?? 0) + by; memoryHash.set(key, h); },
   async hgetall(key) { return { ...(memoryHash.get(key) ?? {}) }; },
+  async hgetallMany(keys) { return keys.map(k => ({ ...(memoryHash.get(k) ?? {}) })); },
+  async hincrMany(key, fields) { const h = memoryHash.get(key) ?? {}; for (const [f, by] of Object.entries(fields)) h[f] = (h[f] ?? 0) + by; memoryHash.set(key, h); },
+  async hhasLen(key, field) { const h = memoryHash.get(key) ?? {}; return { has: field in h, len: Object.keys(h).length }; },
   async get(key) { return memory.get(key) ?? 0; },
   async incr(key) { const n = (memory.get(key) ?? 0) + 1; memory.set(key, n); return n; },
   async decr(key) { const n = (memory.get(key) ?? 0) - 1; memory.set(key, n); return n; },

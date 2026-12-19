@@ -40,14 +40,15 @@ import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatch
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
-import { ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
+import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { CoverageConditionSchema } from "../lib/types/schema";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
-import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS } from "../lib/track";
+import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
+import { funnel, inRange, durationLabel, FEW_TABS } from "../lib/track-funnel";
 import { charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun } from "../lib/paste-monitor";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
@@ -3160,6 +3161,64 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個分級都在清單裡（不會記了卻被丟掉）", [1, 3, 7, 20].every(n => CLIENT_EVENTS.includes(`places:${placeBucket(n)}`) && CLIENT_EVENTS.includes(`days:${dayBucket(n)}`)));
   }
 
+  console.log("\n分頁匿名編號：同一個分頁的漏斗（2026-12-19 Camilla 選乙）［規則 7.6］");
+  {
+    const sid = "abcde12345";
+    check("帶編號的步驟照樣記次數", await recordClientEvent(`step:home|${sid}|n|0`) && await recordClientEvent(`step:first_place|${sid}|n|100`) && await recordClientEvent(`step:result|${sid}|n|540`));
+    check("清單外的名稱帶了編號也不記", !(await recordClientEvent(`step:函館山|${sid}|n|5`)));
+    await recordClientEvent("step:home|BAD-ID!!!!|n|0");
+    await recordClientEvent("step:home|../x|w|0");
+    const t = await trackSummary(1);
+    const mine = t.tabs.filter(x => x.steps.includes("home"));
+    const me = t.tabs.find(x => x.steps.includes("first_place") && x.steps.includes("result"));
+    check("同一個編號的三步合成一個分頁：走到哪幾步、窄螢幕、秒數", !!me && me.narrow && me.sec.first_place === 100 && me.sec.result === 540 && !me.steps.includes("three_places"), JSON.stringify(me));
+    check("格式不對的編號不記分頁（只記次數）", mine.length === 1, JSON.stringify(t.tabs));
+    check("分頁紀錄只有編號、步驟、螢幕寬窄、秒數，沒有別的欄位", t.tabs.every(x => Object.keys(x).sort().join() === "day,narrow,sec,steps"));
+    check("一天最多約 500 個分頁（每個分頁最多 5 欄）", MAX_TAB_FIELDS / 5 === 500);
+    // 把今天的表塞滿：新分頁不收，已經在表裡的分頁下一步照收（不然漏斗斷在一半）
+    const store = getStore()!;
+    await store.hincrMany(`fs:${today()}`, Object.fromEntries(Array.from({ length: MAX_TAB_FIELDS }, (_, i) => [`fill${String(i).padStart(6, "0")}:w`, 1])), 60);
+    await recordClientEvent("step:home|newtab0001|w|0");
+    await recordClientEvent(`step:three_places|${sid}|n|200`);
+    const full = await trackSummary(1);
+    check("表滿了：新分頁不記、舊分頁照記、/admin 知道今天到上限", !full.tabs.some(x => x.steps.length === 1 && !x.narrow && x.steps[0] === "home") && !!full.tabs.find(x => x.steps.includes("three_places") && x.sec.three_places === 200) && full.cappedDays.length === 1, JSON.stringify(full.cappedDays));
+    const perDay: Record<string, number>[] = [{ x1y2z3w4v5: 8, "x1y2z3w4v5:t:result": 30, "x1y2z3w4v5:w": 1 }, { x1y2z3w4v5: 1, "x1y2z3w4v5:w": 1 }];
+    const crossed = decodeTabs(perDay);
+    check("跨過半夜的分頁算同一個：昨天開首頁、今天看結果，算昨天的分頁", crossed.length === 1 && crossed[0].day === 1 && crossed[0].steps.join() === "home,result" && !crossed[0].narrow, JSON.stringify(crossed));
+  }
+
+  console.log("\n使用數字存 13 個月［規則 7.7］");
+  {
+    check("保存 400 天（約 13 個月）", TRACK_KEEP_DAYS === 400);
+    const t = await trackSummary(9999);
+    check("最多讀 400 天，今天在第一欄", t.days.length === 400 && t.days[0] === t.days.slice().sort().reverse()[0]);
+  }
+
+  console.log("\n/admin 的轉換率和卡點［規則 7.8］");
+  {
+    const tab = (day: number, steps: TabSession["steps"], narrow: boolean, sec: TabSession["sec"] = {}): TabSession => ({ day, steps, narrow, sec });
+    const tabs: TabSession[] = [
+      tab(0, ["home"], true),
+      tab(0, ["home", "first_place"], true, { first_place: 60 }),
+      tab(1, ["home", "first_place", "three_places"], false, { first_place: 100, three_places: 300 }),
+      tab(2, ["home", "first_place", "three_places", "result"], false, { first_place: 140, three_places: 360, result: 600 }),
+      tab(40, ["home", "first_place", "three_places", "result"], true, { result: 900 }),
+      tab(3, ["result"], true), // 點分享連結直接進來
+    ];
+    const f = funnel(inRange(tabs, 30));
+    check("起點＝開了首頁的分頁；沒經過首頁的另外算", f.base === 4 && f.noHome === 1, JSON.stringify(f));
+    const [, s2, s3, s4] = f.rows;
+    check("每一步：分頁數、占第 1 步、占上一步、在兩步之間離開幾個", s2.count === 3 && s2.ofFirst === 0.75 && s3.count === 2 && Math.abs(s3.ofPrev! - 2 / 3) < 1e-9 && s3.left === 1 && s4.count === 1 && s4.left === 1, JSON.stringify(f.rows));
+    check("時間用中位數（60、100、140 秒 → 100 秒）", s2.medianSec === 100 && s4.medianSec === 600);
+    check("最遠走到哪一步", f.farthest.home === 1 && f.farthest.first_place === 1 && f.farthest.three_places === 1 && f.farthest.result === 1, JSON.stringify(f.farthest));
+    check("範圍外（40 天前）的分頁不算進 30 天", funnel(inRange(tabs, 90)).base === 5);
+    const narrow = funnel(inRange(tabs, 30), "narrow"), wide = funnel(inRange(tabs, 30), "wide");
+    check("分窄螢幕、寬螢幕", narrow.base === 2 && wide.base === 2 && wide.rows[3].count === 1 && narrow.rows[3].count === 0);
+    check(`少於 ${FEW_TABS} 個分頁標「人太少」`, f.few && !funnel(Array.from({ length: FEW_TABS }, () => tab(0, ["home"], true))).few);
+    check("跳步驟（第 3 步比第 2 步多）時離開數不會是負的", funnel([tab(0, ["home", "three_places"], true)]).rows[2].left === 0);
+    check("時間寫成中文：100 秒＝1 分 40 秒、600 秒＝10 分", durationLabel(100) === "1 分 40 秒" && durationLabel(600) === "10 分" && durationLabel(undefined) === "—");
+  }
+
   console.log("\n貼上行程上線監控（2026-12-11 Camilla 選乙：每次讀行程一筆）［規則 1.15］");
   {
     const id = "11111111-2222-4333-8444-555555555555";
@@ -3284,7 +3343,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const text = new Map<string, string>(); const hash = new Map<string, Record<string, string>>(); const nums = new Map<string, number>();
     const mem: Store = {
       async get(k) { return nums.get(k) ?? 0; }, async incr(k) { const n = (nums.get(k) ?? 0) + 1; nums.set(k, n); return n; }, async decr(k) { return 0; },
-      async hincr() {}, async hgetall() { return {}; }, async zadd() {}, async zlatest() { return []; },
+      async hincr() {}, async hgetall() { return {}; }, async hgetallMany(ks) { return ks.map(() => ({})); }, async hincrMany() {}, async hhasLen() { return { has: false, len: 0 }; }, async zadd() {}, async zlatest() { return []; },
       async getText(k) { return text.get(k) ?? null; }, async setText(k, v) { text.set(k, v); },
       async hgetallText(k) { return { ...(hash.get(k) ?? {}) }; }, async hsetMany(k, f) { hash.set(k, { ...(hash.get(k) ?? {}), ...f }); },
     };
