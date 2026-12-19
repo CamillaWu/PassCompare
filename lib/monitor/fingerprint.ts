@@ -24,7 +24,17 @@ export const ENDED_RE = /販売(を)?終了|発売(を)?終了|販売(を)?停�
 export const CHANGE_RE = /運賃|料金|改定|値上げ|価格変更|票價|漲價|調整|fare (change|increase)|price (change|increase)|new (fares|prices)|Tarifänderung|Preiserhöhung|neue (Preise|Tarife)|hausse des tarifs|nouveaux tarifs|aumento|nuove tariffe|요금\s?(인상|변경)/i;
 
 /** 新聞頁標題要看的字：照 PRD 4.2 的關鍵字，加票、通票的各語言說法 */
-export const NEWS_RE = new RegExp(`${CHANGE_RE.source}|${ENDED_RE.source}|乗車券|きっぷ|切符|フリー|パス|一日券|1日券|pass\\b|ticket|card\\b|Fahrkarte|Ticket|billet|biglietto|통합권|패스|乘車券|車票|通票`, "i");
+/** 講到票本身的字 */
+const PASS_WORD = "乗車券|きっぷ|切符|フリー|パス|一日券|1日券|pass\\b|ticket|card\\b|Fahrkarte|Ticket|billet|biglietto|통합권|패스|乘車券|車票|通票";
+export const NEWS_RE = new RegExp(`${CHANGE_RE.source}|${ENDED_RE.source}|${PASS_WORD}`, "i");
+const PASS_WORD_RE = new RegExp(PASS_WORD, "i");
+/**
+ * 規則 8.3.3：跟票無關的新聞不列（2026-12-19 Camilla 同意）。
+ * 起因：JR 西日本「荷もっシュッ!Quick」載貨服務改價，標題有「料金」就被列進要處理。
+ * 標題講的是貨物、行李、人事、財報、徵才這類事，而且沒提到票（きっぷ、パス、pass…），就不列
+ */
+const UNRELATED_RE = /荷物|荷もつ|荷もっ|貨物|手荷物|宅配|配送|物流|人事|役員|決算|株主|採用|求人|社員|freight|cargo|luggage|baggage|parcel|delivery|personnel|earnings|shareholder|recruit|Gepäck|Fracht|Personal|bagagli|bagages|화물|수하물|인사|채용/i;
+export const isTicketNews = (title: string) => NEWS_RE.test(title) && !(UNRELATED_RE.test(title) && !PASS_WORD_RE.test(title));
 
 /** 依 HTTP 標頭或 <meta> 的編碼解碼。日本官網還有不少 Shift_JIS、EUC-JP，一律當 UTF-8 會變亂碼、指紋全錯 */
 export function decodeHtml(body: Buffer, contentType = ""): string {

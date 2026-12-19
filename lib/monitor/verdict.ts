@@ -1,5 +1,5 @@
 import { getStore } from "../limits";
-import { isNoiseLine, lineHash, urlKey } from "./fingerprint";
+import { isNoiseLine, isTicketNews, lineHash, urlKey } from "./fingerprint";
 import { latestMonitorReport, type MonitorReport, type PageResult, type NewsResult } from "./run";
 
 /**
@@ -39,7 +39,11 @@ export async function adminMonitor(): Promise<AdminMonitor | null> {
       pages: report.pages.map(p => (p.status !== "changed" ? p : onlyNoise(p)
         ? { ...p, status: "same" as const, detail: "只差 IP、UUID、網址這類每次載入都會變的字，自動略過（規則 8.3.1）" }
         : { ...p, id: pageAlertId(report.date, p) })),
-      news: report.news.map(n => ({ ...n, items: n.items?.map(i => ({ ...i, id: newsAlertId(i.url) })) })),
+      // 規則 8.3.3 上線前存好的報告也先濾掉跟票無關的新聞，算進「另有幾則沒關鍵字」
+      news: report.news.map(n => {
+        const keep = n.items?.filter(i => isTicketNews(i.title));
+        return { ...n, otherNew: (n.otherNew ?? 0) + ((n.items?.length ?? 0) - (keep?.length ?? 0)), items: keep?.map(i => ({ ...i, id: newsAlertId(i.url) })) };
+      }),
     },
     verdicts, tally,
   };

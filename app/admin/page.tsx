@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { InfoTip } from "@/components/ui/info-tip";
 import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-labels";
 import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
 import { PASTE_EVENTS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteRunRow } from "@/lib/paste-monitor-labels";
@@ -302,11 +303,12 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
     <section className="space-y-1">
       <h2 className="text-base font-semibold text-slate-900">{title}</h2>
       {note && <p className="text-xs text-slate-500">{note}</p>}
-      <table className="w-full text-sm">
+      {/* 三張表欄寬固定（數字欄各 4.5rem），上下才對得齊（12-19 Camilla 回報不對齊） */}
+      <table className="w-full table-fixed text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-slate-500">
             <th className="py-1.5 pr-3 font-normal">項目</th>
-            {cols.map(c => <th key={c.label} className="py-1.5 px-1 text-right font-normal">{c.label}</th>)}
+            {cols.map(c => <th key={c.label} className="w-[4.5rem] py-1.5 px-1 text-right font-normal">{c.label}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -491,8 +493,9 @@ function Marked({ segs }: { segs: Seg[] }) {
  * 「之前 → 現在」對照（2026-12-18 Camilla 選乙）：一行一組，只把不一樣的字標黃，不點進官網就看得出改了哪個數字。
  * 12-18 以前存的指紋沒有舊句子（noOld），之前那欄寫「沒存」，不假裝知道
  */
-function ChangeTable({ pairs, noOld }: { pairs: ChangePair[]; noOld: boolean }) {
-  if (!pairs.length) return null;
+function ChangeTable({ pairs, noOld, unknownRemoved = 0 }: { pairs: ChangePair[]; noOld: boolean; unknownRemoved?: number }) {
+  // 少掉的句子沒存原文（12-18 以前的指紋，或句子太多只存了前 300 句）：也要列一行，不然卡片寫「少了 1 句」卻什麼都看不到（12-19 慕尼黑）
+  if (!pairs.length && unknownRemoved <= 0) return null;
   const empty = (t: string) => <span className="text-slate-400">{t}</span>;
   return (
     <table className="w-full table-fixed border-collapse text-sm">
@@ -507,6 +510,12 @@ function ChangeTable({ pairs, noOld }: { pairs: ChangePair[]; noOld: boolean }) 
             </tr>
           );
         })}
+        {unknownRemoved > 0 && (
+          <tr className="border-t border-amber-200 align-top">
+            <td className="py-1 pr-2 text-slate-400">（有 {unknownRemoved} 句沒存到原文：12-18 以前存的，或這頁句子太多）</td>
+            <td className="py-1 text-slate-400">（不見了，點網址看官網）</td>
+          </tr>
+        )}
       </tbody>
     </table>
   );
@@ -526,6 +535,12 @@ function MonitorAlerts({ monitor, mark, onlyUnjudged = false }: { monitor: Admin
           {v === "real" ? "真的有變" : "誤報"}
         </button>
       ))}
+      {/* 判斷標準（2026-12-19 Camilla 選乙：按鈕旁 ⓘ，跟網站其他補充說明一樣） */}
+      <InfoTip label="怎麼判斷真的有變" align="left">
+        會讓網站上某張票的價格、天數、包含景點或規則變錯 → 真的有變。<br />
+        不會（排版、連結、日期、跟票無關的新聞）→ 誤報。<br />
+        看不出來 → 先點網址看一眼；還不確定就按真的有變，漏掉一次改價比多核對一次代價大。
+      </InfoTip>
     </div>
   );
   const r = monitor.report;
@@ -538,7 +553,8 @@ function MonitorAlerts({ monitor, mark, onlyUnjudged = false }: { monitor: Admin
         <div key={p.url} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-1">
           <p className="font-medium text-slate-900">{passLine(p.passes)}{p.ended ? <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">可能停售</span> : null}</p>
           <p className="text-xs text-slate-500 break-all"><a href={p.url} target="_blank" rel="noreferrer" className="underline">{hostOf(p.url)}</a>・{p.detail}{p.via === "mac" ? "・Mac 補抓" : ""}</p>
-          <ChangeTable pairs={p.pairs ?? (p.added ?? []).map(after => ({ after }))} noOld={!p.pairs} />
+          <ChangeTable pairs={p.pairs ?? (p.added ?? []).map(after => ({ after }))} noOld={!p.pairs}
+            unknownRemoved={(p.removedCount ?? 0) - (p.pairs ?? []).filter(c => c.before).length} />
           {p.id && <Buttons id={p.id} />}
         </div>
       ))}
