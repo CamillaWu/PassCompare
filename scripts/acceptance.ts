@@ -56,7 +56,7 @@ import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnl
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 import { PassThrough } from "node:stream";
 import { deflateRawSync, deflateSync } from "node:zlib";
-import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey, isNoiseLine } from "../lib/monitor/fingerprint";
+import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey, isNoiseLine, isTicketNews } from "../lib/monitor/fingerprint";
 import { runMonitor, robotsAllows, judgePage, SPA_404, type Fetched, type MonitorReport } from "../lib/monitor/run";
 import { monitorTargets, MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
 import { wordDiff, pairChanges } from "../lib/monitor/word-diff";
@@ -3410,6 +3410,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("規則 8.3.2：沒價格的頁出現價格句時，只列新增那句，舊的整頁句子不算「不見了」", w2.result.status === "changed" && w2.result.removedCount === 0 && w2.result.pairs?.length === 1 && !w2.result.pairs[0].before, JSON.stringify(w2.result));
       check("規則 8.3.2：舊句子只存短原文（每句最多 160 字）", Object.values(d1.state?.t ?? {}).every(v => v.length <= 161) && Object.keys(d1.state?.t ?? {}).length === 13);
     }
+    check("規則 8.3.3：跟票無關的新聞不列（JR 西載貨服務改價 12-19 誤報）", !isTicketNews("「荷もっシュッ!Quick」の料金改定について") && !isTicketNews("役員人事について") && !isTicketNews("Changes to luggage delivery fees"));
+    check("規則 8.3.3：講到票的照列，就算也提到行李", isTicketNews("「ジャパン・レール・パス」の価格改定について") && isTicketNews("手荷物きっぷの発売終了について") && isTicketNews("New prices for the 24-hour ticket"));
     check("Chrome 開出「找不到頁面」才算真的不見了；正常頁裡寫到 404 路公車不算", looksNotFound("<html><head><title>404 Not Found</title></head><body>x</body></html>") && looksNotFound("<title>DSP</title><body>お探しのページは見つかりませんでした</body>") && !looksNotFound(`<title>Discover Seoul Pass</title><body>${"72 hours pass ₩90,000 ".repeat(20)} 搭 404 路公車</body>`));
     {
       // 已知單頁 App：伺服器再拿到 404 不通知，交給 Mac；指紋不動

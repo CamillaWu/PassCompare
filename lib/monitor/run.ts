@@ -4,7 +4,7 @@ import { getStore, today, type Store } from "../limits";
 import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
   decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, diffFingerprint,
-  extractLinks, findNewsLink, NEWS_RE, ENDED_RE, wholePageLines,
+  extractLinks, findNewsLink, isTicketNews, ENDED_RE, wholePageLines,
 } from "./fingerprint";
 
 /**
@@ -303,7 +303,7 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
       const seen = new Set(sameUrl ? ns!.seen : []);
       const fresh = sameUrl ? items.filter(l => !seen.has(lineHash(l.href))) : [];
       const uniqFresh = [...new Map(fresh.map(l => [l.href, l])).values()];
-      const hits = uniqFresh.filter(l => NEWS_RE.test(l.title));
+      const hits = uniqFresh.filter(l => isTicketNews(l.title));
       // 看過的連結留最近 500 個：新聞頁通常一頁 20～50 則，夠記好幾個月
       newsOut[host] = JSON.stringify({ url: newsUrl, foundAt: stale ? date : ns!.foundAt, seen: [...new Set([...ids, ...(sameUrl ? ns!.seen : [])])].slice(0, 500) } satisfies NewsState);
       if (!sameUrl) news.push({ host, newsUrl, passes: h.passes, status: "baseline", detail: `第一次抓，記下 ${ids.length} 則當基準` });
