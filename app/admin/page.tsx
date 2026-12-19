@@ -8,6 +8,7 @@ import { PASTE_EVENTS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteRunRow
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
 import type { AdminMonitor, Verdict } from "@/lib/monitor/verdict";
+import { wordDiff, type ChangePair, type Seg } from "@/lib/monitor/word-diff";
 import type { WatchedPass } from "@/lib/monitor/targets";
 import type { QueueEntry } from "@/lib/background/queue";
 
@@ -481,6 +482,36 @@ const hostOf = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "");
  * 每則通知＋「真的有變／誤報」按鈕。「要處理」與「通票比對」兩個分頁共用；按了直接存，畫面上先換顏色。
  * onlyUnjudged：「要處理」只列還沒判的，判完就從那裡消失（完整的留在「通票比對」）
  */
+/** 標黃的那幾段 */
+function Marked({ segs }: { segs: Seg[] }) {
+  return <>{segs.map((s, i) => (s.changed ? <mark key={i} className="rounded bg-amber-200 px-0.5 font-semibold text-slate-900">{s.text}</mark> : <span key={i}>{s.text}</span>))}</>;
+}
+
+/**
+ * 「之前 → 現在」對照（2026-12-18 Camilla 選乙）：一行一組，只把不一樣的字標黃，不點進官網就看得出改了哪個數字。
+ * 12-18 以前存的指紋沒有舊句子（noOld），之前那欄寫「沒存」，不假裝知道
+ */
+function ChangeTable({ pairs, noOld }: { pairs: ChangePair[]; noOld: boolean }) {
+  if (!pairs.length) return null;
+  const empty = (t: string) => <span className="text-slate-400">{t}</span>;
+  return (
+    <table className="w-full table-fixed border-collapse text-sm">
+      <thead><tr className="text-left text-xs text-slate-500"><th className="w-1/2 pb-1 font-normal">之前</th><th className="w-1/2 pb-1 font-normal">現在</th></tr></thead>
+      <tbody>
+        {pairs.map((c, i) => {
+          const d = c.before && c.after ? wordDiff(c.before, c.after) : null;
+          return (
+            <tr key={i} className="border-t border-amber-200 align-top">
+              <td className="py-1 pr-2 break-words text-slate-600">{d ? <Marked segs={d.before} /> : c.before ? <mark className="rounded bg-amber-200 px-0.5 text-slate-900">{c.before}</mark> : empty(noOld ? "（12-18 以前沒存舊句子）" : "（沒有這句）")}</td>
+              <td className="py-1 break-words text-slate-900">{d ? <Marked segs={d.after} /> : c.after ? <mark className="rounded bg-amber-200 px-0.5 font-semibold text-slate-900">{c.after}</mark> : empty("（這句不見了）")}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 function MonitorAlerts({ monitor, mark, onlyUnjudged = false }: { monitor: AdminMonitor; mark: (id: string, v: Verdict) => void; onlyUnjudged?: boolean }) {
   // 在「要處理」剛按過的先留著（按錯可以改），換分頁回來才消失
   const [touched, setTouched] = useState<Record<string, true>>({});
@@ -507,7 +538,7 @@ function MonitorAlerts({ monitor, mark, onlyUnjudged = false }: { monitor: Admin
         <div key={p.url} className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-1">
           <p className="font-medium text-slate-900">{passLine(p.passes)}{p.ended ? <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">可能停售</span> : null}</p>
           <p className="text-xs text-slate-500 break-all"><a href={p.url} target="_blank" rel="noreferrer" className="underline">{hostOf(p.url)}</a>・{p.detail}{p.via === "mac" ? "・Mac 補抓" : ""}</p>
-          {p.added?.length ? <p className="text-xs text-slate-800 whitespace-pre-wrap">{p.added.map(l => `＋ ${l}`).join("\n")}</p> : null}
+          <ChangeTable pairs={p.pairs ?? (p.added ?? []).map(after => ({ after }))} noOld={!p.pairs} />
           {p.id && <Buttons id={p.id} />}
         </div>
       ))}

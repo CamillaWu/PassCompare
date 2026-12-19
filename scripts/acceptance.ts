@@ -55,9 +55,10 @@ import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnl
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 import { PassThrough } from "node:stream";
 import { deflateRawSync, deflateSync } from "node:zlib";
-import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey } from "../lib/monitor/fingerprint";
-import { runMonitor, robotsAllows, SPA_404, type Fetched, type MonitorReport } from "../lib/monitor/run";
+import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey, isNoiseLine } from "../lib/monitor/fingerprint";
+import { runMonitor, robotsAllows, judgePage, SPA_404, type Fetched, type MonitorReport } from "../lib/monitor/run";
 import { monitorTargets, MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
+import { wordDiff, pairChanges } from "../lib/monitor/word-diff";
 import type { Store } from "../lib/limits";
 
 /**
@@ -3330,6 +3331,26 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一天最多跑 2 次（防被拿來一直打官網）", "refused" in r6);
     check("Mac 只補抓要跑 JS 的、逾時／連不上的；被防機器人擋（403）的不繞過", MAC_RETRY("unwatchable", "內容太少，可能要跑 JavaScript 才看得到") && MAC_RETRY("error", "逾時") && !MAC_RETRY("error", "擋自動抓取（403），不繞過") );
     check("伺服器拿到 404 的頁也讓 Mac 的 Chrome 再開一次（單頁 App 對沒跑 JS 的請求回 404）", MAC_RETRY("changed", "頁面不見了（404）：可能改網址") && MAC_RETRY("error", "頁面不見了（404）") && MAC_RETRY("unwatchable", SPA_404));
+    check("規則 8.3.1：只差 IP、UUID 的行不算變動（羅馬 ATAC 12-18 誤報）", fingerprintLines("ROMA 24H €9.30\n3.86.90.179\nd88b2b47-c2o3-4525-8871-f5d093115d70 €1").join() === fingerprintLines("ROMA 24H €9.30\n10.0.0.1\n56dd0060-c2o3-45ad-9af7-c367821d1527 €1").join() && wholePageLines("Visitor 3.86.90.179\nd88b2b47-c203-4525-8871-f5d093115d70\nTickets and passes for Rome").join() === wholePageLines("Visitor 1.2.3.4\n56dd0060-c203-45ad-9af7-c367821d1527\nTickets and passes for Rome").join());
+    check("規則 8.3.1：只有一個網址的行不算（VBB 12-18 誤報），正常句子照留", isNoiseLine("https://www.vbb.de/Begleitservice") && isNoiseLine("3.86.90.179") && !isNoiseLine("24-Stunden-Karte AB 10,60 €") && wholePageLines("https://www.vbb.de/Begleitservice\nGültig 24 Stunden ab Entwertung").length === 1);
+    check("規則 8.3.1：比對規則改版時默默重記基準，不通知", judgePage({ url: "https://x.example/a", passes, body: Buffer.from(Array.from({ length: 30 }, (_, i) => `<p>${i + 1} day pass for Rome museums and transport €${20 + i}</p>`).join("")), contentType: "text/html", prev: { h: ["old"], first: "2026-12-16", last: "2026-12-17" }, date: "2026-12-18" }).result.status === "same");
+    {
+      // 規則 8.3.2：卡片「之前 → 現在」對照
+      const wd = wordDiff("ROMA 24H — 24 hours — € 9,30", "ROMA 24H — 24 hours — € 10,00");
+      check("規則 8.3.2：前後對照只把改了的數字標黃（9,30 → 10,00）", wd.before.filter(x => x.changed).map(x => x.text).join() === "9,30" && wd.after.filter(x => x.changed).map(x => x.text).join() === "10,00", JSON.stringify(wd));
+      const wj = wordDiff("1日券 大人1,200円", "1日券 大人1,300円");
+      check("規則 8.3.2：日文價格也只標數字", wj.after.filter(x => x.changed).map(x => x.text).join() === "1,300", JSON.stringify(wj));
+      const pc = pairChanges(["ROMA 24H € 9,30", "Old line about trams"], ["ROMA 24H € 10,00", "Ab 1. Januar 2027 kostet 11,00 €"]);
+      check("規則 8.3.2：像的句子配成一對，配不到的單獨列", pc.length === 3 && pc[0].before === "ROMA 24H € 9,30" && pc[0].after === "ROMA 24H € 10,00" && pc.some(x => !x.before && x.after?.startsWith("Ab 1.")) && pc.some(x => x.before === "Old line about trams" && !x.after), JSON.stringify(pc));
+      const page = (price: string) => Buffer.from(Array.from({ length: 12 }, (_, i) => `<p>${i + 1} day pass for Rome museums €${20 + i}</p>`).join("") + `<p>ROMA 24H 24 hours from validation €${price}</p>`);
+      const d1 = judgePage({ url: "https://x.example/r", passes, body: page("9,30"), contentType: "text/html", prev: null, date: "2026-12-18" });
+      const d2 = judgePage({ url: "https://x.example/r", passes, body: page("10,00"), contentType: "text/html", prev: d1.state, date: "2026-12-19" });
+      check("規則 8.3.2：隔天改價，報告帶「之前 → 現在」整句", d2.result.status === "changed" && d2.result.pairs?.length === 1 && d2.result.pairs[0].before === "ROMA 24H 24 hours from validation €9,30" && d2.result.pairs[0].after === "ROMA 24H 24 hours from validation €10,00", JSON.stringify(d2.result.pairs));
+      const w1 = judgePage({ url: "https://x.example/w", passes, body: Buffer.from(Array.from({ length: 10 }, (_, i) => `<p>Gültig im Tarifbereich AB Zeile ${i + 1} ohne Preis</p>`).join("")), contentType: "text/html", prev: null, date: "2026-12-18" });
+      const w2 = judgePage({ url: "https://x.example/w", passes, body: Buffer.from(Array.from({ length: 10 }, (_, i) => `<p>Gültig im Tarifbereich AB Zeile ${i + 1} ohne Preis</p>`).join("") + "<p>Ab 1. Januar 2027 kostet die 24-Stunden-Karte AB 11,00 €</p>"), contentType: "text/html", prev: w1.state, date: "2026-12-19" });
+      check("規則 8.3.2：沒價格的頁出現價格句時，只列新增那句，舊的整頁句子不算「不見了」", w2.result.status === "changed" && w2.result.removedCount === 0 && w2.result.pairs?.length === 1 && !w2.result.pairs[0].before, JSON.stringify(w2.result));
+      check("規則 8.3.2：舊句子只存短原文（每句最多 160 字）", Object.values(d1.state?.t ?? {}).every(v => v.length <= 161) && Object.keys(d1.state?.t ?? {}).length === 13);
+    }
     check("Chrome 開出「找不到頁面」才算真的不見了；正常頁裡寫到 404 路公車不算", looksNotFound("<html><head><title>404 Not Found</title></head><body>x</body></html>") && looksNotFound("<title>DSP</title><body>お探しのページは見つかりませんでした</body>") && !looksNotFound(`<title>Discover Seoul Pass</title><body>${"72 hours pass ₩90,000 ".repeat(20)} 搭 404 路公車</body>`));
     {
       // 已知單頁 App：伺服器再拿到 404 不通知，交給 Mac；指紋不動
