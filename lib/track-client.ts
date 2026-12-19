@@ -1,4 +1,4 @@
-import { LINKS, type LinkKind, type Step } from "./track-labels";
+import { LINKS, SID_RE, type LinkKind, type Step } from "./track-labels";
 
 /**
  * 瀏覽器端送埋點（2026-12-08）。用 sendBeacon：關分頁、點外部連結離開時也送得出去。
@@ -20,9 +20,31 @@ function once(key: string): boolean {
   } catch { return true; }
 }
 
+/**
+ * 分頁匿名編號（規則 7.6，2026-12-19 Camilla 選乙）：「|編號|n或w|秒數」接在漏斗事件後面。
+ * 編號放 sessionStorage：只活在這個分頁，關掉就沒了，所以認得出同一個分頁走到哪一步，認不出同一個人隔天回來。
+ * 窄螢幕＝寬度小於 1024px（跟規劃頁一樣，結果放在分頁裡）。秒數從這個分頁第一次送埋點算起。
+ * 存不進 sessionStorage（例如無痕模式擋掉）就不帶編號：once 也存不了，同一步會重送，帶編號會把位元加錯
+ */
+function tabInfo(): string {
+  try {
+    let sid = sessionStorage.getItem("pc-track:sid");
+    let t0 = Number(sessionStorage.getItem("pc-track:t0"));
+    if (!sid || !SID_RE.test(sid) || !t0) {
+      const bytes = crypto.getRandomValues(new Uint8Array(10));
+      sid = Array.from(bytes, b => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+      t0 = Date.now();
+      sessionStorage.setItem("pc-track:sid", sid);
+      sessionStorage.setItem("pc-track:t0", String(t0));
+    }
+    const dev = window.matchMedia("(min-width: 1024px)").matches ? "w" : "n";
+    return `|${sid}|${dev}|${Math.max(0, Math.round((Date.now() - t0) / 1000))}`;
+  } catch { return ""; }
+}
+
 export function trackStep(step: Step | "result_sample", extra: string[] = []) {
   if (!once(step)) return;
-  send(`step:${step}`);
+  send(`step:${step}${tabInfo()}`);
   extra.forEach(send);
 }
 

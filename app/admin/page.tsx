@@ -6,6 +6,7 @@ import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-la
 import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
 import { PASTE_EVENTS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteRunRow } from "@/lib/paste-monitor-labels";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
+import { FEW_TABS, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
 import type { AdminMonitor, Verdict } from "@/lib/monitor/verdict";
 import { wordDiff, type ChangePair, type Seg } from "@/lib/monitor/word-diff";
@@ -289,31 +290,62 @@ function FailureTable({ failures }: { failures: Failures | null | undefined }) {
   );
 }
 
+/** 使用數字的時間範圍（規則 7.7）。90 天、全部按了才去讀，因為每讀一天用掉 Upstash 2 次指令 */
+const RANGES = [
+  { days: 1, label: "今天" }, { days: 7, label: "7 天" }, { days: 30, label: "30 天" },
+  { days: 90, label: "90 天" }, { days: 400, label: "全部（13 個月）" },
+] as const;
+
 /**
- * 埋點（2026-12-08 Camilla 選甲：自己記在 Upstash）。對應《真人測試與埋點》的 4 件事，
- * 只有次數，看不到是誰。漏斗每步「同一個分頁只算一次」，所以次數約等於「幾個人（分頁）走到這步」
+ * 使用數字（埋點 2026-12-08 選甲；2026-12-19 Camilla 選乙：分頁匿名編號＋橫條漏斗＋點出卡點，規則 7.6～7.8）。
+ * 上面先一句話講「最多人在哪一步離開」：她打開 /admin 要的是卡點，不是自己去減數字。
+ * 下面的次數表跟著選的時間一起變，不再固定三欄
  */
 function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
+  const [range, setRange] = useState<number>(30);
+  const [device, setDevice] = useState<"all" | "narrow" | "wide">("all");
+  const [longer, setLonger] = useState<Record<number, TrackSummary | null>>({});
+  const [loading, setLoading] = useState(false);
   if (track === undefined) return <p className="text-sm text-slate-500">讀取中…</p>;
   if (track === null) return <p className="text-sm text-amber-800">讀不到埋點：記帳的 Upstash 可能連不上</p>;
-  const sum = (key: string, n: number) => (track.counts[key] ?? []).slice(0, n).reduce((a, b) => a + b, 0);
-  const cols = [{ label: "今天", n: 1 }, { label: "7 天", n: 7 }, { label: "30 天", n: 30 }];
+  const pick = (days: number) => {
+    setRange(days);
+    if (days <= track.days.length || days in longer) return;
+    setLoading(true);
+    fetch(`/api/admin?days=${days}`).then(r => r.json()).catch(() => null)
+      .then(j => setLonger(v => ({ ...v, [days]: j?.track ?? null }))).finally(() => setLoading(false));
+  };
+  const src = range <= track.days.length ? track : longer[range];
+  const seg = (on: boolean) => `rounded-md border px-3 py-1 text-sm ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 text-slate-700"}`;
+  const header = (
+    <div className="flex flex-wrap gap-1.5">
+      {RANGES.map(r => <button key={r.days} onClick={() => pick(r.days)} className={seg(range === r.days)}>{r.label}</button>)}
+    </div>
+  );
+  if (src === undefined || loading) return <div className="space-y-4">{header}<p className="text-sm text-slate-500">讀取中…</p></div>;
+  if (src === null) return <div className="space-y-4">{header}<p className="text-sm text-amber-800">讀不到這段時間的數字：Upstash 可能連不上</p></div>;
+
+  const n = Math.min(range, src.days.length);
+  const sum = (key: string) => (src.counts[key] ?? []).slice(0, n).reduce((a, b) => a + b, 0);
+  const tabs = inRange(src.tabs, n);
+  const all = funnel(tabs);
+  const f = device === "all" ? all : funnel(tabs, device);
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  // 卡點：離開最多的那一段（看全部裝置，不跟著切換鈕變，免得同一頁講兩個不同的卡點）
+  const worst = all.rows.slice(1).reduce<FunnelRow | undefined>((w, r) => (r.left ?? 0) > (w?.left ?? 0) ? r : w, undefined);
+  const worstPrev = worst ? all.rows[all.rows.indexOf(worst) - 1] : undefined;
+  const capped = src.cappedDays.filter(d => src.days.indexOf(d) < n);
+
   const rows = (title: string, items: { key: string; label: string }[], note?: string) => (
     <section className="space-y-1">
       <h2 className="text-base font-semibold text-slate-900">{title}</h2>
       {note && <p className="text-xs text-slate-500">{note}</p>}
       <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-slate-200 text-left text-slate-500">
-            <th className="py-1.5 pr-3 font-normal">項目</th>
-            {cols.map(c => <th key={c.label} className="py-1.5 px-1 text-right font-normal">{c.label}</th>)}
-          </tr>
-        </thead>
         <tbody>
           {items.map(({ key, label }) => (
             <tr key={key} className="border-b border-slate-100">
               <td className="py-1.5 pr-3 text-slate-800">{label}</td>
-              {cols.map(c => <td key={c.label} className="py-1.5 px-1 text-right tabular-nums text-slate-700">{sum(key, c.n) || "·"}</td>)}
+              <td className="py-1.5 px-1 text-right tabular-nums text-slate-700">{sum(key) || "·"}</td>
             </tr>
           ))}
         </tbody>
@@ -321,21 +353,59 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
     </section>
   );
   // 每排一次行程平均打幾次外部服務：用「加了第一個地點」當作排了一次行程（成本模型要的數字）
-  const calls30 = Object.keys(CALLS).reduce((n, k) => n + sum(`call:${k}`, 30), 0);
-  const trips30 = sum("step:first_place", 30);
+  const calls = Object.keys(CALLS).reduce((t, k) => t + sum(`call:${k}`), 0);
+  const trips = sum("step:first_place");
   return (
     <div className="space-y-6">
-      {rows("漏斗：走到第幾步（V2）", [
+      {header}
+      <section className="space-y-2">
+        <h2 className="text-base font-semibold text-slate-900">漏斗：同一個分頁走到第幾步（V2）</h2>
+        {all.base === 0 ? <p className="text-sm text-slate-600">這段時間還沒有帶分頁編號的紀錄（2026-12-19 起才有）</p> : <>
+          {worst && worstPrev && (worst.left ?? 0) > 0 && (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
+              最多人離開的一步：<b>{STEPS[worstPrev.step]} → {STEPS[worst.step]}</b>，{worstPrev.count} 個分頁裡 {worst.left} 個沒走到下一步（{pct((worst.left ?? 0) / worstPrev.count)}）
+              {all.few && <span className="ml-1 text-xs text-amber-800">人太少，只當參考</span>}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {([["all", "全部"], ["narrow", "窄螢幕（手機）"], ["wide", "寬螢幕（電腦）"]] as const).map(([k, label]) =>
+              <button key={k} onClick={() => setDevice(k)} className={seg(device === k)}>{label}</button>)}
+          </div>
+          <p className="text-xs text-slate-500">
+            起點＝開了首頁的分頁（{f.base} 個）。{f.noHome > 0 && `另有 ${f.noHome} 個分頁沒經過首頁就進來（例如點分享連結），不算進來。`}
+            {f.few && f.base > 0 && `少於 ${FEW_TABS} 個分頁，百分比只當參考。`}
+          </p>
+          <div className="space-y-1">
+            {f.rows.map((r, i) => (
+              <div key={r.step}>
+                {i > 0 && (r.left ?? 0) > 0 && <p className="ml-[9.5rem] text-xs text-red-700">↓ {r.left} 個離開（{pct((r.left ?? 0) / (f.rows[i - 1].count || 1))}）</p>}
+                <div className="grid grid-cols-[9rem_1fr_7rem] items-center gap-2 text-sm">
+                  <span className="text-slate-800">{i + 1}. {STEPS[r.step]}</span>
+                  <div className="h-6 rounded bg-slate-100">
+                    <div className="h-6 rounded bg-slate-900 px-1.5 text-xs leading-6 text-white whitespace-nowrap" style={{ width: `${Math.max(r.ofFirst * 100, r.count ? 8 : 0)}%` }}>
+                      {r.count}{i > 0 && `・${pct(r.ofFirst)}`}
+                    </div>
+                  </div>
+                  <span className="text-xs text-slate-500">{i === 0 ? "—" : `中位 ${durationLabel(r.medianSec)}`}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">%＝占第 1 步；「離開」＝到了上一步、沒到這一步；時間＝從開首頁到這一步的中位數</p>
+        </>}
+        {capped.length > 0 && <p className="text-xs text-amber-800">{capped.join("、")} 分頁數到了每天上限（約 500 個），之後的分頁那天只記次數</p>}
+      </section>
+      {rows("每一步的次數（含沒有分頁編號的舊紀錄）", [
         ...Object.entries(STEPS).map(([k, label], i) => ({ key: `step:${k}`, label: `${i + 1}. ${label}` })),
         { key: "step:result_sample", label: "（另計）看了沒改過的範例結果" },
-      ], "同一個分頁每步只算一次。第 3 步比第 4 步多的，就是排了 3 個以上卻沒看到結果就離開的")}
+      ], "同一個分頁每步只算一次")}
       {rows("看到結果時排了幾個、幾天", [
         ...PLACE_BUCKETS.map(b => ({ key: `places:${b}`, label: `${b} 個項目` })),
         ...DAY_BUCKETS.map(b => ({ key: `days:${b}`, label: `${b} 天` })),
       ])}
       {rows("點了哪一種連結（T1、T3）", Object.entries(LINKS).map(([k, label]) => ({ key: `link:${k}`, label })))}
       {rows("外部服務呼叫次數（成本）", Object.entries(CALLS).map(([k, label]) => ({ key: `call:${k}`, label })),
-        trips30 ? `最近 30 天平均每排一次行程打 ${(calls30 / trips30).toFixed(1)} 次（總呼叫 ${calls30} ÷ 加了第一個地點 ${trips30}）` : undefined)}
+        trips ? `這段時間平均每排一次行程打 ${(calls / trips).toFixed(1)} 次（總呼叫 ${calls} ÷ 加了第一個地點 ${trips}）` : undefined)}
     </div>
   );
 }

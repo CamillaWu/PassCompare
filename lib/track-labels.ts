@@ -56,4 +56,43 @@ export const CLIENT_EVENTS: readonly string[] = [
   ...DAY_BUCKETS.map(b => `days:${b}`),
 ];
 
-export interface TrackSummary { days: string[]; counts: Record<string, number[]> }
+/**
+ * 分頁匿名編號（規則 7.6，2026-12-19 Camilla 選乙）：瀏覽器在 sessionStorage 產生 10 個小寫英數字，
+ * 只活在這個分頁。伺服器只收這個格式，別的一律當沒帶編號（次數照記，分頁紀錄不記）
+ */
+export const SID_RE = /^[a-z0-9]{10}$/;
+
+/**
+ * 每一步在分頁紀錄裡是一個位元，同一個分頁的值用加的就等於「走到過哪幾步」。
+ * 能用加的，是因為瀏覽器每步每分頁只送一次（lib/track-client.ts 的 once）
+ */
+export const STEP_BITS: Record<Step | "result_sample", number> = { home: 1, first_place: 2, three_places: 4, result: 8, result_sample: 16 };
+
+/** 從開首頁到這一步花多久，只記這三步（第 1 步一定是 0 秒） */
+export const TIMED_STEPS: readonly Step[] = ["first_place", "three_places", "result"];
+
+/**
+ * 分頁紀錄每天最多幾欄（規則 7.6 每天最多約 500 個分頁）。一個分頁最多 5 欄（走到哪幾步、窄／寬螢幕、3 個時間）。
+ * 設上限是怕有人寫程式一直換編號灌資料：沒上限時 Upstash 免費版 250 MB 幾天就能被塞滿，連每人每天上限都一起壞掉
+ */
+export const MAX_TAB_FIELDS = 2500;
+
+/** 解開後的一個分頁（給 /admin 算漏斗） */
+export interface TabSession {
+  /** 第一次出現是幾天前（0＝今天） */
+  day: number;
+  steps: (Step | "result_sample")[];
+  /** 窄螢幕（手機、直放平板，結果在分頁裡）；寬螢幕是 false */
+  narrow: boolean;
+  /** 從第一次送埋點到這一步的秒數 */
+  sec: Partial<Record<Step, number>>;
+}
+
+export interface TrackSummary {
+  days: string[];
+  counts: Record<string, number[]>;
+  /** 分頁紀錄（規則 7.6）。只有登入的管理者拿得到 */
+  tabs: TabSession[];
+  /** 哪幾天分頁數到了上限（之後的分頁那天只記次數） */
+  cappedDays: string[];
+}
