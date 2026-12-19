@@ -31,16 +31,18 @@ export async function POST(request: Request) {
 /**
  * 管理者看最近 7 天外部服務失敗幾次（2026-12-07 Camilla 選乙）。只有登入的管理者看得到，
  * 內容只有「服務、原因、每天次數」，沒有行程或使用者資料。
- * 埋點（2026-12-08 Camilla 選甲）也一起回：最近 30 天每件事每天幾次。
+ * 埋點（2026-12-08 Camilla 選甲）也一起回：最近 30 天（?days= 最多 400 天）每件事每天幾次，加上分頁紀錄（規則 7.6）。
  * 回報問題（2026-12-09 Camilla 選乙）：最近 90 天的回報內容，新的在前。
  * 貼上行程的上線監控（2026-12-11 Camilla 選乙）：最近 100 次讀行程的數字紀錄，新的在前
  * 每天比對通票官方頁（2026-12-16 Camilla 選甲）：最近一次的報告與「真的有變／誤報」判斷
  * 冷門地區排隊（2026-12-16 Camilla：每區等她同意才讀）：排隊名單，只有城市名、人數、出發日，沒有使用者資料
  */
-export async function GET() {
+export async function GET(request: Request) {
+  // 使用數字預設 30 天；按「90 天」「全部」才帶 ?days= 讀更久（規則 7.7：每讀一天用掉 Upstash 2 次指令）
+  const days = Number(new URL(request.url).searchParams.get("days")) || 30;
   if (!isAdmin((await cookies()).get(ADMIN_COOKIE)?.value)) return NextResponse.json({ admin: false });
   const [failures, track, feedback, pasteRuns, monitor, coldQueue] = await Promise.all([
-    failureSummary(7).catch(() => null), trackSummary(30).catch(() => null), latestFeedback().catch(() => null), latestPasteRuns().catch(() => null),
+    failureSummary(7).catch(() => null), trackSummary(days).catch(() => null), latestFeedback().catch(() => null), latestPasteRuns().catch(() => null),
     adminMonitor().catch(() => null), queueSnapshot().catch(() => null),
   ]);
   return NextResponse.json({ admin: true, failures, track, feedback, pasteRuns, monitor, coldQueue });
