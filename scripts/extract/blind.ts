@@ -172,7 +172,7 @@ async function collect() {
   const byKey = new Map(man.targets.map(t => [t.key, t]));
   const rows: { key: string; status: string; money: string[]; display: string[] }[] = [];
   let usd = 0;
-  // 結果在 Anthropic 留 29 天，collect 可以重跑（例如補找基準）；記帳只記第一次，不然成本模型會重複算
+  // 結果在 Anthropic 留 29 天，collect 可以重跑（例如補找基準）；記帳只記第一次，不然開發花費紀錄會重複算
   const chargedMark = join(OUT, `${man.batchId}.charged`);
   const charged = existsSync(chargedMark);
   // 結果順序不固定，一律用 custom_id（＝票的 key）對回去
@@ -186,7 +186,7 @@ async function collect() {
     const input = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
     const p = claudePrice(man.model);
     usd += (input * p.input + u.output_tokens * p.output) / 1e6 * BATCH_DISCOUNT;
-    // 自動記帳（成本模型），批次半價記在 discount，log-cost.mjs 會打折
+    // 自動記帳（開發花費紀錄），批次半價記在 discount，log-cost.mjs 會打折
     if (!charged) recordPaidUsage({ provider: "claude", input, output: u.output_tokens, search: false, discount: BATCH_DISCOUNT });
 
     const api = { ...parseRead(t.key, readResponse(msg.content).text), raw: readResponse(msg.content).text, stop_reason: msg.stop_reason, usage: u, model: msg.model, reader: "api-batch", batchId: man.batchId };

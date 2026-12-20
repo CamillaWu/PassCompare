@@ -56,7 +56,7 @@ export const MODEL = arg("model") ?? (PROVIDER === "claude"
  */
 export const DOCS = get("F8_DOCS_DIR") ?? join(ROOT, "scripts/private/sources");
 /**
- * vault 的專案資料夾（確認清單、成本模型在這裡）。以前從 DOCS 往上一層推算，原文搬出 vault 後就推不到了，
+ * vault 的專案資料夾（確認清單、開發花費紀錄在這裡）。以前從 DOCS 往上一層推算，原文搬出 vault 後就推不到了，
  * 所以跟 check-docs、log-cost 一樣：先看環境變數／.env.local 的 VAULT_PROJECT_DIR，沒有就用 Camilla Mac 的預設位置。
  */
 export const VAULT = process.env.VAULT_PROJECT_DIR ?? get("VAULT_PROJECT_DIR")
@@ -332,8 +332,8 @@ export async function callGemini(contents: Content[], opts: CallOptions = { json
 /**
  * 付費請求每成功一次，就記一行到 scripts/private/cost-pending.jsonl（2026-12-09 Camilla 同意「付費跑完自動記帳」）。
  * 為什麼記在這裡：所有讀條款、找票的腳本都經過 callAI，記在這一個地方最不會漏；
- * 以前靠 AI 事後補進成本模型，12 月累計就漏過 F6 那筆。
- * 這裡只記 token，不算錢、不寫 vault：跑完由 scripts/log-cost.mjs 把整批合成成本模型的一列。
+ * 以前靠 AI 事後補進成本模型（現在拆成開發花費紀錄），12 月累計就漏過 F6 那筆。
+ * 這裡只記 token，不算錢、不寫 vault：跑完由 scripts/log-cost.mjs 把整批合成開發花費紀錄的一列。
  * Gemini 免費 key 不記（不花錢）；Claude 每次都記（沒有免費 key，每次都扣 US$100 額度）。
  * 失敗的 Gemini 付費請求拿不到用量，照樣漏記，所以金額仍以 AI Studio／Claude Console 為準。
  */
@@ -349,7 +349,7 @@ export function recordPaidUsage(r: { provider: "gemini" | "claude"; input: numbe
     }) + "\n");
   } catch (e) {
     // 記帳失敗不能讓整批讀條款停下來；印出來，事後手補
-    console.log(`  記帳失敗（要手補成本模型）：${errMsg(e).slice(0, 80)}`);
+    console.log(`  記帳失敗（要手補開發花費紀錄）：${errMsg(e).slice(0, 80)}`);
   }
 }
 
