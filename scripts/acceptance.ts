@@ -2208,7 +2208,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const tram = d.passes.find(p => p.id === "pass_TRN_HKD_1DAY")!;
     const perk = (n: string) => tram.perks?.find(k => k.nameInTerms === n)?.match?.ticketId;
     check("函館市電一日券優惠：摩周丸、函館美術館、五稜郭塔對到門票", perk("函館市青函連絡船記念館 摩周丸") === "tkt_MASHUMARU" && perk("北海道立函館美術館") === "tkt_HAKODATE_MUSEUM" && perk("五稜郭タワー") === "tkt_GORYOKAKU");
-    check("東京、首爾與規則題凍結的大阪照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
+    // 首爾 2026-12-22 門票全部有官方出處，拿掉警告
+    check("東京與規則題凍結的大阪照舊帶 MOCK_DATA，首爾不帶", ["tokyo", "osaka"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")) && !getMockData("seoul").meta.flags.includes("MOCK_DATA"));
   }
 
   console.log("\n東京、大阪門票換官網價（2026-12-09 看板「示範資料換成真的」；大阪 12-11 併進關西）［規則 8.6］");
@@ -2571,8 +2572,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   console.log("\n福岡（2026-12-09 新地區，範圍選乙＝福岡市＋太宰府＋柳川＋北九州＋由布院、別府）［規則 8.6］");
   {
     const d = getMockData("fukuoka");
-    // 通票讀條款暫停中（Gemini 額度），先帶示範資料警告；讀完的 6 張接進來、全部官方才拿掉
-    check("福岡是日圓、NAVITIME 路線、國家 JP、先帶 MOCK_DATA", d.locationInfo.currencyCode === "JPY" && d.locationInfo.routeProvider === "navitime" && d.locationInfo.countryCode === "JP" && d.meta.flags.includes("MOCK_DATA"));
+    // 2026-12-22 座標用國土地理院、國土數值情報核對完，全部官方，拿掉示範資料警告
+    check("福岡是日圓、NAVITIME 路線、國家 JP、不帶 MOCK_DATA", d.locationInfo.currencyCode === "JPY" && d.locationInfo.routeProvider === "navitime" && d.locationInfo.countryCode === "JP" && !d.meta.flags.includes("MOCK_DATA"));
     check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
     check("福岡塔、太宰府、柳川、門司港、由布院、別府都歸到福岡地區", [{ lat: 33.5933, lng: 130.3515 }, { lat: 33.5196, lng: 130.5354 }, { lat: 33.1631, lng: 130.4058 }, { lat: 33.9446, lng: 130.9617 }, { lat: 33.2650, lng: 131.358 }, { lat: 33.2846, lng: 131.4914 }].every(p => findRegion(p)?.key === "fukuoka"));
     // 關門海峽幸運草車票（手寫，Camilla 選甲）：潮風號、Sanden 巴士、關門汽船各搭一次
