@@ -76,8 +76,37 @@ export const PENDING_LEFT = "pending_left";
 export type PasteActions = Partial<Record<PasteEvent | typeof PENDING_LEFT, number>>;
 export interface PasteRunRow extends PasteRun { actions: PasteActions }
 
-/** /admin 的指標與警戒線（文件「從欄位算出來的指標」；先訂，看到真資料再調） */
-export interface PasteMetric { label: string; value: number | null; text: string; bad: boolean; note: string }
+/**
+ * /admin 的指標與警戒線（功能規格 1.15；門檻先訂，看到真資料再調）。
+ * 2026-12-22 Camilla 選乙：照三個問題分組、白話名稱、燈號、帶實際數字的一句說明。
+ * 為什麼：舊版只有「標黃比例」「黃色誤報率」這類術語和算式，她看不出是什麼、高好還是低好
+ */
+export const PASTE_GROUPS = ["① 讀得出來嗎？", "② 讀得對嗎？", "③ 使用者滿意、花得起嗎？"] as const;
+
+/** 分母少於這個數，燈號改「次數太少」：跟規則 7.8「少於 20 個分頁標人太少」同一條線 */
+export const PASTE_FEW = 20;
+
+export interface PasteMetric {
+  /** 第幾組（PASTE_GROUPS 的索引） */
+  group: number;
+  /** 白話名稱 */
+  label: string;
+  value: number | null;
+  /** 大數字，例如「98%」 */
+  big: string;
+  /** 大數字後面的分子／分母，例如「42／43」 */
+  text: string;
+  /** 超過門檻：燈號「要處理」，也列進「要處理」分頁 */
+  bad: boolean;
+  /** 分母少於 PASTE_FEW：先別下結論 */
+  few: boolean;
+  /** 越高越好、越低越好；花費不分 */
+  better?: "high" | "low";
+  /** 一句帶實際數字的白話說明 */
+  note: string;
+  /** 怎麼算、門檻（放 ⓘ） */
+  how: string;
+}
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -93,17 +122,29 @@ export function pasteMetrics(rows: PasteRunRow[]): PasteMetric[] {
   const wrong = pick + sum(r => r.actions.del) + sum(r => r.actions.del_pending);
   const undo = ok.filter(r => (r.actions.undo ?? 0) > 0).length;
   const usd = sum(r => r.usd);
-  const m = (label: string, num: number, den: number, badIf: (v: number) => boolean, note: string, fmt = pct): PasteMetric => {
+  const m = (group: number, label: string, num: number, den: number, better: "high" | "low", line: number, note: string, how: string): PasteMetric => {
     const value = den ? num / den : null;
-    return { label, value, text: value === null ? "—" : `${fmt(value)}（${num}／${den}）`, bad: value !== null && badIf(value), note };
+    const bad = value !== null && (better === "high" ? value < line : value > line);
+    return { group, label, value, big: value === null ? "—" : pct(value), text: den ? `${num}／${den}` : "", bad, few: den < PASTE_FEW, better, note, how: `${how}。${better === "high" ? "低於" : "高於"} ${pct(line)} 要處理` };
   };
   return [
-    m("讀成功率", ok.length, tried.length, v => v < 0.85, "低於 85% 標紅"),
-    m("標黃比例", pending, places, v => v > 0.2, "標黃 ÷ 讀出的地點，高於 20% 標紅"),
-    m("黃色誤報率", confirm, confirm + pick, v => v > 0.5, "「對，是這裡」÷ 有處理的黃色，高於 50% 標紅：黃色大多是虛驚"),
-    m("線上準確率（F12 線上版）", Math.max(0, places - wrong), places, v => v < 0.9, "1 −（換成候選＋刪掉的匯入地點）÷ 地點。刪掉也可能只是不想去，會偏低。低於 90% 標紅"),
-    m("復原率", undo, ok.length, v => v > 0.2, "按復原 ÷ 成功，高於 20% 標紅"),
-    { label: "每次花費", value: ok.length ? usd / ok.length : null, text: ok.length ? `US$${(usd / ok.length).toFixed(4)}` : "—", bad: false, note: "Gemini 估計美元 ÷ 成功次數（免費金鑰實際不收錢，照付費價估）" },
+    m(0, "讀得出來的比例", ok.length, tried.length, "high", 0.85,
+      tried.length ? `讀了 ${tried.length} 次，${ok.length} 次讀出地點` : "還沒有人讀過行程",
+      "讀出地點的次數 ÷ 讀的次數（太長被擋的不算）"),
+    m(1, "讀對的地點", Math.max(0, places - wrong), places, "high", 0.9,
+      places ? `${places} 個地點裡，${wrong} 個被使用者換掉或刪掉` : "還沒有讀出地點",
+      "1 −（換成候選＋刪掉的匯入地點）÷ 讀出的地點。刪掉也可能只是不想去，所以會偏低"),
+    m(1, "要使用者確認的地點", pending, places, "low", 0.2,
+      places ? `${places} 個裡有 ${pending} 個網站拿不準，在規劃頁標黃請使用者確認` : "還沒有讀出地點",
+      "標黃的地點 ÷ 讀出的地點。標黃＝名字對不上，或離同一天其他地點太遠"),
+    m(1, "標黃後其實沒錯", confirm, confirm + pick, "low", 0.5,
+      confirm + pick ? `使用者處理過 ${confirm + pick} 個黃色，${confirm} 個按「對，是這裡」＝白擔心` : "還沒有人處理過黃色",
+      "按「對，是這裡」÷ 使用者處理過的標黃（對＋換成候選）"),
+    m(2, "讀完按復原", undo, ok.length, "low", 0.2,
+      ok.length ? `讀成功 ${ok.length} 次，${undo} 次讀完又按復原（整份不要了）` : "還沒有讀成功的",
+      "按復原的次數 ÷ 讀成功的次數"),
+    { group: 2, label: "每次花費", value: ok.length ? usd / ok.length : null, big: ok.length ? `US$${(usd / ok.length).toFixed(4)}` : "—", text: "", bad: false, few: false,
+      note: "照付費價估，免費金鑰實際不收錢", how: "AI 估計美元 ÷ 讀成功的次數。不設門檻" },
   ];
 }
 
