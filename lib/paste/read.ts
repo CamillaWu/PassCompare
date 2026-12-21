@@ -163,7 +163,8 @@ async function readWithClaude(key: string, text: string, files: PasteFile[]): Pr
       ],
     }],
   }, { timeout: 45000 });
-  const usage: Usage = { promptTokens: msg.usage.input_tokens ?? 0, outputTokens: msg.usage.output_tokens ?? 0, model: PASTE_CLAUDE_MODEL };
+  // 模型記回應裡實際用的版本，不記我們要求的名稱：供應商換版本時 /admin 才抓得到（規則 1.17，模型版本飄移）
+  const usage: Usage = { promptTokens: msg.usage.input_tokens ?? 0, outputTokens: msg.usage.output_tokens ?? 0, model: msg.model || PASTE_CLAUDE_MODEL };
   // 拒答或被截斷：Claude 已經讀過、會收錢，當讀不懂（算次數），跟 Gemini 回壞 JSON 一樣
   if (msg.stop_reason !== "end_turn") return { output: null, usage };
   return { output: parseOutput(msg.content.map(b => (b.type === "text" ? b.text : "")).join("")), usage };
@@ -216,7 +217,8 @@ async function readWithGemini(text: string, files: PasteFile[]): Promise<{ outpu
   const body = await res.json().catch(() => null);
   if (!res.ok || !body) throw new GeminiError(`Gemini HTTP ${res.status}`);
   const u = body.usageMetadata ?? {};
-  const usage: Usage = { promptTokens: u.promptTokenCount ?? 0, outputTokens: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), model };
+  // 同上：別名（例如 -latest）背後換了版本，回應的 modelVersion 會變（規則 1.17）
+  const usage: Usage = { promptTokens: u.promptTokenCount ?? 0, outputTokens: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), model: typeof body.modelVersion === "string" && body.modelVersion ? body.modelVersion : model };
   const out = (body.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
   return { output: parseOutput(out), usage };
 }
