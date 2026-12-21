@@ -50,7 +50,7 @@ import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
 import { MODEL_EXAMS, examProblems, isApprovedModel, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
-import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE } from "../lib/track-funnel";
+import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
@@ -3241,13 +3241,36 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("沒經過首頁的分頁不算進那天", d7[1].counts.join() === "1,1,0,0", JSON.stringify(d7[1]));
     check("12-19 以前用每一步的次數、標成次數、不算走完率", !d7[3].byTabs && d7[3].counts.join() === "20,5,0,2" && d7[3].done === undefined, JSON.stringify(d7[3]));
     check("選「今天」也至少列 7 天", dailyFunnel(src, 1).length === 7);
-    check("30 天：資料只有 14 天就列 14 列", dailyFunnel(src, 30).length === 14);
-    const w = dailyFunnel(src, 90);
-    check("90 天以上一週一列（7 天加總），標起訖日期", w.length === 2 && w[0].label === "12/16～12/22" && w[1].label === "12/09～12/15", JSON.stringify(w.map(r => r.label)));
+    const w = dailyFunnel(src, 30);
+    check("30 天每 7 天一列（7 天加總），標起訖日期", w.length === 2 && w[0].label === "12/16～12/22" && w[1].label === "12/09～12/15", JSON.stringify(w.map(r => r.label)));
+    check("一週裡有 12-20 以前的日子，那週整列用次數", !w[0].byTabs && w[0].counts[0] === 99 + 20 + 5 && w[0].done === undefined, JSON.stringify(w[0]));
+    const mo = dailyFunnel(src, 90);
+    check("90 天以上每月一列（照月曆），標月份", mo.length === 1 && mo[0].label === "12月" && mo[0].counts[0] === 99 + 20 + 12, JSON.stringify(mo));
     // 12-20 以前（第 3 天起）只有次數：第 3、4 天有紀錄，之後全空
     const empty = { days, counts: { "step:home": days.map((_, i) => (i === 3 || i === 4 ? 1 : 0)) }, tabs: [] };
-    check("最舊那頭沒有任何紀錄的列不列（還沒開始記），中間沒人用的日子照列 0", dailyFunnel(empty, 30).length === 5 && dailyFunnel({ ...empty, counts: { "step:home": days.map((_, i) => (i === 3 || i === 8 ? 1 : 0)) } }, 30).length === 9);
-    check("一週裡有 12-20 以前的日子，那週整列用次數", !w[0].byTabs && w[0].counts[0] === 99 + 20 + 5 && w[0].done === undefined, JSON.stringify(w[0]));
+    check("最舊那頭沒有任何紀錄的列不列（還沒開始記），中間沒人用的日子照列 0", dailyFunnel(empty, 7).length === 5 && dailyFunnel({ ...empty, counts: { "step:home": days.map((_, i) => (i === 3 || i === 6 ? 1 : 0)) } }, 7).length === 7);
+  }
+
+  console.log("\n/admin 次數表每天一欄［規則 7.10］");
+  {
+    // 今天 2026-12-22，往前 400 天
+    const days = Array.from({ length: 400 }, (_, i) => new Date(Date.UTC(2026, 11, 22 - i)).toISOString().slice(0, 10));
+    // 埋點 12-09 才開始：第 13 天（12-09）以前全是 0；第 1 天（昨天）沒人用
+    const counts = { "link:maps": days.map((_, i) => (i <= 13 && i !== 1 ? i + 1 : 0)), "call:routes": days.map((_, i) => (i === 20 ? 0 : 0)) };
+    const d7 = countColumns(days, counts, 7);
+    check("7 天：每天一欄、最舊在左、今天在右，標日期", d7.length === 7 && d7[0].label === "12/16" && d7[6].label === "今天", JSON.stringify(d7.map(c => c.label)));
+    check("選「今天」也列 7 天", countColumns(days, counts, 1).length === 7);
+    check("中間沒人用的日子照列、加總是 0", d7.length === 7 && columnSum(counts, "link:maps", d7[5].idx) === 0 && columnSum(counts, "link:maps", d7[6].idx) === 1);
+    const w = countColumns(days, counts, 30);
+    // 30 天＝今天往回 7、7、7、7、2 天；12-09 以前全空的欄拿掉 → 留 12-16～22、12-09～15 兩欄
+    check("30 天每 7 天一欄，最舊的空欄不列，標起訖日期", w.length === 2 && w[1].label === "12/16～12/22" && w[0].label === "12/09～12/15", JSON.stringify(w.map(c => c.label)));
+    check("每週一欄的數字＝那 7 天加總", columnSum(counts, "link:maps", w[1].idx) === 1 + 3 + 4 + 5 + 6 + 7 && columnSum(counts, "link:maps", w[0].idx) === 8 + 9 + 10 + 11 + 12 + 13 + 14);
+    const m = countColumns(days, counts, 400);
+    check("全部：每個月一欄（照月曆），只列有紀錄的月", m.length === 1 && m[0].label === "12月", JSON.stringify(m.map(c => c.label)));
+    const longer = { "link:maps": days.map((_, i) => (i === 30 || i === 0 ? 1 : 0)) };
+    const m2 = countColumns(days, longer, 90);
+    check("90 天：跨月就兩欄，最舊在左", m2.length === 2 && m2[0].label === "11月" && m2[1].label === "12月" && columnSum(longer, "link:maps", m2[0].idx) === 1, JSON.stringify(m2.map(c => c.label)));
+    check("跨年的月標年份", countColumns(days, { "link:maps": days.map((_, i) => (i === 360 ? 1 : 0)) }, 400)[0].label === "2025/12");
   }
 
   console.log("\n貼上行程上線監控（2026-12-11 Camilla 選乙：每次讀行程一筆）［規則 1.15］");
