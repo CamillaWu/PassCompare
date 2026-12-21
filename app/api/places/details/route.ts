@@ -1,5 +1,5 @@
-import { personTake } from "@/lib/limits";
-import { DEGRADED_PERSON } from "@/lib/quota";
+import { googleTry, personTake } from "@/lib/limits";
+import { DEGRADED_PERSON, brakeDegraded } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
@@ -32,6 +32,9 @@ export async function GET(request: Request) {
   if (!key) { fail("no_key"); return NextResponse.json({ found: false, error: "伺服器沒有設定金鑰" }); }
   // 每人每天上限（程式審查 中2）：超過就不打 Google，回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
   if (!(await personTake("details", request))) { fail("per_person"); return NextResponse.json({ found: false, error: "quota", degraded: DEGRADED_PERSON }); }
+  // 全站每月煞車（規則 6.16，2026-12-22 Camilla 選甲）：放在每人上限後面，被擋的人不吃全站額度；記帳連不上也不打
+  const can = await googleTry("details");
+  if (can !== "ok") { fail(can === "used_up" ? "used_up" : "store_unavailable"); return NextResponse.json({ found: false, error: "quota", degraded: brakeDegraded(can) }); }
 
   try {
     // 埋點：真的打出去一次就記一次（成本模型、F3）
