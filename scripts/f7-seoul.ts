@@ -61,6 +61,8 @@ async function main() {
   let rides = 0;
   let empty = 0;
 
+  // 規則 6.16：這支一次性探測只打 LEGS 那幾段路線，在網站每月煞車留的 500 次空間內，所以沒接 Upstash 記帳。
+  // 要加段數或重複跑很多次，先改成跟 scripts/places-lib.mjs 的 takeGoogle("routes") 記同一本帳
   for (const [o, d] of LEGS) {
     const res = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",

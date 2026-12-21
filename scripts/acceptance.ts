@@ -40,7 +40,7 @@ import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatch
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
-import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
+import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
@@ -52,7 +52,7 @@ import { MODEL_EXAMS, examProblems, isApprovedModel, unapprovedModels, type Mode
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
-import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
+import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
@@ -2125,6 +2125,40 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("貼上行程：本月到 4,800 次就停用（管理者也停），回 monthly", !monthly.ok && monthly.which === "monthly", JSON.stringify(monthly));
   check("每月用完：分得出是用完（used_up），不是連不上", (await gsearchTry("popular")) === "used_up");
 
+  console.log("\nGoogle 其他 5 種服務也有全站每月煞車（2026-12-22 Camilla 選甲）［規則 6.16］");
+  {
+    // 數字＝免費額度留 5%：Essentials 10,000 → 9,500；附近車站是 Pro 5,000 → 4,750
+    check("每月煞車：自動建議、地點詳情、地址轉座標、路線 9,500，附近車站 4,750", GOOGLE_MONTHLY.autocomplete === 9500 && GOOGLE_MONTHLY.details === 9500 && GOOGLE_MONTHLY.geocode === 9500 && GOOGLE_MONTHLY.routes === 9500 && GOOGLE_MONTHLY.stations === 4750, JSON.stringify(GOOGLE_MONTHLY));
+    let ok = true;
+    for (let n = 0; n < GOOGLE_MONTHLY.stations; n++) ok = (await googleTry("stations")) === "ok" && ok;
+    check("附近車站：本月前 4,750 次照常打 Google", ok);
+    check("附近車站：第 4,751 次不打（used_up）", (await googleTry("stations")) === "used_up");
+    check("別種服務各算各的：附近車站用完，地址轉座標照常", (await googleTry("geocode")) === "ok" && (await googleUsed("geocode")) === 1);
+    check("到了回「下個月恢復」的說明，不是「明天恢復」", brakeDegraded("used_up") === DEGRADED_MONTHLY && DEGRADED_MONTHLY.message.includes("下個月") && !DEGRADED.message.includes("下個月"));
+    check("記帳連不上回另一句（請稍後再試）", brakeDegraded("unavailable") === DEGRADED_STORE && DEGRADED_STORE.message.includes("稍後"));
+    // 5 支 API 都要在打 Google 之前先過煞車；煞車放在每人上限後面（被擋的人不吃全站額度）
+    const routes: [string, string, string][] = [
+      ["app/api/places/autocomplete/route.ts", "autocomplete", "places:autocomplete"],
+      ["app/api/places/details/route.ts", "details", "places.googleapis.com/v1/places/"],
+      ["app/api/places/stations/route.ts", "stations", "places:searchNearby"],
+      ["app/api/geocode/route.ts", "geocode", "geocode/json"],
+      ["app/api/routes/route.ts", "routes", "directions/v2:computeRoutes"],
+    ];
+    for (const [file, kind, url] of routes) {
+      const src = readFileSync(join(process.cwd(), file), "utf8");
+      const brake = src.indexOf(`googleTry("${kind}")`), person = src.indexOf("personTake("), call = src.indexOf(url);
+      check(`${file}：先過每人上限、再過每月煞車，才打 Google`, person >= 0 && brake > person && call > brake, `${person} ${brake} ${call}`);
+    }
+    const lib = readFileSync(join(process.cwd(), "scripts/places-lib.mjs"), "utf8");
+    const m = lib.match(/export const GOOGLE_MONTHLY = (\{[^}]+\})/);
+    check("評測腳本的每月煞車數字跟網站一樣（其他 5 種）", !!m && JSON.stringify(Function(`return ${m[1]}`)()) === JSON.stringify(GOOGLE_MONTHLY), m?.[1]);
+    check("評測腳本記帳的鍵跟網站同一個（gmonth:月份:種類）", lib.includes("`gmonth:${month}:${kind}`") && readFileSync(join(process.cwd(), "lib/limits.ts"), "utf8").includes("`gmonth:${thisMonth(now)}:${kind}`"));
+    for (const f of ["scripts/places-rank.mjs", "scripts/f7-probe.mjs"]) {
+      const src = readFileSync(join(process.cwd(), f), "utf8");
+      check(`${f}：打 Google 前先記帳`, src.includes("await takeGoogle("));
+    }
+  }
+
   console.log("\n程式審查 2026-12-12 第二批：每人每天上限、管理者登入、放行規則、防呆［規則 1.13, 6.3］");
   {
     const req = (ip: string, cookie?: string) => new Request("https://example.com/", { headers: { "x-forwarded-for": ip, ...(cookie ? { cookie } : {}) } });
@@ -2181,6 +2215,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
   process.env.UPSTASH_REDIS_REST_TOKEN = "x";
   check("連不上：熱門景點回 unavailable，不是 used_up", (await gsearchTry("popular")) === "unavailable");
+  check("連不上：其他 5 種 Google 服務也不打（回 unavailable）［規則 6.16］", (await googleTry("autocomplete")) === "unavailable" && (await googleTry("routes")) === "unavailable");
   check("連不上：貼上行程丟錯誤（畫面回「暫時不能讀行程」），不回「這個月用完」", await checkPaste("tester", false).then(() => false, () => true));
   check("連不上：退次數丟錯誤（route 用 catch 接住，請求照樣回訊息）",await refundPaste("tester", "2026-12-07").then(() => false, () => true));
   delete process.env.UPSTASH_REDIS_REST_URL;
@@ -2210,7 +2245,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const tram = d.passes.find(p => p.id === "pass_TRN_HKD_1DAY")!;
     const perk = (n: string) => tram.perks?.find(k => k.nameInTerms === n)?.match?.ticketId;
     check("函館市電一日券優惠：摩周丸、函館美術館、五稜郭塔對到門票", perk("函館市青函連絡船記念館 摩周丸") === "tkt_MASHUMARU" && perk("北海道立函館美術館") === "tkt_HAKODATE_MUSEUM" && perk("五稜郭タワー") === "tkt_GORYOKAKU");
-    check("東京、首爾與規則題凍結的大阪照舊帶 MOCK_DATA", ["tokyo", "osaka", "seoul"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")));
+    // 首爾 2026-12-22 門票全部有官方出處，拿掉警告
+    check("東京與規則題凍結的大阪照舊帶 MOCK_DATA，首爾不帶", ["tokyo", "osaka"].every(c => getMockData(c).meta.flags.includes("MOCK_DATA")) && !getMockData("seoul").meta.flags.includes("MOCK_DATA"));
   }
 
   console.log("\n東京、大阪門票換官網價（2026-12-09 看板「示範資料換成真的」；大阪 12-11 併進關西）［規則 8.6］");
@@ -2573,8 +2609,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   console.log("\n福岡（2026-12-09 新地區，範圍選乙＝福岡市＋太宰府＋柳川＋北九州＋由布院、別府）［規則 8.6］");
   {
     const d = getMockData("fukuoka");
-    // 通票讀條款暫停中（Gemini 額度），先帶示範資料警告；讀完的 6 張接進來、全部官方才拿掉
-    check("福岡是日圓、NAVITIME 路線、國家 JP、先帶 MOCK_DATA", d.locationInfo.currencyCode === "JPY" && d.locationInfo.routeProvider === "navitime" && d.locationInfo.countryCode === "JP" && d.meta.flags.includes("MOCK_DATA"));
+    // 2026-12-22 座標用國土地理院、國土數值情報核對完，全部官方，拿掉示範資料警告
+    check("福岡是日圓、NAVITIME 路線、國家 JP、不帶 MOCK_DATA", d.locationInfo.currencyCode === "JPY" && d.locationInfo.routeProvider === "navitime" && d.locationInfo.countryCode === "JP" && !d.meta.flags.includes("MOCK_DATA"));
     check("每個景點都通過契約格式檢查、有座標", d.attractions.every(a => AttractionSchema.safeParse(a).success && a.location));
     check("福岡塔、太宰府、柳川、門司港、由布院、別府都歸到福岡地區", [{ lat: 33.5933, lng: 130.3515 }, { lat: 33.5196, lng: 130.5354 }, { lat: 33.1631, lng: 130.4058 }, { lat: 33.9446, lng: 130.9617 }, { lat: 33.2650, lng: 131.358 }, { lat: 33.2846, lng: 131.4914 }].every(p => findRegion(p)?.key === "fukuoka"));
     // 關門海峽幸運草車票（手寫，Camilla 選甲）：潮風號、Sanden 巴士、關門汽船各搭一次

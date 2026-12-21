@@ -38,6 +38,24 @@ export const DEGRADED_PERSON = {
   message: "你今天查詢的次數太多，先暫停一下；明天會恢復。已經加進行程的地點照常比價",
 } as const;
 
+/**
+ * Google 這個月的免費額度快到了（規則 6.16，lib/limits.ts GOOGLE_MONTHLY）：程式自己停，不是 Google 擋。
+ * 跟 DEGRADED 分開寫：那句說「明天會恢復」，這裡要到下個月
+ */
+export const DEGRADED_MONTHLY = {
+  reason: "monthly",
+  message: "這個月的地圖查詢量用完了，先用示範地點與每趟車資估算；下個月會恢復",
+} as const;
+
+/** 記帳（Upstash）連不上：不知道用了多少，先不打 Google（規則 6.16，2026-12-22 Camilla 選甲） */
+export const DEGRADED_STORE = {
+  reason: "store",
+  message: "地圖查詢暫時停用，先用示範地點與每趟車資估算；請稍後再試",
+} as const;
+
+/** 每月煞車沒放行時，回哪一句說明：到了是「下個月恢復」，記帳連不上是「稍後再試」 */
+export const brakeDegraded = (can: "used_up" | "unavailable") => (can === "used_up" ? DEGRADED_MONTHLY : DEGRADED_STORE);
+
 /** Google 各 API 表示「配額用完」的方式不同：Places、Routes 用 HTTP 429／RESOURCE_EXHAUSTED，Geocoding 用 status 字串 */
 // 只寫出這裡會讀到的欄位：回應的其他內容不管，也可能整個不是物件（所以每層都用 ?.）
 type QuotaErrorBody = { error?: { status?: string }; status?: string } | null | undefined;

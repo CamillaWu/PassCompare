@@ -1,5 +1,5 @@
-import { personTake } from "@/lib/limits";
-import { DEGRADED_PERSON } from "@/lib/quota";
+import { googleTry, personTake } from "@/lib/limits";
+import { DEGRADED_PERSON, brakeDegraded } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
@@ -39,6 +39,9 @@ export async function POST(request: Request) {
   const cacheKey = JSON.stringify(parsed.data);
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json(hit.body);
+  // 全站每月煞車（規則 6.16，2026-12-22 Camilla 選甲）：放在每人上限後面，被擋的人不吃全站額度；快取命中不打 Google 所以放在快取後面；記帳連不上也不打
+  const can = await googleTry("geocode");
+  if (can !== "ok") { fail(can === "used_up" ? "used_up" : "store_unavailable"); return NextResponse.json({ found: false, reason: "quota", degraded: brakeDegraded(can) }); }
 
   const params = new URLSearchParams({ address: parsed.data.address, key, language: "zh-TW" });
   if (parsed.data.region) params.set("region", parsed.data.region);
