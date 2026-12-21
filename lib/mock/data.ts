@@ -401,9 +401,10 @@ export const SEOUL_DATA: CityData = {
       description: "南山上的地標，展望台可俯瞰整個首爾市區。纜車另外買票。",
       officialWebsite: "https://www.nseoultower.co.kr/",
       location: { lat: 37.5512, lng: 126.9882 },
-      // 營運公司官網（nseoultower.co.kr）只有 http，雲端和 Camilla 的瀏覽器都打不開。2026-12-09 Camilla 自己查到現價 ₩29,000
-      //（Discover Seoul Pass 比較表寫 ₩26,000，那張表的樂天世界價也是舊的，所以不用）
-      ticketOptions: [{ id: "tkt_NTOWER", name: "展望台 (成人)", price: 29000, description: "纜車另外買票。官網只有 http 打不開，價格是 Camilla 2026-12-09 查的。", provenance: { source_name: "N首爾塔（Camilla 2026-12-09 查，官網只有 http 無法附連結）", source_url: "http://www.nseoultower.co.kr/", fetched_at: SEOUL_CHECKED, is_official: true }, flags: [] }],
+      // 營運公司官網（nseoultower.co.kr）只有 http，雲端和 Camilla 的瀏覽器都打不開。
+      // 2026-12-22 改用首爾市官方觀光網 VISIT SEOUL（首爾觀光財團，市府出資）：頁面 2026-10-06 更新，寫「大人 ₩29,000」，跟 Camilla 12-09 查的一致。
+      //（Discover Seoul Pass 比較表寫 ₩26,000，那張表的樂天世界價也是舊的，所以不用；市府 2024-12 新聞稿的 ₩21,000 是更早的價）
+      ticketOptions: [{ id: "tkt_NTOWER", name: "展望台 (成人)", price: 29000, description: "纜車另外買票。營運公司官網打不開，價格依首爾市官方觀光網。", provenance: { source_name: "VISIT SEOUL 首爾市官方觀光網（首爾觀光財團）", source_url: "https://korean.visitseoul.net/attractions/%EB%82%A8%EC%82%B0%EC%84%9C%EC%9A%B8%ED%83%80%EC%9B%8C/KOP000036", fetched_at: "2026-12-21T18:50:00Z", is_official: true }, flags: [] }],
     },
     {
       id: "attr_SEL_004", googlePlaceIds: ["ChIJgf4OJaelfDURmDvA_sHyPUM"], name: "樂天世界 (Lotte World)", aliases: ["Lotte World Adventure", "Lotte World", "롯데월드"], isPopular: true,
@@ -433,8 +434,9 @@ export const SEOUL_DATA: CityData = {
       description: "日治時期關押獨立運動人士的監獄，現在是歷史館。週一休。",
       officialWebsite: "https://sphh.sscmc.or.kr/",
       location: { lat: 37.5744, lng: 126.9563 },
-      // 官網從 Camilla 的 Mac 打開一直轉圈。價格用旅遊網站 2026-11-19 對照官網寫的 ₩3,000；2026-12-09 Camilla 另外查也是 ₩3,000
-      ticketOptions: [{ id: "tkt_SEODAEMUN", name: "入場券 (成人)", price: 3000, description: "官網打不開，價格來自旅遊網站，Camilla 另外查過一致。", provenance: { source_name: "旅遊網站（2026-11-19 註明對照官網）", source_url: "https://travelmapjourney.com/seodaemun-prison-history-hall-winter-guide/", fetched_at: SEOUL_CHECKED, is_official: false }, flags: [] }],
+      // 官網從 Camilla 的 Mac 打開一直轉圈。2026-12-22 改用首爾市政府官方新聞（mediahub.seoul.go.kr，2026-08-12 發布）寫的「大人 ₩3,000」，
+      // 跟原本旅遊網站、Camilla 12-09 查的一致。歷史館由西大門區經營，外國人沒有另外的價
+      ticketOptions: [{ id: "tkt_SEODAEMUN", name: "入場券 (成人)", price: 3000, description: "青少年 ₩1,500、兒童 ₩1,000；三一節、光復節、殉國先烈日免費。", provenance: { source_name: "首爾市政府 내 손안에 서울（2026-08-12 報導）", source_url: "https://mediahub.seoul.go.kr/archives/2019000", fetched_at: "2026-12-21T18:50:00Z", is_official: true }, flags: [] }],
     },
     {
       id: "attr_SEL_011", googlePlaceIds: ["ChIJ6x48UAGdfDURmnBHA9MWdZQ"], name: "首爾植物園 (Seoul Botanic Park)", aliases: ["Seoul Botanic Park", "서울식물원"],
@@ -798,7 +800,7 @@ const MOCK_DB: Record<string, CityData> = {
   釜山: BUSAN_DATA,
   hongkong: HONGKONG_DATA,
   香港: HONGKONG_DATA,
-  // 福岡 2026-12-09 加入：通票讀條款暫停中，先帶示範資料警告（不在 REAL_DATA_REGIONS）
+  // 福岡 2026-12-09 加入；12-22 座標核對完進 REAL_DATA_REGIONS
   fukuoka: FUKUOKA_DATA,
   福岡: FUKUOKA_DATA,
   // 義大利 2026-12-09 加入；通票 12-10 接好後進 REAL_DATA_REGIONS
@@ -851,7 +853,7 @@ function countSources(data: CityData): number {
 
 /**
  * 已經全部換成真資料的地區（2026-12-07）：通票與景點門票都有官方出處，不再帶 MOCK_DATA。
- * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）；大阪、首爾照舊是示範資料
+ * 北海道換完門票就拿掉警告（Camilla 決定，PRD 4.2）
  */
 // 奧地利 2026-12-08 加入：門票官網價、通票讀官方條款、三段長途火車換成 ÖBB、WESTbahn 官方全價（Camilla 選甲：全部官方才拿掉）
 // 釜山 2026-12-09 加入：4 張通票讀官方條款、門票是 Visit Busan Pass 官網價、交通用 Google（照奧地利「全部官方才拿掉」的做法）
@@ -865,7 +867,9 @@ function countSources(data: CityData): number {
 // 沖繩 2026-12-16 加入：通票 18 張對話讀官方條款（程式檢查通過，讀的人已標不確定的照標不確定上線）＋ゆいレール 2 張手寫、門票官網價、路線 NAVITIME＋手寫巴士主線（NAVITIME 免費版沒有巴士）
 // 倫敦、紐約 2026-12-11 加入：通票對話中讀官方條款（程式檢查通過）、門票官網價、封頂數字照 TfL／MTA 官網、倫敦分區用 TfL 開放資料
 // 布達佩斯、布拉格 2026-12-16 加入：13 張通票對話讀官方條款（程式檢查通過）＋Claude API 盲讀核對、門票官網價、交通用 Google（同巴黎做法）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, TOKYO_DATA, NAGOYA_DATA, KUMAMOTO_DATA, SWITZERLAND_DATA, OKINAWA_DATA, AMSTERDAM_DATA, BARCELONA_DATA, BUDAPEST_DATA, PRAGUE_DATA]);
+// 首爾 2026-12-22 加入：通票讀 Discover Seoul Pass 官方條款；11 個景點門票都有官方出處（N首爾塔、西大門刑務所官網打不開，改用首爾市官方觀光網與市府新聞）
+// 福岡 2026-12-22 加入：通票讀官方條款、門票官網價；座標改用國土地理院地址檢索與國土數值情報核對（不用 Google 座標，條款不准）
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, SEOUL_DATA, FUKUOKA_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, TOKYO_DATA, NAGOYA_DATA, KUMAMOTO_DATA, SWITZERLAND_DATA, OKINAWA_DATA, AMSTERDAM_DATA, BARCELONA_DATA, BUDAPEST_DATA, PRAGUE_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
 /**
