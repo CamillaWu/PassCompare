@@ -11,7 +11,7 @@
  * 用法：node scripts/places-rank.mjs <召回率結果.json>
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { KEY, searchText, BIAS, isGolden } from "./places-lib.mjs";
+import { KEY, searchText, BIAS, isGolden, takeGoogle } from "./places-lib.mjs";
 
 const saved = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const LODGING = /lodging|hotel|resort_hotel|inn|hostel|guest_house|bed_and_breakfast|ryokan/;
@@ -23,6 +23,7 @@ for (const g of saved.golden) {
   const names = g.label.split(" / ");
   const locs = [];
   for (const id of g.ids) {
+    await takeGoogle("details"); // 只拿 location＝Place Details Essentials，跟網站同一種，記同一本帳（規則 6.16）
     const r = await fetch(`https://places.googleapis.com/v1/places/${id}`, { headers: { "X-Goog-Api-Key": KEY, "X-Goog-FieldMask": "location" } });
     detailCalls++;
     locs.push((await r.json()).location);

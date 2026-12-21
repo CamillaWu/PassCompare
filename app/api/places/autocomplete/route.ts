@@ -1,9 +1,9 @@
-import { personTake } from "@/lib/limits";
+import { googleTry, personTake } from "@/lib/limits";
 import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
-import { DEGRADED, demoSuggestions, isQuotaError } from "@/lib/quota";
+import { DEGRADED, brakeDegraded, demoSuggestions, isQuotaError } from "@/lib/quota";
 import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
 /**
@@ -36,6 +36,9 @@ export async function POST(request: Request) {
   if (!key) { fail("no_key"); return NextResponse.json({ suggestions: [], error: "伺服器沒有設定金鑰" }); }
   // 每人每天上限（程式審查 中2）：超過就不打 Google，回跟配額用完一樣的形狀，畫面照 degraded 的文字說明
   if (!(await personTake("autocomplete", request))) { fail("per_person"); return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: DEGRADED_PERSON }); }
+  // 全站每月煞車（規則 6.16，2026-12-22 Camilla 選甲）：放在每人上限後面，被擋的人不吃全站額度；記帳連不上也不打
+  const can = await googleTry("autocomplete");
+  if (can !== "ok") { fail(can === "used_up" ? "used_up" : "store_unavailable"); return NextResponse.json({ suggestions: demoSuggestions(parsed.data.input), degraded: brakeDegraded(can) }); }
 
   try {
     // 埋點：真的打出去一次就記一次（成本模型、F3）

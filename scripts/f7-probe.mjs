@@ -10,6 +10,7 @@
  * 執行：node scripts/f7-probe.mjs
  */
 import { readFileSync } from "node:fs";
+import { takeGoogle } from "./places-lib.mjs"; // 路線跟網站記同一本帳（規則 6.16）
 
 const env = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
 const KEY = env.match(/^GOOGLE_MAPS_API_KEY=(.+)$/m)?.[1]?.trim();
@@ -62,6 +63,7 @@ const FIELD_MASK = [
 ].join(",");
 
 async function computeRoutes(origin, destination, languageCode, departureTime) {
+  await takeGoogle("routes");
   const res = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
     method: "POST",
     headers: {
