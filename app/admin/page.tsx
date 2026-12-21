@@ -541,7 +541,7 @@ const RUN_COLUMNS: [string, string][] = [
   ["時間", ""], ["來源", ""], ["結果", ""],
   ["天", ""], ["地點", "讀出幾個地點"], ["要確認", "標黃的地點（名字對不上，或離太遠）"], ["讀不懂", "AI 讀不懂、放成自訂項目的行"],
   ["確認沒錯", PASTE_EVENTS.confirm], ["換候選", PASTE_EVENTS.pick], ["刪掉", "刪掉匯入的地點；括號是其中原本標黃的"],
-  ["自己加", PASTE_EVENTS.add], ["復原", PASTE_EVENTS.undo], ["到結果", "走到比價結果；括號是那時還剩幾個黃色沒確認"], ["花費", "AI 估計美元；括號是免費或付費金鑰，「?」＝Vercel 沒設 GEMINI_KEY_TIER"], ["秒", "從送出到讀完"],
+  ["自己加", PASTE_EVENTS.add], ["復原", PASTE_EVENTS.undo], ["到結果", "走到比價結果；括號是那時還剩幾個黃色沒確認"], ["花費", "AI 估計美元；括號是 Claude，或 Gemini 的免費／付費金鑰；「?」＝用 Gemini 但 Vercel 沒設 GEMINI_KEY_TIER"], ["秒", "從送出到讀完"],
 ];
 
 /** 指標的燈號：要處理（紅）＞次數太少（灰）＞正常（綠）。花費沒有門檻，不顯示 */
@@ -618,7 +618,7 @@ function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
                   <td className="py-1 pr-2">{a(r, "add") || ""}</td>
                   <td className="py-1 pr-2">{a(r, "undo") ? "✓" : ""}</td>
                   <td className="py-1 pr-2">{a(r, "result") ? `✓${a(r, "pending_left") ? `（剩黃 ${a(r, "pending_left")}）` : ""}` : ""}</td>
-                  <td className="py-1 pr-2">{r.usd !== undefined ? `$${r.usd.toFixed(4)}` : ""}{r.keyTier ? `（${r.keyTier === "free" ? "免費" : r.keyTier === "paid" ? "付費" : "?"}）` : ""}</td>
+                  <td className="py-1 pr-2">{r.usd !== undefined ? `$${r.usd.toFixed(4)}` : ""}{r.keyTier ? `（${r.keyTier === "free" ? "免費" : r.keyTier === "paid" ? "付費" : r.keyTier === "claude" ? "Claude" : "?"}）` : ""}</td>
                   <td className="py-1 pr-2">{r.sec}</td>
                 </tr>
               ))}
