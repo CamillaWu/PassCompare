@@ -95,7 +95,7 @@ export interface Period { kind: "day" | "week" | "month"; idx: number[]; dates: 
 /**
  * 把選的時間切成一段一段（規則 7.9、7.10 共用，2026-12-22 Camilla：30 天以上「日期會變得很長」）：
  * 「今天」「7 天」每天一段、至少 7 天（她要「至少一週、一週每天」）；30 天每 7 天一段（從今天往回切）；
- * 90 天、全部照月曆每月一段。這樣最多 13 段，漏斗不會拖 30 列、次數表不會擠 30 欄。新的在前
+ * 90 天、全部照月曆每月一段。這樣最多 14 段（400 天跨 14 個月曆月），漏斗不會拖 30 列、次數表不會擠 30 欄。新的在前
  */
 export function periods(days: string[], range: number): Period[] {
   const kind = range >= 90 ? "month" : range >= 30 ? "week" : "day";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { InfoTip } from "@/components/ui/info-tip";
 import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-labels";
@@ -61,7 +61,7 @@ export default function AdminPage() {
     setColdQueue(undefined);
   };
   return (
-    <main className={`mx-auto px-4 py-16 space-y-4 ${admin ? "max-w-3xl" : "max-w-sm"}`}>
+    <main className={`mx-auto px-4 py-16 space-y-4 ${admin ? "max-w-5xl" : "max-w-sm"}`}>
       <h1 className="text-xl font-semibold text-slate-900">管理者</h1>
       {!admin && (
         <form onSubmit={submit} className="space-y-3">
@@ -345,15 +345,16 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
     ...Object.keys(LINKS).map(k => `link:${k}`), ...Object.keys(CALLS).map(k => `call:${k}`),
   ];
   const cols = countColumns(src.days, src.counts, range, tableKeys);
-  // 項目名稱欄 9rem（手機只剩這麼寬，名稱可換行）；一欄一天 3rem、一欄一週 6.5rem（「12/09～12/15」）、一欄一月 4rem
-  const labelW = "9rem", colW = range >= 90 ? "4rem" : range >= 30 ? "6.5rem" : "3rem";
+  // 項目名稱欄 9rem（手機只剩這麼寬，名稱可換行）；一欄一天 3rem、一欄一週 6.5rem（「12/09～12/15」）、一欄一月 3.5rem。
+  // 後台主要在電腦看（2026-12-22 Camilla）：/admin 改 max-w-5xl，13 個月＋合計在電腦上不用捲就放得下
+  const labelW = "9rem", colW = range >= 90 ? "3.5rem" : range >= 30 ? "6.5rem" : "3rem";
   const rows = (title: string, items: { key: string; label: string }[], note?: string) => (
     <section className="space-y-1">
       <h2 className="text-base font-semibold text-slate-900">{title}</h2>
       {note && <p className="text-xs text-slate-500">{note}</p>}
       {/* 手機放不下就左右滑，項目名稱那欄固定（sticky）才看得出是哪一列 */}
       {/* 一打開就捲到最右（最新），手機上先看到今天，往左滑才是舊的 */}
-      <div className="overflow-x-auto" ref={el => { if (el) el.scrollLeft = el.scrollWidth; }}>
+      <ScrollToEnd watch={`${range}-${cols.length}`}>
         {/* 固定欄寬，四張表的欄才上下對齊（自動欄寬會照各表內容各算各的） */}
         <table className="w-full table-fixed text-sm" style={{ minWidth: `calc(${labelW} + ${cols.length + 1} * ${colW})` }}>
           <colgroup>
@@ -381,7 +382,7 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollToEnd>
     </section>
   );
   // 每排一次行程平均打幾次外部服務：用「加了第一個地點」當作排了一次行程（成本模型要的數字）
@@ -441,6 +442,13 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
         trips ? `這段時間平均每排一次行程打 ${(calls / trips).toFixed(1)} 次（總呼叫 ${calls} ÷ 加了第一個地點 ${trips}）` : undefined)}
     </div>
   );
+}
+
+/** 左右捲動的框，換時間範圍後捲到最右（最新的那欄）；手機上才會捲得動，電腦放得下就沒差 */
+function ScrollToEnd({ watch, children }: { watch: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ref.current) ref.current.scrollLeft = ref.current.scrollWidth; }, [watch]);
+  return <div ref={ref} className="overflow-x-auto">{children}</div>;
 }
 
 /** 每天的漏斗在手機上的欄名（全名放不下） */
