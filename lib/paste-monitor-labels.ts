@@ -32,7 +32,8 @@ export interface PasteRun {
   /** ok／unreadable／gemini_error／place_error／place_timeout／no_maps_key／too_long／link_<原因> */
   status: string;
   model?: string;
-  /** 免費或付費金鑰：照 Vercel 環境變數 GEMINI_KEY_TIER（free／paid），沒設寫 unknown。金鑰本身看不出是哪一種 */
+  /** Claude 讀的寫 claude；Gemini 讀的照 Vercel 環境變數 GEMINI_KEY_TIER（free／paid），沒設寫 unknown（金鑰本身看不出是哪一種）。
+   *  2026-12-22 起 /admin 把 claude 顯示成「Claude」：以前一律落到「?」，看起來像沒設好 */
   keyTier?: string;
   admin: boolean;
   days?: number;
