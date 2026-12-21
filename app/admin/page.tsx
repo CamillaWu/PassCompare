@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { InfoTip } from "@/components/ui/info-tip";
 import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-labels";
 import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
 import { PASTE_EVENTS, PASTE_GROUPS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteMetric, type PasteRunRow } from "@/lib/paste-monitor-labels";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
-import { FEW_TABS, TABS_SINCE, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
+import { FEW_TABS, TABS_SINCE, columnSum, countColumns, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
 import type { AdminMonitor, Verdict } from "@/lib/monitor/verdict";
 import { wordDiff, type ChangePair, type Seg } from "@/lib/monitor/word-diff";
@@ -60,7 +60,6 @@ export default function AdminPage() {
     setMonitor(undefined);
     setColdQueue(undefined);
   };
-  // 登入後放寬到 5xl（2026-12-22）：後台 Camilla 主要用電腦看，3xl 時貼上行程明細最右幾欄要左右捲才看得到
   return (
     <main className={`mx-auto px-4 py-16 space-y-4 ${admin ? "max-w-5xl" : "max-w-sm"}`}>
       <h1 className="text-xl font-semibold text-slate-900">管理者</h1>
@@ -338,20 +337,52 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
   const worstPrev = worst ? all.rows[all.rows.indexOf(worst) - 1] : undefined;
   const capped = src.cappedDays.filter(d => src.days.indexOf(d) < n);
 
+  // 規則 7.10（2026-12-21 Camilla 選甲）：一欄一段時間、最舊在左、最右合計；四張表用同一組欄，上下對得齊。
+  // 合計＝表上這幾欄加總（選「今天」時表上有 7 天，合計只算今天會對不起來）
+  const tableKeys = [
+    ...Object.keys(STEPS).map(k => `step:${k}`), "step:result_sample",
+    ...PLACE_BUCKETS.map(b => `places:${b}`), ...DAY_BUCKETS.map(b => `days:${b}`),
+    ...Object.keys(LINKS).map(k => `link:${k}`), ...Object.keys(CALLS).map(k => `call:${k}`),
+  ];
+  const cols = countColumns(src.days, src.counts, range, tableKeys);
+  // 項目名稱欄 9rem（手機只剩這麼寬，名稱可換行）；一欄一天 3rem、一欄一週 6.5rem（「12/09～12/15」）、一欄一月 3.5rem。
+  // 後台主要在電腦看（2026-12-22 Camilla）：/admin 改 max-w-5xl，13 個月＋合計在電腦上不用捲就放得下
+  const labelW = "9rem", colW = range >= 90 ? "3.5rem" : range >= 30 ? "6.5rem" : "3rem";
   const rows = (title: string, items: { key: string; label: string }[], note?: string) => (
     <section className="space-y-1">
       <h2 className="text-base font-semibold text-slate-900">{title}</h2>
       {note && <p className="text-xs text-slate-500">{note}</p>}
-      <table className="w-full text-sm">
-        <tbody>
-          {items.map(({ key, label }) => (
-            <tr key={key} className="border-b border-slate-100">
-              <td className="py-1.5 pr-3 text-slate-800">{label}</td>
-              <td className="py-1.5 px-1 text-right tabular-nums text-slate-700">{sum(key) || "·"}</td>
+      {/* 手機放不下就左右滑，項目名稱那欄固定（sticky）才看得出是哪一列 */}
+      {/* 一打開就捲到最右（最新），手機上先看到今天，往左滑才是舊的 */}
+      <ScrollToEnd watch={`${range}-${cols.length}`}>
+        {/* 固定欄寬，四張表的欄才上下對齊（自動欄寬會照各表內容各算各的） */}
+        <table className="w-full table-fixed text-sm" style={{ minWidth: `calc(${labelW} + ${cols.length + 1} * ${colW})` }}>
+          <colgroup>
+            <col style={{ width: labelW }} />
+            {cols.map(c => <col key={c.label} style={{ width: colW }} />)}
+            <col style={{ width: colW }} />
+          </colgroup>
+          <thead>
+            <tr className="border-b border-slate-200 text-xs text-slate-500">
+              <th className="sticky left-0 bg-background py-1 pr-3 text-left font-normal" />
+              {cols.map(c => <th key={c.label} className="whitespace-nowrap py-1 px-1.5 text-right font-normal">{c.label}</th>)}
+              <th className="whitespace-nowrap bg-slate-100 py-1 px-1.5 text-right font-normal">合計</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map(({ key, label }) => (
+              <tr key={key} className="border-b border-slate-100">
+                <td className="sticky left-0 bg-background py-1.5 pr-2 text-slate-800">{label}</td>
+                {cols.map(c => {
+                  const v = columnSum(src.counts, key, c.idx);
+                  return <td key={c.label} className={`py-1.5 px-1.5 text-right tabular-nums ${v ? "text-slate-700" : "text-slate-300"}`}>{v || "·"}</td>;
+                })}
+                <td className="bg-slate-100 py-1.5 px-1.5 text-right font-semibold tabular-nums text-slate-800">{cols.reduce((t, c) => t + columnSum(src.counts, key, c.idx), 0) || "·"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollToEnd>
     </section>
   );
   // 每排一次行程平均打幾次外部服務：用「加了第一個地點」當作排了一次行程（成本模型要的數字）
@@ -413,6 +444,13 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
   );
 }
 
+/** 左右捲動的框，換時間範圍後捲到最右（最新的那欄）；手機上才會捲得動，電腦放得下就沒差 */
+function ScrollToEnd({ watch, children }: { watch: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ref.current) ref.current.scrollLeft = ref.current.scrollWidth; }, [watch]);
+  return <div ref={ref} className="overflow-x-auto">{children}</div>;
+}
+
 /** 每天的漏斗在手機上的欄名（全名放不下） */
 const SHORT_STEPS = ["開首頁", "加地點", "排 3 個", "看結果"];
 
@@ -424,16 +462,17 @@ const SHORT_STEPS = ["開首頁", "加地點", "排 3 個", "看結果"];
 function DailyFunnel({ src, range }: { src: TrackSummary; range: number }) {
   const list = dailyFunnel(src, range);
   if (!list.length) return null;
-  const weekly = range >= 90;
+  // 7 天以內每天、30 天每週、90 天以上每月（periods）
+  const unit = range >= 90 ? "月" : range >= 30 ? "週" : "天";
   const cols = "grid grid-cols-[4.5rem_repeat(4,minmax(0,1fr))_2.5rem] sm:grid-cols-[9rem_repeat(4,minmax(0,1fr))_3.5rem] items-center gap-1";
   return (
     <section className="space-y-1">
-      <h2 className="text-base font-semibold text-slate-900">{weekly ? "每週的漏斗" : "每天的漏斗"}</h2>
+      <h2 className="text-base font-semibold text-slate-900">{`每${unit}的漏斗`}</h2>
       <p className="text-xs text-slate-500">
-        {TABS_SINCE.slice(5).replace("-", "/")} 起：那{weekly ? "週" : "天"}開了首頁的分頁走到第幾步，橫條＝占那{weekly ? "週" : "天"}第 1 步幾 %。之前沒有分頁編號，灰色是那{weekly ? "週" : "天"}每一步的次數（不是同一批人，不算走完率）
+        {TABS_SINCE.slice(5).replace("-", "/")} 起：那{unit}開了首頁的分頁走到第幾步，橫條＝占那{unit}第 1 步幾 %。之前沒有分頁編號，灰色是那{unit}每一步的次數（不是同一批人，不算走完率）
       </p>
       <div className={`${cols} text-xs text-slate-500`}>
-        <span>{weekly ? "週" : "日期"}</span>
+        <span>{unit === "天" ? "日期" : unit}</span>
         {/* 手機放不下全名又不想用「…」（她 12-08 的偏好），改寫短名 */}
         {Object.values(STEPS).map((label, i) => <span key={label}><span className="hidden sm:inline">{i + 1}. {label}</span><span className="sm:hidden">{SHORT_STEPS[i]}</span></span>)}
         <span className="text-right">走完</span>
