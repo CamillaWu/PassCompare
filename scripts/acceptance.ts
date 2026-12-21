@@ -3400,7 +3400,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const src = inputDrifts(rows, now).find(d => d.kind === "來源")!;
     check("來源：截圖 20% → 50%，變 30 點，提醒", src.alerts.some(s => s.label === "截圖" && Math.abs(s.shift - 0.3) < 1e-9), JSON.stringify(src.shares));
     const a = driftAlerts(rows, now).filter(x => x.kind === "input");
-    check("輸入的提醒不算要處理", a.length > 0 && a.every(x => !x.todo) && a.some(x => x.text.includes("截圖 20% → 50%")));
+    check("輸入的提醒不算要處理；每種分類只列變最多的一類（同樣多列變多的）", a.length > 0 && a.every(x => !x.todo) && a.filter(x => x.text.startsWith("來源")).length === 1 && a.some(x => x.text.includes("截圖 20% → 50%")));
     const reg = inputDrifts(rows, now, k2 => (k2 === "hokkaido" ? "北海道" : k2)).find(d => d.kind === "地區")!;
     check("地區：之前沒記的紀錄不放進占比，前 4 週 0 筆 → 次數太少、不提醒", reg.nPrior === 0 && reg.few && reg.alerts.length === 0 && reg.shares[0].label === "北海道");
     const fewRows = rows.slice(0, 50);

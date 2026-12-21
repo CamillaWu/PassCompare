@@ -115,7 +115,9 @@ export function driftAlerts(rows: PasteRunRow[], now = new Date(), regionName?: 
     if (q.alert) out.push({ kind: "quality", todo: true, text: `${q.label}：前 4 週 ${pct(q.prior.value!)} → 這週 ${pct(q.now.value!)}（變差 ${pts(q.worse!)}，門檻 ${pts(QUALITY_DROP)}）` });
   }
   for (const d of inputDrifts(rows, now, regionName)) {
-    for (const s of d.alerts) out.push({ kind: "input", todo: false, text: `${d.kind}變了：${s.label} ${pct(s.prior)} → ${pct(s.now)}（${s.shift > 0 ? "多" : "少"} ${pts(s.shift)}）` });
+    // 每種分類只列變最多的一類：占比加起來是 100%，「文字少 30 點」和「截圖多 30 點」是同一件事，列兩次像兩件
+    const top = [...d.alerts].sort((a, b) => Math.round((Math.abs(b.shift) - Math.abs(a.shift)) * 1000) || b.shift - a.shift).slice(0, 1); // 一樣多時列變多的那類（新出現的東西比較值得看）
+    for (const s of top) out.push({ kind: "input", todo: false, text: `${d.kind}變了：${s.label} ${pct(s.prior)} → ${pct(s.now)}（${s.shift > 0 ? "多" : "少"} ${pts(s.shift)}）` });
   }
   return out;
 }

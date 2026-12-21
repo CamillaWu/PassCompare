@@ -579,13 +579,17 @@ function DriftBox({ runs, regionName }: { runs: PasteRunRow[]; regionName: (k: s
 /** 每個指標一條 8 週小長條（規則 1.18）：舊的在左、這週在最右；這週變差超過門檻標紅，次數太少的格子淡灰 */
 function WeekBars({ t }: { t?: QualityTrend }) {
   if (!t) return null;
+  const vals = t.weeks.flatMap(w => (w.value === null ? [] : [w.value]));
+  const lo = Math.min(...vals), hi = Math.max(...vals);
   const tip = t.weeks.map((w, i) => `${i === WEEKS - 1 ? "這週" : `${WEEKS - 1 - i} 週前`}：${w.value === null ? "沒資料" : `${Math.round(w.value * 100)}%`}${w.few && w.value !== null ? "（次數太少）" : ""}`).join("\n");
   return (
     <span className="flex h-6 items-end gap-0.5" title={tip}>
       {t.weeks.map((w, i) => {
         const last = i === WEEKS - 1;
         const color = w.value === null ? "bg-slate-100" : last ? (t.alert ? "bg-red-600" : w.few ? "bg-blue-200" : "bg-blue-600") : w.few ? "bg-slate-200" : "bg-slate-400";
-        return <i key={i} className={`block w-2 ${color}`} style={{ height: `${w.value === null ? 2 : Math.max(2, Math.round(w.value * 24))}px` }} />;
+        // 高度照這 8 週自己的最低到最高拉開：93% 和 97% 照 0～100% 畫幾乎一樣高，看不出變化（實際數字滑過看）
+        const h = w.value === null ? 2 : 4 + Math.round(((w.value - lo) / (hi - lo || 1)) * 20);
+        return <i key={i} className={`block w-2 ${color}`} style={{ height: `${h}px` }} />;
       })}
     </span>
   );
