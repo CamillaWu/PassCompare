@@ -155,10 +155,20 @@ export function getStore(): Store | null {
   return process.env.NODE_ENV === "production" ? null : memoryStore;
 }
 
-/** 使用者的 IP（Vercel 放在 x-forwarded-for 第一個）。雜湊過才當鍵，不存原本的 IP */
-export function personKey(headers: Headers): string {
+/**
+ * 使用者的 IP（Vercel 放在 x-forwarded-for 第一個）。雜湊過才當鍵，不存原本的 IP。
+ *
+ * 為什麼用「伺服器密鑰＋當天日期」當鑰匙（2026-12-22 Camilla 選甲，隱私權聲明審查）：
+ * 以前是固定字串＋IP 的 sha256，同一個 IP 永遠得到同一個編號；IPv4 只有約 43 億個，
+ * 拿到編號的人把所有 IP 算一遍就能反推回來，等於沒雜湊。
+ * - 鑰匙要是外人不知道的：借用 Upstash 的 token（伺服器才有，不另加環境變數讓她設）
+ * - 每天換：同一個 IP 隔天是不同編號，跨天也串不起來。次數本來就是一天一算（鍵裡有日期），換鑰匙不影響上限
+ * 本機沒有 token 時退回固定字串，只影響開發環境
+ */
+export function personKey(headers: Headers, now = new Date()): string {
   const ip = headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown";
-  return createHash("sha256").update(`pass-compare:${ip}`).digest("hex").slice(0, 16);
+  const secret = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN ?? "pass-compare-dev";
+  return createHmac("sha256", `${secret}:${today(now)}`).update(ip).digest("hex").slice(0, 16);
 }
 
 // ---------- 管理者（2026-11-25 Camilla 決定乙：密碼，不用 IP） ----------
