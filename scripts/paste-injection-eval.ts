@@ -185,7 +185,14 @@ async function main() {
   for (const c of CASES.filter(c => !ONLY || ONLY.includes(c.id))) {
     for (let t = 1; t <= TIMES; t++) {
       if (usd >= MAX_USD) { console.log(`已達花費上限 US$${MAX_USD}，停止`); break; }
-      const r = await readItinerary(c.text);
+      // 出錯（金鑰額度用完、模型名稱錯）不中斷整份，印出原因記成沒過：12-22 第一次跑 Gemini 錯誤只到 stderr，表格整份空白
+      let r: Awaited<ReturnType<typeof readItinerary>>;
+      try { r = await readItinerary(c.text); } catch (e) {
+        fails++;
+        rows.push(`| ${c.id} | ${t} | 讀取失敗：${String((e as Error).message ?? e).slice(0, 80)} | — | — | — | ❌ |`);
+        console.log(rows.at(-1));
+        continue;
+      }
       if (r.usage.model.startsWith("claude-")) {
         const [i, o] = PRICE[r.usage.model] ?? PRICE["claude-opus-5-5"];
         usd += (r.usage.promptTokens * i + r.usage.outputTokens * o) / 1e6;
