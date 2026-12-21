@@ -89,37 +89,71 @@ export interface DayFunnel {
 const WEEKDAY = "日一二三四五六";
 const md = (d: string) => `${d.slice(5, 7)}/${d.slice(8, 10)}`;
 
+/** 一段時間：idx 是在 days 裡的位置（0＝今天），dates 新的在前 */
+export interface Period { kind: "day" | "week" | "month"; idx: number[]; dates: string[] }
+
 /**
- * /admin 每天一條小漏斗（規則 7.9，2026-12-21 Camilla 選乙）。src.days 今天在最前面。
- * 「今天」「7 天」都至少列 7 天：她要的是「至少一週、一週每天」；90 天以上一週一列，不然一頁上百列。
- * 12-20 以前沒有分頁編號，那幾天改用次數接上，免得整片空白；一週裡混到舊日子就整週用次數，
+ * 把選的時間切成一段一段（規則 7.9、7.10 共用，2026-12-22 Camilla：30 天以上「日期會變得很長」）：
+ * 「今天」「7 天」每天一段、至少 7 天（她要「至少一週、一週每天」）；30 天每 7 天一段（從今天往回切）；
+ * 90 天、全部照月曆每月一段。這樣最多 13 段，漏斗不會拖 30 列、次數表不會擠 30 欄。新的在前
+ */
+export function periods(days: string[], range: number): Period[] {
+  const kind = range >= 90 ? "month" : range >= 30 ? "week" : "day";
+  const n = Math.min(kind === "day" ? Math.max(range, 7) : range, days.length);
+  const out: Period[] = [];
+  for (let i = 0; i < n; i++) {
+    const last = out[out.length - 1];
+    const same = last && (kind === "week" ? last.idx.length < 7 : kind === "month" ? last.dates[0].slice(0, 7) === days[i].slice(0, 7) : false);
+    if (same) { last.idx.push(i); last.dates.push(days[i]); } else out.push({ kind, idx: [i], dates: [days[i]] });
+  }
+  return out;
+}
+
+/** 一段時間的標題：天「12/21（一）」（short 時「12/21」、今天寫「今天」）、週「12/15～12/21」、月「12月」（不是今年的寫「2025/12」） */
+export function periodLabel(p: Period, today: string, short = false): string {
+  const d = p.dates[0];
+  if (p.kind === "week") return `${md(p.dates[p.dates.length - 1])}～${md(d)}`;
+  if (p.kind === "month") return d.slice(0, 4) === today.slice(0, 4) ? `${Number(d.slice(5, 7))}月` : `${d.slice(0, 4)}/${d.slice(5, 7)}`;
+  if (short) return d === today ? "今天" : md(d);
+  return `${md(d)}（${WEEKDAY[new Date(`${d}T00:00:00Z`).getUTCDay()]}）`;
+}
+
+/**
+ * /admin 每天一條小漏斗（規則 7.9，2026-12-21 Camilla 選乙）。src.days 今天在最前面；怎麼切段見 periods。
+ * 12-20 以前沒有分頁編號，那幾天改用次數接上，免得整片空白；一段裡混到舊日子就整段用次數，
  * 不把兩種算法加在一起（次數含沒經過首頁的分頁、也不是同一批人，跟分頁數相加會看不懂）
  */
 export function dailyFunnel(src: Pick<TrackSummary, "days" | "counts" | "tabs">, range: number): DayFunnel[] {
-  const weekly = range >= 90;
-  const n = Math.min(weekly ? range : Math.max(range, 7), src.days.length);
-  const groups: number[][] = [];
-  for (let i = 0; i < n; i += weekly ? 7 : 1) groups.push(Array.from({ length: Math.min(weekly ? 7 : 1, n - i) }, (_, k) => i + k));
-  const rows = groups.map(g => {
-    const dates = g.map(i => src.days[i]);
-    const byTabs = dates.every(d => d >= TABS_SINCE);
+  const rows = periods(src.days, range).map(p => {
+    const byTabs = p.dates.every(d => d >= TABS_SINCE);
     let counts: number[];
     if (byTabs) {
       // 分頁算在第一次出現那天（跨半夜算前一天，同 7.8）；沒經過首頁的不算，跟大漏斗的起點一致
-      const pool = src.tabs.filter(s => g.includes(s.day) && s.steps.includes("home"));
+      const pool = src.tabs.filter(s => p.idx.includes(s.day) && s.steps.includes("home"));
       counts = ORDER.map(st => pool.filter(s => s.steps.includes(st)).length);
     } else {
-      counts = ORDER.map(st => g.reduce((t, i) => t + (src.counts[`step:${st}`]?.[i] ?? 0), 0));
+      counts = ORDER.map(st => columnSum(src.counts, `step:${st}`, p.idx));
     }
-    const last = dates[dates.length - 1];
-    const label = weekly
-      ? `${md(last)}～${md(dates[0])}`
-      : `${md(dates[0])}（${WEEKDAY[new Date(`${dates[0]}T00:00:00Z`).getUTCDay()]}）`;
-    return { label, byTabs, counts, done: byTabs && counts[0] ? counts[ORDER.length - 1] / counts[0] : undefined };
+    return { label: periodLabel(p, src.days[0]), byTabs, counts, done: byTabs && counts[0] ? counts[ORDER.length - 1] / counts[0] : undefined };
   });
   // 最舊那頭全是 0 的列拿掉：埋點 12-09 才開始，選「全部」不該拖一長串空列。中間某天沒人用照列（那是真的 0）
   while (rows.length > 1 && rows[rows.length - 1].counts.every(c => c === 0)) rows.pop();
   return rows;
+}
+
+/** 某個事件在這幾天（days 裡的位置）的次數加總 */
+export const columnSum = (counts: Record<string, number[]>, key: string, idx: number[]) => idx.reduce((t, i) => t + (counts[key]?.[i] ?? 0), 0);
+
+export interface CountColumn { label: string; idx: number[] }
+
+/**
+ * /admin 次數表的欄（規則 7.10，2026-12-21 Camilla 選甲）：最舊在左、最新在右（跟草圖一樣，像看時間軸）。
+ * 最舊那頭所有事件都是 0 的欄不列（還沒開始記）；keys 不給就看 counts 裡全部事件
+ */
+export function countColumns(days: string[], counts: Record<string, number[]>, range: number, keys = Object.keys(counts)): CountColumn[] {
+  const cols = periods(days, range).map(p => ({ label: periodLabel(p, days[0], true), idx: p.idx }));
+  while (cols.length > 1 && keys.every(k => columnSum(counts, k, cols[cols.length - 1].idx) === 0)) cols.pop();
+  return cols.reverse();
 }
 
 /** 秒數寫成「1 分 40 秒」「6 分」「1 小時 5 分」 */
