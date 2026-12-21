@@ -39,6 +39,7 @@ import { ROOT, MODEL, TICKETS, buildPrompt, callAI, requireEnv, toPass, spent, t
 import { checkUnits, norm, type Unit } from "../extract/autocheck";
 import { ITEMS } from "../extract/pipeline";
 import { fetchPage, termsLinks } from "../extract/region-pages";
+import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../../lib/background/official-domain";
 import { toSearchResults, type CityData } from "../../lib/mock/data";
 import { SearchResultsSchema, type Attraction, type Pass } from "../../lib/types/schema";
 import { today, thisMonth } from "../../lib/limits";
@@ -211,13 +212,13 @@ async function askRead(step: string, key: string, parts: Part[]): Promise<RawJso
 }
 
 /** 抓官網：存進批次資料夾，重跑時不再抓（對話模式會重跑好幾次） */
-async function cachedPage(url: string): Promise<{ text: string; html: string; error?: string }> {
+async function cachedPage(url: string): Promise<{ text: string; html: string; error?: string; finalUrl?: string }> {
   const dir = join(RUN, "pages");
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${Buffer.from(url).toString("base64url").slice(0, 120)}.json`);
   if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"));
   const p = await fetchPage(url);
-  const out = { text: p.text, html: p.html, ...(p.error ? { error: p.error } : {}) };
+  const out = { text: p.text, html: p.html, ...(p.error ? { error: p.error } : {}), ...(p.finalUrl ? { finalUrl: p.finalUrl } : {}) };
   writeFileSync(file, JSON.stringify(out));
   return out;
 }
@@ -234,16 +235,20 @@ async function readOne(fam: Found["passes"][number], variant: string | undefined
   const name = variant ? `${fam.name}（${variant}）` : fam.name;
   // ② 抓官網＋往下一層條款頁
   const queue = [...new Set(fam.urls.filter(isOfficialUrl))].slice(0, 3);
+  // 規則 8.7：這張票的白名單＝找票那步給的官方網址的網域。之後抓的頁、轉址落點、購買連結都只能在這裡面，
+  // 網頁裡藏的話就算把 AI 帶去別的網站，程式也不收（間接提示詞注入，資安清單第 3、5 條）
+  const allowed = allowedHosts(queue);
   const pages: { id: string; url: string; text: string }[] = [];
   for (let i = 0; i < queue.length && pages.length < 6; i++) {
     const p = await cachedPage(queue[i]);
     if (!p.text) { log.push(`${name}：${queue[i]} 抓不到（${p.error ?? "沒內容"}）`); continue; }
+    if (p.finalUrl && !onAllowedHost(p.finalUrl, allowed)) { log.push(`${name}：${queue[i]} 轉址到白名單外（${p.finalUrl}），不收`); continue; }
     const head = p.text.slice(0, 3000);
     if (NOT_FOUND.test(head)) { log.push(`${name}：${queue[i]} 找不到頁面`); continue; }
     if (ENDED.test(head)) { log.push(`${name}：${queue[i]} 寫停售，整張不讀`); return null; }
     if (pages.some(q => q.text === p.text)) continue;
     pages.push({ id: `page_${pages.length + 1}`, url: queue[i], text: p.text });
-    if (i < 3 && p.html) for (const l of termsLinks(p.html, queue[i])) if (!queue.includes(l) && isOfficialUrl(l)) queue.push(l);
+    if (i < 3 && p.html) for (const l of termsLinks(p.html, queue[i])) if (!queue.includes(l) && isOfficialUrl(l) && onAllowedHost(l, allowed)) queue.push(l);
   }
   if (!pages.length) { log.push(`${name}：官網一頁都抓不到，不讀`); return null; }
   // 註冊成一張臨時的票（跟 region-contracts 同一個做法），lib 的 buildPrompt／toPass 才能照常用
@@ -262,8 +267,12 @@ async function readOne(fam: Found["passes"][number], variant: string | undefined
   const texts = new Map(pages.map(p => [p.id, norm(p.text)] as [string, string | null]));
   const units = checkUnits(a, b, texts, ITEMS);
   log.push(`${name}：規則 ${units.length} 條，檢查全過 ${units.filter(u => u.passed).length} 條`);
-  const pass = conservative(key, a, units, log);
-  if (!pass) return null;
+  const kept = conservative(key, a, units, log);
+  if (!kept) return null;
+  // 規則 8.7：購買連結不在這張票的官方網域上，只拿掉連結、留管道名稱（資安清單第 5 條）
+  const { channels, dropped } = dropOffDomainLinks(kept.purchaseChannels, allowed);
+  if (dropped) log.push(`${name}：購買連結 ${dropped} 個不在官方網域（${allowed.join("、")}），拿掉連結`);
+  const pass = { ...kept, purchaseChannels: channels };
   return { ...pass, id: `pass_${TAG}_${idx}`, name: pass.name || name, category: fam.kind === "transit_pass" && pass.transportCoverage ? "transport" : pass.category };
 }
 
@@ -315,7 +324,9 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
   }
   // 單程車資：一樣要核對原句。沒過就填 0：交通費估算會偏低，交通票看起來不划算（保守，規則 3）
   let fare = 0;
-  if (found.singleFare && numberIn(found.singleFare.quote, found.singleFare.price) && await quoteOnPage(found.singleFare.url, found.singleFare.quote)) fare = found.singleFare.price;
+  // 規則 8.7：車資那頁要在市區交通票的官方網域上（車資是交通業者公布的）；不在就當沒核對到
+  const transitHosts = allowedHosts(fams.filter(f => f.kind === "transit_pass").flatMap(f => f.urls.filter(isOfficialUrl)));
+  if (found.singleFare && onAllowedHost(found.singleFare.url, transitHosts) && numberIn(found.singleFare.quote, found.singleFare.price) && await quoteOnPage(found.singleFare.url, found.singleFare.quote)) fare = found.singleFare.price;
   log.push(`單程車資：${fare || "沒核對到，填 0"}`);
 
   const c = found.city;

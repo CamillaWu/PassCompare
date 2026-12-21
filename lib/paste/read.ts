@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { createHash } from "node:crypto";
 import { recordCall } from "../track";
 import { z } from "zod";
 
@@ -68,6 +69,16 @@ export function buildPrompt(text: string, withFiles = false): string {
   // 原文裡如果自己寫了結束標記，拿掉，避免提早「關掉」資料區
   const safe = text.split("</行程原文>").join("");
   return `${PROMPT_HEAD}${withFiles ? FILE_NOTE : ""}\n<行程原文>\n${safe}\n</行程原文>`;
+}
+
+/**
+ * 提示詞版本（功能規格規則 1.20，2026-12-22）：提示詞全文算出的 8 碼指紋，文字版與附檔版各一個。
+ * 為什麼用指紋、不用人記的版本號：改一個字指紋就變，不會有「改了提示詞忘記升版」的事。
+ * 為什麼要記：讀錯的那一次，要能重現「當時 AI 看到的是哪一份提示詞」（業界叫決策重現；Langfuse 等工具把提示詞版本接到每筆紀錄也是這個理由），
+ * 換提示詞跟換模型一樣會讓讀出來的結果變（規則 1.16），沒記就分不出是誰造成的
+ */
+export function promptVersion(withFiles: boolean): string {
+  return createHash("sha256").update(withFiles ? PROMPT_HEAD + FILE_NOTE : PROMPT_HEAD).digest("hex").slice(0, 8);
 }
 
 /** 附檔：瀏覽器已經把圖片縮小轉成 JPEG（去掉照片裡的 GPS），PDF 原檔送。data 是 base64 */

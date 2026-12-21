@@ -6,6 +6,8 @@
  *
  * 執行：npm run acceptance
  */
+import { createHash } from "node:crypto";
+import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
@@ -45,10 +47,10 @@ import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { CoverageConditionSchema } from "../lib/types/schema";
-import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
+import { AiOutputSchema, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
-import { MODEL_EXAMS, examProblems, isApprovedModel, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
+import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
@@ -3405,6 +3407,36 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("地區：之前沒記的紀錄不放進占比，前 4 週 0 筆 → 次數太少、不提醒", reg.nPrior === 0 && reg.few && reg.alerts.length === 0 && reg.shares[0].label === "北海道");
     const fewRows = rows.slice(0, 50);
     check("這週不到 20 次：不提醒", inputDrifts(fewRows, now).every(d => d.alerts.length === 0));
+  }
+
+  console.log("\n每次讀行程記下提示詞版本；改了提示詞沒重考不能默默上線（2026-12-22）［規則 1.20］");
+  {
+    const t = promptVersion(false), f = promptVersion(true);
+    check("指紋是 8 碼，文字版與附檔版不同", /^[0-9a-f]{8}$/.test(t) && /^[0-9a-f]{8}$/.test(f) && t !== f, `${t} ${f}`);
+    check("同一份提示詞，每次算都一樣", promptVersion(false) === t);
+    check("提示詞改一個字，指紋就變", createHash("sha256").update(PROMPT_HEAD + " ").digest("hex").slice(0, 8) !== t);
+    const exam: ModelExam = { model: "x", label: "x", date: "2026-12-22", code: "x", text: { ok: 9, total: 10 }, files: { ok: 9, total: 10 }, prompt: { text: t, files: f } };
+    check("考試時的提示詞跟現在一樣：沒問題", promptMismatch({ text: t, files: f }, [exam]).length === 0);
+    check("提示詞改過、沒交代：列出來", promptMismatch({ text: "00000000", files: f }, [exam]).join() === "x");
+    check("沒記考試時的提示詞：也列出來（不知道就當不一樣）", promptMismatch({ text: t, files: f }, [{ ...exam, prompt: undefined }]).length === 1);
+    check("改過但寫了為什麼、何時補考：放行", promptMismatch({ text: "00000000", files: f }, [{ ...exam, promptDrift: "下次考試補" }]).length === 0);
+    const bad = promptMismatch({ text: t, files: f });
+    check("考過試的清單：每個模型的提示詞都對得上現在的，或寫了沒重考的原因", bad.length === 0, bad.join("、"));
+  }
+
+  console.log("\n背景讀取每張票鎖在自己的官網網域（2026-12-22）［規則 8.7］");
+  {
+    const allowed = allowedHosts(["https://www.kanazawa-bus.jp/pass", "https://kanazawa-bus.jp/en/", "http://evil.example/"]);
+    check("白名單：官方網址的主機名稱、去掉 www、只收 https", allowed.join() === "kanazawa-bus.jp", allowed.join());
+    check("同一個網域的別的頁、子網域：收", onAllowedHost("https://kanazawa-bus.jp/terms", allowed) && onAllowedHost("https://tickets.kanazawa-bus.jp/buy", allowed));
+    check("網頁把 AI 帶去別的網站：不收", !onAllowedHost("https://kanazawa-bus.jp.evil.example/terms", allowed) && !onAllowedHost("https://evil-kanazawa-bus.jp/", allowed));
+    check("http、javascript: 連結：不收", !onAllowedHost("http://kanazawa-bus.jp/", allowed) && !onAllowedHost("javascript:alert(1)", allowed));
+    const ch = dropOffDomainLinks([
+      { kind: "official_site", name: "官網", url: "https://kanazawa-bus.jp/buy" },
+      { kind: "authorized_agent", name: "某平台", url: "https://phish.example/buy" },
+      { kind: "counter", name: "窗口" },
+    ], allowed);
+    check("購買連結不在官方網域：只拿掉連結、管道名稱留著", ch.dropped === 1 && ch.channels!.length === 3 && ch.channels![1].name === "某平台" && !("url" in ch.channels![1]) && ch.channels![0].url === "https://kanazawa-bus.jp/buy");
   }
 
   console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）［規則 6.2］");
