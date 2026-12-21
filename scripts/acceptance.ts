@@ -49,7 +49,7 @@ import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE } from "../lib/track-funnel";
-import { charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun } from "../lib/paste-monitor";
+import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
@@ -3263,10 +3263,36 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("/admin 讀得到這筆與後續動作（剩黃 1，不是 5）", !!row && row.actions.confirm === 1 && row.actions.pick === 1 && row.actions.del === 1 && row.actions.result === 2 && row.actions.pending_left === 1, JSON.stringify(row?.actions));
     check("紀錄裡沒有行程文字、地點名稱、網址欄位", rows.every(r => !("text" in r) && !("name" in r) && !("url" in r)));
     const m = Object.fromEntries(pasteMetrics(rows.filter(r => r.id === id || r.id.startsWith("9999"))).map(x => [x.label, x]));
-    // 手算：成功 1／2；黃 2／10；誤報 對 1／(對 1＋換 1)；準確率 1 −（換 1＋刪 1）÷ 10＝80%
-    check("指標：成功率 50% 標紅、標黃 20% 不紅、誤報 50% 不紅、線上準確率 80% 標紅",
-      m["讀成功率"].value === 0.5 && m["讀成功率"].bad && m["標黃比例"].value === 0.2 && !m["標黃比例"].bad && m["黃色誤報率"].value === 0.5 && !m["黃色誤報率"].bad && m["線上準確率（F12 線上版）"].value === 0.8 && m["線上準確率（F12 線上版）"].bad,
+    // 手算：成功 1／2；黃 2／10；白擔心 對 1／(對 1＋換 1)；讀對 1 −（換 1＋刪 1）÷ 10＝80%
+    check("指標：讀得出來 50% 要處理、要確認 20% 不算、白擔心 50% 不算、讀對 80% 要處理",
+      m["讀得出來的比例"].value === 0.5 && m["讀得出來的比例"].bad && m["要使用者確認的地點"].value === 0.2 && !m["要使用者確認的地點"].bad && m["標黃後其實沒錯"].value === 0.5 && !m["標黃後其實沒錯"].bad && m["讀對的地點"].value === 0.8 && m["讀對的地點"].bad,
       JSON.stringify(pasteMetrics(rows).map(x => [x.label, x.value])));
+  }
+
+  console.log("\n/admin 貼上行程分頁：三組白話指標、次數太少（2026-12-22 Camilla 選乙）［規則 1.15］");
+  {
+    const row = (places: number, pending: number, actions: PasteRunRow["actions"] = {}): PasteRunRow =>
+      ({ id: "x", at: "2026-12-22T01", source: "text", chars: "<500", images: 0, pdfs: 0, docs: 0, status: "ok", admin: false, sec: 5, places, pending, usd: 0.016, actions });
+    // 照 12-22 正式站的樣子：3 次、43 個地點、8 個黃、對 1 換 1
+    const few = pasteMetrics([row(18, 0), row(18, 1, { pick: 1, result: 1, pending_left: 1 }), row(7, 7, { confirm: 1 })]);
+    const by = Object.fromEntries(few.map(x => [x.label, x]));
+    check("六個指標分三組：讀得出來 1 個、讀得對 3 個、滿意與花費 2 個",
+      PASTE_GROUPS.length === 3 && [0, 1, 2].map(g => few.filter(x => x.group === g).length).join() === "1,3,2", JSON.stringify(few.map(x => [x.group, x.label])));
+    check("說明帶實際數字：43 個地點裡 1 個被換掉或刪掉；處理過 2 個黃色、1 個白擔心",
+      by["讀對的地點"].note.includes("43 個地點裡，1 個") && by["標黃後其實沒錯"].note.includes("處理過 2 個黃色，1 個"), by["讀對的地點"].note + "／" + by["標黃後其實沒錯"].note);
+    check("大數字與分子分母分開：98%、42／43", by["讀對的地點"].big === "98%" && by["讀對的地點"].text === "42／43");
+    check("分母少於 20 標次數太少（3 次、2 個黃色），43 個地點不算少",
+      by["讀得出來的比例"].few && by["標黃後其實沒錯"].few && !by["讀對的地點"].few && PASTE_FEW === 20);
+    check("越高越好、越低越好標對；花費不分、不設門檻",
+      by["讀對的地點"].better === "high" && by["要使用者確認的地點"].better === "low" && by["每次花費"].better === undefined && !by["每次花費"].bad);
+    check("怎麼算寫門檻（ⓘ 裡）：讀對低於 90%、白擔心高於 50%",
+      by["讀對的地點"].how.endsWith("低於 90% 要處理") && by["標黃後其實沒錯"].how.endsWith("高於 50% 要處理"), by["讀對的地點"].how);
+    const many = pasteMetrics(Array.from({ length: 20 }, () => row(10, 3, { pick: 3 })));
+    check("20 次、超過門檻：要處理，不是次數太少（要確認 30%、讀對 70%）",
+      many.find(x => x.label === "要使用者確認的地點")!.bad && !many.find(x => x.label === "讀得出來的比例")!.few && many.find(x => x.label === "讀對的地點")!.bad);
+    check("沒有資料：大數字「—」、說明說還沒有", pasteMetrics([]).every(x => x.big === "—") && pasteMetrics([])[0].note === "還沒有人讀過行程");
+  }
+  {
     check("字數級距：0、499、1,999、4,999、5,000", ["0", "<500", "500-2k", "2k-5k", "5k+"].join() === [0, 499, 1999, 4999, 5000].map(charBucket).join());
   }
 
