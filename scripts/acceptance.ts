@@ -48,7 +48,7 @@ import { CoverageConditionSchema } from "../lib/types/schema";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
-import { funnel, inRange, durationLabel, FEW_TABS } from "../lib/track-funnel";
+import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE } from "../lib/track-funnel";
 import { charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun } from "../lib/paste-monitor";
 import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
@@ -3217,6 +3217,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check(`少於 ${FEW_TABS} 個分頁標「人太少」`, f.few && !funnel(Array.from({ length: FEW_TABS }, () => tab(0, ["home"], true))).few);
     check("跳步驟（第 3 步比第 2 步多）時離開數不會是負的", funnel([tab(0, ["home", "three_places"], true)]).rows[2].left === 0);
     check("時間寫成中文：100 秒＝1 分 40 秒、600 秒＝10 分", durationLabel(100) === "1 分 40 秒" && durationLabel(600) === "10 分" && durationLabel(undefined) === "—");
+  }
+
+  console.log("\n/admin 每天一條小漏斗［規則 7.9］");
+  {
+    // 今天 12-22，往前 13 天：12-20 起有分頁編號，12-19 以前只有次數
+    const days = Array.from({ length: 14 }, (_, i) => new Date(Date.UTC(2026, 11, 22 - i)).toISOString().slice(0, 10));
+    const tab = (day: number, steps: TabSession["steps"]): TabSession => ({ day, steps, narrow: true, sec: {} });
+    const tabs: TabSession[] = [
+      tab(0, ["home", "first_place", "three_places", "result"]), tab(0, ["home", "first_place"]), tab(0, ["home"]), tab(0, ["home"]),
+      tab(1, ["home", "first_place"]),
+      tab(1, ["result"]), // 沒經過首頁，不算
+      tab(2, ["home"]),
+    ];
+    const counts = { "step:home": days.map((_, i) => (i === 3 ? 20 : i === 0 ? 99 : 1)), "step:first_place": days.map((_, i) => (i === 3 ? 5 : 0)), "step:result": days.map((_, i) => (i === 3 ? 2 : 0)) };
+    const src = { days, counts, tabs };
+    check("12-20 起才有分頁編號", TABS_SINCE === "2026-12-20");
+    const d7 = dailyFunnel(src, 7);
+    check("7 天：一天一列，今天在最上面，標日期和星期", d7.length === 7 && d7[0].label === "12/22（二）" && d7[6].label === "12/16（三）", JSON.stringify(d7.map(r => r.label)));
+    check("今天：分頁算第一次出現那天，只算開了首頁的；走完率＝看結果 ÷ 開首頁", d7[0].byTabs && d7[0].counts.join() === "4,2,1,1" && d7[0].done === 0.25, JSON.stringify(d7[0]));
+    check("沒經過首頁的分頁不算進那天", d7[1].counts.join() === "1,1,0,0", JSON.stringify(d7[1]));
+    check("12-19 以前用每一步的次數、標成次數、不算走完率", !d7[3].byTabs && d7[3].counts.join() === "20,5,0,2" && d7[3].done === undefined, JSON.stringify(d7[3]));
+    check("選「今天」也至少列 7 天", dailyFunnel(src, 1).length === 7);
+    check("30 天：資料只有 14 天就列 14 列", dailyFunnel(src, 30).length === 14);
+    const w = dailyFunnel(src, 90);
+    check("90 天以上一週一列（7 天加總），標起訖日期", w.length === 2 && w[0].label === "12/16～12/22" && w[1].label === "12/09～12/15", JSON.stringify(w.map(r => r.label)));
+    // 12-20 以前（第 3 天起）只有次數：第 3、4 天有紀錄，之後全空
+    const empty = { days, counts: { "step:home": days.map((_, i) => (i === 3 || i === 4 ? 1 : 0)) }, tabs: [] };
+    check("最舊那頭沒有任何紀錄的列不列（還沒開始記），中間沒人用的日子照列 0", dailyFunnel(empty, 30).length === 5 && dailyFunnel({ ...empty, counts: { "step:home": days.map((_, i) => (i === 3 || i === 8 ? 1 : 0)) } }, 30).length === 9);
+    check("一週裡有 12-20 以前的日子，那週整列用次數", !w[0].byTabs && w[0].counts[0] === 99 + 20 + 5 && w[0].done === undefined, JSON.stringify(w[0]));
   }
 
   console.log("\n貼上行程上線監控（2026-12-11 Camilla 選乙：每次讀行程一筆）［規則 1.15］");

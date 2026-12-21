@@ -7,7 +7,7 @@ import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-la
 import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
 import { PASTE_EVENTS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteRunRow } from "@/lib/paste-monitor-labels";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
-import { FEW_TABS, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
+import { FEW_TABS, TABS_SINCE, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
 import type { AdminMonitor, Verdict } from "@/lib/monitor/verdict";
 import { wordDiff, type ChangePair, type Seg } from "@/lib/monitor/word-diff";
@@ -396,6 +396,7 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
         </>}
         {capped.length > 0 && <p className="text-xs text-amber-800">{capped.join("、")} 分頁數到了每天上限（約 500 個），之後的分頁那天只記次數</p>}
       </section>
+      <DailyFunnel src={src} range={range} />
       {rows("每一步的次數（含沒有分頁編號的舊紀錄）", [
         ...Object.entries(STEPS).map(([k, label], i) => ({ key: `step:${k}`, label: `${i + 1}. ${label}` })),
         { key: "step:result_sample", label: "（另計）看了沒改過的範例結果" },
@@ -408,6 +409,52 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
       {rows("外部服務呼叫次數（成本）", Object.entries(CALLS).map(([k, label]) => ({ key: `call:${k}`, label })),
         trips ? `這段時間平均每排一次行程打 ${(calls / trips).toFixed(1)} 次（總呼叫 ${calls} ÷ 加了第一個地點 ${trips}）` : undefined)}
     </div>
+  );
+}
+
+/** 每天的漏斗在手機上的欄名（全名放不下） */
+const SHORT_STEPS = ["開首頁", "加地點", "排 3 個", "看結果"];
+
+/**
+ * 每天一條小漏斗（規則 7.9，2026-12-21 Camilla 選乙，看過甲（數字表）丙（折線圖））。
+ * 橫條長度＝占那天第 1 步幾 %，所以每列自己比，看得出哪天掉得兇；數字一定寫出來，因為人少時長度幾乎只有全滿或全空。
+ * 12-20 以前只有次數，整列灰色標「次數」、不算走完率
+ */
+function DailyFunnel({ src, range }: { src: TrackSummary; range: number }) {
+  const list = dailyFunnel(src, range);
+  if (!list.length) return null;
+  const weekly = range >= 90;
+  const cols = "grid grid-cols-[4.5rem_repeat(4,minmax(0,1fr))_2.5rem] sm:grid-cols-[9rem_repeat(4,minmax(0,1fr))_3.5rem] items-center gap-1";
+  return (
+    <section className="space-y-1">
+      <h2 className="text-base font-semibold text-slate-900">{weekly ? "每週的漏斗" : "每天的漏斗"}</h2>
+      <p className="text-xs text-slate-500">
+        {TABS_SINCE.slice(5).replace("-", "/")} 起：那{weekly ? "週" : "天"}開了首頁的分頁走到第幾步，橫條＝占那{weekly ? "週" : "天"}第 1 步幾 %。之前沒有分頁編號，灰色是那{weekly ? "週" : "天"}每一步的次數（不是同一批人，不算走完率）
+      </p>
+      <div className={`${cols} text-xs text-slate-500`}>
+        <span>{weekly ? "週" : "日期"}</span>
+        {/* 手機放不下全名又不想用「…」（她 12-08 的偏好），改寫短名 */}
+        {Object.values(STEPS).map((label, i) => <span key={label}><span className="hidden sm:inline">{i + 1}. {label}</span><span className="sm:hidden">{SHORT_STEPS[i]}</span></span>)}
+        <span className="text-right">走完</span>
+      </div>
+      {list.map(d => (
+        <div key={d.label} className={`${cols} text-sm ${d.byTabs ? "" : "opacity-50"}`}>
+          <span className="flex flex-col items-start text-xs text-slate-800 sm:flex-row sm:items-center sm:text-sm">
+            <span className="whitespace-nowrap">{d.label}</span>
+            {!d.byTabs && <span className="rounded bg-slate-200 px-1 text-[10px] text-slate-600 sm:ml-1">次數</span>}
+          </span>
+          {d.counts.map((c, i) => (
+            <div key={i} className="h-5 rounded bg-slate-100">
+              {/* 0 也寫出來（灰字），才分得出「沒人」和「沒資料」 */}
+              {c > 0
+                ? <div className="h-5 min-w-[1.5rem] rounded bg-slate-900 px-1 text-[11px] leading-5 text-white whitespace-nowrap" style={{ width: `${Math.max(d.counts[0] ? (c / d.counts[0]) * 100 : 100, 14)}%` }}>{c}</div>
+                : <span className="px-1 text-[11px] leading-5 text-slate-400">0</span>}
+            </div>
+          ))}
+          <span className="text-right text-xs tabular-nums text-slate-700">{d.done === undefined ? "—" : `${Math.round(d.done * 100)}%`}</span>
+        </div>
+      ))}
+    </section>
   );
 }
 
