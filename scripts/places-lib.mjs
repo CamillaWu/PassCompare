@@ -39,6 +39,27 @@ async function takeMonthly(kind) {
   if (!(used <= GSEARCH_MONTHLY[kind])) throw new Error(`這個月的 Google 文字搜尋（${kind === "popular" ? "含評論數" : "一般"}）已經用到 ${used} 次，超過 ${GSEARCH_MONTHLY[kind]} 的煞車，停止。下個月再跑`);
   return used;
 }
+
+// ───────── Google 其他服務的每月煞車（2026-12-22 規則 6.16） ─────────
+// 網站的自動建議、地點詳情、附近車站、地址轉座標、路線也有全站每月煞車（lib/limits.ts GOOGLE_MONTHLY），
+// 腳本打同一種 Google 服務時要記在同一個計數上，不然腳本加網站可能超過免費額度。數字要跟網站一樣（驗收題會對）
+export const GOOGLE_MONTHLY = { autocomplete: 9500, details: 9500, stations: 4750, geocode: 9500, routes: 9500 };
+/** 跟網站同一個鍵（gmonth:YYYY-MM:種類）。先記再打，超過就丟錯誤停下 */
+export async function takeGoogle(kind) {
+  if (!STORE_URL || !STORE_TOKEN) throw new Error("找不到 Upstash 設定，不打 Google：請把 Vercel 上的 KV_REST_API_URL、KV_REST_API_TOKEN 加進 .env.local");
+  const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date()).slice(0, 7);
+  const key = `gmonth:${month}:${kind}`;
+  const r = await fetch(`${STORE_URL}/pipeline`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${STORE_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify([["INCR", key], ["EXPIRE", key, 40 * 86400]]),
+  });
+  if (!r.ok) throw new Error(`記帳的 Upstash 連不上（HTTP ${r.status}），不打 Google`);
+  const used = Number((await r.json())[0]?.result);
+  if (!(used <= GOOGLE_MONTHLY[kind])) throw new Error(`這個月的 Google ${kind} 已經用到 ${used} 次，超過 ${GOOGLE_MONTHLY[kind]} 次的煞車，停止`);
+  return used;
+}
+
 let announced = false;
 
 export async function searchText(body, fields) {

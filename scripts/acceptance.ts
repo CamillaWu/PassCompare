@@ -40,7 +40,7 @@ import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatch
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
-import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
+import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
@@ -50,7 +50,7 @@ import { redact, MASK } from "../lib/paste/redact";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
-import { DEGRADED, DEMO_PREFIX, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
+import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
 import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
@@ -2123,6 +2123,40 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("貼上行程：本月到 4,800 次就停用（管理者也停），回 monthly", !monthly.ok && monthly.which === "monthly", JSON.stringify(monthly));
   check("每月用完：分得出是用完（used_up），不是連不上", (await gsearchTry("popular")) === "used_up");
 
+  console.log("\nGoogle 其他 5 種服務也有全站每月煞車（2026-12-22 Camilla 選甲）［規則 6.16］");
+  {
+    // 數字＝免費額度留 5%：Essentials 10,000 → 9,500；附近車站是 Pro 5,000 → 4,750
+    check("每月煞車：自動建議、地點詳情、地址轉座標、路線 9,500，附近車站 4,750", GOOGLE_MONTHLY.autocomplete === 9500 && GOOGLE_MONTHLY.details === 9500 && GOOGLE_MONTHLY.geocode === 9500 && GOOGLE_MONTHLY.routes === 9500 && GOOGLE_MONTHLY.stations === 4750, JSON.stringify(GOOGLE_MONTHLY));
+    let ok = true;
+    for (let n = 0; n < GOOGLE_MONTHLY.stations; n++) ok = (await googleTry("stations")) === "ok" && ok;
+    check("附近車站：本月前 4,750 次照常打 Google", ok);
+    check("附近車站：第 4,751 次不打（used_up）", (await googleTry("stations")) === "used_up");
+    check("別種服務各算各的：附近車站用完，地址轉座標照常", (await googleTry("geocode")) === "ok" && (await googleUsed("geocode")) === 1);
+    check("到了回「下個月恢復」的說明，不是「明天恢復」", brakeDegraded("used_up") === DEGRADED_MONTHLY && DEGRADED_MONTHLY.message.includes("下個月") && !DEGRADED.message.includes("下個月"));
+    check("記帳連不上回另一句（請稍後再試）", brakeDegraded("unavailable") === DEGRADED_STORE && DEGRADED_STORE.message.includes("稍後"));
+    // 5 支 API 都要在打 Google 之前先過煞車；煞車放在每人上限後面（被擋的人不吃全站額度）
+    const routes: [string, string, string][] = [
+      ["app/api/places/autocomplete/route.ts", "autocomplete", "places:autocomplete"],
+      ["app/api/places/details/route.ts", "details", "places.googleapis.com/v1/places/"],
+      ["app/api/places/stations/route.ts", "stations", "places:searchNearby"],
+      ["app/api/geocode/route.ts", "geocode", "geocode/json"],
+      ["app/api/routes/route.ts", "routes", "directions/v2:computeRoutes"],
+    ];
+    for (const [file, kind, url] of routes) {
+      const src = readFileSync(join(process.cwd(), file), "utf8");
+      const brake = src.indexOf(`googleTry("${kind}")`), person = src.indexOf("personTake("), call = src.indexOf(url);
+      check(`${file}：先過每人上限、再過每月煞車，才打 Google`, person >= 0 && brake > person && call > brake, `${person} ${brake} ${call}`);
+    }
+    const lib = readFileSync(join(process.cwd(), "scripts/places-lib.mjs"), "utf8");
+    const m = lib.match(/export const GOOGLE_MONTHLY = (\{[^}]+\})/);
+    check("評測腳本的每月煞車數字跟網站一樣（其他 5 種）", !!m && JSON.stringify(Function(`return ${m[1]}`)()) === JSON.stringify(GOOGLE_MONTHLY), m?.[1]);
+    check("評測腳本記帳的鍵跟網站同一個（gmonth:月份:種類）", lib.includes("`gmonth:${month}:${kind}`") && readFileSync(join(process.cwd(), "lib/limits.ts"), "utf8").includes("`gmonth:${thisMonth(now)}:${kind}`"));
+    for (const f of ["scripts/places-rank.mjs", "scripts/f7-probe.mjs"]) {
+      const src = readFileSync(join(process.cwd(), f), "utf8");
+      check(`${f}：打 Google 前先記帳`, src.includes("await takeGoogle("));
+    }
+  }
+
   console.log("\n程式審查 2026-12-12 第二批：每人每天上限、管理者登入、放行規則、防呆［規則 1.13, 6.3］");
   {
     const req = (ip: string, cookie?: string) => new Request("https://example.com/", { headers: { "x-forwarded-for": ip, ...(cookie ? { cookie } : {}) } });
@@ -2179,6 +2213,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
   process.env.UPSTASH_REDIS_REST_TOKEN = "x";
   check("連不上：熱門景點回 unavailable，不是 used_up", (await gsearchTry("popular")) === "unavailable");
+  check("連不上：其他 5 種 Google 服務也不打（回 unavailable）［規則 6.16］", (await googleTry("autocomplete")) === "unavailable" && (await googleTry("routes")) === "unavailable");
   check("連不上：貼上行程丟錯誤（畫面回「暫時不能讀行程」），不回「這個月用完」", await checkPaste("tester", false).then(() => false, () => true));
   check("連不上：退次數丟錯誤（route 用 catch 接住，請求照樣回訊息）",await refundPaste("tester", "2026-12-07").then(() => false, () => true));
   delete process.env.UPSTASH_REDIS_REST_URL;

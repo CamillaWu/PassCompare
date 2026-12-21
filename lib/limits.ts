@@ -281,6 +281,32 @@ export async function gsearchTry(kind: GSearchKind): Promise<"ok" | "used_up" | 
   try { return (await gsearchRecord(kind)) <= GSEARCH_MONTHLY[kind] ? "ok" : "used_up"; } catch { return "unavailable"; }
 }
 
+// ---------- Google 其他 5 種服務的每月免費額度（2026-12-22 Camilla 選甲，功能規格規則 6.16） ----------
+/**
+ * 為什麼要有：以前只有兩種文字搜尋有全站每月煞車，其他 5 種只有「每人每天」上限。
+ * 每人上限擋得住一個人刷，擋不住很多人一起用；她定過 Google 絕不能超過免費額度，所以每一種都要有全站每月煞車。
+ * 數字＝Google 每月免費額度（2025-03 起的分級：Essentials 10,000、Pro 5,000）留 5% 給評測腳本與同時進來的請求：
+ *  - 自動建議（Autocomplete）：有選地點的那一串其實不收錢，但伺服器分不出使用者最後有沒有選 → 寧可每次都算（規則 3 保守）
+ *  - 地點詳情（Place Details Essentials）、地址轉座標（Geocoding）、路線（Compute Routes Essentials）：10,000 → 9,500
+ *  - 附近車站（Nearby Search Pro，拿了名稱所以算 Pro）：5,000 → 4,750
+ * 記帳連不上或正式網站沒設 Upstash：一樣不打 Google（2026-12-22 Camilla 選甲：記不到帳就停，寧可降級也不收帳單）
+ */
+export const GOOGLE_MONTHLY = { autocomplete: 9500, details: 9500, stations: 4750, geocode: 9500, routes: 9500 } as const;
+export type GoogleKind = keyof typeof GOOGLE_MONTHLY;
+const gmKey = (kind: GoogleKind, now = new Date()) => `gmonth:${thisMonth(now)}:${kind}`;
+/** 先記再打（同 gsearchTry）：ok＝可以打；used_up＝這個月到了；unavailable＝記帳連不上或沒設 */
+export async function googleTry(kind: GoogleKind): Promise<"ok" | "used_up" | "unavailable"> {
+  const store = getStore();
+  if (!store) return "unavailable";
+  try { return (await store.incr(gmKey(kind), 40 * 86400)) <= GOOGLE_MONTHLY[kind] ? "ok" : "used_up"; } catch { return "unavailable"; }
+}
+/** /admin 看本月用了多少（不記帳） */
+export async function googleUsed(kind: GoogleKind): Promise<number | null> {
+  const store = getStore();
+  if (!store) return null;
+  try { return await store.get(gmKey(kind)); } catch { return null; }
+}
+
 // ---------- 每個人每天能打幾次 Google（程式審查 中2，2026-12-12 Camilla：「剩下審查裡沒修的也修一修」） ----------
 
 /**
