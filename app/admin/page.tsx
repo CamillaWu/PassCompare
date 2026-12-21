@@ -5,7 +5,7 @@ import Link from "next/link";
 import { InfoTip } from "@/components/ui/info-tip";
 import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-labels";
 import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
-import { PASTE_EVENTS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteRunRow } from "@/lib/paste-monitor-labels";
+import { PASTE_EVENTS, PASTE_GROUPS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteMetric, type PasteRunRow } from "@/lib/paste-monitor-labels";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
 import { FEW_TABS, TABS_SINCE, columnSum, countColumns, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
@@ -177,7 +177,7 @@ function AdminTabs({ feedback, pasteRuns, monitor, track, failures, coldQueue, r
           {pasteBad.length > 0 && (
             <section className="space-y-1">
               <p className="flex justify-between text-sm font-semibold text-slate-900">貼上行程超過警戒線{go("paste")}</p>
-              {pasteBad.map(m => <p key={m.label} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">{m.label}：{m.text}<span className="ml-2 text-xs text-slate-500">{m.note}</span></p>)}
+              {pasteBad.map(m => <p key={m.label} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">{m.label}：{m.big}（{m.text}）<span className="ml-2 text-xs text-slate-500">{m.note}{m.few ? "。次數太少，先別下結論" : ""}</span></p>)}
             </section>
           )}
           {coldWaiting.length > 0 && (
@@ -535,7 +535,24 @@ function FeedbackList({ feedback }: { feedback: FeedbackEntry[] | null | undefin
 }
 
 /**
- * 貼上行程、截圖／PDF 匯入的上線監控（2026-12-11 Camilla 選乙）。上面是指標（超過警戒線標紅），下面是最近每一次。
+ * 明細表的欄名與說明（2026-12-22 改白話：舊表頭「黃、對、換、刪黃」看不懂）。說明放 title 與表下一行
+ */
+const RUN_COLUMNS: [string, string][] = [
+  ["時間", ""], ["來源", ""], ["結果", ""],
+  ["天", ""], ["地點", "讀出幾個地點"], ["要確認", "標黃的地點（名字對不上，或離太遠）"], ["讀不懂", "AI 讀不懂、放成自訂項目的行"],
+  ["確認沒錯", PASTE_EVENTS.confirm], ["換候選", PASTE_EVENTS.pick], ["刪掉", "刪掉匯入的地點；括號是其中原本標黃的"],
+  ["自己加", PASTE_EVENTS.add], ["復原", PASTE_EVENTS.undo], ["到結果", "走到比價結果；括號是那時還剩幾個黃色沒確認"], ["花費", "AI 估計美元；括號是免費或付費金鑰，「?」＝Vercel 沒設 GEMINI_KEY_TIER"], ["秒", "從送出到讀完"],
+];
+
+/** 指標的燈號：要處理（紅）＞次數太少（灰）＞正常（綠）。花費沒有門檻，不顯示 */
+function PasteLight({ m }: { m: PasteMetric }) {
+  if (!m.better || m.value === null) return null;
+  const [text, cls] = m.bad ? ["要處理", "bg-red-100 text-red-800"] : m.few ? ["次數太少", "bg-slate-100 text-slate-600"] : ["正常", "bg-green-100 text-green-800"];
+  return <span className={`rounded-full px-2 py-0.5 text-xs ${cls}`}>{text}</span>;
+}
+
+/**
+ * 貼上行程、截圖／PDF 匯入的上線監控（2026-12-11 Camilla 選乙）。上面是三組指標（2026-12-22 選乙：白話名、燈號、次數太少），下面是每一次的明細（預設收起）。
  * 預設不算管理者自己測的（你自己測會把數字帶歪）。欄位意思與警戒線理由見 vault《貼上行程與截圖匯入的上線監控》
  */
 function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
@@ -552,54 +569,69 @@ function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
       <label className="flex items-center gap-1.5 text-xs text-slate-600">
         <input type="checkbox" checked={withAdmin} onChange={e => setWithAdmin(e.target.checked)} />含管理者自己測的（{runs.filter(r => r.admin).length} 次）
       </label>
-      <table className="w-full text-sm">
-        <tbody>
-          {metrics.map(m => (
-            <tr key={m.label} className="border-b border-slate-100 align-top">
-              <td className="py-1.5 pr-3 text-slate-800 whitespace-nowrap">{m.label}</td>
-              <td className={`py-1.5 pr-3 tabular-nums whitespace-nowrap ${m.bad ? "font-semibold text-red-700" : "text-slate-900"}`}>{m.text}</td>
-              <td className="py-1.5 text-xs text-slate-500">{m.note}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {PASTE_GROUPS.map((g, gi) => (
+        <div key={g} className="border-t border-slate-200 pt-2">
+          <h3 className="text-sm font-semibold text-slate-900">{g}</h3>
+          <table className="w-full text-sm">
+            <tbody>
+              {metrics.filter(m => m.group === gi).map(m => (
+                <tr key={m.label} className="border-b border-slate-100 align-baseline last:border-0">
+                  <td className="w-44 py-1.5 pr-3 text-slate-800 whitespace-nowrap">{m.label}</td>
+                  <td className="w-40 py-1.5 pr-3 whitespace-nowrap tabular-nums">
+                    <span className={`text-lg font-semibold ${m.bad ? "text-red-700" : "text-slate-900"}`}>{m.big}</span>
+                    {m.text && <span className="ml-1 text-xs text-slate-500">（{m.text}）</span>}
+                  </td>
+                  <td className="w-24 py-1.5 pr-3 whitespace-nowrap"><PasteLight m={m} /></td>
+                  <td className="py-1.5 text-xs text-slate-600">
+                    {m.note}{m.better ? `（${m.better === "high" ? "越高越好" : "越低越好"}）` : ""}{m.few && m.value !== null ? "。次數太少，先別下結論" : ""}
+                    <span className="ml-1 inline-block align-middle"><InfoTip label={`${m.label}怎麼算`}>{m.how}</InfoTip></span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
       {shown.length > 0 && (
-        <div className="overflow-x-auto">
+        <details className="border-t border-slate-200 pt-2">
+          <summary className="cursor-pointer text-sm text-orange-700">看每一次的明細（{shown.length} 次）</summary>
+        <div className="mt-1 overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-left text-slate-500">
-                {["時間", "來源", "結果", "金鑰", "天", "地點", "黃", "讀不懂", "對", "換", "刪黃", "刪", "自加", "復原", "到結果", "花費", "秒"].map(h => <th key={h} className="py-1 pr-2 font-normal whitespace-nowrap">{h}</th>)}
+                {RUN_COLUMNS.map(([h, tip]) => <th key={h} title={tip} className="py-1 pr-2 font-normal whitespace-nowrap">{h}</th>)}
               </tr>
             </thead>
             <tbody>
               {shown.map(r => (
-                <tr key={r.id} className={`border-b border-slate-100 tabular-nums ${r.status === "ok" ? "" : "text-amber-800"}`}>
+                <tr key={r.id} className={`border-b border-slate-100 tabular-nums whitespace-nowrap ${r.status === "ok" ? "" : "text-amber-800"}`}>
                   <td className="py-1 pr-2 whitespace-nowrap">{when(r.at)}{r.admin ? "（我）" : ""}</td>
                   <td className="py-1 pr-2 whitespace-nowrap">{SOURCE_LABEL[r.source] ?? r.source}{r.site ? `・${r.site}` : ""}{r.images ? `・${r.images}張` : ""}</td>
                   <td className="py-1 pr-2 whitespace-nowrap">{statusLabel(r.status)}</td>
-                  <td className="py-1 pr-2">{r.keyTier === "free" ? "免費" : r.keyTier === "paid" ? "付費" : r.keyTier ? "?" : ""}</td>
                   <td className="py-1 pr-2">{r.days ?? ""}</td>
                   <td className="py-1 pr-2">{r.places ?? ""}</td>
                   <td className="py-1 pr-2" title={`名稱對不上 ${r.pendingName ?? 0}、離太遠 ${r.pendingFar ?? 0}`}>{r.pending ?? ""}</td>
                   <td className="py-1 pr-2">{r.custom ?? ""}</td>
                   <td className="py-1 pr-2">{a(r, "confirm") || ""}</td>
                   <td className="py-1 pr-2">{a(r, "pick") || ""}</td>
-                  <td className="py-1 pr-2">{a(r, "del_pending") || ""}</td>
-                  <td className="py-1 pr-2">{a(r, "del") || ""}</td>
+                  <td className="py-1 pr-2">{a(r, "del") + a(r, "del_pending") ? `${a(r, "del") + a(r, "del_pending")}${a(r, "del_pending") ? `（黃 ${a(r, "del_pending")}）` : ""}` : ""}</td>
                   <td className="py-1 pr-2">{a(r, "add") || ""}</td>
                   <td className="py-1 pr-2">{a(r, "undo") ? "✓" : ""}</td>
                   <td className="py-1 pr-2">{a(r, "result") ? `✓${a(r, "pending_left") ? `（剩黃 ${a(r, "pending_left")}）` : ""}` : ""}</td>
-                  <td className="py-1 pr-2">{r.usd !== undefined ? `$${r.usd.toFixed(4)}` : ""}</td>
+                  <td className="py-1 pr-2">{r.usd !== undefined ? `$${r.usd.toFixed(4)}` : ""}{r.keyTier ? `（${r.keyTier === "free" ? "免費" : r.keyTier === "paid" ? "付費" : "?"}）` : ""}</td>
                   <td className="py-1 pr-2">{r.sec}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {RUN_COLUMNS.filter(([, tip]) => tip).map(([h, tip]) => `${h}＝${tip}`).join("；")}。
+          </p>
+        </details>
       )}
       <p className="text-xs text-slate-500">
         每次讀行程一筆，只有數字與種類，不記行程內容、地點、網址與 IP，留 90 天。使用者之後的動作只記同一個分頁裡發生的。
-        欄位：{Object.entries(PASTE_EVENTS).map(([, v]) => v).join("、")}。金鑰「?」＝Vercel 沒設 GEMINI_KEY_TIER
       </p>
     </section>
   );
