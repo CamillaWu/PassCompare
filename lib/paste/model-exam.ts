@@ -27,6 +27,16 @@ export interface ModelExam {
   date: string;
   /** 考的是哪一版程式（提示詞與找地點都會影響分數） */
   code: string;
+  /**
+   * 考試時的提示詞版本（規則 1.20）：文字版、附檔版的 8 碼指紋（lib/paste/read.ts promptVersion）。
+   * 為什麼要記：規則 1.16 要求新舊模型考「同一份提示詞」，提示詞改過之後舊分數就不算數了
+   */
+  prompt?: { text: string; files: string };
+  /**
+   * 考完之後提示詞又改過、還沒重考：寫清楚改了什麼、什麼時候補考。
+   * 驗收題會比對現在的提示詞跟這裡記的，不一樣又沒寫這欄就不過（改提示詞不能默默上線）
+   */
+  promptDrift?: string;
   text: ExamSet;
   files: ExamSet;
   /** 同一版程式上，當時正在用的模型的分數（不劣性比較的基準） */
@@ -50,6 +60,9 @@ export const MODEL_EXAMS: ModelExam[] = [
     code: "abd2133（找地點改城市方框）",
     text: { ok: 164, total: 174, worstDoc: 25 / 28 },
     files: { ok: 66, total: 73 },
+    // abd2133 的提示詞全文算出的指紋（2026-12-22 用 git show 補算）
+    prompt: { text: "32adad34", files: "77855306" },
+    promptDrift: "2026-12-16 決定 74 改了規則 5（只合併連續重複的地點，6f2b92f），之後沒重考；下次考試（換 Gemini 或改提示詞）時用現在的提示詞重讀",
     // 文字題目 7 是 25／28（89%），差一個沒到每份九成；12-02 Gemini 時期同一題 89% 也是 Camilla 接受過的
     grandfathered: "2026-12-16 Camilla 選甲換上（規則 1.16 之前）：F12 過九成；Gemini 當時沒有截圖／PDF 分數，沒得比",
   },
@@ -71,6 +84,15 @@ export function examProblems(e: ModelExam): string[] {
     }
   } else if (!e.grandfathered) out.push("沒有跟當時在用的模型比");
   return out;
+}
+
+/**
+ * 規則 1.20：考過試的模型，考試時的提示詞跟現在網站用的是不是同一份。
+ * 回傳不一樣、又沒寫 promptDrift 的模型（空陣列＝都對得上或有交代）。
+ * 現在的指紋由呼叫的人傳進來：這個檔案 /admin 也會載入，不能引用 node:crypto
+ */
+export function promptMismatch(now: { text: string; files: string }, exams = MODEL_EXAMS): string[] {
+  return exams.filter(e => !e.promptDrift && (!e.prompt || e.prompt.text !== now.text || e.prompt.files !== now.files)).map(e => e.model);
 }
 
 /** 這個模型能不能放心用：考過，或規則之前就上線、寫了理由 */

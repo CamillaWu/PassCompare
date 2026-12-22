@@ -428,10 +428,12 @@ const hostKey = (u: string) => { try { return new URL(u).hostname; } catch { ret
 /** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結。
  * 2026-12-08（Camilla 選甲）：認得防機器人擋頁，同網站放慢，被擋就等 30 秒、60 秒用 Chrome 重試；還是擋就回 blocked，
  * 呼叫端在報告標明被擋頁。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
-export async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string }> {
+export async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string; finalUrl?: string }> {
   if (!(await isPublic(url))) return { text: "", html: "", rendered: false, error: "內部位址，不抓" };
   let html = "";
   let blocked = "";
+  // 轉址後的落點（背景讀取用：落點跑到別的網域就不收，規則 8.7）。Chrome 那條路拿不到，留空
+  let finalUrl: string | undefined;
   if (!blockedHosts.has(hostKey(url))) {
     try {
       await paceHost(url);
@@ -439,6 +441,7 @@ export async function fetchPage(url: string): Promise<{ text: string; html: stri
       const r = await safeFetch(url, { headers: { "User-Agent": UA, "Accept-Language": ACCEPT_LANG }, timeoutMs: 15000, countToSiteLimit: false });
       // 不是網頁的（PDF 等）不讀：htmlToText 會讀成亂碼
       if (r.ok && !/html|text\/plain/i.test(r.headers["content-type"] ?? "")) return { text: "", html: "", rendered: false, error: `不是網頁（${r.headers["content-type"]}）` };
+      finalUrl = r.url;
       if (r.ok || [403, 429, 503].includes(r.status)) html = r.text();
       blocked = blockedBy(htmlToText(html));
       if (!r.ok && !blocked) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
@@ -446,7 +449,7 @@ export async function fetchPage(url: string): Promise<{ text: string; html: stri
     } catch { /* 連不上就試 Chrome */ }
   }
   const text = html ? htmlToText(html) : "";
-  if (text.length >= 1500) return { text, html, rendered: false };
+  if (text.length >= 1500) return { text, html, rendered: false, finalUrl };
   // Chrome 最多 3 次：被擋就等 30 秒、再等 60 秒重試；沒被擋只是字少（真的很短的頁面），照舊只重試 1 次
   let best = { text: "", html: "" };
   let lastBlocked = "";

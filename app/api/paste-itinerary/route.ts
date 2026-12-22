@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import { recordFailure, type FailureReason } from "@/lib/failure-log";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { MAX_CHARS, GeminiError, readItinerary, usd } from "@/lib/paste/read";
+import { MAX_CHARS, GeminiError, promptVersion, readItinerary, usd } from "@/lib/paste/read";
 import { redact, redactText } from "@/lib/paste/redact";
 import { DOC_MAX_CHARS, MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
     // Gemini 出錯不算次數
     fail("gemini_error");
     logUsage({ status: "gemini_error", chars: length, ...fileLog, error: e instanceof GeminiError ? e.message : "unknown" });
-    monitor("gemini_error", length, { keyTier: keyTier() });
+    monitor("gemini_error", length, { keyTier: keyTier(), prompt: promptVersion(files.length > 0) });
     return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試", ...linkText });
   }
   // 記次數失敗（Upstash 出錯）就當作沒記，後面也不退
@@ -143,7 +143,8 @@ export async function POST(request: Request) {
   };
   const cost = { promptTokens: read.usage.promptTokens, outputTokens: read.usage.outputTokens, model: read.usage.model, usd: Number(usd(read.usage).toFixed(5)) };
   // Claude 讀的記 claude；退回 Gemini 的記下原因（額度用完會一直出現 → 該把 Vercel 的 ANTHROPIC_API_KEY 拿掉）
-  const ai = { ...cost, keyTier: read.usage.model.startsWith("claude-") ? "claude" : keyTier(), ...(read.fellBack ? { fellBack: read.fellBack } : {}) };
+  // 規則 1.20：記下這次用的提示詞版本（有附截圖或 PDF 檔多一段說明，指紋不同；PDF 取出的文字算文字）
+  const ai = { ...cost, prompt: promptVersion(files.length > 0), keyTier: read.usage.model.startsWith("claude-") ? "claude" : keyTier(), ...(read.fellBack ? { fellBack: read.fellBack } : {}) };
 
   // AI 讀完再過濾一次（2026-12-09 Camilla 選甲）：截圖、PDF 裡的電話、代號如果被抄進項目文字，遮掉才回給使用者存
   const out = read.output && {
