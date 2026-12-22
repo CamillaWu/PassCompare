@@ -25,6 +25,8 @@ export interface PasteRun {
   at: string;
   source: PasteSource;
   site?: string;
+  /** 讀出來主要在哪個熱門地區的代號（例 hokkaido），整份在冷門地區是 other；2026-12-21 起才記（規則 1.19） */
+  region?: string;
   chars: (typeof CHAR_BUCKETS)[number];
   images: number;
   pdfs: number;

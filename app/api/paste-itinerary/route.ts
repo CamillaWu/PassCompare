@@ -181,9 +181,11 @@ export async function POST(request: Request) {
     // 不在熱門地區的回 null：不對門票，歸到冷門地區（coldRegions，UJM B 站「地區判斷」）
     const result = await Promise.race([toItinerary(out, at => { const r = findRegion(at); return r ? regionData(r.key) : null; }, searcher), timeout]);
     logUsage({ status: "ok", chars: length, ...fileLog, admin, days: out.days.length, items: itemCount, googleCalls: result.googleCalls, unsearched: result.summary.unsearched, ...cost });
-    monitor("ok", length, { ...ai, ...readCounts(result) });
-    // runId 給規劃頁：使用者之後確認黃色、刪地點、復原時，加回這一筆（只綁這次讀行程，跟人無關）
     const region = mainRegion(result);
+    // 地區代號（規則 1.19，2026-12-21）：看貼進來的行程地區有沒有變（資料飄移）。只記熱門地區的代號，
+    // 整份在冷門地區記 other，不記城市與地點：比「讀到幾個地點」多不了多少可認出一個人的資訊
+    monitor("ok", length, { ...ai, ...readCounts(result), region: region.matched ? region.key : "other" });
+    // runId 給規劃頁：使用者之後確認黃色、刪地點、復原時，加回這一筆（只綁這次讀行程，跟人無關）
     return NextResponse.json({ status: "ok", region: region.key, regionName: region.name, undated: !!out.undated, ...result, remaining, runId, ...linkText });
   } catch (e) {
     stopped = true;
@@ -299,7 +301,7 @@ async function readLink(url: URL): Promise<LinkResult> {
  * 以前寫死北海道，貼維也納的行程時，左邊熱門景點還是札幌、行程名稱叫「北海道」。
  * 都對不到網站的地區就照舊北海道（畫面需要一個地區才能顯示熱門景點）
  */
-function mainRegion(r: PasteResult): { key: string; name: string } {
+function mainRegion(r: PasteResult): { key: string; name: string; matched: boolean } {
   const count = new Map<string, { name: string; n: number }>();
   const add = (p: unknown) => {
     const q = p as { lat?: unknown; lng?: unknown } | null;
@@ -313,8 +315,8 @@ function mainRegion(r: PasteResult): { key: string; name: string } {
   for (const d of r.days) for (const it of d.items) add(it);
   for (const it of r.unscheduled) add(it);
   const best = [...count.entries()].sort((a, b) => b[1].n - a[1].n)[0];
-  if (best) return { key: best[0], name: best[1].name };
+  if (best) return { key: best[0], name: best[1].name, matched: true };
   // 整份都在冷門地區（2026-12-16 Camilla 選乙）：規劃頁還是要一個熱門地區的資料包才能打開，先借北海道的；
   // 名稱用冷門地區的，規劃頁再把北海道的分頁藏起來、預設看冷門地區。以前名稱也寫北海道，使用者以為讀錯了
-  return { key: "hokkaido", name: r.coldRegions.map(c => c.name).join("・") || regionData("hokkaido").locationInfo.cityName };
+  return { key: "hokkaido", name: r.coldRegions.map(c => c.name).join("・") || regionData("hokkaido").locationInfo.cityName, matched: false };
 }
