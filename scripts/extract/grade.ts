@@ -16,6 +16,7 @@ import { execFileSync } from "child_process";
 import type { Pass, LegInput, Evidence } from "../../lib/types/schema";
 import { comparePlans } from "../../lib/algorithm/pricing-engine";
 import { getMockData } from "../../lib/mock/data";
+import { wilson } from "../../lib/paste/eval-stats";
 import { ROOT, DOCS, TICKETS, toPass, htmlToText, usageSummary, type RawJson, type Usage } from "./lib";
 import type { RunRecord } from "./run";
 
@@ -52,7 +53,13 @@ function coverage(quote: string, hay: string): number {
 // ───────── 標準合約（函館） ─────────
 
 /** record：只記錄、不計分的欄位 */
-type Check = { name: string; ok: boolean; detail?: string; record?: boolean };
+type Check = { name: string; ok: boolean; detail?: string; record?: boolean; pr?: PR };
+/**
+ * 涵蓋與排除分開數（決定 78，2026-12-23）：只報「幾欄對」看不出錯的是算太多還是算太少。
+ *  - cover [對, 多算, 漏掉]：精確率＝對÷(對＋多算)，門檻 100%（多算會讓比價太划算）；召回率＝對÷(對＋漏掉)，漏了只是保守
+ *  - exclude [有讀到, 漏掉]：排除條件相反，漏讀才會算得太划算，所以看召回率，門檻 100%
+ */
+type PR = { cover?: [number, number, number]; exclude?: [number, number] };
 
 /** 服務店 10 家：認名字的關鍵字、種類、數值、條件關鍵字 */
 const SHOPS: { label: string; is: (n: string) => boolean; kind: string; value?: number; cond?: RegExp }[] = [
@@ -86,7 +93,7 @@ function gradeHakodate(raw: RawJson, pass: Pass | null, schemaError: string | nu
   c.push({ name: "售價 1,600", ok: raw.price === 1600, detail: String(raw.price) });
   c.push({ name: "效期：1 個日曆日", ok: raw.validity?.type === "calendar_days" && raw.validity?.days === 1, detail: JSON.stringify(raw.validity) });
   c.push({ name: "起算：首次使用", ok: raw.startTrigger === "first_use", detail: String(raw.startTrigger) });
-  c.push({ name: "涵蓋設施：沒有", ok: (raw.coverage ?? []).length === 0, detail: JSON.stringify((raw.coverage ?? []).map((x: any) => x.nameInTerms)) });
+  c.push({ name: "涵蓋設施：沒有", ok: (raw.coverage ?? []).length === 0, detail: JSON.stringify((raw.coverage ?? []).map((x: any) => x.nameInTerms)), pr: { cover: [0, (raw.coverage ?? []).length, 0] } });
 
   // 交通：丟進引擎看行為
   let lines: string[] = [];
@@ -103,9 +110,9 @@ function gradeHakodate(raw: RawJson, pass: Pass | null, schemaError: string | nu
   }
   const line = (from: string) => lines.find(l => l.includes(`${from}→`)) ?? "（這張票沒有列成方案）";
   const tram = line("市電A"), bus = line("巴士A"), jr = line("JR-A");
-  c.push({ name: "市電 → 涵蓋", ok: tram.includes("涵蓋") && !tram.includes("自付"), detail: tram });
-  c.push({ name: "函館巴士 → 不確定", ok: bus.includes("無法確定"), detail: bus });
-  c.push({ name: "JR → 不涵蓋", ok: jr.includes("自付") && !jr.includes("無法確定"), detail: jr });
+  c.push({ name: "市電 → 涵蓋", ok: isCovered(tram), detail: tram, pr: { cover: isCovered(tram) ? [1, 0, 0] : [0, 0, 1] } });
+  c.push({ name: "函館巴士 → 不確定", ok: bus.includes("無法確定"), detail: bus, pr: { cover: [0, surelyCovered(bus) ? 1 : 0, 0] } });
+  c.push({ name: "JR → 不涵蓋", ok: jr.includes("自付") && !jr.includes("無法確定"), detail: jr, pr: { cover: [0, surelyCovered(jr) ? 1 : 0, 0] } });
   c.push({ name: "排除：沒有", ok: (raw.transportCoverage?.exclusions ?? []).length === 0, detail: JSON.stringify(raw.transportCoverage?.exclusions?.map((e: any) => e.nameInTerms)) });
 
   // 折扣與優惠
@@ -182,6 +189,8 @@ function legLines(pass: Pass | null, city: string, legs: LegInput[]): string[] {
 const lineFor = (lines: string[], from: string) => lines.find(l => l.includes(`${from}→`)) ?? "（這張票沒有列成方案）";
 const isCovered = (l: string) => l.includes("涵蓋") && !l.includes("自付");
 const isUncertain = (l: string) => l.includes("無法確定");
+/** 確定算成涵蓋（「無法確定」那句也有「涵蓋」兩個字，要排掉） */
+const surelyCovered = (l: string) => isCovered(l) && !isUncertain(l);
 const isNotCovered = (l: string) => l.includes("自付") && !l.includes("無法確定");
 
 // ───────── 標準合約（首爾 3日券），2026-11-25 Camilla 確認 ─────────
@@ -198,14 +207,14 @@ function gradeSeoul(raw: RawJson, pass: Pass | null, schemaError: string | null,
   c.push({ name: "售價 10,000", ok: raw.price === 10000, detail: String(raw.price) });
   c.push({ name: "效期：3 天（不是 72 小時）", ok: ["calendar_days", "consecutive_days"].includes(raw.validity?.type) && raw.validity?.days === 3, detail: JSON.stringify(raw.validity) });
   c.push({ name: "起算：儲值那天", ok: raw.startTrigger === "purchase", detail: String(raw.startTrigger) });
-  c.push({ name: "涵蓋設施：沒有", ok: (raw.coverage ?? []).length === 0, detail: JSON.stringify((raw.coverage ?? []).map((x: any) => x.nameInTerms)) });
+  c.push({ name: "涵蓋設施：沒有", ok: (raw.coverage ?? []).length === 0, detail: JSON.stringify((raw.coverage ?? []).map((x: any) => x.nameInTerms)), pr: { cover: [0, (raw.coverage ?? []).length, 0] } });
 
   // 地鐵：比行為（決定 32 之後）
   const lines = legLines(pass, "seoul", [metro("九老", "加山數位園區"), metro("明洞", "市廳"), metro("九老站", "軍浦")]);
   const inList = lineFor(lines, "九老"), unlisted = lineFor(lines, "明洞"), xStation = lineFor(lines, "九老站");
-  c.push({ name: "地鐵：不在站表的首爾站 → 不確定", ok: isUncertain(unlisted), detail: unlisted });
-  c.push({ name: "地鐵：站表標 O → 涵蓋或不確定", ok: isCovered(inList) || isUncertain(inList), detail: inList });
-  c.push({ name: "地鐵：站表標 X → 不涵蓋或不確定", ok: isNotCovered(xStation) || isUncertain(xStation), detail: xStation });
+  c.push({ name: "地鐵：不在站表的首爾站 → 不確定", ok: isUncertain(unlisted), detail: unlisted, pr: { cover: [0, surelyCovered(unlisted) ? 1 : 0, 0] } });
+  c.push({ name: "地鐵：站表標 O → 涵蓋或不確定", ok: isCovered(inList) || isUncertain(inList), detail: inList, pr: { cover: isCovered(inList) || isUncertain(inList) ? [1, 0, 0] : [0, 0, 1] } });
+  c.push({ name: "地鐵：站表標 X → 不涵蓋或不確定", ok: isNotCovered(xStation) || isUncertain(xStation), detail: xStation, pr: { cover: [0, surelyCovered(xStation) ? 1 : 0, 0] } });
 
   // 公車：比欄位
   const rules: any[] = raw.transportCoverage?.rules ?? [];
@@ -221,7 +230,7 @@ function gradeSeoul(raw: RawJson, pass: Pass | null, schemaError: string | null,
     ["叮鈴鈴", /叮鈴鈴|따릉이|seoul bike|ttareungyi/i], ["漢江巴士", /漢江|한강|hangang/i], ["紅色廣域公車", /紅色|빨간|광역\(빨|red bus/i],
   ];
   const lack = need.filter(([, re]) => !re.test(exText)).map(([n]) => n);
-  c.push({ name: "排除：8 項都有", ok: !lack.length, detail: lack.length ? `少了：${lack.join("、")}` : undefined });
+  c.push({ name: "排除：8 項都有", ok: !lack.length, detail: lack.length ? `少了：${lack.join("、")}` : undefined, pr: { exclude: [need.length - lack.length, lack.length] } });
   const tcText = JSON.stringify(raw.transportCoverage ?? {});
   c.push({ name: "仁川機場：只能下車", ok: /仁川|인천|incheon/i.test(tcText) && /下車|하차|alight|get(ting)? off|disembark|exit only/i.test(tcText) });
 
@@ -405,6 +414,10 @@ function report(dir: string, results: GradeResult[]): string {
     out.push(`| ${n} | ${marks.join(" | ")} | ${present.every(m => m === "✅") ? "穩定" : "**要人工確認**"} |`);
   }
   out.push(`| **合計** | ${results.map(r => r.checks ? `${scored(r).filter(c => c.ok).length}/${scored(r).length}` : "—").join(" | ")} | |`, ``);
+  const sum = (k: "cover" | "exclude") => results.flatMap(r => r.checks ?? []).map(c => c.pr?.[k]).filter(x => !!x).reduce<number[]>((a, x) => x!.map((v, i) => (a[i] ?? 0) + v), []);
+  const [tp = 0, fp = 0, fn = 0] = sum("cover"), [got = 0, lost = 0] = sum("exclude");
+  const rate = (ok: number, n: number) => { const w = wilson(ok, n); return n ? `${ok}/${n}（${Math.round((ok / n) * 100)}%，95% 範圍 ${Math.round(w.lo * 100)}～${Math.round(w.hi * 100)}%）` : "沒有題"; };
+  out.push(`涵蓋精確率 ${rate(tp, tp + fp)}（門檻 100%）｜涵蓋召回率 ${rate(tp, tp + fn)}（先記錄）｜排除條件召回率 ${rate(got, got + lost)}（門檻 100%）`, ``);
   for (const r of results) {
     out.push(`## ${r.tag}`, ``);
     if (!r.checks) { out.push(`沒有結果：${r.problem}`, ``); continue; }

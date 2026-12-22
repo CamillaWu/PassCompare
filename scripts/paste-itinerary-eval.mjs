@@ -20,6 +20,7 @@
  *   node scripts/paste-itinerary-eval.mjs --dev            用 Flash-Lite 確認流程（分數不能拿來比）
  *   node scripts/paste-itinerary-eval.mjs --read-only      只叫 Gemini、存 AI 輸出，不搜 Google（Google 每日配額不夠時，先讀、改天再算分）
  *   node scripts/paste-itinerary-eval.mjs --rescore=<檔>   不叫 Gemini，用存好的 AI 輸出重新算分
+ *   分數怎麼看（精確率、AI 讀對字與搜尋分開、兩個模型逐題比、每次都對）：npm run paste-metrics，讀這支存的結果檔
  *   node scripts/paste-itinerary-eval.mjs --free-only      只用免費 key；要付費的題目跳過、免費失敗不改付費（付費凍結期間用）
  *   node scripts/paste-itinerary-eval.mjs --set=f12        F12：上傳截圖／PDF（vault《【評測】比價王：截圖與 PDF 匯入（F12）》）。
  *     題目在 scripts/private/file-import/：cases.json、golden.json、已照網站瀏覽器的做法處理好的 JPEG（寬 1080、白底、品質 0.75）
@@ -314,7 +315,8 @@ const READ_ONLY = process.argv.includes("--read-only");
 const results = [];
 const OUT = `${DIR}run-${new Date().toISOString().replace(/[:.]/g, "-")}${CLAUDE ? `-${CLAUDE_MODEL}` : DEV ? "-dev" : ""}${READ_ONLY ? "-read" : ""}.json`;
 // 每題做完就存一次：2026-12-02 第一輪在題目 5 遇到 503 中斷，題目 1～4 的 AI 輸出（付費）沒存到，只能重跑
-const save = () => { if (!saved) writeFileSync(OUT, JSON.stringify(results, null, 2)); };
+// 重算也要存（檔名加 -rescore，不蓋掉原本的）：以前只印在 log，放寬答案後的分數沒辦法拿去逐題配對（決定 78）
+const save = () => writeFileSync(saved ? OUT.replace(/\.json$/, "-rescore.json") : OUT, JSON.stringify(results, null, 2));
 let tokens = { paidIn: 0, paidOut: 0, freeCalls: 0, paidCalls: 0 };
 if (!READ_ONLY) for (const key of Object.keys(GOLDEN)) await resolveGolden(key, false);
 for (const c of CASES.filter(c => !only || only.includes(c.id))) {
