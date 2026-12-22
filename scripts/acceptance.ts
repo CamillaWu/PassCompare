@@ -57,7 +57,7 @@ import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddres
 import { PassThrough } from "node:stream";
 import { deflateRawSync, deflateSync } from "node:zlib";
 import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey, isNoiseLine, isTicketNews } from "../lib/monitor/fingerprint";
-import { runMonitor, robotsAllows, judgePage, SPA_404, type Fetched, type MonitorReport } from "../lib/monitor/run";
+import { runMonitor, robotsAllows, judgePage, FP_VERSION, SPA_404, type Fetched, type MonitorReport } from "../lib/monitor/run";
 import { monitorTargets, MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
 import { wordDiff, pairChanges } from "../lib/monitor/word-diff";
 import type { Store } from "../lib/limits";
@@ -3506,6 +3506,19 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("伺服器拿到 404 的頁也讓 Mac 的 Chrome 再開一次（單頁 App 對沒跑 JS 的請求回 404）", MAC_RETRY("changed", "頁面不見了（404）：可能改網址") && MAC_RETRY("error", "頁面不見了（404）") && MAC_RETRY("unwatchable", SPA_404));
     check("規則 8.3.1：只差 IP、UUID 的行不算變動（羅馬 ATAC 12-18 誤報）", fingerprintLines("ROMA 24H €9.30\n3.86.90.179\nd88b2b47-c2o3-4525-8871-f5d093115d70 €1").join() === fingerprintLines("ROMA 24H €9.30\n10.0.0.1\n56dd0060-c2o3-45ad-9af7-c367821d1527 €1").join() && wholePageLines("Visitor 3.86.90.179\nd88b2b47-c203-4525-8871-f5d093115d70\nTickets and passes for Rome").join() === wholePageLines("Visitor 1.2.3.4\n56dd0060-c203-45ad-9af7-c367821d1527\nTickets and passes for Rome").join());
     check("規則 8.3.1：只有一個網址的行不算（VBB 12-18 誤報），正常句子照留", isNoiseLine("https://www.vbb.de/Begleitservice") && isNoiseLine("3.86.90.179") && !isNoiseLine("24-Stunden-Karte AB 10,60 €") && wholePageLines("https://www.vbb.de/Begleitservice\nGültig 24 Stunden ab Entwertung").length === 1);
+    check("規則 8.3.1：整行只有評價（星等＋評論數）的不算（Go City 紐約 12-22 誤報）", ["3.7 (135)", "4.0 (66)", "5.0 (1,234)", "★ 4.8（2,310件）", "4.5/5 (1,234 reviews)", "4.6 (1.2k)"].every(isNoiseLine));
+    check("規則 8.3.1：像評價但可能是票價或說明的照留", ["€4.0 (66)", "4.0 (66) €", "4.50 (2.00)", "4.5 (120 min)", "6.5 (3)", "Adult 4.5 (12)", "大人 3.9 (239)", "24h ticket 4.0 (65)", "3.5 (€2)"].every(l => !isNoiseLine(l)));
+    {
+      // 舊指紋（評價還算進去時存的）遇到新規則：只有評價變＝沒變；景點真的少一個照樣通知
+      const spots = Array.from({ length: 12 }, (_, i) => `Attraction number ${i + 1} in New York with guided entry included`);
+      const html = (ss: string[], n: number) => Buffer.from([...ss, `3.9 (${n})`, `4.0 (${n + 100})`].map(x => `<p>${x}</p>`).join(""));
+      const oldLines = [...spots, "3.9 (238)", "4.0 (338)"].map(l => `W:${l}`);
+      const prev = { h: oldLines.map(lineHash), first: "2026-12-19", last: "2026-12-21", v: FP_VERSION, m: "whole" as const, t: Object.fromEntries(oldLines.map(l => [lineHash(l), l.slice(2)])) };
+      const go = (ss: string[]) => judgePage({ url: "https://x.example/go", passes, body: html(ss, 239), contentType: "text/html", prev, date: "2026-12-22" }).result;
+      const onlyRating = go(spots), lostOne = go(spots.slice(1));
+      check("規則 8.3.1：只有評論數變，不通知（舊指紋也不會變成「少了」）", onlyRating.status === "same", JSON.stringify(onlyRating));
+      check("規則 8.3.1：評論數變的同一天少一個景點，只通知少掉的景點", lostOne.status === "changed" && lostOne.addedCount === 0 && lostOne.removedCount === 1 && !!lostOne.pairs?.[0].before?.startsWith("Attraction number 1 "), JSON.stringify(lostOne));
+    }
     check("規則 8.3.1：比對規則改版時默默重記基準，不通知", judgePage({ url: "https://x.example/a", passes, body: Buffer.from(Array.from({ length: 30 }, (_, i) => `<p>${i + 1} day pass for Rome museums and transport €${20 + i}</p>`).join("")), contentType: "text/html", prev: { h: ["old"], first: "2026-12-16", last: "2026-12-17" }, date: "2026-12-18" }).result.status === "same");
     {
       // 規則 8.3.2：卡片「之前 → 現在」對照

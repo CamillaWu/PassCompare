@@ -80,7 +80,8 @@ const norm = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim();
  * 規則 8.3.1：頁面每次載入都會變的字，比對前先拿掉（2026-12-18 Camilla 回報）。
  * 起因：羅馬 ATAC 4 頁每天「有變」，差的只是訪客 IP 和一串 UUID；VBB 多了一行網址。她判不出改了什麼。
  * 拿掉的：IPv4／IPv6、UUID、16 碼以上的十六進位雜湊、24 字以上沒空白的亂碼（token）、網址。
- * 拿掉後剩不到 3 個字母或數字的行，整行不算
+ * 拿掉後剩不到 3 個字母或數字的行，整行不算。
+ * 2026-12-22 再加：整行只有評價（星等＋評論數）的也不算，見 RATING_LINE
  */
 const NOISE_TOKENS = [
   /\bhttps?:\/\/\S+/gi,
@@ -90,7 +91,15 @@ const NOISE_TOKENS = [
   /\b[0-9a-f]{16,}\b/gi,
   /\b[A-Za-z0-9_\-+/=]{24,}\b/g,
 ];
+/**
+ * 規則 8.3.1：整行只有評價的不算，例如「3.9 (239)」「4.5/5 (1,234 reviews)」「★ 4.8（2,310件）」。
+ * 起因：Go City 紐約每張景點卡都有星等和評論數，有人留新評論就變，2026-12-22 被列進要處理。
+ * 為什麼只認「整行」、星等只認 1.0～5.0 一位小數：票價表也會出現小數加括號。
+ * 有幣別、有票名、兩位小數（4.50）、括號裡有單位（4.5 (120 min)）都不符合，寧可多問一次，不能漏掉改價
+ */
+const RATING_LINE = /^[★☆⭐\s]*(?:[1-4]\.\d|5\.0)\s*(?:(?:\/|out of)\s*5(?:\.0)?)?\s*[★☆⭐\s]*\(\s*\d[\d,]*(?:\.\d)?k?\+?\s*(?:reviews?|ratings?|則評論|則評價|件|件の口コミ|件のレビュー|Bewertungen|avis|recensioni|개)?\s*\)$/i;
 export function stripNoise(line: string): string {
+  if (RATING_LINE.test(norm(line))) return "";
   let s = line;
   for (const re of NOISE_TOKENS) s = s.replace(re, " ");
   s = norm(s);
