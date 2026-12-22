@@ -129,13 +129,15 @@ console.log("\n功能規格 ↔ 驗收題");
     const rules = new Map(); // 編號 → 驗收欄寫什麼
     for (const f of readdirSync(join(VAULT, dir)).filter(n => n.endsWith(".md"))) {
       const text = read(`${dir}/${f}`);
-      // 寫法一：#### 規則 N.M：標題（照 Project Note 模板放在「2.2 業務規則」底下） ……（下面一行 - **驗收**：…）
-      for (const m of text.matchAll(/^#{3,4} 規則 (\d+\.\d+)[：:][^\n]*\n([\s\S]*?)(?=^#{2,4} |^\*\*〈|^---$|(?![\s\S]))/gm)) {
+      // 寫法一：##### 規則 N.M：標題，放在「2.2 業務規則」或「2.4 非功能需求與監測」的小標題（####）底下 ……（下面一行 - **驗收**：…）
+      // 標題 3～5 個 # 都認：2026-12-22 Camilla 選丙，規則多的那幾份先分組，規則退到第 5 層；規則少的（排時間）沒分組，還是第 4 層。
+      // 編號可以再多一層（8.3.1）：以前只認兩層，8.3.1～8.3.3 沒寫驗收也不會被抓到。
+      for (const m of text.matchAll(/^#{3,5} 規則 (\d+(?:\.\d+){1,2})[：:][^\n]*\n([\s\S]*?)(?=^#{2,5} |^\*\*〈|^---$|(?![\s\S]))/gm)) {
         const v = m[2].match(/^- \*\*驗收\*\*：(.*)$/m);
         rules.set(m[1], v ? v[1] : "");
       }
       // 寫法二：表格一列一條（出錯時那份），第一欄是編號、最後一欄是驗收
-      for (const m of text.matchAll(/^\| (\d+\.\d+) \|(.*)\|\s*$/gm)) {
+      for (const m of text.matchAll(/^\| (\d+(?:\.\d+){1,2}) \|(.*)\|\s*$/gm)) {
         const cells = m[2].split("|").map(s => s.trim());
         rules.set(m[1], cells[cells.length - 1]);
       }
@@ -192,7 +194,7 @@ console.log("\n改規則的順序（規格要先改）");
     for (const f of readdirSync(join(VAULT, dir)).filter(n => n.endsWith(".md"))) {
       const text = read(`${dir}/${f}`);
       const day = (text.match(/^updated: (\d{4}-\d{2}-\d{2})/m) ?? [])[1] ?? "";
-      for (const m of text.matchAll(/^#{3,4} 規則 (\d+\.\d+)[：:]|^\| (\d+\.\d+) \|/gm)) ruleDay.set(m[1] ?? m[2], { f, day });
+      for (const m of text.matchAll(/^#{3,5} 規則 (\d+(?:\.\d+){1,2})[：:]|^\| (\d+(?:\.\d+){1,2}) \|/gm)) ruleDay.set(m[1] ?? m[2], { f, day });
     }
     const stale = [...touched].filter(r => ruleDay.has(r) && ruleDay.get(r).day < startDay);
     const engineTouched = changedFiles.some(f => /^lib\/(algorithm|paste)\//.test(f));

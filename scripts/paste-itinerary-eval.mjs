@@ -129,7 +129,10 @@ async function resolveGolden(key, print) {
   for (const it of g.items) {
     if (it.kind === "tour") continue;
     it.places = [];
-    for (const q of it.q) {
+    // 直接認 Google 地點 ID（2026-12-22 Camilla 用地圖連結指定「硫磺山也接受這一個」）：
+    // 搜尋文字找不到她要的那一筆時用；ID 相同就算同一個地方（samePlace 先比 ID），不用花搜尋
+    for (const id of it.ids ?? []) it.places.push({ id, displayName: { text: it.label } });
+    for (const q of it.q ?? []) {
       const p = await top1(q);
       if (p) it.places.push(p);
       if (print) console.log(`  第 ${it.day} 天 ${it.label}${it.scored === false ? "（不計分）" : ""}｜${q} → ${p ? `${p.displayName?.text}［${p.primaryType ?? "?"}］` : "找不到"}`);
