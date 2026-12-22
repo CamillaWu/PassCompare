@@ -51,6 +51,7 @@ import { AiOutputSchema, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
 import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
+import { nameMatches, pairedCompare, passAll, wilson, type ItemResult } from "../lib/paste/eval-stats";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
@@ -3369,11 +3370,33 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const base = { model: "claude-sonnet-5-5", text: { ok: 164, total: 174 }, files: { ok: 66, total: 73 } };
     const exam = (text: number, files: number, worst = 0.93): ModelExam => ({ model: "new", label: "新模型", date: "2027-01-05", code: "x", text: { ok: text, total: 174, worstDoc: worst }, files: { ok: files, total: 73 }, baseline: base });
     // 手算：164／174＝94.3%，掉 2 點的界線是 92.3%＝160.6 → 161 過、160 不過；66／73＝90.4% → 65（89.0%）沒到九成
-    check("文字 161／174、截圖 66／73：過（掉 1.7 點）", examProblems(exam(161, 66)).length === 0, examProblems(exam(161, 66)).join());
-    check("文字 160／174：比舊的少 2.3 點，不過", examProblems(exam(160, 66)).some(x => x.includes("超過 2 點")));
+    // 決定 78：差 1～3 點只考一次不能下結論，兩個模型都重跑、合起來再判
+    check("文字 163／174、截圖 66／73：過（掉 0.6 點，不用重跑）", examProblems(exam(163, 66)).length === 0, examProblems(exam(163, 66)).join());
+    check("文字 161／174 只考一次：掉 1.7 點，要重跑，不算過", examProblems(exam(161, 66)).some(x => x.includes("重跑")));
+    check("文字 160／174 只考一次：掉 2.3 點，也是要重跑，不直接判沒過", examProblems(exam(160, 66)).some(x => x.includes("重跑")) && !examProblems(exam(160, 66)).some(x => x.includes("超過 2 點")));
+    check("文字 158／174：掉 3.4 點，超過 3 點，一次就判沒過", examProblems(exam(158, 66)).some(x => x.includes("超過 2 點")));
+    // 兩次合起來：舊 328／348＝94.3%；新 322＝92.5%（掉 1.7）過、320＝92.0%（掉 2.3）不過
+    const two = (text: number): ModelExam => ({ ...exam(0, 0), rounds: 2, text: { ok: text, total: 348, worstDoc: 0.93 }, files: { ok: 132, total: 146 }, baseline: { model: base.model, text: { ok: 328, total: 348 }, files: { ok: 132, total: 146 } } });
+    check("重跑後兩次合起來掉 1.7 點：過；掉 2.3 點：不過", examProblems(two(322)).length === 0 && examProblems(two(320)).some(x => x.includes("超過 2 點")), examProblems(two(322)).join());
     check("截圖 65／73：沒到九成，不過", examProblems(exam(170, 65)).some(x => x.includes("九成")));
     check("文字有一份 89%：沒到每份九成，不過", examProblems(exam(170, 70, 0.89)).some(x => x.includes("每份九成")));
     check("沒有跟舊的比、又不是規則之前的：不過", examProblems({ ...exam(170, 70), baseline: undefined }).some(x => x.includes("沒有跟")));
+  }
+
+  console.log("\n考試怎麼看分數：誤差範圍、逐題配對、每次都對、AI 讀對字與搜尋找對分開（2026-12-23 決定 78）［規則 1.16］");
+  {
+    const r = (v: { lo: number; hi: number }) => `${Math.round(v.lo * 100)}～${Math.round(v.hi * 100)}`;
+    check("95% 範圍（Wilson）：69／73 是 87～98、66／73 是 82～95、73／73 是 95～100", r(wilson(69, 73)) === "87～98" && r(wilson(66, 73)) === "82～95" && r(wilson(73, 73)) === "95～100", `${r(wilson(69, 73))}、${r(wilson(66, 73))}、${r(wilson(73, 73))}`);
+    const run = (oks: string): ItemResult[] => [...oks].map((c, i) => ({ key: `A${i}`, label: `地點${i}`, ok: c === "1", nameOk: c === "1" }));
+    // 手算：只有 A 對 2 個、只有 B 對 4 個 → 6 次硬幣至少這麼偏＝2×(1+6+15)/64＝0.6875
+    const p = pairedCompare(run("1111110000"), run("1111001111"));
+    check("逐題配對：都對 4、都錯 0、只有 A 對 2、只有 B 對 4，靠運氣的機率 0.69", p.both === 4 && p.neither === 0 && p.onlyA.length === 2 && p.onlyB.length === 4 && Math.abs(p.p - 0.6875) < 1e-9, JSON.stringify(p));
+    let threw = false;
+    try { pairedCompare(run("111"), run("11")); } catch { threw = true; }
+    check("兩個模型考的題目不同：不准比", threw);
+    const k = passAll([run("1110"), run("1010"), run("1110")]);
+    check("三次都對：4 個地點只有 2 個每次都對，時好時壞的列出來", k.ok === 2 && k.total === 4 && k.unstable.length === 1 && k.unstable[0].includes("地點1"), JSON.stringify(k));
+    check("AI 讀對字：五稜郭對五稜郭公園算對；北海道對北海道神宮、沒寫名稱不算", nameMatches(["五稜郭"], ["五稜郭公園"]) && !nameMatches(["北海道"], ["北海道神宮頓宮"]) && !nameMatches([null, ""], ["五稜郭"]));
   }
 
   console.log("\n網站實際用的模型不在考過試的清單，/admin 列警報（2026-12-21）［規則 1.17］");

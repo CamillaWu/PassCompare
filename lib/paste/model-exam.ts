@@ -7,6 +7,8 @@
  * 及格線（Camilla 選乙，甲＝只看過門檻、丙＝任何一題都不能變差）：
  *  1. 過原本的門檻：文字每份地點讀對 ≥ 90%；截圖／PDF 地點讀對 ≥ 90%
  *  2. 跟現在的模型比，每一組的讀對率掉不超過 2 個百分點（同一個模型重跑的自然誤差約 1～2 個地點）
+ *  3. 差距落在 1～3 點：兩個模型都要重讀、重算一次，兩次合起來再判（決定 78，2026-12-23）。
+ *     截圖公開題只有 56 個地點，差 1 個就是 1.8 點，只考一次分不出是模型差還是 Google 搜尋在飄
  *
  * 分數來源：vault《【評測】比價王：貼上行程讀行程》《【評測】比價王：截圖與 PDF 匯入（F12）》的紀錄段，
  * 同一份也抄在【模型卡】第 3 節。這裡只放數字，題目與答案是私人的，不進倉庫。
@@ -41,6 +43,8 @@ export interface ModelExam {
   files: ExamSet;
   /** 同一版程式上，當時正在用的模型的分數（不劣性比較的基準） */
   baseline?: { model: string; text: Score; files: Score };
+  /** 兩個模型各考了幾次（沒寫＝1 次）。考兩次以上時，text／files／baseline 填幾次合起來的數字 */
+  rounds?: number;
   /**
    * 規則 1.16 之前就上線的模型：沒有照新舊對照考過，寫清楚為什麼還能用。
    * 只准 2026-12-21 之前的（驗收題會擋），新換的模型一律要照規則考
@@ -51,6 +55,8 @@ export interface ModelExam {
 export const PASS_RATE = 0.9;
 /** 不劣性門檻：讀對率最多掉 2 個百分點 */
 export const MAX_DROP = 0.02;
+/** 差距落在這個範圍（含兩端）算「太接近、一次說不準」，要重跑（規則 1.16） */
+export const RERUN_BAND: readonly [number, number] = [0.01, 0.03];
 
 export const MODEL_EXAMS: ModelExam[] = [
   {
@@ -80,7 +86,9 @@ export function examProblems(e: ModelExam): string[] {
     for (const [name, now, old] of [["文字", e.text, e.baseline.text], ["截圖／PDF", e.files, e.baseline.files]] as const) {
       const drop = rate(old) - rate(now);
       // 浮點誤差：剛好 2 點要算過
-      if (drop > MAX_DROP + 1e-9) out.push(`${name}比 ${e.baseline.model} 少 ${(drop * 100).toFixed(1)} 點，超過 2 點`);
+      if ((e.rounds ?? 1) < 2 && drop >= RERUN_BAND[0] - 1e-9 && drop <= RERUN_BAND[1] + 1e-9)
+        out.push(`${name}比 ${e.baseline.model} 少 ${(drop * 100).toFixed(1)} 點，落在 1～3 點，一次說不準：兩個模型都要重跑一次，合起來再判`);
+      else if (drop > MAX_DROP + 1e-9) out.push(`${name}比 ${e.baseline.model} 少 ${(drop * 100).toFixed(1)} 點，超過 2 點`);
     }
   } else if (!e.grandfathered) out.push("沒有跟當時在用的模型比");
   return out;
