@@ -6,6 +6,7 @@ import { failureSummary } from "@/lib/failure-log";
 import { trackSummary } from "@/lib/track";
 import { latestFeedback } from "@/lib/feedback";
 import { latestPasteRuns } from "@/lib/paste-monitor";
+import { REGIONS } from "@/lib/regions";
 import { adminMonitor } from "@/lib/monitor/verdict";
 import { queueSnapshot } from "@/lib/background/queue";
 
@@ -37,15 +38,23 @@ export async function POST(request: Request) {
  * 每天比對通票官方頁（2026-12-16 Camilla 選甲）：最近一次的報告與「真的有變／誤報」判斷
  * 冷門地區排隊（2026-12-16 Camilla：每區等她同意才讀）：排隊名單，只有城市名、人數、出發日，沒有使用者資料
  */
+/**
+ * 讀行程紀錄取幾筆：8 週小長條（規則 1.18）要最近 56 天。原本只取 100 筆，人一多前幾週就被截掉、看起來像次數變少。
+ * 每筆成功的要多讀一次 Upstash（使用者後續動作），所以不是越多越好；超過這個數時最舊的幾週會不完整
+ */
+const PASTE_RUNS_FOR_TRENDS = 500;
+
 export async function GET(request: Request) {
   // 使用數字預設 30 天；按「90 天」「全部」才帶 ?days= 讀更久（規則 7.7：每讀一天用掉 Upstash 2 次指令）
   const days = Number(new URL(request.url).searchParams.get("days")) || 30;
   if (!isAdmin((await cookies()).get(ADMIN_COOKIE)?.value)) return NextResponse.json({ admin: false });
   const [failures, track, feedback, pasteRuns, monitor, coldQueue] = await Promise.all([
-    failureSummary(7).catch(() => null), trackSummary(days).catch(() => null), latestFeedback().catch(() => null), latestPasteRuns().catch(() => null),
+    failureSummary(7).catch(() => null), trackSummary(days).catch(() => null), latestFeedback().catch(() => null), latestPasteRuns(PASTE_RUNS_FOR_TRENDS).catch(() => null),
     adminMonitor().catch(() => null), queueSnapshot().catch(() => null),
   ]);
-  return NextResponse.json({ admin: true, failures, track, feedback, pasteRuns, monitor, coldQueue });
+  // 地區代號換中文名給貼上行程分頁的「輸入變了嗎」（規則 1.19）。地區清單引用景點資料，不在瀏覽器載入，從這裡帶過去
+  const regionNames = Object.fromEntries(REGIONS.map(r => [r.key, r.name]));
+  return NextResponse.json({ admin: true, failures, track, feedback, pasteRuns, monitor, coldQueue, regionNames });
 }
 
 export async function DELETE() {

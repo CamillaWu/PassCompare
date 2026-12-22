@@ -6,6 +6,7 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { FAILURE_SERVICES, reasonLabel, type FailureRow } from "@/lib/failure-labels";
 import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
 import { PASTE_EVENTS, PASTE_GROUPS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteMetric, type PasteRunRow } from "@/lib/paste-monitor-labels";
+import { INPUT_SHIFT, QUALITY_DROP, WEEKS, driftAlerts, inputDrifts, qualityTrends, type DriftAlert, type QualityTrend } from "@/lib/paste-drift";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
 import { FEW_TABS, TABS_SINCE, columnSum, countColumns, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
@@ -26,6 +27,7 @@ export default function AdminPage() {
   const [track, setTrack] = useState<TrackSummary | null | undefined>(undefined);
   const [feedback, setFeedback] = useState<FeedbackEntry[] | null | undefined>(undefined);
   const [pasteRuns, setPasteRuns] = useState<PasteRunRow[] | null | undefined>(undefined);
+  const [regionNames, setRegionNames] = useState<Record<string, string>>({});
   const [monitor, setMonitor] = useState<AdminMonitor | null | undefined>(undefined);
   const [coldQueue, setColdQueue] = useState<QueueEntry[] | null | undefined>(undefined);
 
@@ -35,6 +37,7 @@ export default function AdminPage() {
     setTrack(j.admin ? j.track : undefined);
     setFeedback(j.admin ? j.feedback : undefined);
     setPasteRuns(j.admin ? j.pasteRuns : undefined);
+    setRegionNames(j.regionNames ?? {});
     setMonitor(j.admin ? j.monitor : undefined);
     setColdQueue(j.admin ? j.coldQueue : undefined);
   }), []);
@@ -71,7 +74,7 @@ export default function AdminPage() {
         </form>
       )}
       {msg && <p className="text-sm text-slate-600">{msg}</p>}
-      {admin && <AdminTabs feedback={feedback} pasteRuns={pasteRuns} monitor={monitor} track={track} failures={failures} coldQueue={coldQueue} reload={load} />}
+      {admin && <AdminTabs feedback={feedback} pasteRuns={pasteRuns} regionNames={regionNames} monitor={monitor} track={track} failures={failures} coldQueue={coldQueue} reload={load} />}
       <div className="flex justify-between text-sm">
         <button onClick={logout} className="text-slate-500 hover:underline">登出</button>
         <Link href="/" className="text-primary hover:underline">回首頁</Link>
@@ -112,8 +115,8 @@ function failureSpikes(f: Failures | null | undefined) {
 /** 回報沒有「已處理」的狀態，所以「要處理」放最近 7 天的；更早的到「回報」分頁看 */
 const recentFeedback = (fb: FeedbackEntry[] | null | undefined) => (fb ?? []).filter(f => Date.now() - Date.parse(f.at) < 7 * 864e5);
 
-function AdminTabs({ feedback, pasteRuns, monitor, track, failures, coldQueue, reload }: {
-  feedback: FeedbackEntry[] | null | undefined; pasteRuns: PasteRunRow[] | null | undefined; monitor: AdminMonitor | null | undefined;
+function AdminTabs({ feedback, pasteRuns, regionNames, monitor, track, failures, coldQueue, reload }: {
+  feedback: FeedbackEntry[] | null | undefined; pasteRuns: PasteRunRow[] | null | undefined; regionNames: Record<string, string>; monitor: AdminMonitor | null | undefined;
   track: TrackSummary | null | undefined; failures: Failures | null | undefined; coldQueue: QueueEntry[] | null | undefined; reload: () => void;
 }) {
   const [tab, setTab] = useState<TabKey>("todo");
@@ -127,11 +130,14 @@ function AdminTabs({ feedback, pasteRuns, monitor, track, failures, coldQueue, r
   // 「要處理」的件數：通票還沒判的通知＋最近 7 天回報＋失敗變多＋貼上行程超過警戒線的指標
   const monitorTodo = monitorAlerts(mon).filter(a => !mon?.verdicts[a.id]).length;
   const pasteBad = pasteRuns ? pasteMetrics(pasteRuns.filter(r => !r.admin)).filter(m => m.bad) : [];
+  // 飄移（規則 1.17～1.19）：模型不在考過試的清單、品質比前 4 週變差算「要處理」；輸入變了只在貼上行程分頁提醒
+  const regionName = (k: string) => regionNames[k] ?? k;
+  const drift = pasteRuns ? driftAlerts(pasteRuns, new Date(), regionName).filter(a => a.todo) : [];
   const spikes = failureSpikes(failures);
   const fb = recentFeedback(feedback);
   // 冷門地區：排隊中、還沒同意的（2026-12-16 Camilla：每區等她同意才讀）
   const coldWaiting = (coldQueue ?? []).filter(e => e.status === "queued" && !e.approvedAt);
-  const todo = monitorTodo + fb.length + spikes.length + pasteBad.length + (coldWaiting.length ? 1 : 0);
+  const todo = monitorTodo + fb.length + spikes.length + pasteBad.length + drift.length + (coldWaiting.length ? 1 : 0);
   const when = (iso: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
   const go = (k: TabKey) => <button onClick={() => setTab(k)} className="text-xs text-primary hover:underline">看完整 →</button>;
   return (
@@ -180,6 +186,12 @@ function AdminTabs({ feedback, pasteRuns, monitor, track, failures, coldQueue, r
               {pasteBad.map(m => <p key={m.label} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">{m.label}：{m.big}（{m.text}）<span className="ml-2 text-xs text-slate-500">{m.note}{m.few ? "。次數太少，先別下結論" : ""}</span></p>)}
             </section>
           )}
+          {drift.length > 0 && (
+            <section className="space-y-1">
+              <p className="flex justify-between text-sm font-semibold text-slate-900">貼上行程跟前 4 週不一樣{go("paste")}</p>
+              {drift.map(a => <p key={a.text} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">{a.text}</p>)}
+            </section>
+          )}
           {coldWaiting.length > 0 && (
             <section className="space-y-1">
               <p className="flex justify-between text-sm font-semibold text-slate-900">冷門地區排隊等你同意（{coldWaiting.length} 區）{go("cold")}</p>
@@ -190,7 +202,7 @@ function AdminTabs({ feedback, pasteRuns, monitor, track, failures, coldQueue, r
         </div>
       )}
       {tab === "feedback" && <FeedbackList feedback={feedback} />}
-      {tab === "paste" && <PasteMonitor runs={pasteRuns} />}
+      {tab === "paste" && <PasteMonitor runs={pasteRuns} regionName={regionName} />}
       {tab === "monitor" && <PassPageMonitor monitor={mon} mark={mark} reload={reload} />}
       {tab === "cold" && <ColdQueue queue={coldQueue} reload={reload} />}
       {tab === "numbers" && <TrackTables track={track} />}
@@ -545,6 +557,84 @@ const RUN_COLUMNS: [string, string][] = [
 ];
 
 /** 指標的燈號：要處理（紅）＞次數太少（灰）＞正常（綠）。花費沒有門檻，不顯示 */
+/**
+ * 分頁最上面的警報（規則 1.17～1.19，2026-12-22 Camilla 選乙＋丙，以桌機為主）：沒事一行綠字，有事才列。
+ * 品質和輸入同時有警報時加一句提示：讀得變差常常是貼進來的東西變了，不一定是模型變差
+ */
+function DriftBox({ runs, regionName }: { runs: PasteRunRow[]; regionName: (k: string) => string }) {
+  const alerts = driftAlerts(runs, new Date(), regionName);
+  const has = (k: DriftAlert["kind"]) => alerts.some(a => a.kind === k);
+  if (!alerts.length) return <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">✓ 模型、讀得準不準、貼進來的行程，都跟前 4 週差不多（次數太少的不比）</p>;
+  return (
+    <div className="space-y-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm">
+      <p className="font-semibold text-red-900">跟前 4 週比，有 {alerts.length} 件要看</p>
+      <ol className="list-decimal space-y-0.5 pl-5">
+        {alerts.map(a => <li key={a.text} className={a.todo ? "text-slate-900" : "text-slate-700"}>{a.text}{a.todo ? "" : "（只提醒）"}</li>)}
+      </ol>
+      {has("quality") && has("input") && <p className="text-xs text-slate-600">貼進來的行程也變了：先看品質變差是不是輸入變了造成的（例如截圖變多），再決定要不要補考題或改提示詞</p>}
+    </div>
+  );
+}
+
+/** 每個指標一條 8 週小長條（規則 1.18）：舊的在左、這週在最右；這週變差超過門檻標紅，次數太少的格子淡灰 */
+function WeekBars({ t }: { t?: QualityTrend }) {
+  if (!t) return null;
+  const vals = t.weeks.flatMap(w => (w.value === null ? [] : [w.value]));
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const tip = t.weeks.map((w, i) => `${i === WEEKS - 1 ? "這週" : `${WEEKS - 1 - i} 週前`}：${w.value === null ? "沒資料" : `${Math.round(w.value * 100)}%`}${w.few && w.value !== null ? "（次數太少）" : ""}`).join("\n");
+  return (
+    <span className="flex h-6 items-end gap-0.5" title={tip}>
+      {t.weeks.map((w, i) => {
+        const last = i === WEEKS - 1;
+        const color = w.value === null ? "bg-slate-100" : last ? (t.alert ? "bg-red-600" : w.few ? "bg-blue-200" : "bg-blue-600") : w.few ? "bg-slate-200" : "bg-slate-400";
+        // 高度照這 8 週自己的最低到最高拉開：93% 和 97% 照 0～100% 畫幾乎一樣高，看不出變化（實際數字滑過看）
+        const h = w.value === null ? 2 : 4 + Math.round(((w.value - lo) / (hi - lo || 1)) * 20);
+        return <i key={i} className={`block w-2 ${color}`} style={{ height: `${h}px` }} />;
+      })}
+    </span>
+  );
+}
+
+const SHARE_COLORS = ["bg-slate-500", "bg-violet-500", "bg-amber-500", "bg-emerald-500", "bg-sky-500", "bg-rose-400", "bg-lime-500", "bg-slate-300"];
+
+/** 貼進來的行程長怎樣（規則 1.19）：來源、地區、行程大小，前 4 週對這週的占比堆疊長條 */
+function InputShares({ runs, regionName }: { runs: PasteRunRow[]; regionName: (k: string) => string }) {
+  const drifts = inputDrifts(runs, new Date(), regionName);
+  return (
+    <div className="border-t border-slate-200 pt-2">
+      <h3 className="text-sm font-semibold text-slate-900">貼進來的行程變了嗎？（這週對前 4 週）</h3>
+      <p className="text-xs text-slate-500">任何一類占比變超過 {Math.round(INPUT_SHIFT * 100)} 點列在最上面，只提醒、不算要處理。地區 2026-12-21 起才開始記</p>
+      <div className="mt-1 grid gap-3 md:grid-cols-3">
+        {drifts.map(d => (
+          <div key={d.kind} className="text-xs">
+            <p className="font-medium text-slate-800">{d.kind}{d.few ? <span className="ml-1 rounded-full bg-slate-100 px-1.5 text-slate-600">次數太少</span> : null}</p>
+            {d.shares.length === 0 ? <p className="text-slate-500">還沒有資料</p> : (
+              <>
+                {([["前 4 週", "prior", d.nPrior], ["這週", "now", d.nNow]] as const).map(([name, k, n]) => (
+                  <div key={k} className="mt-1">
+                    <span className="text-slate-500">{name}（{n} 次）</span>
+                    <div className="mt-0.5 flex h-3 overflow-hidden rounded bg-slate-100">
+                      {d.shares.map((s, i) => <b key={s.label} className={`block ${SHARE_COLORS[i % SHARE_COLORS.length]}`} style={{ width: `${s[k] * 100}%` }} title={`${s.label} ${Math.round(s[k] * 100)}%`} />)}
+                    </div>
+                  </div>
+                ))}
+                <p className="mt-1 flex flex-wrap gap-x-2 text-slate-600">
+                  {d.shares.map((s, i) => (
+                    <span key={s.label} className={d.alerts.includes(s) ? "font-semibold text-red-700" : ""}>
+                      <i className={`mr-0.5 inline-block h-2 w-2 ${SHARE_COLORS[i % SHARE_COLORS.length]}`} />{s.label} {Math.round(s.prior * 100)}→{Math.round(s.now * 100)}%
+                    </span>
+                  ))}
+                </p>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-slate-500">品質的 8 週小長條在上面每個指標右邊：這週比前 4 週變差超過 {Math.round(QUALITY_DROP * 100)} 點標紅（次數少於 20 不比）</p>
+    </div>
+  );
+}
+
 function PasteLight({ m }: { m: PasteMetric }) {
   if (!m.better || m.value === null) return null;
   const [text, cls] = m.bad ? ["要處理", "bg-red-100 text-red-800"] : m.few ? ["次數太少", "bg-slate-100 text-slate-600"] : ["正常", "bg-green-100 text-green-800"];
@@ -555,12 +645,14 @@ function PasteLight({ m }: { m: PasteMetric }) {
  * 貼上行程、截圖／PDF 匯入的上線監控（2026-12-11 Camilla 選乙）。上面是三組指標（2026-12-22 選乙：白話名、燈號、次數太少），下面是每一次的明細（預設收起）。
  * 預設不算管理者自己測的（你自己測會把數字帶歪）。欄位意思與警戒線理由見 vault《貼上行程與截圖匯入的上線監控》
  */
-function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
+function PasteMonitor({ runs, regionName }: { runs: PasteRunRow[] | null | undefined; regionName: (k: string) => string }) {
   const [withAdmin, setWithAdmin] = useState(false);
   if (runs === undefined) return <p className="text-sm text-slate-500">讀取中…</p>;
   if (runs === null) return <p className="text-sm text-amber-800">讀不到讀行程紀錄：記帳的 Upstash 可能連不上</p>;
   const shown = withAdmin ? runs : runs.filter(r => !r.admin);
   const metrics = pasteMetrics(shown);
+  // 8 週小長條一律不含管理者自己測的（跟前 4 週比，混進自己測的會把趨勢帶歪），所以用 runs 不用 shown
+  const trends = qualityTrends(runs);
   const when = (at: string) => `${at.slice(5, 10).replace("-", "/")} ${at.slice(11, 13)}時`;
   const a = (r: PasteRunRow, k: keyof PasteRunRow["actions"]) => r.actions[k] ?? 0;
   return (
@@ -569,6 +661,7 @@ function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
       <label className="flex items-center gap-1.5 text-xs text-slate-600">
         <input type="checkbox" checked={withAdmin} onChange={e => setWithAdmin(e.target.checked)} />含管理者自己測的（{runs.filter(r => r.admin).length} 次）
       </label>
+      <DriftBox runs={runs} regionName={regionName} />
       {PASTE_GROUPS.map((g, gi) => (
         <div key={g} className="border-t border-slate-200 pt-2">
           <h3 className="text-sm font-semibold text-slate-900">{g}</h3>
@@ -582,6 +675,7 @@ function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
                     {m.text && <span className="ml-1 text-xs text-slate-500">（{m.text}）</span>}
                   </td>
                   <td className="w-24 py-1.5 pr-3 whitespace-nowrap"><PasteLight m={m} /></td>
+                  <td className="w-28 py-1.5 pr-3"><WeekBars t={trends.find(t => t.label === m.label)} /></td>
                   <td className="py-1.5 text-xs text-slate-600">
                     {m.note}{m.better ? `（${m.better === "high" ? "越高越好" : "越低越好"}）` : ""}{m.few && m.value !== null ? "。次數太少，先別下結論" : ""}
                     <span className="ml-1 inline-block align-middle"><InfoTip label={`${m.label}怎麼算`}>{m.how}</InfoTip></span>
@@ -592,6 +686,7 @@ function PasteMonitor({ runs }: { runs: PasteRunRow[] | null | undefined }) {
           </table>
         </div>
       ))}
+      <InputShares runs={runs} regionName={regionName} />
       {shown.length > 0 && (
         <details className="border-t border-slate-200 pt-2">
           <summary className="cursor-pointer text-sm text-orange-700">看每一次的明細（{shown.length} 次）</summary>

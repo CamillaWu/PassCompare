@@ -47,6 +47,8 @@ import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { CoverageConditionSchema } from "../lib/types/schema";
 import { AiOutputSchema, buildPrompt } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
+import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
+import { MODEL_EXAMS, examProblems, isApprovedModel, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
@@ -3353,6 +3355,92 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   }
   {
     check("字數級距：0、499、1,999、4,999、5,000", ["0", "<500", "500-2k", "2k-5k", "5k+"].join() === [0, 499, 1999, 4999, 5000].map(charBucket).join());
+  }
+
+  console.log("\n換讀行程的模型前，新舊兩個模型考同一份考題（2026-12-21 Camilla 選乙）［規則 1.16］");
+  {
+    // 清單裡每個模型都要照規則考過；規則之前上線的（grandfathered）只准 12-21 之前、而且要寫理由
+    for (const e of MODEL_EXAMS) {
+      const p = examProblems(e);
+      check(`${e.label}：考過，或規則之前上線並寫了理由`, p.length === 0 || (!!e.grandfathered && e.date < "2026-12-21"), p.join("；"));
+    }
+    const base = { model: "claude-sonnet-5-5", text: { ok: 164, total: 174 }, files: { ok: 66, total: 73 } };
+    const exam = (text: number, files: number, worst = 0.93): ModelExam => ({ model: "new", label: "新模型", date: "2027-01-05", code: "x", text: { ok: text, total: 174, worstDoc: worst }, files: { ok: files, total: 73 }, baseline: base });
+    // 手算：164／174＝94.3%，掉 2 點的界線是 92.3%＝160.6 → 161 過、160 不過；66／73＝90.4% → 65（89.0%）沒到九成
+    check("文字 161／174、截圖 66／73：過（掉 1.7 點）", examProblems(exam(161, 66)).length === 0, examProblems(exam(161, 66)).join());
+    check("文字 160／174：比舊的少 2.3 點，不過", examProblems(exam(160, 66)).some(x => x.includes("超過 2 點")));
+    check("截圖 65／73：沒到九成，不過", examProblems(exam(170, 65)).some(x => x.includes("九成")));
+    check("文字有一份 89%：沒到每份九成，不過", examProblems(exam(170, 70, 0.89)).some(x => x.includes("每份九成")));
+    check("沒有跟舊的比、又不是規則之前的：不過", examProblems({ ...exam(170, 70), baseline: undefined }).some(x => x.includes("沒有跟")));
+  }
+
+  console.log("\n網站實際用的模型不在考過試的清單，/admin 列警報（2026-12-21）［規則 1.17］");
+  {
+    const now = new Date("2026-12-22T12:00:00+08:00");
+    const runs = [
+      { at: "2026-12-22T10", model: "claude-sonnet-5-5", admin: false },
+      { at: "2026-12-21T09", model: "gemini-3.8-flash", admin: false },
+      { at: "2026-12-20T09", model: "gemini-3.8-flash", admin: false },
+      { at: "2026-12-10T09", model: "gemini-9-old", admin: false },
+      { at: "2026-12-22T11", model: "gemini-x-admin", admin: true },
+      { at: "2026-12-22T11", admin: false },
+    ];
+    const u = unapprovedModels(runs, now);
+    check("考過的不列；沒考過的 Gemini 最近 7 天 2 次列出來", isApprovedModel("claude-sonnet-5-5") && u.length === 1 && u[0].model === "gemini-3.8-flash" && u[0].n === 2, JSON.stringify(u));
+    check("8 天前的、管理者自己測的、舊紀錄沒記模型的：不列", !u.some(x => x.model === "gemini-9-old" || x.model === "gemini-x-admin"));
+    check("名稱要一字不差：供應商換成有日期的新版本也要列", !isApprovedModel("claude-sonnet-5-5-20270101"));
+  }
+
+  console.log("\n讀行程品質這週跟前 4 週比，變差超過 10 點警報（2026-12-21）［規則 1.18］");
+  {
+    const now = new Date("2026-12-22T12:00:00+08:00");
+    // 做一筆：dayAgo 天前、成功與否、讀到幾個地點、被換掉幾個
+    let k = 0;
+    const row = (dayAgo: number, ok: boolean, extra: Partial<PasteRunRow> = {}): PasteRunRow => {
+      const t = new Date(now.getTime() - dayAgo * 86400000 - 3600000);
+      const at = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).format(t).replace(" ", "T");
+      return { id: `r${k++}`, at, source: "text", chars: "500-2k", images: 0, pdfs: 0, docs: 0, status: ok ? "ok" : "unreadable", admin: false, places: ok ? 5 : undefined, pending: 0, sec: 10, actions: {}, ...extra };
+    };
+    const many = (n: number, f: (i: number) => PasteRunRow) => Array.from({ length: n }, (_, i) => f(i));
+    // 前 4 週 40 次全成功；這週 20 次成功 16 次（80%）→ 變差 20 點
+    const rows = [...many(40, i => row(8 + (i % 27), true)), ...many(20, i => row(i % 7, i >= 4))];
+    const t = qualityTrends(rows, now).find(x => x.label === "讀得出來的比例")!;
+    check("前 4 週 100% → 這週 80%：變差 20 點，警報", t.prior.value === 1 && t.now.value === 0.8 && Math.abs(t.worse! - 0.2) < 1e-9 && t.alert, JSON.stringify(t.now));
+    check("8 週小長條：8 格，最後一格是這週", t.weeks.length === 8 && t.weeks[7].value === 0.8);
+    check("警報文字寫前後數字與變差幾點", driftAlerts(rows, now).some(a => a.kind === "quality" && a.todo && a.text.includes("100% → 這週 80%") && a.text.includes("20 點")));
+    // 這週只有 10 次（次數太少）：同樣掉很多也不警報
+    const fewRows = [...many(40, i => row(8 + (i % 27), true)), ...many(10, i => row(i % 7, i >= 5))];
+    check("這週不到 20 次：不警報（只當參考）", !qualityTrends(fewRows, now).find(x => x.label === "讀得出來的比例")!.alert);
+    // 剛好 10 點不算超過；變好不算
+    const edge = [...many(40, i => row(8 + (i % 27), true)), ...many(20, i => row(i % 7, i >= 2))];
+    check("剛好掉 10 點：不警報", !qualityTrends(edge, now).find(x => x.label === "讀得出來的比例")!.alert);
+    const adminRows = [...many(40, i => row(8 + (i % 27), true)), ...many(20, i => row(i % 7, false, { admin: true }))];
+    check("管理者自己測的不算", !qualityTrends(adminRows, now).find(x => x.label === "讀得出來的比例")!.alert);
+    check("花費沒有好壞方向，不比", !qualityTrends(rows, now).some(x => x.label === "每次花費"));
+  }
+
+  console.log("\n貼進來的行程跟前 4 週不一樣也要看得到（2026-12-21）［規則 1.19］");
+  {
+    const now = new Date("2026-12-22T12:00:00+08:00");
+    let k = 0;
+    const row = (dayAgo: number, source: PasteRunRow["source"], region?: string): PasteRunRow => {
+      const t = new Date(now.getTime() - dayAgo * 86400000 - 3600000);
+      const at = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).format(t).replace(" ", "T");
+      return { id: `i${k++}`, at, source, chars: "500-2k", images: 0, pdfs: 0, docs: 0, status: "ok", admin: false, places: 5, sec: 10, actions: {}, ...(region ? { region } : {}) };
+    };
+    // 前 4 週：文字 32、截圖 8（20%）；這週：文字 10、截圖 10（50%）→ 截圖多 30 點
+    const rows = [
+      ...Array.from({ length: 40 }, (_, i) => row(8 + (i % 27), i < 32 ? "text" : "image")),
+      ...Array.from({ length: 20 }, (_, i) => row(i % 7, i < 10 ? "text" : "image", "hokkaido")),
+    ];
+    const src = inputDrifts(rows, now).find(d => d.kind === "來源")!;
+    check("來源：截圖 20% → 50%，變 30 點，提醒", src.alerts.some(s => s.label === "截圖" && Math.abs(s.shift - 0.3) < 1e-9), JSON.stringify(src.shares));
+    const a = driftAlerts(rows, now).filter(x => x.kind === "input");
+    check("輸入的提醒不算要處理；每種分類只列變最多的一類（同樣多列變多的）", a.length > 0 && a.every(x => !x.todo) && a.filter(x => x.text.startsWith("來源")).length === 1 && a.some(x => x.text.includes("截圖 20% → 50%")));
+    const reg = inputDrifts(rows, now, k2 => (k2 === "hokkaido" ? "北海道" : k2)).find(d => d.kind === "地區")!;
+    check("地區：之前沒記的紀錄不放進占比，前 4 週 0 筆 → 次數太少、不提醒", reg.nPrior === 0 && reg.few && reg.alerts.length === 0 && reg.shares[0].label === "北海道");
+    const fewRows = rows.slice(0, 50);
+    check("這週不到 20 次：不提醒", inputDrifts(fewRows, now).every(d => d.alerts.length === 0));
   }
 
   console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）［規則 6.2］");
