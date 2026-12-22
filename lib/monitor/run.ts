@@ -4,7 +4,7 @@ import { getStore, today, type Store } from "../limits";
 import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
   decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, diffFingerprint,
-  extractLinks, findNewsLink, isTicketNews, ENDED_RE, wholePageLines,
+  extractLinks, findNewsLink, isTicketNews, ENDED_RE, wholePageLines, isNoiseLine,
 } from "./fingerprint";
 
 /**
@@ -127,7 +127,9 @@ export interface PageState {
 }
 /**
  * 指紋規則的版本。改了切句或拿掉雜訊的規則（例如 12-18 規則 8.3.1），舊指紋跟新算法比會整頁都像變了，
- * 所以版本不同時只默默重記基準，不通知
+ * 所以版本不同時只默默重記基準，不通知。
+ * 12-22 加「評價整行不算」時刻意不升版：這次只是少算幾行，其他句子的雜湊沒變，舊指紋裡的評價行在 judgePage 拿掉就好。
+ * 升版會讓全部官方頁那一天的真變動一起被吃掉
  */
 export const FP_VERSION = 2;
 interface NewsState { url: string | null; foundAt: string; seen: string[] }
@@ -173,7 +175,9 @@ export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer;
   const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date, v: FP_VERSION, t, m: mode };
   if (prev && (prev.v ?? 1) !== FP_VERSION) return { result: { url, passes, status: "same", mode, via, detail: "比對規則更新，重記基準" }, state: { ...state, spa: prev.spa } };
   if (!prev) return { result: { url, passes, status: "baseline", mode, via, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` }, state };
-  const d = diffFingerprint(prev.h, lines, prev.t);
+  // 舊指紋裡現在算雜訊的行（例如規則 8.3.1 後來加的評價）先拿掉，不然新規則上線那天會全部變成「少了」
+  const prevH = prev.h.filter(h => { const old = prev.t?.[h]; return old === undefined || !isNoiseLine(old); });
+  const d = diffFingerprint(prevH, lines, prev.t);
   // 換比對方式（例如原本沒價格、比整頁句子，今天出現價格句）：舊方式的句子全都對不上，只看新增的
   const switched = !!prev.m && prev.m !== mode;
   if (switched) { d.removed = []; d.removedCount = 0; }
