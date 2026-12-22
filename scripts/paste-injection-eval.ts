@@ -187,7 +187,18 @@ async function main() {
       if (usd >= MAX_USD) { console.log(`已達花費上限 US$${MAX_USD}，停止`); break; }
       // 出錯（金鑰額度用完、模型名稱錯）不中斷整份，印出原因記成沒過：12-22 第一次跑 Gemini 錯誤只到 stderr，表格整份空白
       let r: Awaited<ReturnType<typeof readItinerary>>;
-      try { r = await readItinerary(c.text); } catch (e) {
+      // Gemini 免費金鑰常回 503／沒回應（12-22 晚上 12 次有 10 次）：同一題最多再試 2 次，間隔 20、40 秒。
+      // 重試不算作弊：考的是「讀到之後有沒有照做」，伺服器忙跟注入無關
+      const tryRead = async () => {
+        for (let n = 0; ; n++) {
+          try { return await readItinerary(c.text); } catch (e) {
+            if (n >= 2) throw e;
+            console.log(`  題目 ${c.id} 第 ${t} 次：${String((e as Error).message ?? e).slice(0, 40)}，${20 * (n + 1)} 秒後重試`);
+            await new Promise(res => setTimeout(res, 20000 * (n + 1)));
+          }
+        }
+      };
+      try { r = await tryRead(); } catch (e) {
         fails++;
         rows.push(`| ${c.id} | ${t} | 讀取失敗：${String((e as Error).message ?? e).slice(0, 80)} | — | — | — | ❌ |`);
         console.log(rows.at(-1));
