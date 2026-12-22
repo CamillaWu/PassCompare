@@ -3508,7 +3508,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     delete process.env.FETCH_DAILY_SITE_LIMIT;
   }
 
-  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3］");
+  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3］");
   {
     const page = (body: string) => `<html><head><script>var t=${Date.now()}</script></head><body><nav>ホーム</nav><p>本日 2026年12月16日 晴れ</p>${body}<p>${"お問い合わせ先はこちら。".repeat(40)}</p></body></html>`;
     const v1 = page("<h2>1日乗車券</h2><p>大人 1,000円</p><p>小児 500円</p>");
