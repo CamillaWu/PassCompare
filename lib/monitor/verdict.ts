@@ -37,7 +37,7 @@ export async function adminMonitor(): Promise<AdminMonitor | null> {
     report: {
       ...report,
       pages: report.pages.map(p => (p.status !== "changed" ? p : onlyNoise(p)
-        ? { ...p, status: "same" as const, detail: "只差 IP、UUID、網址這類每次載入都會變的字，自動略過（規則 8.3.1）" }
+        ? { ...p, status: "same" as const, detail: "只差 IP、UUID、網址、評價數這類跟票無關的字，自動略過（規則 8.3.1）" }
         : { ...p, id: pageAlertId(report.date, p) })),
       // 規則 8.3.3 上線前存好的報告也先濾掉跟票無關的新聞，算進「另有幾則沒關鍵字」
       news: report.news.map(n => {
