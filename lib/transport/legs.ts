@@ -45,7 +45,7 @@ export interface LegRequest {
   toAccess?: Access[];
 }
 
-/** 查路線的結果。reason 是伺服器說的原因，"quota"＝額度用完（429 或 navitime:paused），"busy"＝查太快一直被擋（規則 6.17） */
+/** 查路線的結果。reason 是伺服器說的原因，"quota"＝額度用完（429 或 navitime:quota-paused），"busy"＝查太快一直被擋（規則 6.17） */
 export type LegResult = { status: "ok" | "pending" | "unavailable"; options: LegOption[]; reason?: string };
 
 /**

@@ -13,7 +13,8 @@ import { getStore } from "./limits";
  * 記帳連不上（Upstash 掛了）就當作沒停，照常查，不能因為記帳壞掉讓路線全變估算。
  */
 
-const KEY = "navitime:paused";
+// 2026-12-28 換了名字（原本 navitime:paused）：舊記號可能是「只是查太快」誤判留下的，換名就不會再被它擋 12 小時
+const KEY = "navitime:quota-paused";
 export const NAVITIME_PAUSE_SECONDS = 12 * 3600;
 
 export async function navitimePaused(): Promise<boolean> {
