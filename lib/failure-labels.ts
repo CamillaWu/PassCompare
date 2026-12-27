@@ -30,7 +30,9 @@ export type FailureReason =
   // 匯率：回應格式不對或缺資料；央行第一次失敗、重試成功（使用者沒感覺，但要看得出常不常發生）
   | "bad_data" | "retried"
   // 2026-12-10 外部服務加了逾時（lib/failure-log.ts EXTERNAL_TIMEOUT_MS），逾時跟連不上分開記
-  | "timeout";
+  | "timeout"
+  // NAVITIME 查太快、試三次都被擋（規則 6.17）。跟 quota 分開：額度還有，不用等重置
+  | "busy";
 
 export const REASON_LABEL: Record<string, string> = {
   quota: "配額用完",
@@ -47,6 +49,7 @@ export const REASON_LABEL: Record<string, string> = {
   link_fetch: "貼連結：網頁抓不到（沒扣次數）",
   bad_data: "回應格式不對或缺資料",
   timeout: "逾時（等超過 10 秒）",
+  busy: "查太快被擋（額度還有）",
   retried: "第一次失敗、重試成功（使用者沒感覺）",
 };
 /** 畫面用的原因說明；http_403 這種寫成「HTTP 403」 */

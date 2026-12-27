@@ -306,7 +306,7 @@ function legShort(leg: LegInput): string {
 /** 每種走法一行，展開後用 */
 function legOptions(leg: LegInput): string[] {
   if (leg.status !== "ok" || leg.options.length === 0) return [];
-  if (leg.estimatedFrom === "access") return [`${estimatedHow(leg)}・路線查詢額度用完，依景點官網的到達路線估算，時間與轉車不準`];
+  if (leg.estimatedFrom === "access") return [`${estimatedHow(leg)}・暫時查不到路線，依景點官網的到達路線估算，時間與轉車不準`];
   return [...leg.options].sort((a, b) => a.minutes - b.minutes)
     .map(o => `${o.steps.length ? o.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行"}・${o.minutes} 分`);
 }

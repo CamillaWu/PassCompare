@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ItineraryDay, LegInput, SearchResults } from "@/lib/types/schema";
 import { buildLegRequests, LegRequest, LegResult, toLegInput } from "@/lib/transport/legs";
 import { noteDegraded } from "@/lib/degraded";
+import { NAVITIME_GAP_MS, spacedQueue } from "@/lib/transport/spaced-queue";
+
+// 整個分頁共用一條隊伍：NAVITIME 免費方案同時送太多會被擋（規則 6.17）。Google 沒這個限制，照舊同時送
+const navitimeQueue = spacedQueue(NAVITIME_GAP_MS);
 
 /**
  * 查行程裡每一段路（模組 5B）。
@@ -27,6 +31,12 @@ export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[],
   const arrived = useRef<Record<string, LegResult>>({});
   const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(flushTimer.current), []);
+  // 現在行程還需要的路段：排隊中被刪掉的不查，省 NAVITIME 額度
+  const wantedKeys = useRef(new Set<string>());
+  useEffect(() => {
+    wantedKeys.current = new Set(perGroup.flatMap(g => g.requests.map(r => r.key)));
+    return () => { wantedKeys.current = new Set(); };
+  }, [perGroup]);
 
   useEffect(() => {
     const flush = () => {
@@ -41,8 +51,13 @@ export function useLegs(groups: { days: ItineraryDay[]; data: SearchResults }[],
         // 開車的路段不查（決定 51）
         if (req.manual || req.drive || results[req.key] || inFlight.current.has(req.key)) continue;
         inFlight.current.add(req.key);
-        fetchLeg(req, g.offset)
+        const job = req.provider === "navitime"
+          // 額度用完時伺服器沒有真的打出去，後面的段不用再隔
+          ? navitimeQueue(() => fetchLeg(req, g.offset), { wanted: () => wantedKeys.current.has(req.key), noGap: r => r.reason === "quota" })
+          : fetchLeg(req, g.offset);
+        job
           .then(r => {
+            if (!r) return; // 輪到時已經不需要
             arrived.current[req.key] = r;
             flushTimer.current ??= setTimeout(flush, 200);
           })
