@@ -294,11 +294,37 @@ function chargeClaude(u: ClaudeUsage, search: boolean) {
   });
 }
 
+/**
+ * 付費 Gemini 的花費上限（2026-12-27 奧地利全國 F4：一次要送約 40 個請求，跑到一半失控要能自己停）。
+ * 只有指令明寫 --max-usd 才擋：其他腳本以前沒有上限，套用 Claude 的預設 US$2 會讓它們跑到一半突然停。
+ * 只算 token 的錢；Google 搜尋每月 5,000 次內免費，不在這裡算。
+ */
+const GEMINI_MAX_USD = arg("max-usd") ? Number(arg("max-usd")) : Infinity;
+/** 價目跟 log-cost.mjs 同一份（官方價：2026 年底前 0.75／3.75，2027-01-01 起 1.50／7.50）；別的模型也照這個算 */
+export function geminiCostUsd(u?: GeminiUsage, at = new Date()): number {
+  const k = at >= new Date("2027-01-01T00:00:00+08:00") ? 2 : 1;
+  return ((u?.promptTokenCount ?? 0) * 0.75 + ((u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0)) * 3.75) * k / 1e6;
+}
+
+/** 付費請求送出前先預扣，同時送出的幾個請求才不會一起衝過上限（理由同 callClaudeGuarded） */
+async function callGeminiPaid(contents: Content[], opts: CallOptions) {
+  const hold = opts.search ? 0.15 : 0.1;
+  if (spentUsd + reservedUsd + hold > GEMINI_MAX_USD) throw new Error(`再送會超過這次的花費上限 US$${GEMINI_MAX_USD}（已花約 US$${spentUsd.toFixed(3)}、進行中預扣 US$${reservedUsd.toFixed(2)}），停止`);
+  reservedUsd += hold;
+  try {
+    const r = await callOnce(contents, opts, KEY!);
+    spentUsd += geminiCostUsd(r.usage);
+    return r;
+  } finally {
+    reservedUsd -= hold;
+  }
+}
+
 export async function callGemini(contents: Content[], opts: CallOptions = { json: true }): Promise<AIResult> {
   const waits = [20, 40, 60, 90, 120];
   for (let i = 0; ; i++) {
     try {
-      const r = await callOnce(contents, opts, useFree ? FREE_KEY! : KEY!);
+      const r = useFree ? await callOnce(contents, opts, FREE_KEY!) : await callGeminiPaid(contents, opts);
       if (!useFree) recordPaidUsage({
         provider: "gemini",
         input: r.usage?.promptTokenCount ?? 0,
