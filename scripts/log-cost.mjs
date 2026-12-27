@@ -72,9 +72,11 @@ for (const r of rows) {
   input += r.input; output += r.output;
   // 批次 API 半價（2026-12-16 盲讀核對用批次）：blind.ts 記 discount: 0.5，即時呼叫沒有這欄＝原價
   usd += (r.input * p.input + r.output * p.output) / 1e6 * (r.discount ?? 1);
-  // Claude 的 web search 沒有免費額度，每 1,000 次 US$10；Gemini 每月 5,000 次免費
+  // Claude 的 web search 沒有免費額度，每 1,000 次 US$10。
+  // Gemini 官方寫每月 5,000 次免費，但 2026-12-27 帳單照收（159 個搜尋請求收 NT$156，約 US$4.73）。
+  // 回應多半不含搜尋次數，所以一個搜尋請求估 US$0.03，寧可高估
   if (isClaude(r)) { claudeSearches += r.searches ?? 0; usd += (r.searches ?? 0) * 0.01; }
-  else if (r.search) search++;
+  else if (r.search) { search++; usd += 0.03; }
   if (!p.known) guessed = true;
 }
 
@@ -87,7 +89,7 @@ const cmds = [...new Set(rows.map(r => r.cmd.split(" ").slice(0, 3).join(" ")))]
 const amount = usd < 0.1 ? usd.toFixed(3) : usd.toFixed(2);
 const note = [
   `估計，腳本自動記：輸入 ${input.toLocaleString("en")}、輸出含思考 ${output.toLocaleString("en")} tokens；${models}${guessed ? "，不認得的模型照較貴的價算" : ""}`,
-  search ? `搜尋 ${search} 次在每月 5,000 次免費內` : "",
+  search ? `Gemini 搜尋請求 ${search} 個（每個估 US$0.03，已算進金額）` : "",
   claudeSearches ? `Claude 搜尋 ${claudeSearches} 次（每次 US$0.01，已算進金額）` : "",
 ].filter(Boolean).join("。");
 // 付款來源欄：Claude 扣 Max 方案送的 API 額度，跟 Gemini 的 AI Studio 帳是兩本帳
