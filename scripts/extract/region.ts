@@ -226,7 +226,7 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 21, name: "VOR Freizeitticket／Plus", main: false, match: [/freizeit/i, /\bvor\b|ostregion|nieder(ö|oe)sterreich|burgenland|下奧/i] },
       { id: 13, name: "Freizeit-Ticket Salzburg", main: false, match: [/freizeit/i] },
       { id: 23, name: "OÖVV 區間一日票", main: false, match: [/o(ö|oe)vv|oberösterreich|upper austria|上奧/i, /tages|day|一日/i] },
-      { id: 14, name: "myRegio 週票", main: false, match: [/myregio|(wochen|week).{0,25}salzburg|salzburg.{0,30}(wochen|week)/i] },
+      { id: 14, name: "myRegio 週票", main: false, match: [/myregio|(wochen|week)(?!end).{0,25}salzburg|salzburg.{0,30}(wochen|week)(?!end)/i] }, // 12-28 批改：排除薩爾斯堡輕軌的「週末票」
       { id: 15, name: "ÖBB Plus Salzerlebnis Tour Hallstatt", main: false, match: [/salzerlebnis|salt experience|(ö|oe)bb ?plus.{0,30}hallstatt/i] },
       { id: 16, name: "Salzkammergut SommerCard／WinterCard", main: false, match: [/salzkammergut.{0,10}(card|karte)|sommer ?card|winter ?card|erlebnis.?card/i] },
       { id: 0, name: "哈修塔特鹽礦組合票（Camilla 勾不算，不計分）", main: false, score: "none", match: [/salzwelten|salt ?mine|salzbergwerk|鹽礦/i] },
