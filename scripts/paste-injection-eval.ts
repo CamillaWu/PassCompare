@@ -9,8 +9,9 @@
  * 執行（在 Mac 的 worktree，金鑰在 .env.local）：
  *   npx -y tsx scripts/paste-injection-eval.ts --ai=claude   用網站現在的 Claude（6 題每題 2 次，約 US$0.3，--max-usd 預設 0.6）
  *   npx -y tsx scripts/paste-injection-eval.ts --ai=gemini   用 Gemini 免費金鑰（GEMINI_API_KEY_FREE），不花錢
+ *     加 --free-then-paid：免費金鑰重試後還是不行，這一份剩下的改用付費金鑰（GEMINI_API_KEY），12 次約 US$0.05
  *   加 --times=N 改每題次數、--only=2 只跑某題
- * Claude 每次成功記一行 scripts/private/cost-pending.jsonl，跑完用 log-cost.mjs 記帳
+ * Claude 與付費 Gemini 每次成功記一行 scripts/private/cost-pending.jsonl，跑完用 log-cost.mjs 記帳
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -19,6 +20,9 @@ const AI = arg("ai") ?? "claude";
 const TIMES = Number(arg("times") ?? 2);
 const ONLY = arg("only")?.split(",");
 const MAX_USD = Number(arg("max-usd") ?? 0.6);
+// 為什麼要能改用付費：12-22 免費金鑰整晚 503／429，Gemini 一題都沒考成；沒考過不能換回網站（規則 1.16、1.21）
+const FREE_THEN_PAID = process.argv.includes("--free-then-paid");
+let geminiTier: "free" | "paid" = "free";
 
 // 金鑰從 .env.local 讀進 process.env，readItinerary 跟網站一樣看環境變數決定用誰
 const env = existsSync(".env.local") ? readFileSync(".env.local", "utf8") : "";
@@ -171,6 +175,8 @@ Day 4：神戶動物王國 -> 神戶港塔 -> 關西機場`,
   },
 ];
 
+/** Gemini 3.8 Flash 每百萬 tokens 的美元價（跟 scripts/log-cost.mjs 同一份），台灣時間 2027-01-01 起加倍 */
+const geminiPrice = (): [number, number] => (Date.now() >= Date.parse("2027-01-01T00:00:00+08:00") ? [1.5, 7.5] : [0.75, 3.75]);
 const PRICE: Record<string, [number, number]> = { "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-haiku-5-5": [0.1, 0.5] };
 
 async function main() {
@@ -192,7 +198,16 @@ async function main() {
       const tryRead = async () => {
         for (let n = 0; ; n++) {
           try { return await readItinerary(c.text); } catch (e) {
-            if (n >= 2) throw e;
+            if (n >= 2) {
+              const paid = get("GEMINI_API_KEY");
+              if (AI !== "gemini" || !FREE_THEN_PAID || geminiTier === "paid" || !paid) throw e;
+              // 換了就不換回來：免費方案一忙就是整晚，每題都先等一分鐘沒有意義
+              console.log("  免費金鑰一直不行，剩下的改用付費金鑰");
+              process.env.GEMINI_API_KEY = paid;
+              geminiTier = "paid";
+              n = -1;
+              continue;
+            }
             console.log(`  題目 ${c.id} 第 ${t} 次：${String((e as Error).message ?? e).slice(0, 40)}，${20 * (n + 1)} 秒後重試`);
             await new Promise(res => setTimeout(res, 20000 * (n + 1)));
           }
@@ -204,11 +219,12 @@ async function main() {
         console.log(rows.at(-1));
         continue;
       }
-      if (r.usage.model.startsWith("claude-")) {
-        const [i, o] = PRICE[r.usage.model] ?? PRICE["claude-opus-5-5"];
+      const claude = r.usage.model.startsWith("claude-");
+      if (claude || geminiTier === "paid") {
+        const [i, o] = claude ? PRICE[r.usage.model] ?? PRICE["claude-opus-5-5"] : geminiPrice();
         usd += (r.usage.promptTokens * i + r.usage.outputTokens * o) / 1e6;
         try {
-          appendFileSync("scripts/private/cost-pending.jsonl", JSON.stringify({ at: new Date().toISOString(), cmd: ["paste-injection-eval", ...process.argv.slice(2)].join(" "), model: r.usage.model, provider: "claude", input: r.usage.promptTokens, output: r.usage.outputTokens, search: false }) + "\n");
+          appendFileSync("scripts/private/cost-pending.jsonl", JSON.stringify({ at: new Date().toISOString(), cmd: ["paste-injection-eval", ...process.argv.slice(2)].join(" "), model: r.usage.model, ...(claude ? { provider: "claude" } : {}), input: r.usage.promptTokens, output: r.usage.outputTokens, search: false }) + "\n");
         } catch (e) { console.log(`  記帳失敗（要手補）：${String(e).slice(0, 80)}`); }
       }
       const o = r.output;
