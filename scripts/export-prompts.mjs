@@ -43,6 +43,13 @@ const PARTS = [
   { h: "6. 範圍句：只列交通（transport）", file: "scripts/extract/region.ts", at: "  transport: `" },
   { h: "6. 範圍句：只列套票（attraction）", file: "scripts/extract/region.ts", at: "  attraction: `" },
   { h: "6. 範圍句：售票平台（Klook、KKday、ジョルダン 各問一次）", file: "scripts/extract/region.ts", at: "const platformScope" },
+  // 6b＝先列營運商再逐家查（--operators），2026-12-16 起的主要做法；12-27 補進清單
+  { h: "6b. 先列營運商：問法（8 類各問一次）", file: "scripts/extract/region.ts", at: "const operatorListPrompt" },
+  { h: "6b. 先列營運商：8 個類別", file: "scripts/extract/region.ts", at: "const OPERATOR_KINDS" },
+  { h: "6b. 逐家查票：問法（每 3 家一題）", file: "scripts/extract/region.ts", at: "const operatorPassPrompt" },
+  { h: "6b. 售票平台補漏：問法", file: "scripts/extract/region.ts", at: "const platformPassPrompt" },
+  { h: "6b. 共用：哪些票要列（PASS_RULES）", file: "scripts/extract/region.ts", at: "const PASS_RULES" },
+  { h: "6b. 共用：輸出格式（PASS_JSON）", file: "scripts/extract/region.ts", at: "const PASS_JSON" },
   { h: "7. 給地區找票 ②：找每張票的頁面", file: "scripts/extract/region-pages.ts", at: "const prompt = (name: string, issuer: string, region" },
   { h: "8. 給地區找票 ②：讀一頁判斷是不是這張票", file: "scripts/extract/region-pages.ts", at: "const readPrompt" },
   { h: "9. 非官方來源 ①：找官方改正公告", file: "scripts/extract/unofficial.ts", at: "最近一次「真的有改東西」" },

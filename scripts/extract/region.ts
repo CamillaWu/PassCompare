@@ -176,14 +176,14 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       // 要放在前面，才不會被下面較寬的規則（Freizeit、Dachstein、welcome card）吃掉
       { id: 0, name: "全奧地利範圍 Camilla 沒勾的（施泰爾馬克、克恩頓、布爾根蘭、下奧地利州卡、薩爾巴赫、施拉德明、小瓦爾瑟谷住宿卡、隆高；不計分）", main: false, score: "none", match: [/steiermark|styria|verbundlinie|k(ä|ae)rnten|carinthia|w(ö|oe)rthersee|aktiv ?card|burgenland ?card|nieder(ö|oe)sterreich.?card|n(ö|oe)-?card|joker ?card|saalbach|schladming|walser.?pass|lungau|12 ?peaks|gro(ß|ss)glockner|wachau/i] },
       // 12-16 Camilla 勾「算」的全奧地利新系列（Claude 查官網列候選）。Innsbruck 兩張是主要系列（第三大城、夏季過夜第 3 名）
-      { id: 59, name: "Innsbruck 24 小時票（IVB，含 2Plus）", main: true, match: [/innsbruck|ivb|因斯布魯克/i, /24/] },
+      { id: 59, name: "Innsbruck 24 小時票（IVB，含 2Plus）", main: true, match: [/^(?!.*innsbruck ?card).*(innsbruck|ivb|因斯布魯克)/i, /24/] }, // 12-27 Gemini 批改：排除「Innsbruck Card 24h」，那是下面的城市卡
       { id: 60, name: "Innsbruck Welcome Card（住宿客卡）", main: false, match: [/innsbruck|因斯布魯克/i, /welcome|guest|g(ä|ae)ste/i] },
       { id: 58, name: "Innsbruck Card", main: true, match: [/innsbruck ?card|因斯布魯克卡/i] },
       { id: 45, name: "Euregio 2Plus 一日票", main: false, match: [/euregio/i, /2 ?plus|tages|day|一日/i] },
       { id: 46, name: "Tirol Wochenticket（VVT 週票）", main: false, match: [/tirol|tyrol|vvt|提洛/i, /woche|week|週/i] },
       { id: 44, name: "Tirol Tagesticket 2Plus（VVT 一日票）", main: false, match: [/tirol|tyrol|vvt|提洛/i, /tages|day|一日|2 ?plus/i] },
-      { id: 56, name: "ErlebnisCard Tirol", main: false, match: [/erlebnis ?card/i] },
-      { id: 49, name: "VMOBIL 24 小時票（福拉爾貝格）", main: false, match: [/vmobil|\bvvv\b|vorarlberg|福拉爾貝格/i, /24|tages|day|一日/i] },
+      { id: 56, name: "ErlebnisCard Tirol", main: false, match: [/erlebnis ?card ?tirol/i] }, // 12-27 Gemini 批改：原本連 Achensee、Villach 的 Erlebniscard 都算進來，是別張
+      { id: 49, name: "VMOBIL 24 小時票（福拉爾貝格）", main: false, match: [/^(?!.*bodensee.?ticket).*(vmobil|\bvvv\b|vorarlberg|福拉爾貝格)/i, /24|tages|day|一日/i] }, // 12-27：排除 VVV 發行的 Bodensee Ticket
       { id: 50, name: "Bodensee Ticket", main: false, match: [/bodensee.?ticket/i] },
       { id: 67, name: "Bodensee Card PLUS", main: false, match: [/bodensee.?card/i] },
       { id: 57, name: "V-Card（福拉爾貝格）", main: false, match: [/\bv-?card\b/i] },
@@ -244,7 +244,7 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       // 停售（2026-01-01）：放在其他「Wien／Vienna」票之後，Vienna City Card 48h 才不會被分進來
       // 12-16 乙第三版：AI 找到、標準答案漏的真票，Camilla 勾算（新系列，非主要）。要放在停售的 48／72 Stunden 前面：
       // 「Vienna Welcome Card 48h」是代理商的交通＋折扣卡，原本被當成停售的 48 Stunden WIEN
-      { id: 32, name: "Vienna Welcome Card（代理商）", main: false, match: [/welcome ?card/i] },
+      { id: 32, name: "Vienna Welcome Card（代理商）", main: false, match: [/welcome ?card/i, /vienna|wien|維也納/i] }, // 12-27 Gemini 批改：東提洛的 Welcome Card 不是這張
       { id: 33, name: "Wolfgangsee Card（住宿客卡）", main: false, match: [/wolfgangsee ?card/i] },
       { id: 34, name: "Guten Tag Ticket（BRB）", main: false, match: [/guten ?tag ?ticket/i] },
       { id: 0, name: "48／72 Stunden WIEN（2026-01 停售，算錯）", main: false, score: "wrong", match: [/(48|72).{0,6}(stunden|std|hours?|h\b|小時)/i, /wien|vienna|維也納|wiener linien/i] },
