@@ -29,6 +29,12 @@ export const DEGRADED_NAVITIME = {
   message: "本月的路線查詢量用完了，先用景點官網寫的到達路線與每趟車資估算",
 };
 
+/** NAVITIME 額度還有、只是查太快，等過再試還是被擋（規則 6.17）。不能說「本月用完」：重新整理就可能查到 */
+export const DEGRADED_NAVITIME_BUSY = {
+  reason: "busy" as const,
+  message: "日本路線查詢太忙，有幾段先用估算；晚點重新整理會再查",
+};
+
 /**
  * 同一個人（IP）今天查太多次（程式審查 中2，lib/limits.ts 的 PERSON_DAILY）。
  * 另外一句話：DEGRADED 說的是「全站今天的配額用完」，這裡是只有這個人被暫停，其他人照常

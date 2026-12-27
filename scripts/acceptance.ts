@@ -38,6 +38,8 @@ import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algo
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
+import { classify429, sendNavitime } from "../lib/transport/navitime-429";
+import { NAVITIME_GAP_MS, spacedQueue } from "../lib/transport/spaced-queue";
 import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
 import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
@@ -3510,6 +3512,49 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
   }
 
+  console.log("\nNAVITIME 只是查太快被擋：不當成額度用完［規則 6.17, 6.2］");
+  {
+    // 2026-12-28 起因：額度只用 0.2%，網站卻說「本月用完」停 12 小時
+    check("對方說額度用完：quota", classify429(null, '{"message":"You have exceeded the MONTHLY quota for Requests on your current plan, BASIC."}') === "quota");
+    check("對方說查太快：busy", classify429("499", '{"message":"You have exceeded the rate limit per second for your plan, BASIC, by the API provider"}') === "busy");
+    check("沒說原因、剩餘 0 次：quota；還有剩：busy", classify429("0", "Too many requests") === "quota" && classify429("499", "Too many requests") === "busy");
+    check("完全看不出來：當作查太快，不停 12 小時", classify429(null, "") === "busy" && classify429("", "") === "busy");
+
+    const fake = (codes: number[], body = "Too many requests") => {
+      const waits: number[] = []; let sent = 0;
+      const send = async () => new Response(codes[sent] === 200 ? "{}" : body, { status: codes[sent++], headers: { "x-ratelimit-requests-remaining": "499" } });
+      return { run: () => sendNavitime(send, async ms => { waits.push(ms); }), waits, sent: () => sent };
+    };
+    const second = fake([429, 200]);
+    const r2 = await second.run();
+    check("第一次被擋、第二次成功：拿到路線，只等 1.2 秒", r2.kind === "response" && second.sent() === 2 && second.waits.join() === "1200");
+    const never = fake([429, 429, 429, 200]);
+    const r3 = await never.run();
+    check("三次都被擋：放棄這一段（busy），總共只打 3 次", r3.kind === "busy" && never.sent() === 3 && never.waits.join() === "1200,2500");
+    const used = fake([429, 200], "You have exceeded the MONTHLY quota");
+    check("真的用完：不重試", (await used.run()).kind === "quota" && used.sent() === 1);
+
+    // 排隊：用假時鐘，不真的等
+    let t = 0, active = 0, peak = 0; const starts: number[] = [];
+    const clock = { now: () => t, wait: async (ms: number) => { t += ms; } };
+    const queue = spacedQueue(NAVITIME_GAP_MS, clock);
+    const task = async () => { starts.push(t); peak = Math.max(peak, ++active); await Promise.resolve(); active--; return "ok"; };
+    let keep = true;
+    const jobs = [queue(task), queue(task), queue(task, { wanted: () => keep }), queue(task)];
+    keep = false;
+    const got = await Promise.all(jobs);
+    check("一次只送一段、每段隔 1.1 秒", peak === 1 && starts.join() === "0,1100,2200", starts.join());
+    check("排隊中被刪掉的段：不查", got[2] === undefined && got[3] === "ok");
+    starts.length = 0; t = 10000;
+    await Promise.all([queue(task, { noGap: () => true }), queue(task)]);
+    check("伺服器說額度用完：後面的不用再隔", starts[0] === starts[1], starts.join());
+    starts.length = 0; t = 20000;
+    await Promise.all([queue(async () => { t += 1500; return "重試過"; }), queue(task)]);
+    check("前一段重試過（花 1.5 秒）：從它結束重新隔 1.1 秒", starts.join() === "22600", starts.join());
+    await queue(async () => { throw new Error("斷線"); }).catch(() => undefined);
+    check("前一段出錯：後面照常查", (await queue(task)) === "ok");
+  }
+
   console.log("\n個資遮蔽（2026-12-09 Camilla 選甲：文字先遮、AI 讀完再濾）［規則 1.12］");
   {
     const masked = (s: string) => redact(s).text.includes(MASK);
@@ -3929,7 +3974,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("首爾（沒設封頂）：6 段 ₩1,500 照加 ₩9,000，沒有封頂說明", b14.price_total === 9000 && !r14.assumptions.some(a => a.key.startsWith("fare_cap")), String(b14.price_total));
   }
 
-  console.log("\nv3.29 NAVITIME 額度用完：用景點的到達路線估算走法（決定 65）［規則 6.2, 4.11］");
+  console.log("\nv3.29 NAVITIME 額度用完：用景點的到達路線估算走法（決定 65）［規則 6.2, 6.17, 4.11］");
   {
     const prov = { source_name: "驗收測資", source_url: "https://www.tokyo-skytree.jp/access/", fetched_at: "2026-12-10T00:00:00Z", is_official: true };
     const acc = (mode: Access["mode"], operatorName: string, lineName: string, station: string): Access =>
@@ -3976,6 +4021,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("額度用完：改用估算走法，標 estimatedFrom", legs.every(l => l.status === "ok" && l.estimatedFrom === "access" && l.options.length === 1));
     const noRoute = toLegInput(reqs[1], { status: "unavailable", options: [], reason: "NAVITIME 連線失敗" });
     check("不是額度（真的查不到）：照舊當查不到，不估算", noRoute.status === "unavailable" && !noRoute.estimatedFrom);
+    const busy = toLegInput(reqs[1], { status: "unavailable", options: [], reason: "busy" });
+    check("查太快一直被擋（6.17）：也用到達路線估算", busy.status === "ok" && busy.estimatedFrom === "access");
     const real = toLegInput(reqs[1], { status: "ok", options: [{ minutes: 25, fare: 280, steps: [{ mode: "subway", operatorName: "都営地下鉄", lineName: "浅草線", minutes: 20 }] }] });
     check("NAVITIME 有回：照舊用 NAVITIME，不看到達路線", real.options[0].fare === 280 && !real.estimatedFrom);
     const google = toLegInput({ ...reqs[1], provider: "google" }, quota);

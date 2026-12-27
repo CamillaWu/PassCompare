@@ -3,10 +3,11 @@ import { DEGRADED_PERSON, brakeDegraded } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
-import { DEGRADED, DEGRADED_NAVITIME, isQuotaError } from "@/lib/quota";
+import { DEGRADED, DEGRADED_NAVITIME, DEGRADED_NAVITIME_BUSY, isQuotaError } from "@/lib/quota";
 import { toLegOptions, toLegOptionsNavitime, utcToLocalString } from "@/lib/transport/legs";
 import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 import { navitimePaused, pauseNavitime } from "@/lib/navitime-pause";
+import { sendNavitime } from "@/lib/transport/navitime-429";
 
 /**
  * 查一段路的大眾運輸走法（模組 5B、5C）。
@@ -129,15 +130,19 @@ async function queryNavitime(req: z.infer<typeof BodySchema>) {
   // 本月額度已經用完（丙）：不打出去，直接用跟 429 一樣的退路。失敗記帳記成「暫停中」，/admin 才分得出沒打出去
   if (await navitimePaused()) { fail("paused"); return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME }; }
   try {
-    // 埋點：真的打出去一次就記一次（成本模型、F3）
-    after(() => recordCall("navitime"));
-    const res = await fetch(`https://${NAVITIME_HOST}/route_transit?${params}`, {
-      headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": NAVITIME_HOST },
-      signal: externalSignal(),
+    const reply = await sendNavitime(() => {
+      // 埋點：真的打出去一次就記一次（成本模型、F3），重試也算
+      after(() => recordCall("navitime"));
+      return fetch(`https://${NAVITIME_HOST}/route_transit?${params}`, {
+        headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": NAVITIME_HOST },
+        signal: externalSignal(),
+      });
     });
-    // 每月 500 次用完會回錯誤，硬上限不會多收錢。交給引擎以一趟估算並標示
-    // RapidAPI 免費方案每月 500 次硬上限，用完回 429：一樣降級成每趟估算
-    if (res.status === 429) { fail("quota"); after(pauseNavitime); return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME }; }
+    // 只是查太快（規則 6.17）：這一段先估算，不停 12 小時，下一段照常查
+    if (reply.kind === "busy") { fail("busy"); return { status: "unavailable", options: [], reason: "busy", degraded: DEGRADED_NAVITIME_BUSY }; }
+    // 每月 500 次硬上限用完（不會多收錢）：停 12 小時，降級成估算（規則 6.2）
+    if (reply.kind === "quota") { fail("quota"); after(pauseNavitime); return { status: "unavailable", options: [], reason: "quota", degraded: DEGRADED_NAVITIME }; }
+    const { res } = reply;
     if (!res.ok) { fail(`http_${res.status}`); return { status: "unavailable", options: [], reason: `NAVITIME ${res.status}` }; }
     const json = await res.json().catch(() => ({})); // 錯誤頁不是 JSON：當空的，下面照 HTTP 碼記，不要被當成連線失敗
     const options = toLegOptionsNavitime(json.items ?? []);

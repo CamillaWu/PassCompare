@@ -45,13 +45,13 @@ export interface LegRequest {
   toAccess?: Access[];
 }
 
-/** 查路線的結果。reason 是伺服器說的原因，"quota"＝額度用完（429 或 navitime:paused） */
+/** 查路線的結果。reason 是伺服器說的原因，"quota"＝額度用完（429 或 navitime:paused），"busy"＝查太快一直被擋（規則 6.17） */
 export type LegResult = { status: "ok" | "pending" | "unavailable"; options: LegOption[]; reason?: string };
 
 /**
  * 查好的結果 → 給引擎的路段。純函式，前端 useLegs 與驗收腳本共用。
  * NAVITIME 因額度查不到、兩端都有到達路線時，改用估算走法（v3.29，決定 65），並標 estimatedFrom 讓引擎寫旗標與前提。
- * 只認額度：NAVITIME 真的查不到路線（例如只有公車）時，到達路線拼出來的走法不一定是真的，照舊當查不到
+ * 只認額度用完與太忙（路線其實有，只是這次問不到）：NAVITIME 真的查不到路線（例如只有公車）時，到達路線拼出來的走法不一定是真的，照舊當查不到
  */
 export function toLegInput(req: LegRequest, r: LegResult | undefined): LegInput {
   const base = {
@@ -67,7 +67,7 @@ export function toLegInput(req: LegRequest, r: LegResult | undefined): LegInput 
   };
   if (req.manual) return { ...base, status: "ok", options: req.manual.options };
   if (req.drive) return { ...base, status: "ok", options: [] };
-  if (r?.status === "unavailable" && r.reason === "quota" && req.provider === "navitime") {
+  if (r?.status === "unavailable" && (r.reason === "quota" || r.reason === "busy") && req.provider === "navitime") {
     const est = estimateFromAccess(req.fromAccess, req.toAccess);
     if (est) return { ...base, status: "ok", options: [est], estimatedFrom: "access" };
   }

@@ -1947,7 +1947,7 @@ function fxNote(data: SearchResults): Assumption[] {
 }
 
 /**
- * 估算走法的計算前提（v3.29，決定 65）：NAVITIME 額度用完，改用景點的到達路線拼的段。
+ * 估算走法的計算前提（v3.29，決定 65）：NAVITIME 額度用完或一直太忙（規則 6.2、6.17），改用景點的到達路線拼的段。
  * 規則 3：算了但算不準的，要讓使用者看得到是哪幾段、哪裡不準
  */
 function estimatedLegNotes(legs: LegInput[]): Assumption[] {
@@ -1957,7 +1957,7 @@ function estimatedLegNotes(legs: LegInput[]): Assumption[] {
   return [{
     key: "route_estimated",
     label: "交通估算",
-    value: `本月路線查詢（NAVITIME）額度用完，這 ${est.length} 段以景點官網寫的到達路線估算：${names.join("、")}。` +
+    value: `路線查詢（NAVITIME）額度用完或太忙，這 ${est.length} 段以景點官網寫的到達路線估算：${names.join("、")}。` +
       "通票涵蓋照估算的路線判斷；轉車、時間與票價不準，票價以單程估算",
   }];
 }
