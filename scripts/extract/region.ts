@@ -14,7 +14,7 @@
  */
 import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { ROOT, MODEL, RUNS, PROVIDER, callAI, requireEnv } from "./lib";
+import { ROOT, MODEL, RUNS, PROVIDER, callAI, requireEnv, spent } from "./lib";
 import { safeFetch } from "../../lib/safe-fetch";
 
 export interface Family {
@@ -176,14 +176,14 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       // 要放在前面，才不會被下面較寬的規則（Freizeit、Dachstein、welcome card）吃掉
       { id: 0, name: "全奧地利範圍 Camilla 沒勾的（施泰爾馬克、克恩頓、布爾根蘭、下奧地利州卡、薩爾巴赫、施拉德明、小瓦爾瑟谷住宿卡、隆高；不計分）", main: false, score: "none", match: [/steiermark|styria|verbundlinie|k(ä|ae)rnten|carinthia|w(ö|oe)rthersee|aktiv ?card|burgenland ?card|nieder(ö|oe)sterreich.?card|n(ö|oe)-?card|joker ?card|saalbach|schladming|walser.?pass|lungau|12 ?peaks|gro(ß|ss)glockner|wachau/i] },
       // 12-16 Camilla 勾「算」的全奧地利新系列（Claude 查官網列候選）。Innsbruck 兩張是主要系列（第三大城、夏季過夜第 3 名）
-      { id: 59, name: "Innsbruck 24 小時票（IVB，含 2Plus）", main: true, match: [/innsbruck|ivb|因斯布魯克/i, /24/] },
+      { id: 59, name: "Innsbruck 24 小時票（IVB，含 2Plus）", main: true, match: [/^(?!.*innsbruck ?card).*(innsbruck|ivb|因斯布魯克)/i, /24/] }, // 12-27 Gemini 批改：排除「Innsbruck Card 24h」，那是下面的城市卡
       { id: 60, name: "Innsbruck Welcome Card（住宿客卡）", main: false, match: [/innsbruck|因斯布魯克/i, /welcome|guest|g(ä|ae)ste/i] },
       { id: 58, name: "Innsbruck Card", main: true, match: [/innsbruck ?card|因斯布魯克卡/i] },
       { id: 45, name: "Euregio 2Plus 一日票", main: false, match: [/euregio/i, /2 ?plus|tages|day|一日/i] },
       { id: 46, name: "Tirol Wochenticket（VVT 週票）", main: false, match: [/tirol|tyrol|vvt|提洛/i, /woche|week|週/i] },
       { id: 44, name: "Tirol Tagesticket 2Plus（VVT 一日票）", main: false, match: [/tirol|tyrol|vvt|提洛/i, /tages|day|一日|2 ?plus/i] },
-      { id: 56, name: "ErlebnisCard Tirol", main: false, match: [/erlebnis ?card/i] },
-      { id: 49, name: "VMOBIL 24 小時票（福拉爾貝格）", main: false, match: [/vmobil|\bvvv\b|vorarlberg|福拉爾貝格/i, /24|tages|day|一日/i] },
+      { id: 56, name: "ErlebnisCard Tirol", main: false, match: [/erlebnis ?card ?tirol/i] }, // 12-27 Gemini 批改：原本連 Achensee、Villach 的 Erlebniscard 都算進來，是別張
+      { id: 49, name: "VMOBIL 24 小時票（福拉爾貝格）", main: false, match: [/^(?!.*bodensee.?ticket).*(vmobil|\bvvv\b|vorarlberg|福拉爾貝格)/i, /24|tages|day|一日/i] }, // 12-27：排除 VVV 發行的 Bodensee Ticket
       { id: 50, name: "Bodensee Ticket", main: false, match: [/bodensee.?ticket/i] },
       { id: 67, name: "Bodensee Card PLUS", main: false, match: [/bodensee.?card/i] },
       { id: 57, name: "V-Card（福拉爾貝格）", main: false, match: [/\bv-?card\b/i] },
@@ -226,7 +226,7 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 21, name: "VOR Freizeitticket／Plus", main: false, match: [/freizeit/i, /\bvor\b|ostregion|nieder(ö|oe)sterreich|burgenland|下奧/i] },
       { id: 13, name: "Freizeit-Ticket Salzburg", main: false, match: [/freizeit/i] },
       { id: 23, name: "OÖVV 區間一日票", main: false, match: [/o(ö|oe)vv|oberösterreich|upper austria|上奧/i, /tages|day|一日/i] },
-      { id: 14, name: "myRegio 週票", main: false, match: [/myregio|(wochen|week).{0,25}salzburg|salzburg.{0,30}(wochen|week)/i] },
+      { id: 14, name: "myRegio 週票", main: false, match: [/myregio|(wochen|week)(?!end).{0,25}salzburg|salzburg.{0,30}(wochen|week)(?!end)/i] }, // 12-28 批改：排除薩爾斯堡輕軌的「週末票」
       { id: 15, name: "ÖBB Plus Salzerlebnis Tour Hallstatt", main: false, match: [/salzerlebnis|salt experience|(ö|oe)bb ?plus.{0,30}hallstatt/i] },
       { id: 16, name: "Salzkammergut SommerCard／WinterCard", main: false, match: [/salzkammergut.{0,10}(card|karte)|sommer ?card|winter ?card|erlebnis.?card/i] },
       { id: 0, name: "哈修塔特鹽礦組合票（Camilla 勾不算，不計分）", main: false, score: "none", match: [/salzwelten|salt ?mine|salzbergwerk|鹽礦/i] },
@@ -244,7 +244,7 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       // 停售（2026-01-01）：放在其他「Wien／Vienna」票之後，Vienna City Card 48h 才不會被分進來
       // 12-16 乙第三版：AI 找到、標準答案漏的真票，Camilla 勾算（新系列，非主要）。要放在停售的 48／72 Stunden 前面：
       // 「Vienna Welcome Card 48h」是代理商的交通＋折扣卡，原本被當成停售的 48 Stunden WIEN
-      { id: 32, name: "Vienna Welcome Card（代理商）", main: false, match: [/welcome ?card/i] },
+      { id: 32, name: "Vienna Welcome Card（代理商）", main: false, match: [/welcome ?card/i, /vienna|wien|維也納/i] }, // 12-27 Gemini 批改：東提洛的 Welcome Card 不是這張
       { id: 33, name: "Wolfgangsee Card（住宿客卡）", main: false, match: [/wolfgangsee ?card/i] },
       { id: 34, name: "Guten Tag Ticket（BRB）", main: false, match: [/guten ?tag ?ticket/i] },
       { id: 0, name: "48／72 Stunden WIEN（2026-01 停售，算錯）", main: false, score: "wrong", match: [/(48|72).{0,6}(stunden|std|hours?|h\b|小時)/i, /wien|vienna|維也納|wiener linien/i] },
@@ -330,10 +330,14 @@ const OPERATOR_KINDS = `1. 國家鐵路、私人鐵路
  * 這一步只是「去哪裡查」的名單，列錯的單位在第二步搜官網時自然查不到票，不會變成假票；所以不必搜尋，
  * 讓它照每個城市×每一類把知道的都列出來，花費也從約 US$1.7 降到幾分錢。真正的票仍只認第二步搜到的官網頁
  */
-const operatorListPrompt = (q: string) => `請列出「${q}」這個地區所有可能發行旅客票券的單位，越完整越好。這一步不用搜尋，用你已經知道的就好；之後會逐家搜官網確認，列錯沒關係，漏列才是問題。
+/*
+ * 2026-12-27 改成 8 類各問一次（一樣不搜尋）：範圍改全國後，一次問完 8 類的回答太長，12-16 那次被切斷、清單整份是空的
+ * （花 US$0.64、一家都沒查到）。每類分開問，單一回答短很多；某一類失敗也只少那一類
+ */
+const operatorListPrompt = (q: string, kind: string) => `請列出「${q}」這個地區所有可能發行旅客票券的單位，越完整越好。這一步不用搜尋，用你已經知道的就好；之後會逐家搜官網確認，列錯沒關係，漏列才是問題。
 
-做法：先把這個地區拆成各個城市和小區域，再對每個城市、小區域逐一檢查下面每一類，每一類都要想過：
-${OPERATOR_KINDS}
+做法：先把這個地區拆成各個城市和小區域，再對每個城市、小區域逐一想過下面這一類。這次只列這一類，其他類別另外問：
+${kind}
 
 同一個單位只列一次。
 
@@ -383,9 +387,22 @@ async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): P
 async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[]; operators: any[]; dropped: any[] }> {
   const ask = (text: string, maxSearches: number) => callAI([{ role: "user", parts: [{ text }] }], { search: maxSearches > 0, maxSearches })
     .catch((e: any) => ({ text: "", usage: e.usage ?? null, error: String(e.message ?? e), grounding: {} } as any));
-  const firsts = [await ask(operatorListPrompt(q), 0)];
-  let operators: any[] = [];
-  try { operators = JSON.parse(firsts[0].text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).operators ?? []; } catch { /* 格式錯：只剩售票平台那步 */ }
+  const parse = (t: string): any => { try { return JSON.parse(t.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { return null; } };
+  // 回空白或 JSON 壞掉的，同一題再問一次：一個請求查 3 家，壞一個就等於 3 家沒查，分數會因為格式問題變低
+  const askJson = async (text: string, maxSearches: number) => {
+    const r = await ask(text, maxSearches);
+    if (r.error || parse(r.text)) return r;
+    console.log("  有一題回答不是完整的 JSON，再問一次");
+    return ask(text, maxSearches);
+  };
+  const kinds = OPERATOR_KINDS.split("\n");
+  const firsts = await pool(kinds, 4, k => askJson(operatorListPrompt(q, k), 0));
+  let operators: any[] = firsts.flatMap((r, i) => {
+    const ops = parse(r.text)?.operators;
+    if (!ops) console.log(`  ⚠️ 第 ${i + 1} 類清單沒拿到：${r.error ?? "回答不是完整的 JSON"}`);
+    // 類別用我們問的那一類，不用 AI 自己填的：後面挑誰先查要靠它
+    return (ops ?? []).map((o: any) => ({ ...o, category: String(i + 1) }));
+  });
   const before = operators.length;
   operators = operators.filter(o => o.issues_passes !== "no");
   console.log(`  清單 ${before} 家，去掉只賣單次票的剩 ${operators.length} 家`);
@@ -398,11 +415,12 @@ async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[];
   // 被切掉的寫進紀錄，報告看得到漏查了誰
   let dropped: any[] = [];
   if (operators.length > maxOps) {
-    const core = operators.filter(o => Number(o.category) <= 4);
-    const rest = [5, 6, 7, 8].map(c => operators.filter(o => Number(o.category) === c));
-    const picked = core.slice(0, maxOps);
-    for (let r = 0; picked.length < maxOps && rest.some(l => l.length > r); r++)
-      for (const l of rest) if (l[r] && picked.length < maxOps) picked.push(l[r]);
+    const byKind = (cs: number[]) => cs.map(c => operators.filter(o => Number(o.category) === c));
+    const picked: any[] = [];
+    // 第 1～4 類自己就超過上限時也輪流挑（2026-12-27）：全國範圍單位多，照順序切會把排最後的觀光局（城市卡）整類切掉
+    for (const lists of [byKind([1, 2, 3, 4]), byKind([5, 6, 7, 8])])
+      for (let r = 0; picked.length < maxOps && lists.some(l => l.length > r); r++)
+        for (const l of lists) if (l[r] && picked.length < maxOps) picked.push(l[r]);
     dropped = operators.filter(o => !picked.includes(o));
     console.log(`  ⚠️ 營運商 ${operators.length} 家，只查 ${maxOps} 家（--max-operators 可調）；沒查的 ${dropped.length} 家寫在紀錄 droppedOperators`);
     operators = picked;
@@ -412,8 +430,8 @@ async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[];
   if (process.argv.includes("--list-only")) return { calls: firsts, operators, dropped };
   const groups: any[][] = [];
   for (let k = 0; k < operators.length; k += 3) groups.push(operators.slice(k, k + 3));
-  const perOp = await pool(groups, 4, g => ask(operatorPassPrompt(q, g), 5));
-  const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => ask(platformPassPrompt(q, pl), 5));
+  const perOp = await pool(groups, 4, g => askJson(operatorPassPrompt(q, g), 5));
+  const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => askJson(platformPassPrompt(q, pl), 5));
   return { calls: [...firsts, ...perOp, ...plats], operators, dropped };
 }
 
@@ -495,6 +513,7 @@ async function main() {
       grounding: { webSearchQueries: calls.flatMap(c => c.grounding?.webSearchQueries ?? []) },
     };
     const chunks = calls.flatMap(c => (c.grounding?.groundingChunks ?? []).map((g: any) => g.web).filter(Boolean));
+    if (!old) console.log(`  搜尋 ${r.grounding.webSearchQueries.length} 次；失敗的請求 ${calls.filter(c => c.error).length} 個；估計花 US$${spent().toFixed(2)}`);
     const groundingUrls = old ? old.groundingUrls : await Promise.all(chunks.map(async (w: any) => ({ title: w.title, url: await resolveRedirect(w.uri) })));
 
     const rows = passes.map(p => ({ p, fam: familyOf(p, region.families) }));
