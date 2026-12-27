@@ -2008,6 +2008,17 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("搭什麼車（沒有搜尋名稱）：不放進行程，列在總結", !d1.items.some(i => i.pastedText === "搭市電" || (i.type === "custom" && i.name === "搭市電")) && r.summary.transportLines.includes("搭市電"));
   check("雜事、一日團：沒有價格的自訂項目", d1.items.some(i => i.type === "custom" && i.name === "下午自由逛") && d2.items.some(i => i.type === "custom" && i.name === "一日團"));
   check("備選放進還沒排、標備選", r.unscheduled.length === 1 && r.unscheduled[0].alternative === true && r.unscheduled[0].pastedText === "有時間去大沼", JSON.stringify(r.unscheduled));
+  {
+    console.log("\n「A 或 B」：第一個排進那天、算進比價，其他放還沒排（2026-12-28，決定 81）［規則 1.22］");
+    // AI 讀完「五稜郭塔或大沼公園」該有的樣子：第一個 optional=false、第二個 true。AI 有沒有照做要靠評測，這裡只驗程式
+    const e = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, stay: null, items: [
+      { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction", optional: false },
+      { text: "大沼公園", searchName: "大沼公園", type: "attraction", optional: true },
+    ] }] }), data, fake());
+    check("第一個排進那天，不是備選", e.days[0].items.length === 1 && e.days[0].items[0].pastedText === "五稜郭塔" && !e.days[0].items[0].alternative, JSON.stringify(e.days[0].items));
+    check("第二個放還沒排、標備選，不會消失", e.unscheduled.length === 1 && e.unscheduled[0].pastedText === "大沼公園" && e.unscheduled[0].alternative === true, JSON.stringify(e.unscheduled));
+    check("提示詞寫了「A 或 B」第一個填 false（舊寫法兩個都當備選）", PROMPT_HEAD.includes("照原文順序第一個填 false") && !PROMPT_HEAD.includes("彈性、二選一的，填 true"));
+  }
   check("行程中間的車站放進行程當地點", d2.items.some(i => i.type === "place" && i.name === "小樽駅"));
   check("住宿搜到區域：填進當晚住宿（kind area），帶最近的城市（函館）", d1.lodging?.name === "湯の川温泉" && d1.lodging.kind === "area" && d1.lodging.cityName === "函館", JSON.stringify(d1.lodging));
   check("總結：2 天、2 筆要確認、3 個自訂項目、1 個還沒排", r.summary.days === 2 && r.summary.pending === 2 && r.summary.custom === 3 && r.summary.unscheduled === 1, JSON.stringify(r.summary));

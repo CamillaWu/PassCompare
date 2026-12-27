@@ -878,7 +878,7 @@ export const PendingSchema = z.object({
 /** 四種行程項目共用的選填欄位（v3.11，決定 45） */
 const itemExtras = {
   pending: PendingSchema.optional(),
-  /** 備選（原文寫備案、有時間再去、二選一）：放在還沒排，使用者拖進某天才算。算進去通票會看起來比實際划算 */
+  /** 備選（原文寫備案、有時間再去；「A 或 B」第一個以外的，決定 81）：放在還沒排，使用者拖進某天才算。算進去通票會看起來比實際划算 */
   alternative: z.boolean().optional(),
   /** 從貼上文字的哪一行來，原樣抄下。只存在使用者瀏覽器（資安第 7 條） */
   pastedText: z.string().max(200).optional(),
