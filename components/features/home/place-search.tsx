@@ -6,6 +6,7 @@ import { Loader2, MapPin, Search } from "lucide-react";
 import { noteDegraded, PLACE_SERVICE_DOWN } from "@/lib/degraded";
 import { searchNotice } from "@/lib/places/search-notice";
 import { PasteItinerary, looksLikeItinerary } from "./paste-itinerary";
+import { clipboardImages } from "@/lib/paste/files";
 
 interface Suggestion { placeId: string; mainText: string; secondaryText: string }
 
@@ -58,6 +59,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
   const session = useRef<string>("");
   // 貼上行程（UJM 入口二，2026-12-02 Camilla）：只在首頁。貼進來的有換行或超過 40 字，就切成大輸入框
   const [pasteText, setPasteText] = useState<string | null>(null);
+  const [pasteImages, setPasteImages] = useState<File[]>([]);
   // 復原（規劃頁的總結列）：原文放回輸入框
   useEffect(() => {
     if (onPicked) return;
@@ -161,7 +163,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
   if (pasteText !== null) {
     return (
       <div className="w-full max-w-xl mx-auto text-left">
-        <PasteItinerary text={pasteText} setText={setPasteText} onExit={line => { setPasteText(null); setInput(line ?? ""); }} />
+        <PasteItinerary text={pasteText} setText={setPasteText} initialFiles={pasteImages} onExit={line => { setPasteText(null); setPasteImages([]); setInput(line ?? ""); }} />
       </div>
     );
   }
@@ -179,6 +181,9 @@ export function PlaceSearch({ onPicked, compact = false }: {
           }}
           onPaste={e => {
             if (onPicked) return;
+            // 貼的是圖片：切到行程框，圖片一起帶過去（規則 1.23）
+            const images = clipboardImages(e.clipboardData.files, e.clipboardData.getData("text"));
+            if (images.length) { e.preventDefault(); setPasteImages(images); setPasteText(input); setSuggestions([]); return; }
             const pasted = e.clipboardData.getData("text");
             if (!looksLikeItinerary(input + pasted)) return;
             e.preventDefault();
@@ -189,7 +194,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
           role="combobox"
           aria-expanded={suggestions.length > 0}
           aria-autocomplete="list"
-          placeholder={onPicked ? "搜尋要去的地方，例如：函館山、景福宮" : "搜尋要去的地方，或貼上整份行程、行程網址"}
+          placeholder={onPicked ? "搜尋要去的地方，例如：函館山、景福宮" : "搜尋要去的地方，或貼上整份行程"}
           aria-label="搜尋要去的地方"
           className={compact
             ? "w-full h-10 pl-10 pr-10 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:border-primary"

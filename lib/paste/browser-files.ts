@@ -4,7 +4,7 @@
  * - 截圖、照片 → 縮小、切段、存成 JPEG（見 toJpegs）
  * - PDF → 有文字的取出文字（pdf.js，Mozilla 做的、Firefox 內建的那套）；掃描檔原檔轉 base64
  *
- * 不收 Excel、CSV（2026-12-09 Camilla：大家多用雲端試算表，改走貼連結匯入；上傳只到 PDF）
+ * 不收 Excel、CSV：請使用者複製表格內容貼上，或存成 PDF（貼網址匯入 2026-12-29 拿掉了）
  */
 import type { PasteFile } from "./read";
 import { DOC_MAX_CHARS } from "./files";
@@ -30,7 +30,7 @@ export async function pickFile(file: File): Promise<Picked> {
       return { kind: "files", name, files: [{ mime: "application/pdf", data: await toBase64(file) }] };
     }
     if (file.type.startsWith("image/") || ["heic", "heif", "jpg", "jpeg", "png", "webp"].includes(ext)) return { kind: "files", name, files: await toJpegs(file) };
-    if (["xlsx", "xls", "csv", "numbers"].includes(ext)) return { kind: "error", name, message: `${name}：試算表請把雲端連結（設成公開）貼進框裡，或直接複製表格文字貼上` };
+    if (["xlsx", "xls", "csv", "numbers"].includes(ext)) return { kind: "error", name, message: `${name}：試算表請複製表格內容貼上，或存成 PDF 再上傳` };
     if (ext === "doc" || ext === "docx") return { kind: "error", name, message: `${name}：Word 檔請直接複製裡面的文字貼上` };
     return { kind: "error", name, message: `${name}：這種檔案讀不了，可以上傳截圖、照片、PDF` };
   } catch {

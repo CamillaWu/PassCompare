@@ -56,9 +56,6 @@ export default function PrivacyPage() {
             （<Ext href="https://ai.google.dev/gemini-api/terms">Gemini API 條款</Ext>、<Ext href="https://www.anthropic.com/legal/commercial-terms">Anthropic 商業條款</Ext>）
           </li>
           <li>
-            <strong>貼上的行程網址 → 那個網站</strong>：本站伺服器會讀那一頁一次，取出天數與地點名稱，再照上一條送給 AI 服務。只讀公開頁面，不保存網址與頁面內容；頁面上公開的資訊（例如作者暱稱）可能一起被讀到。
-          </li>
-          <li>
             <strong>地點名稱、座標 → 地圖服務（目前為 Google 地圖平台）</strong>：搜尋地點、估算交通時間與車資。（<Ext href="https://policies.google.com/privacy">Google 隱私權政策</Ext>）
           </li>
           <li>

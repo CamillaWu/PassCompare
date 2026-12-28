@@ -8,8 +8,7 @@ import { DOC_MAX_CHARS, MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
 import { findRegion } from "@/lib/regions";
-import { linkOnly, looksPrivate, pageToText, planLink, type LinkSite } from "@/lib/paste/link";
-import { safeFetch, SafeFetchError } from "@/lib/safe-fetch";
+import { isLinkOnly } from "@/lib/paste/link";
 import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste, refundPaste } from "@/lib/limits";
 import { charBucket, recordPasteRun, type PasteRun, type PasteSource } from "@/lib/paste-monitor";
 import type { PasteResult } from "@/lib/paste/place";
@@ -55,26 +54,25 @@ export async function POST(request: Request) {
   const docs = parsed.data.docs ?? [];
   if (docs.reduce((n, d) => n + [...d.text].length, 0) > DOC_MAX_CHARS) return NextResponse.json({ status: "error", message: "PDF 的文字加起來太多了，請刪掉不需要的頁" }, { status: 400 });
   if (!raw && !files.length && !docs.length) return NextResponse.json({ status: "error", message: "還沒有貼上行程或上傳檔案" }, { status: 400 });
-  // 有附檔時不當成貼連結（截圖＋一句說明的情況，說明裡剛好有網址也照文字讀）
-  const link = files.length || docs.length ? null : linkOnly(raw);
-  // 伺服器再遮一次個資（畫面已經遮過，這裡防繞過畫面直接打 API），遮完才交給 Gemini。網址不遮，遮了會抓不到頁面
-  const pasted = link ? raw : redact(raw).text;
+  // 只有網址：不抓、不送 AI、不扣次數（規則 1.11）。畫面已經擋過，這裡防還開著舊畫面或直接打 API 的。
+  // 有附檔時不擋：截圖＋一句說明的情況，說明裡剛好有網址也照文字讀
+  if (!files.length && !docs.length && isLinkOnly(raw)) return NextResponse.json({ status: "error", message: "我們不讀網址，這次不算次數。請複製行程文字貼上，或上傳截圖、PDF" });
+  // 伺服器再遮一次個資（畫面已經遮過，這裡防繞過畫面直接打 API），遮完才交給 Gemini
+  const pasted = redact(raw).text;
   const admin = isAdmin((await cookies()).get(ADMIN_COOKIE)?.value);
   // 上線監控（2026-12-11 Camilla 選乙）：每次讀行程記一筆只有數字與種類的紀錄，回應送出後才記。
   // 次數用完（limit）不記：那是使用者那邊的事，跟讀得準不準無關
   const runId = crypto.randomUUID();
   const images = files.filter(f => f.mime === "image/jpeg").length;
   const pdfs = files.filter(f => f.mime === "application/pdf").length;
-  let site: { site?: string } = {};
   const monitor = (status: string, chars: number, extra: Partial<PasteRun> = {}) => {
     const run: PasteRun = {
-      id: runId, at: hourNow(), source: sourceOf(raw, !!link, images, pdfs, docs.length), chars: charBucket(chars),
-      images, pdfs, docs: docs.length, status, admin, ...site, sec: Math.round((Date.now() - started) / 1000), ...extra,
+      id: runId, at: hourNow(), source: sourceOf(raw, images, pdfs, docs.length), chars: charBucket(chars),
+      images, pdfs, docs: docs.length, status, admin, sec: Math.round((Date.now() - started) / 1000), ...extra,
     };
     after(() => recordPasteRun(run));
   };
-  // 貼的是網址就先不檢查字數，抓完網頁再檢查讀到的文字
-  if (!link && [...pasted].length > MAX_CHARS) {
+  if ([...pasted].length > MAX_CHARS) {
     monitor("too_long", [...pasted].length);
     return NextResponse.json({ status: "too_long", length: [...pasted].length, max: MAX_CHARS });
   }
@@ -90,34 +88,17 @@ export async function POST(request: Request) {
   try { limit = await checkPaste(person, admin); }
   catch { fail("store_unavailable"); return NextResponse.json({ status: "error", message: "暫時不能讀行程，請稍後再試" }); }
   if (!limit.ok) {
-    logUsage({ status: `limit_${limit.which}`, chars: [...pasted].length, link: !!link, ...fileLog });
+    logUsage({ status: `limit_${limit.which}`, chars: [...pasted].length, ...fileLog });
     return NextResponse.json({ status: "limit", which: limit.which });
   }
 
-  // 貼連結（2026-12-09 Camilla 選甲）：次數檢查過了才抓，不浪費全站抓網頁的次數。抓不到不扣讀行程的次數
   let text = pasted;
-  let linkText: { linkText: string } | Record<string, never> = {};
-  if (link) {
-    const got = await readLink(link);
-    if (!got.ok) {
-      logUsage({ status: `link_${got.kind}`, site: got.site });
-      if (got.site) site = { site: got.site };
-      monitor(`link_${got.kind}`, 0);
-      return NextResponse.json({ status: "error", message: got.message });
-    }
-    // 抓到的頁面也遮個資（作者的電話、email 這類）
-    text = redact(got.text).text;
-    // 讀到的文字放回框裡：使用者看得到我們讀了什麼，讀不懂或太長時可以直接改
-    linkText = { linkText: text };
-    site = { site: got.site };
-    logUsage({ status: "link_fetched", site: got.site, chars: [...text].length });
-  }
   // 字數照使用者看到的算（中文一個字算一個）
   const length = [...text].length;
   // 超過不截斷，告訴使用者字數（資安第 6 條：截斷會默默少掉後面幾天）
   if (length > MAX_CHARS) {
     monitor("too_long", length);
-    return NextResponse.json({ status: "too_long", length, max: MAX_CHARS, ...linkText });
+    return NextResponse.json({ status: "too_long", length, max: MAX_CHARS });
   }
   // PDF 取出的文字接在後面一起讀（上限另算，DOC_MAX_CHARS）。伺服器再遮一次個資；標出檔名，AI 分得出哪段來自哪份
   if (docs.length) text = [text, ...docs.map(d => `（檔案：${d.name}）\n${redact(d.text).text}`)].filter(Boolean).join("\n\n");
@@ -130,7 +111,7 @@ export async function POST(request: Request) {
     fail("gemini_error");
     logUsage({ status: "gemini_error", chars: length, ...fileLog, error: e instanceof GeminiError ? e.message : "unknown" });
     monitor("gemini_error", length, { keyTier: keyTier(), prompt: promptVersion(files.length > 0) });
-    return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試", ...linkText });
+    return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試" });
   }
   // 記次數失敗（Upstash 出錯）就當作沒記，後面也不退
   const recordedDay = await recordPaste(person).catch(() => undefined);
@@ -160,7 +141,7 @@ export async function POST(request: Request) {
   if (!out || itemCount === 0) {
     logUsage({ status: "unreadable", chars: length, ...fileLog, admin, ...cost });
     monitor("unreadable", length, ai);
-    return NextResponse.json({ status: "unreadable", reason: out ? "沒找到地點或行程項目" : "讀出來的格式不對", remaining, ...linkText });
+    return NextResponse.json({ status: "unreadable", reason: out ? "沒找到地點或行程項目" : "讀出來的格式不對", remaining });
   }
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
@@ -187,7 +168,7 @@ export async function POST(request: Request) {
     // 整份在冷門地區記 other，不記城市與地點：比「讀到幾個地點」多不了多少可認出一個人的資訊
     monitor("ok", length, { ...ai, ...readCounts(result), region: region.matched ? region.key : "other" });
     // runId 給規劃頁：使用者之後確認黃色、刪地點、復原時，加回這一筆（只綁這次讀行程，跟人無關）
-    return NextResponse.json({ status: "ok", region: region.key, regionName: region.name, undated: !!out.undated, ...result, remaining, runId, ...linkText });
+    return NextResponse.json({ status: "ok", region: region.key, regionName: region.name, undated: !!out.undated, ...result, remaining, runId });
   } catch (e) {
     stopped = true;
     const slow = e instanceof PlaceTimeout;
@@ -219,8 +200,7 @@ const keyTier = () => (process.env.GEMINI_KEY_TIER === "free" || process.env.GEM
  * 這次讀的是哪一種來源。截圖配一句短說明（200 字內）還是算截圖：要分得出「讀圖」準不準。
  * 有字 PDF 只送取出的文字（docs），掃描 PDF 才送原檔（pdfs）
  */
-function sourceOf(raw: string, link: boolean, images: number, pdfs: number, docs: number): PasteSource {
-  if (link) return "link";
+function sourceOf(raw: string, images: number, pdfs: number, docs: number): PasteSource {
   const kinds: PasteSource[] = [];
   if (images) kinds.push("image");
   if (pdfs) kinds.push("pdf_scan");
@@ -246,56 +226,6 @@ function readCounts(r: PasteResult): Partial<PasteRun> {
  */
 const PLACE_DEADLINE_MS = 55_000;
 class PlaceTimeout extends Error {}
-
-// ---------- 貼連結 ----------
-
-/** 這些格式才讀：網頁、純文字、CSV（試算表）、KML（我的地圖）。PDF、圖片這類請使用者自己上傳或複製 */
-const READABLE = /text\/html|application\/xhtml|text\/plain|text\/csv|kml|text\/xml|application\/xml/i;
-const COPY_HINT = "，也可以打開那一頁、全選複製文字貼上";
-
-type LinkResult = { ok: true; text: string; site: LinkSite } | { ok: false; kind: string; site?: LinkSite; message: string };
-
-/** 抓使用者貼的網址、取出文字。網址本身不記 log（可能帶個人行程 ID），只記是哪類網站 */
-async function readLink(url: URL): Promise<LinkResult> {
-  const plan = planLink(url);
-  if (!plan.ok) return { ok: false, kind: "notion", message: "Notion 的公開頁要在瀏覽器裡才看得到內容，我們讀不到。請打開那一頁，全選複製文字貼上" };
-  let res;
-  try {
-    res = await safeFetch(plan.fetchUrl, {
-      // 一般瀏覽器的標頭：有些網站看到不像瀏覽器的請求直接拒絕。中文優先，讀到的地名跟使用者看到的一樣
-      // 用一般瀏覽器的 User-Agent：2026-12-09 正式站貼 Funliday 連結只讀回網址本身（同一頁在瀏覽器有完整行程），
-      // 推測對方對不像瀏覽器的請求回了另一個頁面。這是使用者自己貼、自己要讀的一頁，跟使用者用瀏覽器打開一樣
-      headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8", Accept: "text/html,text/plain,text/csv,application/xml;q=0.9,*/*;q=0.5" },
-      // 行程頁不需要很大；Funliday 11 天的行程約 0.6MB
-      maxBytes: 3_000_000,
-      timeoutMs: 15_000,
-    });
-  } catch (e) {
-    const kind = e instanceof SafeFetchError ? e.kind : "network";
-    const message = kind === "site_limit" ? `今天全站讀網頁的次數用完了（測試期間每天有上限）${COPY_HINT}`
-      : kind === "blocked_address" ? "這個網址不能讀"
-      : kind === "too_large" ? `這一頁太大了，讀不了${COPY_HINT}`
-      : `讀不到這個網頁${COPY_HINT}`;
-    if (kind !== "blocked_address" && kind !== "site_limit") after(() => recordFailure("paste", "link_fetch"));
-    return { ok: false, kind, site: plan.site, message };
-  }
-  // 沒開分享：Google 轉去登入頁，其他網站多半回 401／403／404
-  if (looksPrivate(res.url) || [401, 403, 404].includes(res.status)) {
-    return { ok: false, kind: "private", site: plan.site, message: `讀不到這個連結，可能沒有公開。請把分享設定改成「知道連結的人都能看」${COPY_HINT}` };
-  }
-  if (!res.ok) return { ok: false, kind: `http_${res.status}`, site: plan.site, message: `讀不到這個網頁${COPY_HINT}` };
-  const type = res.headers["content-type"] ?? "";
-  if (type && !READABLE.test(type)) return { ok: false, kind: "type", site: plan.site, message: "這個連結不是網頁（可能是 PDF 或圖片），請複製裡面的文字貼上" };
-  const text = pageToText(res.text(), type, plan.site, MAX_CHARS);
-  // 拿掉網址後幾乎沒字＝讀到的是轉址頁、空殼，不是行程。不送 AI、不扣次數
-  // （2026-12-09 正式站：讀回來只有網址本身，AI 把整串網址當成一個地點放進「還沒排」）
-  if ([...text.replace(/https?:\/\/\S+/gi, "").replace(/\s+/g, "")].length < 10) {
-    after(() => recordFailure("paste", "link_fetch"));
-    return { ok: false, kind: "no_content", site: plan.site, message: `這一頁沒有讀到行程內容${COPY_HINT}` };
-  }
-  if (!text) return { ok: false, kind: "empty", site: plan.site, message: `這一頁沒有讀到文字${COPY_HINT}` };
-  return { ok: true, text, site: plan.site };
-}
 
 /**
  * 這份行程主要在哪個地區：搜到的地點裡最多的那個（2026-12-16）。

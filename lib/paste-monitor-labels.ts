@@ -8,7 +8,7 @@
  * 編號是每次讀行程隨機產生的，只綁「這一次」，跟人、IP 都沒有關係
  */
 
-/** 這次讀的是什麼。連結另外記網站種類（lib/paste/link.ts 的 LinkSite），不記網址 */
+/** 這次讀的是什麼。link 是 2026-12-29 以前貼網址匯入留下的（規則 1.11 拿掉了，不再新增）；紀錄留 90 天，標籤要留到舊紀錄都過期 */
 export type PasteSource = "text" | "link" | "image" | "pdf_text" | "pdf_scan" | "mixed";
 export const SOURCE_LABEL: Record<PasteSource, string> = {
   text: "文字", link: "連結", image: "截圖", pdf_text: "有字 PDF", pdf_scan: "掃描 PDF", mixed: "混合",
@@ -24,6 +24,7 @@ export interface PasteRun {
   /** 只到小時（台灣時間 ISO 字串），夠排序與分天，不留到分秒 */
   at: string;
   source: PasteSource;
+  /** 只有舊的貼網址紀錄有：網站種類，不是網址 */
   site?: string;
   /** 讀出來主要在哪個熱門地區的代號（例 hokkaido），整份在冷門地區是 other；2026-12-21 起才記（規則 1.19） */
   region?: string;
@@ -31,7 +32,7 @@ export interface PasteRun {
   images: number;
   pdfs: number;
   docs: number;
-  /** ok／unreadable／gemini_error／place_error／place_timeout／no_maps_key／too_long／link_<原因> */
+  /** ok／unreadable／gemini_error／place_error／place_timeout／no_maps_key／too_long（舊紀錄另有 link_<原因>） */
   status: string;
   model?: string;
   /** 提示詞版本：提示詞全文的 8 碼指紋（lib/paste/read.ts promptVersion，文字版與附檔版不同）；2026-12-22 起才記（規則 1.20） */

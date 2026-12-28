@@ -59,7 +59,8 @@ import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, coun
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
-import { csvToText, dayHeadings, funlidayDomText, htmlToText, kmlToText, linkOnly, looksPrivate, pageToText, planLink, touristTripText } from "../lib/paste/link";
+import { isLinkOnly } from "../lib/paste/link";
+import { clipboardImages } from "../lib/paste/files";
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 import { PassThrough } from "node:stream";
 import { deflateRawSync, deflateSync } from "node:zlib";
@@ -3596,10 +3597,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     ];
     for (const [name, s] of keep) check(`不遮：${name}（${s}）`, !masked(s), redact(s).text);
     const url = "https://maps.funliday.com/p/abc/trips/638c01668cda920033fda238?member_id=5ddbd5a93585&token=eyJhbGciOiJIUzI1NiJ9.X7K9QZ.0912345678";
-    check("網址不遮（貼連結要用原網址抓頁面），網址外的電話照遮", redact(`看這個 ${url} 電話 0912-345-678`).text === `看這個 ${url} 電話 ${MASK}`, redact(`看這個 ${url} 電話 0912-345-678`).text);
+    check("網址不遮（遮了連結會壞、個資次數虛報），網址外的電話照遮", redact(`看這個 ${url} 電話 0912-345-678`).text === `看這個 ${url} 電話 ${MASK}`, redact(`看這個 ${url} 電話 0912-345-678`).text);
   }
 
-  console.log("\n抓外部網頁擋內部位址（看板資安第 4 條 SSRF，2026-12-09）［規則 8.4, 1.11］");
+  console.log("\n抓外部網頁擋內部位址（看板資安第 4 條 SSRF，2026-12-09）［規則 8.4］");
   {
     const priv = ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254"];
     check("內部位址都擋（含雲端金鑰服務 169.254.169.254、IPv6、IPv4 映射寫法）", priv.every(isPrivateIp), priv.filter(ip => !isPrivateIp(ip)).join(","));
@@ -3789,66 +3790,25 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
 
 
   // ------------------------------------------------------------
-  console.log("\n貼連結匯入行程（2026-12-09 Camilla 選甲：同一個框自動判斷）［規則 1.11］");
+  console.log("\n只貼網址：不讀，請改貼文字或上傳（2026-12-29 Camilla 決定拿掉貼網址匯入）［規則 1.11］");
   {
-    check("只有一個網址才當連結（前後空白可以）", !!linkOnly("  https://www.funliday.com/a/trips/b \n") && !linkOnly("函館山") && !linkOnly("ftp://x.com/a"));
-    // 2026-12-09 Camilla 正式站回報：網址前面多按了 Enter，被當成一個地點
-    check("網址前後有換行、零寬空白、BOM 也算連結", linkOnly("\n\nhttps://www.funliday.com/m_x/trips/642bc\n")?.pathname === "/m_x/trips/642bc"
-      && linkOnly("\u200B\uFEFFhttps://a.com/x\u200B")?.href === "https://a.com/x" && linkOnly("\r\n https://a.com/x \r\n")?.href === "https://a.com/x");
-    check("分享按鈕複製的「行程名＋網址」也算連結，網址不含後面的中文標點", linkOnly("北海道浪漫之旅｜6 天行程\nhttps://www.funliday.com/u/trips/1。")?.href === "https://www.funliday.com/u/trips/1");
-    check("長行程裡附連結、兩個網址都不當連結（照一般行程讀）", !linkOnly("Day 1 函館朝市、五稜郭塔、函館山夜景，住湯の川溫泉\nDay 2 大沼公園 → 札幌，晚上吃成吉思汗\nDay 3 小樽運河、北一硝子 https://example.com 參考這篇")
-      && !linkOnly("https://a.com/1 https://a.com/2"));
-    const doc = planLink(new URL("https://docs.google.com/document/d/AbC_123-x/edit?usp=sharing"));
-    check("Google 文件換成純文字匯出", doc.ok && doc.site === "google_doc" && doc.fetchUrl === "https://docs.google.com/document/d/AbC_123-x/export?format=txt", JSON.stringify(doc));
-    const sheet = planLink(new URL("https://docs.google.com/spreadsheets/d/S1/edit#gid=42"));
-    check("Google 試算表換成 CSV 匯出，帶分頁編號", sheet.ok && sheet.fetchUrl === "https://docs.google.com/spreadsheets/d/S1/export?format=csv&gid=42", JSON.stringify(sheet));
-    const map = planLink(new URL("https://www.google.com/maps/d/viewer?mid=M1-x&ll=1,2"));
-    check("我的地圖換成 KML 匯出", map.ok && map.fetchUrl === "https://www.google.com/maps/d/kml?mid=M1-x&forcekml=1", JSON.stringify(map));
-    check("Notion 不抓（伺服器拿到的是空殼）", !planLink(new URL("https://abc.notion.site/Trip-123")).ok && !planLink(new URL("https://www.notion.so/x")).ok);
-    const fl = planLink(new URL("https://www.funliday.com/someone/trips/abc"));
-    check("Funliday 照原網址抓", fl.ok && fl.site === "funliday" && fl.fetchUrl === "https://www.funliday.com/someone/trips/abc");
-    check("被轉去 Google 登入頁＝沒公開", looksPrivate("https://accounts.google.com/ServiceLogin?continue=x") && !looksPrivate("https://docs.google.com/document/d/x/export"));
+    check("只有一個網址：擋（前後空白、換行、零寬空白、BOM 都不算字）", ["  https://www.funliday.com/a/trips/b \n", "\n\nhttps://a.com/x\n", "\u200B\uFEFFhttps://a.com/x\u200B", "\r\n https://a.com/x \r\n"].every(isLinkOnly));
+    check("分享按鈕複製的「行程名＋網址」：擋", isLinkOnly("北海道浪漫之旅｜6 天行程\nhttps://www.funliday.com/u/trips/1。"));
+    check("好幾個網址、沒有別的字：擋", isLinkOnly("https://a.com/1 https://a.com/2\nhttps://a.com/3"));
+    check("長行程裡夾一個網址：照一般行程讀", !isLinkOnly("Day 1 函館朝市、五稜郭塔、函館山夜景，住湯の川溫泉\nDay 2 大沼公園 → 札幌，晚上吃成吉思汗\nDay 3 小樽運河、北一硝子 https://example.com 參考這篇"));
+    check("短行程每個地點各附一個地圖連結：照一般行程讀", !isLinkOnly("Day 1 函館朝市 https://maps.app.goo.gl/a\nDay 2 大沼公園 https://maps.app.goo.gl/b"));
+    check("沒有網址：不擋", !isLinkOnly("函館山") && !isLinkOnly("") && !isLinkOnly("ftp://x.com/a"));
+    // 拿掉的是「照使用者給的網址去抓網頁」。讀行程的伺服器程式不能再接上抓網頁的程式，不然這條風險會悄悄回來
+    const route = readFileSync(join(process.cwd(), "app/api/paste-itinerary/route.ts"), "utf8");
+    check("讀行程的伺服器程式沒有引用抓網頁的程式", !/safe-fetch|safeFetch/.test(route) && /isLinkOnly\(raw\)/.test(route));
+  }
 
-    // 假的 Funliday 頁：跟真的一樣有選單文字＋schema.org TouristTrip。只該讀到天與地點名稱，不帶地址、電話、座標
-    const trip = { "@context": "https://schema.org", "@type": "TouristTrip", name: "函館三日｜Funliday 規劃 • 旅遊 • 分享", subTrip: [
-      { "@type": "TouristTrip", name: "Day 1", itinerary: { "@type": "ItemList", itemListElement: [
-        { "@type": "ListItem", position: 1, item: { "@type": "TouristAttraction", name: "函館朝市", address: "北海道函館市若松町9-19", telephone: "+81138", geo: { latitude: 41.77, longitude: 140.72 } } },
-        { "@type": "ListItem", position: 2, item: { "@type": "TouristAttraction", name: "五稜郭タワー &amp; 公園" } } ] } },
-      { "@type": "TouristTrip", name: "Day 2", itinerary: { "@type": "ItemList", itemListElement: [ { "@type": "ListItem", position: 1, item: { name: "大沼公園" } } ] } },
-    ] };
-    const page = `<html><head><script type="application/ld+json">${JSON.stringify(trip)}</script><script>var x=1</script></head><body><nav>租車 機場接送</nav><div>Day 1</div><div>08:50 函館朝市 北海道函館市若松町9-19</div></body></html>`;
-    const t = touristTripText(page) ?? "";
-    check("Funliday：從 TouristTrip 讀出天與地點", t === "函館三日\n\nDay 1\n- 函館朝市\n- 五稜郭タワー & 公園\n\nDay 2\n- 大沼公園", JSON.stringify(t));
-    check("Funliday：不帶地址、電話、座標（只給 AI 需要的）", !/若松町|\+81|41\.77/.test(t));
-    check("pageToText 用 TouristTrip，不用整頁文字", pageToText(page, "text/html; charset=utf-8", "funliday") === t);
-    // Funliday 新版頁面（2026-12-09）：沒有 TouristTrip，從 day-tag／poi-name／原文名稱讀
-    const newPage = `<html><head><title>北海道｜桃園市 6 天行程｜Funliday 規劃 • 旅遊 • 分享</title></head><body><div class="day _day_x"><span class="day-tag _chipDay_y">Day 1</span></div>`
-      + `<div class="_time_r">05:00 – 06:00<span> · Stay for 1 小時</span></div><div class="_nameLine_r"><h3 class="poi-name _name_r"><img src="x.svg" alt=""/><a href="https://www.funliday.com/pois/1">Mako and Yasube</a></h3><div class="_originalName_r2975_208">馬子とやすべ</div></div><ul><li class="_metaAddress_r">9-15 Wakamatsucho, Hakodate</li><li class="_metaPhone_r">+81138264404</li></ul>`
-      + `<h3 class="poi-name _name_r"><a>金森紅磚倉庫</a></h3><div class="_originalName_r">金森赤レンガ倉庫</div><span class="day-tag">Day 2</span><h3 class="poi-name"><a>函館朝市 &amp; 駅二市場</a></h3></body></html>`;
-    const nt = pageToText(newPage, "text/html", "funliday");
-    check("Funliday 新版頁：讀出天、地點、原文名稱", nt === "北海道\n\nDay 1\n- Mako and Yasube（馬子とやすべ）\n- 金森紅磚倉庫（金森赤レンガ倉庫）\n\nDay 2\n- 函館朝市 & 駅二市場", JSON.stringify(nt));
-    check("Funliday 新版頁：不帶時間、地址、電話", !/05:00|Wakamatsucho|\+81/.test(nt) && funlidayDomText("<html><p>沒有行程</p></html>") === null);
-    // 部落格行程文（2026-12-09 listentolu.com 整頁 8,045 字）：整頁太長才改送每天的小標
-    const blog = `<html><head><title>北海道秋季8天7夜</title></head><body><h2>北海道秋季8天7夜每日行程</h2><h2>Day1：新千歲機場 / 札幌薄野</h2><p>${"心得很長。".repeat(50)}</p><h3>Day2：余市海鮮工房 &amp; 小樽堺町通</h3><p>照片說明</p><h2>熱門文章與頁面︰</h2><aside><h3>沖繩自駕5天4夜行程表</h3></aside></body></html>`;
-    check("部落格：整頁沒超過就照整頁讀", pageToText(blog, "text/html", "other", 5000).includes("心得很長"));
-    check("部落格：整頁太長改送每天的小標，側欄文章不算", pageToText(blog, "text/html", "other", 100) === "北海道秋季8天7夜\nDay1：新千歲機場 / 札幌薄野\nDay2：余市海鮮工房 & 小樽堺町通", JSON.stringify(pageToText(blog, "text/html", "other", 100)));
-    check("日文「１日目」「2日目」也算分天的小標", dayHeadings("<h2>北海道ドライブ１日目 千歳から稚内へ</h2><h2>2日目 稚内から網走</h2>")?.split("\n").length === 2);
-    check("沒有分天的小標就不改（回 null）", dayHeadings("<h2>札幌美食</h2><h2>函館夜景</h2><h2>Day 1 只有一個</h2>") === null);
-    // 2026-12-09 Camilla 給的測試連結：App 分享的 Funliday 地圖版（帶登入憑證）、發布到網路的試算表、欄位很多的試算表
-    const flMap = planLink(new URL("https://maps.funliday.com/p/someone/trips/638c01668cda920033fda238?member_id=abc&token=SECRET&hl=zh_tw"));
-    check("Funliday 地圖版換成公開網頁版，丟掉網址參數（不轉送登入憑證）", flMap.ok && flMap.fetchUrl === "https://www.funliday.com/someone/trips/638c01668cda920033fda238", JSON.stringify(flMap));
-    const flOverview = planLink(new URL("https://www.funliday.com/someone/trips/6b18f98d364d612532bd8bf8/overview"));
-    check("Funliday /overview 換成行程頁", flOverview.ok && flOverview.fetchUrl === "https://www.funliday.com/someone/trips/6b18f98d364d612532bd8bf8");
-    const pubSheet = planLink(new URL("https://docs.google.com/spreadsheets/d/e/2PACX-1vABC_x/pubhtml?gid=15&single=true&widget=true"));
-    check("發布到網路的試算表換成 CSV（不把 e 當 ID）", pubSheet.ok && pubSheet.fetchUrl === "https://docs.google.com/spreadsheets/d/e/2PACX-1vABC_x/pub?output=csv&gid=15", JSON.stringify(pubSheet));
-    const sheetCsv = `2026 北海道 6天5夜,,,,\n時間,地點/活動,詳細內容,交通方式與預估時間,備註\n"Day 1｜04/29 抵達函館",,,,\n06:30-07:30,桃園機場,"建議提早到，人潮多, 要排隊",自行前往,${"很長的備註".repeat(10)}\n,,,,\n15:00,函館朝市,早餐,步行 5 分,`;
-    check("試算表：空格子拿掉、引號裡的逗號不切開", csvToText(sheetCsv).includes("建議提早到，人潮多, 要排隊") && !csvToText(sheetCsv).includes("｜｜"));
-    check("試算表太長：只留時間、地點欄（交通、備註不留），每天的標題列整列留", csvToText(sheetCsv, 120) === "2026 北海道 6天5夜\n時間｜地點/活動\nDay 1｜04/29 抵達函館\n06:30-07:30｜桃園機場\n15:00｜函館朝市", JSON.stringify(csvToText(sheetCsv, 120)));
-    const plain = htmlToText(`<html><head><style>.a{}</style><script>alert(1)</script></head><body><header>選單</header><p>Day 1&nbsp;函館</p><p>函館山&#x3001;朝市</p><footer>©</footer></body></html>`);
-    check("一般網頁：拿掉程式、樣式、選單、頁尾，段落換行", plain === "Day 1 函館\n函館山、朝市", JSON.stringify(plain));
-    const kml = `<?xml version="1.0"?><kml><Document><name>我的北海道</name><Folder><name>Day 1</name><Placemark><name><![CDATA[函館山]]></name><description>x</description></Placemark><Placemark><name>金森赤レンガ倉庫</name></Placemark></Folder><Folder><name>Day 2</name><Placemark><name>大沼公園</name></Placemark></Folder></Document></kml>`;
-    check("我的地圖：圖層當天、地點一行一個", pageToText(kml, "application/vnd.google-earth.kml+xml", "google_mymaps") === "Day 1\n- 函館山\n- 金森赤レンガ倉庫\n\nDay 2\n- 大沼公園", JSON.stringify(kmlToText(kml)));
-    check("Google 文件純文字：去掉 BOM 照原文", pageToText("\uFEFFDay 1\n函館山\n", "text/plain; charset=utf-8", "google_doc") === "Day 1\n函館山");
+  console.log("\n剪貼簿直接貼圖片（2026-12-29 Camilla 提出）［規則 1.23］");
+  {
+    const png = { type: "image/png" }, pdf = { type: "application/pdf" };
+    check("只有圖片：當附檔", clipboardImages([png, png], "").length === 2);
+    check("同時有文字（Excel、Word 複製）：只貼文字", clipboardImages([png], "Day 1\t函館朝市").length === 0);
+    check("不是圖片的檔案、空的剪貼簿：不當附檔", clipboardImages([pdf], "").length === 0 && clipboardImages([], "").length === 0);
   }
 
   // ------------------------------------------------------------
