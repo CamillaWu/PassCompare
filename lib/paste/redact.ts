@@ -33,7 +33,7 @@ function phoneLike(m: string): boolean {
   return true;
 }
 
-/** 網址不遮：貼連結匯入（lib/paste/link.ts）要用原本的網址抓頁面，網址裡的 id、token 被遮掉就抓不到 */
+/** 網址不遮：行程裡附的地圖、訂房連結常有長串編號，遮了會讓「已遮掉 N 處個資」虛報，連結也壞掉。網址不會拿去抓（規則 1.11） */
 const URL_RE = /https?:\/\/\S+/g;
 
 export function redact(text: string): { text: string; count: number } {

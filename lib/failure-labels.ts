@@ -25,7 +25,7 @@ export type FailureReason =
   | "quota" | "no_key" | "network" | `http_${number}`
   | "used_up" | "store_unavailable" | "paused" | "per_person"
   | "gemini_error" | "place_error" | "place_timeout" | "no_maps_key"
-  // 貼連結：抓網頁逾時、連不上、太大。沒公開、Notion 這類是使用者那邊的事，不記
+  // 貼網址匯入 2026-12-29 拿掉了，不再新增；舊紀錄過期前要有標籤
   | "link_fetch"
   // 匯率：回應格式不對或缺資料；央行第一次失敗、重試成功（使用者沒感覺，但要看得出常不常發生）
   | "bad_data" | "retried"
@@ -46,7 +46,7 @@ export const REASON_LABEL: Record<string, string> = {
   place_error: "對地點出錯（已退次數）",
   place_timeout: "對地點超過 55 秒（已退次數）",
   no_maps_key: "沒設地圖金鑰（已退次數）",
-  link_fetch: "貼連結：網頁抓不到（沒扣次數）",
+  link_fetch: "貼連結：網頁抓不到（沒扣次數；功能已拿掉，舊紀錄才有）",
   bad_data: "回應格式不對或缺資料",
   timeout: "逾時（等超過 10 秒）",
   busy: "查太快被擋（額度還有）",

@@ -7,7 +7,7 @@
  *   重新存檔也順便去掉照片裡的拍攝地點（EXIF GPS），伺服器因此只需要收 JPEG
  * - PDF：有文字的（旅行社、Funliday 匯出的多半是）在瀏覽器用 pdf.js 取出文字再送（2026-12-09 Camilla 選甲：
  *   旅行社 PDF 3.4MB 超過上傳上限，取文字後只剩幾 KB，也比讓 Gemini 看整份 PDF 便宜）；掃描檔沒有文字，才送原檔給 Gemini 看
- * - Excel／CSV 不收（2026-12-09 Camilla：大家多用雲端試算表，走貼連結匯入）
+ * - Excel／CSV 不收：請使用者複製表格內容貼上，或存成 PDF 再上傳（貼網址匯入 2026-12-29 拿掉後，見功能規格 1.11）
  */
 
 /** 最多幾個附檔。長截圖會被切成好幾張，一張算一個 */
@@ -38,6 +38,14 @@ export function looksLike(mime: "image/jpeg" | "application/pdf", b64: string): 
  * 樣本兩份取出來約 8,500～12,500 字。3 萬字約 2 萬 tokens，Gemini 3.8 Flash 約 US$0.015
  */
 export const DOC_MAX_CHARS = 30_000;
+
+/**
+ * 剪貼簿裡要當附檔的圖片（規則 1.23，2026-12-29）。同時有文字就回空的、照貼文字：
+ * 從 Excel、Word 複製會連圖片一起放進剪貼簿，文字比圖片讀得準，也不要同一份內容送兩次
+ */
+export function clipboardImages<T extends { type: string }>(files: Iterable<T>, text: string): T[] {
+  return text.trim() ? [] : Array.from(files).filter(f => f.type.startsWith("image/"));
+}
 
 /** 從 PDF 取出的文字 */
 export interface PasteDoc { name: string; text: string }
