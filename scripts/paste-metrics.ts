@@ -4,26 +4,28 @@
  *   npm run paste-metrics -- <結果檔>                      一次考試：精確率、召回率、AI 讀對字、Google 找對，都附 95% 範圍
  *   npm run paste-metrics -- --vs <現在的模型> <新模型>     逐題配對比較（兩個檔都有的題目才比）
  *   npm run paste-metrics -- --passk <檔1> <檔2> <檔3>     同一個模型跑好幾次，每次都對的比例
+ *   npm run paste-metrics -- --formal <結果檔>…            正式考卷（--set=blind）及格沒有：每份九成、切錯天、放對天、先後順序，分三欄列
  *   加 --only=A,C 只看某幾題；F12 的檔案放在 file-import/ 底下，會自動用那一份標準答案
  *
  * 會印出地點名稱（私人行程），輸出只給 Camilla 看，不要貼進倉庫
  */
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
-import { nameMatches, pairedCompare, passAll, wilson, type ItemResult } from "../lib/paste/eval-stats";
+import { nameMatches, nothingScheduled, pairedCompare, passAll, scoreDays, scoreOrder, wilson, type ItemResult, type Placed } from "../lib/paste/eval-stats";
+import { DAY_RATE, PASS_RATE } from "../lib/paste/model-exam";
 
 type GoldenItem = { day: number; label: string; q?: string[]; scored?: boolean };
 /** realExtra：標準答案沒列、但 Camilla 看過說「是真的地點」的多讀，不算讀錯 */
 type Golden = Record<string, { days: number; items: GoldenItem[]; realExtra?: string[] }>;
-type AiItem = { text: string; searchName?: string | null; type: string };
-type RunCase = { id: string; ai: { days: { day: number; items: AiItem[] }[] }; byName: { rows: { day: number; label: string; scored: boolean; found: boolean }[]; extra: { day: number; text: string; query: string }[] } };
+type AiItem = { text: string; searchName?: string | null; type: string; optional?: boolean };
+type RunCase = { id: string; ai: { undated?: boolean; days: { day: number; items: AiItem[] }[] }; byName: { rows: { day: number; label: string; scored: boolean; found: boolean; col?: string; altDays?: number[]; aiDay?: number; aiIndex?: number; byNameOnly?: boolean; noOrder?: boolean }[]; extra: { day: number; text: string; query: string }[] } };
 
 const args = process.argv.slice(2);
 const only = args.find(a => a.startsWith("--only="))?.slice(7).split(",");
 const files = args.filter(a => !a.startsWith("--"));
 const goldenId = (dir: string, id: string) => {
   // 文字題目 1～4 是同一份行程換格式，共用標準答案「01」；F12 的對照在 cases.json
-  if (dir.endsWith("file-import")) return (JSON.parse(readFileSync(join(dir, "cases.json"), "utf8")) as { id: string; golden: string }[]).find(c => c.id === id)!.golden;
+  if (dir.endsWith("file-import") || dir.endsWith("blind") || dir.endsWith("paste-dev")) return (JSON.parse(readFileSync(join(dir, "cases.json"), "utf8")) as { id: string; golden: string }[]).find(c => c.id === id)!.golden;
   return ["1", "2", "3", "4"].includes(id) ? "01" : id;
 };
 
@@ -73,7 +75,57 @@ function one(r: ReturnType<typeof load>) {
   for (const u of r.unlisted) console.log(`      ？ ${u}`);
 }
 
-if (!files.length) { console.log("用法：npm run paste-metrics -- [--vs｜--passk] <結果檔>…"); process.exit(1); }
+/**
+ * 正式考卷及格沒有（決定 89～91）。分天算分時一個模型會有好幾個結果檔，全部一起給；同一題出現兩次就停下來，不然會重複計算
+ */
+function formal(paths: string[]) {
+  type Meta = { id: string; golden: string; group: "text" | "files" };
+  const dir = dirname(paths[0]);
+  const golden = JSON.parse(readFileSync(join(dir, "golden.json"), "utf8")) as Golden;
+  const metas = JSON.parse(readFileSync(join(dir, "cases.json"), "utf8")) as Meta[];
+  const runs = paths.flatMap(f => JSON.parse(readFileSync(f, "utf8")) as RunCase[]).filter(c => c.byName);
+  const twice = runs.map(r => r.id).filter((id, i, a) => a.indexOf(id) !== i);
+  if (twice.length) throw new Error(`題目 ${twice.join("、")} 在不只一個檔案裡`);
+  const pc = (a: number, b: number) => (b ? `${a}／${b}（${((a / b) * 100).toFixed(1)}%）` : "—");
+  const missing = metas.filter(m => !runs.some(r => r.id === m.id)).map(m => m.id);
+  if (missing.length) console.log(`還沒考或還沒算分：${missing.join("、")}（下面不是完整成績）`);
+  for (const group of ["text", "files"] as const) {
+    const t = { ok: 0, total: 0, day: 0, dayTotal: 0, order: 0, orderTotal: 0, broken: 0, worst: 1, byName: 0 };
+    const cols = new Map<string, { ok: number; total: number }>();
+    console.log(`\n══ ${group === "text" ? "文字" : "截圖／PDF"}`);
+    for (const m of metas.filter(x => x.group === group)) {
+      const run = runs.find(r => r.id === m.id);
+      if (!run) continue;
+      const rows = run.byName.rows.filter(r => r.scored);
+      if (!rows.length) {
+        // 貼的不是行程：讀出 0 個，或全部放「還沒排」才對（規則 1.10、1.16，決定 98）
+        const n = run.ai.days.reduce((a, d) => a + d.items.length, 0);
+        t.worst = Math.min(t.worst, nothingScheduled(run.ai) ? 1 : 0);
+        console.log(`  ${m.id}（不是行程）：讀出 ${n} 個項目，${!n ? "✓" : nothingScheduled(run.ai) ? "全部放還沒排 ✓" : "✗ 有地點排進某天"}`);
+        continue;
+      }
+      const found = rows.filter(r => r.found);
+      const placed: Placed[] = found.map(r => ({ goldDay: r.altDays?.includes(r.aiDay!) ? r.aiDay! : r.day, aiDay: r.aiDay!, aiIndex: r.aiIndex! }));
+      const d = scoreDays(placed, golden[m.golden].days, run.ai.days.length), o = scoreOrder(placed.filter((_, i) => !found[i].noOrder), d.shift);
+      const rate = found.length / rows.length;
+      t.ok += found.length; t.total += rows.length; t.day += d.ok; t.dayTotal += d.total; t.order += o.ok; t.orderTotal += o.total;
+      t.broken += d.broken.length ? 1 : 0; t.byName += found.filter(r => r.byNameOnly).length; t.worst = Math.min(t.worst, rate);
+      for (const r of rows) { const c = cols.get(r.col ?? "?") ?? { ok: 0, total: 0 }; c.total++; if (r.found) c.ok++; cols.set(r.col ?? "?", c); }
+      console.log(`  ${m.id}：讀對 ${pc(found.length, rows.length)}${rate < PASS_RATE ? " ✗ 沒到九成" : ""}，放對天 ${pc(d.ok, d.total)}，先後 ${pc(o.ok, o.total)}${d.broken.length ? `　✗ ${d.broken.join("；")}` : ""}`);
+    }
+    if (!t.total) continue;
+    console.log(`  三欄：${[...cols].map(([k, v]) => `${k} ${pc(v.ok, v.total)}`).join("、")}`);
+    // 原文沒寫先後的（例如只在「午餐」欄寫店名）標 noOrder，不算順序
+    if (t.byName) console.log(`  其中 ${t.byName} 個車站、機場或連鎖店是靠名稱對上的：AI 讀對了，但程式沒在那天的城市找到同一個地點`);
+    console.log(`  合計：讀對 ${line(t.ok, t.total)}；放對天 ${pc(t.day, t.dayTotal)}；先後順序 ${pc(t.order, t.orderTotal)}（不設門檻）`);
+    const bad = [t.worst < PASS_RATE && "有一份沒到九成", t.broken > 0 && `${t.broken} 份切錯天`, t.day / t.dayTotal < DAY_RATE && "放對天沒到 95%"].filter(Boolean);
+    console.log(`  ${bad.length ? `✗ 沒過：${bad.join("、")}` : missing.length ? "目前都過，等全部考完再下結論" : "✓ 過（換模型還要跟現在的模型比，用 --vs）"}`);
+    console.log(`  寫進考過試的清單：${JSON.stringify({ ok: t.ok, total: t.total, worstDoc: +t.worst.toFixed(4), rightDay: { ok: t.day, total: t.dayTotal }, brokenDays: t.broken })}`);
+  }
+}
+
+if (args.includes("--formal") && files.length) { formal(files); process.exit(0); }
+if (!files.length) { console.log("用法：npm run paste-metrics -- [--formal｜--vs｜--passk] <結果檔>…"); process.exit(1); }
 const runs = files.map(load);
 runs.forEach(one);
 if (args.includes("--vs")) {

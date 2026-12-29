@@ -212,6 +212,12 @@ export interface PasteResult {
 }
 
 const PLACE_TYPES = new Set(["attraction", "food", "shop", "transport"]);
+/**
+ * 只是轉車的站（決定 95，2026-12-30 Camilla 選甲）：不放進行程、不搜 Google，列在總結列。
+ * 路段是照行程項目兩兩相連算的，轉車站放進去，一趟車就拆成兩三段收費：單買算太貴，通票看起來比實際划算（CLAUDE.md 規則 3）。
+ * 只認交通項目：AI 把景點誤標成轉車時，景點不能因此不見
+ */
+const isTransfer = (it: AiItem) => it.type === "transport" && !!it.transfer;
 const id = () => crypto.randomUUID();
 const clip = (s: string) => s.slice(0, 200);
 
@@ -243,7 +249,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
 
   for (const [i, d] of ai.days.entries()) {
     const dayIndex = i + 1;
-    const toSearch = d.items.filter(it => PLACE_TYPES.has(it.type) && it.searchName);
+    const toSearch = d.items.filter(it => PLACE_TYPES.has(it.type) && it.searchName && !isTransfer(it));
     let found: Found[] = [];
     let center: { lat: number; lng: number } | undefined;
     let city: Where | undefined;
@@ -267,6 +273,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
     let stationNight: DayEndpoint | undefined;
     for (const [j, it] of d.items.entries()) {
       if (it.type === "lodging") continue; // 住宿另外處理（stay）
+      if (isTransfer(it)) { summary.transportLines.push(clip(`${it.text}（轉車）`)); continue; }
       const f = byItem.get(it);
       let item: ItineraryItem | null = null;
       if (f?.hit && (it.type !== "transport" || isTransit(f.hit))) {
@@ -286,7 +293,11 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
           ? { ...pasteItem(pack, hit), pastedText: clip(it.text) }
           : { instanceId: id(), type: "place", name: hit.name, reason: "other_region", regionName: addCold(cold, city, d.city, hit, dayIndex, !(it.optional || ai.undated)), lat: hit.lat, lng: hit.lng, placeId: hit.id, pastedText: clip(it.text) };
         summary.places++;
-        if (f.textHit && !sameSpot(f.textHit, hit)) {
+        // 同一句拆成好幾項的（「到五稜郭公園看五稜郭塔」，規則 1.24）：整句只會搜到其中一個，搜到同一句裡的任何一個都算對上，
+        // 不然另一項會被標待確認、不算進比價
+        const textHit = f.textHit;
+        const sibling = !!textHit && found.some(o => o !== f && o.ai.text === it.text && !!o.hit && sameSpot(textHit, o.hit));
+        if (f.textHit && !sibling && !sameSpot(f.textHit, hit)) {
           item.pending = {
             reason: "name_mismatch",
             note: `原文「${clip(it.text)}」搜到的是「${f.textHit.name}」，跟「${hit.name}」不是同一個地方`,
