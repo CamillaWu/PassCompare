@@ -1168,12 +1168,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                     key={`series-${series.passes[0].id}`}
                                     series={series}
                                     describe={p => stripAiNote(p.rawTerms)}
+                                    currency={viewData.locationInfo.currencyCode}
                                     formatPrice={p => fmtFor(p.currency ?? viewData.locationInfo.currencyCode)(p.price)}
                                 />
                             ) : (
                                 <ResourceCard
                                     key={series.passes[0].id}
                                     data={{ kind: "pass", pass: series.passes[0] }}
+                                    currency={viewData.locationInfo.currencyCode}
                                     currencySymbol={viewData.locationInfo.currencySymbol}
                             // 通票用別的貨幣標價（v3.25，決定 61，例 Klook Pass 澳門標港幣）：清單照原文貨幣寫，比價時才換
                             formatPrice={fmtFor(series.passes[0].currency ?? viewData.locationInfo.currencyCode)}

@@ -26,6 +26,7 @@ import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
 import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
+import { perkList, perkOfferText } from "../lib/recommend/pass-perks";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
 import { explain } from "../lib/recommend/goals";
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
@@ -4559,6 +4560,33 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("各句一樣的數字照留", mergeByNumbers(["34 個景點，24 小時", "34 個景點，48 小時"]) === "34 個景點，N 小時");
     const all = groupPassSeries(at, desc);
     check("合併只改顯示：每張票都還在、沒有重複", all.flatMap(s => s.passes).length === at.length && new Set(all.flatMap(s => s.passes.map(p => p.id))).size === at.length);
+  }
+
+  console.log("\n通票卡片的折扣與優惠：10 項以內全列，超過只列 5 項重點（決定 106）［規則 5.18］");
+  {
+    const base = getMockData("lisbon").passes[0];
+    const mk = (name: string, perks: Pass["perks"]): Pass => ({ ...base, id: name, name, perks, sources: [{ ...base.sources![0], id: "list", url: "https://example.com/discounts" }] });
+    const pct = (n: string, value: number, ticketId: string | null = null, note?: string) => ({ nameInTerms: n, offer: { kind: "percent" as const, value }, note, match: { ticketId, method: ticketId ? "exact" as const : "unmatched" as const }, evidence: [{ sourceId: "list", quote: n }] });
+    const many = (n: number) => Array.from({ length: n }, (_, i) => pct(`店 ${i + 1}`, 10));
+    check("沒有折扣與優惠的票不出現這一行", perkList([mk("A", undefined), mk("B", [])], "EUR") === undefined);
+    const ten = perkList([mk("A", many(10))], "EUR");
+    check("剛好 10 項：全部列出、不放官網連結", ten?.lines.length === 10 && ten.moreUrl === undefined);
+    const eleven = perkList([mk("A", many(11))], "EUR");
+    check("11 項：只列 5 項，附總數與官網列出折扣的那一頁", eleven?.lines.length === 5 && eleven.total === 11 && eleven.moreUrl === "https://example.com/discounts", eleven?.moreUrl);
+    const mixed = perkList([mk("A", [
+      { nameInTerms: "沒寫清楚", offer: { kind: "other", text: "有折扣" } }, { nameInTerms: "贈品", offer: { kind: "gift", text: "送明信片" } },
+      { nameInTerms: "折抵", offer: { kind: "amount", value: 5 } }, pct("9 折店", 10), pct("7 折店", 30), pct("本站景點", 5, "tkt_X"),
+    ])], "EUR");
+    check("順序：本站景點、打折（折多的先）、折抵、贈品、沒寫清楚的", mixed?.lines.map(l => l.name).join() === "本站景點,7 折店,9 折店,折抵,贈品,沒寫清楚", mixed?.lines.map(l => l.name).join());
+    check("寫法：折掉 25 % 是 7.5 折、折掉 100 % 是免費、折抵用當地貨幣", perkOfferText({ kind: "percent", value: 25 }, "EUR") === "7.5 折" && perkOfferText({ kind: "percent", value: 100 }, "EUR") === "免費" && perkOfferText({ kind: "amount", value: 2.5 }, "EUR") === "折抵 €2.50", perkOfferText({ kind: "amount", value: 2.5 }, "EUR"));
+    const same = perkList([mk("A", [pct("x", 10, null, "結帳前出示"), pct("y", 20, null, "結帳前出示")])], "EUR");
+    check("每一項條件都一樣：只寫一次", same?.sharedNote === "結帳前出示" && same.lines.every(l => l.note === undefined));
+    const diff = perkList([mk("24 小時", [pct("共同", 10)]), mk("72 小時", [pct("共同", 10), pct("限定", 10)])], "EUR");
+    check("各版本都有的只列一次，部分版本有的寫明哪個", diff?.total === 2 && diff.lines.find(l => l.name === "共同")?.versions === undefined && diff.lines.find(l => l.name === "限定")?.versions === "只有 72 小時", JSON.stringify(diff?.lines));
+    const lis = perkList(getMockData("lisbon").passes.filter(p => p.groupName?.startsWith("Lisboa Card")), "EUR");
+    check("真實資料：Lisboa Card 33 項，列 5 項重點，連到官方折扣清單而不是商店首頁", lis?.total === 33 && lis.lines.length === 5 && !!lis.moreUrl && !lis.moreUrl.includes("shop.visitlisboa.com"), JSON.stringify({ total: lis?.total, url: lis?.moreUrl }));
+    const muc = perkList(getMockData("germany").passes.filter(p => p.groupName === "Munich Card"), "EUR");
+    check("真實資料：Munich Card 重點先列本站有門票的現代藝術陳列館", !!muc?.lines[0].name.startsWith("Pinakothek der Moderne"), muc?.lines[0].name);
   }
 
   console.log("\n區域型通票補缺口（2026-12-16 Camilla 選乙）：早就讀好的大範圍票掛進該用得到的地區［規則 4.10］");
