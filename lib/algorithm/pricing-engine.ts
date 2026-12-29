@@ -835,7 +835,7 @@ function legsValue(pass: Pass, w: Window, ctx: EvalContext): number {
   let v = 0;
   for (const leg of ctx.legs) {
     if (!dayIn(w, leg.dayIndex) || !inTime(w, legTime(leg, ctx)) || !inHoursOfUse(pass, legTime(leg, ctx), ctx) || !legCoverable(pass, leg)) continue;
-    v += Math.min(...leg.options.map(o => o.fare ?? ctx.fare));
+    v += Math.min(...leg.options.map(o => fareOf(leg, o, ctx)));
   }
   return v;
 }
@@ -1224,6 +1224,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         continue;
       }
       let best: LegChoice | undefined;
+      let bestUnsure = false;
       // 如果「不確定」其實都有涵蓋，這段最少付多少（只給「可能再省」用，不進排名）
       let optimistic = Infinity;
       let optimisticNotes: string[] = [];
@@ -1279,13 +1280,15 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
         });
         const allCovered = option.steps.length > 0 && steps.every(s => s.state === "covered");
         const noneMissing = steps.every(s => s.state !== "no");
-        const fare = option.fare ?? ctx.fare;
+        const fare = fareOf(leg, option, ctx);
         // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）。
         // 有打折的小段：票價只有整段一個數字，整段照折最少的那段算（v3.22，決定 58，寧可少算）
         const ratio = Math.max(0, ...steps.map(st => st.ratio ?? 0));
         // 訂位費（v3.34）：涵蓋的小段各付各的，加總；不會超過整趟單買票價（比票還貴的話使用者會直接買票）
         const fees = steps.reduce((sum, st) => sum + (st.state === "covered" ? st.fee ?? 0 : 0), 0);
-        const withFee = Math.min(fare, fare * ratio + fees);
+        // 長途段查不到票價（規則 4.21）：fare 是低估的，不能拿來封訂位費的頂，不然 €10 的訂位費會變成 €1.50
+        const fareUnsure = option.steps.length > 0 && option.fare === undefined && isLongLeg(leg);
+        const withFee = fareUnsure ? fare * ratio + fees : Math.min(fare, fare * ratio + fees);
         const optionCost = option.steps.length === 0 ? 0 : allCovered ? withFee : fare;
         const optimisticCost = option.steps.length === 0 ? 0 : noneMissing ? withFee : fare;
         const choice: LegChoice = {
@@ -1295,12 +1298,17 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
           coveredBy: allCovered ? [...new Set(steps.map(s => s.by!.pass.id))] : undefined,
           fee: allCovered && fees > 0 ? fees : undefined,
         };
-        if (!best || optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes)) {
+        // 金額確定的先挑，再比便宜，再比快（規則 4.21）：查不到票價的長途車不知道多貴，不能因為估得低就贏。
+        // 通票免費搭的（只付訂位費）不管票價多少，金額都是確定的
+        const unsure = fareUnsure && !(allCovered && ratio === 0);
+        if (!best || (unsure !== bestUnsure ? bestUnsure : optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes))) {
           best = choice;
+          bestUnsure = unsure;
           // 沒全部涵蓋就整趟自付，有上限的規則也沒真的用到，不扣次數
           bestPending = allCovered ? pending : new Map();
         }
-        if (!allCovered && noneMissing && optimisticCost < optimistic) {
+        // 查不到票價的長途車打幾折都不知道是多少錢，不能拿來說「可能再省」（規則 4.21）
+        if (!allCovered && noneMissing && !(fareUnsure && ratio > 0) && optimisticCost < optimistic) {
           optimistic = optimisticCost;
           optimisticNotes = [...notes];
           optimisticBy = steps.filter(s => s.state === "uncertain").map(s => s.by!);
@@ -1386,6 +1394,28 @@ const BUS_AREA_FALLBACK_KM = 12;
  * 這些情況不限制，照以前的算法：通票沒寫適用城市、路段沒有起訖座標（舊行程與測試資料）、適用城市都對不到地區城市（資料沒寫好，不要整張票失效）
  */
 const AREA_RADIUS_KM = 30;
+
+/**
+ * 長途段（規則 4.21）：起點到終點直線超過 30 公里。市區單程票價只能拿來估市區的車，拿來估高鐵會差幾十倍。
+ * 跟「離適用城市多遠」用同一個半徑，不多一個數字。沒有座標時不知道多遠，照舊當市區
+ */
+function isLongLeg(leg: LegInput): boolean {
+  if (leg.from?.lat === undefined || leg.from.lng === undefined || leg.to?.lat === undefined || leg.to.lng === undefined) return false;
+  return distanceKm({ lat: leg.from.lat, lng: leg.from.lng }, { lat: leg.to.lat, lng: leg.to.lng }) > AREA_RADIUS_KM;
+}
+
+/**
+ * 這條走法單買多少錢。查不到票價用市區單程估；長途段至少用同一段查得到的最低票價估（規則 4.21）。
+ * 為什麼看原本的全部走法：「最省時間」只留最快的那條，只看留下的就不知道區域車賣多少，高鐵又會變成 €1.50
+ */
+function fareOf(leg: LegInput, option: LegOption, ctx: EvalContext): number {
+  if (option.fare !== undefined) return option.fare;
+  if (!isLongLeg(leg)) return ctx.fare;
+  const all = ctx.originalLegs[ctx.legIndex.get(leg)!].options;
+  const known = all.flatMap(o => (o.steps.length > 0 && o.fare !== undefined ? [o.fare] : []));
+  return known.length ? Math.max(ctx.fare, Math.min(...known)) : ctx.fare;
+}
+
 type LegReach = "near" | "far";
 function legReach(pass: Pass, leg: LegInput, ctx: EvalContext): LegReach {
   let perLeg = ctx.reach.get(pass);
@@ -1997,7 +2027,7 @@ function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): C
   }
   for (const c of ev.legChoices) {
     // 單買要多少：這段走法的票價；查不到就是估算的一趟
-    const single = c.option ? (c.option.steps.length ? (c.option.fare ?? ctx.fare) : 0) : ctx.fare;
+    const single = c.option ? (c.option.steps.length ? fareOf(c.leg, c.option, ctx) : 0) : ctx.fare;
     push(c.leg.dayIndex, {
       kind: "leg", name: `${c.leg.fromName}→${c.leg.toName}`, single: Math.max(single, c.cost), paid: c.cost,
       ...(c.coveredBy ? { coveredBy: c.coveredBy.join("、") } : {}),
@@ -2264,7 +2294,7 @@ function buildAssumptions(
     list.push({
       key: "legs",
       label: "交通路段",
-      value: "路段由住宿（或選的起訖點）與景點順序自動產生，查最多 3 種走法（日本用 NAVITIME，其他地區用 Google Routes API），每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算",
+      value: "路段由住宿（或選的起訖點）與景點順序自動產生，查最多 3 種走法（日本用 NAVITIME，其他地區用 Google Routes API），每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算；30 公里以上的路段改搭查得到票價的車，都查不到才用單程估，實際會貴很多",
     });
     list.push({
       key: "coverage_scope",

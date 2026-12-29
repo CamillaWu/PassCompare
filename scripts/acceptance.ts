@@ -992,6 +992,52 @@ console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外�
   check("國界：6 個隔壁國家的站都不算進來", leaked.length === 0, leaked.join("、"));
 }
 
+/** 只留 id 開頭符合的第一張通票，看買它的方案 */
+function compareOnlyPass(data: SearchResults, prefix: string, days: ItineraryDay[], legs: LegInput[]) {
+  const pass = data.passes.find(p => p.id.startsWith(prefix))!;
+  return run({ ...data, passes: [pass] }, days, undefined, legs).results.find(r => r.passWindows.length > 0);
+}
+
+console.log("\n長途車查不到票價：不能當成最便宜的車［規則 4.21］");
+{
+  // 羅馬 → 佛羅倫斯 → 威尼斯，把高鐵的票價拿掉（Google 在義大利常常沒給）。預期金額 2026-12-30 手算：
+  // 區域車 €25.75＋€22.65＝€48.40，Italia in Tour €39 比較省；修之前高鐵用市區單程 €1.50 估，變成「全部單買 €3」最省錢
+  const it = getLiveData("italy");
+  const roma = { name: "Roma Termini", lat: 41.9010, lng: 12.5018 }, firenze = { name: "Firenze S. M. Novella", lat: 43.7765, lng: 11.2479 }, venezia = { name: "Venezia S. Lucia", lat: 45.4413, lng: 12.3211 };
+  type End = { name: string; lat?: number; lng?: number };
+  const strip = (o: LegInput["options"][number]) => ({ minutes: o.minutes, steps: o.steps });
+  const leg = (day: number, i: number, from: End, to: End, pick?: number): LegInput => ({
+    dayIndex: day, fromName: from.name, toName: to.name, status: "ok", from, to,
+    options: it.manualRoutes![i].options.map((o, k) => (k === 0 ? strip(o) : o)), ...(pick === undefined ? {} : { pick }),
+  });
+  const days = [1, 2].map(dayIndex => ({ dayIndex, items: [] as ItineraryDay["items"] }));
+  const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 0.005;
+  const show = (r?: { planName: string; price_total: number; legs: unknown }) => (r ? `${r.planName} ${r.price_total} ${JSON.stringify(r.legs)}` : "沒有");
+  const out = run(it, days, undefined, [leg(1, 0, roma, firenze), leg(2, 1, firenze, venezia)]);
+  const base = out.results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  check("全部單買搭查得到票價的區域車 €48.40，不是用 €1.50 估的高鐵", near(base.price_total, 48.4) && base.legs.every(l => l.option === 1 && !l.fareUnknown), show(base));
+  check("最省錢是 Italia in Tour €39", near(bestPlan(out.results)?.price_total, 39) && bestPlan(out.results)!.isBestValue, show(bestPlan(out.results)));
+  check("最省時間（指定高鐵）：至少用同一段最低票價 €48.40 估，標票價查不到，不會比最省錢還便宜", near(out.alternatives.fast?.price_total, 48.4) && out.alternatives.fast!.legs.every(l => l.fareUnknown), show(out.alternatives.fast));
+  const mine = run(it, days, undefined, [leg(1, 0, roma, firenze, 0), leg(2, 1, firenze, venezia)]).alternatives.custom;
+  check("自己選了查不到票價的高鐵：照選的搭，標票價查不到", mine?.legs[0].option === 0 && mine.legs[0].fareUnknown === true && near(mine.legs[0].paid, 25.75), show(mine));
+
+  // 通票能免費搭高鐵時，票價查不到也沒關係：Interrail 只付訂位費
+  const ir = compareOnlyPass(it, "pass_RAIL_IR_", days, [leg(1, 0, roma, firenze)]);
+  const irLeg = ir?.legs[0];
+  check("通票能搭的車金額是確定的（免費，或只付訂位費），不算票價查不到", !!irLeg?.coveredBy && !irLeg.fareUnknown, show(ir));
+
+  // 整段只有高鐵、又查不到票價：訂位費 €13 照付，不能被估的 €1.50 封頂
+  const onlyFast = leg(1, 0, roma, firenze);
+  const irFast = compareOnlyPass(it, "pass_RAIL_IR_", days, [{ ...onlyFast, options: [onlyFast.options[0]] }]);
+  check("只有高鐵、查不到票價：Interrail 付足訂位費 €13，不是 €1.50", near(irFast?.legs[0].paid, 13) && !irFast?.legs[0].fareUnknown, show(irFast));
+
+  // 不套這條的情況，照舊用市區單程估
+  const near1 = { name: "A", lat: 41.9010, lng: 12.5018 }, near2 = { name: "B", lat: 41.95, lng: 12.55 };
+  const oneLeg = (from: End, to: End) => run(it, [days[0]], undefined, [leg(1, 0, from, to)]).results.find(r => r.planId === "baseline_pay_as_you_go")!;
+  check("30 公里內：照舊用市區單程 €1.50 估", near(oneLeg(near1, near2).price_total, 1.5), show(oneLeg(near1, near2)));
+  check("沒有起訖座標：照舊用市區單程 €1.50 估", near(oneLeg({ name: "A" }, { name: "B" }).price_total, 1.5), show(oneLeg({ name: "A" }, { name: "B" })));
+}
+
 console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.16, 5.17］");
 {
   // 羅馬 → 佛羅倫斯 → 威尼斯，用網站真的會用到的手寫火車。預期金額 2026-12-30 手算：
