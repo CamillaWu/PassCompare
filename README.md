@@ -36,7 +36,6 @@
 | 阿姆斯特丹 | I amsterdam City Card 8 張、GVB 7 張、Amsterdam Travel Ticket／& Region 6 張，AI 讀官方條款 | 官網價（2027 價） | Google Maps |
 | 巴塞隆納 | Barcelona Card 系列 10 張、Articket、Hola Barcelona 4 張，AI 讀官方條款 | 官網價 | Google Maps |
 | 里斯本（含辛特拉、卡斯卡伊斯） | 24 小時交通票 3 張、Lisboa Card 3 張、辛特拉宮殿聯票 7 張等共 21 張，AI 讀官方條款（兩個模型各讀一次） | 官網價（辛特拉用 2027 價） | Google Maps |
-| 金澤（含加賀、能登、高岡、富山、五箇山・白川鄉） | 28 張：23 張 AI 讀官方條款（兩個模型各讀一次）、5 張人工整理；另掛 5 張 JR 大範圍票 | 官方價（非居民價） | NAVITIME（日本大眾運輸） |
 
 還在換成真資料的地區，畫面上會標明哪一部分還沒查證：
 

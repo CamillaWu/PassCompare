@@ -797,6 +797,8 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Enoshima-Kamakura Freepass", passName: "藤澤出發", summary: "江之電全線，加江之島鎌倉區小田急，1 天；區內小田急路線原文沒列。" },
   km_noriorikun: { file: "enoden-noriorikun.ts", exportName: "ENODEN_NORIORIKUN", id: "pass_TRN_KMK_NORIORI", cities: ["鎌倉"], category: "transport",
     groupName: "江之電一日券（のりおりくん）", passName: "1 日", summary: "江之電全線當天無限搭，沿線設施有優惠。" },
+  km_kankyo_tegata: { file: "kamakura-kankyo-tegata.ts", exportName: "KAMAKURA_KANKYO_TEGATA", id: "pass_TRN_KMK_TEGATA", cities: ["鎌倉"], category: "transport",
+    groupName: "鎌倉環境手形（鎌倉フリー環境手形）", passName: "1 日", summary: "江之電鎌倉～長谷，加鎌倉站東口往北鎌倉、淨明寺、大塔宮、大佛前、名越 5 個方向的京急巴士與江之電巴士，購買當天無限搭；往江之島要另付。" },
   kg_fuji_hakone: { file: "fuji-hakone-pass.ts", exportName: "FUJI_HAKONE_PASS", id: "pass_TRN_KGC_FUJIHAKONE", cities: ["東京", "箱根", "河口湖"], region: "東京＋箱根＋富士山", category: "transport",
     groupName: "Fuji Hakone Pass", passName: "3 日", summary: "新宿⇔小田原小田急、箱根周遊交通、富士急電車與指定巴士，連續 3 天；新宿⇔大月 JR、高速巴士要另付；兩區巴士只寫指定區域。" },
   kg_jr_tokyo_wide: { file: "jr-tokyo-wide.ts", exportName: "JR_TOKYO_WIDE", id: "pass_RAIL_TYO_JRWIDE3", cities: ["東京", "鎌倉", "河口湖"], region: "關東", category: "transport",
