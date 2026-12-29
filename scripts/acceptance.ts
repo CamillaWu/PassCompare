@@ -50,6 +50,7 @@ import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, P
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
+import { EXCLUSION_TERM_FIXES, applyExclusionTerms } from "../lib/mock/exclusion-terms";
 import { NETWORK_SCOPES } from "../lib/mock/network-scopes";
 import { COUNTRY_GEO_AREAS } from "../lib/mock/geo-areas-country";
 import { placeInAreas } from "../lib/algorithm/geo-area";
@@ -632,6 +633,59 @@ console.log("\n貼上行程：AI 說的取車、還車位置對到行程項目�
   check("取車指到第 0 項（沒放）：前面沒有，就是一出發就開車", driveOf({ pickUpItem: 0 }, madeAt).pickUp === undefined);
   check("還車指到沒放進行程的交通行：往後找最近的", driveOf({ dropOffItem: 3 }, madeAt).dropOff === "mega");
   check("都沒寫：整天開車", JSON.stringify(driveOf({ pickUpItem: null, dropOffItem: null }, madeAt)) === "{}");
+}
+
+console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車名也要認得［規則 4.15］");
+{
+  // 2026-12-30 重看 117 張盲讀：條款寫 Limited Express、Keishin Line，NAVITIME 回「はるか」「京阪京津線」，
+  // 比不到就當免費，¥3,000 的 JR 關西 Mini Pass 把關西機場特急也算進去
+  type St = [string, number, number];
+  const kix: St = ["関西空港駅", 34.4359, 135.2432], tennoji: St = ["天王寺駅", 34.6473, 135.5140], osaka: St = ["大阪駅", 34.7025, 135.4960], sannomiya: St = ["三ノ宮駅", 34.6947, 135.1950];
+  const nara: St = ["近鉄奈良駅", 34.6840, 135.8278], namba: St = ["大阪難波駅", 34.6672, 135.4950], nankaiNamba: St = ["難波駅", 34.6632, 135.5023];
+  const misasagi: St = ["御陵駅", 34.9947, 135.8027], hamaotsu: St = ["びわ湖浜大津駅", 35.0128, 135.8640], demachi: St = ["出町柳駅", 35.0305, 135.7730], yodoyabashi: St = ["淀屋橋駅", 34.6925, 135.5010];
+  const shinagawa: St = ["品川駅", 35.6285, 139.7388], shibuya: St = ["渋谷駅", 35.6580, 139.7016], oita: St = ["大分駅", 33.2330, 131.6065], saiki: St = ["佐伯駅", 32.9720, 131.9060];
+  const shinjuku: St = ["Shinjuku", 35.6912, 139.6997], machida: St = ["Machida", 35.5420, 139.4455], ueno: St = ["京成上野駅", 35.7113, 139.7735], funabashi: St = ["京成船橋駅", 35.7016, 139.9853];
+  // 票價固定 1,000：只看這段算免費（0）還是自付（1,000）。票完全用不到時方案不會列出來，也是自付
+  const paid = (region: string, passId: string, op: string, line: string, a: St, b: St) => {
+    const p = (x: St) => ({ name: x[0], lat: x[1], lng: x[2] });
+    const leg: LegInput = { dayIndex: 1, fromName: a[0], toName: b[0], status: "ok", from: p(a), to: p(b), options: [{ minutes: 60, fare: 1000, steps: [{ mode: "rail", operatorName: op, lineName: line, minutes: 60, fromStop: p(a), toStop: p(b) }] }] };
+    const d = getLiveData(region);
+    const r = run({ ...d, passes: d.passes.filter(x => x.id === passId) }, [{ dayIndex: 1, items: [] }], undefined, [leg]).results.find(x => x.planId === `plan_${passId}`);
+    return r ? r.components.find(c => c.name.startsWith("交通路段"))?.subtotal ?? 0 : 1000;
+  };
+  const eq = (label: string, got: number, want: number) => check(`${label}${want ? "自付" : "涵蓋"}`, got === want, `得到 ${got}`);
+
+  eq("JR 關西 Mini：機場特急はるか", paid("kansai", "pass_RAIL_KSI_JRMINI", "JR西日本", "はるか", kix, tennoji), 1000);
+  eq("JR 關西 Mini：新快速", paid("kansai", "pass_RAIL_KSI_JRMINI", "JR西日本", "ＪＲ神戸線新快速", osaka, sannomiya), 0);
+  for (const id of ["pass_TRN_KSI_KRP2", "pass_TRN_KSI_KRP5", "pass_TRN_KSI_KRP5P", "pass_TRN_KSI_LITE2", "pass_TRN_KSI_LITE3"]) {
+    eq(`${id}：近鐵特急`, paid("kansai", id, "近畿日本鉄道", "近鉄特急", nara, namba), 1000);
+    eq(`${id}：近鐵特急只寫車名（ひのとり）`, paid("kansai", id, "近畿日本鉄道", "ひのとり", nara, namba), 1000);
+    eq(`${id}：近鐵快速急行`, paid("kansai", id, "近畿日本鉄道", "近鉄奈良線快速急行", nara, namba), 0);
+  }
+  for (const id of ["pass_TRN_KSI_LITE2", "pass_TRN_KSI_LITE3"]) {
+    eq(`${id}：南海特急ラピート`, paid("kansai", id, "南海電気鉄道", "特急ラピート", kix, nankaiNamba), 1000);
+    eq(`${id}：南海空港急行`, paid("kansai", id, "南海電気鉄道", "南海空港線急行", kix, nankaiNamba), 0);
+    eq(`${id}：京阪京津線`, paid("kansai", id, "京阪電気鉄道", "京阪京津線", misasagi, hamaotsu), 1000);
+    // 京阪本線的特急不用加錢，不能因為有「特急」兩個字就擋掉
+    eq(`${id}：京阪本線特急`, paid("kansai", id, "京阪電気鉄道", "京阪本線特急", demachi, yodoyabashi), 0);
+  }
+  for (const id of ["pass_RAIL_TYO_TOKUNAI", "pass_TRN_TYO_TOKYOFREE"]) {
+    eq(`${id}：成田エクスプレス`, paid("tokyo", id, "JR東日本", "成田エクスプレス", shinagawa, shibuya), 1000);
+    eq(`${id}：湘南新宿ライン`, paid("tokyo", id, "JR東日本", "ＪＲ湘南新宿ライン", shinagawa, shibuya), 0);
+  }
+  eq("JR 南九州：ソニック", paid("kumamoto", "pass_RAIL_KYU_S3", "JR九州", "ソニック", oita, saiki), 1000);
+  // 小田急、京成的日文業者名現在還對不上條款，整家都當自付；用條款上的業者名測，業者名補好以後才不會變成多算
+  eq("箱根鎌倉 Pass：浪漫特快", paid("tokyo", "pass_TRN_HKN_KAMAKURA3", "Odakyu", "特急ロマンスカー", shinjuku, machida), 1000);
+  eq("箱根鎌倉 Pass：小田急普通車", paid("tokyo", "pass_TRN_HKN_KAMAKURA3", "Odakyu", "小田急小田原線", shinjuku, machida), 0);
+  eq("Greater Tokyo Pass：京成 Skyliner", paid("tokyo", "pass_TRN_TYO_GREATER5D", "京成電鐵株式會社", "京成スカイライナー", ueno, funabashi), 1000);
+  eq("Greater Tokyo Pass：京成本線特急", paid("tokyo", "pass_TRN_TYO_GREATER5D", "京成電鐵株式會社", "京成本線特急", ueno, funabashi), 0);
+
+  const all = new Map(REGIONS.flatMap(r => getLiveData(r.key).passes).map(p => [p.id, p]));
+  const lost = EXCLUSION_TERM_FIXES().filter(f => !all.get(f.passId)?.transportCoverage?.exclusions.some(e => e.nameInTerms === f.term));
+  check("對照表每一個寫法都補上去了（沒有因為票重讀而對不上）", lost.length === 0, JSON.stringify(lost));
+  const mini = all.get("pass_RAIL_KSI_JRMINI")!;
+  const reread = applyExclusionTerms([{ ...mini, transportCoverage: { ...mini.transportCoverage!, exclusions: [] } }]);
+  check("票重讀後原本那一筆不見：不套，並記成問題", reread.problems.length === 1 && reread.passes[0].transportCoverage!.exclusions.length === 0, JSON.stringify(reread.problems));
 }
 
 console.log("\n5C 跨城市：NAVITIME 回傳轉換［規則 4.11］");

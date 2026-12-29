@@ -7,6 +7,7 @@ import { KORAIL_PASS_5 } from "./extracted/korail-pass-5";
 import { resolveCoverageMatches } from "../algorithm/name-match";
 import { applyGeoScopes } from "./geo-scopes";
 import { applyRouteScopes } from "./route-scopes";
+import { applyExclusionTerms } from "./exclusion-terms";
 import { applyNetworkScopes } from "./network-scopes";
 import { HAKODATE_1DAY } from "./extracted/hakodate-1day";
 import { HOKKAIDO_RAIL_PASS_5 } from "./extracted/hokkaido-rail-pass-5";
@@ -897,7 +898,8 @@ export function toSearchResults(input: CityData, real = false): SearchResults {
   const data = withJapanAccess(input);
   // 地理範圍（v3.33）：範圍對到哪塊地是獨立的對照表，這裡才套上去；只帶這個地區用得到的範圍
   // 路線圖展開的站清單（決定 70）先套，再套地理範圍；兩張表管的是不同的規則
-  const geo = applyGeoScopes(applyRouteScopes(data.passes).passes);
+  // 「不能搭」補上路線資料會出現的寫法（2026-12-30）：條款寫英文、NAVITIME 回日文，不補就比不到
+  const geo = applyGeoScopes(applyRouteScopes(applyExclusionTerms(data.passes).passes).passes);
   const network = applyNetworkScopes(geo.passes);
   const geoAreas = [...geo.geoAreas, ...network.geoAreas];
   return {
