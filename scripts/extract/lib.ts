@@ -185,6 +185,26 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
 // 引擎整年都當不涵蓋；只休幾天的設施也被算成整年不能用。有日期就照日期擋，沒日期的才用 other。
 const RULE_1 = `讀條款時遵守：條款列出完整清單時，沒列出的就是「不包含」，不是「沒寫」。只有「例如…等」舉例式的清單，沒列出才是「條款沒寫」。`;
 
+/**
+ * 交通規則的固定寫法（2026-12-30，決定 108）。
+ * 為什麼：同一張票讀兩次，交通規則約 6 成對不起來（567 條中 356 條），多半是同一件事寫成不同形狀：
+ * 業者一次合成一條、一次分開；區間一次寫路線、一次寫車站；「看地圖」一次標沒寫清楚、一次標寫清楚。
+ * 程式只能看到「兩次不一樣」，全部變成警告。所以把每一種情況該寫成哪個形狀講死，讓不一樣只剩真的讀錯
+ */
+const TRANSPORT_FORM = `交通規則（transportCoverage.rules）的固定寫法。同一份條款每次都要寫成同一個樣子，照下面順序決定：
+1. 幾條：一家業者一條，條款把好幾家寫在同一句也要拆開。同一家業者裡，範圍、折扣、次數、清不清楚都一樣的交通工具合成一條，modes 全部列出；有一項不同才分開。條款只寫整合品牌或票價聯盟（例如 MVV、PID）、沒列出底下的公司，就把品牌當成一家業者。
+2. scope 由上往下看，用第一個符合的：
+   a. 條款寫那家業者全部能搭（「全線」「all lines」「不限次數搭乘某某巴士」），沒有加範圍限制 → all_lines
+   b. 寫「A 到 B」的區間，或列出車站名（包括「某某線的 A～B」「120 路最遠到 A」）→ listed_stations，label 填 section，stations 只放條款寫出來的站名。不要改寫成 listed_lines，那會變成整條線都能搭
+   c. 檔案裡附了可搭車站的清單 → listed_stations，label 填 area，照清單抄
+   d. 寫出路線名、路線號或車種名，而且整條都能搭 → listed_lines，一條路線一筆，「1-14」要拆成 1、2……14
+   e. 只寫城市、縣、票價區、「指定區域」或「看地圖」→ map_area，note 照抄條款怎麼寫範圍。區域名稱不是車站，不要放進 stations
+   條款完全沒寫業者、只寫區域時：省略 operators，用 listed_stations，stations 給空陣列，incomplete 填 true。
+3. incomplete：b 只寫兩端、或 c 的清單沒列完，填 true；條款把每一站都列出來才填 false。
+4. certainty 只看「範圍的界線有沒有寫明」：全線、有路線名、有起訖站、有車站清單、有明確的行政區或票價區 → stated（中間站沒列出來也是 stated，那是 incomplete 的事）。只寫「指定區域」「部分路線」「看地圖」、用「等」「etc.」舉例、或沒寫是哪家業者 → unclear。
+5. modes：空中纜車、登山纜車（funicular）一律 ropeway；單軌電車和新交通系統一律 monorail；市郊電車（S-Bahn、suburban railway）一律 rail。
+6. 「不能搭」「要補錢」只寫在 exclusions，一件事一筆，不要同時寫在 certaintyNote。`;
+
 const TIER = { terms: "條款", official_other: "官方其他頁面", unofficial: "非官方" } as Record<string, string>;
 
 /** 有不只一級來源時才加（PRD 4.2，2026-11-23 的兩條規則） */
@@ -202,6 +222,7 @@ export function buildPrompt(ticket: TicketConfig, fileList?: string, multiOverri
     `檔案代號：\n${files}`,
     RULE_1,
     ...(multi ? [MULTI_SOURCE] : []),
+    TRANSPORT_FORM,
     FORMAT,
   ].join("\n\n");
 }
