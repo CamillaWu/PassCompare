@@ -25,6 +25,10 @@
  *   node scripts/paste-itinerary-eval.mjs --set=f12        F12：上傳截圖／PDF（vault《【評測】比價王：截圖與 PDF 匯入（F12）》）。
  *     題目在 scripts/private/file-import/：cases.json、golden.json、已照網站瀏覽器的做法處理好的 JPEG（寬 1080、白底、品質 0.75）
  *     與 PDF 取出的文字（pdf.js，同 lib/paste/browser-files.ts）。其他參數照用
+ *   node scripts/paste-itinerary-eval.mjs --set=blind      正式考卷（盲測集，決定 80、88～92）。題目在 scripts/private/blind/，要做決定時才考，
+ *     改提示詞的時候不准看。格式跟 f12 一樣（cases.json、golden.json），標準答案多了：每天的城市 cities、算在哪一欄 col、
+ *     哪幾天都對 altDays、讀出店名或遊船就對 words。及格沒有：npm run paste-metrics -- --formal <結果檔>
+ *     Google 每天最多搜 1,000 次，一次考不完：先 --read-only，再用 --rescore=<檔> --only=… 分天算分
  *   node scripts/paste-itinerary-eval.mjs --ai=claude      改用 Claude 讀（預設 Sonnet 5.5；加 --dev 用 Haiku 5.5；--claude-model=… 指定）。
  *     每次都花錢（Claude 沒有免費 key），--max-usd=（預設 1）超過就停；每次成功記進 cost-pending.jsonl，跑完用 log-cost.mjs 記帳
  * Google 條款只允許永久存地點 ID：存檔只存 ID，不存 Google 的名稱與座標
@@ -35,7 +39,8 @@ import { searchText, samePlace, normName, distM } from "./places-lib.mjs";
 const arg0 = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
 // --set=f12：上傳截圖／PDF 評測（2026-12-09 Camilla 定門檻九成）。題目、標準答案、處理好的圖片放另一個私人資料夾
 const F12 = arg0("set") === "f12";
-const DIR = F12 ? "scripts/private/file-import/" : "scripts/private/paste-itinerary/";
+const BLIND = arg0("set") === "blind";
+const DIR = BLIND ? "scripts/private/blind/" : F12 ? "scripts/private/file-import/" : "scripts/private/paste-itinerary/";
 const env = readFileSync(".env.local", "utf8");
 const get = k => env.match(new RegExp(`^${k}=(.+)$`, "m"))?.[1]?.trim();
 const DEV = process.argv.includes("--dev");
@@ -55,7 +60,7 @@ let claudeUsd = 0;
 const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
 
 /** 題目：檔名、標準答案用哪一份、是不是私人（私人只送付費 key） */
-const CASES = F12 ? JSON.parse(readFileSync(DIR + "cases.json", "utf8")) : [
+const CASES = F12 || BLIND ? JSON.parse(readFileSync(DIR + "cases.json", "utf8")) : [
   { id: "1", file: "1-original.txt", golden: "01", private: true },
   { id: "2", file: "2-bullets.txt", golden: "01", private: true },
   { id: "3", file: "3-sheet.txt", golden: "01", private: true },
@@ -114,11 +119,13 @@ async function whereOf(city) {
 }
 async function searchDay(items, field, city) {
   for (const it of items) it.hit = await top1(it[field] ?? it.text, city?.at, { box: true, lang: city?.lang });
-  const pts = items.map(it => it.hit?.location).filter(Boolean);
+  // 車站、機場不拿來算「當天在哪裡」，也不重搜：移動日的出發站本來就離當天景點很遠（同 lib/paste/place.ts 的 isSpot）
+  const transit = it => BLIND && (it.hit?.types ?? []).some(t => /_station$|airport$|^ferry_terminal$/.test(t));
+  const pts = items.filter(it => !transit(it)).map(it => it.hit?.location).filter(Boolean);
   if (pts.length < 2) return;
   const center = { latitude: median(pts.map(p => p.latitude)), longitude: median(pts.map(p => p.longitude)) };
   for (const it of items) {
-    if (it.hit?.location && distM(it.hit.location, center) <= FAR_M) continue;
+    if (transit(it) || (it.hit?.location && distM(it.hit.location, center) <= FAR_M)) continue;
     const again = await top1(it[field] ?? it.text, center, { lang: city?.lang });
     if (again) { it.hit = again; it.rebiased = true; }
   }
@@ -130,11 +137,15 @@ async function resolveGolden(key, print) {
   for (const it of g.items) {
     if (it.kind === "tour") continue;
     it.places = [];
+    // 正式考卷不計分的項目只比名稱、不搜地圖，省每月的 Google 額度
+    if (BLIND && it.scored === false) continue;
+    // 正式考卷跨很多國家：在那天的城市附近找，不能照舊限制在北海道
+    const where = BLIND ? await whereOf(it.city ?? g.cities?.[it.day]) : undefined;
     // 直接認 Google 地點 ID（2026-12-22 Camilla 用地圖連結指定「硫磺山也接受這一個」）：
     // 搜尋文字找不到她要的那一筆時用；ID 相同就算同一個地方（samePlace 先比 ID），不用花搜尋
     for (const id of it.ids ?? []) it.places.push({ id, displayName: { text: it.label } });
     for (const q of it.q ?? []) {
-      const p = await top1(q);
+      const p = where?.at ? await top1(q, where.at, { box: true, lang: where.lang }) : await top1(q);
       if (p) it.places.push(p);
       if (print) console.log(`  第 ${it.day} 天 ${it.label}${it.scored === false ? "（不計分）" : ""}｜${q} → ${p ? `${p.displayName?.text}［${p.primaryType ?? "?"}］` : "找不到"}`);
     }
@@ -251,37 +262,45 @@ const sameBrand = (a, b) => { const x = normName(a.displayName?.text), y = normN
 const sameSpot = (a, b) => samePlace(a, b) || (!!a.location && !!b.location && (
   (normName(a.displayName?.text) === normName(b.displayName?.text) && distM(a.location, b.location) <= AREA_M) ||
   (sameBrand(a, b) && distM(a.location, b.location) <= BRAND_M)));
-const PLACE_TYPES = new Set(["attraction", "food", "shop", "lodging"]);
+// 正式考卷的車站、機場也算分（決定 88），所以交通項目也要搜；舊考卷照舊不搜，分數才能跟以前比
+const PLACE_TYPES = new Set(["attraction", "food", "shop", "lodging", ...(BLIND ? ["transport"] : [])]);
+const EXTRA_TYPES = new Set(BLIND ? ["attraction", "food", "shop"] : ["attraction"]);
+const hasWord = (it, words) => (words ?? []).some(w => [it.text, it.searchName].some(t => normName(t).includes(normName(w))));
 
 async function score(c, ai, field) {
   const g = GOLDEN[c.golden];
-  const flat = ai.days.flatMap(d => d.items.map(it => ({ ...it, day: d.day })));
+  const flat = ai.days.flatMap(d => d.items.map(it => ({ ...it, day: d.day }))).map((it, i) => ({ ...it, index: i }));
   // 每個 AI 項目拿 text 或 searchName 去搜
-  for (const d of new Set(flat.map(it => it.day))) await searchDay(flat.filter(it => it.day === d && PLACE_TYPES.has(it.type)), field, await whereOf(ai.days.find(x => x.day === d)?.city));
+  for (const d of new Set(flat.map(it => it.day))) await searchDay(flat.filter(it => it.day === d && PLACE_TYPES.has(it.type) && (it.type !== "transport" || it.searchName)), field, await whereOf(ai.days.find(x => x.day === d)?.city));
   const used = new Set();
   // 兩輪配對：先配「地點 ID 完全一樣」的，再配「附近而且名稱像」的。
   // 只配一輪時，「定山渓神社」跟「定山渓温泉」在 300 公尺內、名稱一半相同，神社被溫泉街先搶走（2026-12-02 第二輪）
   const match = new Map();
-  for (const exact of [true, false]) {
+  // 正式考卷第三輪：連鎖店沒寫分店、遊船沒寫碼頭，讀出店名或遊船就對，不管搜到哪一家（決定 88）
+  for (const exact of BLIND ? [true, false, "words"] : [true, false]) {
     for (const gi of g.items) {
       if (match.has(gi)) continue;
       let cands;
+      if (exact === "words") {
+        if (gi.scored === false || !gi.words) continue;
+        cands = flat.filter(it => !used.has(it) && hasWord(it, gi.words));
+      } else
       if (gi.kind === "tour") {
         if (!exact) continue;
         cands = flat.filter(it => it.type === "tour" && !used.has(it));
       } else {
-        cands = flat.filter(it => it.hit && !used.has(it) && gi.places.some(p => exact ? it.hit.id === p.id : sameSpot(it.hit, p)));
+        cands = flat.filter(it => it.hit && !used.has(it) && (gi.places ?? []).some(p => exact ? it.hit.id === p.id : sameSpot(it.hit, p)));
       }
-      const m = cands.find(it => it.day === gi.day) ?? cands[0];
+      const m = cands.find(it => it.day === gi.day || gi.altDays?.includes(it.day)) ?? cands[0];
       if (m) { used.add(m); match.set(gi, m); }
     }
   }
   const rows = g.items.map(gi => {
     const m = match.get(gi);
-    return { day: gi.day, label: gi.label, scored: gi.scored !== false, why: gi.why, found: !!m, rightDay: !!m && m.day === gi.day, aiText: m?.text, aiDay: m?.day, optional: m?.optional };
+    return { day: gi.day, label: gi.label, scored: gi.scored !== false, why: gi.why, found: !!m, rightDay: !!m && (m.day === gi.day || !!gi.altDays?.includes(m.day)), aiText: m?.text, aiDay: m?.day, optional: m?.optional, ...(BLIND ? { col: gi.col, altDays: gi.altDays, aiIndex: m?.index } : {}) };
   });
   // 多讀：AI 當成景點、但對不上任何標準答案（含不計分的）的項目
-  const extra = flat.filter(it => it.type === "attraction" && !used.has(it)).map(it => ({ day: it.day, text: it.text, query: it[field] ?? it.text, hitId: it.hit?.id ?? null, hitName: it.hit?.displayName?.text ?? "找不到" }));
+  const extra = flat.filter(it => EXTRA_TYPES.has(it.type) && !used.has(it)).map(it => ({ day: it.day, text: it.text, query: it[field] ?? it.text, hitId: it.hit?.id ?? null, hitName: it.hit?.displayName?.text ?? "找不到" }));
   const s = rows.filter(r => r.scored);
   const found = s.filter(r => r.found);
   return {
@@ -326,8 +345,8 @@ for (const c of CASES.filter(c => !only || only.includes(c.id))) {
     if (!ai) continue;
   } else {
     // F12：PDF 取出的文字照網站伺服器的寫法接在一起（app/api/paste-itinerary/route.ts：「（檔案：名稱）」＋文字）；圖片轉 base64
-    const text = F12 ? (c.docs ?? []).map(d => `（檔案：${d.name}）\n${readFileSync(DIR + d.file, "utf8")}`).join("\n\n") : readFileSync(DIR + c.file, "utf8");
-    const images = F12 ? (c.images ?? []).map(f => readFileSync(DIR + f).toString("base64")) : [];
+    const text = c.docs || c.images ? (c.docs ?? []).map(d => `（檔案：${d.name}）\n${readFileSync(DIR + d.file, "utf8")}`).join("\n\n") : readFileSync(DIR + c.file, "utf8");
+    const images = c.images ? c.images.map(f => readFileSync(DIR + f).toString("base64")) : [];
     console.log(CLAUDE ? `題目 ${c.id}：呼叫 ${CLAUDE_MODEL}（effort ${CLAUDE_EFFORT}${images.length ? `，${images.length} 張圖` : ""}）…` : `題目 ${c.id}：呼叫 ${MODEL}（${c.private || PAID ? "付費" : "免費"} key${images.length ? `，${images.length} 張圖` : ""}）…`);
     let r;
     try { r = CLAUDE ? await callClaude(text, images) : await callGemini(text, c.private, images); }
