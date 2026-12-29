@@ -6372,7 +6372,7 @@
     "fetched_at": "2026-12-16T15:05:00Z"
   },
   "lis_24h_cm": {
-    "name": "Lisboa 24h Carris/Metro 票",
+    "name": "Lisboa 24h Carris／Metro 票",
     "focus": "只填 24h CARRIS/METRO 成人票。價格填 2027 年適用的成人價；原文有分日期或年度時，把舊價寫進說明。卡片工本費另寫。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
     "files": [
       {
@@ -6407,7 +6407,7 @@
     "fetched_at": "2026-12-29T19:30:00Z"
   },
   "lis_24h_cmt": {
-    "name": "Lisboa 24h Carris/Metro/Transtejo 票",
+    "name": "Lisboa 24h Carris／Metro／Transtejo 票",
     "focus": "只填 24h CARRIS/METRO/TRANSTEJO 成人票；渡輪涵蓋的航線照原文寫。價格填 2027 年適用的成人價；原文有分日期或年度時，把舊價寫進說明。卡片工本費另寫。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
     "files": [
       {
@@ -6442,7 +6442,7 @@
     "fetched_at": "2026-12-29T19:30:00Z"
   },
   "lis_24h_cmcp": {
-    "name": "Lisboa 24h Carris/Metro/CP 票",
+    "name": "Lisboa 24h Carris／Metro／CP 票",
     "focus": "只填 24h CARRIS/METRO/CP 成人票；國鐵涵蓋的線照原文寫。價格填 2027 年適用的成人價；原文有分日期或年度時，把舊價寫進說明。卡片工本費另寫。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
     "files": [
       {
@@ -6969,6 +6969,13 @@
         "name": "Tickets｜Fundação Calouste Gulbenkian",
         "url": "https://gulbenkian.pt/en/useful-information/tickets/",
         "file": "【F8 里斯本】Gulbenkian 票價頁（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "gulb",
+        "tier": "terms",
+        "name": "Exhibitions 購票頁｜Fundação Calouste Gulbenkian",
+        "url": "https://gulbenkian.pt/en/bilheteira/colecoes-exposicoes/",
+        "file": "【F8 里斯本】Gulbenkian 購票頁（官網畫面抄錄 2026-12-30）.html"
       }
     ],
     "fetched_at": "2026-12-29T19:30:00Z"
