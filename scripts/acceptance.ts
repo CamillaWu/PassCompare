@@ -2600,8 +2600,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     ], "2027-06-10");
     const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id))!;
     check("單買門票合計 CHF 588.80", Math.abs(out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 588.8) < 0.01);
-    // 半價卡 CHF 150：少女峰 135.20、瑞吉 42 打折，哈德昆、First、鐵力士照原價（條款沒列＝不算，保守）
-    check("半價卡：150＋135.20＋46＋86.40＋42＋102＝CHF 561.60，最划算", Math.abs(byPass("pass_TRN_CHE_HFC")?.price_total - 561.6) < 0.01 && byPass("pass_TRN_CHE_HFC").isBestValue, String(byPass("pass_TRN_CHE_HFC")?.price_total));
+    // 半價卡 CHF 150：少女峰 135.20、瑞吉 42、哈德昆 23、First 43.20 打 5 折；鐵力士照原價（官網沒寫旅客版半價卡，決定 105）
+    check("半價卡：150＋135.20＋23＋43.20＋42＋102＝CHF 495.40，最划算", Math.abs(byPass("pass_TRN_CHE_HFC")?.price_total - 495.4) < 0.01 && byPass("pass_TRN_CHE_HFC").isBestValue, String(byPass("pass_TRN_CHE_HFC")?.price_total));
     // 交通涵蓋只算適用城市（v3.24，決定 60，Camilla 選丙）：BOP 條款寫 SBB 全線免費，但適用城市只有因特拉肯、琉森
     const leg = (dayIndex: number, from: [string, number, number], to: [string, number, number], operatorName: string, fare: number): LegInput => ({
       dayIndex, fromName: from[0], toName: to[0], status: "ok", from: { name: from[0], lat: from[1], lng: from[2] }, to: { name: to[0], lat: to[1], lng: to[2] },
@@ -2615,7 +2615,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // BOP 3 天 240＋蘇黎世→琉森 28 自付＋First 5 折 41.20；因特拉肯→Spiez 兩端都在因特拉肯 30 公里內，BLS 免費
     check("BOP：蘇黎世→琉森在範圍外照付 CHF 28、因特拉肯→Spiez 免費，總共 CHF 309.20", !!bop && Math.abs(bop.price_total - 309.2) < 0.01, String(bop?.price_total));
     const stpArea = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_STP3"));
-    check("STP 全瑞士（沒有限制城市）：兩段都免費，254＋First 82.40＝CHF 336.40", !!stpArea && Math.abs(stpArea.price_total - 336.4) < 0.01, String(stpArea?.price_total));
+    check("STP 全瑞士（沒有限制城市）：兩段都免費，254＋First 5 折 41.20＝CHF 295.20", !!stpArea && Math.abs(stpArea.price_total - 295.2) < 0.01, String(stpArea?.price_total));
     // 半價卡交通拆兩條（2026-12-16，Camilla 選乙）：火車公車船 5 折寫清楚 → 算錢；市區電車地鐵只寫「最高 5 折」→ 不確定、不算
     const hfcOnly = (legs: LegInput[]) => run({ ...d, passes: d.passes.filter(p => p.id === "pass_TRN_CHE_HFC") }, [{ dayIndex: 1, items: [ticket("tkt_RIGI")] }], "2027-06-10", legs)
       .results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_HFC"))?.components.find(c => c.name.startsWith("交通路段"))?.subtotal;
@@ -2633,6 +2633,20 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const base = o.results.find(r => r.planId === "baseline_pay_as_you_go")!;
       const text = explain(base, only, n => `CHF ${n}`, base, o.results).join("\n");
       check("最接近的是半價卡時寫「只省 CHF 42」，不寫「單買只要」", text.includes("只省 CHF 42") && !text.includes("單買只要"), text);
+    }
+    console.log("\n總頁只寫最多打幾折，照業者官網補（2026-12-30 決定 105）［規則 8.10］");
+    {
+      const half = (id: string, t: string) => d.passes.find(p => p.id === id)!.coverage.some(c => c.match?.ticketId === t && c.mode === "discount" && c.discount.kind === "percent" && c.discount.value === 50);
+      check("業者官網指名半價卡：First、哈德昆、皮拉圖斯打 5 折", ["tkt_GRINDELWALD_FIRST", "tkt_HARDER_KULM", "tkt_PILATUS"].every(t => half("pass_TRN_CHE_HFC", t)));
+      const swissPasses = d.passes.filter(p => /^pass_TRN_CHE_STPF?\d+$/.test(p.id));
+      check("STP、Flex 共 10 張：First、哈德昆、皮拉圖斯、鐵力士都打 5 折", swissPasses.length === 10 && swissPasses.every(p => ["tkt_GRINDELWALD_FIRST", "tkt_HARDER_KULM", "tkt_PILATUS", "tkt_TITLIS"].every(t => half(p.id, t))));
+      check("鐵力士只寫瑞士居民的卡：半價卡不算折扣，只提示", !half("pass_TRN_CHE_HFC", "tkt_TITLIS") && hfc.perks!.some(k => k.match?.ticketId === "tkt_TITLIS"));
+      const only = (id: string, t: string) => run({ ...d, passes: d.passes.filter(p => p.id === id) }, [{ dayIndex: 1, items: [ticket(t)] }], "2027-06-10").results.find(r => r.components.some(c => c.id === id))?.price_total;
+      check("英格堡在 STP 範圍內：STP 3 天去鐵力士 254＋51＝CHF 305", only("pass_TRN_CHE_STP3", "tkt_TITLIS") === 305, String(only("pass_TRN_CHE_STP3", "tkt_TITLIS")));
+      // 只去鐵力士時半價卡完全用不上，不會出現在結果裡；加上瑞吉山才比得到
+      const both = run({ ...d, passes: [hfc] }, [{ dayIndex: 1, items: [ticket("tkt_RIGI"), ticket("tkt_TITLIS")] }], "2027-06-10").results.find(r => r.components.some(c => c.id === hfc.id))?.price_total;
+      check("半價卡去瑞吉山＋鐵力士：150＋42＋全票 102＝CHF 294", both === 294, String(both));
+      check("補的每座山都附業者官網來源", [hfc, ...swissPasses].every(p => [...p.coverage, ...(p.perks ?? [])].every(c => (c.evidence ?? []).every(e => p.sources!.some(x => x.id === e.sourceId)))));
     }
     // 冬天：哈德昆停駛，少女峰改冬季價 225.60
     const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH")] }], "2027-01-15");
