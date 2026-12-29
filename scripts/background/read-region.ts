@@ -157,6 +157,8 @@ function conservative(key: string, parsed: RawJson, units: Unit[], log: string[]
       if (rule) { rule.certainty = "unclear"; rule.certaintyNote = `背景自動讀取，程式檢查沒通過：${u.reasons.join("；")}`; log.push(`交通規則標不確定：${u.text.slice(0, 40)}`); }
     }
   }
+  // 規則 8.17：第 1 次放在優惠欄、第 2 次讀成折扣，檢查全過的加進涵蓋
+  for (const u of units) if (u.passed && u.field === "coverage" && !(r.coverage ?? []).some((c: unknown) => same(c, u.value))) (r.coverage ??= []).push(u.value);
   if (r.transportCoverage && !(r.transportCoverage.rules ?? []).length && !(r.transportCoverage.exclusions ?? []).length) delete r.transportCoverage;
   // 出處那一句：畫面的 ⓘ 認這個開頭（lib/recommend/display-names.ts AI_NOTE）
   const note = `由 AI 讀官方條款產生（claude-background/${MODEL}），經程式檢查（冷門地區背景自動讀取，尚無 AI 獨立核對與人工確認），每條規則附原文。`;

@@ -269,6 +269,10 @@ export function adoptUnits<T>(parsed: T, units: Pick<Unit, "field" | "value" | "
 function sameGroup(x: any, y: any, listX: any[], listY: any[]): boolean {
   const gx = x.quotaGroup ?? "", gy = y.quotaGroup ?? "";
   if (gx === gy) return true;
+  // 整張票只有一個名額池時，沒寫組名和寫成一組是同一件事（NYC CityPASS「任選 5」）。
+  // 要兩邊的任選項目都只有一個池、名額一樣才算；有第二組就會影響能免費幾次，照樣問
+  const onePool = (l: any[]) => { const q = l.filter(c => c.mode === "quota"); return new Set(q.map(c => `${c.quotaGroup ?? ""}|${c.quota}`)).size === 1; };
+  if ((!gx || !gy) && onePool(listX) && onePool(listY)) return true;
   if (!gx || !gy) return false;
   const oneWay = (from: any[], g: string, to: any[], want: string) => {
     const partners = from.filter(m => m.quotaGroup === g).flatMap(m => to.filter(o => norm(o.nameInTerms) === norm(m.nameInTerms)));
@@ -324,6 +328,27 @@ function evidenceProblems(ev: { sourceId: string; quote: string }[], texts: Map<
 }
 
 /**
+ * 同一個折扣，一次讀成算錢的折扣（coverage discount）、一次讀成只顯示的優惠（perks）（規則 8.17）。
+ * 回 count＝官網那一行只有名字和折扣數字，可以算錢；hint＝有條件，只提示；undefined＝另一次沒有同樣的折扣，照樣問。
+ * 為什麼看原文那一行、不看 AI 有沒有寫條件：「-7 € (Entry from 14h)」有一次讀取就漏寫了條件，算進去會高估省下的錢
+ */
+function discountInPerks(c: any, perks: any[]): "count" | "hint" | undefined {
+  if (c?.mode !== "discount") return undefined;
+  const p = perks.find(k => norm(k.nameInTerms) === norm(c.nameInTerms) && k.offer?.kind === c.discount?.kind && k.offer?.value === c.discount?.value);
+  if (!p) return undefined;
+  const plain = (quotes: any[]) => quotes.some(e => {
+    const q = String(e.quote).normalize("NFKC"), name = String(c.nameInTerms).normalize("NFKC");
+    if (!q.includes(name)) return false;
+    const rest = q.replace(name, " ");
+    // 拿掉數字和「折扣」這類字之後什麼都不剩，才是沒有附帶條件
+    return new RegExp(`(^|[^\\d.,])${c.discount.value}(?![\\d.,]*\\d)`).test(rest) && !norm(rest.replace(String(c.discount.value), " ").replace(/\b(discount|off|EUR)\b|[%€£$¥]|折扣|割引|引き/gi, " "));
+  });
+  // 只放行「出示這張卡打折」這種等於沒說的註記，其他註記都當有條件
+  const noteOk = !p.note || /^出示[^，。；、（]*打折(（[^（）]*另外付錢）)?$/.test(p.note);
+  return noteOk && !(c.conditions ?? []).length && plain(c.evidence ?? []) && plain(p.evidence ?? []) ? "count" : "hint";
+}
+
+/**
  * 把兩次讀取拆成「每一條規則」，逐條跑程式檢查。
  * show/canon 由呼叫端提供（跟確認清單共用，避免兩份不同的顯示方式）。
  */
@@ -357,7 +382,7 @@ export function checkUnits(
         // 先試整條換成車站寫法（引擎對得上），不行才拆成小條比
         const other = field === "rules" ? (vb as any[]).find(x => !adopted.has(x) && sectionAsStations(el, x)) : undefined;
         if (other) { adopted.add(other); el = sectionAsStations(el, other); }
-        else if (scalar || !has(vb as any[], el, () => false)) reasons.push(READ_ONCE.differ);
+        else if (scalar || !(has(vb as any[], el, () => false) || (field === "coverage" && discountInPerks(el, b.perks ?? []) === "count"))) reasons.push(READ_ONCE.differ);
       }
       // ② 引文
       const ev: { sourceId: string; quote: string }[] = scalar ? (a.fieldEvidence?.[field] ?? []) : (el?.evidence ?? []);
@@ -393,12 +418,15 @@ export function checkUnits(
     // 第 2 次有、第 1 次沒有的規則：也是不一致
     if (!scalar && b) for (const x of vb as any[]) {
       if (adopted.has(x) || has(va as any[], x, y => sameElement(field, y, x, item.canon, va, vb as any[]))) continue;
+      // 規則 8.17：第 1 次把這個折扣放在優惠欄。有條件的留在那裡當提示，不用問；寫明的算錢（publish 會加進涵蓋）
+      const perk = field === "coverage" ? discountInPerks(x, a.perks ?? []) : undefined;
+      if (perk === "hint") continue;
       // 第 1 次有同一句原文的另一種寫法：併進那一題，不重複問（規則 8.12）
       const twin = field === "rules" && units.find(u => u.field === "rules" && u.reasons.includes(READ_ONCE.differ) && (sameRuleOtherShape(u.value, x) || sameQuoteNoOperator(u.value, x)));
       if (twin) { twin.reasons.push(`另一次寫成：${item.show([x]).join("；")}`); continue; }
       units.push({ field, label: FIELD_LABEL[field], text: item.show([x]).join("；"), value: x, evidence: x?.evidence ?? [],
         // 引文也要查：規則 8.11 會直接採用只讀到一次的排除，不能採用一句編出來的原文
-        passed: false, reasons: [...new Set([READ_ONCE.second, ...evidenceProblems(x?.evidence ?? [], texts)])] });
+        ...((rs: string[]) => ({ passed: !rs.length, reasons: rs }))([...new Set([...(perk === "count" ? [] : [READ_ONCE.second]), ...evidenceProblems(x?.evidence ?? [], texts)])]) });
     }
   }
   return units;

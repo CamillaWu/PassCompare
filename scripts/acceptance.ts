@@ -2424,7 +2424,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     }
   }
 
-  console.log("\n守門警告少亂叫：只有一次讀到的「不能搭」、寫法不同的同一條、效期換算（2026-12-30，F6）［規則 8.11, 8.12, 8.13, 8.14, 8.15, 8.16］");
+  console.log("\n守門警告少亂叫：只有一次讀到的「不能搭」、寫法不同的同一條、效期換算（2026-12-30，F6）［規則 8.11, 8.12, 8.13, 8.14, 8.15, 8.16, 8.17］");
   {
     // 虛構的條款，不放真的官網原文（倉庫公開）
     const page = "Lines 1-14 are included. Regional buses 120 as far as Northtown. Night bus N1 is not covered. Adult ticket 20 valid 1 day.";
@@ -2502,7 +2502,23 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("規則 8.16：群組名稱不同、成員一樣，不問", coverFailed(zh, withGroups(["Boat A", "cruise"], ["Boat B", "cruise"], ["Bike A", "bike"], ["Bike B", "bike"])) === 0);
     check("規則 8.16：一次分兩組、一次合成一組，照樣問", coverFailed(zh, withGroups(["Boat A", "any"], ["Boat B", "any"], ["Bike A", "any"], ["Bike B", "any"])) > 0);
     check("規則 8.16：一次有群組、一次沒有，照樣問", coverFailed(zh, withGroups(["Boat A", undefined], ["Boat B", undefined], ["Bike A", "bike"], ["Bike B", "bike"])) > 0);
+    check("規則 8.16：整張票只有一個名額池，一次沒寫組名、一次寫成一組，不問", coverFailed(withGroups(["Boat A", undefined, 5], ["Bike A", undefined, 5]), withGroups(["Boat A", "any 5", 5], ["Bike A", "any 5", 5])) === 0);
     check("規則 8.16：名額數不同，照樣問", coverFailed(zh, withGroups(["Boat A", "cruise", 2], ["Boat B", "cruise", 2], ["Bike A", "bike"], ["Bike B", "bike"])) > 0);
+
+    // 規則 8.17：折扣一次放涵蓋、一次放優惠
+    const cut = (quote: string, value = 20) => ({ ...read([]), coverage: [{ mode: "discount", discount: { kind: "percent", value }, nameInTerms: "Toy Museum", conditions: [], evidence: ev(quote) }] });
+    const asPerk = (quote: string, value = 20, note?: string) => ({ ...read([]), perks: [{ nameInTerms: "Toy Museum", offer: { kind: "percent", value }, note, evidence: ev(quote) }] });
+    const src17 = new Map<string, string | null>([["t", norm(`${page} Toy Museum -20% Toy Museum -20% (Entry from 14h) Toy Museum 20% Discount`)]]);
+    const cov17 = (x: unknown, y: unknown) => checkUnits(x, y, src17, ITEMS).filter(u => u.field === "coverage");
+    check("規則 8.17：折數一樣、官網同一行寫明，不問而且算錢（哪一次放優惠欄都一樣）", [cov17(asPerk("Toy Museum -20%"), cut("Toy Museum -20%")), cov17(cut("Toy Museum 20% Discount"), asPerk("Toy Museum -20%", 20, "出示 City Card 打折"))].every(us => us.length === 1 && us[0].passed));
+    check("規則 8.17：官網那一行有條件，只提示：不問、也不加進算錢的折扣", cov17(asPerk("Toy Museum -20% (Entry from 14h)"), cut("Toy Museum -20% (Entry from 14h)")).length === 0);
+    check("規則 8.17：讀的人註明了條件，只提示", cov17(asPerk("Toy Museum -20%", 20, "限平日"), cut("Toy Museum -20%")).length === 0);
+    check("規則 8.17：折數不一樣、另一次完全沒有，照樣問", cov17(asPerk("Toy Museum -20%", 30), cut("Toy Museum -20%")).some(u => !u.passed) && cov17(read([]), cut("Toy Museum -20%")).some(u => !u.passed));
+    const shown = resolveCoverageMatches([{ ...DSP24_FIXTURE, coverage: [], perks: [] }].map(x => ({ ...x,
+      coverage: ["景福宮", "Nowhere Cafe"].map(nameInTerms => ({ mode: "discount" as const, discount: { kind: "percent" as const, value: 20 }, nameInTerms, conditions: [], evidence: [], ...(nameInTerms === "景福宮" ? { match: { ticketId: "t_x", method: "manual" as const } } : {}) })),
+      perks: ["景福宮", "Nowhere Cafe"].map(nameInTerms => ({ nameInTerms, offer: { kind: "percent" as const, value: 20 }, evidence: [] })) })) as unknown as Parameters<typeof resolveCoverageMatches>[0], [])[0];
+    check("規則 8.17：對得到景點的折扣算錢後，不再列在優惠提示；餐廳對不到，留在提示", shown.perks?.map(k => k.nameInTerms).join() === "Nowhere Cafe");
+    check("規則 8.17：引文在官方頁找不到，照樣問", cov17(asPerk("Moon Palace Toy Museum -20%"), { ...cut("Toy Museum -20%"), coverage: [{ mode: "discount", discount: { kind: "percent", value: 20 }, nameInTerms: "Moon Palace", conditions: [], evidence: ev("Moon Palace -20%") }] }).some(u => !u.passed));
 
     // 規則 8.12：其中一次沒寫業者
     const noOp = { ...rule(stops("Lakeside"), Q), operators: undefined };
