@@ -2777,6 +2777,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const noBus = (name: string, lat: number, lng: number): LegInput => ({ dayIndex: 1, fromName: "鎌倉站", toName: name, status: "unavailable", options: [], from: { name: "鎌倉站", lat: 35.3190, lng: 139.5503 }, to: { name, lat, lng } });
       const hokokuji = only(TEGATA, [noBus("報國寺", 35.3199, 139.5695)]), enoIsland = only(TEGATA, [noBus("江之島", 35.2994, 139.4806)]);
       check("鎌倉環境手形：查不到路線時，報國寺（離淨明寺站牌約 160 公尺）提示可能再省；江之島不提示", !!hokokuji.unsure && !enoIsland.unsure, JSON.stringify([hokokuji, enoIsland]));
+      // 2026-12-30 預覽站跑真實行程抓到：兩座寺在不同巴士路線上，要在鎌倉站轉車，原本完全沒提示
+      const at = (name: string, lat: number, lng: number) => ({ name, lat, lng });
+      const across = (a: ReturnType<typeof at>, b: ReturnType<typeof at>): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "unavailable", options: [], from: a, to: b });
+      const ken = at("建長寺", 35.3318, 139.5553), hoko = at("報國寺", 35.3199, 139.5695);
+      const transfer = only(TEGATA, [across(ken, hoko)]), outside = only(TEGATA, [across(ken, at("江之島", 35.2994, 139.4806))]);
+      check("鎌倉環境手形：查不到路線時，建長寺→報國寺（兩條巴士線，中間轉車）也提示可能再省；建長寺→江之島不提示", !!transfer.unsure && !outside.unsure, JSON.stringify([transfer, outside]));
       const nori = only(NORI, [hop("rail", "江ノ島電鉄", enodenKamakura, enoshima, 260), hop("bus", "江ノ電バス", eki, daibutsu, 230)]);
       check("江之電一日券：路線資料寫「江ノ島電鉄」也對得上，鎌倉→江之島涵蓋；江之電巴士不含（230 自付）", nori.paid === 230 && !nori.unsure, JSON.stringify(nori));
     }
