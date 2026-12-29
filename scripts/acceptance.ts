@@ -3165,6 +3165,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const belem: ItineraryDay[] = [{ dayIndex: 1, items: [ticket("tkt_JERONIMOS"), ticket("tkt_BELEM_TOWER"), ticket("tkt_PADRAO"), ticket("tkt_COCHES")] }];
     const lc = run(only("pass_ATT_LIS_LC24"), belem, "2027-05-18");
     check("貝倫區一天：全部單買 €58，Lisboa Card 24h €31", base(lc) === 58 && pick(lc, "pass_ATT_LIS_LC24")?.price_total === 31, `${base(lc)}／${pick(lc, "pass_ATT_LIS_LC24")?.price_total}`);
+    // 館方自己的公休日（1/1、12/25）是營業資訊，不放進通票條件（契約）；放進去的話，沒填日期就會整處當成沒涵蓋
+    const noDate = run(only("pass_ATT_LIS_LC24"), belem);
+    check("沒填出發日期：貝倫區一天的 Lisboa Card 也是 €31，不會因為館方公休變成單買", pick(noDate, "pass_ATT_LIS_LC24")?.price_total === 31, String(pick(noDate, "pass_ATT_LIS_LC24")?.price_total));
     // 打折的也要算：佩納宮 20×0.9＝18 → 31＋18＝49
     const lcP = pick(run(only("pass_ATT_LIS_LC24"), [{ dayIndex: 1, items: [...belem[0].items, ticket("tkt_PENA")] }], "2027-05-18"), "pass_ATT_LIS_LC24");
     check("Lisboa Card 佩納宮打 9 折：31＋18＝€49", lcP?.price_total === 49, String(lcP?.price_total));

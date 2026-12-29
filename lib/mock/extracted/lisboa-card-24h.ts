@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Lisboa Card 24 小時：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish lis_card_24h 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-lis_card_24h-2026-12-29T19-52-40；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-lis_card_24h-2026-12-29T21-00-00；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
 
  */
@@ -110,28 +110,6 @@ export const LISBOA_CARD_24H: Pass = PassSchema.parse({
         {
           "kind": "reservation_required",
           "note": "要先預約日期時段：先把兌換券換成實體卡，再用卡號到 mmp.bymeoblueticket.pt 訂；不能提前訂，每天給持卡人的名額有限。復活節週日也休館。"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "01-01",
-              "end": "01-01"
-            },
-            {
-              "start": "05-01",
-              "end": "05-01"
-            },
-            {
-              "start": "06-13",
-              "end": "06-13"
-            },
-            {
-              "start": "12-25",
-              "end": "12-25"
-            }
-          ],
-          "text": "1/1、5/1、6/13、12/25 休館（復活節週日也休，原文沒寫日期）"
         }
       ],
       "evidence": [
@@ -237,28 +215,6 @@ export const LISBOA_CARD_24H: Pass = PassSchema.parse({
         {
           "kind": "reservation_required",
           "note": "要先預約日期時段：先把兌換券換成實體卡，再用卡號到 mmp.bymeoblueticket.pt 訂；不能提前訂，每天給持卡人的名額有限。復活節週日也休館。"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "01-01",
-              "end": "01-01"
-            },
-            {
-              "start": "05-01",
-              "end": "05-01"
-            },
-            {
-              "start": "06-13",
-              "end": "06-13"
-            },
-            {
-              "start": "12-25",
-              "end": "12-25"
-            }
-          ],
-          "text": "1/1、5/1、6/13、12/25 休館（復活節週日也休，原文沒寫日期）"
         }
       ],
       "evidence": [
@@ -2068,7 +2024,7 @@ export const LISBOA_CARD_24H: Pass = PassSchema.parse({
         }
       ]
     },
-    "note": "價格是成人（15 歲以上），用到 2027-03-31；4 月起的價格原文還沒寫。兌換期限各頁不同：產品頁寫兌換券／訂單 6 個月內有效，手冊寫卡片自購買日起一年內要啟用；這裡填比較短的 6 個月。線上買要到 Askme Lisboa 櫃台換實體卡，關門前至少 30 分鐘到。第一次用之前要在卡上寫開始日期時間並簽名。每個景點能不能重複進入，原文沒寫。多數主要古蹟與博物館週一休；國立的館國定假日、12/25、1/1 休（沒列是哪幾館）。纜索鐵路在清單裡沒寫。",
+    "note": "價格是成人（15 歲以上），用到 2027-03-31；4 月起的價格原文還沒寫。兌換期限各頁不同：產品頁寫兌換券／訂單 6 個月內有效，手冊寫卡片自購買日起一年內要啟用；這裡填比較短的 6 個月。線上買要到 Askme Lisboa 櫃台換實體卡，關門前至少 30 分鐘到。第一次用之前要在卡上寫開始日期時間並簽名。每個景點能不能重複進入，原文沒寫。多數主要古蹟與博物館週一休；國立的館國定假日、12/25、1/1 休（沒列是哪幾館）。纜索鐵路在清單裡沒寫。 館方公休日（不影響計算）：1/1、5/1、6/13、12/25 休館（復活節週日也休，原文沒寫日期）。",
     "evidence": [
       {
         "sourceId": "lc",
@@ -2194,7 +2150,7 @@ export const LISBOA_CARD_24H: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。熱羅尼莫斯修道院、貝倫塔、聖若熱城堡等約 50 處免費，辛特拉宮殿等打折；地鐵、Carris、CP 到辛特拉與卡斯卡伊斯不限次數。啟用起 24 小時。現價賣到 2027-03-31。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-29T19:52:55.842Z",
+    "checkedAt": "2026-12-29T20:22:17.093Z",
     "method": "autocheck+session_read"
   }
 });

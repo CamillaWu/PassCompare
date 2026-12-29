@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Feel Sintra：Royal Heritage：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish lis_feel_royal_heritage 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-lis_feel_royal_heritage-2026-12-29T19-52-40；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-lis_feel_royal_heritage-2026-12-29T21-00-00；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：Scotturb｜巴士｜只有這些路線：434、435｜來源衝突：兩頁都寫 434 與 435 
  */
@@ -25,20 +25,6 @@ export const FEEL_SINTRA_ROYAL_HERITAGE: Pass = PassSchema.parse({
       "conditions": [
         {
           "kind": "once_per_pass"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "12-24",
-              "end": "12-25"
-            },
-            {
-              "start": "12-31",
-              "end": "01-01"
-            }
-          ],
-          "text": "Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）"
         }
       ],
       "evidence": [
@@ -54,20 +40,6 @@ export const FEEL_SINTRA_ROYAL_HERITAGE: Pass = PassSchema.parse({
       "conditions": [
         {
           "kind": "once_per_pass"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "12-24",
-              "end": "12-25"
-            },
-            {
-              "start": "12-31",
-              "end": "01-01"
-            }
-          ],
-          "text": "Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）"
         }
       ],
       "evidence": [
@@ -147,7 +119,7 @@ export const FEEL_SINTRA_ROYAL_HERITAGE: Pass = PassSchema.parse({
         }
       ]
     },
-    "note": "2026-12-30 的價錢是 €35（跟 2027 年 €49 差很多，購票頁畫面抄錄，請核對）。購票頁只有「Individual」個人票價，家庭票（Bilhete Família）沒讀。購票頁選日期買，同一張票一個地點只能進一次（FAQ：only one entry is valid per ticket）；網路買的票可在前一天下午 6 點前改日期，2026 年底前買的票只能改到 2027-03-31 以前（FAQ）。Queluz 宮離 Sintra 火車站另有一段，票不含 Queluz 宮與 Sintra 火車站之間的交通（介紹頁 This combined ticket does not include）。Queluz 宮的休園日與 Parques de Sintra 其他園區是否相同，原文沒單獨寫（沿用 FAQ 的全體休園日）。",
+    "note": "2026-12-30 的價錢是 €35（跟 2027 年 €49 差很多，購票頁畫面抄錄，請核對）。購票頁只有「Individual」個人票價，家庭票（Bilhete Família）沒讀。購票頁選日期買，同一張票一個地點只能進一次（FAQ：only one entry is valid per ticket）；網路買的票可在前一天下午 6 點前改日期，2026 年底前買的票只能改到 2027-03-31 以前（FAQ）。Queluz 宮離 Sintra 火車站另有一段，票不含 Queluz 宮與 Sintra 火車站之間的交通（介紹頁 This combined ticket does not include）。Queluz 宮的休園日與 Parques de Sintra 其他園區是否相同，原文沒單獨寫（沿用 FAQ 的全體休園日）。 館方公休日（不影響計算）：Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）。",
     "evidence": [
       {
         "sourceId": "pfaq",
@@ -241,7 +213,7 @@ export const FEEL_SINTRA_ROYAL_HERITAGE: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。辛特拉宮、克盧什宮各一次。公車範圍官網兩頁說法不同（不算錢）。2027 年價。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-29T19:52:42.494Z",
+    "checkedAt": "2026-12-29T20:22:17.124Z",
     "method": "autocheck+session_read"
   }
 });

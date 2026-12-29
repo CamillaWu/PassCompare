@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Feel Sintra：Royal Palaces：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish lis_feel_royal_palaces 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-lis_feel_royal_palaces-2026-12-29T19-52-40；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-lis_feel_royal_palaces-2026-12-29T21-00-00；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：Scotturb｜巴士｜只有這些路線：434、435｜來源衝突：介紹頁寫只含 434 路、火車
  */
@@ -29,20 +29,6 @@ export const FEEL_SINTRA_ROYAL_PALACES: Pass = PassSchema.parse({
         {
           "kind": "reservation_required",
           "note": "Pena 宮內部要先訂日期與時段；票上的時間是進宮時間，不是進公園時間；晚到不能進也不退費"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "12-24",
-              "end": "12-25"
-            },
-            {
-              "start": "12-31",
-              "end": "01-01"
-            }
-          ],
-          "text": "Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）"
         }
       ],
       "evidence": [
@@ -70,20 +56,6 @@ export const FEEL_SINTRA_ROYAL_PALACES: Pass = PassSchema.parse({
       "conditions": [
         {
           "kind": "once_per_pass"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "12-24",
-              "end": "12-25"
-            },
-            {
-              "start": "12-31",
-              "end": "01-01"
-            }
-          ],
-          "text": "Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）"
         }
       ],
       "evidence": [
@@ -167,7 +139,7 @@ export const FEEL_SINTRA_ROYAL_PALACES: Pass = PassSchema.parse({
         }
       ]
     },
-    "note": "2026-12-30 的價錢是 €42。購票頁只有「Individual」個人票價，家庭票（Bilhete Família）沒讀。購票頁選日期買，同一張票一個地點只能進一次（FAQ：only one entry is valid per ticket）；網路買的票可在前一天下午 6 點前改日期，2026 年底前買的票只能改到 2027-03-31 以前（FAQ）。Pena 宮內部是「Essential Visit」（新宮＋整座 Pena 公園＋Countess of Edla 小屋）。Pena 園區入口到宮殿約 30 分鐘路程，接駁小巴要另外買。",
+    "note": "2026-12-30 的價錢是 €42。購票頁只有「Individual」個人票價，家庭票（Bilhete Família）沒讀。購票頁選日期買，同一張票一個地點只能進一次（FAQ：only one entry is valid per ticket）；網路買的票可在前一天下午 6 點前改日期，2026 年底前買的票只能改到 2027-03-31 以前（FAQ）。Pena 宮內部是「Essential Visit」（新宮＋整座 Pena 公園＋Countess of Edla 小屋）。Pena 園區入口到宮殿約 30 分鐘路程，接駁小巴要另外買。 館方公休日（不影響計算）：Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）。",
     "evidence": [
       {
         "sourceId": "pfaq",
@@ -261,7 +233,7 @@ export const FEEL_SINTRA_ROYAL_PALACES: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。佩納宮、辛特拉宮各一次。公車範圍官網兩頁說法不同（不算錢）。2027 年價。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-29T19:52:42.686Z",
+    "checkedAt": "2026-12-29T20:22:17.127Z",
     "method": "autocheck+session_read"
   }
 });

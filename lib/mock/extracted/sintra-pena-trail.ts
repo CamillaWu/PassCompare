@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * The Pena Trail（從鎮上走到山丘）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish lis_pena_trail 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-lis_pena_trail-2026-12-29T19-52-40；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-lis_pena_trail-2026-12-29T21-00-00；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
 
  */
@@ -25,20 +25,6 @@ export const SINTRA_PENA_TRAIL: Pass = PassSchema.parse({
       "conditions": [
         {
           "kind": "once_per_pass"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "12-24",
-              "end": "12-25"
-            },
-            {
-              "start": "12-31",
-              "end": "01-01"
-            }
-          ],
-          "text": "Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）"
         }
       ],
       "evidence": [
@@ -54,20 +40,6 @@ export const SINTRA_PENA_TRAIL: Pass = PassSchema.parse({
       "conditions": [
         {
           "kind": "once_per_pass"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "12-24",
-              "end": "12-25"
-            },
-            {
-              "start": "12-31",
-              "end": "01-01"
-            }
-          ],
-          "text": "Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）"
         }
       ],
       "evidence": [
@@ -87,20 +59,6 @@ export const SINTRA_PENA_TRAIL: Pass = PassSchema.parse({
         {
           "kind": "reservation_required",
           "note": "只含 Pena 公園（從 Lakes Entrance 進），不含 Pena 宮內部"
-        },
-        {
-          "kind": "unavailable_dates",
-          "ranges": [
-            {
-              "start": "12-24",
-              "end": "12-25"
-            },
-            {
-              "start": "12-31",
-              "end": "01-01"
-            }
-          ],
-          "text": "Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）"
         }
       ],
       "evidence": [
@@ -130,7 +88,7 @@ export const SINTRA_PENA_TRAIL: Pass = PassSchema.parse({
         }
       ]
     },
-    "note": "2026-12-30 的價錢是 €35。成人票。這是步行路線票（約 3 小時、有上坡）：從 Sintra 國家宮出發，經 Sassetti 別墅、摩爾人城堡，由 Lakes Entrance 進 Pena 公園，含一個 Sintra Magic 水壺，要先到 Sintra 宮售票處領取。不含 Pena 宮內部、不含交通。購票頁選日期買，同一張票一個地點只能進一次（FAQ：only one entry is valid per ticket）；網路買的票可在前一天下午 6 點前改日期，2026 年底前買的票只能改到 2027-03-31 以前（FAQ）。",
+    "note": "2026-12-30 的價錢是 €35。成人票。這是步行路線票（約 3 小時、有上坡）：從 Sintra 國家宮出發，經 Sassetti 別墅、摩爾人城堡，由 Lakes Entrance 進 Pena 公園，含一個 Sintra Magic 水壺，要先到 Sintra 宮售票處領取。不含 Pena 宮內部、不含交通。購票頁選日期買，同一張票一個地點只能進一次（FAQ：only one entry is valid per ticket）；網路買的票可在前一天下午 6 點前改日期，2026 年底前買的票只能改到 2027-03-31 以前（FAQ）。 館方公休日（不影響計算）：Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）。",
     "evidence": [
       {
         "sourceId": "p1432",
@@ -214,7 +172,7 @@ export const SINTRA_PENA_TRAIL: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。辛特拉宮、摩爾人城堡、佩納公園各一次；只含公園，不含佩納宮內部，也不含交通。2027 年價。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-29T19:52:44.510Z",
+    "checkedAt": "2026-12-29T20:22:17.130Z",
     "method": "autocheck+session_read"
   }
 });
