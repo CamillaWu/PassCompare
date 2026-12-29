@@ -5,7 +5,8 @@ import { ChevronDown, ChevronRight, ExternalLink, GripVertical, Loader2, MapPin,
 import { useDraggable } from "@dnd-kit/core";
 import type { ItineraryDay, SearchResults } from "@/lib/types/schema";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
-import { attractionLink, distM, googleMapsUrl, matchAttraction, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
+import { attractionLink, distM, googleMapsUrl, matchAttraction, matchIncludedPlace, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
+import { plainName } from "@/lib/itinerary/shared-ticket";
 import { coverageLabel } from "@/lib/recommend/pass-picks";
 import { findRegion, REGIONS } from "@/lib/regions";
 import { noteDegraded } from "@/lib/degraded";
@@ -82,7 +83,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
   const rows = cities.map(c => {
     const r = (memo.get(keyOf(c)) ?? results[keyOf(c)] ?? "loading") as GooglePlace[] | "error" | "loading";
     const places = Array.isArray(r) ? r : [];
-    return { city: c.name, state: r, items: places.map(p => ({ p, a: matchAttraction(p, data.attractions) })) };
+    return { city: c.name, state: r, items: places.map(p => { const inside = matchIncludedPlace(p, data.attractions); return { p, a: inside?.attraction ?? matchAttraction(p, data.attractions), site: inside?.site }; }) };
   });
 
   // 每個城市可以收合（2026-12-01 Camilla：城市一多清單就超長）。預設只展開第一個城市，其他收起來
@@ -116,14 +117,14 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
           {isOpen(row.city, ri) && <>
           {row.state === "loading" && <p className="flex items-center gap-1 text-sm text-slate-500"><Loader2 className="w-3 h-3 animate-spin" />查詢中…</p>}
           {row.state === "error" && <p className="text-sm text-amber-800">熱門景點暫時查不到，可以直接用上面的搜尋框加地點</p>}
-          {row.items.map(({ p, a }) => {
+          {row.items.map(({ p, a, site }) => {
             const ticket = a?.ticketOptions.length ? [...a.ticketOptions].sort((x, y) => x.price - y.price)[0] : undefined;
             const covered = a ? coverageLabel(data, a) : "";
             // 對不到票、但去這裡常用某張票（v3.6，決定 40）：只提示
             const serving = !a ? servingAttraction(p.id, data.attractions) : undefined;
             const item: NewItineraryItem = a?.kind === "area"
               ? { type: "place", name: a.name, reason: "area", lat: p.lat, lng: p.lng }
-              : ticket ? { type: "ticket", refId: ticket.id }
+              : ticket ? { type: "ticket", refId: ticket.id, ...(site ? { siteId: site.id } : {}) }
               : { type: "place", name: p.name, reason: "unpriced", lat: p.lat, lng: p.lng, placeId: p.id };
             return (
               <DraggableRow key={p.id} id={`popular-${p.id}`} item={item} label={p.name}>
@@ -138,7 +139,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                     <p className="text-xs text-slate-500">區域，沒有門票</p>
                   ) : ticket ? (
                     <p className="text-xs text-slate-700">
-                      門票 {money(ticket.price)}
+                      門票 {money(ticket.price)}{site && a && `（${plainName(a.name)}門票）`}
                       {covered && <span className="ml-1 text-teal-700">・{covered}</span>}
                       {a && attractionLink(a) && (
                         <a href={attractionLink(a)!.url} target="_blank" rel="noopener noreferrer" className="ml-1.5 inline-flex items-center gap-0.5 text-sky-700 hover:underline">

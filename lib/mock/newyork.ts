@@ -144,6 +144,11 @@ export const NEWYORK_DATA: CityData = {
       description: "從砲台公園搭官方渡輪上自由島與艾利斯島。",
       officialWebsite: "https://www.nps.gov/stli/",
       location: { lat: 40.6892, lng: -74.0445 },
+      // 官方：渡輪票停兩座島，島上博物館不另收（2026-12-30 查）。座標：英文維基百科
+      includedValidDays: 1,
+      includedPlaces: [
+        { id: "ellis", name: "艾利斯島 (Ellis Island)", aliases: ["愛麗絲島", "埃利斯島", "艾利斯島移民博物館", "愛麗絲島移民博物館", "Ellis Island National Museum of Immigration", "Ellis Island Immigration Museum"], location: { lat: 40.6994, lng: -74.0397 } },
+      ],
       // 國家公園管理局公布的官方渡輪票價；上皇冠、基座要另買
       ticketOptions: [{ id: "tkt_STATUE_FERRY", name: "渡輪＋上島 (成人 13 歲以上)", price: 26, description: "官方渡輪 Statue City Cruises；上基座、皇冠另加價。", provenance: off("National Park Service 自由女神像費用", "https://www.nps.gov/stli/planyourvisit/fees.htm"), flags: [] }],
     },
