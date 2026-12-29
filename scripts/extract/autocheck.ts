@@ -262,11 +262,27 @@ export function adoptUnits<T>(parsed: T, units: Pick<Unit, "field" | "value" | "
   return out;
 }
 
+/**
+ * 「擇一」群組比成員、不比名稱（規則 8.16）：名稱是 AI 自己取的（「運河遊船」和 canal_cruise），原文沒有這個字。
+ * 兩邊的群組要一對一：這組對得到的成員全在對方同一組，反過來也是。一次分兩組、一次合成一組會影響能免費幾次，照樣問
+ */
+function sameGroup(x: any, y: any, listX: any[], listY: any[]): boolean {
+  const gx = x.quotaGroup ?? "", gy = y.quotaGroup ?? "";
+  if (gx === gy) return true;
+  if (!gx || !gy) return false;
+  const oneWay = (from: any[], g: string, to: any[], want: string) => {
+    const partners = from.filter(m => m.quotaGroup === g).flatMap(m => to.filter(o => norm(o.nameInTerms) === norm(m.nameInTerms)));
+    // 至少兩項對得到才算數：只有一項時看不出是不是同一組
+    return partners.length >= 2 && partners.every(o => o.quotaGroup === want);
+  };
+  return oneWay(listX, gx, listY, gy) && oneWay(listY, gy, listX, gx);
+}
+
 /** 同一條規則：完全一樣，或關鍵欄位一樣、名稱相似 */
 function sameElement(field: string, x: any, y: any, canon: (v: any) => string, listX: any[], listY: any[]): boolean {
   if (canon([x]) === canon([y])) return true;
   if (field === "exclusions") return x.kind === y.kind && similar(x.nameInTerms, y.nameInTerms);
-  if (field === "coverage") return x.mode === y.mode && JSON.stringify(x.discount ?? null) === JSON.stringify(y.discount ?? null) && (x.quota ?? null) === (y.quota ?? null) && (x.quotaGroup ?? "") === (y.quotaGroup ?? "") && (x.quotaSlot ?? "") === (y.quotaSlot ?? "") && similar(x.nameInTerms, y.nameInTerms);
+  if (field === "coverage") return x.mode === y.mode && JSON.stringify(x.discount ?? null) === JSON.stringify(y.discount ?? null) && (x.quota ?? null) === (y.quota ?? null) && sameGroup(x, y, listX, listY) && (x.quotaSlot ?? "") === (y.quotaSlot ?? "") && similar(x.nameInTerms, y.nameInTerms);
   if (field === "rules") {
     const ops = (r: any) => (r.operators ?? []).map((o: any) => o.nameInTerms).join(" ");
     const modes = (r: any) => [...(r.modes ?? [])].sort().join(",");

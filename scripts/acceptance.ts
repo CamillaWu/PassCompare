@@ -2373,7 +2373,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     }
   }
 
-  console.log("\n守門警告少亂叫：只有一次讀到的「不能搭」、寫法不同的同一條、效期換算（2026-12-30，F6）［規則 8.11, 8.12, 8.13, 8.14, 8.15］");
+  console.log("\n守門警告少亂叫：只有一次讀到的「不能搭」、寫法不同的同一條、效期換算（2026-12-30，F6）［規則 8.11, 8.12, 8.13, 8.14, 8.15, 8.16］");
   {
     // 虛構的條款，不放真的官網原文（倉庫公開）
     const page = "Lines 1-14 are included. Regional buses 120 as far as Northtown. Night bus N1 is not covered. Adult ticket 20 valid 1 day.";
@@ -2443,6 +2443,15 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const mixedFailed = failedOf(read(mixed), read(split), "rules");
     check("規則 8.15：另一次把區間拆成車站，路線寫法不問、車站寫法（範圍較大）照樣問", mixedFailed.length === 1 && JSON.stringify(mixedFailed[0]).includes("listed_stations"));
     check("規則 8.15：區間有一端對不上，路線寫法照樣問", failedOf(read(mixed), read([split[0], rule(stops("Lakeside", "Northtown"), Q)]), "rules").some(u => JSON.stringify(u).includes("listed_lines")));
+
+    // 規則 8.16：「擇一」群組比成員、不比名稱
+    const withGroups = (...g: [string, string | undefined, number?][]) => ({ ...read([]), coverage: g.map(([n, quotaGroup, quota = 1]) => ({ nameInTerms: n, mode: "quota", quota, quotaGroup, evidence: ev(Q) })) });
+    const coverFailed = (x: unknown, y: unknown) => failedOf(x, y, "coverage").length;
+    const zh = withGroups(["Boat A", "遊船"], ["Boat B", "遊船"], ["Bike A", "租車"], ["Bike B", "租車"]);
+    check("規則 8.16：群組名稱不同、成員一樣，不問", coverFailed(zh, withGroups(["Boat A", "cruise"], ["Boat B", "cruise"], ["Bike A", "bike"], ["Bike B", "bike"])) === 0);
+    check("規則 8.16：一次分兩組、一次合成一組，照樣問", coverFailed(zh, withGroups(["Boat A", "any"], ["Boat B", "any"], ["Bike A", "any"], ["Bike B", "any"])) > 0);
+    check("規則 8.16：一次有群組、一次沒有，照樣問", coverFailed(zh, withGroups(["Boat A", undefined], ["Boat B", undefined], ["Bike A", "bike"], ["Bike B", "bike"])) > 0);
+    check("規則 8.16：名額數不同，照樣問", coverFailed(zh, withGroups(["Boat A", "cruise", 2], ["Boat B", "cruise", 2], ["Bike A", "bike"], ["Bike B", "bike"])) > 0);
 
     // 規則 8.12：其中一次沒寫業者
     const noOp = { ...rule(stops("Lakeside"), Q), operators: undefined };
