@@ -5875,6 +5875,14 @@
         "name": "All Kyushu / Northern Kyushu / Southern Kyushu｜JR KYUSHU RAILWAY COMPANY",
         "url": "https://www.jrkyushu.co.jp/english/railpass/railpass.html",
         "file": "【F8 熊本】JR KYUSHU RAIL PASS 全九州・北部九州・南九州（英文官網原文）.html"
+      },
+      {
+        "id": "jrk_refund",
+        "tier": "terms",
+        "name": "JR KYUSHU RAIL PASS 退票說明",
+        "url": "https://www.jrkyushu.co.jp/english/railpass/railpass.html",
+        "file": "【大範圍】JR KYUSHU RAIL PASS 退票段摘錄（2026-12-30）.html",
+        "fetched_at": "2026-12-29T18:23:00Z"
       }
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
@@ -5917,6 +5925,14 @@
         "name": "JR 北海道 Rail Pass 手冊",
         "url": "https://www.jrhokkaido.co.jp/global/pdf/e-railpass_pamphlet.pdf",
         "file": "【大範圍】JR北海道 Rail Pass 手冊（2026-11-26）.pdf"
+      },
+      {
+        "id": "hrp_furano_1230",
+        "tier": "terms",
+        "name": "JR 北海道 Sapporo-Furano Area Pass 官方頁（2026-12-30 改版後）",
+        "url": "https://www.jrhokkaido.co.jp/global/english/ticket/railpass/index.html",
+        "file": "【大範圍】JR北海道 Sapporo-Furano Area Pass 摘錄（2026-12-30）.html",
+        "fetched_at": "2026-12-29T18:23:00Z"
       }
     ],
     "fetched_at": "2026-11-26T00:00:00Z"
