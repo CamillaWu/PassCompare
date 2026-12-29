@@ -35,7 +35,7 @@ import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
+import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
 import { classify429, sendNavitime } from "../lib/transport/navitime-429";
@@ -3185,6 +3185,17 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const ride = pick(run(only("pass_TRN_LIS_24CM"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-18",
       [leg("貝倫", "Carris", "tram", 3.5), leg("機場", "Metropolitano de Lisboa", "subway", 2), leg("阿爾法瑪", "Carris", "bus", 2.35), leg("羅西歐", "Metropolitano de Lisboa", "subway", 2), leg("郊區", "Carris Metropolitana", "bus", 4.5)]), "pass_TRN_LIS_24CM");
     check("24 小時票：電車、地鐵、市區公車涵蓋，郊區公車 €4.50 另付 → 7.55＋4.50＝€12.05", ride?.price_total === 12.05, String(ride?.price_total));
+    // 下面的業者與路線名是 2026-12-30 在預覽站查到的 Google 實際回傳（中文介面）
+    const rl = (toName: string, operatorName: string, lineName: string, mode: "bus" | "tram" | "rail", fare: number): LegInput => ({ dayIndex: 1, fromName: "飯店", toName, status: "ok", options: [{ minutes: 20, fare, steps: [{ mode, operatorName, lineName, minutes: 15 }] }] });
+    const real = [rl("海洋館", "里斯本電力鐵道", "Restelo - Portela", "bus", 2.35), rl("貝倫", "里斯本電力鐵道", "Pç. Figueira - Algés", "tram", 3.5),
+      rl("辛特拉", "葡萄牙铁路", "Linha de Sintra", "rail", 2.9), rl("卡斯卡伊斯", "葡萄牙铁路", "Urbano", "rail", 2.9)];
+    const lcRide = (extra: LegInput[]) => pick(run(only("pass_ATT_LIS_LC24"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: belem[0].items }], "2027-05-18", [...real, ...extra]), "pass_ATT_LIS_LC24")?.price_total;
+    check("Lisboa Card：Google 中文業者名的市區公車、電車、辛特拉線、卡斯卡伊斯線都涵蓋 → 只付 €31", lcRide([]) === 31, String(lcRide([])));
+    check("Lisboa Card：薩度線、長途 Intercidades、郊區公車不涵蓋 → 31＋2.4＋10＋4.5＝€47.90",
+      lcRide([rl("塞圖巴爾", "葡萄牙铁路", "Linha do Sado", "rail", 2.4), rl("波多", "葡萄牙铁路", "Intercidades", "rail", 10), rl("海灘", "Carris Metropolitana - Transportes Sul do Tejo", "Cacilhas (Terminal) - Costa da Caparica", "bus", 4.5)]) === 47.9,
+      String(lcRide([rl("塞圖巴爾", "葡萄牙铁路", "Linha do Sado", "rail", 2.4), rl("波多", "葡萄牙铁路", "Intercidades", "rail", 10), rl("海灘", "Carris Metropolitana - Transportes Sul do Tejo", "x", "bus", 4.5)])));
+    const fareOf = (transitFare: { units?: string; nanos?: number }) => toLegOptions([{ duration: "600s", travelAdvisory: { transitFare }, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: "600s", transitDetails: { transitLine: { name: "Verde", agencies: [{ name: "Metropolitano de Lisboa" }], vehicle: { type: "SUBWAY" } } } }] }] }])[0]?.fare;
+    check("Google 票價的小數要讀進來：€1.90 不是 €1、€0.50 不會不見、整數照舊", fareOf({ units: "1", nanos: 900000000 }) === 1.9 && fareOf({ nanos: 500000000 }) === 0.5 && fareOf({ units: "1550" }) === 1550, String(fareOf({ units: "1", nanos: 900000000 })));
   }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）［規則 8.6, 4.8］");
   {
