@@ -16,6 +16,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { dropPosition, showsInsertLine } from "@/hooks/use-workspace-dnd";
 import { amountText } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { InfoTip } from "@/components/ui/info-tip";
 import { legKeys, type LegOptionView, type LegView } from "@/lib/recommend/leg-view";
 
 interface ItineraryBoardProps {
@@ -330,7 +331,6 @@ const LegChoiceContext = createContext<{ viewOf: (leg: LegInput) => { key: strin
 function LegOptionRow({ o, on, view, onPick, boxed }: { o: LegOptionView; on: boolean; view: LegView & { currency: string }; onPick?: () => void; boxed: boolean }) {
   const { fmtIn, fmt } = useContext(TicketInfoContext);
   const money = fmtIn?.(view.currency) ?? fmt;
-  const [names, setNames] = useState(false);
   const included = on && view.coveredBy.length > 0;
   const usable = [...o.covered, ...o.discounted];
   const chip = "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs";
@@ -353,11 +353,12 @@ function LegOptionRow({ o, on, view, onPick, boxed }: { o: LegOptionView; on: bo
             : usable.length === 1
               ? <span className={cn(chip, "border border-teal-200 bg-teal-50 text-teal-800")}><Ticket className="h-3 w-3 shrink-0" />{usable[0]} {o.covered.length ? "可搭" : "有折扣"}</span>
               : usable.length > 1
-                ? <button type="button" onClick={() => setNames(v => !v)} aria-expanded={names} className={cn(chip, "border border-teal-200 bg-teal-50 text-teal-800")}>
-                    <Ticket className="h-3 w-3 shrink-0" />{usable.length} 種通票可搭{names ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                  </button>
+                ? <>
+                    <span className={cn(chip, "border border-teal-200 bg-teal-50 text-teal-800")}><Ticket className="h-3 w-3 shrink-0" />{usable.length} 種通票可搭</span>
+                    {/* 票名用氣泡，不多撐一行（2026-12-11 Camilla：補充說明一律用 ⓘ） */}
+                    <InfoTip label="哪幾種通票可搭" align="left">{[...o.covered, ...o.discounted.map(n => `${n}（有折扣）`)].join("、")}</InfoTip>
+                  </>
                 : o.uncertain.length > 0 ? <span>不確定通票能不能搭（{o.uncertain.join("、")}）</span> : <span>沒有通票可搭，要另外買票</span>}
-          {names && !included && usable.length > 1 && <span className="basis-full text-slate-600">{[...o.covered, ...o.discounted.map(n => `${n}（有折扣）`)].join("、")}</span>}
           {o.note && <span className="basis-full">{o.note}</span>}
         </div>
       )}
