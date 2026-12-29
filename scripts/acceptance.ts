@@ -1043,6 +1043,25 @@ console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外�
     check("Bayern-Ticket：ICE（DB Fernverkehr）不說可能再省", saving("DB Fernverkehr AG", "ICE 1006") === 0, String(saving("DB Fernverkehr AG", "ICE 1006")));
     check("Bayern-Ticket：區域車 RE 照舊列可能再省", saving("DB Regio AG Bayern", "RE 1") > 0, String(saving("DB Regio AG Bayern", "RE 1")));
   }
+  // 2026-12-30 交通正確率測驗（歐洲 30 段）抓到：Google 的中文把國鐵寫成簡體「意大利列车」「瑞士联邦铁路」，網站認不得，
+  // 有通票也全部算成自付。名稱是實際查到的；認得之後，本來不能搭的也不能跟著變免費
+  console.log("\nGoogle 給的歐洲國鐵中文名［規則 4.15］");
+  {
+    const gva: St = ["Geneva", 46.2102, 6.1424], lsn: St = ["Lausanne", 46.5168, 6.6291], zrh: St = ["Zürich Flughafen", 47.4504, 8.5624], zh: St = ["Zürich HB", 47.3779, 8.5403];
+    const chur: St = ["Chur", 46.8531, 9.529], stm: St = ["St.Moritz", 46.498, 9.8464], fco: St = ["Fiumicino Aeroporto", 41.7934, 12.2521];
+    const spezia: St = ["La Spezia Centrale", 44.1113, 9.8137], mont: St = ["Monterosso", 44.1459, 9.6467], mi: St = ["米蘭中央車站", 45.4861, 9.2043], como: St = ["Como S. Giovanni", 45.809, 9.0727];
+    const stp = (op: string, a: St, b: St, line: string) => paid("switzerland", "pass_TRN_CHE_STP3", [far(op, a, b, 20, line)]);
+    eq("Swiss Travel Pass：日內瓦→洛桑「瑞士联邦铁路 IC1」涵蓋", stp("瑞士联邦铁路", gva, lsn, "IC1"), 0);
+    eq("Swiss Travel Pass：蘇黎世機場→市區「瑞士联邦铁路 / 瑞士联邦铁路 S2」涵蓋", stp("瑞士联邦铁路 / 瑞士联邦铁路", zrh, zh, "S2"), 0);
+    eq("Swiss Travel Pass：庫爾→聖莫里茲「Rhaetian Railway IR38」涵蓋", stp("Rhaetian Railway", chur, stm, "IR38"), 0);
+    const iit = (op: string, a: St, b: St, line: string) => paid("italy", "pass_RAIL_ITA_IIT3", [far(op, a, b, 20, line)]);
+    eq("Italia in Tour：羅馬→佛羅倫斯「意大利列车 Regionale」涵蓋", iit("意大利列车", roma, firenze, "Regionale"), 0);
+    eq("Italia in Tour：羅馬→佛羅倫斯「意大利列车 Frecciarossa」自付", iit("意大利列车", roma, firenze, "Frecciarossa"), 20);
+    eq("Italia in Tour：五漁村「意大利列车 Regionale」自付", iit("意大利列车", spezia, mont, "Regionale"), 20);
+    eq("Italia in Tour：米蘭→科莫「北方列車」（Trenord）自付", iit("北方列車", mi, como, "Locarno-Lugano-Chiasso-Milano"), 20);
+    eq("Roma Pass：機場→特米尼「意大利列车 Regionale Veloce」自付", paid("italy", "pass_ATT_ROM_RP48", [far("意大利列车", fco, roma, 14, "Regionale Veloce")]), 14);
+    const mil: St = mi; eq("Swiss Travel Pass：盧加諾→米蘭跨國「瑞士联邦铁路」自付", stp("瑞士联邦铁路", ["Lugano", 46.0055, 8.9469], mil, "EC 317"), 20);
+  }
   // 國界簡化過：離國界很近的大站不能被切到外面；隔壁國家的站不能算進來
   const place = (id: string, lat: number, lng: number) => placeInAreas({ lat, lng }, COUNTRY_GEO_AREAS.filter(a => a.id === id));
   const inside: [string, string, number, number][] = [["巴塞爾", "geo_ch", 47.5474, 7.5896], ["日內瓦", "geo_ch", 46.2102, 6.1424], ["盧加諾", "geo_ch", 46.0055, 8.9469], ["史特拉斯堡", "geo_fr", 48.5850, 7.7345], ["尼斯", "geo_fr", 43.7046, 7.2619], ["熱那亞", "geo_it", 44.4173, 8.9209], ["威尼斯", "geo_it", 45.4410, 12.3210], ["的里雅斯特", "geo_it", 45.6573, 13.7720], ["巴塞隆納", "geo_es", 41.3790, 2.1400], ["因斯布魯克", "geo_at", 47.2632, 11.4010], ["亞琛", "geo_de", 50.7678, 6.0913], ["馬斯垂克", "geo_benelux", 50.8500, 5.7053], ["盧森堡", "geo_benelux", 49.5999, 6.1342], ["布爾諾", "geo_cz", 49.1907, 16.6128], ["肖普朗", "geo_hu", 47.6780, 16.5840]];

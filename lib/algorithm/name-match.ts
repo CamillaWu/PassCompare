@@ -170,7 +170,9 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "MÁV": ["MÁV", "MÁV-START", "MAV-START", "MÁV-HÉV", "Hungarian State Railways", "匈牙利國鐵"],
   "GYSEV": ["GYSEV", "Raaberbahn", "GYSEV/Raaberbahn"],
   "ÖBB": ["ÖBB", "OEBB", "Österreichische Bundesbahnen", "ÖBB-Personenverkehr", "奧地利國鐵"],
-  "Trenitalia": ["Trenitalia", "Trenitalia Tper", "義大利國鐵"],
+  // 2026-12-30 交通正確率測驗實際查到：網站問 Google 要中文，它回簡體「意大利列车」「瑞士联邦铁路」，沒列就全部算自付。
+  // Trenord 的「北方列車」刻意不列：它跟 Trenitalia 是不同公司，Italia in Tour 不能搭
+  "Trenitalia": ["Trenitalia", "Trenitalia Tper", "義大利國鐵", "意大利列车", "意大利列車", "義大利列車"],
   "RENFE": ["RENFE", "Renfe", "Renfe Viajeros", "Rodalies de Catalunya", "Cercanías", "西班牙國鐵"],
   "SNCF": ["SNCF", "SNCF Voyageurs", "TER", "Transilien", "法國國鐵"],
   // 里斯本（2026-12-30，用預覽站實際查過 Google 回傳的名稱）：Google 的中文把 Carris 直譯成「里斯本電力鐵道」、
@@ -183,7 +185,8 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "Metropolitano de Lisboa": ["Metropolitano de Lisboa", "Metro de Lisboa", "Lisbon Metro", "里斯本地鐵"],
   "Comboios de Portugal": ["Comboios de Portugal", "CP", "CP-Comboios de Portugal", "CP - Comboios de Portugal", "葡萄牙國鐵", "葡萄牙铁路", "葡萄牙鐵路"],
   "Transtejo Soflusa": ["Transtejo Soflusa", "Transtejo", "TTSL", "TTSL - Transtejo Soflusa"],
-  "SBB/CFF/FFS": ["SBB/CFF/FFS", "SBB", "SBB CFF FFS", "CFF", "FFS", "瑞士聯邦鐵路"],
+  "SBB/CFF/FFS": ["SBB/CFF/FFS", "SBB", "SBB CFF FFS", "CFF", "FFS", "瑞士聯邦鐵路", "瑞士联邦铁路"],
+  "Rhätische Bahn": ["Rhätische Bahn", "Rhaetian Railway", "RhB"],
 };
 const operatorIndex = new Map<string, string>();
 for (const [id, names] of Object.entries(OPERATOR_GROUPS)) for (const n of names) operatorIndex.set(normalizeName(n), id);

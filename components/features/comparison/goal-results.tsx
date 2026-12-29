@@ -398,17 +398,22 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                 const paid = d.lines.reduce((n, l) => n + l.paid, 0);
                 const legKeysOfDay = dailyLegKeys(d);
                 return (
-                  <div key={d.dayIndex} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5">
-                    <div>
-                      <p className="text-base font-medium text-slate-800">第 {d.dayIndex} 天</p>
-                      <ul className="mt-0.5 space-y-0.5 text-xs">
+                  // 金額只佔標題那一行，下面用滿整個寬度（2026-12-30 Camilla：好擠）。以前金額自成一欄，手機上右半邊整條空著
+                  <div key={d.dayIndex} className="py-3">
+                    <div className="flex items-baseline justify-between gap-3" suppressHydrationWarning>
+                      <p className="shrink-0 text-base font-medium text-slate-800">第 {d.dayIndex} 天</p>
+                      <p className="text-right text-base text-slate-900">{paid ? `另付 ${paidText(d.lines, fmt)}` : "不用另外付"}
+                        <span className="ml-2 inline-block text-xs text-slate-400">全部單買 {singleText(d.lines, fmt)}</span>
+                      </p>
+                    </div>
+                    <ul className="mt-1.5 space-y-1.5 text-xs">
                         {d.lines.map((l, i) => {
                           const key = legKeysOfDay[i];
                           const leg = key === undefined ? undefined : legViews[key];
                           // 查到路線的路段：寫搭哪班車、幾分鐘，在這裡就能換車，不用滑回行程欄
                           if (key !== undefined && leg) {
                             const title = l.name.replace("→", " → ");
-                            return <li key={i} className="py-0.5"><span className="block text-slate-500">{title}</span><LegLine id={key} title={title} view={leg} fmt={fmt} onPick={onPickOption} /></li>;
+                            return <li key={i}><span className="block text-slate-500">{title}</span><LegLine id={key} title={title} view={leg} fmt={fmt} onPick={onPickOption} /></li>;
                           }
                           return <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
                             {/* 封頂折回（v3.27）是負的一行，寫「折回」不寫「單買」。倫敦、紐約上線前不會出現，版面到時再給甲乙丙 */}
@@ -416,11 +421,6 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                           </li>;
                         })}
                       </ul>
-                    </div>
-                    <div className="text-right" suppressHydrationWarning>
-                      <p className="text-base text-slate-900">{paid ? `另付 ${paidText(d.lines, fmt)}` : "不用另外付"}</p>
-                      <p className="text-xs text-slate-400">全部單買 {singleText(d.lines, fmt)}</p>
-                    </div>
                   </div>
                 );
               })}
