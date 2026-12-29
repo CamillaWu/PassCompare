@@ -176,6 +176,8 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       // 要放在前面，才不會被下面較寬的規則（Freizeit、Dachstein、welcome card）吃掉
       { id: 0, name: "全奧地利範圍 Camilla 沒勾的（施泰爾馬克、克恩頓、布爾根蘭、下奧地利州卡、薩爾巴赫、施拉德明、小瓦爾瑟谷住宿卡、隆高；不計分）", main: false, score: "none", match: [/steiermark|styria|verbundlinie|k(ä|ae)rnten|carinthia|w(ö|oe)rthersee|aktiv ?card|burgenland ?card|nieder(ö|oe)sterreich.?card|n(ö|oe)-?card|joker ?card|saalbach|schladming|walser.?pass|lungau|12 ?peaks|gro(ß|ss)glockner|wachau/i] },
       // 12-16 Camilla 勾「算」的全奧地利新系列（Claude 查官網列候選）。Innsbruck 兩張是主要系列（第三大城、夏季過夜第 3 名）
+      // 12-30 Camilla 勾「算」（非主要）：12-27 Gemini 跑出來、標準答案漏的真票，逐組查過官網。放在 Innsbruck 幾張前面，因為發行單位也帶 Innsbruck
+      { id: 81, name: "因斯布魯克 Alpenzoo 動物園＋纜車聯票", main: false, match: [/alpenzoo|alpine zoo|innsbruck plus/i, /kombi|combi|nordkette|hungerburg|plus/i] },
       { id: 59, name: "Innsbruck 24 小時票（IVB，含 2Plus）", main: true, match: [/^(?!.*innsbruck ?card).*(innsbruck|ivb|因斯布魯克)/i, /24/] }, // 12-27 Gemini 批改：排除「Innsbruck Card 24h」，那是下面的城市卡
       { id: 60, name: "Innsbruck Welcome Card（住宿客卡）", main: false, match: [/innsbruck|因斯布魯克/i, /welcome|guest|g(ä|ae)ste/i] },
       { id: 58, name: "Innsbruck Card", main: true, match: [/innsbruck ?card|因斯布魯克卡/i] },
@@ -213,8 +215,14 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
       { id: 0, name: "猶太博物館＋Mozarthaus 組合票（官網找不到，算錯）", main: false, score: "wrong", match: [/jüdisch|judisch|juedisch|jewish|猶太/i, /mozart/i] },
       { id: 0, name: "莫札特出生地＋故居組合票（Camilla 勾不算，不計分）", main: false, score: "none", match: [/mozart/i] },
       { id: 6, name: "Sisi Pass", main: false, match: [/sisi|茜茜|西西/i] },
-      { id: 7, name: "KHM「Schätze der Habsburger」組合票", main: false, match: [/sch(ä|ae)tze der habsburger|treasures of the habsburg|哈布斯堡.*(珍寶|寶藏)|masterticket|(khm|kunsthistorisch).*(schatzkammer|treasury|珍寶)/i] },
+      { id: 7, name: "KHM「Schätze der Habsburger」組合票", main: false, match: [/sch(ä|ae)tze der habsburger|treasures of the habsburg|哈布斯堡.*(珍寶|寶藏)|masterticket|leopold.*kunsthistorisch|(khm|kunsthistorisch).*(schatzkammer|treasury|珍寶)/i] }, // 12-30：「Leopold＋Kunsthistorisches」就是 Masterticket，Leopold 官網用這個名字賣
       { id: 0, name: "美泉宮園區、同館分館組合票、聯邦博物館年票（Camilla 勾不算，不計分）", main: false, score: "none", match: [/classic pass|gold pass|sch(ö|oe)nbrunn|美泉宮|bundesmuseen|belvedere|albertina|otto wagner|美景宮/i] },
+      // 12-30 Camilla 勾 5 組新票：大教堂、摩天輪、Alpenzoo 算（非主要）；博物館區聯票、DomQuartier＋海布倫宮不算。
+      // 摩天輪要在上面「美泉宮」不計分之後：摩天輪＋美泉宮動物園照舊不計分。Big Bus 的「巴士＋摩天輪」是觀光巴士，也不算這張
+      { id: 79, name: "聖史蒂芬大教堂＋主教座堂博物館全包票", main: false, match: [/stephan|st\.? stephen|史蒂芬/i, /all.?inclusive|kombi|combi|全包/i] },
+      { id: 80, name: "維也納摩天輪聯票（多瑙塔、杜莎夫人等）", main: false, match: [/^(?!.*(big ?bus|hop.?on)).*(riesenrad|giant ferris wheel|摩天輪)/i, /kombi|combi|donauturm|tussauds|haus des meeres|liliputbahn/i] },
+      { id: 0, name: "維也納博物館區聯票（Camilla 勾不算，不計分）", main: false, score: "none", match: [/fab ?5|mumok|leopold ?museum|museumsquartier|\bmq\b/i] },
+      { id: 0, name: "DomQuartier＋海布倫宮聯票（12-30 查不到在賣，Camilla 勾不算，不計分）", main: false, score: "none", match: [/domquartier/i, /hellbrunn|海布倫|海爾布倫/i] },
       { id: 8, name: "CAT 來回票", main: true, match: [/city airport train|\bcat\b|機場快線/i] },
       { id: 9, name: "Vienna Airport Bus 來回票", main: false, match: [/airport ?(bus|lines)|機場巴士/i] },
       { id: 24, name: "Guest Mobility Ticket（薩爾斯堡邦住宿客）", main: false, match: [/guest ?mobility|g(ä|ae)ste ?mobil|住宿.*交通票/i] },
