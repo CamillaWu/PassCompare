@@ -78,7 +78,7 @@ let spentUsd = 0;
 /** 這次執行到目前估計花了多少（只算 Claude；Gemini 照舊以成本模型為準） */
 export const spent = () => spentUsd;
 
-export interface TicketFile { id: string; tier: "terms" | "official_other" | "unofficial"; name: string; url: string; file: string }
+export interface TicketFile { id: string; tier: "terms" | "official_other" | "unofficial"; name: string; url: string; file: string; /** 這份原文跟整張票不同天存的才填（2026-12-30：官網改版後只補存一段） */ fetched_at?: string }
 export interface TicketConfig { name: string; focus: string; files: TicketFile[]; fetched_at: string }
 export const TICKETS: Record<string, TicketConfig> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/tickets.json"), "utf8"));
 
@@ -464,7 +464,7 @@ export function toPass(key: string, raw: unknown): { pass: Pass | null; error: s
     sources: t.files.map(f => {
       const date: unknown = aiSources.map(asObj).find(s => s.id === f.id)?.source_updated_at;
       const iso = typeof date === "string" && /^\d{4}-\d{2}(-\d{2})?$/.test(date) ? new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00Z`).toISOString() : undefined;
-      return { id: f.id, tier: f.tier, name: f.name, url: f.url, fetched_at: t.fetched_at, ...(iso ? { source_updated_at: iso } : {}) };
+      return { id: f.id, tier: f.tier, name: f.name, url: f.url, fetched_at: f.fetched_at ?? t.fetched_at, ...(iso ? { source_updated_at: iso } : {}) };
     }),
     flags: [],
   };

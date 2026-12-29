@@ -4,7 +4,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Sapporo-Furano Area Pass（成人，事先購買）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish rp_sapporo_furano 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-rp_sapporo_furano-2026-12-16T13-46-40；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-rp_sapporo_furano-2026-12-29T18-23-54；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：JR Hokkaido｜鐵路｜車站清單 8 站（不完整）：Otaru、Sapporo、Biba
  */
@@ -122,8 +122,41 @@ export const SAPPORO_FURANO_AREA: Pass = PassSchema.parse({
         "note": "TOMAMU 不在範圍內",
         "evidence": [
           {
-            "sourceId": "hrp_page",
-            "quote": "・Tomamu is not included."
+            "sourceId": "hrp_furano_1230",
+            "quote": "・Tomamu and ROYCE’Town are not included."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "ROYCE’Town",
+        "kind": "not_covered",
+        "note": "ROYCE’Town 站（ロイズタウン）不在範圍內",
+        "evidence": [
+          {
+            "sourceId": "hrp_furano_1230",
+            "quote": "・Tomamu and ROYCE’Town are not included."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "AOIHOSHI series",
+        "kind": "surcharge",
+        "note": "搭 AOIHOSHI（青い星）列車要另買綠色車廂券",
+        "evidence": [
+          {
+            "sourceId": "hrp_furano_1230",
+            "quote": "When you take the AOIHOSHI series, you need to purchase a first-class (green) car ticket separately."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "AKAIHOSHI series",
+        "kind": "surcharge",
+        "note": "搭 AKAIHOSHI（赤い星）列車要另買特急券與綠色車廂指定席券",
+        "evidence": [
+          {
+            "sourceId": "hrp_furano_1230",
+            "quote": "When you take the AKAIHOSHI series, you need to purchase a limited express ticket & reserved seat first-class (green) car ticket separately."
           }
         ]
       }
@@ -133,7 +166,7 @@ export const SAPPORO_FURANO_AREA: Pass = PassSchema.parse({
     "eligibility": {
       "other": "所有非日本護照持有人都能用；兌換、購買時要出示護照正本（在留卡、護照影本不行）"
     },
-    "note": "售價是事先購買價（海外旅行社兌換券或 JR-EAST Train Reservation），在北海道車站買是 ¥12,000。兒童（6～11 歲）半價。JR 北海道特急全車指定席，搭特急前要先劃位（劃位免費）；客滿時部分特急可以站著搭。效期 4 天從自選的開始日起連續計算。開始日前或沒用過才能退，扣售價 10% 手續費。同一種票效期不能重疊。只在新千歲機場、札幌、旭川站兌換與購買。",
+    "note": "售價是事先購買價（海外旅行社兌換券或 JR-EAST Train Reservation），在北海道車站買是 ¥12,000。兒童（6～11 歲）半價。JR 北海道特急全車指定席，搭特急前要先劃位（劃位免費）；客滿時部分特急可以站著搭。效期 4 天從自選的開始日起連續計算。開始日前或沒用過才能退，扣售價 10% 手續費。同一種票效期不能重疊。只在新千歲機場、札幌、旭川站兌換與購買。ROYCE’Town 站不在範圍內。搭 AOIHOSHI 列車要另買綠色車廂券；搭 AKAIHOSHI 列車要另買特急券與綠色車廂指定席券。",
     "evidence": [
       {
         "sourceId": "hrp_page",
@@ -142,6 +175,18 @@ export const SAPPORO_FURANO_AREA: Pass = PassSchema.parse({
       {
         "sourceId": "hrp_page",
         "quote": "・Refunds for the rail pass after exchange or purchase can be made only before the starting date of the validity period or if unused within the validity period at the designated purchase/exchange counters for the rail pass. In this case, 10% of the sales price (Japanese yen) will be charged as the handling fee"
+      },
+      {
+        "sourceId": "hrp_furano_1230",
+        "quote": "・Tomamu and ROYCE’Town are not included."
+      },
+      {
+        "sourceId": "hrp_furano_1230",
+        "quote": "When you take the AOIHOSHI series, you need to purchase a first-class (green) car ticket separately."
+      },
+      {
+        "sourceId": "hrp_furano_1230",
+        "quote": "When you take the AKAIHOSHI series, you need to purchase a limited express ticket & reserved seat first-class (green) car ticket separately."
       }
     ]
   },
@@ -200,6 +245,13 @@ export const SAPPORO_FURANO_AREA: Pass = PassSchema.parse({
       "name": "JR 北海道 Rail Pass 手冊",
       "url": "https://www.jrhokkaido.co.jp/global/pdf/e-railpass_pamphlet.pdf",
       "fetched_at": "2026-11-26T00:00:00Z"
+    },
+    {
+      "id": "hrp_furano_1230",
+      "tier": "terms",
+      "name": "JR 北海道 Sapporo-Furano Area Pass 官方頁（2026-12-30 改版後）",
+      "url": "https://www.jrhokkaido.co.jp/global/english/ticket/railpass/index.html",
+      "fetched_at": "2026-12-29T18:23:00Z"
     }
   ],
   "flags": [],
@@ -217,7 +269,7 @@ export const SAPPORO_FURANO_AREA: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。新千歲機場、札幌、小樽、旭川、美瑛、富良野一帶 JR 北海道連續 4 天（不含 TOMAMU）；不含 JR 北海道巴士、札幌市電與地下鐵。",
   "review": {
     "model": "claude-session/opus-5.5",
-    "checkedAt": "2026-12-16T13:46:41.157Z",
+    "checkedAt": "2026-12-29T18:24:35.046Z",
     "method": "autocheck+session_read"
   }
 });
