@@ -51,9 +51,15 @@ function off(name: string, url: string): Provenance {
   return { source_name: name, source_url: url, fetched_at: CHECKED, is_official: true };
 }
 
-// NAVITIME 給新幹線的線名是車名。かがやき全車對號，這張票只含自由席，坐了要另買特急券，所以當要補費；つるぎ、はくたか有自由席，照常算
-const HOKURIKU_AREA_PASS_4: Pass = { ...HOKURIKU_AREA_PASS, transportCoverage: { ...HOKURIKU_AREA_PASS.transportCoverage!, exclusions: [...HOKURIKU_AREA_PASS.transportCoverage!.exclusions,
-  { nameInTerms: "かがやき", kind: "surcharge", note: "全車對號，要另買特急券", evidence: [{ sourceId: "hoku", quote: "* 3 Separate Express Tickets are required." }] }] } };
+// 條款寫「特急列車」「對號座」，NAVITIME 給的線名卻是車名，比不到就會把要加錢的車算成免費，所以把車名補成排除項目。
+type Exclusion = NonNullable<Pass["transportCoverage"]>["exclusions"][number];
+const withTrains = (pass: Pass, names: string[], rest: Omit<Exclusion, "nameInTerms">): Pass =>
+  ({ ...pass, transportCoverage: { ...pass.transportCoverage!, exclusions: [...pass.transportCoverage!.exclusions, ...names.map(nameInTerms => ({ nameInTerms, ...rest }))] } });
+// かがやき全車對號，這張票只含自由席；つるぎ、はくたか有自由席，照常算
+const HOKURIKU_AREA_PASS_4 = withTrains(HOKURIKU_AREA_PASS, ["かがやき"], { kind: "surcharge", note: "全車對號，要另買特急券", evidence: [{ sourceId: "hoku", quote: "* 3 Separate Express Tickets are required." }] });
+// 高山本線（富山～越中八尾、猪谷）的特急ひだ：兩張票的車站清單都對得到，但只含普通車
+const TOYAMA_2DAY = withTrains(TOYAMA_2DAY_TABIWA, ["ひだ"], { kind: "surcharge", note: "只含普通車，特急要另買票", evidence: [{ sourceId: "tw_toyama2", quote: "自由周遊区間の普通列車、軌道（市内電車）がセットになった２日乗り放題のフリータイプのきっぷです。" }] });
+const HOKURIKU_ODEKAKE = withTrains(HOKURIKU_ODEKAKE_TABIWA, ["ひだ", "しらゆき", "能登かがり火", "花嫁のれん"], { kind: "surcharge", note: "特急要另買特急券（しらゆき完全不能用）", evidence: [{ sourceId: "tw_hokuriku", quote: "別途特急券の購入で一部を除く特急列車にもご乗車いただけます。" }] });
 
 export const KANAZAWA_DATA: CityData = {
   locationInfo: {
@@ -380,7 +386,7 @@ export const KANAZAWA_DATA: CityData = {
     },
   ],
   passes: [
-    KANAZAWA_CITY_1DAY, KANAZAWA_TABIWA, KANAZAWA_BUNKA_NO_MORI, KANAZAWA_MUSEUM_1DAY, KANAZAWA_MUSEUM_3DAY, KENROKUEN_PLUS1, GOKAYAMA_SHIRAKAWAGO, GOKAYAMA_FREE, NANTO_KANAZAWA_WORLD_HERITAGE, NANTO_KANAZAWA, IR_ISHIKAWA_KURIKARA_1DAY, IR_ISHIKAWA_DAISHOJI_1DAY, IR_ISHIKAWA_ALL_1DAY, AINOKAZE_IR_1DAY, HOKURIKU_3KEN_2DAY, HOKURIKU_ODEKAKE_TABIWA, KANAZAWA_NOTO_TABIWA, TOYAMA_2DAY_TABIWA, HOKURIKU_AREA_PASS_4, KAGA_CANBUS_1DAY, KAGA_ONSEN_PASSPORT_BUS, TAKAOKA_WIDE, TOYAMA_TRAM_BUS_1DAY,
+    KANAZAWA_CITY_1DAY, KANAZAWA_TABIWA, KANAZAWA_BUNKA_NO_MORI, KANAZAWA_MUSEUM_1DAY, KANAZAWA_MUSEUM_3DAY, KENROKUEN_PLUS1, GOKAYAMA_SHIRAKAWAGO, GOKAYAMA_FREE, NANTO_KANAZAWA_WORLD_HERITAGE, NANTO_KANAZAWA, IR_ISHIKAWA_KURIKARA_1DAY, IR_ISHIKAWA_DAISHOJI_1DAY, IR_ISHIKAWA_ALL_1DAY, AINOKAZE_IR_1DAY, HOKURIKU_3KEN_2DAY, HOKURIKU_ODEKAKE, KANAZAWA_NOTO_TABIWA, TOYAMA_2DAY, HOKURIKU_AREA_PASS_4, KAGA_CANBUS_1DAY, KAGA_ONSEN_PASSPORT_BUS, TAKAOKA_WIDE, TOYAMA_TRAM_BUS_1DAY,
     ...KANAZAWA_HANDWRITTEN,
     JRW_HOKURIKU_ARCH, JRW_KANSAI_HOKURIKU, JRW_ALL_AREA, TAKAYAMA_HOKURIKU, JAPAN_RAIL_PASS_7,
   ],

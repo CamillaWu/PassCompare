@@ -3281,6 +3281,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const shin = (train: string) => ride("HAP4", [leg("rail", "ＪＲ西日本", "つるぎ", kzS, tyS, 3400), leg("rail", "ＪＲ西日本", train, tyS, kzS, 3400)], "2027-01-20");
     eq("Hokuriku Area Pass：つるぎ、はくたか（有自由席）涵蓋；かがやき全車對號，另付 ¥3,400", [shin("つるぎ"), shin("はくたか（新幹線）"), shin("かがやき")], [7000, 7000, 10400]);
 
+    const yatsuo = st("jrw_toyama_yatsuo", "越中八尾"), tyJr = st("jrw_toyama_yatsuo", "富山");
+    const yao = (k: string, line: string) => run(only(k), [{ dayIndex: 1, items: [] }], "2027-01-20", [leg("rail", "ＪＲ西日本", line, tyJr, yatsuo, 330), leg("tram", "富山地方鉄道", "富山地方鉄道１系統", tyJr, bus("南富山駅前"), 3000)]).results.find(r => r.components.some(c => c.type === "pass"))?.price_total;
+    eq("富山周遊 2 日券：高山線普通車涵蓋，特急ひだ ¥330 另付", [yao("TOYAMA2", "ＪＲ高山本線"), yao("TOYAMA2", "ひだ")], [toy2, toy2 + 330]);
+
     // ── NAVITIME 免費版沒有巴士：官方票價手寫（manualRoutes）──
     check("手寫巴士路線都過契約格式、出處是官方、只在兩端都對到時用", (z.manualRoutes ?? []).length > 40 && z.manualRoutes!.every(r => ManualRouteSchema.safeParse(r).success && r.provenance.is_official && r.bothEndsOnly && r.options.every(o => o.minutes > 0 && o.fare)));
     const place = (instanceId: string, name: string, lat: number, lng: number) => ({ instanceId, type: "place" as const, name, reason: "unpriced" as const, lat, lng });
