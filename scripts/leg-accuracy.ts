@@ -117,8 +117,11 @@ async function one([n, region, from, to, want]: (typeof LEGS)[number]) {
 
 async function main() {
   const results: string[] = [];
+  // 修好一個錯之後只重跑那幾段（--only=23,24），不用整份再花一次 Google 次數
+  const only = process.argv.find(a => a.startsWith("--only="))?.slice(7).split(",").map(Number);
+  const legs = only ? LEGS.filter(l => only.includes(l[0])) : LEGS;
   // 一次 5 段，免得同時打太多
-  for (let i = 0; i < LEGS.length; i += 5) results.push(...await Promise.all(LEGS.slice(i, i + 5).map(one)));
+  for (let i = 0; i < legs.length; i += 5) results.push(...await Promise.all(legs.slice(i, i + 5).map(one)));
   console.log(results.join("\n"));
   console.log(`\nGoogle Routes 用了 ${calls} 次`);
 }
