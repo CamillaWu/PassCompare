@@ -238,6 +238,7 @@ export function buildLegRequests(
   const places = new Map<string, { name: string; at: Endpoint; access?: Access[] }>();
   for (const a of data.attractions) {
     if (!a.location) continue;
+    for (const t of a.ticketOptions) for (const s of a.includedPlaces ?? []) places.set(`${t.id}#${s.id}`, { name: shortName(s.name), at: s.location ?? { lat: a.location.lat, lng: a.location.lng } });
     for (const t of a.ticketOptions) places.set(t.id, { name: shortName(a.name), at: { lat: a.location.lat, lng: a.location.lng }, ...(a.access ? { access: a.access } : {}) });
   }
 
@@ -270,7 +271,8 @@ export function buildLegRequests(
       const stopsBefore = stops.length;
       const leave = timeline.items.get(item.instanceId)?.leave;
       if (item.type === "ticket") {
-        const p = places.get(item.refId);
+        // 門票裡的其中一個地點（v3.39）：路線查到那個地點，不是景點本身（布拉諾蕾絲博物館在另一座島上）
+        const p = (item.siteId ? places.get(`${item.refId}#${item.siteId}`) : undefined) ?? places.get(item.refId);
         if (p) stops.push({ ...p, stay: item.stayMinutes, leave });
       } else if (item.type === "place" && item.reason !== "other_region" && item.lat !== undefined && item.lng !== undefined) {
         // 沒有門票的地點（v3.5）：有座標就當一站。別的地區的不算（決定 39a），不然會出現「函館飯店 → 首爾」

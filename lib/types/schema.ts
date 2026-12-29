@@ -43,7 +43,7 @@ import { z } from "zod";
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.36.0";
+export const CONTRACT_VERSION = "3.39.0";
 
 // ==========================================
 // 出處與旗標
@@ -686,6 +686,15 @@ export const AccessSchema = z.object({
   provenance: ProvenanceSchema,
 });
 
+/** 一張門票包含的其中一個地點（v3.39）。座標是我們自己查的，不是 Google 的；沒填就用景點的座標 */
+export const IncludedPlaceSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  aliases: z.array(z.string().min(1)).optional(),
+  googlePlaceIds: z.array(z.string().min(1)).optional(),
+  location: z.object({ lat: z.number(), lng: z.number() }).optional(),
+});
+
 export const AttractionSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -717,6 +726,17 @@ export const AttractionSchema = z.object({
    * 只存 Google 地點 ID 與名稱，不存座標（Google 條款）
    */
   servesPlaces: z.array(z.object({ placeId: z.string().min(1), name: z.string().min(1) })).optional(),
+  /**
+   * 這張門票還包含哪些分開的地點（v3.39）：猶太博物館的平卡斯會堂、競技場門票的古羅馬廣場。
+   * 為什麼不寫進 aliases：別名也拿來對通票條款，只含「平卡斯會堂」的通票會變成涵蓋整張門票，太樂觀（規則 3）。
+   * 只放地點自己不單賣、或我們以這張票計價的；整修關閉的不放
+   */
+  includedPlaces: z.array(IncludedPlaceSchema).min(1).optional(),
+  /**
+   * 這張門票從第一天算起幾天內，其他地點不用再買（含第一天；1＝只有當天）。
+   * 沒填＝官網沒寫，整趟只收一次（單買少算 → 通票省的錢少算，保守）
+   */
+  includedValidDays: z.number().int().positive().optional(),
   /** 到達路線（v3.29，決定 65）。多條照官網寫的順序，第一條當主要。目前只有日本用 */
   access: z.array(AccessSchema).optional(),
   ticketOptions: z.array(TicketSchema),
@@ -894,7 +914,7 @@ const itemExtras = {
 };
 
 export const ItineraryItemSchema = z.discriminatedUnion("type", [
-  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string(), stayMinutes, ...itemExtras }),
+  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string(), /** 去的是這張門票裡的哪個地點（v3.39，includedPlaces 的 id）。沒填＝整張票 */ siteId: z.string().optional(), stayMinutes, ...itemExtras }),
   /** 搭一趟車。只給算術驗收題用；舊行程讀進來會被移除。那天有路段就不計 */
   z.object({ instanceId: z.string(), type: z.literal("transport"), ...itemExtras }),
   z.object({
@@ -1203,6 +1223,7 @@ export type Access = z.infer<typeof AccessSchema>;
 export type Pass = z.infer<typeof PassSchema>;
 export type Itinerary = z.infer<typeof ItinerarySchema>;
 export type ItineraryDay = z.infer<typeof ItineraryDaySchema>;
+export type IncludedPlace = z.infer<typeof IncludedPlaceSchema>;
 export type ItineraryItem = z.infer<typeof ItineraryItemSchema>;
 export type Pending = z.infer<typeof PendingSchema>;
 export type LegOption = z.infer<typeof LegOptionSchema>;

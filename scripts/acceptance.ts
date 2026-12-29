@@ -1558,6 +1558,57 @@ console.log("\nv3.23 景點的 Google 地點 ID（決定 59，2026-12-09）［�
   check("沒填 googlePlaceIds 的舊資料照常通過契約檢查", base.attractions.every(a => a.googlePlaceIds === undefined || a.googlePlaceIds.length > 0));
 }
 
+console.log("\nv3.39 一張門票含多個地點：搜到裡面的地點，對到那張門票［規則 2.15］");
+{
+  const prg = getMockData("prague");
+  const hit = (d: SearchResults, name: string, at: { lat?: number; lng?: number; placeId?: string } = {}) => {
+    const i = placeToItem(d, { name, ...at });
+    return i.type === "ticket" ? `${i.refId}#${i.siteId ?? ""}` : `${i.type}:${"name" in i ? i.name : ""}`;
+  };
+  const cases: [string, string, string][] = [
+    ["prague", "Pinkas Synagogue", "tkt_PRG_JEWISH#pinkas"], ["prague", "西班牙猶太會堂", "tkt_PRG_JEWISH#spanish"], ["prague", "Maisel synagogue", "tkt_PRG_JEWISH#maisel"],
+    ["prague", "Old Jewish Cemetery", "tkt_PRG_JEWISH#cemetery"], ["prague", "黃金巷", "tkt_PRG_CASTLE#golden_lane"], ["prague", "聖維特大教堂", "tkt_PRG_CASTLE#st_vitus"],
+    ["italy", "古羅馬廣場", "tkt_COLOSSEO_24H#forum"], ["italy", "Palatine Hill", "tkt_COLOSSEO_24H#palatine"], ["italy", "Museo Correr", "tkt_SAN_MARCO_MUSEUMS#correr"],
+    ["italy", "Burano Lace Museum", "tkt_MUSEO_VETRO#burano_lace"], ["paris", "Petit Trianon", "tkt_VERSAILLES_PASSPORT#petit_trianon"], ["newyork", "Ellis Island", "tkt_STATUE_FERRY#ellis"],
+    ["nagoya", "蓬左文庫", "tkt_TOKUGAWA_ART#hosa"], ["austria", "Dommuseum", "tkt_DOMQUARTIER#cathedral_museum"],
+  ];
+  for (const [region, name, want] of cases) { const got = hit(getMockData(region), name); check(`${region}「${name}」→ ${want}`, got === want, got); }
+  check("Google 名稱是別的寫法，地點 ID 相同也對得到平卡斯會堂", hit(prg, "完全不像的名字", { lat: 50.0893, lng: 14.417, placeId: "ChIJhfGaXuiUC0cRLXI5leEqTyk" }) === "tkt_PRG_JEWISH#pinkas");
+  check("搜博物館本身：照舊是整張門票，不是某座會堂", hit(prg, "猶太博物館") === "tkt_PRG_JEWISH#" && hit(prg, "Jewish Museum in Prague") === "tkt_PRG_JEWISH#");
+  // 舊新會堂要另外買票，離克勞森會堂 100 公尺、名稱有一半一樣：不能對到猶太博物館門票
+  check("舊新會堂不在這張門票裡，不對", hit(prg, "Old-New Synagogue", { lat: 50.0901, lng: 14.4186 }).startsWith("place:"), hit(prg, "Old-New Synagogue", { lat: 50.0901, lng: 14.4186 }));
+  check("克勞森會堂整修關閉，不對", hit(prg, "Klausen Synagogue").startsWith("place:"));
+  check("同名但離很遠的地點不對（1 公里外的西班牙會堂）", hit(prg, "Spanish Synagogue", { lat: 50.05, lng: 14.5 }).startsWith("place:"));
+  // 只含單一會堂的通票不能變成涵蓋整張博物館門票：票裡的地點不當成景點別名（規則 4.4）
+  check("條款寫「Pinkas synagogue」對不到整張博物館門票", matchName("Pinkas synagogue", prg.attractions).ticketId === null);
+  const legs = buildLegRequests([{ dayIndex: 1, items: [{ ...ticket("tkt_PRG_JEWISH"), siteId: "pinkas" }, { ...ticket("tkt_PRG_JEWISH"), siteId: "spanish" }] }], prg, undefined);
+  check("路線從平卡斯會堂到西班牙會堂，不是同一點", legs.length === 1 && legs[0].fromName.startsWith("平卡斯會堂") && legs[0].toName.startsWith("西班牙會堂") && JSON.stringify(legs[0].origin) !== JSON.stringify(legs[0].destination), JSON.stringify(legs));
+  const ids = REGIONS.flatMap(r => getMockData(r.key).attractions).flatMap(a => (a.includedPlaces ?? []).map(p => `${a.id}#${p.id}`));
+  check("每張門票裡的地點編號不重複", new Set(ids).size === ids.length);
+}
+
+console.log("\nv3.39 一張門票含多個地點：門票只收一次［規則 4.23］");
+{
+  const prg = getMockData("prague"), ita = getMockData("italy");
+  const at = (refId: string, siteId?: string) => ({ ...ticket(refId), ...(siteId ? { siteId } : {}) });
+  const J = (s?: string) => at("tkt_PRG_JEWISH", s);
+  const total = (d: SearchResults, days: ItineraryDay[]) => run(d, days).results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total;
+  const one = [{ dayIndex: 1, items: [J("pinkas"), J("spanish")] }];
+  check("同一天平卡斯＋西班牙會堂：單買 600，不是 1,200", total(prg, one) === 600, String(total(prg, one)));
+  const note = run(prg, one).assumptions.find(a => a.key === "shared_ticket")?.value ?? "";
+  check("計算前提寫出哪兩個地點用同一張票，不寫成「去了兩次」", note.includes("平卡斯會堂") && note.includes("西班牙會堂") && note.includes("猶太博物館") && !run(prg, one).assumptions.some(a => a.key === "repeat_visit"), note);
+  const t = (n: number, a?: string, b?: string) => total(prg, [{ dayIndex: 1, items: [J(a)] }, { dayIndex: n, items: [J(b)] }]);
+  check("隔天去另一座會堂，在效期內：600", t(2, "pinkas", "spanish") === 600, String(t(2, "pinkas", "spanish")));
+  check("第 4 天還在效期（3 個開館日，中間隔週六）：600；第 5 天過期：1,200", t(4, "pinkas", "spanish") === 600 && t(5, "pinkas", "spanish") === 1200);
+  check("隔天又去同一座會堂：每處只能進一次，1,200", t(2, "pinkas", "pinkas") === 1200);
+  check("第 1 天排整個博物館、第 2 天排西班牙會堂：600", t(2, undefined, "spanish") === 600);
+  const far = total(ita, [{ dayIndex: 1, items: [at("tkt_SAN_MARCO_MUSEUMS")] }, { dayIndex: 6, items: [at("tkt_SAN_MARCO_MUSEUMS", "correr")] }]);
+  check("官網沒寫有效幾天（聖馬可廣場聯票）：整趟只收一次 €35", far === 35, String(far));
+  check("凡爾賽 Passport 只有當天：隔天去小特里亞農要再買，沒填日期取淡季價兩張 €54", total(getMockData("paris"), [{ dayIndex: 1, items: [at("tkt_VERSAILLES_PASSPORT")] }, { dayIndex: 2, items: [at("tkt_VERSAILLES_PASSPORT", "petit_trianon")] }]) === 54);
+  const pvp = run({ ...prg, passes: prg.passes.filter(p => p.id === "pass_ATT_PRG_PVP48") }, [{ dayIndex: 1, items: [J("pinkas"), J("spanish"), ticket("tkt_PRG_CASTLE")] }]).results.find(r => r.planId !== "baseline_pay_as_you_go");
+  check("Prague Visitor Pass 照樣涵蓋這張票：2,700", pvp?.price_total === 2700, String(pvp?.price_total));
+}
+
 console.log("\nv3.6 去這個地點常用哪張票（決定 40）［規則 2.11］");
 {
   const data = getMockData("hokkaido");
