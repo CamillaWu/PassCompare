@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp, Car } from "lucide-react";
+import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp, Car, Footprints } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
@@ -334,11 +334,13 @@ function LegChoice({ leg, id, view }: { leg: LegInput; id: string; view: LegView
   const { onPick } = useContext(LegChoiceContext);
   const { fmtIn, fmt } = useContext(TicketInfoContext);
   const title = `${leg.fromName} → ${leg.toName}`;
+  const walk = view.selected !== undefined && view.options[view.selected].walk;
   return (
     <div className="ml-0 flex items-start gap-1.5 py-1 pl-2 text-sm md:ml-2 md:pl-0 lg:ml-6">
-      <Train className="mt-1 h-3.5 w-3.5 shrink-0 text-blue-400" />
+      {walk ? <Footprints className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden /> : <Train className="mt-1 h-3.5 w-3.5 shrink-0 text-blue-400" aria-hidden />}
       <div className="min-w-0 flex-1">
-        <p className="text-slate-500">{title}</p>
+        {/* 不寫起點和終點：上下兩個項目就是（2026-12-30 Camilla：資訊太多）。給報讀軟體的還是留著 */}
+        <span className="sr-only">{title}</span>
         <LegLine id={id} title={title} view={view} fmt={fmtIn?.(view.currency) ?? fmt} onPick={onPick} />
       </div>
     </div>
@@ -1015,18 +1017,31 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
  * 每天照樣全部列出（不是一次只看一天的分頁，乙），地點才能直接從一天拖到另一天。
  * 放在捲動區外面，所以一直看得到
  */
+/**
+ * 行程實際在捲的是哪一層。桌機捲行程區自己的框；手機捲整個分頁，標題才會跟著滑走，
+ * 只有天數那一排固定在上面（2026-12-30 Camilla）
+ */
+function planScroller(root: HTMLElement | null): HTMLElement | null {
+  if (!root) return null;
+  const phone = !window.matchMedia("(min-width: 1024px)").matches;
+  return (phone && root.closest<HTMLElement>("[data-plan-scroll]")) || root.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
+}
+
 function DayTabs({ days, startDate, scrollRoot, ticketNames }: { days: ItineraryDay[]; startDate?: string; scrollRoot: React.RefObject<HTMLDivElement | null>; ticketNames?: Record<string, string> }) {
   const actions = useContext(DayActionsContext);
   const [sorting, setSorting] = useState(false);
   const [current, setCurrent] = useState<number | undefined>(days[0]?.dayIndex);
   const rowRef = useRef<HTMLDivElement>(null);
   const clickedRef = useRef<number | undefined>(undefined);
+  const barRef = useRef<HTMLDivElement>(null);
+  // 手機上天數這一排蓋在捲動區上面，要扣掉它的高度，不然跳過去時那天的標題會被蓋住
+  const covered = useCallback((vp: HTMLElement) => (barRef.current && vp.contains(barRef.current) ? barRef.current.offsetHeight : 0), []);
   useEffect(() => {
-    const vp = scrollRoot.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
+    const vp = planScroller(scrollRoot.current);
     if (!vp) return;
     // 現在看到的那天：捲動區頂端往下一點的位置落在哪一天
     const update = () => {
-      const top = vp.getBoundingClientRect().top + 48;
+      const top = vp.getBoundingClientRect().top + covered(vp) + 48;
       let cur: number | undefined = days[0]?.dayIndex;
       for (const el of vp.querySelectorAll<HTMLElement>("[data-day]")) {
         if (el.getBoundingClientRect().top <= top) cur = Number(el.dataset.day);
@@ -1042,7 +1057,7 @@ function DayTabs({ days, startDate, scrollRoot, ticketNames }: { days: Itinerary
     update();
     vp.addEventListener("scroll", update, { passive: true });
     return () => vp.removeEventListener("scroll", update);
-  }, [days, scrollRoot]);
+  }, [days, scrollRoot, covered]);
   // 亮起的那天要看得到：天數多時這排會左右捲，跟著捲過去
   // 只捲這一排（不用 scrollIntoView：它會連外層一起捲，打斷正在捲到那天的動畫）
   useEffect(() => {
@@ -1056,19 +1071,19 @@ function DayTabs({ days, startDate, scrollRoot, ticketNames }: { days: Itinerary
   const go = (d: number) => {
     clickedRef.current = d;
     setCurrent(d);
-    const vp = scrollRoot.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
+    const vp = planScroller(scrollRoot.current);
     const el = vp?.querySelector<HTMLElement>(`#day-${d}`);
     if (!vp || !el) return;
-    const target = () => vp.scrollTop + el.getBoundingClientRect().top - vp.getBoundingClientRect().top - 8;
+    const target = () => vp.scrollTop + el.getBoundingClientRect().top - vp.getBoundingClientRect().top - covered(vp) - 8;
     vp.scrollTo({ top: target(), behavior: "smooth" });
     // 捲動途中上面的內容高度可能變（交通時間載入），捲完再對齊一次
     vp.addEventListener("scrollend", () => { if (Math.abs(target() - vp.scrollTop) > 4) vp.scrollTo({ top: target() }); }, { once: true });
   };
   return (
-    <div className="flex shrink-0 items-center border-b border-slate-200/70 lg:bg-white/80">
+    <div ref={barRef} className="flex shrink-0 items-center border-b border-slate-200/70 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:bg-background lg:bg-white/80">
     <div ref={rowRef} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 lg:px-3 py-2" role="tablist" aria-label="跳到第幾天">
       {/* 寫出「跳到」、按鈕寫 DAY N 跟下面每天的標題一樣（2026-12-07 Camilla：只有數字看不懂是做什麼的） */}
-      <span className="shrink-0 text-sm text-slate-500">跳到</span>
+      <span className="hidden shrink-0 text-sm text-slate-500 lg:inline">跳到</span>
       {days.map(d => {
         const date = dayLabel(startDate, d.dayIndex)?.replace(/（.）$/, "");
         const on = d.dayIndex === current;
@@ -1260,12 +1275,12 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <TicketInfoContext.Provider value={{ info: ticketInfo, free: freeTickets, fmt: formatPrice ?? (n => `${currencySymbol}${amountText(n)}`), fmtIn: formatPriceIn }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     {/* 手機不用卡片框（2026-12-07 Camilla：桌機用框分左右兩欄；手機一次只看一個分頁，框只是佔空間、把字擠窄） */}
-    <Card className="h-full flex flex-col gap-0 py-0 shadow-none rounded-none border-0 bg-transparent lg:rounded-xl lg:border lg:bg-white/50 lg:backdrop-blur-sm lg:border-slate-200/60">
+    <Card className="lg:h-full flex flex-col gap-0 py-0 shadow-none rounded-none border-0 bg-transparent lg:rounded-xl lg:border lg:bg-white/50 lg:backdrop-blur-sm lg:border-slate-200/60">
       <DayTabs days={days} startDate={startDate} scrollRoot={scrollRoot} ticketNames={ticketNames} />
-      <CardContent ref={scrollRoot} className="flex-1 min-h-0 p-0 overflow-hidden relative">
+      <CardContent ref={scrollRoot} className="flex-1 min-h-0 p-0 lg:overflow-hidden relative">
         {/* Radix 捲動區的內層預設是 display: table，會被內容撐寬（手機上右邊被切掉），改成一般區塊 */}
         {/* 手機不顯示捲軸（2026-12-07 Camilla：捲軸蓋在最右邊，擋住刪除鍵）。手機本來就靠手指捲、不需要捲軸；桌機保留 */}
-        <ScrollArea className="h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block max-lg:[&>[data-slot=scroll-area-scrollbar]]:hidden">
+        <ScrollArea className="lg:h-full w-full [&>[data-radix-scroll-area-viewport]>div]:!block max-lg:[&>[data-slot=scroll-area-scrollbar]]:hidden">
             {/* 手機留白縮小：外框裡又有每天的框，兩層 16px 留白把名稱擠窄了 */}
             <div className="px-0 py-2 lg:p-4 space-y-5 pb-20"> {/* pb-20 for bottom space */}
                 {/* 桌機放左欄（2026-12-08 Camilla：右邊行程要盡量多顯示地點），這裡只給手機 */}

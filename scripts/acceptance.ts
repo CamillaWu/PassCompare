@@ -1218,6 +1218,22 @@ console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.1,
   const v3 = buildLegViews({ legs: three, plan: bestPlan(o3.results)!, goals: pickGoals(o3.results, o3.alternatives)!, support: o3.legSupport, data: it })[legKeys(three)[0]];
   check("三個方案都沒用到的車不列", v3.options.length === 3 && v3.choices.length === 2 && !v3.choices.some(c => c.option === 2), choicesOf(v3));
   check("只有一種車：沒得換", Object.values(buildLegViews({ legs: trip().map(l => ({ ...l, options: [l.options[0]] })), plan: bestPlan(only.results)!, goals: pickGoals(only.results, only.alternatives)!, support: only.legSupport, data: it })).every(v => v.choices.length === 1));
+  // 換車只在票價查得到的路段出現（決定 112）
+  const viewsOf = (legs: LegInput[], o: ReturnType<typeof run>, plan: ReturnType<typeof run>["results"][number]) => {
+    const v = buildLegViews({ legs, plan, goals: pickGoals(o.results, o.alternatives)!, support: o.legSupport, data: it });
+    return legKeys(legs).map(k => v[k]);
+  };
+  check("高鐵查不到票價：看最省錢或最省時間都沒有「換車」", [bestPlan(nf.results)!, nf.alternatives.fast!].every(p => viewsOf(noFare, nf, p).every(v => v.choices.length < 2)), viewsOf(noFare, nf, bestPlan(nf.results)!).map(choicesOf).join("｜"));
+  // 只有一段查不到：另一段照樣能換
+  const half = trip().map((l, i) => (i ? l : { ...l, options: [{ ...l.options[0], fare: undefined }, l.options[1]] }));
+  const hf = run(it, days, undefined, half);
+  const hfViews = viewsOf(half, hf, hf.alternatives.fast!);
+  check("只有第一段高鐵查不到票價：第一段不能換、第二段照樣能換", hfViews[0].choices.length < 2 && hfViews[1].choices.length === 2, hfViews.map(choicesOf).join("｜"));
+  // 標籤說清楚為什麼有通票能搭還要付錢（2026-12-30 Camilla：看到「2 種通票可搭」，價格卻沒變）
+  check("看最省時間：高鐵有通票能搭，但單買比較便宜", viewsOf(trip(), out, fast!)[0].singleCheaper === true);
+  check("這段已經由通票涵蓋：不寫單買比較便宜", v0.singleCheaper === false);
+  check("看比較表裡的其他買法：不是算過最便宜的，不寫", viewsOf(trip(), out, out.results.find(r => r.planId === "baseline_pay_as_you_go")!)[0].singleCheaper === false);
+  check("有車票查不到票價：比不出來，不寫", viewsOf(noFare, nf, nf.alternatives.fast!)[0].singleCheaper === false);
   const twice = [...trip(), trip()[0]];
   check("同一天同樣的路走兩次，選的車分開記", new Set(legKeys(twice)).size === 3);
   const tw = bestPlan(run(it, days, undefined, twice).results)!;

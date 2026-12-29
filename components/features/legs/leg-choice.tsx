@@ -45,7 +45,8 @@ export function LegLine({ id, title, view, fmt, onPick }: {
             <span><span className="font-medium">{o.label}</span> <span className="whitespace-nowrap">{o.minutes} 分鐘</span></span>
             {/* 通票已含就只寫票名；打折票還要付錢，票名後面要接金額 */}
             {view.coveredBy.map(n => <span key={n} className={cn(CHIP, "bg-teal-700 text-white")}><Ticket className="h-3 w-3 shrink-0" />{n}</span>)}
-            {(view.coveredBy.length === 0 || (view.paid ?? 0) > 0) && <span suppressHydrationWarning>{priceOf(o, true, view, fmt)}</span>}
+            {/* 走路不寫「不用錢」：本來就知道，少幾個字 */}
+            {!o.walk && (view.coveredBy.length === 0 || (view.paid ?? 0) > 0) && <span suppressHydrationWarning>{priceOf(o, true, view, fmt)}</span>}
           </>
         ) : <span className="text-slate-500">查不到路線</span>}
       </span>
@@ -150,6 +151,11 @@ function ChoiceRow({ o, on, view, fmt, label, onPick }: {
         <div className="mt-1 flex flex-wrap items-center gap-1 pl-[22px] text-xs text-slate-500">
           {included
             ? view.coveredBy.map(n => <span key={n} className={cn(CHIP, "bg-teal-700 text-white")}><Ticket className="h-3 w-3 shrink-0" />已含在 {n}</span>)
+            : on && view.singleCheaper
+              ? <>
+                  <span className="text-slate-600">有通票能搭，但整趟算起來單買比較便宜</span>
+                  <InfoTip label="哪幾種通票能搭" align="left">能搭的通票：{o.covered.join("、")}</InfoTip>
+                </>
             : usable.length === 1
               ? <span className={cn(CHIP, "border border-teal-200 bg-teal-50 text-teal-800")}><Ticket className="h-3 w-3 shrink-0" />{usable[0]} {o.covered.length ? "可搭" : "有折扣"}</span>
               : usable.length > 1

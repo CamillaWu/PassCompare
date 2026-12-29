@@ -1458,7 +1458,7 @@ const AREA_RADIUS_KM = 30;
  * 長途段（規則 4.21）：起點到終點直線超過 30 公里。市區單程票價只能拿來估市區的車，拿來估高鐵會差幾十倍。
  * 跟「離適用城市多遠」用同一個半徑，不多一個數字。沒有座標時不知道多遠，照舊當市區
  */
-function isLongLeg(leg: LegInput): boolean {
+export function isLongLeg(leg: LegInput): boolean {
   if (leg.from?.lat === undefined || leg.from.lng === undefined || leg.to?.lat === undefined || leg.to.lng === undefined) return false;
   return distanceKm({ lat: leg.from.lat, lng: leg.from.lng }, { lat: leg.to.lat, lng: leg.to.lng }) > AREA_RADIUS_KM;
 }

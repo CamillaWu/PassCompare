@@ -1,4 +1,5 @@
 import type { ComparisonResult, LegInput, LegOption, LegSupport, SearchResults } from "../types/schema";
+import { isLongLeg } from "../algorithm/pricing-engine";
 import { zhGroupName } from "./display-names";
 import { passName, type GoalKey, type Goals } from "./goals";
 
@@ -24,6 +25,11 @@ export interface LegView {
   /** 正在看的方案在這段付多少、由哪幾張票涵蓋 */
   paid?: number;
   coveredBy: string[];
+  /**
+   * 有通票能搭這班車，但整趟算起來單買比較便宜（2026-12-30 Camilla：看到「2 種通票可搭」，價格卻沒變，看不懂）。
+   * 只有確定比過才是 true：看的是引擎挑出來的方案、沒有查不到的票價、能搭的票規則都算得了
+   */
+  singleCheaper: boolean;
   /**
    * 「換車」列哪幾種：只有最省錢、折衷、最省時間搭的車，和它是哪個方案的（2026-12-30 Camilla：
    * 先想好三個方案各搭什麼車再顯示，不要每種車都列）。goals 空的＝正在看的其他買法搭的
@@ -92,11 +98,15 @@ function optionView(o: LegOption, s: LegSupport["options"][number] | undefined, 
 }
 
 export function buildLegViews(input: {
-  legs: LegInput[]; plan: ComparisonResult; goals: Pick<Goals, "cheap" | "balanced" | "fast">; support: LegSupport[]; data: SearchResults;
+  legs: LegInput[]; plan: ComparisonResult; goals: Pick<Goals, "cheap" | "balanced" | "fast" | "custom">; support: LegSupport[]; data: SearchResults;
 }): Record<string, LegView> {
   const { legs, plan, goals, support, data } = input;
   const keys = legKeys(legs);
   const out: Record<string, LegView> = {};
+  // 「單買比較便宜」只有引擎挑過最便宜買法的方案才說得準；比較表裡的其他買法、有長途車票查不到票價的都不算
+  // （市區的車本來就拿單程票價估，差不多準）
+  const settled = !plan.unpriced && !plan.legs.some(l => l.fareUnknown && legs[l.leg] && isLongLeg(legs[l.leg]))
+    && [goals.cheap, goals.balanced, goals.fast, goals.custom].some(g => g?.planId === plan.planId);
   legs.forEach((leg, i) => {
     if (leg.drive || leg.status !== "ok" || leg.options.length === 0 || leg.estimatedFrom) return;
     const used = plan.legs.find(l => l.leg === i);
@@ -110,13 +120,22 @@ export function buildLegViews(input: {
     };
     for (const g of ["cheap", "balanced", "fast"] as const) add(goals[g]?.legs.find(l => l.leg === i)?.option, g);
     add(used?.option);
+    const options = leg.options.map((o, k) => optionView(o, s?.options[k], data));
+    // 至少兩種車查得到票價才能換（決定 112）：沒有票價比不出多付多少，給了選擇也幫不上忙
+    const priced = (c: { option: number }) => options[c.option].fare !== undefined;
+    const swappable = choices.filter(priced).length > 1;
+    const now = used?.option === undefined ? undefined : s?.options[used.option];
     out[keys[i]] = {
-      options: leg.options.map((o, k) => optionView(o, s?.options[k], data)),
+      options,
       ...(used?.option === undefined ? {} : { selected: used.option }),
       // 查不到票價、沒算進總價的段不寫「先估多少」（規則 4.22）
       ...(used && !plan.unpriced?.legs.includes(used.leg) ? { paid: used.paid } : {}),
       coveredBy: (used?.coveredBy ?? []).map(id => passName(data, id)),
-      choices,
+      // 正在搭的那班就算查不到票價也要列，不然小視窗沒有一列是亮的
+      choices: choices.filter(c => c.option === used?.option || (swappable && priced(c))),
+      // 條款有規則還沒辦法算的票，引擎不會推薦，不能說它比較貴
+      singleCheaper: settled && !!used && used.coveredBy === undefined && !!now?.covered.length
+        && now.covered.every(id => !data.passes.find(p => p.id === id)?.flags.includes("RULE_NOT_MODELLED")),
     };
   });
   return out;
