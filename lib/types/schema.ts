@@ -36,13 +36,14 @@ import { z } from "zod";
  *  - v3.33（決定 70）：涵蓋範圍加 geo_area（地理範圍），資料包加範圍表 geoAreas；範圍只寫行政區或只有區域圖的票改用它
  *  - v3.33.1（2026-12-12 程式審查）：欄位不變；time_window 的時刻限 HH:MM
  *  - v3.34（決定 73，2026-12-16）：排除項目 surcharge 可填 fee（每趟訂位費），涵蓋的車段算「通票＋訂位費」
+ *  - v3.36（決定 100，2026-12-30）：applicableArea 加 wholeNetwork（全路網可用）；離適用城市 30 公里外的長途段照通票範圍判斷，修正決定 60
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.35.0";
+export const CONTRACT_VERSION = "3.36.0";
 
 // ==========================================
 // 出處與旗標
@@ -789,7 +790,15 @@ export const PassSchema = z.object({
   transportCoverage: TransportCoverageSchema.optional(),
   purchaseNotes: PurchaseNotesSchema.optional(),
   /** 在哪些城市有效（5C）。沒填代表整個搜尋結果都有效 */
-  applicableArea: z.object({ cities: z.array(z.string()), region: z.string().optional() }).optional(),
+  applicableArea: z.object({
+    cities: z.array(z.string()),
+    region: z.string().optional(),
+    /**
+     * 全路網可用（v3.36，決定 100）：對過條款，寫的「全線」是真的全線，離適用城市很遠的長途段也能用。
+     * areas 是資料包 geoAreas 的編號（國界），起點終點都在裡面才算；空的＝不用限制。沒有這欄＝照決定 60 擋在 30 公里內
+     */
+    wholeNetwork: z.object({ areas: z.array(z.string()) }).optional(),
+  }).optional(),
   rawTerms: z.string().optional(),
   /** 購買管道（v3.4，決定 35），取代 v3.3 的 buyUrl */
   purchaseChannels: z.array(PurchaseChannelSchema).optional(),
