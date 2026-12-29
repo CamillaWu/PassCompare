@@ -41,6 +41,7 @@ import { NEWYORK_DATA } from "./newyork";
 import { PARIS_DATA } from "./paris";
 import { AMSTERDAM_DATA } from "./amsterdam";
 import { BARCELONA_DATA } from "./barcelona";
+import { LISBON_DATA } from "./lisbon";
 import { BUDAPEST_DATA } from "./budapest";
 import { PRAGUE_DATA } from "./prague";
 import { TOKYO_GRUTTO_ATTRACTIONS } from "./tokyo-grutto-attractions";
@@ -833,6 +834,9 @@ const MOCK_DB: Record<string, CityData> = {
   阿姆斯特丹: AMSTERDAM_DATA,
   barcelona: BARCELONA_DATA,
   巴塞隆納: BARCELONA_DATA,
+  // 里斯本（含辛特拉、卡斯卡伊斯）2026-12-30 接上（通票對話讀兩次、景點官網價）
+  lisbon: LISBON_DATA,
+  里斯本: LISBON_DATA,
   // 布達佩斯、布拉格 2026-12-16 接上（通票對話讀＋API 盲讀核對、景點官網價）。兩國不同貨幣，分成兩個地區
   budapest: BUDAPEST_DATA,
   布達佩斯: BUDAPEST_DATA,
@@ -870,7 +874,7 @@ function countSources(data: CityData): number {
 // 布達佩斯、布拉格 2026-12-16 加入：13 張通票對話讀官方條款（程式檢查通過）＋Claude API 盲讀核對、門票官網價、交通用 Google（同巴黎做法）
 // 首爾 2026-12-22 加入：通票讀 Discover Seoul Pass 官方條款；11 個景點門票都有官方出處（N首爾塔、西大門刑務所官網打不開，改用首爾市官方觀光網與市府新聞）
 // 福岡 2026-12-22 加入：通票讀官方條款、門票官網價；座標改用國土地理院地址檢索與國土數值情報核對（不用 Google 座標，條款不准）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, SEOUL_DATA, FUKUOKA_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, TOKYO_DATA, NAGOYA_DATA, KUMAMOTO_DATA, SWITZERLAND_DATA, OKINAWA_DATA, AMSTERDAM_DATA, BARCELONA_DATA, BUDAPEST_DATA, PRAGUE_DATA]);
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, SEOUL_DATA, FUKUOKA_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, TOKYO_DATA, NAGOYA_DATA, KUMAMOTO_DATA, SWITZERLAND_DATA, OKINAWA_DATA, AMSTERDAM_DATA, BARCELONA_DATA, LISBON_DATA, BUDAPEST_DATA, PRAGUE_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
 /**

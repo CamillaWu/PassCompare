@@ -510,10 +510,13 @@ export function toLegOptions(routes: RoutesApiRoute[]): LegOption[] {
           ...withStops(googleStop(s.transitDetails?.stopDetails?.departureStop), googleStop(s.transitDetails?.stopDetails?.arrivalStop)),
         };
       });
-    const fareUnits = r.travelAdvisory?.transitFare?.units;
+    // 票價分成整數（units）與小數（nanos，十億分之一）兩欄。2026-12-30 前只讀整數，€1.90 會變成 €1、
+    // 不到 1 元的會整個不見，歐美地區的自付車資因此算太低
+    const f = r.travelAdvisory?.transitFare;
+    const fare = f && (f.units !== undefined || f.nanos !== undefined) ? Math.round((Number(f.units ?? 0) + (f.nanos ?? 0) / 1e9) * 100) / 100 : undefined;
     return {
       minutes: Math.round(seconds(r.duration) / 60),
-      ...(fareUnits !== undefined ? { fare: Number(fareUnits) } : {}),
+      ...(fare !== undefined ? { fare } : {}),
       steps,
     };
   });
