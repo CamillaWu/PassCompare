@@ -266,7 +266,7 @@ export const SAPPORO_FURANO_AREA: Pass = PassSchema.parse({
     ],
     "region": "北海道"
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。新千歲機場、札幌、小樽、旭川、美瑛、富良野一帶 JR 北海道連續 4 天（不含 TOMAMU）；不含 JR 北海道巴士、札幌市電與地下鐵。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/opus-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。新千歲機場、札幌、小樽、旭川、美瑛、富良野一帶 JR 北海道連續 4 天（不含 TOMAMU、ROYCE’Town）；不含 JR 北海道巴士、札幌市電與地下鐵。",
   "review": {
     "model": "claude-session/opus-5.5",
     "checkedAt": "2026-12-29T18:24:35.046Z",
