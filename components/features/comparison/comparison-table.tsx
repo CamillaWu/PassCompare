@@ -183,9 +183,9 @@ function PlanCard({ plan, fmt, twd, defaultOpen, flat, originalOf }: { plan: Com
             {/* 交通時間（模組 5B）：跟每段都挑最快的走法比，多花幾分鐘 */}
             {plan.transportMinutes !== undefined && (
               <span className="text-xs text-slate-500">
-                搭車 {plan.transportMinutes} 分
+                搭車 {plan.transportMinutes} 分鐘
                 {plan.fastestTransportMinutes !== undefined && plan.transportMinutes > plan.fastestTransportMinutes
-                  ? `（比最快多 ${plan.transportMinutes - plan.fastestTransportMinutes} 分）`
+                  ? `（比最快多 ${plan.transportMinutes - plan.fastestTransportMinutes} 分鐘）`
                   : "（最快）"}
               </span>
             )}

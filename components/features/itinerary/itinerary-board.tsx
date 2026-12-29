@@ -262,7 +262,7 @@ function legSummary(leg: LegInput): string {
   const fastest = [...leg.options].sort((a, b) => a.minutes - b.minutes)[0];
   const how = fastest.steps.length ? fastest.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行";
   const more = leg.options.length > 1 ? `・另有 ${leg.options.length - 1} 種走法` : "";
-  return `${how}・${fastest.minutes} 分${more}`;
+  return `${how}・${fastest.minutes} 分鐘${more}`;
 }
 
 /** 估算走法只有一種（lib/transport/access.ts）：寫出拼出來的線 */
@@ -300,7 +300,7 @@ function legShort(leg: LegInput): string {
   const fastest = [...leg.options].sort((a, b) => a.minutes - b.minutes)[0];
   const names = fastest.steps.map(s => s.lineName || s.operatorName);
   const how = names.length === 0 ? "步行" : names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 段`;
-  return `${fastest.minutes} 分・${how}`;
+  return `${fastest.minutes} 分鐘・${how}`;
 }
 
 /** 每種走法一行，展開後用 */
@@ -308,7 +308,7 @@ function legOptions(leg: LegInput): string[] {
   if (leg.status !== "ok" || leg.options.length === 0) return [];
   if (leg.estimatedFrom === "access") return [`${estimatedHow(leg)}・暫時查不到路線，依景點官網的到達路線估算，時間與轉車不準`];
   return [...leg.options].sort((a, b) => a.minutes - b.minutes)
-    .map(o => `${o.steps.length ? o.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行"}・${o.minutes} 分`);
+    .map(o => `${o.steps.length ? o.steps.map(s => s.lineName || s.operatorName).join(" → ") : "步行"}・${o.minutes} 分鐘`);
 }
 
 /**
@@ -520,7 +520,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       <select value={m} onChange={e => onSetStayMinutes(dayIndex, item.instanceId, h * 60 + Number(e.target.value))} className={selectCls} aria-label="停留幾分鐘（選填）">
         {STAY_MINUTES.map(x => <option key={x} value={x}>{x}</option>)}
       </select>
-      分
+      分鐘
     </span>
   ) : null;
 
@@ -692,10 +692,10 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   );
 }
 
-/** 「1 小時 30 分」「45 分」 */
+/** 「1 小時 30 分鐘」「45 分鐘」。時間一律寫完整的「分鐘」（2026-12-30 Camilla） */
 function stayText(min: number): string {
   const h = Math.floor(min / 60), m = min % 60;
-  return [h ? `${h} 小時` : "", m ? `${m} 分` : ""].filter(Boolean).join(" ");
+  return [h ? `${h} 小時` : "", m ? `${m} 分鐘` : ""].filter(Boolean).join(" ");
 }
 
 /** 常用的停留時間：一點就好，不用轉兩個選單；其他長度再用下面的小時、分鐘 */
@@ -724,7 +724,7 @@ function StaySheet({ name, minutes, onPick, onClose }: { name: string; minutes: 
           <select value={m} onChange={e => onPick(h * 60 + Number(e.target.value))} className="rounded border border-slate-200 px-2 py-1" aria-label="停留幾分鐘">
             {STAY_MINUTES.map(x => <option key={x} value={x}>{x}</option>)}
           </select>
-          分
+          分鐘
         </div>
         <div className="flex gap-2 pt-1">
           {minutes > 0 && <button onClick={() => { onPick(0); onClose(); }} className="flex-1 rounded-lg py-2 text-sm text-slate-500">清除</button>}

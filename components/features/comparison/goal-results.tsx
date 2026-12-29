@@ -53,7 +53,7 @@ function GoalTabs({ goals, goal, picked, baseline, fmt, onPick, size }: {
   const subOf = (g: GoalKey) => {
     const r = goals[g];
     return !r ? "地點不到兩個，或查不到路線，算不出搭車時間"
-      : g === "fast" ? (r.planId === goals.cheap.planId ? "跟最省錢一樣" : `搭車 ${r.transportMinutes} 分`)
+      : g === "fast" ? (r.planId === goals.cheap.planId ? "跟最省錢一樣" : `搭車 ${r.transportMinutes} 分鐘`)
       : g === "simple" ? purchaseText(r)
       : baseline && baseline.price_total > r.price_total ? `比全部單買省 ${fmt(baseline.price_total - r.price_total)}` : "全部單買最划算";
   };

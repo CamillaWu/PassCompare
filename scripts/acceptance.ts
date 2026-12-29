@@ -320,7 +320,7 @@ console.log("\n5A 規則：限時段免費的設施照推算到達時刻算（�
   check("收據寫「15:00 前入場才免費，推算約 15:15 到」，不標 RULE_NOT_MODELLED",
     JSON.stringify(lateUmeda).includes("15:00 前入場才免費，推算約 15:15 到") && !lateUmeda.flags.includes("RULE_NOT_MODELLED"), JSON.stringify(lateUmeda));
   const edge = amazingOf("14:10").components.find(c => c.id === "tkt_UMEDA_SKY")!;
-  check("約 14:40 到（15:00 前，但在 30 分緩衝裡）：不算，收據講明是緩衝", edge.subtotal === 1500 && JSON.stringify(edge).includes("離 15:00 不到 30 分"), JSON.stringify(edge.notes));
+  check("約 14:40 到（15:00 前，但在 30 分鐘緩衝裡）：不算，收據講明是緩衝", edge.subtotal === 1500 && JSON.stringify(edge).includes("離 15:00 不到 30 分鐘"), JSON.stringify(edge.notes));
 }
 
 // ------------------------------------------------------------
@@ -969,7 +969,7 @@ console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外�
     const slow = only("italy", "pass_RAIL_ITA_IIT3", [manual(0, roma, firenze), manual(1, firenze, venezia)]);
     const part = slow?.components.find(c => c.name.startsWith("交通路段"));
     check("Italia in Tour：羅馬→佛羅倫斯→威尼斯用手寫火車，免費的是區域車（268、251 分），不是高鐵（96、134 分）",
-      part?.subtotal === 0 && part.details.some(t => t.includes("268 分")) && part.details.some(t => t.includes("251 分")) && !part.details.some(t => t.includes("Frecciarossa")), JSON.stringify(part?.details));
+      part?.subtotal === 0 && part.details.some(t => t.includes("268 分鐘")) && part.details.some(t => t.includes("251 分鐘")) && !part.details.some(t => t.includes("Frecciarossa")), JSON.stringify(part?.details));
     eq("Italia in Tour：羅馬直達威尼斯只有高鐵，自付 €99", paid("italy", "pass_RAIL_ITA_IIT3", [manual(2, roma, venezia)]), 99);
   }
   eq("ACTV 1 天：梅斯特雷→威尼斯本島，區域車涵蓋", paid("italy", "pass_TRN_VCE_1D", [far("Trenitalia", mestre, venezia, 1.45, "Regionale 2714")]), 0);
@@ -3317,7 +3317,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const mc = morning?.components.find(c => c.id === "pass_ATT_SZG_CARD24");
     check("一早開卡照舊：不寫開卡時刻、只寫「用在第 1 天」", !!mc && mc.notes!.includes("用在第 1 天") && !mc.notes!.includes("開始用"), mc?.notes);
     const out = trip("09:00");
-    check("計算前提寫推算方法與 2 小時緩衝", out.assumptions.some(x => x.key === "hours_to_days" && x.value.includes("N−2 小時") && x.value.includes("90 分")), JSON.stringify(out.assumptions.find(x => x.key === "hours_to_days")));
+    check("計算前提寫推算方法與 2 小時緩衝", out.assumptions.some(x => x.key === "hours_to_days" && x.value.includes("N−2 小時") && x.value.includes("90 分鐘")), JSON.stringify(out.assumptions.find(x => x.key === "hours_to_days")));
     // 路段的推算出發時刻：跟引擎同一套（出發 10:00、停 60 分、車程先估 30 分）
     const reqs = buildLegRequests([{ dayIndex: 1, startTime: "10:00", lodging: { name: "薩爾斯堡飯店", lat: 47.8095, lng: 13.0550 }, items: [stay("tkt_MOZART_BIRTHPLACE", 60), stay("tkt_HELLBRUNN", 60)] }], d, "2027-05-28", new Date("2026-12-08T00:00:00Z"));
     check("路段出發時刻：飯店 10:00、莫札特 11:30、海爾布倫宮 13:00", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 690, 780]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
@@ -4333,7 +4333,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const comp = p1?.components.find(c => c.id === "pass_TRN_TEST_HOURS");
     check("通票說明寫「限 09:00～16:00 上車或入場」", !!comp?.notes?.includes("限 09:00～16:00 上車或入場"), comp?.notes);
     const out1 = run({ ...data, passes: [offPeak] }, days(1), undefined, legs);
-    check("計算前提寫時刻是推算的、留 30 分", out1.assumptions.some(a => a.key === "hours_of_use" && a.value.includes("30 分")), JSON.stringify(out1.assumptions.find(a => a.key === "hours_of_use")));
+    check("計算前提寫時刻是推算的、留 30 分鐘", out1.assumptions.some(a => a.key === "hours_of_use" && a.value.includes("30 分鐘")), JSON.stringify(out1.assumptions.find(a => a.key === "hours_of_use")));
     check("沒有時段的票不寫這條前提", !run({ ...data, passes: [makePass({})] }, days(1), undefined, legs).assumptions.some(a => a.key === "hours_of_use"));
 
     const bayern = makePass({ dayBoundary: "03:00", hoursOfUse: [{ from: "09:00", weekdays: [1, 2, 3, 4, 5] }, {}] });
