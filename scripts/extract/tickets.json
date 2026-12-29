@@ -7070,5 +7070,460 @@
       }
     ],
     "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "kz_city_1day": {
+    "name": "金沢市内1日フリー乗車券",
+    "focus": "同一頁介紹很多巴士，只填「金沢市内1日フリー乗車券」大人這一張（不是燈光巴士專用券）。路線圖檔是 PDF 的文字層，順序會跳；圖上紅框是可用範圍，文字層看不出哪些站在框內。",
+    "files": [
+      {
+        "id": "kabus",
+        "tier": "terms",
+        "name": "金沢観光におすすめのバス｜金沢市観光協会",
+        "url": "https://www.kanazawa-kankoukyoukai.or.jp/support/detail_187.html",
+        "file": "【F8 金澤】觀光協會 巴士與一日券（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "route",
+        "tier": "official_other",
+        "name": "金沢市内ルートマップ（バス１日乗車券，2025-04 版）｜金沢市観光協会",
+        "url": "https://www.kanazawa-kankoukyoukai.or.jp/lsc/upfile/articleDetail/0000/0760/760_1_file.pdf",
+        "file": "【F8 金澤】市内1日フリー乗車券 路線圖文字層（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "vk",
+        "tier": "official_other",
+        "name": "Getting around Kanazawa｜VISIT KANAZAWA",
+        "url": "https://visitkanazawa.jp/en/getting-around-kanazawa",
+        "file": "【F8 金澤】Getting around Kanazawa（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_tabiwa_kanazawa": {
+    "name": "金沢tabiwaパス",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_kanazawa",
+        "tier": "terms",
+        "name": "金沢tabiwaパス｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=J0001400",
+        "file": "【F8 金澤】tabiwa購票頁 金沢tabiwaパス（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_bunka_no_mori": {
+    "name": "文化の森おでかけパス（Kanazawa Cultural Zone Pass）",
+    "focus": "只填大人一張。設施表同時有「入場フリー」與「優待」，同一館不同展覽可能不同。頁面有寫休館或沒有對象展覽的期間要記。金沢文化振興財団那頁是另一種票，只用來查各館休館。",
+    "files": [
+      {
+        "id": "odk",
+        "tier": "terms",
+        "name": "文化の森おでかけパス",
+        "url": "https://odekakepass.hot-ishikawa.jp/index.html",
+        "file": "【F8 金澤】文化の森おでかけパス（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "odkfac",
+        "tier": "official_other",
+        "name": "「文化の森おでかけパス」対象施設",
+        "url": "https://odekakepass.hot-ishikawa.jp/facility/index.html",
+        "file": "【F8 金澤】文化の森おでかけパス 設施（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "mus",
+        "tier": "terms",
+        "name": "共通観覧券｜金沢文化振興財団",
+        "url": "https://www.kanazawa-museum.jp/passport/index.html",
+        "file": "【F8 金澤】文化施設共通觀覽券（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_museum_1day": {
+    "name": "金沢市文化施設共通観覧券 1DAYパスポート",
+    "focus": "同一頁有 1DAY、3 日、年間三種，只填「1DAYパスポート」。",
+    "files": [
+      {
+        "id": "mus",
+        "tier": "terms",
+        "name": "共通観覧券｜金沢文化振興財団",
+        "url": "https://www.kanazawa-museum.jp/passport/index.html",
+        "file": "【F8 金澤】文化施設共通觀覽券（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "musguide",
+        "tier": "official_other",
+        "name": "金沢文化振興財団 ミュージアムガイド（令和8～9年 冬，12～2月）",
+        "url": "https://www.kanazawa-museum.jp/",
+        "file": "【F8 金澤】文化振興財團 博物館指南文字層（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "kadisc",
+        "tier": "terms",
+        "name": "割引券・共通券｜金沢市観光協会",
+        "url": "https://www.kanazawa-kankoukyoukai.or.jp/support/detail_3.html",
+        "file": "【F8 金澤】觀光協會 割引券與共通券（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_museum_3day": {
+    "name": "金沢市文化施設共通観覧券 3日間パスポート",
+    "focus": "同一頁有 1DAY、3 日、年間三種，只填「3日間パスポート」。",
+    "files": [
+      {
+        "id": "mus",
+        "tier": "terms",
+        "name": "共通観覧券｜金沢文化振興財団",
+        "url": "https://www.kanazawa-museum.jp/passport/index.html",
+        "file": "【F8 金澤】文化施設共通觀覽券（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "musguide",
+        "tier": "official_other",
+        "name": "金沢文化振興財団 ミュージアムガイド（令和8～9年 冬，12～2月）",
+        "url": "https://www.kanazawa-museum.jp/",
+        "file": "【F8 金澤】文化振興財團 博物館指南文字層（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "kadisc",
+        "tier": "terms",
+        "name": "割引券・共通券｜金沢市観光協会",
+        "url": "https://www.kanazawa-kankoukyoukai.or.jp/support/detail_3.html",
+        "file": "【F8 金澤】觀光協會 割引券與共通券（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_kenrokuen_plus1": {
+    "name": "兼六園・文化施設共通利用券（兼六園＋1）",
+    "focus": "觀光協會那頁有很多種券，只填「兼六園＋1」（兼六園・文化施設共通利用券）大人這一張。文化の森那頁是另一種票，只用來查各館休館。",
+    "files": [
+      {
+        "id": "kadisc",
+        "tier": "terms",
+        "name": "割引券・共通券｜金沢市観光協会",
+        "url": "https://www.kanazawa-kankoukyoukai.or.jp/support/detail_3.html",
+        "file": "【F8 金澤】觀光協會 割引券與共通券（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "k1flyer",
+        "tier": "official_other",
+        "name": "兼六園・文化施設共通利用券 チラシ｜石川県",
+        "url": "https://www.kanazawa-kankoukyoukai.or.jp/lsc/upfile/articleDetail/0000/0013/13_1_file.pdf",
+        "file": "【F8 金澤】兼六園文化施設共通利用券 傳單文字層（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "odk",
+        "tier": "terms",
+        "name": "文化の森おでかけパス",
+        "url": "https://odekakepass.hot-ishikawa.jp/index.html",
+        "file": "【F8 金澤】文化の森おでかけパス（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_gokayama_shirakawago": {
+    "name": "五箇山・白川郷フリーきっぷ",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_gokashira",
+        "tier": "terms",
+        "name": "五箇山白川郷｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3003900",
+        "file": "【F8 金澤】tabiwa購票頁 五箇山白川郷（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_gokayama": {
+    "name": "五箇山フリーきっぷ",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_goka",
+        "tier": "terms",
+        "name": "五箇山｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3003800",
+        "file": "【F8 金澤】tabiwa購票頁 五箇山（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_nanto_sekaiisan": {
+    "name": "南砺・金沢フリーきっぷ＋世界遺産バス",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_nansekai",
+        "tier": "terms",
+        "name": "南砺金沢世界遺産バス｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3005100",
+        "file": "【F8 金澤】tabiwa購票頁 南砺金沢世界遺産バス（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_nanto_kanazawa": {
+    "name": "南砺・金沢フリーきっぷ",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_nanto",
+        "tier": "terms",
+        "name": "南砺金沢｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3000600",
+        "file": "【F8 金澤】tabiwa購票頁 南砺金沢（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_ir_kurikara": {
+    "name": "IRいしかわ鉄道 1日フリー 金沢～倶利伽羅",
+    "focus": "只填大人一張。IR 官網那頁有好幾種券，只看金沢～倶利伽羅區間這一張。",
+    "files": [
+      {
+        "id": "tw_irkuri",
+        "tier": "terms",
+        "name": "IR金沢倶利伽羅｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3000800",
+        "file": "【F8 金澤】tabiwa購票頁 IR金沢倶利伽羅（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "irplan",
+        "tier": "official_other",
+        "name": "企画きっぷ｜IRいしかわ鉄道",
+        "url": "https://www.ishikawa-railway.jp/ticket/ticket_plan/",
+        "file": "【F8 金澤】IRいしかわ鉄道 お得なきっぷ（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_ir_daishoji": {
+    "name": "IRいしかわ鉄道 1日フリー 大聖寺～金沢",
+    "focus": "只填大人一張。IR 官網那頁有好幾種券，只看大聖寺～金沢區間這一張。",
+    "files": [
+      {
+        "id": "tw_irdai",
+        "tier": "terms",
+        "name": "IR大聖寺金沢｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3000900",
+        "file": "【F8 金澤】tabiwa購票頁 IR大聖寺金沢（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "irplan",
+        "tier": "official_other",
+        "name": "企画きっぷ｜IRいしかわ鉄道",
+        "url": "https://www.ishikawa-railway.jp/ticket/ticket_plan/",
+        "file": "【F8 金澤】IRいしかわ鉄道 お得なきっぷ（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_ir_all": {
+    "name": "IRいしかわ鉄道 1日フリー 全線",
+    "focus": "只填大人一張。IR 官網那頁有好幾種券，只看全線這一張。",
+    "files": [
+      {
+        "id": "tw_irall",
+        "tier": "terms",
+        "name": "IR全線｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3001000",
+        "file": "【F8 金澤】tabiwa購票頁 IR全線（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "irplan",
+        "tier": "official_other",
+        "name": "企画きっぷ｜IRいしかわ鉄道",
+        "url": "https://www.ishikawa-railway.jp/ticket/ticket_plan/",
+        "file": "【F8 金澤】IRいしかわ鉄道 お得なきっぷ（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_ainokaze_ir_1day": {
+    "name": "あいの風・IR 1日フリーきっぷ",
+    "focus": "只填大人一張。兩家鐵道的官網都有這張，也都有別的券，只看「あいの風・IR 1日フリーきっぷ」。",
+    "files": [
+      {
+        "id": "aino",
+        "tier": "terms",
+        "name": "企画きっぷ｜あいの風とやま鉄道",
+        "url": "https://ainokaze.co.jp/ticket/plan",
+        "file": "【F8 金澤】あいの風とやま鉄道 お得なきっぷ（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "irterms",
+        "tier": "terms",
+        "name": "企画きっぷ｜IRいしかわ鉄道",
+        "url": "https://www.ishikawa-railway.jp/ticket/ticket_plan/",
+        "file": "【F8 金澤】IRいしかわ鉄道 お得なきっぷ（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_hokuriku_3ken_2day": {
+    "name": "あいの風・IR・ハピライン連携北陸３県２Dayパス",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_3ken",
+        "tier": "terms",
+        "name": "北陸3県2Day｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3002300",
+        "file": "【F8 金澤】tabiwa購票頁 北陸3県2Day（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_hokuriku_odekake": {
+    "name": "北陸おでかけtabiwaパス",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_hokuriku",
+        "tier": "terms",
+        "name": "北陸おでかけtabiwa｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=J0001100",
+        "file": "【F8 金澤】tabiwa購票頁 北陸おでかけtabiwa（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_kanazawa_noto": {
+    "name": "金沢能登tabiwaパス",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_noto",
+        "tier": "terms",
+        "name": "金沢能登おでかけパス｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=J0001500",
+        "file": "【F8 金澤】tabiwa購票頁 金沢能登おでかけパス（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "noto",
+        "tier": "official_other",
+        "name": "運賃表｜のと鉄道",
+        "url": "https://nototetsu.jp/fare/",
+        "file": "【F8 金澤】のと鉄道 運賃表（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_toyama_2day": {
+    "name": "とやま周遊2dayパス",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_toyama2",
+        "tier": "terms",
+        "name": "とやま周遊2day｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=J0001600",
+        "file": "【F8 金澤】tabiwa購票頁 とやま周遊2day（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_hokuriku_area_pass": {
+    "name": "Hokuriku Area Pass",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "hoku",
+        "tier": "terms",
+        "name": "Hokuriku Area Pass｜West Japan Railway Company",
+        "url": "https://www.westjr.co.jp/travel-information/en/tickets-passes/jrwest-rail-pass/hokuriku/",
+        "file": "【F8 金澤】Hokuriku Area Pass（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_canbus_1day": {
+    "name": "加賀周遊バス キャン・バス 1日券",
+    "focus": "只填大人一張。官網首頁混有各景點門票，只看キャンバス 1 日券。",
+    "files": [
+      {
+        "id": "tw_canbus",
+        "tier": "terms",
+        "name": "キャンバス1日｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3006000",
+        "file": "【F8 金澤】tabiwa購票頁 キャンバス1日（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "canbus",
+        "tier": "official_other",
+        "name": "加賀周遊バス キャン・バス",
+        "url": "https://www.kaga-canbus.jp/index.php",
+        "file": "【F8 金澤】加賀周遊バス キャンバス（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_kaga_passport_bus": {
+    "name": "加賀温泉郷パスポート キャンバス乗車券セット",
+    "focus": "有兩種：只有入場券、入場券＋キャンバス乗車券。只填含キャンバス乗車券的這一種。設施清單以網頁為準，利用指南較舊，兩邊不同要寫出來。",
+    "files": [
+      {
+        "id": "kaga",
+        "tier": "terms",
+        "name": "加賀温泉郷パスポート｜加賀市観光交流機構",
+        "url": "https://kaga-kikou.jp/850-2/",
+        "file": "【F8 金澤】加賀温泉郷パスポート（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "kagaguide",
+        "tier": "official_other",
+        "name": "加賀温泉郷パスポート ご利用ガイド（2025 年 4 月版）",
+        "url": "https://kaga-kikou.jp/wp-content/uploads/2026/04/kaga_pass_riyou.pdf",
+        "file": "【F8 金澤】加賀温泉郷パスポート 利用指南轉錄（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "canbus",
+        "tier": "official_other",
+        "name": "加賀周遊バス キャン・バス",
+        "url": "https://www.kaga-canbus.jp/index.php",
+        "file": "【F8 金澤】加賀周遊バス キャンバス（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_takaoka_wide": {
+    "name": "高岡ワイドフリーきっぷ",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_takaoka",
+        "tier": "terms",
+        "name": "高岡ワイド｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3005300",
+        "file": "【F8 金澤】tabiwa購票頁 高岡ワイド（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
+  "kz_toyama_tram_bus": {
+    "name": "富山市内電車・バス1日フリーきっぷ",
+    "focus": "只填大人一張。",
+    "files": [
+      {
+        "id": "tw_toyamabus",
+        "tier": "terms",
+        "name": "富山市内電車バス1日｜tabiwa by WESTER",
+        "url": "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N3007500",
+        "file": "【F8 金澤】tabiwa購票頁 富山市内電車バス1日（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "chitetsu",
+        "tier": "official_other",
+        "name": "市内電車・バス１日フリーきっぷ｜富山地方鉄道",
+        "url": "https://www.chitetsu.co.jp/?p=1002",
+        "file": "【F8 金澤】富山地鐵 市内電車バス1日（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
   }
 }

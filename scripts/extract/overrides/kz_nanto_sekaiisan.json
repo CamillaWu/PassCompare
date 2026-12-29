@@ -1,0 +1,39 @@
+{
+  "_說明": "世界遺産バス是加越能巴士的一條路線，不是業者名（路線資料回的業者是加越能バス）。原本寫「業者＝世界遺産バス、全線」會對不上任何一段。改成跟同一條線的《五箇山・白川郷フリーきっぷ》一樣的寫法。",
+  "rules": [
+    {
+      "match": "業者：世界遺産バス｜",
+      "action": "replace",
+      "set": {
+        "operators": [
+          {
+            "nameInTerms": "加越能バス"
+          }
+        ],
+        "scope": {
+          "kind": "listed_stations",
+          "label": "section",
+          "stations": [
+            {
+              "nameInTerms": "高岡駅前"
+            },
+            {
+              "nameInTerms": "新高岡駅"
+            },
+            {
+              "nameInTerms": "相倉"
+            },
+            {
+              "nameInTerms": "菅沼"
+            },
+            {
+              "nameInTerms": "白川郷"
+            }
+          ],
+          "incomplete": true
+        }
+      },
+      "why": "同一條世界遺產巴士，範圍照五箇山・白川郷フリーきっぷ的購票頁（高岡駅前・新高岡駅⇔白川郷）"
+    }
+  ]
+}

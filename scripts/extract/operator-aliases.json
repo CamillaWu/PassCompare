@@ -208,5 +208,24 @@
     "Dopravní podnik hlavního města Prahy",
     "Prague Integrated Transport",
     "Prague Public Transport Company"
+  ],
+  "JR線": [
+    "JR西日本",
+    "西日本旅客鉄道"
+  ],
+  "加賀周遊バス　キャン・バス": [
+    "加賀周遊バス",
+    "キャン・バス",
+    "キャンバス"
+  ],
+  "キャン・バス": [
+    "加賀周遊バス",
+    "キャンバス"
+  ],
+  "金沢ふらっとバス": [
+    "ふらっとバス"
+  ],
+  "南砺金沢線バス": [
+    "加越能バス"
   ]
 }
