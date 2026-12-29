@@ -2111,6 +2111,33 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("評測副本的提示詞跟網站一字不差（文字版、附檔版）", evalSrc.includes("const PROMPT_HEAD = `" + PROMPT_HEAD + "`;") && evalSrc.includes("const FILE_NOTE = `" + FILE_NOTE + "`;"));
   }
 
+  console.log("\n同一行寫了兩個地點，兩個都要列（2026-12-30，第二次正式考試剩下的錯）［規則 1.24］");
+  {
+    // AI 讀完「到五稜郭公園看五稜郭塔」「搭纜車上函館山展望台」該有的樣子；這裡驗程式兩個都放、纜車票不重複收
+    const Q: typeof P = { ...P,
+      "五稜郭公園": { name: "五稜郭公園", lat: 41.7969, lng: 140.7570, types: ["park"] },
+      "函館山ロープウェイ": { name: "函館山ロープウェイ", lat: 41.7620, lng: 140.7135, types: ["tourist_attraction"] },
+      "函館山展望台": { name: "函館山展望台", lat: 41.7590, lng: 140.7045, types: ["observation_deck"] },
+    };
+    const two = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+      { text: "五稜郭公園", searchName: "五稜郭公園", type: "attraction" },
+      { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
+      { text: "搭纜車上函館山展望台", searchName: "函館山ロープウェイ", type: "attraction" },
+      { text: "函館山展望台", searchName: "函館山展望台", type: "attraction" },
+    ] }] }), data, { calls: 0, async search(q) { const p = Q[q]; return p ? { id: `id-${p.name}`, ...p } : null; } });
+    const it = two.days[0].items, tickets = it.filter(i => i.type === "ticket").map(i => i.type === "ticket" ? i.refId : "");
+    check("公園和塔、纜車和山頂：四項都放進那天，順序不變", it.map(i => i.pastedText).join() === "五稜郭公園,五稜郭塔,搭纜車上函館山展望台,函館山展望台", JSON.stringify(it));
+    check("塔有門票，公園沒有", tickets.filter(t => t.includes("GORYOKAKU")).length === 1 && it[0].type === "place", tickets.join());
+    check("纜車票只有一張，山頂不會再收一次", tickets.filter(t => t.includes("HAKODATEYAMA")).length === 1, tickets.join());
+    for (const [name, words] of [
+      ["頓號、「和」並列", "用頓號、「和」「跟」並列"],
+      ["到甲地看乙", "到甲地看乙"],
+      ["搭纜車上某景點", "搭纜車上某個景點"],
+      ["某條街，裡面有某館", "某條街或某一區，裡面有某個館"],
+      ["乙不是地點就不拆", "不是地點的不要拆"],
+    ]) check(`提示詞寫了：${name}`, PROMPT_HEAD.includes(words));
+  }
+
   console.log("\nGoogle 文字搜尋不能超過每月免費額度（2026-12-02 晚上 Camilla 選甲）［規則 1.13, 2.1, 2.7, 2.8, 6.1］");
   check("全站每天讀行程預設 3 次", pasteSiteLimit() === 3, String(pasteSiteLimit()));
   // 本機沒有 Upstash：用記憶體記，跟本機開發同一條路
