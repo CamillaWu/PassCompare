@@ -1,10 +1,9 @@
 import type { ComparisonResult, LegInput, LegOption, LegSupport, SearchResults } from "../types/schema";
-import { SWAP_MIN_MINUTES } from "../algorithm/pricing-engine";
 import { zhGroupName } from "./display-names";
-import { passName } from "./goals";
+import { passName, type GoalKey, type Goals } from "./goals";
 
 /**
- * 行程欄每段路要畫什麼（規則 5.17，決定 104）：每種車的名稱、分鐘數、票價、通票標籤，以及正在看的方案搭哪一種。
+ * 每段路要畫什麼（規則 5.17，決定 104）：每種車的名稱、分鐘數、票價、通票標籤，正在看的方案搭哪一種，以及可以換成哪幾種。
  * 只整理引擎算好的結果，不另外判斷涵蓋、不另外算錢。
  */
 export interface LegOptionView {
@@ -25,8 +24,11 @@ export interface LegView {
   /** 正在看的方案在這段付多少、由哪幾張票涵蓋 */
   paid?: number;
   coveredBy: string[];
-  /** 各種車的時間差得夠多，才全部攤開讓人選；差不多的只列搭的那種，其他收起來，不然市區每段路都佔三行 */
-  spread: boolean;
+  /**
+   * 「換車」列哪幾種：只有最省錢、折衷、最省時間搭的車，和它是哪個方案的（2026-12-30 Camilla：
+   * 先想好三個方案各搭什麼車再顯示，不要每種車都列）。goals 空的＝正在看的其他買法搭的
+   */
+  choices: { option: number; goals: GoalKey[] }[];
 }
 
 /** 路段的鍵。同一天同樣的起訖可能走兩次（五稜郭 → 朝市 → 五稜郭 → 朝市），所以加第幾次 */
@@ -34,6 +36,19 @@ export function legKeys(legs: LegInput[]): string[] {
   const seen = new Map<string, number>();
   return legs.map(l => {
     const base = `${l.dayIndex}|${l.fromName}|${l.toName}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return `${base}|${n}`;
+  });
+}
+
+/** 「每天用了什麼」的每一行對到哪一段路（不是路段的行是 undefined）。引擎照路段順序寫，同名的第幾次就是第幾次 */
+export function dailyLegKeys(day: ComparisonResult["daily"][number]): (string | undefined)[] {
+  const seen = new Map<string, number>();
+  return day.lines.map(l => {
+    if (l.kind !== "leg") return undefined;
+    // 引擎的行名是「起→訖」，路段鍵是「起|訖」：站名本身不會有箭頭
+    const base = `${day.dayIndex}|${l.name.replace("→", "|")}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     return `${base}|${n}`;
@@ -77,22 +92,30 @@ function optionView(o: LegOption, s: LegSupport["options"][number] | undefined, 
 }
 
 export function buildLegViews(input: {
-  legs: LegInput[]; plan: ComparisonResult; support: LegSupport[]; data: SearchResults;
+  legs: LegInput[]; plan: ComparisonResult; goals: Pick<Goals, "cheap" | "balanced" | "fast">; support: LegSupport[]; data: SearchResults;
 }): Record<string, LegView> {
-  const { legs, plan, support, data } = input;
+  const { legs, plan, goals, support, data } = input;
   const keys = legKeys(legs);
   const out: Record<string, LegView> = {};
   legs.forEach((leg, i) => {
     if (leg.drive || leg.status !== "ok" || leg.options.length === 0 || leg.estimatedFrom) return;
     const used = plan.legs.find(l => l.leg === i);
     const s = support.find(x => x.leg === i);
-    const mins = leg.options.map(o => o.minutes);
+    const choices: LegView["choices"] = [];
+    const add = (option: number | undefined, goal?: GoalKey) => {
+      if (option === undefined) return;
+      let c = choices.find(x => x.option === option);
+      if (!c) choices.push(c = { option, goals: [] });
+      if (goal) c.goals.push(goal);
+    };
+    for (const g of ["cheap", "balanced", "fast"] as const) add(goals[g]?.legs.find(l => l.leg === i)?.option, g);
+    add(used?.option);
     out[keys[i]] = {
       options: leg.options.map((o, k) => optionView(o, s?.options[k], data)),
       ...(used?.option === undefined ? {} : { selected: used.option }),
       ...(used ? { paid: used.paid } : {}),
       coveredBy: (used?.coveredBy ?? []).map(id => passName(data, id)),
-      spread: Math.max(...mins) - Math.min(...mins) >= SWAP_MIN_MINUTES,
+      choices,
     };
   });
   return out;
