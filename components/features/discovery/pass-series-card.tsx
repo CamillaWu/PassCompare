@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { Pass } from "@/lib/types/schema";
 import type { PassSeries } from "@/lib/recommend/pass-series";
+import { PassPerks } from "./pass-perks";
 import { agencyRetailNote, originalGroupName, zhGroupName } from "@/lib/recommend/display-names";
 
 /**
@@ -11,8 +12,10 @@ import { agencyRetailNote, originalGroupName, zhGroupName } from "@/lib/recommen
  * 名稱與共用說明寫一次，下面每個版本一行（左版本名、右價格）。
  * 跟單張通票卡一樣只顯示不給加：要不要買、買哪個天數是引擎算的。
  */
-export function PassSeriesCard({ series, formatPrice, describe }: {
+export function PassSeriesCard({ series, formatPrice, describe, currency }: {
   series: PassSeries;
+  /** 地區貨幣代碼：折扣與優惠的折抵金額照當地貨幣寫 */
+  currency: string;
   /** 每張票照自己的標價貨幣寫（v3.25，決定 61） */
   formatPrice: (pass: Pass) => string;
   describe: (pass: Pass) => string;
@@ -73,6 +76,7 @@ export function PassSeriesCard({ series, formatPrice, describe }: {
           {open ? "收起 ▴" : `看全部 ${passes.length} 種（還有 ${hiddenCount} 種）▾`}
         </button>
       )}
+      <PassPerks passes={passes} currency={currency} />
       <p className="flex flex-wrap items-center gap-x-1.5 border-t border-slate-100 px-3 py-1.5 text-xs">
         <span className="text-slate-400">由系統判斷是否划算、買哪一種</span>
         {sharedProv && <Provenance pass={passes[0]} />}
