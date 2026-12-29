@@ -1,7 +1,7 @@
 import { getMockData } from "./mock/data";
 import { distanceKm } from "./transport/legs";
 import { attractionAliases, matchName, normalizeName } from "./algorithm/name-match";
-import { matchAttraction, matchAttractionByName } from "./places/same-place";
+import { matchAttraction, matchIncludedPlace, matchAttractionByName } from "./places/same-place";
 import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
 
 /**
@@ -16,7 +16,7 @@ export interface Region { key: string; name: string; centers: { lat: number; lng
 const EXTRA_CENTERS: Record<string, { lat: number; lng: number }[]> = {
 };
 
-export const REGIONS: Region[] = ["tokyo", "kansai", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy", "fukuoka", "london", "newyork", "germany", "paris", "nagoya", "kumamoto", "switzerland", "okinawa", "amsterdam", "barcelona", "lisbon", "budapest", "prague"].map(key => {
+export const REGIONS: Region[] = ["tokyo", "kansai", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy", "fukuoka", "london", "newyork", "germany", "paris", "nagoya", "kanazawa", "kumamoto", "switzerland", "okinawa", "amsterdam", "barcelona", "lisbon", "budapest", "prague"].map(key => {
   const data = getMockData(key);
   const centers = [...data.cities.map(c => c.center), ...(EXTRA_CENTERS[key] ?? [])];
   return { key, name: data.locationInfo.cityName, centers };
@@ -49,6 +49,10 @@ export function placeToItem(data: SearchResults, place: { name: string; lat?: nu
   const pid = place.placeId ? { placeId: place.placeId } : {};
   // 餐飲、商店不對門票（2026-12-02 Camilla 選「要擋」）：「札幌電視塔禮品店」名稱包含景點名，不能變成電視塔門票
   if (place.foodShop) return { instanceId: crypto.randomUUID(), type: "place", name: place.name, reason: "unpriced", ...coords, ...pid };
+  // 門票裡的其中一個地點（v3.39）：要比景點本身先比，不然「舊猶太墓園」會因為離博物館近、名稱像，變成整張博物館門票，名稱和座標都不對
+  const inside = matchIncludedPlace({ id: place.placeId, name: place.name, lat: place.lat, lng: place.lng }, data.attractions);
+  const insideTicket = inside && cheapestTicket(data, inside.attraction.id);
+  if (inside && insideTicket) return { instanceId: crypto.randomUUID(), type: "ticket", refId: insideTicket, siteId: inside.site.id };
   // 地點 ID 相同最可靠，先比（v3.23，決定 59）：Google 回的名稱是日文、英文或加了分店名時，名稱比對會漏
   const byId = place.placeId ? data.attractions.find(a => a.googlePlaceIds?.includes(place.placeId!)) : undefined;
   const byName = matchName(place.name, data.attractions);
