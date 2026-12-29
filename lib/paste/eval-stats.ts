@@ -135,3 +135,12 @@ export function scoreOrder(placed: Placed[], shift: number): { ok: number; total
   }
   return { ok, total };
 }
+
+/**
+ * 貼的不是行程（例如旅遊新聞）考得過不過（決定 98、規則 1.10）：讀出 0 個，或讀出的全部會放「還沒排」。
+ * 為什麼不要求 0 個：旅客本來就可能只貼想去的地方，還沒排的不算進比價；逼 AI 擋新聞，會連真的想去清單也擋掉。
+ * 判法要跟網站（lib/paste/place.ts）一致：整份沒分天（undated），或那一項是備案（optional），才會放還沒排
+ */
+export function nothingScheduled(ai: { undated?: boolean; days: { items: { optional?: boolean }[] }[] }): boolean {
+  return !!ai.undated || ai.days.every(d => d.items.every(it => !!it.optional));
+}

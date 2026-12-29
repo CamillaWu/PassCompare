@@ -53,7 +53,7 @@ import { AiOutputSchema, FILE_NOTE, PROMPT_HEAD, buildPrompt, promptVersion } fr
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
 import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
-import { nameMatches, pairedCompare, passAll, wilson, type ItemResult, scoreDays, scoreOrder, type Placed } from "../lib/paste/eval-stats";
+import { nameMatches, nothingScheduled, pairedCompare, passAll, wilson, type ItemResult, scoreDays, scoreOrder, type Placed } from "../lib/paste/eval-stats";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
@@ -2058,6 +2058,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("第二個放還沒排、標備選，不會消失", eitherOr.unscheduled.length === 1 && eitherOr.unscheduled[0].pastedText === "大沼公園" && eitherOr.unscheduled[0].alternative === true, JSON.stringify(eitherOr.unscheduled));
   check("提示詞寫了「A 或 B」第一個填 false（舊寫法兩個都當備選）", PROMPT_HEAD.includes("照原文順序第一個填 false") && !PROMPT_HEAD.includes("彈性、二選一的，填 true"));
 
+  console.log("\n貼的不是行程（例如旅遊新聞），讀出的地點全部放「還沒排」（2026-12-30，決定 98）［規則 1.10］");
+  {
+    // 考試的判法要跟網站真的怎麼放一致，不然考過了、網站還是把新聞的地點算進金額
+    const news = await toItinerary(AiOutputSchema.parse({ undated: true, days: [{ day: 1, items: [{ text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }, { text: "函館機場", searchName: "函館空港", type: "transport" }] }] }), data, fake());
+    check("網站：沒分天的地點全部放還沒排，沒有一天有東西", news.unscheduled.length > 0 && news.days.every(d => d.items.length === 0 && !d.startFrom && !d.endAt), JSON.stringify(news.days));
+  }
+
   console.log("\n車站、機場、港口不能漏：句中搭車、備註的站名、只寫航班、集合地點（2026-12-30，決定 94）［規則 1.4］");
   {
     // AI 讀完該有的樣子（AI 有沒有照做要靠評測）：這裡驗程式有沒有把讀到的車站、機場接進路線。
@@ -3466,6 +3473,15 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const k = passAll([run("1110"), run("1010"), run("1110")]);
     check("三次都對：4 個地點只有 2 個每次都對，時好時壞的列出來", k.ok === 2 && k.total === 4 && k.unstable.length === 1 && k.unstable[0].includes("地點1"), JSON.stringify(k));
     check("AI 讀對字：五稜郭對五稜郭公園算對；北海道對北海道神宮、沒寫名稱不算", nameMatches(["五稜郭"], ["五稜郭公園"]) && !nameMatches(["北海道"], ["北海道神宮頓宮"]) && !nameMatches([null, ""], ["五稜郭"]));
+  }
+
+  console.log("\n貼的不是行程：讀出 0 個，或全部放「還沒排」才算過（2026-12-30 決定 98）［規則 1.16］");
+  {
+    const it = (optional: boolean) => ({ optional });
+    check("讀出 0 個：過", nothingScheduled({ undated: false, days: [{ items: [] }] }));
+    check("沒分天（undated），讀出 9 個：全部在還沒排，過", nothingScheduled({ undated: true, days: [{ items: Array.from({ length: 9 }, () => it(false)) }] }));
+    check("有分天，但每一個都是備案：過", nothingScheduled({ undated: false, days: [{ items: [it(true), it(true)] }] }));
+    check("有一個排進某天：沒過", !nothingScheduled({ undated: false, days: [{ items: [it(true)] }, { items: [it(false)] }] }));
   }
 
   console.log("\n放對天用相對天數、中間不能切錯，先後順序另外算（2026-12-29 決定 89～91）［規則 1.16］");

@@ -11,14 +11,14 @@
  */
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
-import { nameMatches, pairedCompare, passAll, scoreDays, scoreOrder, wilson, type ItemResult, type Placed } from "../lib/paste/eval-stats";
+import { nameMatches, nothingScheduled, pairedCompare, passAll, scoreDays, scoreOrder, wilson, type ItemResult, type Placed } from "../lib/paste/eval-stats";
 import { DAY_RATE, PASS_RATE } from "../lib/paste/model-exam";
 
 type GoldenItem = { day: number; label: string; q?: string[]; scored?: boolean };
 /** realExtra：標準答案沒列、但 Camilla 看過說「是真的地點」的多讀，不算讀錯 */
 type Golden = Record<string, { days: number; items: GoldenItem[]; realExtra?: string[] }>;
-type AiItem = { text: string; searchName?: string | null; type: string };
-type RunCase = { id: string; ai: { days: { day: number; items: AiItem[] }[] }; byName: { rows: { day: number; label: string; scored: boolean; found: boolean; col?: string; altDays?: number[]; aiDay?: number; aiIndex?: number; byNameOnly?: boolean; noOrder?: boolean }[]; extra: { day: number; text: string; query: string }[] } };
+type AiItem = { text: string; searchName?: string | null; type: string; optional?: boolean };
+type RunCase = { id: string; ai: { undated?: boolean; days: { day: number; items: AiItem[] }[] }; byName: { rows: { day: number; label: string; scored: boolean; found: boolean; col?: string; altDays?: number[]; aiDay?: number; aiIndex?: number; byNameOnly?: boolean; noOrder?: boolean }[]; extra: { day: number; text: string; query: string }[] } };
 
 const args = process.argv.slice(2);
 const only = args.find(a => a.startsWith("--only="))?.slice(7).split(",");
@@ -98,10 +98,10 @@ function formal(paths: string[]) {
       if (!run) continue;
       const rows = run.byName.rows.filter(r => r.scored);
       if (!rows.length) {
-        // 貼的不是行程：讀出 0 個項目才對（規則 1.16；網站的規則 1.10 會顯示「沒找到地點」）
+        // 貼的不是行程：讀出 0 個，或全部放「還沒排」才對（規則 1.10、1.16，決定 98）
         const n = run.ai.days.reduce((a, d) => a + d.items.length, 0);
-        t.worst = Math.min(t.worst, n ? 0 : 1);
-        console.log(`  ${m.id}（不是行程）：讀出 ${n} 個項目，${n ? "✗ 應該是 0 個" : "✓"}`);
+        t.worst = Math.min(t.worst, nothingScheduled(run.ai) ? 1 : 0);
+        console.log(`  ${m.id}（不是行程）：讀出 ${n} 個項目，${!n ? "✓" : nothingScheduled(run.ai) ? "全部放還沒排 ✓" : "✗ 有地點排進某天"}`);
         continue;
       }
       const found = rows.filter(r => r.found);
