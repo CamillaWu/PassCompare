@@ -67,7 +67,7 @@ Camilla 邊學 AI PM 邊做的專案。一律用繁體中文回覆，表頭、�
 
   《【台帳紀錄】假設驗證過程紀錄》2026-12-09 已凍結封存（Camilla 選甲），不要再寫
 - 新文件一定要放進 vault 對的資料夾（評測、標準答案放 `03 驗證/評測/`，門票價格對照表放 `03 驗證/對照表/`，各地區【清單】通票清單放 `02 規格/通票清單/`），frontmatter 寫 `Summary`（一句話：這份是什麼、什麼時候讀），地圖就自動列出；要她勾或選的加 `待Camilla: 要她做什麼`，她處理完就刪掉這行。只放雲端 project-files 她看不到
-- 做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、每份文件有沒有 Summary、功能規格的規則編號和驗收題對不對得上）
+- 做完跑 `npm run check-docs` 對帳（契約版本、README 驗收題數、API 是否寫進技術規格、每份文件有沒有 Summary、功能規格的規則編號和驗收題對不對得上；△「題目在還沒合併的分支上」是提醒，不用補題，✗ 才要補）
 - 碰過原文或 `scripts/private/` 的串，收尾再跑 `npm run check-sources`（要在 Mac 主資料夾或設好 `F8_DOCS_DIR`）：沒被 tickets.json、各分支程式、`scripts/private` 文字檔、vault 引用，也不在待讀清單的原文，和 `tmp-` 暫存檔，搬到 `scripts/private/_to_delete/<日期>/`，只搬不刪。`--dry` 先看。回報時把搬走的檔名列給她
 
 ## 怎麼跟她做決定
