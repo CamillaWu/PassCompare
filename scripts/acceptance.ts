@@ -6,6 +6,7 @@
  *
  * 執行：npm run acceptance
  */
+import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
 import { readFileSync } from "node:fs";
@@ -36,7 +37,7 @@ import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
+import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
 import { classify429, sendNavitime } from "../lib/transport/navitime-429";
@@ -2688,8 +2689,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     ], "2027-06-10");
     const byPass = (id: string) => out.results.find(r => r.components.some(c => c.id === id))!;
     check("單買門票合計 CHF 588.80", Math.abs(out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 588.8) < 0.01);
-    // 半價卡 CHF 150：少女峰 135.20、瑞吉 42 打折，哈德昆、First、鐵力士照原價（條款沒列＝不算，保守）
-    check("半價卡：150＋135.20＋46＋86.40＋42＋102＝CHF 561.60，最划算", Math.abs(byPass("pass_TRN_CHE_HFC")?.price_total - 561.6) < 0.01 && byPass("pass_TRN_CHE_HFC").isBestValue, String(byPass("pass_TRN_CHE_HFC")?.price_total));
+    // 半價卡 CHF 150：少女峰 135.20、瑞吉 42、哈德昆 23、First 43.20 打 5 折；鐵力士照原價（官網沒寫旅客版半價卡，決定 105）
+    check("半價卡：150＋135.20＋23＋43.20＋42＋102＝CHF 495.40，最划算", Math.abs(byPass("pass_TRN_CHE_HFC")?.price_total - 495.4) < 0.01 && byPass("pass_TRN_CHE_HFC").isBestValue, String(byPass("pass_TRN_CHE_HFC")?.price_total));
     // 交通涵蓋只算適用城市（v3.24，決定 60，Camilla 選丙）：BOP 條款寫 SBB 全線免費，但適用城市只有因特拉肯、琉森
     const leg = (dayIndex: number, from: [string, number, number], to: [string, number, number], operatorName: string, fare: number): LegInput => ({
       dayIndex, fromName: from[0], toName: to[0], status: "ok", from: { name: from[0], lat: from[1], lng: from[2] }, to: { name: to[0], lat: to[1], lng: to[2] },
@@ -2703,7 +2704,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // BOP 3 天 240＋蘇黎世→琉森 28 自付＋First 5 折 41.20；因特拉肯→Spiez 兩端都在因特拉肯 30 公里內，BLS 免費
     check("BOP：蘇黎世→琉森在範圍外照付 CHF 28、因特拉肯→Spiez 免費，總共 CHF 309.20", !!bop && Math.abs(bop.price_total - 309.2) < 0.01, String(bop?.price_total));
     const stpArea = area.results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_STP3"));
-    check("STP 全瑞士（沒有限制城市）：兩段都免費，254＋First 82.40＝CHF 336.40", !!stpArea && Math.abs(stpArea.price_total - 336.4) < 0.01, String(stpArea?.price_total));
+    check("STP 全瑞士（沒有限制城市）：兩段都免費，254＋First 5 折 41.20＝CHF 295.20", !!stpArea && Math.abs(stpArea.price_total - 295.2) < 0.01, String(stpArea?.price_total));
     // 半價卡交通拆兩條（2026-12-16，Camilla 選乙）：火車公車船 5 折寫清楚 → 算錢；市區電車地鐵只寫「最高 5 折」→ 不確定、不算
     const hfcOnly = (legs: LegInput[]) => run({ ...d, passes: d.passes.filter(p => p.id === "pass_TRN_CHE_HFC") }, [{ dayIndex: 1, items: [ticket("tkt_RIGI")] }], "2027-06-10", legs)
       .results.find(r => r.components.some(c => c.id === "pass_TRN_CHE_HFC"))?.components.find(c => c.name.startsWith("交通路段"))?.subtotal;
@@ -2722,9 +2723,38 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const text = explain(base, only, n => `CHF ${n}`, base, o.results).join("\n");
       check("最接近的是半價卡時寫「只省 CHF 42」，不寫「單買只要」", text.includes("只省 CHF 42") && !text.includes("單買只要"), text);
     }
+    console.log("\n總頁只寫最多打幾折，照業者官網補（2026-12-30 決定 105）［規則 8.10］");
+    {
+      const half = (id: string, t: string) => d.passes.find(p => p.id === id)!.coverage.some(c => c.match?.ticketId === t && c.mode === "discount" && c.discount.kind === "percent" && c.discount.value === 50);
+      check("業者官網指名半價卡：First、哈德昆、皮拉圖斯打 5 折", ["tkt_GRINDELWALD_FIRST", "tkt_HARDER_KULM", "tkt_PILATUS"].every(t => half("pass_TRN_CHE_HFC", t)));
+      const swissPasses = d.passes.filter(p => /^pass_TRN_CHE_STPF?\d+$/.test(p.id));
+      check("STP、Flex 共 10 張：First、哈德昆、皮拉圖斯、鐵力士都打 5 折", swissPasses.length === 10 && swissPasses.every(p => ["tkt_GRINDELWALD_FIRST", "tkt_HARDER_KULM", "tkt_PILATUS", "tkt_TITLIS"].every(t => half(p.id, t))));
+      check("鐵力士只寫瑞士居民的卡：半價卡不算折扣，只提示", !half("pass_TRN_CHE_HFC", "tkt_TITLIS") && hfc.perks!.some(k => k.match?.ticketId === "tkt_TITLIS"));
+      const only = (id: string, t: string) => run({ ...d, passes: d.passes.filter(p => p.id === id) }, [{ dayIndex: 1, items: [ticket(t)] }], "2027-06-10").results.find(r => r.components.some(c => c.id === id))?.price_total;
+      check("英格堡在 STP 範圍內：STP 3 天去鐵力士 254＋51＝CHF 305", only("pass_TRN_CHE_STP3", "tkt_TITLIS") === 305, String(only("pass_TRN_CHE_STP3", "tkt_TITLIS")));
+      // 只去鐵力士時半價卡完全用不上，不會出現在結果裡；加上瑞吉山才比得到
+      const both = run({ ...d, passes: [hfc] }, [{ dayIndex: 1, items: [ticket("tkt_RIGI"), ticket("tkt_TITLIS")] }], "2027-06-10").results.find(r => r.components.some(c => c.id === hfc.id))?.price_total;
+      check("半價卡去瑞吉山＋鐵力士：150＋42＋全票 102＝CHF 294", both === 294, String(both));
+      check("補的每座山都附業者官網來源", [hfc, ...swissPasses].every(p => [...p.coverage, ...(p.perks ?? [])].every(c => (c.evidence ?? []).every(e => p.sources!.some(x => x.id === e.sourceId)))));
+    }
     // 冬天：哈德昆停駛，少女峰改冬季價 225.60
     const winter = run(d, [{ dayIndex: 1, items: [ticket("tkt_JUNGFRAUJOCH")] }], "2027-01-15");
     check("冬天少女峰用冬季價 CHF 225.60", Math.abs(winter.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 225.6) < 0.01);
+  }
+
+  console.log("\n城市卡的折扣清單照官網夥伴頁補（2026-12-30 決定 105）［規則 8.10］");
+  {
+    const ber = getLiveData("germany");
+    const cards = ber.passes.filter(p => /^pass_TRN_BER_WCAB\d$/.test(p.id) || p.id === BERLIN_WELCOMECARD_MUSEUM_ISLAND.id);
+    const pct = (p: (typeof cards)[number], t: string) => { const c = p.coverage.find(c => c.match?.ticketId === t); return c?.mode === "discount" && c.discount.kind === "percent" ? c.discount.value : undefined; };
+    check("WelcomeCard 經典版 5 張＋博物館島版：東德 25%、自然史 27%、德國歷史 25%", cards.length === 6 && cards.every(p => pct(p, "tkt_BER_DDR_MUSEUM") === 25 && pct(p, "tkt_BER_NATURKUNDE") === 27 && pct(p, "tkt_BER_DHM") === 25), JSON.stringify(cards.map(p => p.id)));
+    const tower = ber.attractions.find(a => a.name.includes("電視塔"))!.ticketOptions.map(t => t.id);
+    check("電視塔的 25% 只限現場票：線上票不算折扣", cards.every(p => !p.coverage.some(c => c.match?.ticketId && tower.includes(c.match.ticketId))));
+    const ab2 = run({ ...ber, passes: [cards.find(p => p.id === "pass_TRN_BER_WCAB2")!] }, [{ dayIndex: 1, items: ["tkt_BER_DDR_MUSEUM", "tkt_BER_NATURKUNDE", "tkt_BER_DHM"].map(ticket) }], "2027-06-10").results.find(r => r.components.some(c => c.id === "pass_TRN_BER_WCAB2"))?.price_total;
+    check("48 小時卡去這三館：28.50＋10.43＋8.03＋5.25＝€52.21", ab2 !== undefined && Math.abs(ab2 - 52.205) < 0.02, String(ab2));
+    const vcc = getLiveData("austria").passes.find(p => p.id === "pass_TRN_VIE_VCC24")!;
+    const hints = ["tkt_SISI", "tkt_BELVEDERE_UPPER", "tkt_KHM", "tkt_ALBERTINA", "tkt_RIESENRAD"];
+    check("維也納手冊只到 2026 年底：5 處只提示、不算錢", vcc.coverage.length === 0 && hints.every(t => vcc.perks!.some(k => k.match?.ticketId === t)), JSON.stringify(vcc.perks!.map(k => [k.nameInTerms, k.match?.ticketId])));
   }
 
   console.log("\n東京接上網站（2026-12-11）：27 張官方條款通票、GRUTTO 80 處門票、箱根鎌倉河口湖歸東京［規則 8.6］");
@@ -3116,7 +3146,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Bayern-Ticket：換日 03:00、平日 9:00 起、週末從換日起，時段都附原文", bay.dayBoundary === "03:00" && bay.hoursOfUse?.length === 2 && bay.hoursOfUse[0].from === "09:00" && bay.hoursOfUse[0].weekdays?.join() === "1,2,3,4,5" && !bay.hoursOfUse[1].from && bay.hoursOfUse.every(h => h.evidence?.length), JSON.stringify(bay.hoursOfUse));
     check("Munich City Pass 1～5 日、Munich Card 2～5 日換日 06:00；Munich Card 24 小時不填", [1, 2, 3, 4, 5].every(n => d.passes.find(p => p.id === `pass_ATT_MUC_CP${n}`)?.dayBoundary === "06:00") && [2, 3, 4, 5].every(n => d.passes.find(p => p.id === `pass_TRN_MUC_MC${n}`)?.dayBoundary === "06:00") && !d.passes.find(p => p.id === "pass_TRN_MUC_MC1")?.dayBoundary);
     // 條款原名要對得到門票，讀完條款才算得出省多少
-    const covered = (id: string) => d.passes.find(p => p.id === id)!.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId!).sort().join();
+    // 只數免費入場的；打折的館另有題目（規則 8.10）
+    const covered = (id: string) => d.passes.find(p => p.id === id)!.coverage.filter(c => c.match?.ticketId && c.mode !== "discount").map(c => c.match!.ticketId!).sort().join();
     check("城堡 14 日票對到王宮、寶物館、劇院、寧芬堡、馬廄、巴伐利亞雕像、新天鵝堡（不含高天鵝堡）", covered("pass_ATT_BAV_SB14") === ["tkt_FUS_NEUSCHWANSTEIN", "tkt_MUC_BAVARIA", "tkt_MUC_CUVILLIES", "tkt_MUC_MARSTALL", "tkt_MUC_NYMPHENBURG", "tkt_MUC_RESIDENZ", "tkt_MUC_TREASURY"].sort().join(), covered("pass_ATT_BAV_SB14"));
     check("City Pass 對到 10 張慕尼黑門票", covered("pass_ATT_MUC_CP1").split(",").length === 10, covered("pass_ATT_MUC_CP1"));
     check("博物館島卡對到博物館島 5 館", covered("pass_ATT_BER_WCMI") === ["tkt_BER_ALTES_MUSEUM", "tkt_BER_ALTE_NATIONALGALERIE", "tkt_BER_BODE", "tkt_BER_NEUES_MUSEUM", "tkt_BER_PERGAMON_PANORAMA"].sort().join(), covered("pass_ATT_BER_WCMI"));
@@ -3228,6 +3259,65 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const fam = run(only(b, "pass_ATT_BCN_BCF72"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [ticket("tkt_ZOO_BCN")] }], "2027-05-20", bcnLegs);
     const famPick = pick(fam, "pass_ATT_BCN_BCF72");
     check("Family 72 小時：動物園＋TMB 地鐵都涵蓋 → €112（不另付 €2.90）", famPick?.price_total === 112, String(famPick?.price_total));
+  }
+  console.log("\n里斯本（含辛特拉、卡斯卡伊斯，2026-12-30 接上：通票 21 張對話讀兩次、景點官網價）［規則 8.6］");
+  {
+    const l = getMockData("lisbon");
+    check("里斯本是歐元、Google 路線、國家 PT、不帶 MOCK_DATA", l.locationInfo.currencyCode === "EUR" && l.locationInfo.routeProvider === "google" && l.locationInfo.countryCode === "PT" && !l.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標、有官網、出處是官網", l.attractions.every(x => AttractionSchema.safeParse(x).success && x.location && x.officialWebsite && x.ticketOptions.every(t => t.provenance.is_official)));
+    check("貝倫塔、里斯本機場、佩納宮、卡斯卡伊斯都歸到里斯本",
+      [{ lat: 38.6916, lng: -9.216 }, { lat: 38.7742, lng: -9.1342 }, { lat: 38.7876, lng: -9.3906 }, { lat: 38.697, lng: -9.4215 }].every(p => findRegion(p)?.key === "lisbon"));
+    check("21 張通票都標 autocheck+session_read", l.passes.length === 21 && l.passes.every(p => p.review?.method === "autocheck+session_read"), String(l.passes.length));
+    check("24 小時票 €7.55／10.80／11.85、Lisboa Card €31／51／62、Royal Heritage €49、Pena Trail €45（2027 年價）",
+      [["_24CM", 7.55], ["_24CMT", 10.8], ["_24CMCP", 11.85], ["_LC24", 31], ["_LC48", 51], ["_LC72", 62], ["_FSRH", 49], ["_PTRAIL", 45]].every(([k, pr]) => l.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(l.passes.map(p => [p.id, p.price])));
+    // 同一處在 Lisboa Card 清單、Feel Sintra、觀光局組合票的英文寫法都不同，三種都要對得到
+    const terms: [string, string][] = [["Jerónimos Monastery", "tkt_JERONIMOS"], ["Saint George Castle", "tkt_SAO_JORGE"], ["Pena National Palace and Park", "tkt_PENA"], ["National Palace of Pena", "tkt_PENA"], ["Pena Park", "tkt_PENA_PARK"],
+      ["Interpretive Center of the History of Codfish", "tkt_BACALHAU"], ["Interpretative Centre of the History of Cod", "tkt_BACALHAU"], ["History of Cod Fish Visitor Centre", "tkt_BACALHAU"],
+      ["Rua Augusta Arch", "tkt_ARCO"], ["Arco Rua Augusta", "tkt_ARCO"], ["Arch in Rua Augusta", "tkt_ARCO"], ["Palácio Biester (Sintra)", "tkt_BIESTER"], ["Museum/Museo Calouste Gulbenkian", "tkt_GULBENKIAN"], ["Cable Car Parque das Nações", "tkt_TELECABINE"]];
+    const misses = terms.filter(([n, tid]) => matchName(n, l.attractions).ticketId !== tid);
+    check("Lisboa Card、Feel Sintra、觀光局組合票的條款原名對得到門票", misses.length === 0, JSON.stringify(misses));
+    check("雷加萊拉莊園不在任何一張通票的涵蓋清單", !l.passes.some(p => p.coverage.some(c => matchName(c.nameInTerms, l.attractions).ticketId === "tkt_REGALEIRA")));
+    const only = (id: string) => ({ ...l, passes: l.passes.filter(p => p.id === id) });
+    const pick = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
+    const base = (o: ReturnType<typeof run>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total;
+    // 手算（2027-05-18 週二，避開週一休館）：熱羅尼莫斯 18＋貝倫塔 15＋發現者紀念碑 10＋馬車博物館 15＝58；Lisboa Card 24h 全包 → 31
+    const belem: ItineraryDay[] = [{ dayIndex: 1, items: [ticket("tkt_JERONIMOS"), ticket("tkt_BELEM_TOWER"), ticket("tkt_PADRAO"), ticket("tkt_COCHES")] }];
+    const lc = run(only("pass_ATT_LIS_LC24"), belem, "2027-05-18");
+    check("貝倫區一天：全部單買 €58，Lisboa Card 24h €31", base(lc) === 58 && pick(lc, "pass_ATT_LIS_LC24")?.price_total === 31, `${base(lc)}／${pick(lc, "pass_ATT_LIS_LC24")?.price_total}`);
+    // 館方自己的公休日（1/1、12/25）是營業資訊，不放進通票條件（契約）；放進去的話，沒填日期就會整處當成沒涵蓋
+    const noDate = run(only("pass_ATT_LIS_LC24"), belem);
+    check("沒填出發日期：貝倫區一天的 Lisboa Card 也是 €31，不會因為館方公休變成單買", pick(noDate, "pass_ATT_LIS_LC24")?.price_total === 31, String(pick(noDate, "pass_ATT_LIS_LC24")?.price_total));
+    // 打折的也要算：佩納宮 20×0.9＝18 → 31＋18＝49
+    const lcP = pick(run(only("pass_ATT_LIS_LC24"), [{ dayIndex: 1, items: [...belem[0].items, ticket("tkt_PENA")] }], "2027-05-18"), "pass_ATT_LIS_LC24");
+    check("Lisboa Card 佩納宮打 9 折：31＋18＝€49", lcP?.price_total === 49, String(lcP?.price_total));
+    // Pena Trail 只含佩納公園，不含宮殿：辛特拉宮 20＋摩爾人城堡 15＋佩納公園 15＝50 → 45；改成佩納宮 → 45＋20＝65，不划算
+    const trail = (last: string) => run(only("pass_ATT_LIS_PTRAIL"), [{ dayIndex: 1, items: [ticket("tkt_SINTRA_PALACE"), ticket("tkt_MOUROS"), ticket(last)] }], "2027-05-18");
+    check("Pena Trail：三處單買 €50，聯票 €45", base(trail("tkt_PENA_PARK")) === 50 && pick(trail("tkt_PENA_PARK"), "pass_ATT_LIS_PTRAIL")?.price_total === 45);
+    check("Pena Trail 不含佩納宮：不會比單買 €55 便宜", !((pick(trail("tkt_PENA"), "pass_ATT_LIS_PTRAIL")?.price_total ?? 99) < 55));
+    // 觀光局 3 館組合：8＋4.5＋5＝17.5 → 14.5；海洋館＋纜車：27＋9.5＝36.5 → 34.9
+    const p3 = run(only("pass_ATT_LIS_PACK3"), [{ dayIndex: 1, items: [ticket("tkt_STORY"), ticket("tkt_BACALHAU"), ticket("tkt_ARCO")] }], "2027-05-18");
+    check("3 館組合：單買 €17.5，組合 €14.5", base(p3) === 17.5 && pick(p3, "pass_ATT_LIS_PACK3")?.price_total === 14.5, String(base(p3)));
+    const oc = run(only("pass_ATT_LIS_OCTEL"), [{ dayIndex: 1, items: [ticket("tkt_OCEANARIO"), ticket("tkt_TELECABINE")] }], "2027-05-18");
+    check("海洋館＋纜車：單買 €36.5，聯票 €34.9", base(oc) === 36.5 && pick(oc, "pass_ATT_LIS_OCTEL")?.price_total === 34.9, String(base(oc)));
+    // Carris Metropolitana（郊區公車）名稱包含 Carris，但是另一家公司，24 小時票不含
+    const carris = [{ nameInTerms: "CARRIS" }];
+    check("業者比對：Carris 對得到 Carris，對不到 Carris Metropolitana；反過來也是", matchOperator("Carris", carris) !== "unmatched" && matchOperator("Carris Metropolitana", carris) === "unmatched"
+      && matchOperator("Carris", [{ nameInTerms: "Carris Metropolitana" }]) === "unmatched" && matchOperator("Carris Metropolitana", [{ nameInTerms: "Carris Metropolitana" }]) !== "unmatched");
+    const leg = (toName: string, operatorName: string, mode: "bus" | "tram" | "subway", fare: number): LegInput => ({ dayIndex: 1, fromName: "飯店", toName, status: "ok", options: [{ minutes: 20, fare, steps: [{ mode, operatorName, lineName: "x", minutes: 15 }] }] });
+    const ride = pick(run(only("pass_TRN_LIS_24CM"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-18",
+      [leg("貝倫", "Carris", "tram", 3.5), leg("機場", "Metropolitano de Lisboa", "subway", 2), leg("阿爾法瑪", "Carris", "bus", 2.35), leg("羅西歐", "Metropolitano de Lisboa", "subway", 2), leg("郊區", "Carris Metropolitana", "bus", 4.5)]), "pass_TRN_LIS_24CM");
+    check("24 小時票：電車、地鐵、市區公車涵蓋，郊區公車 €4.50 另付 → 7.55＋4.50＝€12.05", ride?.price_total === 12.05, String(ride?.price_total));
+    // 下面的業者與路線名是 2026-12-30 在預覽站查到的 Google 實際回傳（中文介面）
+    const rl = (toName: string, operatorName: string, lineName: string, mode: "bus" | "tram" | "rail", fare: number): LegInput => ({ dayIndex: 1, fromName: "飯店", toName, status: "ok", options: [{ minutes: 20, fare, steps: [{ mode, operatorName, lineName, minutes: 15 }] }] });
+    const real = [rl("海洋館", "里斯本電力鐵道", "Restelo - Portela", "bus", 2.35), rl("貝倫", "里斯本電力鐵道", "Pç. Figueira - Algés", "tram", 3.5),
+      rl("辛特拉", "葡萄牙铁路", "Linha de Sintra", "rail", 2.9), rl("卡斯卡伊斯", "葡萄牙铁路", "Urbano", "rail", 2.9)];
+    const lcRide = (extra: LegInput[]) => pick(run(only("pass_ATT_LIS_LC24"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: belem[0].items }], "2027-05-18", [...real, ...extra]), "pass_ATT_LIS_LC24")?.price_total;
+    check("Lisboa Card：Google 中文業者名的市區公車、電車、辛特拉線、卡斯卡伊斯線都涵蓋 → 只付 €31", lcRide([]) === 31, String(lcRide([])));
+    check("Lisboa Card：薩度線、長途 Intercidades、郊區公車不涵蓋 → 31＋2.4＋10＋4.5＝€47.90",
+      lcRide([rl("塞圖巴爾", "葡萄牙铁路", "Linha do Sado", "rail", 2.4), rl("波多", "葡萄牙铁路", "Intercidades", "rail", 10), rl("海灘", "Carris Metropolitana - Transportes Sul do Tejo", "Cacilhas (Terminal) - Costa da Caparica", "bus", 4.5)]) === 47.9,
+      String(lcRide([rl("塞圖巴爾", "葡萄牙铁路", "Linha do Sado", "rail", 2.4), rl("波多", "葡萄牙铁路", "Intercidades", "rail", 10), rl("海灘", "Carris Metropolitana - Transportes Sul do Tejo", "x", "bus", 4.5)])));
+    const fareOf = (transitFare: { units?: string; nanos?: number }) => toLegOptions([{ duration: "600s", travelAdvisory: { transitFare }, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: "600s", transitDetails: { transitLine: { name: "Verde", agencies: [{ name: "Metropolitano de Lisboa" }], vehicle: { type: "SUBWAY" } } } }] }] }])[0]?.fare;
+    check("Google 票價的小數要讀進來：€1.90 不是 €1、€0.50 不會不見、整數照舊", fareOf({ units: "1", nanos: 900000000 }) === 1.9 && fareOf({ nanos: 500000000 }) === 0.5 && fareOf({ units: "1550" }) === 1550, String(fareOf({ units: "1", nanos: 900000000 })));
   }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）［規則 8.6, 4.8］");
   {
