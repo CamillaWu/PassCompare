@@ -2079,11 +2079,22 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("句中「搭 JR 去小樽」：小樽站放在那天最後，長途那段才算得到", a.items.length === 2 && a.items[1].type === "place" && a.items[1].name === "小樽駅", JSON.stringify(a.items));
     check("集合的車站排在一日團前面", b.items.length === 2 && b.items[0].type === "place" && b.items[0].name === "小樽駅" && b.items[1].type === "custom", JSON.stringify(b.items));
     check("看不出是哪個機場：不猜、不放進行程，但留在總結列", st.summary.transportLines.join() === "飛到東京", st.summary.transportLines.join());
+    // 決定 95：轉車站當成停靠站，一趟地鐵會拆成兩段收費，單買算太貴、通票看起來太划算
+    let asked = 0;
+    const tr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+      { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
+      { text: "小樽站", searchName: "小樽駅", type: "transport", transfer: true },
+      { text: "函館朝市", searchName: "函館朝市", type: "attraction" },
+    ] }] }), data, { calls: 0, async search(q) { if (q === "小樽駅") asked++; const p = P[q]; return p ? { id: `id-${p.name}`, ...p } : null; } });
+    check("只是轉車的站：不當停靠站，前後兩個景點直接相連", tr.days[0].items.length === 2 && !tr.days[0].items.some(i => i.pastedText === "小樽站"), JSON.stringify(tr.days[0].items));
+    check("只是轉車的站：留在總結列，不會不見，也不花 Google 搜尋", tr.summary.transportLines.join() === "小樽站（轉車）" && asked === 0, `${tr.summary.transportLines.join()} ${asked}`);
+    check("不是轉車（沒標、標 false）：照常當一站", a.items.some(i => i.type === "place" && i.name === "小樽駅"));
     // 一種寫法一題：少寫一種，AI 就會照「不要補原文沒寫的」漏掉
     for (const [name, words] of [
       ["句子中間搭車去另一個城市", "句子中間寫搭火車、巴士、船去另一個城市"],
       ["站名只寫在備註、交通欄、路線圖", "站名只寫在備註、交通欄或路線圖"],
       ["只寫航班或飛到某地", "只寫航班，或「飛到某地」"],
+      ["只是轉車的站標 transfer", "只是轉車的站"],
       ["在車站、機場、港口集合", "在車站、機場、港口集合或解散"],
       ["沒寫是哪個機場：先找原文別處，還是沒有就不猜", "先看原文別處"],
       ["「回台灣」不寫成台灣的機場（試考時發生過）", "不要寫成台灣的機場"],

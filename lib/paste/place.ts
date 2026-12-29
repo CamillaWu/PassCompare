@@ -212,6 +212,12 @@ export interface PasteResult {
 }
 
 const PLACE_TYPES = new Set(["attraction", "food", "shop", "transport"]);
+/**
+ * 只是轉車的站（決定 95，2026-12-30 Camilla 選甲）：不放進行程、不搜 Google，列在總結列。
+ * 路段是照行程項目兩兩相連算的，轉車站放進去，一趟車就拆成兩三段收費：單買算太貴，通票看起來比實際划算（CLAUDE.md 規則 3）。
+ * 只認交通項目：AI 把景點誤標成轉車時，景點不能因此不見
+ */
+const isTransfer = (it: AiItem) => it.type === "transport" && !!it.transfer;
 const id = () => crypto.randomUUID();
 const clip = (s: string) => s.slice(0, 200);
 
@@ -243,7 +249,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
 
   for (const [i, d] of ai.days.entries()) {
     const dayIndex = i + 1;
-    const toSearch = d.items.filter(it => PLACE_TYPES.has(it.type) && it.searchName);
+    const toSearch = d.items.filter(it => PLACE_TYPES.has(it.type) && it.searchName && !isTransfer(it));
     let found: Found[] = [];
     let center: { lat: number; lng: number } | undefined;
     let city: Where | undefined;
@@ -267,6 +273,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
     let stationNight: DayEndpoint | undefined;
     for (const [j, it] of d.items.entries()) {
       if (it.type === "lodging") continue; // 住宿另外處理（stay）
+      if (isTransfer(it)) { summary.transportLines.push(clip(`${it.text}（轉車）`)); continue; }
       const f = byItem.get(it);
       let item: ItineraryItem | null = null;
       if (f?.hit && (it.type !== "transport" || isTransit(f.hit))) {
