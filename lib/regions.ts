@@ -16,7 +16,7 @@ export interface Region { key: string; name: string; centers: { lat: number; lng
 const EXTRA_CENTERS: Record<string, { lat: number; lng: number }[]> = {
 };
 
-export const REGIONS: Region[] = ["tokyo", "kansai", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy", "fukuoka", "london", "newyork", "germany", "paris", "nagoya", "kumamoto", "switzerland", "okinawa", "amsterdam", "barcelona", "budapest", "prague"].map(key => {
+export const REGIONS: Region[] = ["tokyo", "kansai", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy", "fukuoka", "london", "newyork", "germany", "paris", "nagoya", "kumamoto", "switzerland", "okinawa", "amsterdam", "barcelona", "lisbon", "budapest", "prague"].map(key => {
   const data = getMockData(key);
   const centers = [...data.cities.map(c => c.center), ...(EXTRA_CENTERS[key] ?? [])];
   return { key, name: data.locationInfo.cityName, centers };
