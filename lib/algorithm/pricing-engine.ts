@@ -213,6 +213,8 @@ interface EvalContext {
   residentPriced?: Map<string, ResidentPriced>;
   /** 使用者選的居民身分（v3.32）。比票種價格時要用同一種身分的價（低3） */
   residency?: CompareRequest["residency"];
+  /** 每段路在不在每張票的範圍內（legReach）算過就記著：同一段會被幾千種組合問到，國界有上千個點，不能每次重算 */
+  reach: Map<Pass, Map<LegInput, LegReach>>;
   /** 沒有任何含交通的票時，交通那一半的結果（evaluate 第一次算完記下來重放） */
   plainTransport?: { addends: number[]; legChoices: LegChoice[]; fareCap: CapResult; uncertainTotal: number };
 }
@@ -310,7 +312,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
   // 開車的路段（決定 51）不算車資、不算通票涵蓋：直接不放進比價。上面 legDays 照樣算它，那天才不會退回「搭 N 趟」
   const legs = (request.legs ?? []).filter(l => !l.drive);
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency };
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency, reach: new Map() };
   indexGeoAreas(data);
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
@@ -1128,7 +1130,7 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
       let optimistic = Infinity;
       let optimisticNotes: string[] = [];
       let optimisticBy: PreparedPass[] = [];
-      const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)) && legInArea(p.pass, leg, ctx.cities));
+      const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)));
       // 被選中的走法會用掉哪些有上限規則的次數；全部涵蓋（不用付錢）才真的扣
       let bestPending = new Map<string, number>();
       for (const option of leg.options) {
@@ -1150,7 +1152,9 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
               const k = ruleKey(p, i);
               if ((ridesUsed.get(k) ?? 0) + (pending.get(k) ?? 0) >= r.maxRides) exhausted.add(i);
             });
-            const s = coversStepCached(p.pass, step, unmatchedOperators, notes, exhausted);
+            // 30 公里外的長途段：全線、列路線、只有地圖的規則不能用，當作不存在（決定 100）
+            const far = legReach(p.pass, leg, ctx) === "far";
+            const s = far ? coversFarStep(p.pass, step, unmatchedOperators, notes, exhausted) : coversStepCached(p.pass, step, unmatchedOperators, notes, exhausted);
             if (s.state === "covered") {
               const off = rules[s.rule!].discount?.value;
               if (off !== undefined) {
@@ -1274,14 +1278,55 @@ const BUS_STOP_RADIUS_M = 500;
 const BUS_AREA_FALLBACK_KM = 12;
 
 /**
- * 這段路在不在通票的適用城市裡（v3.24，決定 60，2026-12-09 Camilla 選丙）。
+ * 這段路離通票的適用城市多遠（v3.24，決定 60，2026-12-09 Camilla 選丙；v3.36，決定 100 修正長途段）。
  * 為什麼：Berner Oberland Pass 條款寫「SBB 全線免費」，照字面蘇黎世到琉森也免費，算出來太樂觀。
  * 區域型通票以後每張都會碰到，不要每張手寫車站清單，改用通票本來就有的適用城市限制：起點、終點都要在某個適用城市中心 30 公里內。
- * 不在範圍就當沒涵蓋（不是不確定）：範圍外本來就不能用，標不確定會讓「可能再省」一直出現。
+ * 不在 30 公里內（far）時，只有寫得出邊界的規則能用（coversFarStep），其他當沒涵蓋（不是不確定）：標不確定會讓「可能再省」一直出現。
+ * 例外是標了全路網可用的票（wholeNetwork）：北海道 5 日的札幌→釧路真的能搭。單國票另外要起點終點都在國界內，
+ * 因為 ÖBB、SNCF 會開到隔壁國家；國界附近當範圍外（保守）。
  * 30 公里跟「地點歸哪個地區」同一個半徑（lib/regions.ts REGION_RADIUS_KM；那個檔引用示範資料，引擎不引用它，所以這裡另寫一個）。
  * 這些情況不限制，照以前的算法：通票沒寫適用城市、路段沒有起訖座標（舊行程與測試資料）、適用城市都對不到地區城市（資料沒寫好，不要整張票失效）
  */
 const AREA_RADIUS_KM = 30;
+type LegReach = "near" | "far";
+function legReach(pass: Pass, leg: LegInput, ctx: EvalContext): LegReach {
+  let perLeg = ctx.reach.get(pass);
+  if (!perLeg) { perLeg = new Map(); ctx.reach.set(pass, perLeg); }
+  let hit = perLeg.get(leg);
+  if (!hit) {
+    hit = legInArea(pass, leg, ctx.cities) || legInNetwork(pass, leg) ? "near" : "far";
+    perLeg.set(leg, hit);
+  }
+  return hit;
+}
+
+/** 全路網可用的票（v3.36）：不限範圍，或起點終點都在國界內。國界資料缺了當範圍外 */
+function legInNetwork(pass: Pass, leg: LegInput): boolean {
+  const network = pass.applicableArea?.wholeNetwork;
+  if (!network) return false;
+  if (network.areas.length === 0) return true;
+  const index = geoAreasByPass.get(pass);
+  const areas = network.areas.map(id => index?.get(id));
+  if (areas.some(a => !a)) return false;
+  // 走到這裡一定有座標：沒有座標的路段 legInArea 已經放行
+  return [leg.from, leg.to].every(e => placeInAreas({ lat: e!.lat!, lng: e!.lng! }, areas as GeoArea[]) === "inside");
+}
+
+/**
+ * 30 公里外的長途段（v3.36，決定 100）：只留得出邊界的規則，直接比上下車站。
+ * 車站清單不完整的不留：不在清單上會變「不確定」，大阪周遊卡這種市區票就會對每段長途都說可能再省
+ */
+function coversFarStep(pass: Pass, step: LegOption["steps"][number], unmatched: Set<string>, notes: Set<string>, exhausted: Set<number>): StepResult {
+  const skip = new Set(exhausted);
+  let left = 0;
+  pass.transportCoverage!.rules.forEach((r, i) => {
+    const bounded = r.scope.kind === "geo_area" || (r.scope.kind === "listed_stations" && !r.scope.incomplete);
+    if (!bounded || !step.fromStop || !step.toStop) skip.add(i);
+    else left++;
+  });
+  return left === 0 ? { state: "no" } : coversStep(pass, step, unmatched, notes, skip);
+}
+
 function legInArea(pass: Pass, leg: LegInput, cities?: EvalContext["cities"]): boolean {
   const area = pass.applicableArea?.cities;
   if (!area || area.length === 0) return true;

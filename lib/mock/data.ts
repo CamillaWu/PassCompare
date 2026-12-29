@@ -7,6 +7,7 @@ import { KORAIL_PASS_5 } from "./extracted/korail-pass-5";
 import { resolveCoverageMatches } from "../algorithm/name-match";
 import { applyGeoScopes } from "./geo-scopes";
 import { applyRouteScopes } from "./route-scopes";
+import { applyNetworkScopes } from "./network-scopes";
 import { HAKODATE_1DAY } from "./extracted/hakodate-1day";
 import { HOKKAIDO_RAIL_PASS_5 } from "./extracted/hokkaido-rail-pass-5";
 import { HOKKAIDO_RAIL_PASS_7 } from "./extracted/hokkaido-rail-pass-7";
@@ -893,13 +894,15 @@ export function toSearchResults(input: CityData, real = false): SearchResults {
   // 地理範圍（v3.33）：範圍對到哪塊地是獨立的對照表，這裡才套上去；只帶這個地區用得到的範圍
   // 路線圖展開的站清單（決定 70）先套，再套地理範圍；兩張表管的是不同的規則
   const geo = applyGeoScopes(applyRouteScopes(data.passes).passes);
+  const network = applyNetworkScopes(geo.passes);
+  const geoAreas = [...geo.geoAreas, ...network.geoAreas];
   return {
     ...data,
     cities: data.cities ?? [],
     hubs: data.hubs ?? [],
     // 名稱比對是獨立的一步：資料只寫條款原名，這裡才對到票券。
-    passes: resolveCoverageMatches(geo.passes, data.attractions),
-    ...(geo.geoAreas.length ? { geoAreas: geo.geoAreas } : {}),
+    passes: resolveCoverageMatches(network.passes, data.attractions),
+    ...(geoAreas.length ? { geoAreas } : {}),
     meta: {
       contract_version: CONTRACT_VERSION,
       generated_at: new Date().toISOString(),

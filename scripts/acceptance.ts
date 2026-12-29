@@ -48,6 +48,9 @@ import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, P
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
+import { NETWORK_SCOPES } from "../lib/mock/network-scopes";
+import { COUNTRY_GEO_AREAS } from "../lib/mock/geo-areas-country";
+import { placeInAreas } from "../lib/algorithm/geo-area";
 import { CoverageConditionSchema } from "../lib/types/schema";
 import { AiOutputSchema, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
@@ -891,6 +894,73 @@ console.log("\n程式審查 2026-12-12：每個地區整包資料都符合契約
     const ms = Date.now() - t0;
     check(`${d.locationInfo.cityName} 5 天 15 個景點：一次比價不到 1 秒`, ms < 1000, `${ms} 毫秒`);
   }
+}
+
+console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外照通票範圍判斷［規則 4.20］");
+{
+  // 路段一定要填起訖座標（from／to）：沒填的話引擎會跳過 30 公里那層，2026-12-30 前的題目就是這樣漏掉這個錯
+  type St = [string, number, number];
+  const far = (op: string, a: St, b: St, fare: number, line = "特急"): LegInput => {
+    const p = (x: St) => ({ name: x[0], lat: x[1], lng: x[2] });
+    return { dayIndex: 1, fromName: a[0], toName: b[0], status: "ok", from: p(a), to: p(b), options: [{ minutes: 90, fare, steps: [{ mode: "rail", operatorName: op, lineName: line, minutes: 90, fromStop: p(a), toStop: p(b) }] }] };
+  };
+  const only = (region: string, passId: string, legs: LegInput[]) => { const d = getLiveData(region); return run({ ...d, passes: d.passes.filter(p => p.id === passId) }, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === `plan_${passId}`); };
+  // 這張票下，路段自付多少；票完全用不到時方案不會列出來，算自付全額
+  const paid = (region: string, passId: string, legs: LegInput[]) => {
+    const r = only(region, passId, legs);
+    return r ? r.components.find(c => c.name.startsWith("交通路段"))?.subtotal ?? 0 : legs.reduce((s, l) => s + l.options[0].fare!, 0);
+  };
+  const eq = (label: string, got: number, want: number) => check(label, Math.abs(got - want) < 0.01, `得到 ${got}`);
+
+  const sapporo: St = ["札幌駅", 43.0686, 141.3508], furano: St = ["富良野駅", 43.3472, 142.3914], asahikawa: St = ["旭川駅", 43.7628, 142.3582], noboribetsu: St = ["登別駅", 42.4527, 141.1810], kushiro: St = ["釧路駅", 42.9902, 144.3817];
+  eq("札幌富良野票：札幌→富良野、札幌→旭川涵蓋；札幌→釧路（圖外）自付 9,990", paid("hokkaido", "pass_RAIL_HKD_FURA4", [far("JR北海道", sapporo, furano, 4690), far("JR北海道", sapporo, asahikawa, 5220), far("JR北海道", sapporo, kushiro, 9990)]), 9990);
+  eq("札幌登別票：札幌→登別涵蓋", paid("hokkaido", "pass_RAIL_HKD_NOBO4", [far("JR北海道", sapporo, noboribetsu, 4890)]), 0);
+  for (const id of ["pass_RAIL_HOKKAIDO5", "pass_RAIL_HOKKAIDO7", "pass_RAIL_HOKKAIDO10", "pass_RAIL_JRP7"])
+    eq(`${id}：札幌→富良野、札幌→釧路涵蓋（JR 北海道全線）`, paid("hokkaido", id, [far("JR北海道", sapporo, furano, 4690), far("JR北海道", sapporo, kushiro, 9990)]), 0);
+
+  const hakata: St = ["博多駅", 33.5897, 130.4207], kagoshima: St = ["鹿児島中央駅", 31.5838, 130.5413], nagasaki: St = ["長崎駅", 32.7523, 129.8696];
+  eq("全九州 3 日：博多→鹿兒島、博多→長崎涵蓋", paid("fukuoka", "pass_RAIL_KYU_ALL3", [far("JR九州", hakata, kagoshima, 10640), far("JR九州", hakata, nagasaki, 5520)]), 0);
+  eq("北九州 3 日：博多→長崎涵蓋，博多→鹿兒島（範圍外）自付", paid("fukuoka", "pass_RAIL_JRKYUSHU_NORTH3", [far("JR九州", hakata, kagoshima, 10640), far("JR九州", hakata, nagasaki, 5520)]), 10640);
+  const osaka: St = ["大阪駅", 34.7025, 135.4959], hiroshima: St = ["広島駅", 34.3976, 132.4754];
+  for (const id of ["pass_RAIL_JRW_KH5", "pass_RAIL_SSNK"]) eq(`${id}：大阪→廣島涵蓋`, paid("kansai", id, [far("JR西日本", osaka, hiroshima, 10570)]), 0);
+  // 市區票的車站清單不完整：遠的路段不能變成「可能再省」，不然每段長途都會跳出來
+  const amazing = only("kansai", "pass_ATT_OSA_AMAZING1", [far("JR西日本", osaka, hiroshima, 10570)]);
+  check("大阪周遊卡：大阪→廣島不列可能再省", !amazing?.uncertainSavings, String(amazing?.uncertainSavings));
+  const tokyo: St = ["東京駅", 35.6812, 139.7671], sendai: St = ["仙台駅", 38.2601, 140.8824];
+  eq("JR EAST PASS：東京→仙台涵蓋", paid("tokyo", "pass_RAIL_JRE_PASS5", [far("JR東日本", tokyo, sendai, 11410)]), 0);
+  eq("JR 東京廣域：寫 JR 東日本線，但只到關東，東京→仙台自付", paid("tokyo", "pass_RAIL_TYO_JRWIDE3", [far("JR東日本", tokyo, sendai, 11410)]), 11410);
+  eq("KORAIL PASS：首爾→慶州涵蓋", paid("seoul", "pass_RAIL_KORAIL2", [far("KORAIL", ["서울", 37.5547, 126.9707], ["경주", 35.7984, 129.1390], 49300)]), 0);
+
+  // 國界：業者會開到隔壁國家，單國票出了國界要自付
+  const zurich: St = ["Zürich HB", 47.3779, 8.5403], geneva: St = ["Genève", 46.2102, 6.1424], milano: St = ["Milano Centrale", 45.4861, 9.2042], basel: St = ["Basel SBB", 47.5474, 7.5896];
+  eq("Swiss Travel Pass：蘇黎世→日內瓦、蘇黎世→巴塞爾涵蓋；蘇黎世→米蘭（出國）自付 80", paid("switzerland", "pass_TRN_CHE_STP3", [far("SBB", zurich, geneva, 90, "IC"), far("SBB", zurich, basel, 36, "IC"), far("SBB", zurich, milano, 80, "EC")]), 80);
+  eq("瑞士半價卡：蘇黎世→日內瓦 90 打 5 折，自付 45", paid("switzerland", "pass_TRN_CHE_HFC", [far("SBB", zurich, geneva, 90, "IC")]), 45);
+  eq("Berner Oberland Pass：蘇黎世→日內瓦自付（SBB 全線不是真的全線）", paid("switzerland", "pass_TRN_CHE_BOP3", [far("SBB", zurich, geneva, 90, "IC")]), 90);
+  const wien: St = ["Wien Hbf", 48.1853, 16.3761], graz: St = ["Graz Hbf", 47.0727, 15.4163], muenchen: St = ["München Hbf", 48.1402, 11.5583];
+  eq("Interrail 奧地利：維也納→格拉茲涵蓋；維也納→慕尼黑（ÖBB 開到德國）自付 100", paid("austria", "pass_RAIL_IR_AT3", [far("ÖBB", wien, graz, 47, "RJ"), far("ÖBB", wien, muenchen, 100, "RJX")]), 100);
+  eq("Interrail 全歐：維也納→慕尼黑涵蓋", paid("austria", "pass_RAIL_IR_GL4", [far("ÖBB", wien, muenchen, 100, "RJX")]), 0);
+  const parisN: St = ["Paris Est", 48.8768, 2.3591], strasbourg: St = ["Strasbourg", 48.5850, 7.7345];
+  eq("Interrail 法國：巴黎→史特拉斯堡 TER 涵蓋", paid("paris", "pass_RAIL_IR_FR3", [far("SNCF", parisN, strasbourg, 60, "TER")]), 0);
+  eq("Paris Visite：巴黎→史特拉斯堡自付（市區票）", paid("paris", "pass_TRN_PAR_VISITE1", [far("SNCF", parisN, strasbourg, 60, "TER")]), 60);
+  // Italia in Tour 只能搭區域車，資料沒排除高鐵：刻意不標，長途照舊自付
+  eq("Italia in Tour：羅馬→拿坡里 Frecciarossa 自付", paid("italy", "pass_RAIL_ITA_IIT3", [far("Trenitalia", ["Roma Termini", 41.9010, 12.5018], ["Napoli Centrale", 40.8529, 14.2723], 54, "Frecciarossa 9515")]), 54);
+  // 對照表：每一筆都要真的套到上線的票、國界要跟著資料包走；票改名或下架時這裡會擋
+  const live = REGIONS.map(r => getLiveData(r.key));
+  const missing = NETWORK_SCOPES.flatMap(s => s.ids.filter(id => !live.some(d => {
+    const p = d.passes.find(x => x.id === id);
+    return p?.applicableArea?.wholeNetwork && s.areas.every(a => d.geoAreas?.some(g => g.id === a));
+  })));
+  check("全路網可用的 70 張都套上了，國界資料也在", missing.length === 0 && NETWORK_SCOPES.flatMap(s => s.ids).length === 70, `${NETWORK_SCOPES.flatMap(s => s.ids).length} 張，缺 ${missing.join("、")}`);
+  const kept = live.flatMap(d => d.passes).filter(p => /CHE_BOP|TYO_JRWIDE|ITA_IIT/.test(p.id) && p.applicableArea?.wholeNetwork);
+  check("Berner Oberland Pass、JR 東京廣域、Italia in Tour 沒有標", kept.length === 0, kept.map(p => p.id).join("、"));
+  // 國界簡化過：離國界很近的大站不能被切到外面；隔壁國家的站不能算進來
+  const place = (id: string, lat: number, lng: number) => placeInAreas({ lat, lng }, COUNTRY_GEO_AREAS.filter(a => a.id === id));
+  const inside: [string, string, number, number][] = [["巴塞爾", "geo_ch", 47.5474, 7.5896], ["日內瓦", "geo_ch", 46.2102, 6.1424], ["盧加諾", "geo_ch", 46.0055, 8.9469], ["史特拉斯堡", "geo_fr", 48.5850, 7.7345], ["尼斯", "geo_fr", 43.7046, 7.2619], ["熱那亞", "geo_it", 44.4173, 8.9209], ["威尼斯", "geo_it", 45.4410, 12.3210], ["的里雅斯特", "geo_it", 45.6573, 13.7720], ["巴塞隆納", "geo_es", 41.3790, 2.1400], ["因斯布魯克", "geo_at", 47.2632, 11.4010], ["亞琛", "geo_de", 50.7678, 6.0913], ["馬斯垂克", "geo_benelux", 50.8500, 5.7053], ["盧森堡", "geo_benelux", 49.5999, 6.1342], ["布爾諾", "geo_cz", 49.1907, 16.6128], ["肖普朗", "geo_hu", 47.6780, 16.5840]];
+  const cut = inside.filter(([, id, lat, lng]) => place(id, lat, lng) !== "inside").map(x => x[0]);
+  check("國界：15 個邊境或海邊大站都在自己國家內", cut.length === 0, cut.join("、"));
+  const outside: [string, string, number, number][] = [["科莫", "geo_ch", 45.8090, 9.0723], ["布魯塞爾", "geo_fr", 50.8357, 4.3365], ["慕尼黑", "geo_at", 48.1402, 11.5583], ["布拉提斯拉瓦", "geo_at", 48.1588, 17.1064], ["薩爾斯堡", "geo_de", 47.8128, 13.0457], ["文蒂米利亞", "geo_fr", 43.7927, 7.6098]];
+  const leaked = outside.filter(([, id, lat, lng]) => place(id, lat, lng) === "inside").map(x => x[0]);
+  check("國界：6 個隔壁國家的站都不算進來", leaked.length === 0, leaked.join("、"));
 }
 
 console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值情報）［規則 4.15, 8.5］");
