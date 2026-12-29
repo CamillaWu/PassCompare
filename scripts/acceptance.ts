@@ -3288,6 +3288,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const P = { station: place("a", "金澤站", 36.5781, 136.648), kenroku: place("b", "兼六園", 36.5621, 136.6627), c21: place("c", "21 世紀美術館", 36.5609, 136.6582), shirakawa: place("d", "和田家", 36.2599, 136.9076), shintakaoka: place("e", "新高岡站", 36.727, 137.012), takayama: place("f", "高山站", 36.1412, 137.2514) };
     const got = legsOf(P.station, P.kenroku, P.c21, P.shirakawa, P.shintakaoka).map(o => o?.steps[0] ? `${o.steps[0].lineName}:${o.fare}` : o ? "walk" : "api");
     eq("金澤站→兼六園搭周遊巴士 ¥220；兼六園→21 世紀美術館走路；→白川鄉高速巴士 ¥2,900；白川鄉→新高岡世界遺產巴士 ¥2,000", got, ["城下まち金沢周遊バス:220", "walk", "高山・白川郷・金沢線:2900", "世界遺産バス:2000"]);
+    eq("金澤城→東茶屋街（1 公里，站牌只隔 790 公尺）也搭得到周遊巴士", legsOf(place("g", "金澤城", 36.5658, 136.6596), place("h", "懷華樓", 36.5724, 136.6671))[0]?.fare, 220);
     check("白川鄉→高山直接搭濃飛巴士，不會先繞回金澤", legsOf(P.shirakawa, P.takayama).length === 1 && legsOf(P.shirakawa, P.takayama)[0]?.fare === 2900);
     eq("合掌造民家園 ¥800（官網 2025-10-01 改價；縣觀光網還寫舊價）", z.attractions.find(a => a.id === "attr_KNZ_053")?.ticketOptions[0].price, 800);
   }

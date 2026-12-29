@@ -111,8 +111,9 @@ const LOOP_STOPS = [
 ];
 const LOOP_PROV = prov("金澤市觀光協會 巴士與一日券", "https://www.kanazawa-kankoukyoukai.or.jp/support/detail_187.html");
 const meters = (a: End, b: End) => Math.hypot((a.lat - b.lat) * 111_000, (a.lng - b.lng) * 111_000 * Math.cos((a.lat * Math.PI) / 180));
-// 站牌相隔 800 公尺以內不列：走路就到（跟 NAVITIME 近路段當走路同一個門檻）
-const LOOP_ROUTES = LOOP_STOPS.flatMap((a, i) => LOOP_STOPS.slice(i + 1).filter(b => meters(a, b) > 800)
+// 站牌相隔 600 公尺以內不列。景點本身相隔 800 公尺內的由 legs.ts 當走路；
+// 這裡門檻放低，是因為金澤城→東茶屋街要走 1 公里，兩邊站牌卻只隔 790 公尺
+const LOOP_ROUTES = LOOP_STOPS.flatMap((a, i) => LOOP_STOPS.slice(i + 1).filter(b => meters(a, b) > 600)
   .map(b => pair(a, b, "北陸鉄道", "城下まち金沢周遊バス", Math.round(meters(a, b) / 200) + 5, 220, LOOP_PROV, "均一票價照觀光協會；時間是估計")));
 
 export const KANAZAWA_BUS_ROUTES: ManualRoute[] = [
