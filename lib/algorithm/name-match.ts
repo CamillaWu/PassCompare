@@ -168,6 +168,16 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "Trenitalia": ["Trenitalia", "Trenitalia Tper", "義大利國鐵"],
   "RENFE": ["RENFE", "Renfe", "Renfe Viajeros", "Rodalies de Catalunya", "Cercanías", "西班牙國鐵"],
   "SNCF": ["SNCF", "SNCF Voyageurs", "TER", "Transilien", "法國國鐵"],
+  // 里斯本（2026-12-30，用預覽站實際查過 Google 回傳的名稱）：Google 的中文把 Carris 直譯成「里斯本電力鐵道」、
+  // 國鐵給簡體「葡萄牙铁路」、Fertagus 給「塔霍河鐵路」，沒列的話這些路段全部會被當成自付。
+  // 郊區的 Carris Metropolitana 是另一家，見 LOOKALIKE_OPERATORS
+  "Carris": ["Carris", "里斯本電力鐵道", "Companhia Carris de Ferro de Lisboa"],
+  "Fertagus": ["Fertagus", "塔霍河鐵路"],
+  // 辛特拉觀光公車：Google 把路線名放在業者欄，實際由 Scotturb 營運
+  "Scotturb": ["Scotturb", "Sintra 434", "Sintra 435"],
+  "Metropolitano de Lisboa": ["Metropolitano de Lisboa", "Metro de Lisboa", "Lisbon Metro", "里斯本地鐵"],
+  "Comboios de Portugal": ["Comboios de Portugal", "CP", "CP-Comboios de Portugal", "CP - Comboios de Portugal", "葡萄牙國鐵", "葡萄牙铁路", "葡萄牙鐵路"],
+  "Transtejo Soflusa": ["Transtejo Soflusa", "Transtejo", "TTSL", "TTSL - Transtejo Soflusa"],
   "SBB/CFF/FFS": ["SBB/CFF/FFS", "SBB", "SBB CFF FFS", "CFF", "FFS", "瑞士聯邦鐵路"],
 };
 const operatorIndex = new Map<string, string>();
@@ -180,6 +190,21 @@ export function canonicalOperator(name: string): string | undefined {
 }
 
 /**
+ * 名稱互相包含、其實是不同公司的業者（2026-12-30，接里斯本時發現）。
+ * 為什麼要列：業者比對用「包含」，「Carris Metropolitana」（里斯本郊區公車）包含「Carris」（市區公車電車），
+ * 不擋的話，只含市區的 24 小時票會把郊區公車也算成免費，結果太樂觀（規則 3）。
+ * 前面是短的名稱，後面是包含它、但要分開看的公司
+ */
+const LOOKALIKE_OPERATORS: [string, string][] = [
+  ["Carris", "Carris Metropolitana"],
+];
+const lookalikes = LOOKALIKE_OPERATORS.map(([a, b]) => [normalizeName(a), normalizeName(b)] as const);
+/** 一個名稱含長的那家、另一個只含短的那家：不是同一家 */
+function isLookalike(a: string, b: string): boolean {
+  return lookalikes.some(([short, long]) => a.includes(long) !== b.includes(long) && a.includes(short) && b.includes(short));
+}
+
+/**
  * 業者比對（決定 13）：Routes API 回傳的業者名，對不對得上通票條款寫的業者。
  * 先比條款原名（exact），再比別名（alias）。method 會留下來，F7 要量「不靠別名對上幾成」。
  * 一段路可能有好幾家業者（「A / B」），任何一家對上就算。
@@ -189,7 +214,7 @@ export function matchOperator(
   operators: NamedTerm[]
 ): "exact" | "alias" | "unmatched" {
   const names = operatorName.split(" / ").map(normalizeName).filter(Boolean);
-  const same = (a: string, b: string) => a.length > 1 && b.length > 1 && (a === b || a.includes(b) || b.includes(a));
+  const same = (a: string, b: string) => a.length > 1 && b.length > 1 && (a === b || a.includes(b) || b.includes(a)) && !isLookalike(a, b);
   for (const n of names) {
     if (operators.some(o => same(n, normalizeName(o.nameInTerms)))) return "exact";
   }
@@ -203,6 +228,22 @@ export function matchOperator(
   }
   return "unmatched";
 }
+
+/**
+ * 路線對照表（2026-12-30）：條款寫「Sintra」、路線資料給「Linha de Sintra」，同一條線的不同寫法。
+ * 跟業者對照表一樣只認完全相同，不用「包含」。只在業者已經對上之後才比路線，所以「Urbano」不會誤對到別家。
+ * 「Urbano」＝Google 給國鐵卡斯卡伊斯線的名稱（實際查過：辛特拉、阿贊布雅、薩度三條都有自己的線名，只有這條寫 Urbano）
+ */
+const LINE_GROUPS: Record<string, string[]> = {
+  "Linha de Sintra": ["Linha de Sintra", "Sintra"],
+  "Linha da Azambuja": ["Linha da Azambuja", "Azambuja"],
+  "Linha de Cascais": ["Linha de Cascais", "Cascais", "Urbano"],
+  "Linha do Sado": ["Linha do Sado", "Sado"],
+  "Sintra 434": ["434", "Sintra 434", "Sintra 434 Circular"],
+  "Sintra 435": ["435", "Sintra 435", "Sintra 435 Circular"],
+};
+const lineIndex = new Map<string, string>();
+for (const [id, names] of Object.entries(LINE_GROUPS)) for (const n of names) lineIndex.set(normalizeName(n), id);
 
 /** 車站名去掉「駅、站、역、Station」字尾，「札幌駅」「札幌站」「札幌」才會是同一站 */
 export function normalizeStation(name: string): string {
@@ -226,6 +267,8 @@ export function matchTerm(
   if (!n) return "unmatched";
   if (terms.some(t => norm(t.nameInTerms) === n)) return "exact";
   if (terms.some(t => (t.aliases ?? []).some(a => norm(a) === n))) return "alias";
+  const line = kind === "line" ? lineIndex.get(n) : undefined;
+  if (line && terms.some(t => [t.nameInTerms, ...(t.aliases ?? [])].some(a => lineIndex.get(norm(a)) === line))) return "alias";
   return "unmatched";
 }
 
