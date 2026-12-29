@@ -168,6 +168,10 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "Trenitalia": ["Trenitalia", "Trenitalia Tper", "義大利國鐵"],
   "RENFE": ["RENFE", "Renfe", "Renfe Viajeros", "Rodalies de Catalunya", "Cercanías", "西班牙國鐵"],
   "SNCF": ["SNCF", "SNCF Voyageurs", "TER", "Transilien", "法國國鐵"],
+  // 里斯本（2026-12-30）：條款多寫簡稱，路線資料可能回全名。郊區的 Carris Metropolitana 是另一家，見 LOOKALIKE_OPERATORS
+  "Metropolitano de Lisboa": ["Metropolitano de Lisboa", "Metro de Lisboa", "Lisbon Metro", "里斯本地鐵"],
+  "Comboios de Portugal": ["Comboios de Portugal", "CP", "CP-Comboios de Portugal", "CP - Comboios de Portugal", "葡萄牙國鐵"],
+  "Transtejo Soflusa": ["Transtejo Soflusa", "Transtejo", "TTSL", "TTSL - Transtejo Soflusa"],
   "SBB/CFF/FFS": ["SBB/CFF/FFS", "SBB", "SBB CFF FFS", "CFF", "FFS", "瑞士聯邦鐵路"],
 };
 const operatorIndex = new Map<string, string>();
@@ -180,6 +184,21 @@ export function canonicalOperator(name: string): string | undefined {
 }
 
 /**
+ * 名稱互相包含、其實是不同公司的業者（2026-12-30，接里斯本時發現）。
+ * 為什麼要列：業者比對用「包含」，「Carris Metropolitana」（里斯本郊區公車）包含「Carris」（市區公車電車），
+ * 不擋的話，只含市區的 24 小時票會把郊區公車也算成免費，結果太樂觀（規則 3）。
+ * 前面是短的名稱，後面是包含它、但要分開看的公司
+ */
+const LOOKALIKE_OPERATORS: [string, string][] = [
+  ["Carris", "Carris Metropolitana"],
+];
+const lookalikes = LOOKALIKE_OPERATORS.map(([a, b]) => [normalizeName(a), normalizeName(b)] as const);
+/** 一個名稱含長的那家、另一個只含短的那家：不是同一家 */
+function isLookalike(a: string, b: string): boolean {
+  return lookalikes.some(([short, long]) => a.includes(long) !== b.includes(long) && a.includes(short) && b.includes(short));
+}
+
+/**
  * 業者比對（決定 13）：Routes API 回傳的業者名，對不對得上通票條款寫的業者。
  * 先比條款原名（exact），再比別名（alias）。method 會留下來，F7 要量「不靠別名對上幾成」。
  * 一段路可能有好幾家業者（「A / B」），任何一家對上就算。
@@ -189,7 +208,7 @@ export function matchOperator(
   operators: NamedTerm[]
 ): "exact" | "alias" | "unmatched" {
   const names = operatorName.split(" / ").map(normalizeName).filter(Boolean);
-  const same = (a: string, b: string) => a.length > 1 && b.length > 1 && (a === b || a.includes(b) || b.includes(a));
+  const same = (a: string, b: string) => a.length > 1 && b.length > 1 && (a === b || a.includes(b) || b.includes(a)) && !isLookalike(a, b);
   for (const n of names) {
     if (operators.some(o => same(n, normalizeName(o.nameInTerms)))) return "exact";
   }

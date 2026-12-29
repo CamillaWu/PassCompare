@@ -3141,6 +3141,51 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const famPick = pick(fam, "pass_ATT_BCN_BCF72");
     check("Family 72 小時：動物園＋TMB 地鐵都涵蓋 → €112（不另付 €2.90）", famPick?.price_total === 112, String(famPick?.price_total));
   }
+  console.log("\n里斯本（含辛特拉、卡斯卡伊斯，2026-12-30 接上：通票 21 張對話讀兩次、景點官網價）［規則 8.6］");
+  {
+    const l = getMockData("lisbon");
+    check("里斯本是歐元、Google 路線、國家 PT、不帶 MOCK_DATA", l.locationInfo.currencyCode === "EUR" && l.locationInfo.routeProvider === "google" && l.locationInfo.countryCode === "PT" && !l.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標、有官網、出處是官網", l.attractions.every(x => AttractionSchema.safeParse(x).success && x.location && x.officialWebsite && x.ticketOptions.every(t => t.provenance.is_official)));
+    check("貝倫塔、里斯本機場、佩納宮、卡斯卡伊斯都歸到里斯本",
+      [{ lat: 38.6916, lng: -9.216 }, { lat: 38.7742, lng: -9.1342 }, { lat: 38.7876, lng: -9.3906 }, { lat: 38.697, lng: -9.4215 }].every(p => findRegion(p)?.key === "lisbon"));
+    check("21 張通票都標 autocheck+session_read", l.passes.length === 21 && l.passes.every(p => p.review?.method === "autocheck+session_read"), String(l.passes.length));
+    check("24 小時票 €7.55／10.80／11.85、Lisboa Card €31／51／62、Royal Heritage €49、Pena Trail €45（2027 年價）",
+      [["_24CM", 7.55], ["_24CMT", 10.8], ["_24CMCP", 11.85], ["_LC24", 31], ["_LC48", 51], ["_LC72", 62], ["_FSRH", 49], ["_PTRAIL", 45]].every(([k, pr]) => l.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(l.passes.map(p => [p.id, p.price])));
+    // 同一處在 Lisboa Card 清單、Feel Sintra、觀光局組合票的英文寫法都不同，三種都要對得到
+    const terms: [string, string][] = [["Jerónimos Monastery", "tkt_JERONIMOS"], ["Saint George Castle", "tkt_SAO_JORGE"], ["Pena National Palace and Park", "tkt_PENA"], ["National Palace of Pena", "tkt_PENA"], ["Pena Park", "tkt_PENA_PARK"],
+      ["Interpretive Center of the History of Codfish", "tkt_BACALHAU"], ["Interpretative Centre of the History of Cod", "tkt_BACALHAU"], ["History of Cod Fish Visitor Centre", "tkt_BACALHAU"],
+      ["Rua Augusta Arch", "tkt_ARCO"], ["Arco Rua Augusta", "tkt_ARCO"], ["Arch in Rua Augusta", "tkt_ARCO"], ["Palácio Biester (Sintra)", "tkt_BIESTER"], ["Museum/Museo Calouste Gulbenkian", "tkt_GULBENKIAN"], ["Cable Car Parque das Nações", "tkt_TELECABINE"]];
+    const misses = terms.filter(([n, tid]) => matchName(n, l.attractions).ticketId !== tid);
+    check("Lisboa Card、Feel Sintra、觀光局組合票的條款原名對得到門票", misses.length === 0, JSON.stringify(misses));
+    check("雷加萊拉莊園不在任何一張通票的涵蓋清單", !l.passes.some(p => p.coverage.some(c => matchName(c.nameInTerms, l.attractions).ticketId === "tkt_REGALEIRA")));
+    const only = (id: string) => ({ ...l, passes: l.passes.filter(p => p.id === id) });
+    const pick = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
+    const base = (o: ReturnType<typeof run>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total;
+    // 手算（2027-05-18 週二，避開週一休館）：熱羅尼莫斯 18＋貝倫塔 15＋發現者紀念碑 10＋馬車博物館 15＝58；Lisboa Card 24h 全包 → 31
+    const belem: ItineraryDay[] = [{ dayIndex: 1, items: [ticket("tkt_JERONIMOS"), ticket("tkt_BELEM_TOWER"), ticket("tkt_PADRAO"), ticket("tkt_COCHES")] }];
+    const lc = run(only("pass_ATT_LIS_LC24"), belem, "2027-05-18");
+    check("貝倫區一天：全部單買 €58，Lisboa Card 24h €31", base(lc) === 58 && pick(lc, "pass_ATT_LIS_LC24")?.price_total === 31, `${base(lc)}／${pick(lc, "pass_ATT_LIS_LC24")?.price_total}`);
+    // 打折的也要算：佩納宮 20×0.9＝18 → 31＋18＝49
+    const lcP = pick(run(only("pass_ATT_LIS_LC24"), [{ dayIndex: 1, items: [...belem[0].items, ticket("tkt_PENA")] }], "2027-05-18"), "pass_ATT_LIS_LC24");
+    check("Lisboa Card 佩納宮打 9 折：31＋18＝€49", lcP?.price_total === 49, String(lcP?.price_total));
+    // Pena Trail 只含佩納公園，不含宮殿：辛特拉宮 20＋摩爾人城堡 15＋佩納公園 15＝50 → 45；改成佩納宮 → 45＋20＝65，不划算
+    const trail = (last: string) => run(only("pass_ATT_LIS_PTRAIL"), [{ dayIndex: 1, items: [ticket("tkt_SINTRA_PALACE"), ticket("tkt_MOUROS"), ticket(last)] }], "2027-05-18");
+    check("Pena Trail：三處單買 €50，聯票 €45", base(trail("tkt_PENA_PARK")) === 50 && pick(trail("tkt_PENA_PARK"), "pass_ATT_LIS_PTRAIL")?.price_total === 45);
+    check("Pena Trail 不含佩納宮：不會比單買 €55 便宜", !((pick(trail("tkt_PENA"), "pass_ATT_LIS_PTRAIL")?.price_total ?? 99) < 55));
+    // 觀光局 3 館組合：8＋4.5＋5＝17.5 → 14.5；海洋館＋纜車：27＋9.5＝36.5 → 34.9
+    const p3 = run(only("pass_ATT_LIS_PACK3"), [{ dayIndex: 1, items: [ticket("tkt_STORY"), ticket("tkt_BACALHAU"), ticket("tkt_ARCO")] }], "2027-05-18");
+    check("3 館組合：單買 €17.5，組合 €14.5", base(p3) === 17.5 && pick(p3, "pass_ATT_LIS_PACK3")?.price_total === 14.5, String(base(p3)));
+    const oc = run(only("pass_ATT_LIS_OCTEL"), [{ dayIndex: 1, items: [ticket("tkt_OCEANARIO"), ticket("tkt_TELECABINE")] }], "2027-05-18");
+    check("海洋館＋纜車：單買 €36.5，聯票 €34.9", base(oc) === 36.5 && pick(oc, "pass_ATT_LIS_OCTEL")?.price_total === 34.9, String(base(oc)));
+    // Carris Metropolitana（郊區公車）名稱包含 Carris，但是另一家公司，24 小時票不含
+    const carris = [{ nameInTerms: "CARRIS" }];
+    check("業者比對：Carris 對得到 Carris，對不到 Carris Metropolitana；反過來也是", matchOperator("Carris", carris) !== "unmatched" && matchOperator("Carris Metropolitana", carris) === "unmatched"
+      && matchOperator("Carris", [{ nameInTerms: "Carris Metropolitana" }]) === "unmatched" && matchOperator("Carris Metropolitana", [{ nameInTerms: "Carris Metropolitana" }]) !== "unmatched");
+    const leg = (toName: string, operatorName: string, mode: "bus" | "tram" | "subway", fare: number): LegInput => ({ dayIndex: 1, fromName: "飯店", toName, status: "ok", options: [{ minutes: 20, fare, steps: [{ mode, operatorName, lineName: "x", minutes: 15 }] }] });
+    const ride = pick(run(only("pass_TRN_LIS_24CM"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-18",
+      [leg("貝倫", "Carris", "tram", 3.5), leg("機場", "Metropolitano de Lisboa", "subway", 2), leg("阿爾法瑪", "Carris", "bus", 2.35), leg("羅西歐", "Metropolitano de Lisboa", "subway", 2), leg("郊區", "Carris Metropolitana", "bus", 4.5)]), "pass_TRN_LIS_24CM");
+    check("24 小時票：電車、地鐵、市區公車涵蓋，郊區公車 €4.50 另付 → 7.55＋4.50＝€12.05", ride?.price_total === 12.05, String(ride?.price_total));
+  }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）［規則 8.6, 4.8］");
   {
     const d = getMockData("macau");
