@@ -89,3 +89,49 @@ export function nameMatches(written: (string | null | undefined)[], accepted: (s
   return written.map(norm).filter(x => x.length >= 2).some(x => ys.some(y =>
     x === y || ((x.includes(y) || y.includes(x)) && Math.min(x.length, y.length) * 2 >= Math.max(x.length, y.length))));
 }
+
+/** 讀對的地點：標準答案是第幾天、AI 放在第幾天、AI 列在整份的第幾個 */
+export interface Placed { goldDay: number; aiDay: number; aiIndex: number }
+
+export interface DayScore {
+  /** AI 的第幾天＝標準答案的第幾天＋shift。頭一天多切或少切時是 1 或 -1 */
+  shift: number;
+  ok: number;
+  total: number;
+  /** 中間切錯天、或整天搬錯（決定 91：一份都不行）；空陣列＝沒有 */
+  broken: string[];
+}
+
+/**
+ * 放對天（決定 90、91，2026-12-29 Camilla）：用相對天數，頭一天切錯、後面整排往後移不算放錯；
+ * 總天數只准頭、尾各差一天。
+ * 「整天搬錯」＝那天讀對的地點有 2 個以上，而且過半放到別天。只有 1 個地點放錯的，算單一地點放錯（門檻 95%），不算整天
+ */
+export function scoreDays(placed: Placed[], goldDays: number, aiDays: number): DayScore {
+  const right = (s: number) => placed.filter(p => p.aiDay === p.goldDay + s).length;
+  // 一樣多時選 0：沒有證據說頭一天切錯，就不要移
+  const shift = [0, -1, 1].reduce((best, s) => (right(s) > right(best) ? s : best), 0);
+  const broken: string[] = [];
+  const tail = aiDays - goldDays - shift;
+  if (Math.abs(tail) > 1) broken.push(`標準答案 ${goldDays} 天，AI 切成 ${aiDays} 天`);
+  for (const d of [...new Set(placed.map(p => p.goldDay))].sort((a, b) => a - b)) {
+    const day = placed.filter(p => p.goldDay === d), wrong = day.filter(p => p.aiDay !== d + shift).length;
+    if (wrong >= 2 && wrong * 2 > day.length) broken.push(`第 ${d} 天 ${day.length} 個地點有 ${wrong} 個放到別天`);
+  }
+  return { shift, ok: right(shift), total: placed.length, broken };
+}
+
+/**
+ * 同一天的先後順序（決定 89：另外算一欄，先不設門檻）：標準答案裡相鄰的兩個地點，AI 列的先後對不對。
+ * placed 要照標準答案的順序傳進來。只看放對天的地點，放錯天已經在上面扣過，不重複算
+ */
+export function scoreOrder(placed: Placed[], shift: number): { ok: number; total: number } {
+  const good = placed.filter(p => p.aiDay === p.goldDay + shift);
+  let ok = 0, total = 0;
+  for (let i = 1; i < good.length; i++) {
+    if (good[i].goldDay !== good[i - 1].goldDay) continue;
+    total++;
+    if (good[i].aiIndex > good[i - 1].aiIndex) ok++;
+  }
+  return { ok, total };
+}

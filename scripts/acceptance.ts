@@ -53,7 +53,7 @@ import { AiOutputSchema, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
 import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
-import { nameMatches, pairedCompare, passAll, wilson, type ItemResult } from "../lib/paste/eval-stats";
+import { nameMatches, pairedCompare, passAll, wilson, type ItemResult, scoreDays, scoreOrder, type Placed } from "../lib/paste/eval-stats";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
@@ -3420,6 +3420,29 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const k = passAll([run("1110"), run("1010"), run("1110")]);
     check("三次都對：4 個地點只有 2 個每次都對，時好時壞的列出來", k.ok === 2 && k.total === 4 && k.unstable.length === 1 && k.unstable[0].includes("地點1"), JSON.stringify(k));
     check("AI 讀對字：五稜郭對五稜郭公園算對；北海道對北海道神宮、沒寫名稱不算", nameMatches(["五稜郭"], ["五稜郭公園"]) && !nameMatches(["北海道"], ["北海道神宮頓宮"]) && !nameMatches([null, ""], ["五稜郭"]));
+  }
+
+  console.log("\n放對天用相對天數、中間不能切錯，先後順序另外算（2026-12-29 決定 89～91）［規則 1.16］");
+  {
+    // "11 12 22" ＝三個地點：標準第 1 天放第 1 天、第 1 天放第 2 天、第 2 天放第 2 天；AI 列的先後就是寫的先後
+    const put = (t: string, order?: number[]): Placed[] => t.split(" ").map((x, i) => ({ goldDay: +x[0], aiDay: +x[1], aiIndex: order?.[i] ?? i }));
+    const show = (x: unknown) => JSON.stringify(x);
+    const all = scoreDays(put("11 11 22 22 33 33"), 3, 3);
+    check("全部放對：6／6，沒有切錯", all.ok === 6 && all.shift === 0 && all.broken.length === 0, show(all));
+    const head = scoreDays(put("12 12 23 23 34 34"), 3, 4);
+    check("頭多切一天、後面整排往後移：不算放錯", head.ok === 6 && head.shift === 1 && head.broken.length === 0, show(head));
+    const lost = scoreDays(put("21 21 32 32"), 3, 2);
+    check("頭少一天（只有搭機的那天沒讀到）：不算放錯", lost.ok === 4 && lost.shift === -1 && lost.broken.length === 0, show(lost));
+    check("尾巴少一天可以，少兩天不行", scoreDays(put("11 11 22 22"), 3, 2).broken.length === 0 && scoreDays(put("11 11 22 22"), 4, 2).broken.length === 1);
+    const merged = scoreDays(put("11 11 22 22 32 32 43 43 54 54"), 5, 4);
+    check("中間兩天併成一天：有切錯，不過", merged.broken.length > 0, show(merged));
+    const one = scoreDays(put("11 11 11 12 22 22"), 2, 2);
+    check("只有一個地點放錯天：5／6，不算整天搬錯", one.ok === 5 && one.broken.length === 0, show(one));
+    const swap = scoreDays(put("11 11 23 23 32 32 44 44"), 4, 4);
+    check("第 2、3 天對調：兩天都算搬錯", swap.broken.length === 2, show(swap));
+    const o = scoreOrder(put("11 11 11 22 22", [0, 2, 1, 3, 4]), 0);
+    check("先後順序：3 組相鄰的地點錯 1 組，換天的不比", o.ok === 2 && o.total === 3, show(o));
+    check("放錯天的地點不進先後順序", scoreOrder(put("11 12 11"), 0).total === 1);
   }
 
   console.log("\n網站實際用的模型不在考過試的清單，/admin 列警報（2026-12-21）［規則 1.17］");
