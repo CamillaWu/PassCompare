@@ -30,6 +30,8 @@
  *     哪幾天都對 altDays、讀出店名或遊船就對 words。及格沒有：npm run paste-metrics -- --formal <結果檔>
  *     Google 每天最多搜 1,000 次，一次考不完：先 --read-only，再用 --rescore=<檔> --only=… 分天算分。
  *     兩個模型一起算（--rescore=<檔1>,<檔2>）：標準答案和同名的地點只搜一次，省每月額度
+ *   node scripts/paste-itinerary-eval.mjs --set=dev        退下來的正式考題（決定 94）：錯已經拿去改提示詞，不能再當盲測。題目在 scripts/private/paste-dev/，
+ *     格式和算分規則跟 blind 完全一樣，改提示詞的時候看這一組
  *   node scripts/paste-itinerary-eval.mjs --ai=claude      改用 Claude 讀（預設 Sonnet 5.5；加 --dev 用 Haiku 5.5；--claude-model=… 指定）。
  *     每次都花錢（Claude 沒有免費 key），--max-usd=（預設 1）超過就停；每次成功記進 cost-pending.jsonl，跑完用 log-cost.mjs 記帳
  * Google 條款只允許永久存地點 ID：存檔只存 ID，不存 Google 的名稱與座標
@@ -40,8 +42,10 @@ import { searchText, samePlace, normName, distM } from "./places-lib.mjs";
 const arg0 = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split("=")[1];
 // --set=f12：上傳截圖／PDF 評測（2026-12-09 Camilla 定門檻九成）。題目、標準答案、處理好的圖片放另一個私人資料夾
 const F12 = arg0("set") === "f12";
-const BLIND = arg0("set") === "blind";
-const DIR = BLIND ? "scripts/private/blind/" : F12 ? "scripts/private/file-import/" : "scripts/private/paste-itinerary/";
+// BLIND＝用正式考卷的算分規則（決定 88）；dev 是退下來的正式考題，規則要一樣，改前改後的分數才能跟正式考試比
+const DEV_SET = arg0("set") === "dev";
+const BLIND = arg0("set") === "blind" || DEV_SET;
+const DIR = DEV_SET ? "scripts/private/paste-dev/" : BLIND ? "scripts/private/blind/" : F12 ? "scripts/private/file-import/" : "scripts/private/paste-itinerary/";
 const env = readFileSync(".env.local", "utf8");
 const get = k => env.match(new RegExp(`^${k}=(.+)$`, "m"))?.[1]?.trim();
 const DEV = process.argv.includes("--dev");
@@ -359,7 +363,7 @@ const only = arg("only")?.split(",");
 const rescore = arg("rescore");
 // 每個要重算的檔案一份結果；沒有要重算就是一份（邊讀邊算）
 const RUNS = (rescore ? rescore.split(",") : [null]).map(f => ({ file: f, saved: f ? JSON.parse(readFileSync(f, "utf8")) : null, results: [] }));
-if (rescore && RUNS.length > 1 && !BLIND) throw new Error("一次重算兩個檔案只支援 --set=blind");
+if (rescore && RUNS.length > 1 && !BLIND) throw new Error("一次重算兩個檔案只支援 --set=blind 或 --set=dev");
 const READ_ONLY = process.argv.includes("--read-only");
 const OUT = `${DIR}run-${new Date().toISOString().replace(/[:.]/g, "-")}${CLAUDE ? `-${CLAUDE_MODEL}` : DEV ? "-dev" : ""}${READ_ONLY ? "-read" : ""}.json`;
 // 每題做完就存一次：2026-12-02 第一輪在題目 5 遇到 503 中斷，題目 1～4 的 AI 輸出（付費）沒存到，只能重跑

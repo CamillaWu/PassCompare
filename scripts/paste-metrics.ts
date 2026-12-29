@@ -25,7 +25,7 @@ const only = args.find(a => a.startsWith("--only="))?.slice(7).split(",");
 const files = args.filter(a => !a.startsWith("--"));
 const goldenId = (dir: string, id: string) => {
   // 文字題目 1～4 是同一份行程換格式，共用標準答案「01」；F12 的對照在 cases.json
-  if (dir.endsWith("file-import") || dir.endsWith("blind")) return (JSON.parse(readFileSync(join(dir, "cases.json"), "utf8")) as { id: string; golden: string }[]).find(c => c.id === id)!.golden;
+  if (dir.endsWith("file-import") || dir.endsWith("blind") || dir.endsWith("paste-dev")) return (JSON.parse(readFileSync(join(dir, "cases.json"), "utf8")) as { id: string; golden: string }[]).find(c => c.id === id)!.golden;
   return ["1", "2", "3", "4"].includes(id) ? "01" : id;
 };
 
