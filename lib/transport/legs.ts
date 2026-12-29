@@ -307,7 +307,9 @@ export function buildLegRequests(
         });
         continue;
       }
-      for (const piece of splitByManualRoutes(from, to, data.manualRoutes ?? [])) {
+      // 走路就到的近路段（NAVITIME）不套「兩端都對到才用」的手動路線：站牌範圍有半徑，兩點可能只隔幾百公尺卻被當成要搭巴士
+      const walkable = provider === "navitime" && walkOption(from.at, to.at) !== undefined;
+      for (const piece of splitByManualRoutes(from, to, (data.manualRoutes ?? []).filter(r => !(walkable && r.bothEndsOnly)))) {
         // NAVITIME 近的路段直接當走路（乙）
         const walk = provider === "navitime" && !piece.manual ? walkOption(piece.from.at, piece.to.at) : undefined;
         requests.push({
@@ -572,7 +574,8 @@ function navitimeStop(s?: NavitimeSection): LegStop | undefined {
 function navitimeMode(move: string | undefined, line: string): TransportMode {
   if (move === "shuttle_bus" || move === "local_bus" || move === "highway_bus") return "bus";
   if (move === "ferry") return "ferry";
-  if (/市電|路面|電車.*系統|系統$/.test(line)) return "tram";
+  // 富山市電的環狀線、高岡的萬葉線不帶「市電」字樣（2026-12-30 實際查過）。環狀線要連公司名一起看，大阪環狀線是火車
+  if (/市電|路面|電車.*系統|系統$|富山地方鉄道環状線|万葉線/.test(line)) return "tram";
   if (/地下鉄|市営.*線|メトロ|都営/.test(line)) return "subway";
   if (/ロープウェイ|ケーブル/.test(line)) return "ropeway";
   return "rail";

@@ -246,6 +246,14 @@ const LINE_GROUPS: Record<string, string[]> = {
   "Linha do Sado": ["Linha do Sado", "Sado"],
   "Sintra 434": ["434", "Sintra 434", "Sintra 434 Circular"],
   "Sintra 435": ["435", "Sintra 435", "Sintra 435 Circular"],
+  // 北陸（2026-12-30，實際查過 NAVITIME）：JR 路線前面會多「ＪＲ」；七尾～和倉溫泉那段業者是 JR、線名卻是「のと鉄道七尾線」。
+  // 富山市電不叫「市内電車」，而是「１系統」「環状線」，前面加公司名（7 系統以後沒有）。富山港線沒查到實際名稱，不猜
+  "七尾線": ["七尾線", "JR七尾線", "のと鉄道七尾線"],
+  "城端線": ["城端線", "JR城端線"],
+  "氷見線": ["氷見線", "JR氷見線"],
+  "越美北線": ["越美北線", "JR越美北線"],
+  "小浜線": ["小浜線", "JR小浜線"],
+  "富山市内電車": ["市内電車", "市内軌道線", "富山地方鉄道環状線", "環状線", ...[1, 2, 3, 4, 5, 6].flatMap(n => [`富山地方鉄道${n}系統`, `${n}系統`])],
 };
 const lineIndex = new Map<string, string>();
 for (const [id, names] of Object.entries(LINE_GROUPS)) for (const n of names) lineIndex.set(normalizeName(n), id);

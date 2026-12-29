@@ -1,0 +1,100 @@
+import type { Pass } from "../types/schema";
+
+/**
+ * 「不能搭」「要另付費」的路線資料寫法（2026-12-30 重看 117 張盲讀時補的）。
+ *
+ * 為什麼要有：引擎看排除項目時，是拿條款原名去比路線資料的「業者＋路線名」。
+ * 日本通票多半讀英文條款（Limited Express、Keishin Line），路線資料 NAVITIME 回的卻是日文車名（はるか、京阪京津線），
+ * 比不到就等於沒寫：¥3,000 的 JR 關西 Mini Pass 把要另買特急券的はるか算成免費。
+ *
+ * 為什麼另開一張對照表、不改讀條款產生的檔：理由同 geo-scopes.ts（重讀會蓋掉；讀條款的 AI 不判斷「這是不是同一個東西」，規則 4）。
+ *
+ * 怎麼寫：
+ *  - 寫路線資料會出現的字，一個車名一筆，不寫描述句
+ *  - 「特急」兩個字只有在那家公司的特急全部要加錢時才能單獨用（JR、近鐵）。阪急、京阪、南海、京王、京成的特急有免費的，
+ *    一張票含好幾家時要寫成「業者＋特急」或只寫車名，不然會把免費的車也擋掉
+ *  - 同一班車有免費車廂的不列（南海サザン有自由席、京阪 Premium Car 只是其中一節），條款說的是指定席要加錢
+ */
+interface TermFix {
+  /** 條款原本那一筆排除的名稱，補的字沿用它的種類、說明與引文。條款有寫、讀的時候漏掉的，改給 missing */
+  base?: string;
+  missing?: Pick<NonNullable<Pass["transportCoverage"]>["exclusions"][number], "kind" | "note" | "evidence">;
+  terms: string[];
+}
+
+const KINTETSU_TRAINS = ["ひのとり", "しまかぜ", "アーバンライナー", "伊勢志摩ライナー", "あをによし", "さくらライナー", "青の交響曲", "ビスタカー"];
+const JR_WEST_TRAINS = ["はるか", "くろしお", "サンダーバード", "こうのとり", "きのさき", "はしだて", "まいづる", "はくと", "はまかぜ", "らくラク", "まほろば", "サンライズ"];
+// 不單獨列「湘南」：會擋到免費的湘南新宿ライン
+const JR_EAST_TRAINS = ["成田エクスプレス", "あずさ", "かいじ", "富士回遊", "はちおうじ", "おうめ", "ひたち", "ときわ", "踊り子", "特急湘南", "わかしお", "さざなみ", "しおさい", "あかぎ", "草津・四万", "きぬがわ", "サンライズ", "新幹線"];
+const ROMANCECAR = ["ロマンスカー", "小田急電鉄特急", "はこね", "さがみ", "えのしま", "モーニングウェイ", "ホームウェイ"];
+/** 近鐵、南海、京阪的全車指定席列車。阪急沒有全車要加錢的車 */
+const KANSAI_RESERVED = ["近畿日本鉄道特急", "近鉄特急", ...KINTETSU_TRAINS, "ラピート", "こうや", "りんかん", "天空", "泉北ライナー", "京阪電気鉄道ライナー", "京阪ライナー"];
+const WAKUWAKU_BUSES: TermFix = {
+  base: "高速バス、特急バス、快速バス、九州横断バス、空港リムジンバス、定期観光バス、阿蘇火口線",
+  terms: ["高速バス", "特急バス", "快速バス", "九州横断バス", "リムジンバス", "定期観光バス", "阿蘇火口線"],
+};
+
+const FIXES: Record<string, TermFix[]> = {
+  // ---- 關西 ----
+  pass_RAIL_KSI_JRMINI: [{ base: "Limited Express", terms: ["特急", ...JR_WEST_TRAINS] }],
+  ...Object.fromEntries(["pass_TRN_KSI_KRP1", "pass_TRN_KSI_KRP2", "pass_TRN_KSI_KRP5", "pass_TRN_KSI_KRP5P"].map(id => [id, [
+    { base: "Limited Express", terms: ["特急", ...KINTETSU_TRAINS] },
+  ]])),
+  ...Object.fromEntries(["pass_TRN_KSI_LITE2", "pass_TRN_KSI_LITE3"].map(id => [id, [
+    { base: "express reserved-seat trains", terms: KANSAI_RESERVED },
+    { base: "Keishin Line and Ishiyama-sakamoto Line", terms: ["京津線", "石山坂本線", "大津線"] },
+    // 吉野線壺阪山以南、大阪線青山町以東是「半條線」，這裡擋不了；那兩段離大阪京都奈良超過 30 公里，由規則 4.20 擋
+    { base: "Yoshino Line south of Tsubosakayama, Domyoji Line, Tawaramoto Line, Osaka Line east of Aoyamacho, and the Nishi-Shigi Cable Line", terms: ["道明寺線", "田原本線", "西信貴"] },
+  ]])),
+  ...Object.fromEntries(["pass_ATT_OSA_AMAZING1", "pass_ATT_OSA_AMAZING2"].map(id => [id, [{ base: "express reserved-seat trains", terms: KANSAI_RESERVED }]])),
+  pass_ATT_OSA_AMAZINGKIX: [{ base: "reserved-seat limited express trains", terms: KANSAI_RESERVED }],
+  // ---- 東京、箱根、鎌倉、河口湖 ----
+  ...Object.fromEntries(["pass_TRN_HKN_FREE_SJK2", "pass_TRN_HKN_FREE_SJK3", "pass_TRN_HKN_FREE_ODW2", "pass_TRN_HKN_FREE_ODW3", "pass_TRN_HKN_KAMAKURA3", "pass_TRN_KGC_FUJIHAKONE", "pass_TRN_KMK_ENO_FJS", "pass_TRN_KMK_ENO_SJK"].map(id => [id, [
+    { base: "Limited Express Romancecar", terms: ROMANCECAR },
+  ]])),
+  pass_TRN_TYO_GREATER5D: [{
+    missing: { kind: "surcharge", note: "收費特急、對號座列車要另買特急票或對號座票",
+      evidence: [{ sourceId: "gtp", quote: "如搭乘收費特急列車或對號座列車時，請另行購買特急車票或對號座票。" }] },
+    terms: [...ROMANCECAR, "スカイライナー", "モーニングライナー", "イブニングライナー", "京王ライナー", "Mt.TAKAO", "ウィング",
+      "西武鉄道特急", "ちちぶ", "むさし", "S-TRAIN", "拝島ライナー", "東武鉄道特急", "スペーシア", "リバティ", "りょうもう", "けごん", "きぬ",
+      "スカイツリーライナー", "アーバンパークライナー", "TJライナー", "THライナー"],
+  }],
+  pass_RAIL_TYO_TOKUNAI: [{ missing: { kind: "not_covered", note: "只含普通、快速列車的普通車自由席，特急與新幹線不能搭", evidence: [{ sourceId: "tokunai", quote: "using non-reserved seats in ordinary cars of ordinary trains (including rapid trains)" }] }, terms: ["特急", ...JR_EAST_TRAINS] }],
+  // 都營淺草線直通的京急、京成「特急」不用加錢，所以這張不能單獨寫「特急」
+  pass_TRN_TYO_TOKYOFREE: [{ missing: { kind: "not_covered", note: "JR 只含普通車自由席，特急與新幹線不能搭", evidence: [{ sourceId: "jrfree", quote: "non-reserved seats in ordinary cars of ordinary trains (including rapid trains)" }] }, terms: ["JR東日本特急", ...JR_EAST_TRAINS] }],
+  pass_TRN_KGC_RAILBUS2: [{ base: "Highway Bus, Fujiyoshida City Community Bus (Town Sneaker), Umagaeshi Bus, and Mt.Fuji Climbing Bus", terms: ["高速バス", "タウンスニーカー", "馬返し", "富士登山バス", "富士スバルライン"] }],
+  // ---- 熊本 ----
+  pass_RAIL_KYU_S3: [
+    { base: "SONIC", terms: ["ソニック"] },
+    // 「かもめ」也擋得到「リレーかもめ」，「ゆふ」也擋得到「ゆふいんの森」
+    { base: 'Nishi Kyushu Shinkansen "KAMOME"', terms: ["かもめ"] },
+    { base: "MIDORI", terms: ["みどり"] },
+    { base: "HUIS TEN BOSCH", terms: ["ハウステンボス"] },
+    { base: "KASASAGI", terms: ["かささぎ"] },
+    { base: "TWO STARS 4047", terms: ["ふたつ星"] },
+    { base: "YUFU", terms: ["ゆふ"] },
+  ],
+  pass_TRN_KMJ_WK1: [WAKUWAKU_BUSES],
+  pass_TRN_KMJ_WKKEN: [WAKUWAKU_BUSES],
+};
+
+/** 對照表上每一筆。驗收題用它檢查每一個字都真的補上去了 */
+export const EXCLUSION_TERM_FIXES = () => Object.entries(FIXES).flatMap(([passId, fixes]) => fixes.flatMap(f => f.terms.map(term => ({ passId, term }))));
+
+/** 把路線資料的寫法補進排除清單。原本那一筆找不到（票重讀過、改了寫法）就整張不套，記進 problems（驗收題會擋） */
+export function applyExclusionTerms(passes: Pass[]): { passes: Pass[]; problems: string[] } {
+  const problems: string[] = [];
+  const out = passes.map(pass => {
+    const fixes = FIXES[pass.id];
+    const tc = pass.transportCoverage;
+    if (!fixes || !tc) return pass;
+    const lost = fixes.filter(f => f.base !== undefined && !tc.exclusions.some(e => e.nameInTerms === f.base));
+    if (lost.length) { problems.push(...lost.map(f => `${pass.id} 找不到排除「${f.base}」（票重讀過？請對一下 lib/mock/exclusion-terms.ts）`)); return pass; }
+    const added = fixes.flatMap(f => {
+      const from = f.missing ?? tc.exclusions.find(e => e.nameInTerms === f.base)!;
+      return f.terms.map(term => ({ ...from, nameInTerms: term }));
+    });
+    return { ...pass, transportCoverage: { ...tc, exclusions: [...tc.exclusions, ...added] } };
+  });
+  return { passes: out, problems };
+}
