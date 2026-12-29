@@ -52,11 +52,11 @@ import { NETWORK_SCOPES } from "../lib/mock/network-scopes";
 import { COUNTRY_GEO_AREAS } from "../lib/mock/geo-areas-country";
 import { placeInAreas } from "../lib/algorithm/geo-area";
 import { CoverageConditionSchema } from "../lib/types/schema";
-import { AiOutputSchema, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/paste/read";
+import { AiOutputSchema, FILE_NOTE, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
 import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
-import { nameMatches, pairedCompare, passAll, wilson, type ItemResult } from "../lib/paste/eval-stats";
+import { nameMatches, nothingScheduled, pairedCompare, passAll, wilson, type ItemResult, scoreDays, scoreOrder, type Placed } from "../lib/paste/eval-stats";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
@@ -2128,6 +2128,120 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("第二個放還沒排、標備選，不會消失", eitherOr.unscheduled.length === 1 && eitherOr.unscheduled[0].pastedText === "大沼公園" && eitherOr.unscheduled[0].alternative === true, JSON.stringify(eitherOr.unscheduled));
   check("提示詞寫了「A 或 B」第一個填 false（舊寫法兩個都當備選）", PROMPT_HEAD.includes("照原文順序第一個填 false") && !PROMPT_HEAD.includes("彈性、二選一的，填 true"));
 
+  console.log("\n貼的不是行程（例如旅遊新聞），讀出的地點全部放「還沒排」（2026-12-30，決定 98）［規則 1.10］");
+  {
+    // 考試的判法要跟網站真的怎麼放一致，不然考過了、網站還是把新聞的地點算進金額
+    const news = await toItinerary(AiOutputSchema.parse({ undated: true, days: [{ day: 1, items: [{ text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }, { text: "函館機場", searchName: "函館空港", type: "transport" }] }] }), data, fake());
+    check("網站：沒分天的地點全部放還沒排，沒有一天有東西", news.unscheduled.length > 0 && news.days.every(d => d.items.length === 0 && !d.startFrom && !d.endAt), JSON.stringify(news.days));
+  }
+
+  console.log("\n車站、機場、港口不能漏：句中搭車、備註的站名、只寫航班、集合地點（2026-12-30，決定 94）［規則 1.4］");
+  {
+    // AI 讀完該有的樣子（AI 有沒有照做要靠評測）：這裡驗程式有沒有把讀到的車站、機場接進路線。
+    // 漏掉的話那段車程不見，車資少算，所以「不放進行程」跟「沒讀到」一樣糟
+    const st = await toItinerary(AiOutputSchema.parse({ days: [
+      { day: 1, items: [
+        { text: "早上飛到函館（抵達機場）", searchName: "函館空港", type: "transport" },
+        { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
+        { text: "玩完直接搭 JR 去小樽", searchName: "小樽駅", type: "transport" },
+      ] },
+      { day: 2, items: [
+        { text: "小樽站", searchName: "小樽駅", type: "transport" },
+        { text: "一日團", searchName: null, type: "tour" },
+        { text: "飛到東京", searchName: null, type: "transport" },
+      ] },
+    ] }), data, fake());
+    const [a, b] = st.days;
+    check("只寫「飛到函館」：讀出的機場填進第一天出發地", typeof a.startFrom === "object" && a.startFrom.name === "函館空港", JSON.stringify(a.startFrom));
+    check("句中「搭 JR 去小樽」：小樽站放在那天最後，長途那段才算得到", a.items.length === 2 && a.items[1].type === "place" && a.items[1].name === "小樽駅", JSON.stringify(a.items));
+    check("集合的車站排在一日團前面", b.items.length === 2 && b.items[0].type === "place" && b.items[0].name === "小樽駅" && b.items[1].type === "custom", JSON.stringify(b.items));
+    check("看不出是哪個機場：不猜、不放進行程，但留在總結列", st.summary.transportLines.join() === "飛到東京", st.summary.transportLines.join());
+    // 決定 95：轉車站當成停靠站，一趟地鐵會拆成兩段收費，單買算太貴、通票看起來太划算
+    let asked = 0;
+    const tr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+      { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
+      { text: "小樽站", searchName: "小樽駅", type: "transport", transfer: true },
+      { text: "函館朝市", searchName: "函館朝市", type: "attraction" },
+    ] }] }), data, { calls: 0, async search(q) { if (q === "小樽駅") asked++; const p = P[q]; return p ? { id: `id-${p.name}`, ...p } : null; } });
+    check("只是轉車的站：不當停靠站，前後兩個景點直接相連", tr.days[0].items.length === 2 && !tr.days[0].items.some(i => i.pastedText === "小樽站"), JSON.stringify(tr.days[0].items));
+    check("只是轉車的站：留在總結列，不會不見，也不花 Google 搜尋", tr.summary.transportLines.join() === "小樽站（轉車）" && asked === 0, `${tr.summary.transportLines.join()} ${asked}`);
+    check("不是轉車（沒標、標 false）：照常當一站", a.items.some(i => i.type === "place" && i.name === "小樽駅"));
+    // 一種寫法一題：少寫一種，AI 就會照「不要補原文沒寫的」漏掉
+    for (const [name, words] of [
+      ["句子中間搭車去另一個城市", "句子中間寫搭火車、巴士、船去另一個城市"],
+      ["站名只寫在備註、交通欄、路線圖", "站名只寫在備註、交通欄或路線圖"],
+      ["只寫航班或飛到某地", "只寫航班，或「飛到某地」"],
+      ["只是轉車的站標 transfer", "只是轉車的站"],
+      ["在車站、機場、港口集合", "在車站、機場、港口集合或解散"],
+      ["沒寫是哪個機場：先找原文別處，還是沒有就不猜", "先看原文別處"],
+      ["「回台灣」不寫成台灣的機場（試考時發生過）", "不要寫成台灣的機場"],
+    ]) check(`提示詞寫了：${name}`, PROMPT_HEAD.includes(words));
+    // 評測副本跟網站的提示詞不一樣，考出來的分數就不是網站的分數。以前只靠註解提醒「改一邊要改另一邊」
+    const evalSrc = readFileSync("scripts/paste-itinerary-eval.mjs", "utf8");
+    check("評測副本的提示詞跟網站一字不差（文字版、附檔版）", evalSrc.includes("const PROMPT_HEAD = `" + PROMPT_HEAD + "`;") && evalSrc.includes("const FILE_NOTE = `" + FILE_NOTE + "`;"));
+  }
+
+  console.log("\n同一行寫了兩個地點，兩個都要列（2026-12-30，第二次正式考試剩下的錯）［規則 1.24］");
+  {
+    // AI 讀完「到五稜郭公園看五稜郭塔」「搭纜車上函館山展望台」該有的樣子；這裡驗程式兩個都放、纜車票不重複收
+    const Q: typeof P = { ...P,
+      "五稜郭公園": { name: "五稜郭公園", lat: 41.7969, lng: 140.7570, types: ["park"] },
+      "函館山ロープウェイ": { name: "函館山ロープウェイ", lat: 41.7620, lng: 140.7135, types: ["tourist_attraction"] },
+      "函館山展望台": { name: "函館山展望台", lat: 41.7590, lng: 140.7045, types: ["observation_deck"] },
+    };
+    const two = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+      { text: "五稜郭公園", searchName: "五稜郭公園", type: "attraction" },
+      { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
+      { text: "搭纜車上函館山展望台", searchName: "函館山ロープウェイ", type: "attraction" },
+      { text: "函館山展望台", searchName: "函館山展望台", type: "attraction" },
+    ] }] }), data, { calls: 0, async search(q) { const p = Q[q]; return p ? { id: `id-${p.name}`, ...p } : null; } });
+    const it = two.days[0].items, tickets = it.filter(i => i.type === "ticket").map(i => i.type === "ticket" ? i.refId : "");
+    check("公園和塔、纜車和山頂：四項都放進那天，順序不變", it.map(i => i.pastedText).join() === "五稜郭公園,五稜郭塔,搭纜車上函館山展望台,函館山展望台", JSON.stringify(it));
+    check("塔有門票，公園沒有", tickets.filter(t => t.includes("GORYOKAKU")).length === 1 && it[0].type === "place", tickets.join());
+    check("纜車票只有一張，山頂不會再收一次", tickets.filter(t => t.includes("HAKODATEYAMA")).length === 1, tickets.join());
+    // 試考時發現：AI 拆開的兩項，原文抄同一整句。拿整句去搜只會搜到一個，另一項就被標待確認、不算錢
+    const line = "到五稜郭公園看五稜郭塔";
+    const shared = async (hitName: string) => (await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+      { text: line, searchName: "五稜郭公園", type: "attraction" },
+      { text: line, searchName: "五稜郭タワー", type: "attraction" },
+    ] }] }), data, { calls: 0, async search(q) { const p = Q[q === line ? hitName : q]; return p ? { id: `id-${p.name}`, ...p } : null; } })).days[0].items;
+    check("兩項原文同一句，整句搜到其中一個：兩項都不標待確認", (await shared("五稜郭公園")).every(i => !i.pending) && (await shared("五稜郭タワー")).every(i => !i.pending));
+    check("兩項原文同一句，整句搜到不相干的地方：照樣標待確認", (await shared("旭山動物園")).every(i => i.pending?.reason === "name_mismatch"));
+    for (const [name, words] of [
+      ["頓號、「和」並列", "用頓號、「和」「跟」並列"],
+      ["到甲地看乙", "到甲地看乙"],
+      ["搭纜車上某景點", "搭纜車上某個景點"],
+      ["某條街，裡面有某館", "某條街或某一區，裡面有某個館"],
+      ["乙不是地點就不拆", "不是地點的不要拆"],
+    ]) check(`提示詞寫了：${name}`, PROMPT_HEAD.includes(words));
+  }
+
+  console.log("\n搜尋名稱一律用當地的文字（2026-12-30，第三次正式考試剩下的錯）［規則 1.25］");
+  {
+    // 搜尋名稱改成德文之後，畫面不能跟著變德文，門票也要照樣對得到
+    const D: typeof P = {
+      "Vienna, Austria": { name: "維也納", lat: 48.2082, lng: 16.3738, types: ["locality"] },
+      "Schloss Schönbrunn": { name: "美泉宮", lat: 48.1845, lng: 16.3122, types: ["tourist_attraction"] },
+    };
+    const asked: string[] = [];
+    const de = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Vienna, Austria", items: [
+      { text: "逛美泉宮", searchName: "Schloss Schönbrunn", type: "attraction" },
+    ] }] }), getMockData("austria"), { calls: 0, async search(q, _near, opts) { asked.push(`${q}@${opts?.lang}`); const p = D[q]; return p ? { id: `id-${p.name}`, ...p } : null; } });
+    const one = de.days[0].items[0];
+    check("用德文名稱搜，Google 回中文名稱", asked.includes("Schloss Schönbrunn@zh-TW"), asked.join());
+    check("用德文名稱搜到的景點，照樣對得到門票", one.type === "ticket" && one.refId.includes("SCHOENBRUNN"), JSON.stringify(one));
+    check("畫面看不到德文搜尋名稱，原文留中文", !JSON.stringify(one).includes("Schloss Schönbrunn") && one.pastedText === "逛美泉宮", JSON.stringify(one));
+    for (const [name, words] of [
+      ["用當地的正式名稱和文字", "用地點所在國家的文字寫當地正式名稱"],
+      ["不確定當地名稱：官方英文名，再不行照原文", "不確定當地名稱才寫官方英文名"],
+      ["整份行程同一個做法", "整份行程都用同一個做法"],
+      ["歐洲的地點不要寫成日文", "不要把其他國家的地點寫成日文"],
+      ["到處都有的名稱加城市", "名稱到處都有的"],
+      ["不換成附近更有名的設施（試考時發生過）", "不要換成附近更有名"],
+      ["日本地點名稱裡的城市名不拿掉（試考時發生過）", "有城市名的，不要拿掉"],
+    ]) check(`提示詞寫了：${name}`, PROMPT_HEAD.includes(words));
+  }
+
   console.log("\nGoogle 文字搜尋不能超過每月免費額度（2026-12-02 晚上 Camilla 選甲）［規則 1.13, 2.1, 2.7, 2.8, 6.1］");
   check("全站每天讀行程預設 3 次", pasteSiteLimit() === 3, String(pasteSiteLimit()));
   // 本機沒有 Upstash：用記憶體記，跟本機開發同一條路
@@ -3451,18 +3565,28 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check(`${e.label}：考過，或規則之前上線並寫了理由`, p.length === 0 || (!!e.grandfathered && e.date < "2026-12-21"), p.join("；"));
     }
     const base = { model: "claude-sonnet-5-5", text: { ok: 164, total: 174 }, files: { ok: 66, total: 73 } };
-    const exam = (text: number, files: number, worst = 0.93): ModelExam => ({ model: "new", label: "新模型", date: "2027-01-05", code: "x", text: { ok: text, total: 174, worstDoc: worst }, files: { ok: files, total: 73 }, baseline: base });
-    // 手算：164／174＝94.3%，掉 2 點的界線是 92.3%＝160.6 → 161 過、160 不過；66／73＝90.4% → 65（89.0%）沒到九成
+    const days = { rightDay: { ok: 95, total: 100 }, brokenDays: 0 };
+    const exam = (text: number, files: number, worst = 0.93): ModelExam => ({ model: "new", label: "新模型", date: "2027-01-05", code: "x", text: { ok: text, total: 174, worstDoc: worst, ...days }, files: { ok: files, total: 73, worstDoc: 0.9, ...days }, baseline: base });
+    // 手算：164／174＝94.3%，掉 2 點的界線是 92.3%＝160.6 → 161 以上直接過；掉 5 點的界線是 89.3%＝155.3；66／73＝90.4% → 65（89.0%）沒到九成
     // 決定 78：差 1～3 點只考一次不能下結論，兩個模型都重跑、合起來再判
     check("文字 163／174、截圖 66／73：過（掉 0.6 點，不用重跑）", examProblems(exam(163, 66)).length === 0, examProblems(exam(163, 66)).join());
     check("文字 161／174 只考一次：掉 1.7 點，要重跑，不算過", examProblems(exam(161, 66)).some(x => x.includes("重跑")));
     check("文字 160／174 只考一次：掉 2.3 點，也是要重跑，不直接判沒過", examProblems(exam(160, 66)).some(x => x.includes("重跑")) && !examProblems(exam(160, 66)).some(x => x.includes("超過 2 點")));
-    check("文字 158／174：掉 3.4 點，超過 3 點，一次就判沒過", examProblems(exam(158, 66)).some(x => x.includes("超過 2 點")));
+    // 決定 92：2～5 點不直接判沒過，Camilla 看過讀錯的地點、寫下理由才算過；超過 5 點寫了理由也不行
+    check("文字 158／174：掉 3.4 點，要 Camilla 看過；她寫了理由就過", examProblems(exam(158, 66)).some(x => x.includes("要 Camilla 看過")) && examProblems({ ...exam(158, 66), reviewed: "看過錯題，都是小店" }).length === 0, examProblems(exam(158, 66)).join());
+    const base2 = { ...base, text: { ok: 174, total: 174 } };
+    check("從 100% 掉到 94.3%（5.7 點）：不換，寫了理由也不行", examProblems({ ...exam(164, 66), baseline: base2, reviewed: "想換" }).some(x => x.includes("超過 5 點")));
     // 兩次合起來：舊 328／348＝94.3%；新 322＝92.5%（掉 1.7）過、320＝92.0%（掉 2.3）不過
-    const two = (text: number): ModelExam => ({ ...exam(0, 0), rounds: 2, text: { ok: text, total: 348, worstDoc: 0.93 }, files: { ok: 132, total: 146 }, baseline: { model: base.model, text: { ok: 328, total: 348 }, files: { ok: 132, total: 146 } } });
-    check("重跑後兩次合起來掉 1.7 點：過；掉 2.3 點：不過", examProblems(two(322)).length === 0 && examProblems(two(320)).some(x => x.includes("超過 2 點")), examProblems(two(322)).join());
+    const two = (text: number): ModelExam => ({ ...exam(0, 0), rounds: 2, text: { ok: text, total: 348, worstDoc: 0.93, ...days }, files: { ok: 132, total: 146, worstDoc: 0.9, ...days }, baseline: { model: base.model, text: { ok: 328, total: 348 }, files: { ok: 132, total: 146 } } });
+    check("重跑後兩次合起來掉 1.7 點：過；掉 2.3 點：要 Camilla 看過", examProblems(two(322)).length === 0 && examProblems(two(320)).some(x => x.includes("要 Camilla 看過")), examProblems(two(322)).join());
     check("截圖 65／73：沒到九成，不過", examProblems(exam(170, 65)).some(x => x.includes("九成")));
     check("文字有一份 89%：沒到每份九成，不過", examProblems(exam(170, 70, 0.89)).some(x => x.includes("每份九成")));
+    // 決定 90、91：天數
+    const withText = (t: object): ModelExam => { const e = exam(170, 70); return { ...e, text: { ...e.text, ...t } }; };
+    check("截圖有一份 89%：沒到每份九成，不過（以前只看合計）", examProblems({ ...exam(170, 70), files: { ok: 70, total: 73, worstDoc: 0.89, ...days } }).some(x => x.includes("截圖／PDF有一份")));
+    check("放對天 95／100 過、94／100 不過", examProblems(exam(170, 70)).length === 0 && examProblems(withText({ rightDay: { ok: 94, total: 100 } })).some(x => x.includes("放對天")));
+    check("有一份中間切錯天：地點全對也不過", examProblems(withText({ brokenDays: 1 })).some(x => x.includes("切錯天")));
+    check("新考試沒記天數的分數：不能判，不當成過", examProblems(withText({ rightDay: undefined })).some(x => x.includes("不能判")));
     check("沒有跟舊的比、又不是規則之前的：不過", examProblems({ ...exam(170, 70), baseline: undefined }).some(x => x.includes("沒有跟")));
   }
 
@@ -3480,6 +3604,38 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const k = passAll([run("1110"), run("1010"), run("1110")]);
     check("三次都對：4 個地點只有 2 個每次都對，時好時壞的列出來", k.ok === 2 && k.total === 4 && k.unstable.length === 1 && k.unstable[0].includes("地點1"), JSON.stringify(k));
     check("AI 讀對字：五稜郭對五稜郭公園算對；北海道對北海道神宮、沒寫名稱不算", nameMatches(["五稜郭"], ["五稜郭公園"]) && !nameMatches(["北海道"], ["北海道神宮頓宮"]) && !nameMatches([null, ""], ["五稜郭"]));
+  }
+
+  console.log("\n貼的不是行程：讀出 0 個，或全部放「還沒排」才算過（2026-12-30 決定 98）［規則 1.16］");
+  {
+    const it = (optional: boolean) => ({ optional });
+    check("讀出 0 個：過", nothingScheduled({ undated: false, days: [{ items: [] }] }));
+    check("沒分天（undated），讀出 9 個：全部在還沒排，過", nothingScheduled({ undated: true, days: [{ items: Array.from({ length: 9 }, () => it(false)) }] }));
+    check("有分天，但每一個都是備案：過", nothingScheduled({ undated: false, days: [{ items: [it(true), it(true)] }] }));
+    check("有一個排進某天：沒過", !nothingScheduled({ undated: false, days: [{ items: [it(true)] }, { items: [it(false)] }] }));
+  }
+
+  console.log("\n放對天用相對天數、中間不能切錯，先後順序另外算（2026-12-29 決定 89～91）［規則 1.16］");
+  {
+    // "11 12 22" ＝三個地點：標準第 1 天放第 1 天、第 1 天放第 2 天、第 2 天放第 2 天；AI 列的先後就是寫的先後
+    const put = (t: string, order?: number[]): Placed[] => t.split(" ").map((x, i) => ({ goldDay: +x[0], aiDay: +x[1], aiIndex: order?.[i] ?? i }));
+    const show = (x: unknown) => JSON.stringify(x);
+    const all = scoreDays(put("11 11 22 22 33 33"), 3, 3);
+    check("全部放對：6／6，沒有切錯", all.ok === 6 && all.shift === 0 && all.broken.length === 0, show(all));
+    const head = scoreDays(put("12 12 23 23 34 34"), 3, 4);
+    check("頭多切一天、後面整排往後移：不算放錯", head.ok === 6 && head.shift === 1 && head.broken.length === 0, show(head));
+    const lost = scoreDays(put("21 21 32 32"), 3, 2);
+    check("頭少一天（只有搭機的那天沒讀到）：不算放錯", lost.ok === 4 && lost.shift === -1 && lost.broken.length === 0, show(lost));
+    check("尾巴少一天可以，少兩天不行", scoreDays(put("11 11 22 22"), 3, 2).broken.length === 0 && scoreDays(put("11 11 22 22"), 4, 2).broken.length === 1);
+    const merged = scoreDays(put("11 11 22 22 32 32 43 43 54 54"), 5, 4);
+    check("中間兩天併成一天：有切錯，不過", merged.broken.length > 0, show(merged));
+    const one = scoreDays(put("11 11 11 12 22 22"), 2, 2);
+    check("只有一個地點放錯天：5／6，不算整天搬錯", one.ok === 5 && one.broken.length === 0, show(one));
+    const swap = scoreDays(put("11 11 23 23 32 32 44 44"), 4, 4);
+    check("第 2、3 天對調：兩天都算搬錯", swap.broken.length === 2, show(swap));
+    const o = scoreOrder(put("11 11 11 22 22", [0, 2, 1, 3, 4]), 0);
+    check("先後順序：3 組相鄰的地點錯 1 組，換天的不比", o.ok === 2 && o.total === 3, show(o));
+    check("放錯天的地點不進先後順序", scoreOrder(put("11 12 11"), 0).total === 1);
   }
 
   console.log("\n網站實際用的模型不在考過試的清單，/admin 列警報（2026-12-21）［規則 1.17］");
