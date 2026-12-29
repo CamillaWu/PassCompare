@@ -7,6 +7,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-muc_bayern_ticket-2026-12-11T13-19-37；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
 
+ * 2026-12-30 補：DB Fernverkehr。條款原文的寫法跟路線資料對不上，ICE 會被說成可能再省。
  */
 export const BAYERN_TICKET: Pass = PassSchema.parse({
   "id": "pass_RAIL_BAV_BYT",
@@ -75,6 +76,17 @@ export const BAYERN_TICKET: Pass = PassSchema.parse({
           {
             "sourceId": "by",
             "quote": "Der Stadtverkehr (Busse) in Salzburg ist jedoch nicht enthalten."
+          }
+        ]
+      },
+      {
+        "nameInTerms": "DB Fernverkehr",
+        "kind": "not_covered",
+        "note": "DB 長途列車（ICE、IC）的營運公司，查到的路線寫這個名字",
+        "evidence": [
+          {
+            "sourceId": "by",
+            "quote": "gilt nicht in Fernverkehrszügen (ICE, IC)"
           }
         ]
       }

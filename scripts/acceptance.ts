@@ -942,7 +942,7 @@ console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外�
   const parisN: St = ["Paris Est", 48.8768, 2.3591], strasbourg: St = ["Strasbourg", 48.5850, 7.7345];
   eq("Interrail 法國：巴黎→史特拉斯堡 TER 涵蓋", paid("paris", "pass_RAIL_IR_FR3", [far("SNCF", parisN, strasbourg, 60, "TER")]), 0);
   eq("Paris Visite：巴黎→史特拉斯堡自付（市區票）", paid("paris", "pass_TRN_PAR_VISITE1", [far("SNCF", parisN, strasbourg, 60, "TER")]), 60);
-  // Italia in Tour 只能搭區域車，資料沒排除高鐵：刻意不標，長途照舊自付
+  // Italia in Tour：五漁村、波札諾這些不能搭的地區寫的是地名，引擎比不出來，所以刻意不標全路網，圈外長途照舊自付
   eq("Italia in Tour：羅馬→拿坡里 Frecciarossa 自付", paid("italy", "pass_RAIL_ITA_IIT3", [far("Trenitalia", ["Roma Termini", 41.9010, 12.5018], ["Napoli Centrale", 40.8529, 14.2723], 54, "Frecciarossa 9515")]), 54);
   // 對照表：每一筆都要真的套到上線的票、國界要跟著資料包走；票改名或下架時這裡會擋
   const live = REGIONS.map(r => getLiveData(r.key));
@@ -953,6 +953,33 @@ console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外�
   check("全路網可用的 70 張都套上了，國界資料也在", missing.length === 0 && NETWORK_SCOPES.flatMap(s => s.ids).length === 70, `${NETWORK_SCOPES.flatMap(s => s.ids).length} 張，缺 ${missing.join("、")}`);
   const kept = live.flatMap(d => d.passes).filter(p => /CHE_BOP|TYO_JRWIDE|ITA_IIT/.test(p.id) && p.applicableArea?.wholeNetwork);
   check("Berner Oberland Pass、JR 東京廣域、Italia in Tour 沒有標", kept.length === 0, kept.map(p => p.id).join("、"));
+
+  // 2026-12-30：條款只寫「可以搭區域車」、沒寫「不能搭高鐵」，讀條款時沒有列排除，引擎就把 Trenitalia 每種車都當涵蓋。
+  // 羅馬、佛羅倫斯、威尼斯都是適用城市，30 公里那層擋不到，€39 的票被算成能省一張 €99 的高鐵
+  console.log("\n只限區域車的票：高鐵、長途車自付［規則 4.15］");
+  const roma: St = ["Roma Termini", 41.9010, 12.5018], firenze: St = ["Firenze S. M. Novella", 43.7765, 11.2479], venezia: St = ["Venezia S. Lucia", 45.4413, 12.3211], mestre: St = ["Venezia Mestre", 45.4826, 12.2317];
+  for (const line of ["Frecciarossa 9520", "Frecciargento 8410", "Frecciabianca 8606", "Intercity 588", "Intercity Notte 774", "EuroCity 85"])
+    eq(`Italia in Tour：羅馬→佛羅倫斯 ${line} 自付`, paid("italy", "pass_RAIL_ITA_IIT3", [far("Trenitalia", roma, firenze, 55, line)]), 55);
+  for (const line of ["Regionale Veloce 4104", "Regionale 18750"])
+    eq(`Italia in Tour：羅馬→佛羅倫斯 ${line} 涵蓋`, paid("italy", "pass_RAIL_ITA_IIT3", [far("Trenitalia", roma, firenze, 25.75, line)]), 0);
+  {
+    // 網站真的會用到的手寫路段：高鐵與區域車兩個選項，買票的方案只能走區域車；羅馬直達威尼斯只有高鐵，自付
+    const it = getLiveData("italy");
+    const manual = (i: number, a: St, b: St): LegInput => ({ ...far("Trenitalia", a, b, 0), options: it.manualRoutes![i].options });
+    const slow = only("italy", "pass_RAIL_ITA_IIT3", [manual(0, roma, firenze), manual(1, firenze, venezia)]);
+    const part = slow?.components.find(c => c.name.startsWith("交通路段"));
+    check("Italia in Tour：羅馬→佛羅倫斯→威尼斯用手寫火車，免費的是區域車（268、251 分），不是高鐵（96、134 分）",
+      part?.subtotal === 0 && part.details.some(t => t.includes("268 分")) && part.details.some(t => t.includes("251 分")) && !part.details.some(t => t.includes("Frecciarossa")), JSON.stringify(part?.details));
+    eq("Italia in Tour：羅馬直達威尼斯只有高鐵，自付 €99", paid("italy", "pass_RAIL_ITA_IIT3", [manual(2, roma, venezia)]), 99);
+  }
+  eq("ACTV 1 天：梅斯特雷→威尼斯本島，區域車涵蓋", paid("italy", "pass_TRN_VCE_1D", [far("Trenitalia", mestre, venezia, 1.45, "Regionale 2714")]), 0);
+  eq("ACTV 1 天：梅斯特雷→威尼斯本島，高鐵自付", paid("italy", "pass_TRN_VCE_1D", [far("Trenitalia", mestre, venezia, 12, "Frecciarossa 9422")]), 12);
+  {
+    const muc: St = ["München Hbf", 48.1403, 11.5600], nbg: St = ["Nürnberg Hbf", 49.4456, 11.0825];
+    const saving = (op: string, line: string) => only("germany", "pass_RAIL_BAV_BYT", [far(op, muc, nbg, 60, line)])?.uncertainSavings ?? 0;
+    check("Bayern-Ticket：ICE（DB Fernverkehr）不說可能再省", saving("DB Fernverkehr AG", "ICE 1006") === 0, String(saving("DB Fernverkehr AG", "ICE 1006")));
+    check("Bayern-Ticket：區域車 RE 照舊列可能再省", saving("DB Regio AG Bayern", "RE 1") > 0, String(saving("DB Regio AG Bayern", "RE 1")));
+  }
   // 國界簡化過：離國界很近的大站不能被切到外面；隔壁國家的站不能算進來
   const place = (id: string, lat: number, lng: number) => placeInAreas({ lat, lng }, COUNTRY_GEO_AREAS.filter(a => a.id === id));
   const inside: [string, string, number, number][] = [["巴塞爾", "geo_ch", 47.5474, 7.5896], ["日內瓦", "geo_ch", 46.2102, 6.1424], ["盧加諾", "geo_ch", 46.0055, 8.9469], ["史特拉斯堡", "geo_fr", 48.5850, 7.7345], ["尼斯", "geo_fr", 43.7046, 7.2619], ["熱那亞", "geo_it", 44.4173, 8.9209], ["威尼斯", "geo_it", 45.4410, 12.3210], ["的里雅斯特", "geo_it", 45.6573, 13.7720], ["巴塞隆納", "geo_es", 41.3790, 2.1400], ["因斯布魯克", "geo_at", 47.2632, 11.4010], ["亞琛", "geo_de", 50.7678, 6.0913], ["馬斯垂克", "geo_benelux", 50.8500, 5.7053], ["盧森堡", "geo_benelux", 49.5999, 6.1342], ["布爾諾", "geo_cz", 49.1907, 16.6128], ["肖普朗", "geo_hu", 47.6780, 16.5840]];
