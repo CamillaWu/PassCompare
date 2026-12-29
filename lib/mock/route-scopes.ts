@@ -1,9 +1,10 @@
 import type { Pass, TransportRule } from "../types/schema";
 import { ROUTE_STATIONS as RAIL_STATIONS } from "./route-stations";
-import { BUS_STATIONS } from "./kanazawa-bus";
+import { BUS_STATIONS } from "./bus-stations";
+import { BUS_STATIONS as KANAZAWA_BUS_STATIONS } from "./kanazawa-bus";
 
-/** 鐵道的站是程式產生的，巴士的站在各地區自己的檔案，這裡合成一份給對照表用 */
-export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTerms: string; aliases?: string[]; lat: number; lng: number; radiusM: number }[] }> = { ...RAIL_STATIONS, ...BUS_STATIONS };
+/** 火車（N02）與巴士的區間放在一起查，寫對照表時不用管來自哪份資料。巴士：鎌倉是程式從 P11 產生的，金澤在自己的檔案 */
+export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTerms: string; aliases?: string[]; lat: number; lng: number; radiusM: number }[] }> = { ...RAIL_STATIONS, ...BUS_STATIONS, ...KANAZAWA_BUS_STATIONS };
 
 /**
  * 路線圖讀出來的範圍，套回通票規則（PRD 決定 70；2026-12-16 路線圖讀兩次一致的那幾張）。
@@ -38,6 +39,10 @@ const FIXES: Record<string, RouteScopeFix[]> = {
   // 江之島鎌倉 Freepass：條款只寫「江之島・鎌倉區的電車」，官方範圍圖小田急只畫藤澤～片瀨江之島
   pass_TRN_KMK_ENO_FJS: [{ rule: 0, was: "map_area", stations: "odakyu_fujisawa_enoshima", why: "官方範圍圖：小田急只有藤澤～片瀨江之島" }],
   pass_TRN_KMK_ENO_SJK: [{ rule: 1, was: "map_area", stations: "odakyu_fujisawa_enoshima", why: "官方範圍圖：小田急只有藤澤～片瀨江之島" }],
+  // 鎌倉フリー環境手形（2026-12-30）：市府頁只寫起訖站，中間站用公開資料補齊；原本標「清單不完整」，中途上下車會變成不確定
+  pass_TRN_KMK_TEGATA: ([
+    "enoden_kamakura_hase", "bus_kamakura_kitakamakura", "bus_kamakura_jomyoji", "bus_kamakura_daitonomiya", "bus_kamakura_daibutsu", "bus_kamakura_nagoe",
+  ] as const).map((stations, rule) => ({ rule, was: "listed_stations" as const, stations, why: "鎌倉市官網寫明起訖站，「区間内を何度でも乗降いただけます」，中間每一站都能上下車" })),
   // Greater Tokyo Pass：圖上這 12 家的路線（含沒標線名的支線）都畫成有效色，只有 JR 是灰色虛線；兩次讀取都這樣判讀。
   // 北總線圖上也畫成有效，但業者清單沒有北總鐵道，照業者清單不算（保守）
   pass_TRN_TYO_GREATER5D: [{ rule: 2, was: "map_area", why: "官方適用路線圖：這幾家的路線全部畫成可搭，只有 JR 不能搭" }],

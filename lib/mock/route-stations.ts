@@ -174,6 +174,35 @@ export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTe
    }
   ]
  },
+ "enoden_kamakura_hase": {
+  "note": "江之電 鎌倉～長谷（鎌倉市官網寫的區間）",
+  "stations": [
+   {
+    "nameInTerms": "鎌倉",
+    "lat": 35.31829,
+    "lng": 139.55009,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "和田塚",
+    "lat": 35.31374,
+    "lng": 139.54538,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "由比ヶ浜",
+    "lat": 35.31288,
+    "lng": 139.54158,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "長谷",
+    "lat": 35.31132,
+    "lng": 139.53626,
+    "radiusM": 300
+   }
+  ]
+ },
  "jrh_otaru_iwamizawa": {
   "note": "JR 函館線 小樽～岩見澤（JR 北海道 Area Pass 手冊範圍圖）",
   "stations": [
