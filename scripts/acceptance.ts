@@ -2146,6 +2146,30 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     ]) check(`提示詞寫了：${name}`, PROMPT_HEAD.includes(words));
   }
 
+  console.log("\n搜尋名稱一律用當地的文字（2026-12-30，第三次正式考試剩下的錯）［規則 1.25］");
+  {
+    // 搜尋名稱改成德文之後，畫面不能跟著變德文，門票也要照樣對得到
+    const D: typeof P = {
+      "Vienna, Austria": { name: "維也納", lat: 48.2082, lng: 16.3738, types: ["locality"] },
+      "Schloss Schönbrunn": { name: "美泉宮", lat: 48.1845, lng: 16.3122, types: ["tourist_attraction"] },
+    };
+    const asked: string[] = [];
+    const de = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Vienna, Austria", items: [
+      { text: "逛美泉宮", searchName: "Schloss Schönbrunn", type: "attraction" },
+    ] }] }), getMockData("austria"), { calls: 0, async search(q, _near, opts) { asked.push(`${q}@${opts?.lang}`); const p = D[q]; return p ? { id: `id-${p.name}`, ...p } : null; } });
+    const one = de.days[0].items[0];
+    check("用德文名稱搜，Google 回中文名稱", asked.includes("Schloss Schönbrunn@zh-TW"), asked.join());
+    check("用德文名稱搜到的景點，照樣對得到門票", one.type === "ticket" && one.refId.includes("SCHOENBRUNN"), JSON.stringify(one));
+    check("畫面看不到德文搜尋名稱，原文留中文", !JSON.stringify(one).includes("Schloss Schönbrunn") && one.pastedText === "逛美泉宮", JSON.stringify(one));
+    for (const [name, words] of [
+      ["用當地的正式名稱和文字", "用地點所在國家的文字寫當地正式名稱"],
+      ["不確定當地名稱：官方英文名，再不行照原文", "不確定當地名稱才寫官方英文名"],
+      ["整份行程同一個做法", "整份行程都用同一個做法"],
+      ["歐洲的地點不要寫成日文", "不要把其他國家的地點寫成日文"],
+      ["到處都有的名稱加城市", "名稱到處都有的"],
+    ]) check(`提示詞寫了：${name}`, PROMPT_HEAD.includes(words));
+  }
+
   console.log("\nGoogle 文字搜尋不能超過每月免費額度（2026-12-02 晚上 Camilla 選甲）［規則 1.13, 2.1, 2.7, 2.8, 6.1］");
   check("全站每天讀行程預設 3 次", pasteSiteLimit() === 3, String(pasteSiteLimit()));
   // 本機沒有 Upstash：用記憶體記，跟本機開發同一條路
