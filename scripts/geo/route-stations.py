@@ -51,6 +51,14 @@ SPECS = {
                             "note": "JR 根室線 瀧川～富良野（札幌富良野 Area Pass 手冊範圍圖）"},
     "jrh_asahikawa_furano": {"op": "北海道旅客鉄道", "lines": ["富良野線"], "from": "旭川", "to": "富良野",
                              "note": "JR 富良野線 旭川～美瑛～富良野（札幌富良野 Area Pass 手冊範圍圖）"},
+    # 西鐵 FUKUOKA 1DAY PASS（2026-12-30 重讀核對）：條款文字已寫「天神大牟田線 福岡（天神）～柳川之間每一站、太宰府線、甘木線」，
+    # 不用讀圖，只差每一站的站名。柳川以南（到大牟田）條款沒寫，不列
+    "nishitetsu_tenjin_yanagawa": {"op": "西日本鉄道", "lines": ["天神大牟田線"], "from": "西鉄福岡（天神）", "to": "西鉄柳川",
+                                   "note": "西鐵天神大牟田線 福岡（天神）～柳川"},
+    "nishitetsu_dazaifu": {"op": "西日本鉄道", "lines": ["天神大牟田線", "太宰府線"], "from": "西鉄二日市", "to": "太宰府",
+                           "note": "西鐵太宰府線 全線"},
+    "nishitetsu_amagi": {"op": "西日本鉄道", "lines": ["天神大牟田線", "甘木線"], "from": "宮の陣", "to": "甘木",
+                         "note": "西鐵甘木線 全線"},
 }
 
 def codes(name, spec):
