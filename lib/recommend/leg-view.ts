@@ -113,7 +113,8 @@ export function buildLegViews(input: {
     out[keys[i]] = {
       options: leg.options.map((o, k) => optionView(o, s?.options[k], data)),
       ...(used?.option === undefined ? {} : { selected: used.option }),
-      ...(used ? { paid: used.paid } : {}),
+      // 查不到票價、沒算進總價的段不寫「先估多少」（規則 4.22）
+      ...(used && !plan.unpriced?.legs.includes(used.leg) ? { paid: used.paid } : {}),
       coveredBy: (used?.coveredBy ?? []).map(id => passName(data, id)),
       choices,
     };

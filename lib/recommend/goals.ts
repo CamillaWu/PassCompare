@@ -1,4 +1,4 @@
-import type { Alternatives, ComparisonResult, SearchResults } from "../types/schema";
+import type { Alternatives, ComparisonResult, LegInput, SearchResults } from "../types/schema";
 import { bestPlan, isCrownable } from "../algorithm/pricing-engine";
 import { zhGroupName } from "./display-names";
 
@@ -62,6 +62,42 @@ export function compareWithCheap(r: ComparisonResult, cheap: ComparisonResult): 
     ...(unsure ? {} : { extra: r.price_total - cheap.price_total }),
     ...(r.transportMinutes !== undefined && cheap.transportMinutes !== undefined ? { saved: cheap.transportMinutes - r.transportMinutes } : {}),
   };
+}
+
+/** 總價怎麼寫：有長途車票查不到票價時扣掉估的錢，寫「€41＋2 段車票」（規則 4.22，決定 109） */
+export function totalText(r: ComparisonResult, fmt: (n: number) => string): string {
+  return r.unpriced ? `${fmt(r.price_total - r.unpriced.estimated)}＋${r.unpriced.legs.length} 段車票` : fmt(r.price_total);
+}
+
+/** 幾行明細另外要付多少：查不到票價的車票不加，寫「＋1 段車票」 */
+export function paidText(lines: ComparisonResult["daily"][number]["lines"], fmt: (n: number) => string): string {
+  const missing = lines.filter(l => l.unpriced && !l.coveredBy).length;
+  return withMissing(lines.filter(l => !l.unpriced || l.coveredBy).reduce((n, l) => n + l.paid, 0), missing, fmt);
+}
+
+/** 幾行明細單買要多少 */
+export function singleText(lines: ComparisonResult["daily"][number]["lines"], fmt: (n: number) => string): string {
+  return withMissing(lines.filter(l => !l.unpriced).reduce((n, l) => n + l.single, 0), lines.filter(l => l.unpriced).length, fmt);
+}
+
+const withMissing = (known: number, missing: number, fmt: (n: number) => string) =>
+  missing ? `${known > 0 ? `${fmt(known)}＋` : ""}${missing} 段車票` : fmt(known);
+
+/** 兩個方案沒算到的車票一樣，總價才能相減說「省多少」「貴多少」（規則 4.22） */
+export function comparable(a: ComparisonResult, b: ComparisonResult): boolean {
+  return JSON.stringify(a.unpriced?.legs ?? []) === JSON.stringify(b.unpriced?.legs ?? []);
+}
+
+/** 查不到票價的提醒：哪幾段沒算進總價、超過多少改買哪張通票 */
+export function unpricedNote(r: ComparisonResult, data: SearchResults, legs: LegInput[], fmt: (n: number) => string): string | undefined {
+  if (!r.unpriced) return undefined;
+  const names = (ids: number[]) => ids.flatMap(i => (legs[i] ? [`${legs[i].fromName} → ${legs[i].toName}`] : [])).join("、");
+  const { legs: missing, switchTo } = r.unpriced;
+  const head = `${names(missing)}的車票查不到票價，沒算進總價。`;
+  if (!switchTo) return `${head}購買前請到官網查票價`;
+  const which = switchTo.legs.length === missing.length ? (missing.length > 1 ? `這 ${missing.length} 段合計` : "這段車票") : `其中${names(switchTo.legs)}的車票`;
+  const passes = switchTo.passIds.map(id => passName(data, id)).join("＋");
+  return `${head}${which}超過 ${fmt(switchTo.above)} 的話，改買 ${passes} 比較省`;
 }
 
 /** 正在看哪個方案：某個目標，或在比較表點了其他買法 */
@@ -149,7 +185,8 @@ export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: numbe
     out.push("每一趟車、每一個景點都在現場單買，不買任何通票");
     // 全部單買最划算時，說明為什麼沒有通票划算：跟最接近的那個比
     const closest = (all ?? []).filter(x => x.planId !== BASELINE_ID).sort((a, b) => a.price_total - b.price_total)[0];
-    if (closest && closest.price_total > r.price_total) {
+    // 車票查不到票價時，說不出通票划不划算，改由 unpricedNote 提醒
+    if (closest && closest.price_total > r.price_total && comparable(closest, r)) {
       const parts = closest.passWindows.map(w => {
         const p = data.passes.find(x => x.id === w.passId);
         const c = coveredSummary(closest, w.passId);
@@ -167,6 +204,11 @@ export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: numbe
     const c = coveredSummary(r, w.passId);
     if (!c.text) continue;
     const where = dayRange(w.fromDay, w.toDay);
+    // 涵蓋的車票查不到單買票價時，不能說「單買要多少、划不划算」（規則 4.22）
+    if (r.daily.some(d => d.lines.some(l => l.unpriced && l.coveredBy?.split("、").includes(w.passId)))) {
+      out.push(`${join(where + "的", c.text)}都包含在${passName(data, p.id)}（${fmt(p.price)}），其中有車票查不到單買票價`);
+      continue;
+    }
     out.push(c.value >= p.price
       ? `${join(where + "的", c.text)}，單買要 ${fmt(c.value)}，${passName(data, p.id)}只要 ${fmt(p.price)}`
         : `${join(where + "的", c.text)}，單買要 ${fmt(c.value)}，比${passName(data, p.id)}的 ${fmt(p.price)} 還少，單看這張不划算`);
@@ -182,10 +224,10 @@ export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: numbe
       .map(d => ({ ...d, total: d.lines.reduce((n, l) => n + l.paid, 0) }))
       .sort((a, b) => b.total - a.total);
     for (const d of paidDays.slice(0, 2)) {
-      out.push(`${join(`第 ${d.day} 天的`, d.lines.map(l => l.name).join("、"))}（${fmt(d.total)}）沒有通票涵蓋，另外付`);
+      out.push(`${join(`第 ${d.day} 天的`, d.lines.map(l => l.name).join("、"))}（${paidText(d.lines, fmt)}）沒有通票涵蓋，另外付`);
     }
-    const rest = paidDays.slice(2).reduce((n, d) => n + d.total, 0);
-    if (rest > 0) out.push(`其他天另外付 ${fmt(rest)}`);
+    const rest = paidDays.slice(2).flatMap(d => d.lines);
+    if (rest.length > 0) out.push(`其他天另外付 ${paidText(rest, fmt)}`);
   }
   if (cheapest && cheapest.planId !== r.planId) {
     const { extra, saved } = compareWithCheap(r, cheapest);

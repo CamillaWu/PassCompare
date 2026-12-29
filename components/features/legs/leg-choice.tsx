@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import { ArrowLeftRight, Ticket, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InfoTip } from "@/components/ui/info-tip";
-import { GOAL_LABEL } from "@/lib/recommend/goals";
+import { GOAL_LABEL, totalText } from "@/lib/recommend/goals";
+import type { ComparisonResult } from "@/lib/types/schema";
 import type { LegOptionView, LegView } from "@/lib/recommend/leg-view";
 
 /**
@@ -15,7 +16,7 @@ import type { LegOptionView, LegView } from "@/lib/recommend/leg-view";
 export interface LegViewShown extends LegView {
   currency: string;
   /** 整趟總價與搭車時間。剛換完車、還沒算好時沒有 */
-  trip?: { price: number; minutes?: number };
+  trip?: ComparisonResult;
 }
 
 const CHIP = "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs";
@@ -121,7 +122,8 @@ function SwapButton({ id, title, view, fmt, onPick }: {
             ))}
           </div>
           <p className="mt-2 rounded-lg bg-slate-900 px-3 py-2 text-sm text-white" aria-live="polite" suppressHydrationWarning>
-            {view.trip ? `整趟 ${fmt(view.trip.price)}${view.trip.minutes !== undefined ? `・搭車 ${view.trip.minutes} 分鐘` : ""}` : "整趟重新計算中…"}
+            {/* 有車票查不到票價時要寫「＋N 段車票」，跟方案卡同一個寫法（規則 4.22） */}
+            {view.trip ? `整趟 ${totalText(view.trip, fmt)}${view.trip.transportMinutes !== undefined ? `・搭車 ${view.trip.transportMinutes} 分鐘` : ""}` : "整趟重新計算中…"}
           </p>
         </div>,
         document.body,
