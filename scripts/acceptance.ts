@@ -49,7 +49,7 @@ import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { CoverageConditionSchema } from "../lib/types/schema";
-import { AiOutputSchema, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/paste/read";
+import { AiOutputSchema, FILE_NOTE, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
 import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
@@ -2057,6 +2057,40 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("第一個排進那天，不是備選", eitherOr.days[0].items.length === 1 && eitherOr.days[0].items[0].pastedText === "五稜郭塔" && !eitherOr.days[0].items[0].alternative, JSON.stringify(eitherOr.days[0].items));
   check("第二個放還沒排、標備選，不會消失", eitherOr.unscheduled.length === 1 && eitherOr.unscheduled[0].pastedText === "大沼公園" && eitherOr.unscheduled[0].alternative === true, JSON.stringify(eitherOr.unscheduled));
   check("提示詞寫了「A 或 B」第一個填 false（舊寫法兩個都當備選）", PROMPT_HEAD.includes("照原文順序第一個填 false") && !PROMPT_HEAD.includes("彈性、二選一的，填 true"));
+
+  console.log("\n車站、機場、港口不能漏：句中搭車、備註的站名、只寫航班、集合地點（2026-12-30，決定 94）［規則 1.4］");
+  {
+    // AI 讀完該有的樣子（AI 有沒有照做要靠評測）：這裡驗程式有沒有把讀到的車站、機場接進路線。
+    // 漏掉的話那段車程不見，車資少算，所以「不放進行程」跟「沒讀到」一樣糟
+    const st = await toItinerary(AiOutputSchema.parse({ days: [
+      { day: 1, items: [
+        { text: "早上飛到函館（抵達機場）", searchName: "函館空港", type: "transport" },
+        { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
+        { text: "玩完直接搭 JR 去小樽", searchName: "小樽駅", type: "transport" },
+      ] },
+      { day: 2, items: [
+        { text: "小樽站", searchName: "小樽駅", type: "transport" },
+        { text: "一日團", searchName: null, type: "tour" },
+        { text: "飛到東京", searchName: null, type: "transport" },
+      ] },
+    ] }), data, fake());
+    const [a, b] = st.days;
+    check("只寫「飛到函館」：讀出的機場填進第一天出發地", typeof a.startFrom === "object" && a.startFrom.name === "函館空港", JSON.stringify(a.startFrom));
+    check("句中「搭 JR 去小樽」：小樽站放在那天最後，長途那段才算得到", a.items.length === 2 && a.items[1].type === "place" && a.items[1].name === "小樽駅", JSON.stringify(a.items));
+    check("集合的車站排在一日團前面", b.items.length === 2 && b.items[0].type === "place" && b.items[0].name === "小樽駅" && b.items[1].type === "custom", JSON.stringify(b.items));
+    check("看不出是哪個機場：不猜、不放進行程，但留在總結列", st.summary.transportLines.join() === "飛到東京", st.summary.transportLines.join());
+    // 一種寫法一題：少寫一種，AI 就會照「不要補原文沒寫的」漏掉
+    for (const [name, words] of [
+      ["句子中間搭車去另一個城市", "句子中間寫搭火車、巴士、船去另一個城市"],
+      ["站名只寫在備註、交通欄、路線圖", "站名只寫在備註、交通欄或路線圖"],
+      ["只寫航班或飛到某地", "只寫航班，或「飛到某地」"],
+      ["在車站、機場、港口集合", "在車站、機場、港口集合或解散"],
+      ["看不出是哪個機場就不猜", "看不出是哪個機場"],
+    ]) check(`提示詞寫了：${name}`, PROMPT_HEAD.includes(words));
+    // 評測副本跟網站的提示詞不一樣，考出來的分數就不是網站的分數。以前只靠註解提醒「改一邊要改另一邊」
+    const evalSrc = readFileSync("scripts/paste-itinerary-eval.mjs", "utf8");
+    check("評測副本的提示詞跟網站一字不差（文字版、附檔版）", evalSrc.includes("const PROMPT_HEAD = `" + PROMPT_HEAD + "`;") && evalSrc.includes("const FILE_NOTE = `" + FILE_NOTE + "`;"));
+  }
 
   console.log("\nGoogle 文字搜尋不能超過每月免費額度（2026-12-02 晚上 Camilla 選甲）［規則 1.13, 2.1, 2.7, 2.8, 6.1］");
   check("全站每天讀行程預設 3 次", pasteSiteLimit() === 3, String(pasteSiteLimit()));
