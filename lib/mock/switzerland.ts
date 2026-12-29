@@ -1,4 +1,5 @@
 import { INTERRAIL_GLOBAL } from "./interrail";
+import { withHalfFareDiscounts, withTravelPassDiscounts } from "./swiss-operator-discounts";
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { SWISS_TRAVEL_PASS_3 } from "./extracted/swiss-travel-pass-3";
@@ -229,9 +230,12 @@ export const SWITZERLAND_DATA: CityData = {
     },
   ],
   passes: [
-    SWISS_TRAVEL_PASS_3, SWISS_TRAVEL_PASS_4, SWISS_TRAVEL_PASS_6, SWISS_TRAVEL_PASS_8, SWISS_TRAVEL_PASS_15,
-    SWISS_TRAVEL_PASS_FLEX_3, SWISS_TRAVEL_PASS_FLEX_4, SWISS_TRAVEL_PASS_FLEX_6, SWISS_TRAVEL_PASS_FLEX_8, SWISS_TRAVEL_PASS_FLEX_15,
-    SWISS_HALF_FARE_CARD,
+    // 總頁沒指名的山，照業者官網補折扣（決定 105）
+    ...[
+      SWISS_TRAVEL_PASS_3, SWISS_TRAVEL_PASS_4, SWISS_TRAVEL_PASS_6, SWISS_TRAVEL_PASS_8, SWISS_TRAVEL_PASS_15,
+      SWISS_TRAVEL_PASS_FLEX_3, SWISS_TRAVEL_PASS_FLEX_4, SWISS_TRAVEL_PASS_FLEX_6, SWISS_TRAVEL_PASS_FLEX_8, SWISS_TRAVEL_PASS_FLEX_15,
+    ].map(withTravelPassDiscounts),
+    withHalfFareDiscounts(SWISS_HALF_FARE_CARD),
     // 少女峰區域票：官網沒寫連續或任選，2026-12-09 Camilla 選甲＝當連續 N 天（保守）
     JUNGFRAU_TRAVEL_PASS_3, JUNGFRAU_TRAVEL_PASS_4, JUNGFRAU_TRAVEL_PASS_5, JUNGFRAU_TRAVEL_PASS_6, JUNGFRAU_TRAVEL_PASS_7, JUNGFRAU_TRAVEL_PASS_8,
     BERNER_OBERLAND_PASS_3, BERNER_OBERLAND_PASS_4, BERNER_OBERLAND_PASS_6, BERNER_OBERLAND_PASS_8, BERNER_OBERLAND_PASS_10,

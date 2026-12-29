@@ -73,7 +73,7 @@ export function matchName(nameInTerms: string, attractions: Attraction[]): Cover
 }
 
 /** 景點的別名：資料寫的，加上名稱括號裡的寫法 */
-export function attractionAliases(attraction: Attraction): string[] {
+export function attractionAliases(attraction: Pick<Attraction, "name" | "aliases">): string[] {
   const inBrackets = [...attraction.name.normalize("NFKC").matchAll(/[（(]([^）)]+)[）)]/g)].map(m => m[1]);
   return [...(attraction.aliases ?? []), ...inBrackets];
 }

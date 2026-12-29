@@ -66,6 +66,14 @@ SPECS = {
     "jrw_hokuriku_shinkansen": {"op": "西日本旅客鉄道", "lines": ["北陸新幹線"], "from": "敦賀", "to": "黒部宇奈月温泉", "note": "北陸新幹線 敦賀～黑部宇奈月溫泉"},
     "manyo_takaoka_yoshihisa": {"op": "万葉線", "lines": ["高岡軌道線"], "from": "高岡駅", "to": "吉久", "note": "萬葉線 高岡站～吉久"},
     "chitetsu_toyama_minamitoyama": {"op": "富山地方鉄道", "lines": ["本線", "不二越線"], "from": "電鉄富山", "to": "南富山", "note": "富山地鐵 電鐵富山～南富山"},
+    # 西鐵 FUKUOKA 1DAY PASS（2026-12-30 重讀核對）：條款文字已寫「天神大牟田線 福岡（天神）～柳川之間每一站、太宰府線、甘木線」，
+    # 不用讀圖，只差每一站的站名。柳川以南（到大牟田）條款沒寫，不列
+    "nishitetsu_tenjin_yanagawa": {"op": "西日本鉄道", "lines": ["天神大牟田線"], "from": "西鉄福岡（天神）", "to": "西鉄柳川",
+                                   "note": "西鐵天神大牟田線 福岡（天神）～柳川"},
+    "nishitetsu_dazaifu": {"op": "西日本鉄道", "lines": ["天神大牟田線", "太宰府線"], "from": "西鉄二日市", "to": "太宰府",
+                           "note": "西鐵太宰府線 全線"},
+    "nishitetsu_amagi": {"op": "西日本鉄道", "lines": ["天神大牟田線", "甘木線"], "from": "宮の陣", "to": "甘木",
+                         "note": "西鐵甘木線 全線"},
 }
 
 def codes(name, spec):

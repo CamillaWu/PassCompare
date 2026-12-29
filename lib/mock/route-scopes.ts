@@ -77,6 +77,10 @@ const FIXES: Record<string, RouteScopeFix[]> = {
   pass_TRN_KNZ_TOYTB1: [{ rule: 1, was: "listed_stations", stations: "chitetsu_toyama_minamitoyama", why: "條款：富山地鐵電鐵富山～南富山" }],
   pass_TRN_KNZ_TOYT1: [{ rule: 1, was: "listed_stations", stations: "chitetsu_toyama_minamitoyama", why: "官網：富山地鐵電鐵富山～南富山" }],
   pass_RAIL_KNZ_HAP4: [{ rule: 0, was: "listed_stations", stations: "jrw_hokuriku_shinkansen", why: "條款：北陸新幹線敦賀～黑部宇奈月溫泉" }],
+  // 西鐵 FUKUOKA 1DAY PASS（2026-12-30 重讀核對）：條款文字就寫「天神～柳川之間每一站、太宰府線、甘木線」，範圍是清楚的，
+  // 只因為沒逐站列出就整段算不確定，會讓這張票的電車永遠進不了「確定省下」。三段合成一份範圍：天神→太宰府要跨兩條線
+  pass_TRN_FUK_NT1DAY: [{ rule: 0, was: "listed_stations", stations: ["nishitetsu_tenjin_yanagawa", "nishitetsu_dazaifu", "nishitetsu_amagi"],
+    why: "官網文字：天神大牟田線福岡（天神）～柳川之間每一站、太宰府線、甘木線（柳川以南不含）" }],
 };
 
 /** 對照表上每一筆。驗收題用它檢查每一筆都真的套上去了 */

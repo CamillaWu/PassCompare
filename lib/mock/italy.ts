@@ -117,6 +117,12 @@ export const ITALY_DATA: CityData = {
       description: "競技場、古羅馬廣場、帕拉提諾山一張票，第一次入場起 24 小時。",
       officialWebsite: "https://colosseo.it/",
       location: { lat: 41.8902, lng: 12.4922 },
+      // 官網：競技場一次、古羅馬廣場與帕拉提諾山一次，在競技場預約時間的前後 24 小時內（2026-12-30 查），所以跨 2 天。座標：英文維基百科
+      includedValidDays: 2,
+      includedPlaces: [
+        { id: "forum", name: "古羅馬廣場 (Roman Forum)", aliases: ["羅馬廣場", "古羅馬廣場遺址", "羅馬議事廣場", "Foro Romano"], location: { lat: 41.8922, lng: 12.4852 } },
+        { id: "palatine", name: "帕拉提諾山 (Palatine Hill)", aliases: ["帕拉蒂尼山", "帕拉丁山", "帕拉蒂諾山", "Palatine", "Palatino", "Colle Palatino"], location: { lat: 41.8889, lng: 12.4869 } },
+      ],
       // 預約費 €2 不加進票價：用 Roma Pass 預約可能也要付，加進去會讓通票看起來多省 €2（保守，CLAUDE.md 規則 3）
       ticketOptions: [{ id: "tkt_COLOSSEO_24H", name: "Colosseum 24h (成人)", price: 16, description: "另收預約費 €2。競技場（不含競技場地面層）、古羅馬廣場、帕拉提諾山，第一次入場起 24 小時。要預約時段。", buyUrl: "https://ticketing.colosseo.it/en/", provenance: off("Parco archeologico del Colosseo 官方", "https://colosseo.it/en/tickets/"), flags: [] }],
     },
@@ -234,6 +240,12 @@ export const ITALY_DATA: CityData = {
       description: "聖馬可廣場博物館聯票：總督宮、柯雷爾博物館、考古博物館、馬爾恰納圖書館。總督宮不單賣。",
       officialWebsite: "https://palazzoducale.visitmuve.it/",
       location: { lat: 45.4336, lng: 12.3404 },
+      // 官網：一張票含這四處，沒寫有效幾天（2026-12-30 查）。三館都在聖馬可廣場旁，座標用總督宮的
+      includedPlaces: [
+        { id: "correr", name: "柯雷爾博物館 (Museo Correr)", aliases: ["科雷爾博物館", "科雷爾美術館", "Correr Museum"] },
+        { id: "archaeological", name: "威尼斯國家考古博物館 (Museo Archeologico Nazionale di Venezia)", aliases: ["國家考古博物館", "National Archaeological Museum of Venice", "National Archaeological Museum"] },
+        { id: "marciana", name: "馬爾恰納圖書館 (Biblioteca Nazionale Marciana)", aliases: ["馬爾恰納國家圖書館", "聖馬可圖書館", "聖馬爾谷圖書館", "Biblioteca Marciana", "Marciana Library"] },
+      ],
       ticketOptions: [{ id: "tkt_SAN_MARCO_MUSEUMS", name: "聖馬可廣場博物館聯票 (成人)", price: 35, description: "30 天前線上買 €30。2026-01-01 起價格。", buyUrl: "https://www.visitmuve.it/en/tickets", provenance: off("Fondazione Musei Civici di Venezia（MUVE）官方", "https://www.visitmuve.it/en/tickets"), flags: [] }],
     },
     {
@@ -248,6 +260,12 @@ export const ITALY_DATA: CityData = {
       description: "18 世紀威尼斯博物館。",
       officialWebsite: "https://carezzonico.visitmuve.it/",
       location: { lat: 45.4339, lng: 12.3267 },
+      // 官網：3 個月內、每館一次（2026-12-30 查）。座標是概略位置
+      includedValidDays: 90,
+      includedPlaces: [
+        { id: "mocenigo", name: "莫契尼哥宮 (Palazzo Mocenigo)", aliases: ["莫塞尼戈宮", "Museo di Palazzo Mocenigo", "Museum of Palazzo Mocenigo", "Palazzo Mocenigo Museum"], location: { lat: 45.4406, lng: 12.3303 } },
+        { id: "goldoni", name: "哥爾多尼故居 (Casa di Carlo Goldoni)", aliases: ["哥爾多尼之家", "Carlo Goldoni's House", "Casa Goldoni"], location: { lat: 45.4364, lng: 12.3283 } },
+      ],
       ticketOptions: [{ id: "tkt_CA_REZZONICO", name: "18 世紀博物館聯票 (成人)", price: 20, description: "含莫契尼哥宮、哥爾多尼故居，3 個月內。2026-01-01 起價格。", provenance: off("MUVE 官方", "https://www.visitmuve.it/en/tickets"), flags: [] }],
     },
     {
@@ -255,6 +273,12 @@ export const ITALY_DATA: CityData = {
       description: "慕拉諾島上的玻璃博物館。",
       officialWebsite: "https://museovetro.visitmuve.it/",
       location: { lat: 45.4559, lng: 12.3534 },
+      // 官網：3 個月內、每館一次（2026-12-30 查）。在另外兩座島上，路線一定要查到那座島。座標：英文維基百科的島
+      includedValidDays: 90,
+      includedPlaces: [
+        { id: "burano_lace", name: "布拉諾蕾絲博物館 (Museo del Merletto)", aliases: ["蕾絲博物館", "Burano Lace Museum", "Lace Museum"], location: { lat: 45.486, lng: 12.417 } },
+        { id: "torcello", name: "托爾切洛博物館 (Museo di Torcello)", aliases: ["Torcello Museum", "Museo Provinciale di Torcello"], location: { lat: 45.4966, lng: 12.4173 } },
+      ],
       ticketOptions: [{ id: "tkt_MUSEO_VETRO", name: "島嶼博物館聯票 (成人)", price: 20, description: "含布拉諾蕾絲博物館，3 個月內。2026-01-01 起價格。", provenance: off("MUVE 官方", "https://www.visitmuve.it/en/tickets"), flags: [] }],
     },
     {

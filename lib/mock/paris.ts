@@ -90,6 +90,13 @@ export const PARIS_DATA: CityData = {
       description: "城堡＋特里亞農宮（Passport）。城堡要預約時段，持 Museum Pass 也要。",
       officialWebsite: "https://en.chateauversailles.fr/",
       location: { lat: 48.8049, lng: 2.1204 },
+      // 官網：Passport 當天有效，含大小特里亞農宮與王后農莊（2026-12-30 查）。座標：小特里亞農是英文維基百科，另兩處是概略位置
+      includedValidDays: 1,
+      includedPlaces: [
+        { id: "grand_trianon", name: "大特里亞農宮 (Grand Trianon)", aliases: ["大特里亞農", "大翠安儂宮", "大特里阿農宮"], location: { lat: 48.8148, lng: 2.1048 } },
+        { id: "petit_trianon", name: "小特里亞農宮 (Petit Trianon)", aliases: ["小特里亞農", "小翠安儂宮", "小特里阿農宮"], location: { lat: 48.8156, lng: 2.1097 } },
+        { id: "hamlet", name: "王后農莊 (Hameau de la Reine)", aliases: ["瑪麗安東尼農莊", "王后村莊", "瑪麗·安東妮的農莊", "The Queen's Hamlet", "Queen's Hamlet"], location: { lat: 48.8187, lng: 2.1131 } },
+      ],
       // 沒有只含城堡的票，Passport 是最便宜的完整票。旺季（4～10 月）音樂噴泉日的花園另收費含在 Passport 裡，
       // Museum Pass 不含花園：那幾天會讓 Museum Pass 看起來多省一點（寫在說明，金額小、日期不固定，先不拆）
       ticketOptions: [{
@@ -141,6 +148,11 @@ export const PARIS_DATA: CityData = {
       description: "含拿破崙墓。",
       officialWebsite: "https://www.musee-armee.fr/",
       location: { lat: 48.855, lng: 2.3125 },
+      // 官網：門票也含院內這兩座博物館，沒寫有效幾天（2026-12-30 查）
+      includedPlaces: [
+        { id: "liberation", name: "解放勳章博物館 (Musée de l'Ordre de la Libération)", aliases: ["Musée de l'Ordre de la Libération"] },
+        { id: "plans_reliefs", name: "立體地圖博物館 (Musée des Plans-Reliefs)", aliases: ["Musée des Plans-Reliefs"] },
+      ],
       ticketOptions: [{ id: "tkt_ARMEE", name: "博物館＋特展 (成人)", price: 17, description: "含拿破崙墓。", provenance: off("Musée de l'Armée 官方", "https://www.musee-armee.fr/en/your-visit/opening-times-and-prices-1"), flags: [] }],
     },
     {

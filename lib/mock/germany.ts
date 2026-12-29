@@ -24,6 +24,7 @@ import { BERLIN_WELCOMECARD_AI_4D } from "./extracted/berlin-welcomecard-all-inc
 import { BERLIN_WELCOMECARD_AI_5D } from "./extracted/berlin-welcomecard-all-inclusive-5d";
 import { BERLIN_WELCOMECARD_AI_6D } from "./extracted/berlin-welcomecard-all-inclusive-6d";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "./extracted/berlin-welcomecard-museum-island";
+import { withBerlinDiscounts } from "./city-card-discounts";
 import { MUSEUM_PASS_BERLIN } from "./extracted/museum-pass-berlin";
 import { BVG_24H, MVV_DAY, MVV_WEEK } from "./germany-transit";
 
@@ -205,9 +206,10 @@ export const GERMANY_DATA: CityData = {
     MUNICH_CITY_PASS_1, MUNICH_CITY_PASS_2, MUNICH_CITY_PASS_3, MUNICH_CITY_PASS_4, MUNICH_CITY_PASS_5,
     MUNICH_CARD_1, MUNICH_CARD_2, MUNICH_CARD_3, MUNICH_CARD_4, MUNICH_CARD_5,
     BAVARIAN_PALACES_14D, BAYERN_TICKET,
-    BERLIN_WELCOMECARD_AB_2D, BERLIN_WELCOMECARD_AB_3D, BERLIN_WELCOMECARD_AB_4D, BERLIN_WELCOMECARD_AB_5D, BERLIN_WELCOMECARD_AB_6D,
+    // 折扣清單在官網夥伴頁，介紹頁沒寫（規則 8.10）
+    ...[BERLIN_WELCOMECARD_AB_2D, BERLIN_WELCOMECARD_AB_3D, BERLIN_WELCOMECARD_AB_4D, BERLIN_WELCOMECARD_AB_5D, BERLIN_WELCOMECARD_AB_6D].map(withBerlinDiscounts),
     BERLIN_WELCOMECARD_AI_2D, BERLIN_WELCOMECARD_AI_3D, BERLIN_WELCOMECARD_AI_4D, BERLIN_WELCOMECARD_AI_5D, BERLIN_WELCOMECARD_AI_6D,
-    BERLIN_WELCOMECARD_MUSEUM_ISLAND, MUSEUM_PASS_BERLIN,
+    withBerlinDiscounts(BERLIN_WELCOMECARD_MUSEUM_ISLAND), MUSEUM_PASS_BERLIN,
     // 2026-12-16 Interrail 全國鐵路通票（單國＋Global）
     ...INTERRAIL_DE, ...INTERRAIL_GLOBAL,
   ],

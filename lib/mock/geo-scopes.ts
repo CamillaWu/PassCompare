@@ -70,8 +70,9 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   // 沒加盟的業者、社區巴士、定期觀光巴士也會被算成免費。契約 v3.33「確定程度」本來就寫 SUNQ 還有別的沒寫清楚、要維持不確定。
   // 補上官網的加盟業者清單當業者條件之後，才能改回寫清楚。現在的好處仍在：站在範圍外可以確定不涵蓋
   pass_TRN_FUK_SUNQN2: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_north_shimonoseki_nagato"], certainty: "unclear", why: "官網只寫縣市範圍與「高速巴士、市內路線巴士」，沒列是哪幾家業者與路線能搭；部分高速巴士要預約座位" }],
-  // 讀的人記了一句「熊本縣內的人吉、八代等站不在北部九州票範圍」，存下的原文裡找不到出處，查到官網前維持不確定
-  pass_TRN_FUK_SUNQN3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_north_shimonoseki"], certainty: "unclear", why: "熊本縣南部（人吉、八代一帶）能不能用，存下的官網原文沒寫清楚" }],
+  // 2026-12-30 重讀核對：熊本縣內的人吉、八代、山都町（大和町）站「不在北部九州票範圍」官網寫得很清楚（SUNQ About 頁，存下的原文有這句），
+  // 以前這裡寫「找不到出處」是錯的。維持不確定的真正原因跟 2 日票一樣：沒列哪幾家業者能搭
+  pass_TRN_FUK_SUNQN3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_north_shimonoseki"], certainty: "unclear", why: "官網只寫縣市範圍與「高速巴士、市內路線巴士」，沒列是哪幾家業者與路線能搭；熊本縣的人吉、八代、山都町站不在範圍內；部分高速巴士要預約座位" }],
   // ---- 德國：Bayern-Ticket。州界外條款點名的三站另外補（Sonneberg 少用，沒補） ----
   pass_RAIL_BAV_BYT: [{ rule: 0, was: "map_area", areas: ["geo_de_bayern", "geo_at_salzburg_hbf", "geo_at_kufstein", "geo_de_ulm_hbf"], certainty: "unclear", dropOperators: true, why: "條款說有幾條路線與公車不承認這張票，清單在沒存到的 PDF；長途車（ICE、IC）不能搭" }],
   // ---- 高山：官網寫「高山市內所有路線巴士」，只描市區（高山市行政區包含新穗高，太大） ----
