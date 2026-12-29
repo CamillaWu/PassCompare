@@ -1,5 +1,6 @@
 "use client";
 
+import { freeTicketItems, plainName, ticketKey, ticketNameOf } from "@/lib/itinerary/shared-ticket";
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type CompareRequest, type ItineraryItem, type LegInput, type Lodging, type ResidencyZone } from "@/lib/types/schema";
 import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
@@ -321,7 +322,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 行程卡片顯示票券名稱，不顯示 id
   const ticketNames = useMemo(() => {
     const m: Record<string, string> = {};
-    for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) for (const t of a.ticketOptions) m[t.id] = `${a.name.replace(/\s*\(.*\)$/, "")}　${t.name}`;
+    for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) for (const t of a.ticketOptions) {
+      m[t.id] = `${a.name.replace(/\s*\(.*\)$/, "")}　${t.name}`;
+      // 門票裡的其中一個地點（v3.39）：行程照旅客搜的名字寫，不改成博物館
+      for (const s of a.includedPlaces ?? []) m[ticketKey({ refId: t.id, siteId: s.id })] = plainName(s.name);
+    }
     return m;
   }, [currentData, segments]);
 
@@ -334,11 +339,18 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       const official = attractionLink(a)?.url;
       for (const t of a.ticketOptions) {
         if (m[t.id]) continue;
-        m[t.id] = { price: t.price, currency: d.locationInfo.currencyCode, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
+        m[t.id] = { attraction: plainName(a.name), price: t.price, currency: d.locationInfo.currencyCode, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
+        for (const s of a.includedPlaces ?? []) m[ticketKey({ refId: t.id, siteId: s.id })] = { ...m[t.id], mapsUrl: googleMapsSearchUrl(plainName(s.name)) };
       }
     }
     return m;
   }, [currentData, segments]);
+
+  // 同一張門票的第二個地點起寫「不另收」（v3.39）：跟引擎同一套判斷
+  const freeTickets = useMemo(() => {
+    const byTicket = new Map([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions).flatMap(a => a.ticketOptions.map(t => [t.id, a] as const)));
+    return freeTicketItems(itineraryDays, id => byTicket.get(id));
+  }, [currentData, segments, itineraryDays]);
 
   // 出發日期選填（契約 v3 決定 1）。有填才檢查限定日的票
   const [startDate, setStartDate] = useState<string>("");
@@ -541,7 +553,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   }).join("\n"), [comparisons]);
   // 行程只附名稱與順序（使用者勾了才送）：不附住宿、座標、時間，夠重現比價就好
   const feedbackTrip = useMemo(() => itineraryDays.map(d => {
-    const names = d.items.flatMap(it => it.type === "ticket" ? [ticketNames[it.refId]?.split("　")[0] ?? "門票"]
+    const names = d.items.flatMap(it => it.type === "ticket" ? [ticketNameOf(it, ticketNames)?.split("　")[0] ?? "門票"]
       : it.type === "place" || it.type === "custom" ? [it.name] : []);
     return `第 ${d.dayIndex} 天：${names.join("、") || "（沒有地點）"}`;
   }).join("\n"), [itineraryDays, ticketNames]);
@@ -1288,6 +1300,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 startDate={startDate}
                 ticketNames={ticketNames}
                 ticketInfo={ticketInfo}
+                freeTickets={freeTickets}
                 formatPriceIn={fmtFor}
                 legs={legsByGroup.flat()}
                 onSetLodging={handleSetLodging}
@@ -1432,7 +1445,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/30" onClick={() => setPendingAdd(null)}>
           <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={e => e.stopPropagation()}>
             <p className="text-base font-semibold text-slate-900">
-              「{pendingAdd.type === "ticket" ? (ticketNames[pendingAdd.refId]?.split("　")[0] ?? "這個景點") : pendingAdd.name}」加到第幾天？
+              「{pendingAdd.type === "ticket" ? (ticketNameOf(pendingAdd, ticketNames)?.split("　")[0] ?? "這個景點") : pendingAdd.name}」加到第幾天？
             </p>
             <div className="mt-3 grid grid-cols-4 gap-2">
               {itineraryDays.map(d => (
@@ -1474,7 +1487,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                  <div className="font-medium text-base truncate">
                                    {activeDragType === "day" ? `DAY ${activeDragItem.dayIndex}`
                                      : activeDragType === "resource" ? activeDragItem.label
-                                     : activeDragItem.type === "ticket" ? (ticketNames[activeDragItem.refId] ?? "門票")
+                                     : activeDragItem.type === "ticket" ? (ticketNameOf(activeDragItem as { refId: string; siteId?: string }, ticketNames) ?? "門票")
                                      : activeDragItem.name}
                                  </div>
                              </div>
