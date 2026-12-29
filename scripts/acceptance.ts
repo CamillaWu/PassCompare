@@ -3381,18 +3381,28 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check(`${e.label}：考過，或規則之前上線並寫了理由`, p.length === 0 || (!!e.grandfathered && e.date < "2026-12-21"), p.join("；"));
     }
     const base = { model: "claude-sonnet-5-5", text: { ok: 164, total: 174 }, files: { ok: 66, total: 73 } };
-    const exam = (text: number, files: number, worst = 0.93): ModelExam => ({ model: "new", label: "新模型", date: "2027-01-05", code: "x", text: { ok: text, total: 174, worstDoc: worst }, files: { ok: files, total: 73 }, baseline: base });
-    // 手算：164／174＝94.3%，掉 2 點的界線是 92.3%＝160.6 → 161 過、160 不過；66／73＝90.4% → 65（89.0%）沒到九成
+    const days = { rightDay: { ok: 95, total: 100 }, brokenDays: 0 };
+    const exam = (text: number, files: number, worst = 0.93): ModelExam => ({ model: "new", label: "新模型", date: "2027-01-05", code: "x", text: { ok: text, total: 174, worstDoc: worst, ...days }, files: { ok: files, total: 73, worstDoc: 0.9, ...days }, baseline: base });
+    // 手算：164／174＝94.3%，掉 2 點的界線是 92.3%＝160.6 → 161 以上直接過；掉 5 點的界線是 89.3%＝155.3；66／73＝90.4% → 65（89.0%）沒到九成
     // 決定 78：差 1～3 點只考一次不能下結論，兩個模型都重跑、合起來再判
     check("文字 163／174、截圖 66／73：過（掉 0.6 點，不用重跑）", examProblems(exam(163, 66)).length === 0, examProblems(exam(163, 66)).join());
     check("文字 161／174 只考一次：掉 1.7 點，要重跑，不算過", examProblems(exam(161, 66)).some(x => x.includes("重跑")));
     check("文字 160／174 只考一次：掉 2.3 點，也是要重跑，不直接判沒過", examProblems(exam(160, 66)).some(x => x.includes("重跑")) && !examProblems(exam(160, 66)).some(x => x.includes("超過 2 點")));
-    check("文字 158／174：掉 3.4 點，超過 3 點，一次就判沒過", examProblems(exam(158, 66)).some(x => x.includes("超過 2 點")));
+    // 決定 92：2～5 點不直接判沒過，Camilla 看過讀錯的地點、寫下理由才算過；超過 5 點寫了理由也不行
+    check("文字 158／174：掉 3.4 點，要 Camilla 看過；她寫了理由就過", examProblems(exam(158, 66)).some(x => x.includes("要 Camilla 看過")) && examProblems({ ...exam(158, 66), reviewed: "看過錯題，都是小店" }).length === 0, examProblems(exam(158, 66)).join());
+    const base2 = { ...base, text: { ok: 174, total: 174 } };
+    check("從 100% 掉到 94.3%（5.7 點）：不換，寫了理由也不行", examProblems({ ...exam(164, 66), baseline: base2, reviewed: "想換" }).some(x => x.includes("超過 5 點")));
     // 兩次合起來：舊 328／348＝94.3%；新 322＝92.5%（掉 1.7）過、320＝92.0%（掉 2.3）不過
-    const two = (text: number): ModelExam => ({ ...exam(0, 0), rounds: 2, text: { ok: text, total: 348, worstDoc: 0.93 }, files: { ok: 132, total: 146 }, baseline: { model: base.model, text: { ok: 328, total: 348 }, files: { ok: 132, total: 146 } } });
-    check("重跑後兩次合起來掉 1.7 點：過；掉 2.3 點：不過", examProblems(two(322)).length === 0 && examProblems(two(320)).some(x => x.includes("超過 2 點")), examProblems(two(322)).join());
+    const two = (text: number): ModelExam => ({ ...exam(0, 0), rounds: 2, text: { ok: text, total: 348, worstDoc: 0.93, ...days }, files: { ok: 132, total: 146, worstDoc: 0.9, ...days }, baseline: { model: base.model, text: { ok: 328, total: 348 }, files: { ok: 132, total: 146 } } });
+    check("重跑後兩次合起來掉 1.7 點：過；掉 2.3 點：要 Camilla 看過", examProblems(two(322)).length === 0 && examProblems(two(320)).some(x => x.includes("要 Camilla 看過")), examProblems(two(322)).join());
     check("截圖 65／73：沒到九成，不過", examProblems(exam(170, 65)).some(x => x.includes("九成")));
     check("文字有一份 89%：沒到每份九成，不過", examProblems(exam(170, 70, 0.89)).some(x => x.includes("每份九成")));
+    // 決定 90、91：天數
+    const withText = (t: object): ModelExam => { const e = exam(170, 70); return { ...e, text: { ...e.text, ...t } }; };
+    check("截圖有一份 89%：沒到每份九成，不過（以前只看合計）", examProblems({ ...exam(170, 70), files: { ok: 70, total: 73, worstDoc: 0.89, ...days } }).some(x => x.includes("截圖／PDF有一份")));
+    check("放對天 95／100 過、94／100 不過", examProblems(exam(170, 70)).length === 0 && examProblems(withText({ rightDay: { ok: 94, total: 100 } })).some(x => x.includes("放對天")));
+    check("有一份中間切錯天：地點全對也不過", examProblems(withText({ brokenDays: 1 })).some(x => x.includes("切錯天")));
+    check("新考試沒記天數的分數：不能判，不當成過", examProblems(withText({ rightDay: undefined })).some(x => x.includes("不能判")));
     check("沒有跟舊的比、又不是規則之前的：不過", examProblems({ ...exam(170, 70), baseline: undefined }).some(x => x.includes("沒有跟")));
   }
 

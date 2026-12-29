@@ -4,11 +4,13 @@
  * 為什麼要有這份：換模型（換供應商、新版本、改思考設定）之後，同一份提示詞讀出來的結果會不一樣（模型飄移），
  * 網站畫面看不出來。所以換之前新舊兩個模型考同一份黃金集，考過才放進這裡；/admin 看到實際用的模型不在這裡就標紅。
  *
- * 及格線（Camilla 選乙，甲＝只看過門檻、丙＝任何一題都不能變差）：
- *  1. 過原本的門檻：文字每份地點讀對 ≥ 90%；截圖／PDF 地點讀對 ≥ 90%
- *  2. 跟現在的模型比，每一組的讀對率掉不超過 2 個百分點（同一個模型重跑的自然誤差約 1～2 個地點）
- *  3. 差距落在 1～3 點：兩個模型都要重讀、重算一次，兩次合起來再判（決定 78，2026-12-23）。
- *     截圖公開題只有 56 個地點，差 1 個就是 1.8 點，只考一次分不出是模型差還是 Google 搜尋在飄
+ * 及格線（決定 89～92，2026-12-29 Camilla 看到分數前定的；考的是盲測集 13 份）：
+ *  1. 每份地點讀對 ≥ 90%（文字、截圖／PDF 都一樣）
+ *  2. 總天數只有頭尾可以多一天或少一天；中間切錯、整天搬錯就沒過（她最怕一個錯連帶整天都錯）
+ *  3. 讀對的地點，放對天 ≥ 95%（相對天數）。不要求 100%：單一地點放錯，使用者拖一下就能改
+ *  4. 跟現在的模型比：少 2 點以內可以換；2～5 點她看過讀錯的地點再決定；超過 5 點不換
+ *  5. 差距落在 1～3 點：兩個模型都要重讀、重算一次，兩次合起來再判（決定 78，2026-12-23）。
+ *     地點少的時候差 1 個就差一兩點，只考一次分不出是模型差還是 Google 搜尋在飄
  *
  * 分數來源：vault《【評測】比價王：貼上行程讀行程》《【評測】比價王：截圖與 PDF 匯入（F12）》的紀錄段，
  * 同一份也抄在【模型卡】第 3 節。這裡只放數字，題目與答案是私人的，不進倉庫。
@@ -17,8 +19,12 @@
 
 export interface Score { ok: number; total: number }
 export interface ExamSet extends Score {
-  /** 最差那一份的讀對率（文字要每份都過九成；截圖／PDF 門檻看合計，這欄可不填） */
+  /** 最差那一份的讀對率（每份都要過九成） */
   worstDoc?: number;
+  /** 讀對的地點裡，放對天的（相對天數，整組合起來算） */
+  rightDay?: Score;
+  /** 中間切錯天、或整天搬錯的份數，一份都不行。頭尾多一天、少一天不算 */
+  brokenDays?: number;
 }
 
 export interface ModelExam {
@@ -50,11 +56,19 @@ export interface ModelExam {
    * 只准 2026-12-21 之前的（驗收題會擋），新換的模型一律要照規則考
    */
   grandfathered?: string;
+  /** 比現在的模型少 2～5 點時，Camilla 看過讀錯的地點後決定可以換的理由（決定 92）。沒寫就不算過 */
+  reviewed?: string;
 }
 
 export const PASS_RATE = 0.9;
-/** 不劣性門檻：讀對率最多掉 2 個百分點 */
+/** 讀對的地點，放對天的及格線（決定 91） */
+export const DAY_RATE = 0.95;
+/** 少這麼多以內可以直接換（決定 92） */
 export const MAX_DROP = 0.02;
+/** 少超過這麼多就不換；中間這段由 Camilla 看過再決定（決定 92） */
+export const REVIEW_DROP = 0.05;
+/** 這天起的考試用正式考卷（盲測集），每份九成、天數都要有分數。之前的紀錄沒量這些，不回頭改 */
+export const FORMAL_FROM = "2026-12-30";
 /** 差距落在這個範圍（含兩端）算「太接近、一次說不準」，要重跑（規則 1.16） */
 export const RERUN_BAND: readonly [number, number] = [0.01, 0.03];
 
@@ -80,15 +94,24 @@ const rate = (s: Score) => (s.total ? s.ok / s.total : 0);
 export function examProblems(e: ModelExam): string[] {
   const out: string[] = [];
   const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
-  if ((e.text.worstDoc ?? rate(e.text)) < PASS_RATE) out.push(`文字有一份只有 ${pct(e.text.worstDoc ?? rate(e.text))}，沒到每份九成`);
-  if (rate(e.files) < PASS_RATE) out.push(`截圖／PDF ${pct(rate(e.files))}，沒到九成`);
+  const formal = e.date >= FORMAL_FROM;
+  for (const [name, s] of [["文字", e.text], ["截圖／PDF", e.files]] as const) {
+    // 舊考卷的截圖／PDF 只看合計，沒記最差那份
+    const worst = Math.min(s.worstDoc ?? 1, rate(s));
+    if (worst < PASS_RATE) out.push(`${name}有一份只有 ${pct(worst)}，沒到每份九成`);
+    if (!formal) continue;
+    if (s.worstDoc === undefined || !s.rightDay || s.brokenDays === undefined) { out.push(`${name}沒記最差那一份、放對天、切錯天的份數，不能判`); continue; }
+    if (s.brokenDays > 0) out.push(`${name}有 ${s.brokenDays} 份中間切錯天或整天搬錯`);
+    if (rate(s.rightDay) < DAY_RATE) out.push(`${name}放對天 ${pct(rate(s.rightDay))}，沒到 95%`);
+  }
   if (e.baseline) {
     for (const [name, now, old] of [["文字", e.text, e.baseline.text], ["截圖／PDF", e.files, e.baseline.files]] as const) {
       const drop = rate(old) - rate(now);
       // 浮點誤差：剛好 2 點要算過
       if ((e.rounds ?? 1) < 2 && drop >= RERUN_BAND[0] - 1e-9 && drop <= RERUN_BAND[1] + 1e-9)
         out.push(`${name}比 ${e.baseline.model} 少 ${(drop * 100).toFixed(1)} 點，落在 1～3 點，一次說不準：兩個模型都要重跑一次，合起來再判`);
-      else if (drop > MAX_DROP + 1e-9) out.push(`${name}比 ${e.baseline.model} 少 ${(drop * 100).toFixed(1)} 點，超過 2 點`);
+      else if (drop > REVIEW_DROP + 1e-9) out.push(`${name}比 ${e.baseline.model} 少 ${(drop * 100).toFixed(1)} 點，超過 5 點，不換`);
+      else if (drop > MAX_DROP + 1e-9 && !e.reviewed?.trim()) out.push(`${name}比 ${e.baseline.model} 少 ${(drop * 100).toFixed(1)} 點，在 2～5 點，要 Camilla 看過讀錯的地點再決定`);
     }
   } else if (!e.grandfathered) out.push("沒有跟當時在用的模型比");
   return out;
