@@ -13,6 +13,7 @@
  *   npm run extract:pipeline -- sheet hakodate     用最近一次讀取重產確認清單（不花錢）
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
+import { finalOf } from "./decide";
 import { publishTolerates } from "./tolerate";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
@@ -1235,7 +1236,7 @@ ${list}
   for (const [i, u] of units.entries()) {
     const v = res.find(x => x.id === i);
     u.ai = v ?? { supported: "unclear", why: "AI 沒回這條" };
-    u.final = u.passed && u.ai.supported === "yes" ? "算進排名" : "不確定（待回答）";
+    u.final = finalOf(u, u.ai.supported);
   }
   writeFileSync(unitsFile, JSON.stringify(units, null, 2));
   const ok = units.filter(u => u.final === "算進排名"), q = units.filter(u => u.final !== "算進排名");
