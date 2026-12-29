@@ -13,12 +13,12 @@
  *   npm run extract:pipeline -- sheet hakodate     用最近一次讀取重產確認清單（不花錢）
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
-import { finalOf } from "./decide";
+import { finalOf, isMonthRule } from "./decide";
 import { publishTolerates } from "./tolerate";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
-import { checkUnits, sourceTexts } from "./autocheck";
+import { checkUnits, expandLineRange, sourceTexts } from "./autocheck";
 import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
 /**
@@ -1170,7 +1170,7 @@ function writeSheet(key: string, dir: string) {
 function check(key: string, dir: string) {
   const ok = ["1", "2"].map(t => JSON.parse(readFileSync(join(dir, `read-${t}.json`), "utf8"))).filter(r => !r.error);
   if (!ok.length) { console.log("兩次都不合格，原始輸出在", dir); return; }
-  const units = checkUnits(ok[0].parsed, ok[1]?.parsed, sourceTexts(key), ITEMS);
+  const units = checkUnits(ok[0].parsed, ok[1]?.parsed, sourceTexts(key), ITEMS, TICKETS[key].name);
   const pass = units.filter(u => u.passed), fail = units.filter(u => !u.passed);
   const out = [
     `# 檢查結果：${TICKETS[key].name}`, ``,
@@ -1426,12 +1426,9 @@ function publish(key: string) {
     const out: any[] = [];
     let n = 0;
     for (const l of r.scope.lines) {
-      const body = String(l.nameInTerms).replace(/^lines?\s+/i, "").trim();
-      if (!/^\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*$/.test(body) || !/[-,]/.test(body)) { out.push(l); continue; }
-      for (const part of body.split(",")) {
-        const [a, b] = part.split("-").map(x => Number(x.trim()));
-        for (let k = a; k <= (b ?? a); k++) out.push({ nameInTerms: String(k) });
-      }
+      const each = expandLineRange(l.nameInTerms);
+      if (!each) { out.push(l); continue; }
+      out.push(...each.map(nameInTerms => ({ nameInTerms })));
       n++;
     }
     if (n) { r.scope.lines = out; log.push(`路線範圍拆成一條一條：${(r.operators ?? []).map((o: any) => o.nameInTerms).join("、")}（共 ${out.length} 條）`); }
@@ -1488,20 +1485,12 @@ function publish(key: string) {
   if (units.some(startUnverified)) { delete result.startTrigger; log.push("起算方式：讀到的值沒通過檢查，留空（不影響金額）"); }
   // 條款寫「N 個月」、AI 照讀條款規則填最短天數（1 個月＝28 天，prompt 寫的換算）：程式找不到 28、AI 核對說原文是「1 個月」。
   // 這是我們自己訂的換算（寧可少算一兩天），不是讀錯，所以放行（瑞士 Flex、半價卡，2026-12-09）
-  const MONTH_DAYS: Record<number, number> = { 28: 1, 59: 2, 89: 3, 120: 4, 150: 5, 181: 6, 365: 12 };
-  const monthRule = (u: any) => {
-    if (u.field !== "validity") return false;
-    const n = u.value?.type === "flexible_days" ? u.value.withinDays : u.value?.days;
-    const m = MONTH_DAYS[n];
-    const quotes = JSON.stringify(u.evidence ?? []).toLowerCase();
-    return !!m && (m === 12 ? /1 year|one year|12 months/.test(quotes) : new RegExp(`(${m}|${["", "one", "two", "three", "four", "five", "six"][m]}) months?`).test(quotes));
-  };
-  if (units.some(u => monthRule(u) && u.final !== "算進排名")) log.push("效期：條款寫「N 個月」，照讀條款規則取最短天數（1 個月＝28 天）");
+  if (units.some(isMonthRule)) log.push("效期：條款寫「N 個月」，照讀條款規則取最短天數（1 個月＝28 天）");
   // 效期由 Camilla 決定（validityDecided）：放行，效期換成她決定的值。同系列的變體看代表那張的設定
   const decided = OUTPUT[src]?.validityDecided;
   const decidedRule = (u: any) => !!decided && u.field === "validity";
   if (decided) { result.validity = decided.value; if (!cfg.variantOf) log.push(`效期：${decided.note}`); }
-  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !startUnverified(u) && !monthRule(u) && !decidedRule(u) && !confirmed(u));
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !startUnverified(u) && !isMonthRule(u) && !decidedRule(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(src, result);

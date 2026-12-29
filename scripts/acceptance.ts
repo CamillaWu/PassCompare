@@ -46,6 +46,9 @@ import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
+import { checkUnits, norm } from "./extract/autocheck";
+import { finalOf } from "./extract/decide";
+import { ITEMS } from "./extract/pipeline";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { NETWORK_SCOPES } from "../lib/mock/network-scopes";
@@ -2357,6 +2360,59 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const src = readFileSync(join(process.cwd(), f), "utf8");
       check(`${f}：打 Google 前先記帳`, src.includes("await takeGoogle("));
     }
+  }
+
+  console.log("\n守門警告少亂叫：只有一次讀到的「不能搭」、寫法不同的同一條、效期換算（2026-12-30，F6）［規則 8.11, 8.12, 8.13］");
+  {
+    // 虛構的條款，不放真的官網原文（倉庫公開）
+    const page = "Lines 1-14 are included. Regional buses 120 as far as Northtown. Night bus N1 is not covered. Adult ticket 20 valid 1 day.";
+    const src = new Map<string, string | null>([["t", norm(page)]]);
+    const ev = (quote: string) => [{ sourceId: "t", quote }];
+    const rule = (scope: unknown, quote: string, more = {}) => ({ operators: [{ nameInTerms: "City Bus" }], modes: ["bus"], scope, certainty: "stated", evidence: ev(quote), ...more });
+    const lines = (...n: string[]) => ({ kind: "listed_lines", lines: n.map(nameInTerms => ({ nameInTerms })) });
+    const upTo = (n: number) => lines(...Array.from({ length: n }, (_, i) => String(i + 1)));
+    const read = (rules: unknown[], exclusions: unknown[] = []) => ({ price: 20, validity: { type: "calendar_days", days: 1 }, startTrigger: "first_use", coverage: [], transportCoverage: { rules, exclusions },
+      fieldEvidence: { price: ev("Adult ticket 20"), validity: ev("valid 1 day"), startTrigger: ev("Adult ticket 20") } });
+    const failedOf = (a: unknown, b: unknown, field: string) => checkUnits(a, b, src, ITEMS).filter(u => u.field === field && !u.passed);
+    const night = (quote = "Night bus N1 is not covered") => ({ nameInTerms: "Night bus N1", kind: "not_covered", evidence: ev(quote) });
+    const Q = "Lines 1-14 are included";
+
+    for (const [where, a, b] of [["第 1 次", read([], [night()]), read([])], ["第 2 次", read([]), read([], [night()])]] as const) {
+      const [x] = failedOf(a, b, "exclusions");
+      check(`規則 8.11：排除只有${where}讀到，AI 說原文支持就採用`, !!x && finalOf(x, "yes") === "算進排名");
+      check(`規則 8.11：排除只有${where}讀到，AI 說不支持、看不出來、沒核對都照樣問`, !!x && ([undefined, "no", "unclear"] as const).every(v => finalOf(x, v) !== "算進排名"));
+    }
+    const [fake] = failedOf(read([]), read([], [night("Trams are never covered on Sundays")]), "exclusions");
+    check("規則 8.11：只有第 2 次讀到、原文在官方頁找不到的排除，AI 說支持也照樣問", !!fake && finalOf(fake, "yes") !== "算進排名");
+    const [once] = failedOf(read([rule(upTo(14), Q)]), read([]), "rules");
+    check("規則 8.11：「可以搭」只有一次讀到，AI 說支持也照樣問", !!once && finalOf(once, "yes") !== "算進排名");
+
+    check("規則 8.12：「lines 1-14」和逐條列 1～14 算一致", failedOf(read([rule(lines("lines 1-14"), Q)]), read([rule(upTo(14), Q)]), "rules").length === 0);
+    check("規則 8.12：1～14 和 1～12 算不一致", failedOf(read([rule(lines("lines 1-14"), Q)]), read([rule(upTo(12), "Lines 1-14")]), "rules").length > 0);
+    const P = "Regional buses 120 as far as Northtown";
+    const station = { kind: "listed_stations", label: "section", stations: [{ nameInTerms: "Northtown" }], incomplete: true };
+    const merged = failedOf(read([rule(lines("120 as far as Northtown"), P)]), read([rule(station, P)]), "rules");
+    check("規則 8.12：同一句原文，一次寫路線一次寫車站，併成一題而且還是不確定", merged.length === 1 && finalOf(merged[0], "yes") !== "算進排名" && merged[0].reasons.some(r => r.includes("另一次寫成")), JSON.stringify(merged.map(u => u.reasons)));
+    check("規則 8.12：其中一次寫成全線，不併，兩題都問", failedOf(read([rule({ kind: "all_lines" }, P)]), read([rule(station, P)]), "rules").length === 2);
+    check("規則 8.12：不同句原文不併", failedOf(read([rule(lines("120 as far as Northtown"), P)]), read([rule(station, Q)]), "rules").length === 2);
+    const full = { ...station, incomplete: false };
+    check("規則 8.12：一次標車站清單不完整、一次標完整，算不一致", failedOf(read([rule(full, P)]), read([rule(station, P)]), "rules").some(u => u.reasons.includes("兩次讀到的不一樣")));
+
+    // 效期：第 1 次讀到 v1、第 2 次讀到 v2，引文 quote，票名 name；回傳效期那一條
+    const validity = (v1: unknown, v2: unknown, quote: string, name?: string) => {
+      const texts = new Map<string, string | null>([["t", norm(quote + " Adult ticket 20")]]);
+      const one = (v: unknown) => { const r = read([]); return { ...r, validity: v, fieldEvidence: { ...r.fieldEvidence, validity: ev(quote) } }; };
+      return checkUnits(one(v1), one(v2), texts, ITEMS, name).find(u => u.field === "validity")!;
+    };
+    const cons = (days: number) => ({ type: "consecutive_days", days }), cal = (days: number) => ({ type: "calendar_days", days });
+    check("規則 8.13：連續 30 天和 30 個日曆日算一致", validity(cons(30), cal(30), "Valid for 30 days").passed);
+    check("規則 8.13：天數不同、或跟 30 小時比，算不一致", !validity(cons(30), cal(31), "Valid for 30 or 31 days").passed && !validity(cons(30), { type: "continuous_hours", hours: 30 }, "Valid for 30 days").passed);
+    check("規則 8.13：引文沒寫天數、票名寫了同樣天數，算有依據", validity(cons(7), cons(7), "Valid on consecutive days", "City Pass 7 days").passed);
+    check("規則 8.13：票名的天數對不上（7 對 17、5），或票名的數字不是天數，照樣問", [["City Pass 17 days", 7], ["City Pass 5 days", 7], ["City Pass 7 choice", 7], ["City Pass", 7]].every(([n, d]) => !validity(cons(d as number), cons(d as number), "Valid on consecutive days", n as string).passed));
+    const month = { type: "flexible_days", days: 3, withinDays: 28 };
+    check("規則 8.13：條款寫一個月、換成 28 天，AI 說原文沒寫 28 天也採用", finalOf(validity(cons(28), cons(28), "Valid for one month"), "no") === "算進排名" && finalOf(validity(month, month, "3 days within 1 month"), "no") === "算進排名");
+    check("規則 8.13：寫 11 個月卻讀成 28 天、寫一個月卻讀成 59 天，照樣問", finalOf(validity(cons(28), cons(28), "Valid for 11 months"), "no") !== "算進排名" && finalOf(validity(cons(59), cons(59), "Valid for one month"), "no") !== "算進排名");
+    check("規則 8.13：不是月份換算的，AI 說不支持照樣問", finalOf(validity(cons(30), cons(30), "Valid for 30 days"), "no") !== "算進排名");
   }
 
   console.log("\n程式審查 2026-12-12 第二批：每人每天上限、管理者登入、放行規則、防呆［規則 1.13, 6.3］");

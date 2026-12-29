@@ -72,6 +72,9 @@ export function coverage(quote: string, hay: string): number {
   return covered / q.length;
 }
 
+/** 「兩次讀取一致」這一關的兩種訊息。decide.ts 靠它判斷「是不是只卡在這一關」，所以用同一組常數 */
+export const READ_ONCE = { differ: "兩次讀到的不一樣", second: "只有第 2 次讀到這條" } as const;
+
 export type Unit = {
   /** 欄位，例：price、rules */
   field: string;
@@ -106,6 +109,24 @@ const hasNumber = (quotes: string[], n: number) => quotes.some(q => {
 /** 連續 N 個月最短的天數（含二月）。索引＝月數 */
 const MONTH_MIN_DAYS = [0, 28, 59, 89, 120, 150, 181, 212, 242, 273, 303, 334, 365];
 
+/**
+ * 引文寫「N 個月」，這個天數就是照規則換算的最短天數（1 個月＝28 天，決定 49）。
+ * 程式檢查、最後採不採用（decide.ts）、上線（pipeline publish）共用：這是我們自己訂的換算，三邊認的寫法要一樣
+ */
+export function isMonthMinimum(days: number | undefined, quotes: string[]): boolean {
+  const m = MONTH_MIN_DAYS.indexOf(days ?? -1);
+  if (m < 1) return false;
+  // 前面不能是別的數字或字母，不然「11 months」會被當成 1 個月
+  const re = new RegExp(`(^|[^\\da-z])(${m}|${WORDS[m]})\\s*(ヶ月|か月|カ月|ヵ月|個月|个月|months?)${m === 12 ? "|(^|[^\\da-z])(1|one)\\s*year" : ""}`, "i");
+  return quotes.some(q => re.test(String(q).normalize("NFKC")));
+}
+
+/** 票名寫的天數（「All-Inclusive Pass 5 days」）。單位一定要是天：「5 choice」是選 5 個景點 */
+const nameHasDays = (name: string | undefined, n: number) => new RegExp(`(^|\\D)${n}[\\s-]*(days?\\b|日|天)`, "i").test((name ?? "").normalize("NFKC"));
+
+/** 比價引擎把「連續 N 天」和「N 個日曆日」算成一樣，所以兩次讀取比對時也當成一樣（規則 8.13） */
+const sameDayKind = (v: any) => v?.type === "calendar_days" ? { ...v, type: "consecutive_days" } : v;
+
 /** 兩段文字像不像：其中一個包含另一個，或兩字片段重疊 ≥ 0.5（同一條規則兩次措辭不同） */
 function similar(x: string, y: string): boolean {
   const a = norm(x), b = norm(y);
@@ -117,6 +138,52 @@ function similar(x: string, y: string): boolean {
   return (2 * inter) / (ga.size + gb.size) >= 0.5;
 }
 
+/**
+ * 路線號的範圍展開成一條一條：「lines 1-14」「lines 20-28, 31」→ 1、2……。不是這種寫法就回 null（站名、帶條件的不動）。
+ * 為什麼：同一句原文，一次讀成「lines 1-14」、一次逐條列，意思一樣卻被當成兩次不一致（F6 誤報）。
+ * 上線流程（pipeline publish）也用這一份，比對和上線的拆法才不會兩套
+ */
+export function expandLineRange(name: unknown): string[] | null {
+  const body = String(name ?? "").replace(/^lines?\s+/i, "").trim();
+  if (!/^\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*$/.test(body) || !/[-,]/.test(body)) return null;
+  return body.split(",").flatMap(part => {
+    const [from, to] = part.split("-").map(x => Number(x.trim()));
+    return Array.from({ length: Math.max(0, (to ?? from) - from + 1) }, (_, i) => String(from + i));
+  });
+}
+
+/** 範圍裡列的路線或車站（路線號範圍先展開） */
+const scopeNames = (r: any): string[] => [...(r.scope?.lines ?? []), ...(r.scope?.stations ?? [])]
+  .flatMap((l: any) => expandLineRange(l.nameInTerms) ?? [l.nameInTerms]).map(norm).sort();
+
+/** 兩次列的路線、車站是不是同一批 */
+function sameNames(x: any, y: any): boolean {
+  const a = scopeNames(x), b = scopeNames(y);
+  if (a.join() === b.join()) return true;
+  // 全部是路線號時要一模一樣：1～14 和 1～12 只差兩個字元，用「像不像」比會被當成同一條
+  if ([...a, ...b].every(n => /^\d+$/.test(n))) return false;
+  return similar(a.join(), b.join());
+}
+
+/** 引了同一頁的同一句原文（整句一樣才算） */
+function sameQuote(x: any, y: any): boolean {
+  const quotes = (r: any) => new Set((r.evidence ?? []).map((e: any) => `${e.sourceId}|${norm(e.quote)}`).filter((q: string) => q.split("|")[1].length >= 4));
+  const qy = quotes(y);
+  return [...quotes(x)].some(q => qy.has(q));
+}
+
+/**
+ * 同一句原文、同業者、同交通工具，只是一次寫成路線、一次寫成車站：是同一件事，併成一題問（規則 8.12）。
+ * 併了還是不確定，不會放行。其中一次寫成全線的不併：全線最容易算太多，兩種讀法都要讓人看到
+ */
+function sameRuleOtherShape(x: any, y: any): boolean {
+  const ops = (r: any) => norm((r.operators ?? []).map((o: any) => o.nameInTerms).sort().join());
+  const modes = (r: any) => [...(r.modes ?? [])].sort().join();
+  return [x, y].every(r => ["listed_lines", "listed_stations", "map_area"].includes(r.scope?.kind)) && x.scope.kind !== y.scope.kind
+    && ops(x) === ops(y) && modes(x) === modes(y) && sameQuote(x, y)
+    && (x.maxRides ?? null) === (y.maxRides ?? null) && JSON.stringify(x.discount ?? null) === JSON.stringify(y.discount ?? null);
+}
+
 /** 同一條規則：完全一樣，或關鍵欄位一樣、名稱相似 */
 function sameElement(field: string, x: any, y: any, canon: (v: any) => string): boolean {
   if (canon([x]) === canon([y])) return true;
@@ -125,26 +192,35 @@ function sameElement(field: string, x: any, y: any, canon: (v: any) => string): 
   if (field === "rules") {
     const ops = (r: any) => (r.operators ?? []).map((o: any) => o.nameInTerms).join(" ");
     const modes = (r: any) => [...(r.modes ?? [])].sort().join(",");
-    const list = (r: any) => [...(r.scope?.lines ?? []), ...(r.scope?.stations ?? [])].map((l: any) => norm(l.nameInTerms)).sort().join(",");
     // 全線 vs 只列出唯一一條路線（Aoimori Railway Line）視為同一件事
-    const scopeOk = x.scope?.kind === y.scope?.kind ? list(x) === list(y) || similar(list(x), list(y))
+    const scopeOk = x.scope?.kind === y.scope?.kind ? sameNames(x, y) && !!x.scope?.incomplete === !!y.scope?.incomplete
       : [x, y].every(r => r.scope?.kind === "all_lines" || (r.scope?.kind === "listed_lines" && (r.scope.lines ?? []).length === 1));
     // 業者名稱兩次寫法不同（「東京都交通局」對「都営地下鉄」）時，引了同一頁的同一句原文也算同一個業者。
     // 為什麼：F4 東京 ④ 有 4 條規則只因業者名稱寫法不同被判不一致，整條路線變成不涵蓋（太保守）。
     // 只認「整句一樣」，不認「一句包含另一句」：一段長句常把好幾家業者寫在一起，包含就算會把不同業者混成同一條
-    const quotes = (r: any) => new Set((r.evidence ?? []).map((e: any) => `${e.sourceId}|${norm(e.quote)}`).filter((q: string) => q.split("|")[1].length >= 4));
-    const qy = quotes(y);
-    const sameQuote = [...quotes(x)].some(q => qy.has(q));
     // 業者對照表（2026-12-08 Camilla 選甲）：兩次的業者都對得到表上、而且是同一組業者，就算同一家（「東京Metro」＝「Tokyo Metro」）
     const canon = (r: any) => (r.operators ?? []).map((o: any) => canonicalOperator(o.nameInTerms));
     const cx = canon(x), cy = canon(y);
     const sameCanon = cx.length > 0 && cx.every((c: string | undefined) => c) && cy.every((c: string | undefined) => c)
       && [...new Set(cx)].sort().join() === [...new Set(cy)].sort().join();
-    return (similar(ops(x), ops(y)) || sameQuote || sameCanon) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
+    return (similar(ops(x), ops(y)) || sameQuote(x, y) || sameCanon) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
       // 次數上限（決定 47）影響金額：兩次讀到的次數不同就不算同一條
       && (x.maxRides ?? null) === (y.maxRides ?? null);
   }
   return false;
+}
+
+/** ② 引文：有沒有附、是不是真的在官方頁裡 */
+function evidenceProblems(ev: { sourceId: string; quote: string }[], texts: Map<string, string | null>): string[] {
+  const reasons: string[] = [];
+  if (!ev.length) reasons.push("沒有附原文");
+  for (const e of ev) {
+    const hay = texts.get(e.sourceId);
+    if (hay === undefined) reasons.push(`原文出處 ${e.sourceId} 不存在`);
+    else if (hay === null) reasons.push(`原文在圖片裡，程式檢查不了（${e.sourceId}）`);
+    else if (coverage(e.quote, hay) < 0.6) reasons.push(`原文在官方頁裡找不到：「${String(e.quote).slice(0, 30)}…」`);
+  }
+  return reasons;
 }
 
 /**
@@ -154,6 +230,8 @@ function sameElement(field: string, x: any, y: any, canon: (v: any) => string): 
 export function checkUnits(
   a: any, b: any | undefined, texts: Map<string, string | null>,
   items: { key: string; get: (r: any) => any; canon: (v: any) => string; show: (v: any) => string[] }[],
+  /** 票名：引文沒寫天數時，票名寫的天數也算依據（規則 8.13）。背景讀取的票名是 AI 找來的，不傳 */
+  ticketName?: string,
 ): Unit[] {
   const units: Unit[] = [];
   const byKey = new Map(items.map(i => [i.key, i]));
@@ -170,30 +248,24 @@ export function checkUnits(
       const reasons: string[] = [];
       // ① 讀兩次一致
       if (!b) reasons.push("只有一次讀取合格，沒辦法比對");
-      else if (scalar ? item.canon(va) !== item.canon(vb) : !(vb as any[]).some(x => sameElement(field, el, x, item.canon)))
-        reasons.push("兩次讀到的不一樣");
+      else if (scalar ? item.canon(sameDayKind(va)) !== item.canon(sameDayKind(vb)) : !(vb as any[]).some(x => sameElement(field, el, x, item.canon)))
+        reasons.push(READ_ONCE.differ);
       // ② 引文
       const ev: { sourceId: string; quote: string }[] = scalar ? (a.fieldEvidence?.[field] ?? []) : (el?.evidence ?? []);
-      if (!ev.length) reasons.push("沒有附原文");
-      for (const e of ev) {
-        const hay = texts.get(e.sourceId);
-        if (hay === undefined) reasons.push(`原文出處 ${e.sourceId} 不存在`);
-        else if (hay === null) reasons.push(`原文在圖片裡，程式檢查不了（${e.sourceId}）`);
-        else if (coverage(e.quote, hay) < 0.6) reasons.push(`原文在官方頁裡找不到：「${String(e.quote).slice(0, 30)}…」`);
-      }
+      reasons.push(...evidenceProblems(ev, texts));
       const qs = ev.map(e => e.quote);
       // ③ 數字
       if (field === "price" && typeof el === "number" && !hasNumber(qs, el)) reasons.push(`原文裡找不到金額 ${el}`);
       // 「N 個月」換成最短天數（決定 49）：引文寫 2 ヶ月、天數 59 也算找得到
       const n = el?.days ?? el?.hours;
-      const months = MONTH_MIN_DAYS.indexOf(el?.days);
-      const monthsOk = !!el?.days && months > 0 && qs.some(q => new RegExp(`${months}\\s*(ヶ月|か月|カ月|ヵ月|個月|个月|month)`, "i").test(String(q).normalize("NFKC")));
+      const monthsOk = isMonthMinimum(el?.days, qs);
+      const nameOk = !!el?.days && nameHasDays(ticketName, el.days);
       // 「一天」常寫成文字不寫數字（Bayern-Ticket「An einem Tag Ihrer Wahl」），1 天的票也認這幾種寫法（2026-12-11 慕尼黑接網站時加）
       const oneDayOk = el?.days === 1 && qs.some(q => /\b(einem|ein|one|a)\s+(Tag|day)\b|一日|一天|1日|1天/i.test(String(q).normalize("NFKC")));
-      if (field === "validity" && el && n && !hasNumber(qs, n) && !monthsOk && !oneDayOk)
+      if (field === "validity" && el && n && !hasNumber(qs, n) && !monthsOk && !oneDayOk && !nameOk)
         reasons.push(`原文裡找不到天數或時數 ${n}`);
       // 幾天內任選幾天（v3.20）：「幾天內」的數字也要在原文找得到
-      if (field === "validity" && el?.withinDays && !hasNumber(qs, el.withinDays) && !(el.withinDays === 14 && qs.some(q => /two weeks|兩週|两周|2 週/i.test(String(q)))))
+      if (field === "validity" && el?.withinDays && !hasNumber(qs, el.withinDays) && !isMonthMinimum(el.withinDays, qs) && !(el.withinDays === 14 && qs.some(q => /two weeks|兩週|两周|2 週/i.test(String(q)))))
         reasons.push(`原文裡找不到「幾天內」的天數 ${el.withinDays}`);
       if (field === "validity" && el?.lastDate && !qs.some(q => norm(q).includes(String(el.lastDate).slice(0, 4))))
         reasons.push(`原文裡找不到最晚日期 ${el.lastDate}`);
@@ -211,8 +283,12 @@ export function checkUnits(
     // 第 2 次有、第 1 次沒有的規則：也是不一致
     if (!scalar && b) for (const x of vb as any[]) {
       if ((va as any[]).some(y => sameElement(field, y, x, item.canon))) continue;
+      // 第 1 次有同一句原文的另一種寫法：併進那一題，不重複問（規則 8.12）
+      const twin = field === "rules" && units.find(u => u.field === "rules" && u.reasons.includes(READ_ONCE.differ) && sameRuleOtherShape(u.value, x));
+      if (twin) { twin.reasons.push(`另一次寫成：${item.show([x]).join("；")}`); continue; }
       units.push({ field, label: FIELD_LABEL[field], text: item.show([x]).join("；"), value: x, evidence: x?.evidence ?? [],
-        passed: false, reasons: ["只有第 2 次讀到這條"] });
+        // 引文也要查：規則 8.11 會直接採用只讀到一次的排除，不能採用一句編出來的原文
+        passed: false, reasons: [...new Set([READ_ONCE.second, ...evidenceProblems(x?.evidence ?? [], texts)])] });
     }
   }
   return units;
