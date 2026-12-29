@@ -2129,6 +2129,14 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("公園和塔、纜車和山頂：四項都放進那天，順序不變", it.map(i => i.pastedText).join() === "五稜郭公園,五稜郭塔,搭纜車上函館山展望台,函館山展望台", JSON.stringify(it));
     check("塔有門票，公園沒有", tickets.filter(t => t.includes("GORYOKAKU")).length === 1 && it[0].type === "place", tickets.join());
     check("纜車票只有一張，山頂不會再收一次", tickets.filter(t => t.includes("HAKODATEYAMA")).length === 1, tickets.join());
+    // 試考時發現：AI 拆開的兩項，原文抄同一整句。拿整句去搜只會搜到一個，另一項就被標待確認、不算錢
+    const line = "到五稜郭公園看五稜郭塔";
+    const shared = async (hitName: string) => (await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+      { text: line, searchName: "五稜郭公園", type: "attraction" },
+      { text: line, searchName: "五稜郭タワー", type: "attraction" },
+    ] }] }), data, { calls: 0, async search(q) { const p = Q[q === line ? hitName : q]; return p ? { id: `id-${p.name}`, ...p } : null; } })).days[0].items;
+    check("兩項原文同一句，整句搜到其中一個：兩項都不標待確認", (await shared("五稜郭公園")).every(i => !i.pending) && (await shared("五稜郭タワー")).every(i => !i.pending));
+    check("兩項原文同一句，整句搜到不相干的地方：照樣標待確認", (await shared("旭山動物園")).every(i => i.pending?.reason === "name_mismatch"));
     for (const [name, words] of [
       ["頓號、「和」並列", "用頓號、「和」「跟」並列"],
       ["到甲地看乙", "到甲地看乙"],

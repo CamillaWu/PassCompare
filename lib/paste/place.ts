@@ -293,7 +293,11 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
           ? { ...pasteItem(pack, hit), pastedText: clip(it.text) }
           : { instanceId: id(), type: "place", name: hit.name, reason: "other_region", regionName: addCold(cold, city, d.city, hit, dayIndex, !(it.optional || ai.undated)), lat: hit.lat, lng: hit.lng, placeId: hit.id, pastedText: clip(it.text) };
         summary.places++;
-        if (f.textHit && !sameSpot(f.textHit, hit)) {
+        // 同一句拆成好幾項的（「到五稜郭公園看五稜郭塔」，規則 1.24）：整句只會搜到其中一個，搜到同一句裡的任何一個都算對上，
+        // 不然另一項會被標待確認、不算進比價
+        const textHit = f.textHit;
+        const sibling = !!textHit && found.some(o => o !== f && o.ai.text === it.text && !!o.hit && sameSpot(textHit, o.hit));
+        if (f.textHit && !sibling && !sameSpot(f.textHit, hit)) {
           item.pending = {
             reason: "name_mismatch",
             note: `原文「${clip(it.text)}」搜到的是「${f.textHit.name}」，跟「${hit.name}」不是同一個地方`,
