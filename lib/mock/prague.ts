@@ -65,6 +65,14 @@ export const PRAGUE_DATA: CityData = {
       description: "基本路線：舊皇宮、聖喬治教堂、聖維特大教堂、黃金巷。票兩天內有效。",
       officialWebsite: "https://www.hrad.cz/en",
       location: { lat: 50.0911, lng: 14.4016 },
+      // 官方：基本路線含這四處，2 天有效、每棟一次（2026-12-30 查）。座標：英文維基百科；舊皇宮沒查到，用城堡的
+      includedValidDays: 2,
+      includedPlaces: [
+        { id: "st_vitus", name: "聖維特大教堂 (St. Vitus Cathedral)", aliases: ["聖維特主教座堂", "聖維塔大教堂", "聖維塔教堂", "Cathedral of St Vitus", "Katedrála svatého Víta", "Katedrála sv. Víta"], googlePlaceIds: ["ChIJW08COB6VC0cRoonZ8lA4rWk"], location: { lat: 50.0908, lng: 14.4006 } },
+        { id: "old_royal_palace", name: "舊皇宮 (Old Royal Palace)", aliases: ["布拉格舊皇宮", "Starý královský palác"], googlePlaceIds: ["ChIJK6ulKxyVC0cRsRQZ5ZzlOEA"] },
+        { id: "st_george", name: "聖喬治教堂 (St. George's Basilica)", aliases: ["聖喬治聖殿", "St George's Basilica", "Bazilika svatého Jiří"], googlePlaceIds: ["ChIJjzZaLB6VC0cRxNlBNtYnc9s"], location: { lat: 50.0912, lng: 14.4026 } },
+        { id: "golden_lane", name: "黃金巷 (Golden Lane)", aliases: ["黃金小巷", "Zlatá ulička", "Zlatá ulička u Daliborky"], googlePlaceIds: ["ChIJmefjJOCUC0cR8CgUINxDQm8", "ChIJS7rJFh-VC0cR6yEQX6AGf9U"], location: { lat: 50.0922, lng: 14.4039 } },
+      ],
     }, { id: "tkt_PRG_CASTLE", name: "基本路線 (成人)", price: 450, description: "舊皇宮＋聖喬治教堂＋聖維特大教堂＋黃金巷與達利波塔。", provenance: off("Prague City Tourism 官方（布拉格城堡頁）", "https://prague.eu/en/objevujte/prague-castle-prazsky-hrad/") }),
     one({
       id: "attr_PRG_002", googlePlaceIds: ["ChIJVTa4MOmUC0cR1WjVAxfAAws", "ChIJSS_AOemUC0cRlgaiWrJEe_E"], name: "舊市政廳與天文鐘 (Old Town Hall)", isPopular: true,
@@ -111,9 +119,18 @@ export const PRAGUE_DATA: CityData = {
     one({
       id: "attr_PRG_008", googlePlaceIds: ["ChIJp3yXy-mUC0cRagMumR3r5hU"], name: "猶太博物館 (Jewish Museum in Prague)", isPopular: true,
       aliases: ["Prague Jewish Town Route", "Jewish Museum in Prague", "Židovské muzeum v Praze"],
-      description: "五座猶太會堂＋舊猶太墓園（不含舊新會堂）。",
+      description: "平卡斯、麥瑟、西班牙會堂＋舊猶太墓園（不含舊新會堂；克勞森會堂整修中）。",
       officialWebsite: "https://www.jewishmuseum.cz/en/",
       location: { lat: 50.0901, lng: 14.4178 },
+      // 官網：基本票進所有開放中的館，3 個開館日內有效、每處一次（2026-12-30 查）。週六休館，換成日曆天放寬到 4 天。
+      // 克勞森會堂、禮儀廳整修關閉中（預計最晚 2028 重開），舊新會堂要另外買票，都不放。座標：英文維基百科
+      includedValidDays: 4,
+      includedPlaces: [
+        { id: "pinkas", name: "平卡斯會堂 (Pinkas Synagogue)", aliases: ["平卡斯猶太會堂", "平卡斯猶太教堂", "Pinkasova synagoga", "Pinkas"], googlePlaceIds: ["ChIJhfGaXuiUC0cRLXI5leEqTyk"], location: { lat: 50.0893, lng: 14.417 } },
+        { id: "maisel", name: "麥瑟會堂 (Maisel Synagogue)", aliases: ["麥瑟猶太會堂", "梅瑟會堂", "邁瑟爾猶太會堂", "邁瑟爾會堂", "Maiselova synagoga", "Židovské muzeum v Praze - Maiselova synagoga", "Maisel"], googlePlaceIds: ["ChIJZ9pfyumUC0cRPbz9gqFnh7c"], location: { lat: 50.0886, lng: 14.4186 } },
+        { id: "spanish", name: "西班牙會堂 (Spanish Synagogue)", aliases: ["西班牙猶太會堂", "西班牙猶太教堂", "Španělská synagoga"], googlePlaceIds: ["ChIJZ9pfyumUC0cR3ZMJBZmRTrc"], location: { lat: 50.0903, lng: 14.4208 } },
+        { id: "cemetery", name: "舊猶太墓園 (Old Jewish Cemetery)", aliases: ["舊猶太公墓", "老猶太公墓", "老猶太墓園", "猶太公墓", "Starý židovský hřbitov", "Židovské muzeum v Praze - Starý židovský Hřbitov"], googlePlaceIds: ["ChIJAQAAAOyUC0cR1V8UnwOCrIc"], location: { lat: 50.0897, lng: 14.4172 } },
+      ],
     }, { id: "tkt_PRG_JEWISH", name: "基本票 (成人)", price: 600, description: "五座會堂＋舊墓園，不含舊新會堂。", provenance: off("Jewish Museum in Prague 官方票價頁", "https://www.jewishmuseum.cz/en/info/visit/admission/") }),
     one({
       id: "attr_PRG_009", googlePlaceIds: ["ChIJC5zY0RuVC0cRUQlKCL3UIoI"], name: "羅瑞塔 (Loreta)",

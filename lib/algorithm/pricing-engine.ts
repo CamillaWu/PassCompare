@@ -1,3 +1,4 @@
+import { freeTicketItems, includedPlaceOf, plainName } from "../itinerary/shared-ticket";
 import { countableDays, notCountedNotes } from "../itinerary/countable";
 import { dayTimeline, minutesToHhmm } from "../itinerary/timeline";
 import { inRange, priceOn } from "./date-price";
@@ -276,20 +277,30 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   // 為什麼：行程「五稜郭 → 朝市 → 五稜郭」要分開列，中間那段車程才算得到；但門票每次都算會讓通票看起來更划算（規則 3 要保守）。
   // 第二次以後的項目照樣留在行程裡推算時刻、產生路段，只是不變成「要付門票的一次參觀」
   const repeatVisits: { dayIndex: number; name: string }[] = [];
+  // 一張門票含好幾個地點（v3.39，規則 4.23）：第二個地點起不再收錢。跟行程卡片寫的「不另收」同一套判斷
+  const freeItems = freeTicketItems(itinerary.days, id => ticketIndex.get(id)?.attraction);
+  const sharedTickets = new Map<string, { attraction: Attraction; places: Set<string>; days: Set<number> }>();
   for (const day of itinerary.days) {
     const date = days.find(d => d.dayIndex === day.dayIndex)?.date;
     const timeline = dayTimeline(day);
-    const seenToday = new Set<string>();
     for (const item of day.items) {
       if (item.type !== "ticket") continue;
       const found = ticketIndex.get(item.refId);
       if (!found) { brokenTickets.push(item.refId); continue; }
-      if (seenToday.has(item.refId)) {
-        const name = found.attraction.name.replace(/\s*\(.*\)$/, "");
+      const visitName = plainName((includedPlaceOf(found.attraction, item.siteId) ?? found.attraction).name);
+      if (found.attraction.includedPlaces) {
+        const s = sharedTickets.get(item.refId) ?? { attraction: found.attraction, places: new Set<string>(), days: new Set<number>() };
+        s.places.add(visitName);
+        s.days.add(day.dayIndex);
+        sharedTickets.set(item.refId, s);
+      }
+      const free = freeItems.get(item.instanceId);
+      if (free === "included") continue;
+      if (free === "repeat") {
+        const name = visitName;
         if (!repeatVisits.some(r => r.dayIndex === day.dayIndex && r.name === name)) repeatVisits.push({ dayIndex: day.dayIndex, name });
         continue;
       }
-      seenToday.add(item.refId);
       // 居民價（v3.32，決定 69）：使用者選了同一個身分，就拿居民價那組（自己的價格表）去查那天的價。
       // 休館、停售仍看門票本身的表：那是景點開不開，不分身分
       const rp = found.ticket.residentPrice;
@@ -416,6 +427,7 @@ export function comparePlans(request: CompareRequest): PricingOutput {
         label: "同一天去兩次",
         value: `第 ${r.dayIndex} 天「${r.name}」去了兩次，門票只算一次、來回的車程照算。如果第二次要另外買票，請自己加一筆自訂項目`,
       })),
+      ...sharedTicketNotes(sharedTickets, new Set(itinerary.days.flatMap(d => d.items).flatMap(i => i.type === "ticket" && freeItems.get(i.instanceId) === "included" ? [i.refId] : []))),
       ...residencyNotes(request.residency, residentPriced, currencySymbol),
       ...fareCapNotes(data, baselineEval),
       ...estimatedLegNotes(ctx.legs),
@@ -439,6 +451,16 @@ function indexTickets(data: SearchResults) {
     for (const ticket of attraction.ticketOptions) index.set(ticket.id, { ticket, attraction });
   }
   return index;
+}
+
+/** 一張門票含好幾個地點時，寫出哪些地點算同一張（v3.39）：少收了錢要讓使用者看得到原因 */
+function sharedTicketNotes(shared: Map<string, { attraction: Attraction; places: Set<string>; days: Set<number> }>, used: Set<string>): Assumption[] {
+  return [...shared].filter(([id]) => used.has(id)).map(([, s]) => ({
+    key: "shared_ticket",
+    label: "一張門票含多個地點",
+    value: `${[...s.places].map(n => `「${n}」`).join("")}用同一張「${plainName(s.attraction.name)}」門票，${
+      s.days.size > 1 && s.attraction.includedValidDays === undefined ? "官網沒寫有效幾天，這裡只收一次" : "效期內只收一次"}`,
+  }));
 }
 
 /** 通票照開始用的那天的價格（v3.12，決定 46）；沒填日期取最高（通票成本多算 → 省的錢少算） */
