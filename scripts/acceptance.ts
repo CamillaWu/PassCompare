@@ -17,7 +17,7 @@ import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, netReason, recordFailure, reasonLabel, FAILURE_SERVICES } from "../lib/failure-log";
 import type { Access, CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
-import { AttractionSchema, CoverageSchema, ItineraryDaySchema, PassSchema, SearchResultsSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
+import { AttractionSchema, CoverageSchema, ItineraryDaySchema, ManualRouteSchema, PassSchema, SearchResultsSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
 import { REGIONS, findRegion, placeToItem, sampleItinerary } from "../lib/regions";
 /** Interrail 全國鐵路通票（2026-12-16）掛在每個歐洲地區：數各地區自己的票時先排除 */
 const notIR = (p: { id: string }) => !p.id.startsWith("pass_RAIL_IR_");
@@ -53,6 +53,7 @@ import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
+import { ROUTE_STATIONS } from "../lib/mock/route-stations";
 import { NETWORK_SCOPES } from "../lib/mock/network-scopes";
 import { COUNTRY_GEO_AREAS } from "../lib/mock/geo-areas-country";
 import { placeInAreas } from "../lib/algorithm/geo-area";
@@ -3412,6 +3413,101 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       String(lcRide([rl("塞圖巴爾", "葡萄牙铁路", "Linha do Sado", "rail", 2.4), rl("波多", "葡萄牙铁路", "Intercidades", "rail", 10), rl("海灘", "Carris Metropolitana - Transportes Sul do Tejo", "x", "bus", 4.5)])));
     const fareOf = (transitFare: { units?: string; nanos?: number }) => toLegOptions([{ duration: "600s", travelAdvisory: { transitFare }, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: "600s", transitDetails: { transitLine: { name: "Verde", agencies: [{ name: "Metropolitano de Lisboa" }], vehicle: { type: "SUBWAY" } } } }] }] }])[0]?.fare;
     check("Google 票價的小數要讀進來：€1.90 不是 €1、€0.50 不會不見、整數照舊", fareOf({ units: "1", nanos: 900000000 }) === 1.9 && fareOf({ nanos: 500000000 }) === 0.5 && fareOf({ units: "1550" }) === 1550, String(fareOf({ units: "1", nanos: 900000000 })));
+  }
+  console.log("\n金澤（含加賀、能登、高岡、富山、五箇山・白川鄉，2026-12-30 接上：通票 23 張對話讀兩次＋手寫 5 張、景點官方價）［規則 8.6］");
+  {
+    const z = getMockData("kanazawa");
+    check("金澤是日圓、NAVITIME 路線、國家 JP、不帶 MOCK_DATA", z.locationInfo.currencyCode === "JPY" && z.locationInfo.routeProvider === "navitime" && z.locationInfo.countryCode === "JP" && !z.meta.flags.includes("MOCK_DATA"));
+    check("每個景點都通過契約格式檢查、有座標、有官網、出處是官方", z.attractions.every(x => AttractionSchema.safeParse(x).success && x.location && x.officialWebsite && x.ticketOptions.every(t => t.provenance.is_official)));
+    check("兼六園、小松機場、和倉溫泉、高岡、富山、白川鄉都歸到金澤；高山還是名古屋高山",
+      [[36.5621, 136.6625], [36.4023, 136.413], [37.0747, 136.9259], [36.7412, 137.0152], [36.7013, 137.2131], [36.2614, 136.9077]].every(([lat, lng]) => findRegion({ lat, lng })?.key === "kanazawa") && findRegion({ lat: 36.141, lng: 137.251 })?.key === "nagoya");
+    const own = z.passes.filter(p => /^pass_\w+_KNZ_/.test(p.id));
+    check("金澤自己的通票 28 張：23 張標 autocheck+session_read，5 張手寫", own.length === 28 && own.filter(p => p.review?.method === "autocheck+session_read").length === 23, String(own.length));
+    const price = (k: string) => own.find(p => p.id.endsWith(`_KNZ_${k}`))?.price;
+    check("價格：市內 ¥800、tabiwa ¥1,500、文化之森 ¥1,000、博物館 ¥520／830、兼六園＋1 ¥500、白川鄉 ¥4,000、Hokuriku Area Pass ¥7,000",
+      [["CITY1", 800], ["TABIWA", 1500], ["BUNKA", 1000], ["MUS1", 520], ["MUS3", 830], ["KENPLUS1", 500], ["GOKASHIRA", 4000], ["HAP4", 7000]].every(([k, v]) => price(String(k)) === v));
+    // 同一處在不同票的寫法不同（連錯字都要照原文對：tabiwa 頁把「橋爪門続櫓」寫成「橋付門続櫓」）
+    const terms: [string, string][] = [["金沢城公園（菱櫓・五十間長屋・橋付門続櫓・橋爪門）", "KANAZAWA_CASTLE"], ["菱櫓・五十間長屋・橋爪門続櫓・橋爪門（金沢城公園）", "KANAZAWA_CASTLE"], ["武家屋敷跡　野村家", "NOMURA"], ["懐華樓（ひがし茶屋街）", "KAIKARO"],
+      ["金沢市立中村記念美術館", "NAKAMURA"], ["いしかわ生活工芸ミュージアム(石川県立伝統産業工芸館)", "SEIKATSU_KOGEI"], ["魯山人寓居跡いろは草庵", "IROHA"], ["加賀 伝統工芸村 ゆのくにの森", "YUNOKUNI"], ["古総湯", "KOSOYU"], ["山代温泉 総湯", "YAMASHIRO_SOYU"], ["和倉温泉お祭り会館", "OMATSURI"]];
+    const misses = terms.filter(([n, t]) => matchName(n, z.attractions).ticketId !== `tkt_KNZ_${t}`);
+    check("各張票的條款原名對得到門票", misses.length === 0, JSON.stringify(misses));
+
+    const only = (k: string) => ({ ...z, passes: own.filter(p => p.id.endsWith(`_KNZ_${k}`)) });
+    const T = (...ks: string[]) => ks.map(k => ticket(`tkt_KNZ_${k}`));
+    const base = (o: ReturnType<typeof run>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total;
+    const withPass = (o: ReturnType<typeof run>) => o.results.find(r => r.components.some(c => c.type === "pass"))?.price_total;
+    const cmp = (k: string, ks: string[], date?: string) => { const o = run(only(k), [{ dayIndex: 1, items: T(...ks) }], date); return [base(o), withPass(o)]; };
+    const eq = (label: string, got: unknown, want: unknown) => check(label, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+    // 手算（2027-01-20 週三，成巽閣還沒漲價）：兼六園 320＋成巽閣 700＋菱櫓 320＋懷華樓 750＋野村家 550＝2,640
+    const five = ["KENROKUEN", "SEISONKAKU", "KANAZAWA_CASTLE", "KAIKARO", "NOMURA"];
+    eq("tabiwa 金澤：5 處單買 ¥2,640，通票 ¥1,500", cmp("TABIWA", five, "2027-01-20"), [2640, 1500]);
+    // 2027-02-04 起成巽閣 1,000 → 2,940
+    eq("成巽閣 2027-02-04 起 ¥1,000：同一天行程單買變 ¥2,940", cmp("TABIWA", five, "2027-02-10"), [2940, 1500]);
+    // 320＋320＋310＋550＝1,500
+    eq("文化之森：4 處單買 ¥1,500，通票 ¥1,000", cmp("BUNKA", ["KENROKUEN", "KANAZAWA_CASTLE", "SUZUKI_DAISETZ", "NOMURA"], "2027-01-20"), [1500, 1000]);
+    // 成巽閣不是免費，只折 ¥100：1,500＋700＝2,200 → 1,000＋600
+    eq("文化之森：成巽閣只折 ¥100，另付 ¥600 → ¥1,600", cmp("BUNKA", ["KENROKUEN", "KANAZAWA_CASTLE", "SUZUKI_DAISETZ", "NOMURA", "SEISONKAKU"], "2027-01-20"), [2200, 1600]);
+    // 里斯本教訓：館方公休日放進通票條件的話，沒填日期會整處當成沒涵蓋
+    eq("沒填出發日期：文化之森一樣 ¥1,000", cmp("BUNKA", ["KENROKUEN", "KANAZAWA_CASTLE", "SUZUKI_DAISETZ", "NOMURA"]), [1500, 1000]);
+    // 310×3＝930
+    eq("博物館 1 日券：3 館單買 ¥930，通票 ¥520", cmp("MUS1", ["KYOKA", "SUZUKI_DAISETZ", "CHIKUONKI"], "2027-01-20"), [930, 520]);
+    // 兼六園＋1 只含任選 1 處：320＋370＋320＝1,010 → 500＋沒選到的菱櫓 320＝820
+    eq("兼六園＋1：只抵 1 處（挑最貴的縣立美術館），菱櫓另付 → ¥820", cmp("KENPLUS1", ["KENROKUEN", "ISHIKAWA_ART", "KANAZAWA_CASTLE"], "2027-01-20"), [1010, 820]);
+    // 加賀：550＋1,200＋700＝2,450；第 4 處 500 另付
+    eq("加賀護照（只有入場）：3 處單買 ¥2,450，通票 ¥1,000", cmp("KAGA", ["YUNOKUNI", "MOTORCAR", "KOSOYU"], "2027-01-20"), [2450, 1000]);
+    eq("加賀護照：第 4 處（總湯 ¥500）另付 → ¥1,500", cmp("KAGA", ["YUNOKUNI", "MOTORCAR", "KOSOYU", "YAMASHIRO_SOYU"], "2027-01-20"), [2950, 1500]);
+    check("前田土佐守家資料館整修到 2027 年 4 月底：這段期間標休館", !!z.attractions.find(a => a.ticketOptions[0].id === "tkt_KNZ_MAEDA_TOSA")?.ticketOptions[0].priceByDate?.some(p => p.closed && p.from <= "2027-01-20" && p.to >= "2027-04-30"));
+
+    // ── 交通：只列起訖站的票要補好中間站 ──
+    const st = (seg: keyof typeof ROUTE_STATIONS, name: string) => { const s = ROUTE_STATIONS[seg].stations.find(x => x.nameInTerms === name); if (!s) throw new Error(`${seg} 沒有 ${name}`); return { name, lat: s.lat, lng: s.lng }; };
+    type Stop = { name: string; lat?: number; lng?: number };
+    const leg = (mode: "bus" | "tram" | "rail", operatorName: string, lineName: string, from: Stop, to: Stop, fare: number, dayIndex = 1): LegInput =>
+      ({ dayIndex, fromName: from.name, toName: to.name, from, to, status: "ok", options: [{ minutes: 30, fare, steps: [{ mode, operatorName, lineName, minutes: 30, fromStop: from, toStop: to }] }] } as LegInput);
+    const ride = (k: string, legs: LegInput[], date?: string) => withPass(run(only(k), [{ dayIndex: 1, items: [] }, { dayIndex: 2, items: [] }], date, legs));
+    const knz = st("ir_kurikara_daishoji", "金沢"), matsuto = st("ir_kurikara_daishoji", "松任"), kaga = st("ir_kurikara_daishoji", "加賀温泉"), toyama = st("ainokaze_all", "富山"), takaoka = st("ainokaze_all", "高岡"), fukui = st("hapiline_all", "福井"), nanao = st("jrw_tsubata_nanao", "七尾"), hakui = st("jrw_tsubata_nanao", "羽咋");
+    // 2027-01-23 是週六、01-19 是週二
+    eq("愛之風・IR 1 日券（週六）：金澤→富山→高岡直通車涵蓋 → 只付 ¥2,000", ride("AIIR1", [leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", knz, toyama, 1290), leg("rail", "あいの風とやま鉄道", "あいの風とやま鉄道線", toyama, takaoka, 370)], "2027-01-23"), 2000);
+    check("愛之風・IR 1 日券平日不能用：週二不會推薦", !run(only("AIIR1"), [{ dayIndex: 1, items: [] }], "2027-01-19", [leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", knz, toyama, 1290)]).results.some(r => r.components.some(c => c.type === "pass")));
+    eq("愛之風・IR 1 日券不含金澤～大聖寺：金澤→加賀溫泉 ¥860 另付", ride("AIIR1", [leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", knz, toyama, 1290), leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", toyama, knz, 1290), leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", knz, kaga, 860)], "2027-01-23"), 2860);
+    eq("北陸三縣 2 日券：福井→金澤→富山，跨三家直通都涵蓋 → ¥2,800", ride("3KEN2", [leg("rail", "ハピラインふくい", "ハピラインふくい線", fukui, knz, 1540), leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", knz, toyama, 1290)], "2027-01-23"), 2800);
+    eq("金澤能登：金澤→羽咋→七尾普通車涵蓋（中間站也算）→ ¥3,250", ride("NOTO", [leg("rail", "JR西日本", "七尾線", knz, nanao, 1550), leg("rail", "JR西日本", "七尾線", nanao, hakui, 770), leg("rail", "JR西日本", "七尾線", hakui, knz, 950)], "2027-01-20"), 3250);
+    eq("Hokuriku Area Pass：金澤→富山新幹線涵蓋 → ¥7,000", ride("HAP4", [leg("rail", "JR西日本", "北陸新幹線", { name: "金沢", lat: knz.lat, lng: knz.lng }, { name: "富山", lat: toyama.lat, lng: toyama.lng }, 3400)], "2027-01-20"), 7000);
+    const bus = (name: string): Stop => ({ name });
+    // 票價照加越能巴士官網（2025-11-01 改定）：高岡↔白川郷 2,000、高岡↔菅沼 1,300、菅沼↔白川郷 910
+    eq("世界遺產巴士（五箇山・白川鄉）：高岡駅前→白川郷→新高岡駅涵蓋 → ¥4,000", ride("GOKASHIRA", [leg("bus", "加越能バス", "世界遺産バス", bus("高岡駅前"), bus("白川郷"), 2000), leg("bus", "加越能バス", "世界遺産バス", bus("白川郷"), bus("新高岡駅"), 2000)], "2027-01-20"), 4000);
+    const goka = own.find(p => p.id.endsWith("_KNZ_GOKA"))!.price;
+    eq("五箇山版不到白川鄉：高岡→相倉口→上梨→菅沼涵蓋（條款沒點名的中間站也算），菅沼→白川郷 ¥910 另付", ride("GOKA", [leg("bus", "加越能バス", "世界遺産バス", bus("高岡駅前"), bus("相倉口"), 1100), leg("bus", "加越能バス", "世界遺産バス", bus("相倉口"), bus("上梨"), 370), leg("bus", "加越能バス", "世界遺産バス", bus("上梨"), bus("菅沼"), 360), leg("bus", "加越能バス", "世界遺産バス", bus("菅沼"), bus("白川郷"), 910)], "2027-01-20"), goka + 910);
+    eq("市內 1 日券：周遊巴士涵蓋、燈光巴士 ¥300 另付（官網寫明不能用）→ ¥1,100", ride("CITY1", [leg("bus", "北陸鉄道", "城下まち金沢周遊バス", bus("金沢駅"), bus("橋場町"), 220), leg("bus", "北陸鉄道", "金沢ライトアップバス", bus("金沢駅"), bus("兼六園下・金沢城"), 300)], "2027-01-23"), 1100);
+    check("燈光巴士券只有週六能用：週二不會推薦", !run(only("LIGHTUP"), [{ dayIndex: 1, items: [] }], "2027-01-19", [leg("bus", "北陸鉄道", "金沢ライトアップバス", bus("金沢駅"), bus("広坂"), 300)]).results.some(r => r.components.some(c => c.type === "pass")));
+    eq("IR 大聖寺～金澤 1 日券（週六）：金澤→松任→加賀溫泉 → ¥1,000", ride("IRDAI", [leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", knz, matsuto, 240), leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", matsuto, kaga, 680), leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", kaga, knz, 860)], "2027-01-23"), 1000);
+    eq("奧能登自由券：能登鐵道涵蓋，巴士範圍官網沒列 → ¥1,000 先當自付", ride("OKUNOTO", [leg("rail", "のと鉄道", "のと鉄道七尾線", nanao, bus("穴水"), 850), leg("bus", "北鉄能登バス", "穴水輪島線", bus("穴水駅前"), bus("輪島駅前"), 1000)], "2027-01-20"), 4000);
+
+    // ── NAVITIME 實際回傳的寫法（2026-12-30 查過）：公司名全形、JR 路線前面多「ＪＲ」、新幹線給車名、市電給系統名 ──
+    const modeOf = (line: string) => toLegOptionsNavitime([{ sections: [{ type: "move", move: "local_train", time: 10, line_name: line, transport: { company: { name: "x" } } }] }])[0]?.steps[0].mode;
+    check("富山市電環狀線、1 系統、萬葉線算電車；大阪環狀線、ＪＲ城端線算火車", ["富山地方鉄道環状線", "富山地方鉄道１系統", "万葉線"].every(l => modeOf(l) === "tram") && ["大阪環状線", "ＪＲ城端線"].every(l => modeOf(l) === "rail"));
+    const wakura = st("noto_nanao_wakura", "和倉温泉");
+    eq("金澤能登：七尾→和倉溫泉標成「ＪＲ西日本／のと鉄道七尾線」也涵蓋", ride("NOTO", [leg("rail", "ＪＲ西日本", "ＪＲ七尾線", knz, nanao, 1550), leg("rail", "ＪＲ西日本", "のと鉄道七尾線", nanao, wakura, 230), leg("rail", "ＪＲ西日本", "ＪＲ七尾線", nanao, knz, 1550)], "2027-01-20"), 3250);
+    const toy2 = own.find(p => p.id.endsWith("_KNZ_TOYAMA2"))!.price;
+    eq("富山周遊 2 日券：ＪＲ氷見線、ＪＲ城端線、市電 1 系統、萬葉線都對得到", ride("TOYAMA2", [leg("rail", "ＪＲ西日本", "ＪＲ氷見線", takaoka, bus("氷見"), 340), leg("rail", "ＪＲ西日本", "ＪＲ城端線", takaoka, bus("城端"), 590), leg("tram", "富山地方鉄道", "富山地方鉄道１系統", bus("富山駅"), bus("南富山駅前"), 240), leg("tram", "万葉線", "万葉線", bus("高岡駅"), bus("越ノ潟"), 400)], "2027-01-20"), toy2);
+    eq("富山市電 1 日券：環狀線、6 系統涵蓋 → ¥650", ride("TOYT1", [leg("tram", "富山地方鉄道", "富山地方鉄道環状線", bus("富山駅"), bus("国際会議場前"), 240), leg("tram", "富山地方鉄道", "富山地方鉄道６系統", bus("国際会議場前"), bus("富山駅"), 240)], "2027-01-20"), 650);
+    const [kzS, tyS] = [{ name: "金沢", lat: knz.lat, lng: knz.lng }, { name: "富山", lat: toyama.lat, lng: toyama.lng }];
+    const shin = (train: string) => ride("HAP4", [leg("rail", "ＪＲ西日本", "つるぎ", kzS, tyS, 3400), leg("rail", "ＪＲ西日本", train, tyS, kzS, 3400)], "2027-01-20");
+    eq("Hokuriku Area Pass：つるぎ、はくたか（有自由席）涵蓋；かがやき全車對號，另付 ¥3,400", [shin("つるぎ"), shin("はくたか（新幹線）"), shin("かがやき")], [7000, 7000, 10400]);
+
+    const yatsuo = st("jrw_toyama_yatsuo", "越中八尾"), tyJr = st("jrw_toyama_yatsuo", "富山");
+    const yao = (k: string, line: string) => run(only(k), [{ dayIndex: 1, items: [] }], "2027-01-20", [leg("rail", "ＪＲ西日本", line, tyJr, yatsuo, 330), leg("tram", "富山地方鉄道", "富山地方鉄道１系統", tyJr, bus("南富山駅前"), 3000)]).results.find(r => r.components.some(c => c.type === "pass"))?.price_total;
+    eq("富山周遊 2 日券：高山線普通車涵蓋，特急ひだ ¥330 另付", [yao("TOYAMA2", "ＪＲ高山本線"), yao("TOYAMA2", "ひだ")], [toy2, toy2 + 330]);
+
+    // ── NAVITIME 免費版沒有巴士：官方票價手寫（manualRoutes）──
+    check("手寫巴士路線都過契約格式、出處是官方、只在兩端都對到時用", (z.manualRoutes ?? []).length > 40 && z.manualRoutes!.every(r => ManualRouteSchema.safeParse(r).success && r.provenance.is_official && r.bothEndsOnly && r.options.every(o => o.minutes > 0 && o.fare)));
+    const place = (instanceId: string, name: string, lat: number, lng: number) => ({ instanceId, type: "place" as const, name, reason: "unpriced" as const, lat, lng });
+    const legsOf = (...ps: ReturnType<typeof place>[]) => buildLegRequests([{ dayIndex: 1, items: ps }], z, undefined).map(q => q.manual?.options[0]);
+    const P = { station: place("a", "金澤站", 36.5781, 136.648), kenroku: place("b", "兼六園", 36.5621, 136.6627), c21: place("c", "21 世紀美術館", 36.5609, 136.6582), shirakawa: place("d", "和田家", 36.2599, 136.9076), shintakaoka: place("e", "新高岡站", 36.727, 137.012), takayama: place("f", "高山站", 36.1412, 137.2514) };
+    const got = legsOf(P.station, P.kenroku, P.c21, P.shirakawa, P.shintakaoka).map(o => o?.steps[0] ? `${o.steps[0].lineName}:${o.fare}` : o ? "walk" : "api");
+    eq("金澤站→兼六園搭周遊巴士 ¥220；兼六園→21 世紀美術館走路；→白川鄉高速巴士 ¥2,900；白川鄉→新高岡世界遺產巴士 ¥2,000", got, ["城下まち金沢周遊バス:220", "walk", "高山・白川郷・金沢線:2900", "世界遺産バス:2000"]);
+    eq("金澤城→東茶屋街（1 公里，站牌只隔 790 公尺）也搭得到周遊巴士", legsOf(place("g", "金澤城", 36.5658, 136.6596), place("h", "懷華樓", 36.5724, 136.6671))[0]?.fare, 220);
+    check("白川鄉→高山直接搭濃飛巴士，不會先繞回金澤", legsOf(P.shirakawa, P.takayama).length === 1 && legsOf(P.shirakawa, P.takayama)[0]?.fare === 2900);
+    eq("合掌造民家園 ¥800（官網 2025-10-01 改價；縣觀光網還寫舊價）", z.attractions.find(a => a.id === "attr_KNZ_053")?.ticketOptions[0].price, 800);
   }
   console.log("\n澳門（2026-12-09 新地區）＋通票用別的貨幣標價（v3.25，決定 61，Camilla 選甲）［規則 8.6, 4.8］");
   {
