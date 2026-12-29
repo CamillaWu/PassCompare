@@ -1,4 +1,4 @@
-import type { Provenance } from "../types/schema";
+import type { Pass, Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { KANAZAWA_CITY_1DAY } from "./extracted/kanazawa-city-1day";
 import { KANAZAWA_TABIWA } from "./extracted/kanazawa-tabiwa";
@@ -29,6 +29,7 @@ import { JRW_ALL_AREA } from "./extracted/jrw-all-area";
 import { TAKAYAMA_HOKURIKU } from "./extracted/takayama-hokuriku";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { KANAZAWA_HANDWRITTEN } from "./kanazawa-transport";
+import { KANAZAWA_BUS_ROUTES } from "./kanazawa-bus";
 
 // ==========================================
 // 金澤＋加賀溫泉＋能登＋高岡、富山＋五箇山、白川鄉（2026-12-30 接上）
@@ -38,7 +39,8 @@ import { KANAZAWA_HANDWRITTEN } from "./kanazawa-transport";
 //   （kanazawa-transport.ts），再加已讀好的 JR 大範圍票 5 張。挑票理由在 vault《【清單】比價王：金澤通票清單》。
 // 門票：官方價，2026-12-29～30 查（vault《【對照表】比價王：金澤門票價格》）。一律填外國觀光客價。
 //   石川四高記念文化交流館、中谷宇吉郎雪の科学館、相倉民俗館目前休館、沒公布重開日，先不放。
-// 座標：金澤市區 23 處用觀光協會頁面地圖上的座標；其他是 Claude 依地圖估的位置，跟名古屋一樣，之後用 Google 地點對一次。
+// 座標：金澤市區 23 處用觀光協會頁面地圖上的座標；郊外的 2026-12-30 用 OpenStreetMap（© OpenStreetMap contributors）逐處對過，
+//   原本憑印象估的有 7 處差 1～7 公里。伊呂波草庵、九谷燒美術館、深田久彌山之文化館、民家園查不到，仍是估的。
 // 別名：條款看得到的寫法都放進來，名稱比對要正規化後完全相同才算（規則 4）。
 // ==========================================
 
@@ -48,6 +50,10 @@ const CHECKED = "2026-12-29T21:00:00Z";
 function off(name: string, url: string): Provenance {
   return { source_name: name, source_url: url, fetched_at: CHECKED, is_official: true };
 }
+
+// NAVITIME 給新幹線的線名是車名。かがやき全車對號，這張票只含自由席，坐了要另買特急券，所以當要補費；つるぎ、はくたか有自由席，照常算
+const HOKURIKU_AREA_PASS_4: Pass = { ...HOKURIKU_AREA_PASS, transportCoverage: { ...HOKURIKU_AREA_PASS.transportCoverage!, exclusions: [...HOKURIKU_AREA_PASS.transportCoverage!.exclusions,
+  { nameInTerms: "かがやき", kind: "surcharge", note: "全車對號，要另買特急券", evidence: [{ sourceId: "hoku", quote: "* 3 Separate Express Tickets are required." }] }] } };
 
 export const KANAZAWA_DATA: CityData = {
   locationInfo: {
@@ -74,12 +80,13 @@ export const KANAZAWA_DATA: CityData = {
     { id: "KMQ", name: "小松機場", lat: 36.4023, lng: 136.4130 },
     { id: "KANAZAWA_STN", name: "金澤站", lat: 36.5781, lng: 136.6480 },
     { id: "KAGAONSEN_STN", name: "加賀溫泉站", lat: 36.3203, lng: 136.3497 },
-    { id: "WAKURA_STN", name: "和倉溫泉站", lat: 37.0757, lng: 136.9003 },
+    { id: "WAKURA_STN", name: "和倉溫泉站", lat: 37.0747, lng: 136.9259 },
     { id: "TAKAOKA_STN", name: "高岡站", lat: 36.7412, lng: 137.0152 },
     { id: "SHINTAKAOKA_STN", name: "新高岡站", lat: 36.7270, lng: 137.0120 },
     { id: "TOYAMA_STN", name: "富山站", lat: 36.7013, lng: 137.2131 },
     { id: "SHIRAKAWAGO_BT", name: "白川鄉巴士總站", lat: 36.2614, lng: 136.9077 },
   ],
+  manualRoutes: KANAZAWA_BUS_ROUTES,
   attractions: [
     {
       id: "attr_KNZ_001", name: "兼六園 (Kenrokuen)", aliases: ["兼六園", "Kenrokuen", "Kenrokuen Garden"], cityName: "金澤", isPopular: true,
@@ -242,44 +249,44 @@ export const KANAZAWA_DATA: CityData = {
     {
       id: "attr_KNZ_030", name: "那谷寺 (Natadera)", aliases: ["那谷寺", "Natadera"], cityName: "加賀", isPopular: true,
       description: "奇岩與紅葉有名的古寺。",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3155, lng: 136.4207 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3132, lng: 136.4206 },
       ticketOptions: [{ id: "tkt_KNZ_NATADERA", name: "入場 (大人)", price: 1000, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_031", name: "湯之國之森 (Yunokuni no Mori)", aliases: ["加賀 伝統工芸村 ゆのくにの森", "ゆのくにの森", "Yunokuni no Mori"], cityName: "加賀", isPopular: true,
       description: "傳統工藝體驗村，體驗另外收費。",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3088, lng: 136.408 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3236, lng: 136.4375 },
       ticketOptions: [{ id: "tkt_KNZ_YUNOKUNI", name: "入場 (大人)", price: 550, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_032", name: "日本汽車博物館 (Motorcar Museum of Japan)", aliases: ["日本自動車博物館", "日本汽車博物館"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3553, lng: 136.4138 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3343, lng: 136.4305 },
       ticketOptions: [{ id: "tkt_KNZ_MOTORCAR", name: "入場 (大人)", price: 1200, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_033", name: "山代溫泉 古總湯 (Yamashiro Kosoyu)", aliases: ["古総湯", "山代温泉 古総湯"], cityName: "加賀", isPopular: true,
       description: "復原明治時代的公共浴場。",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2927, lng: 136.3634 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2890, lng: 136.3615 },
       ticketOptions: [{ id: "tkt_KNZ_KOSOYU", name: "入場 (大人)", price: 700, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_034", name: "山代溫泉 總湯 (Yamashiro Soyu)", aliases: ["山代温泉 総湯"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2925, lng: 136.363 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2886, lng: 136.3614 },
       ticketOptions: [{ id: "tkt_KNZ_YAMASHIRO_SOYU", name: "入場 (大人)", price: 500, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_035", name: "山中溫泉 菊之湯 (Kikunoyu)", aliases: ["山中温泉 菊の湯", "山中温泉 総湯 菊の湯"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2468, lng: 136.3739 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2469, lng: 136.3733 },
       ticketOptions: [{ id: "tkt_KNZ_KIKUNOYU", name: "入場 (大人)", price: 500, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_036", name: "片山津溫泉 總湯 (Katayamazu Soyu)", aliases: ["片山津温泉総湯", "片山津温泉 総湯"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3421, lng: 136.3642 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3453, lng: 136.3679 },
       ticketOptions: [{ id: "tkt_KNZ_KATAYAMAZU_SOYU", name: "入場 (大人)", price: 500, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_037", name: "魯山人寓居跡 伊呂波草庵 (Iroha Soan)", aliases: ["魯山人寓居跡いろは草庵", "いろは草庵"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.292, lng: 136.3622 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2892, lng: 136.3610 },
       ticketOptions: [{ id: "tkt_KNZ_IROHA", name: "入場 (大人)", price: 560, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
@@ -289,27 +296,27 @@ export const KANAZAWA_DATA: CityData = {
     },
     {
       id: "attr_KNZ_039", name: "九谷燒窯跡展示館 (Kutani Kiln Museum)", aliases: ["九谷焼窯跡展示館"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2903, lng: 136.3667 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2940, lng: 136.3662 },
       ticketOptions: [{ id: "tkt_KNZ_KUTANI_KILN", name: "入場 (大人)", price: 350, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_040", name: "全昌寺 (Zenshoji)", aliases: ["全昌寺"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3, lng: 136.3098 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3015, lng: 136.3086 },
       ticketOptions: [{ id: "tkt_KNZ_ZENSHOJI", name: "入場 (大人)", price: 500, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_041", name: "北前船之里資料館 (Kitamaebune Museum)", aliases: ["北前船の里資料館"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3563, lng: 136.3114 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3508, lng: 136.3106 },
       ticketOptions: [{ id: "tkt_KNZ_KITAMAE", name: "入場 (大人)", price: 350, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_042", name: "藏六園 (Zorokuen)", aliases: ["蔵六園", "北前船主屋敷蔵六園"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3554, lng: 136.3123 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3489, lng: 136.3099 },
       ticketOptions: [{ id: "tkt_KNZ_ZOROKUEN", name: "入場 (大人)", price: 400, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_043", name: "加賀市鴨池觀察館 (Kamoike Observation Center)", aliases: ["加賀市鴨池観察館", "鴨池観察館"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.329, lng: 136.293 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3217, lng: 136.2941 },
       ticketOptions: [{ id: "tkt_KNZ_KAMOIKE", name: "入場 (大人)", price: 350, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
@@ -319,27 +326,27 @@ export const KANAZAWA_DATA: CityData = {
     },
     {
       id: "attr_KNZ_045", name: "月兔之里 (Tsukiusagi no Sato)", aliases: ["月うさぎの里"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.327, lng: 136.33 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2949, lng: 136.2757 },
       ticketOptions: [{ id: "tkt_KNZ_TSUKIUSAGI", name: "入場 (大人)", price: 300, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_046", name: "加賀夢之湯", aliases: ["加賀ゆめのゆ"], cityName: "加賀",
-      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.32, lng: 136.348 },
+      officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3243, lng: 136.4104 },
       ticketOptions: [{ id: "tkt_KNZ_YUMENOYU", name: "入場 (大人)", price: 700, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
       id: "attr_KNZ_047", name: "花嫁暖簾館 (Hanayome Noren Museum)", aliases: ["花嫁のれん館"], cityName: "能登",
-      officialWebsite: "https://www.city.nanao.lg.jp/koryu-s/shisetsu/kankokoryucenter.html", location: { lat: 37.0462, lng: 136.966 },
+      officialWebsite: "https://www.city.nanao.lg.jp/koryu-s/shisetsu/kankokoryucenter.html", location: { lat: 37.0468, lng: 136.9619 },
       ticketOptions: [{ id: "tkt_KNZ_HANAYOME", name: "入館 (大人)", price: 550, provenance: off("七尾市官網", "https://www.city.nanao.lg.jp/koryu-s/shisetsu/kankokoryucenter.html"), flags: [] }],
     },
     {
       id: "attr_KNZ_048", name: "和倉溫泉祭典會館 (Wakura Onsen Omatsuri Kaikan)", aliases: ["和倉温泉お祭り会館"], cityName: "能登",
-      officialWebsite: "https://www.wakura.or.jp/brochure/brochure-362-2/", location: { lat: 37.088, lng: 136.917 },
+      officialWebsite: "https://www.wakura.or.jp/brochure/brochure-362-2/", location: { lat: 37.0866, lng: 136.9186 },
       ticketOptions: [{ id: "tkt_KNZ_OMATSURI", name: "入館 (大人)", price: 800, provenance: off("和倉溫泉觀光協會", "https://www.wakura.or.jp/brochure/brochure-362-2/"), flags: [] }],
     },
     {
       id: "attr_KNZ_049", name: "能登島水族館 (Notojima Aquarium)", aliases: ["のとじま水族館", "能登島水族館", "Notojima Aquarium"], cityName: "能登", isPopular: true,
-      officialWebsite: "https://www.notoaqua.jp/guide", location: { lat: 37.124, lng: 137.031 },
+      officialWebsite: "https://www.notoaqua.jp/guide", location: { lat: 37.1487, lng: 136.9822 },
       ticketOptions: [{ id: "tkt_KNZ_NOTOJIMA", name: "入館 (大人)", price: 1890, provenance: off("能登島水族館", "https://www.notoaqua.jp/guide"), flags: [] }],
     },
     {
@@ -351,29 +358,29 @@ export const KANAZAWA_DATA: CityData = {
     {
       id: "attr_KNZ_051", name: "富山市玻璃美術館 (Toyama Glass Art Museum)", aliases: ["富山市ガラス美術館", "富山玻璃美術館", "富山市玻璃美術館", "Toyama Glass Art Museum"], cityName: "富山", isPopular: true,
       description: "隈研吾設計的 TOYAMA KIRARI 大樓內。",
-      officialWebsite: "https://toyama-glass-art-museum.jp/visitor/", location: { lat: 36.6873, lng: 137.2128 },
+      officialWebsite: "https://toyama-glass-art-museum.jp/visitor/", location: { lat: 36.6884, lng: 137.2151 },
       ticketOptions: [{ id: "tkt_KNZ_TOYAMA_GLASS", name: "常設展 (一般)", price: 200, provenance: off("富山市玻璃美術館", "https://toyama-glass-art-museum.jp/visitor/"), flags: [] }],
     },
     {
       id: "attr_KNZ_052", name: "村上家 (Murakami House)", aliases: ["村上家", "五箇山 村上家"], cityName: "五箇山・白川鄉",
       description: "五箇山上梨的合掌造，國家重要文化財。",
-      officialWebsite: "https://gokayama-info.jp/archives/598", location: { lat: 36.404, lng: 136.912 },
+      officialWebsite: "https://gokayama-info.jp/archives/598", location: { lat: 36.4106, lng: 136.9310 },
       ticketOptions: [{ id: "tkt_KNZ_MURAKAMI", name: "入館 (大人)", price: 400, provenance: off("五箇山觀光資訊網", "https://gokayama-info.jp/archives/598"), flags: [] }],
     },
     {
       id: "attr_KNZ_053", name: "白川鄉 合掌造民家園 (Gassho-zukuri Minkaen)", aliases: ["合掌造り民家園", "野外博物館 合掌造り民家園", "合掌造民家園", "Gassho-zukuri Minkaen"], cityName: "五箇山・白川鄉", isPopular: true,
-      officialWebsite: "https://www.kankou-gifu.jp/spot/detail_7383.html", location: { lat: 36.2567, lng: 136.9035 },
-      ticketOptions: [{ id: "tkt_KNZ_MINKAEN", name: "入園 (大人)", price: 600, provenance: off("岐阜縣觀光官網", "https://www.kankou-gifu.jp/spot/detail_7383.html"), flags: [] }],
+      officialWebsite: "https://www.shirakawago-minkaen.jp/guideline", location: { lat: 36.2567, lng: 136.9035 },
+      ticketOptions: [{ id: "tkt_KNZ_MINKAEN", name: "入園 (大人)", price: 800, provenance: off("合掌造民家園", "https://www.shirakawago-minkaen.jp/guideline"), flags: [] }],
     },
     {
       id: "attr_KNZ_054", name: "白川鄉 和田家 (Wada House)", aliases: ["和田家", "白川郷 和田家", "Wada House"], cityName: "五箇山・白川鄉", isPopular: true,
       description: "荻町最大的合掌造。",
-      officialWebsite: "https://www.kankou-gifu.jp/spot/detail_3068.html", location: { lat: 36.2594, lng: 136.9068 },
+      officialWebsite: "https://www.kankou-gifu.jp/spot/detail_3068.html", location: { lat: 36.2599, lng: 136.9076 },
       ticketOptions: [{ id: "tkt_KNZ_WADA", name: "入館 (大人)", price: 400, provenance: off("岐阜縣觀光官網", "https://www.kankou-gifu.jp/spot/detail_3068.html"), flags: [] }],
     },
   ],
   passes: [
-    KANAZAWA_CITY_1DAY, KANAZAWA_TABIWA, KANAZAWA_BUNKA_NO_MORI, KANAZAWA_MUSEUM_1DAY, KANAZAWA_MUSEUM_3DAY, KENROKUEN_PLUS1, GOKAYAMA_SHIRAKAWAGO, GOKAYAMA_FREE, NANTO_KANAZAWA_WORLD_HERITAGE, NANTO_KANAZAWA, IR_ISHIKAWA_KURIKARA_1DAY, IR_ISHIKAWA_DAISHOJI_1DAY, IR_ISHIKAWA_ALL_1DAY, AINOKAZE_IR_1DAY, HOKURIKU_3KEN_2DAY, HOKURIKU_ODEKAKE_TABIWA, KANAZAWA_NOTO_TABIWA, TOYAMA_2DAY_TABIWA, HOKURIKU_AREA_PASS, KAGA_CANBUS_1DAY, KAGA_ONSEN_PASSPORT_BUS, TAKAOKA_WIDE, TOYAMA_TRAM_BUS_1DAY,
+    KANAZAWA_CITY_1DAY, KANAZAWA_TABIWA, KANAZAWA_BUNKA_NO_MORI, KANAZAWA_MUSEUM_1DAY, KANAZAWA_MUSEUM_3DAY, KENROKUEN_PLUS1, GOKAYAMA_SHIRAKAWAGO, GOKAYAMA_FREE, NANTO_KANAZAWA_WORLD_HERITAGE, NANTO_KANAZAWA, IR_ISHIKAWA_KURIKARA_1DAY, IR_ISHIKAWA_DAISHOJI_1DAY, IR_ISHIKAWA_ALL_1DAY, AINOKAZE_IR_1DAY, HOKURIKU_3KEN_2DAY, HOKURIKU_ODEKAKE_TABIWA, KANAZAWA_NOTO_TABIWA, TOYAMA_2DAY_TABIWA, HOKURIKU_AREA_PASS_4, KAGA_CANBUS_1DAY, KAGA_ONSEN_PASSPORT_BUS, TAKAOKA_WIDE, TOYAMA_TRAM_BUS_1DAY,
     ...KANAZAWA_HANDWRITTEN,
     JRW_HOKURIKU_ARCH, JRW_KANSAI_HOKURIKU, JRW_ALL_AREA, TAKAYAMA_HOKURIKU, JAPAN_RAIL_PASS_7,
   ],

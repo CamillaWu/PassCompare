@@ -1,5 +1,9 @@
 import type { Pass, TransportRule } from "../types/schema";
-import { ROUTE_STATIONS } from "./route-stations";
+import { ROUTE_STATIONS as RAIL_STATIONS } from "./route-stations";
+import { BUS_STATIONS } from "./kanazawa-bus";
+
+/** 鐵道的站是程式產生的，巴士的站在各地區自己的檔案，這裡合成一份給對照表用 */
+export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTerms: string; aliases?: string[]; lat: number; lng: number; radiusM: number }[] }> = { ...RAIL_STATIONS, ...BUS_STATIONS };
 
 /**
  * 路線圖讀出來的範圍，套回通票規則（PRD 決定 70；2026-12-16 路線圖讀兩次一致的那幾張）。
@@ -59,8 +63,12 @@ const FIXES: Record<string, RouteScopeFix[]> = {
     { rule: 7, was: "listed_stations", stations: "noto_nanao_wakura", why: "條款：能登鐵道七尾～和倉溫泉" },
   ],
   // 七尾線普通車從金澤站直通，上車站是 IR 的金澤、下車站是 JR 的七尾，所以兩段合成一片
-  pass_RAIL_KNZ_NOTO: [0, 1].map(rule => ({ rule, was: "listed_stations" as const, stations: ["ir_kanazawa_tsubata", "jrw_tsubata_nanao"] as (keyof typeof ROUTE_STATIONS)[],
-    why: "條款：IR 金澤～津幡、JR 七尾線津幡～七尾" })),
+  pass_RAIL_KNZ_NOTO: [0, 1].map(rule => ({ rule, was: "listed_stations" as const, stations: ["ir_kanazawa_tsubata", "jrw_tsubata_nanao", "noto_nanao_wakura"] as (keyof typeof ROUTE_STATIONS)[],
+    why: "條款：IR 金澤～津幡、JR 七尾線津幡～七尾、能登鐵道七尾～和倉溫泉（NAVITIME 把這段也標成 JR 西日本）" })),
+  // 世界遺產巴士：條款寫起訖站和幾個主要站，沿線每一站都能上下車（自由乗降），用站牌資料補齊
+  pass_TRN_KNZ_GOKA: [{ rule: 0, was: "listed_stations", stations: "kaetsunou_takaoka_sasara", why: "條款：世界遺產巴士 高岡駅前～ささら館前" }],
+  pass_TRN_KNZ_GOKASHIRA: [{ rule: 0, was: "listed_stations", stations: "kaetsunou_takaoka_shirakawago", why: "條款：世界遺產巴士 高岡駅前～白川郷" }],
+  pass_TRN_KNZ_NANTOWH: [{ rule: 1, was: "listed_stations", stations: "kaetsunou_takaoka_shirakawago", why: "條款：世界遺產巴士 高岡駅前～白川郷" }],
   pass_TRN_KNZ_TOYAMA2: [
     { rule: 1, was: "listed_stations", stations: "jrw_toyama_yatsuo", why: "條款：JR 高山本線富山～越中八尾" },
     { rule: 2, was: "listed_stations", stations: "ainokaze_takaoka_toyama", why: "條款：愛之風高岡～富山" },
