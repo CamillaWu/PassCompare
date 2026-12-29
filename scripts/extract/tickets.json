@@ -5424,6 +5424,27 @@
     ],
     "fetched_at": "2026-12-10T00:00:00Z"
   },
+  "km_kankyo_tegata": {
+    "name": "鎌倉フリー環境手形",
+    "focus": "只填「おとな」一張。電車與 5 個方向的巴士，每個方向各是一段。",
+    "files": [
+      {
+        "id": "tegata",
+        "tier": "terms",
+        "name": "鎌倉フリー環境手形｜鎌倉市",
+        "url": "https://www.city.kamakura.kanagawa.jp/koutsu/kankyotegata1.html",
+        "file": "【F8 鎌倉】鎌倉フリー環境手形（日文官網原文）.html"
+      },
+      {
+        "id": "faq",
+        "tier": "official_other",
+        "name": "よくあるお問い合わせ：鎌倉フリー環境手形（2024 年 2 月版）｜鎌倉市",
+        "url": "https://www.city.kamakura.kanagawa.jp/koutsu/documents/tegata_question_v2.pdf",
+        "file": "【F8 鎌倉】鎌倉フリー環境手形 FAQ（日文官網摘錄）.html"
+      }
+    ],
+    "fetched_at": "2026-12-30T00:00:00Z"
+  },
   "kg_fuji_hakone": {
     "name": "Fuji Hakone Pass",
     "focus": "只填大人一張。",

@@ -2656,10 +2656,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   console.log("\n東京接上網站（2026-12-11）：27 張官方條款通票、GRUTTO 80 處門票、箱根鎌倉河口湖歸東京［規則 8.6］");
   {
     const d = getLiveData("tokyo");
-    // 2026-12-16 東京另外掛了早就讀好的大範圍 JR 通票（JR Pass、富士山靜岡 Mini），讀法不同，不算在這 27 張
+    // 2026-12-16 東京另外掛了早就讀好的大範圍 JR 通票（JR Pass、富士山靜岡 Mini），讀法不同，不算在這 28 張
     const wide = new Set(["pass_RAIL_JRP7", "pass_RAIL_FUJI_SHIZUOKA", "pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10", "pass_RAIL_JRW_ARCH7"]);
     const own = d.passes.filter(p => !wide.has(p.id));
-    check("東京 27 張通票都是對話讀、標 autocheck+session_read，不冒充 AI 核對", own.length === 27 && own.every(p => p.review?.method === "autocheck+session_read" && !p.rawTerms?.includes("AI 核對，")), JSON.stringify(own.filter(p => p.review?.method !== "autocheck+session_read").map(p => p.id)));
+    check("東京 28 張通票（27 張＋2026-12-30 鎌倉環境手形）都是對話讀、標 autocheck+session_read，不冒充 AI 核對", own.length === 28 && own.every(p => p.review?.method === "autocheck+session_read" && !p.rawTerms?.includes("AI 核對，")), JSON.stringify(own.filter(p => p.review?.method !== "autocheck+session_read").map(p => p.id)));
     // 售價照官網原文（2026-12-10 讀、12-11 抽樣稽核對過官網）
     const price = (id: string) => d.passes.find(p => p.id === id)?.price;
     check("售價：Subway 24/48/72h ¥1,000/1,500/2,000、GRUTTO ¥2,500、Hakone Freepass 新宿 2 日 ¥7,100、JR TOKYO Wide ¥16,000、Tokyo City Pass 用平常價 ¥2,400（不是限時 ¥1,900）",
@@ -2680,6 +2680,29 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const gr = (o: ReturnType<typeof run>) => o.results.find(r => r.planId === "plan_pass_ATT_TYO_GRUTTO");
     check("5 處 ¥2,150：GRUTTO 不划算；6 處 ¥2,750：GRUTTO 最划算（2027-01-15 出發）", !gr(five)?.isBestValue && !!gr(six)?.isBestValue, JSON.stringify([five.results.map(r => [r.planId, r.price_total, r.isBestValue]), six.results.map(r => [r.planId, r.price_total, r.isBestValue])]));
     check("蘆之湖、小田原、江之島、河口湖、橫濱都歸到東京地區", [{ lat: 35.2046, lng: 139.0247 }, { lat: 35.2564, lng: 139.1551 }, { lat: 35.2994, lng: 139.4806 }, { lat: 35.5170, lng: 138.7517 }, { lat: 35.4437, lng: 139.6380 }].every(p => findRegion(p)?.key === "tokyo"));
+    // 鎌倉環境手形（2026-12-30）：市府頁只寫起訖站，中間站牌用國土數值情報補齊。答案照市府頁的區間手寫，車資是假設的數字
+    {
+      const hop = (mode: "rail" | "bus", op: string, a: [string, number, number], b: [string, number, number], fare: number): LegInput => {
+        const from = { name: a[0], lat: a[1], lng: a[2] }, to = { name: b[0], lat: b[1], lng: b[2] };
+        return { dayIndex: 1, fromName: from.name, toName: to.name, status: "ok", options: [{ minutes: 15, fare, steps: [{ mode, operatorName: op, lineName: "", minutes: 10, fromStop: from, toStop: to }] }] };
+      };
+      const eki: [string, number, number] = ["鎌倉駅", 35.3191, 139.5509], enodenKamakura: [string, number, number] = ["鎌倉", 35.3181, 139.5501], hase: [string, number, number] = ["長谷", 35.3112, 139.5360];
+      const kenchoji: [string, number, number] = ["建長寺", 35.3310, 139.5525], kitakama: [string, number, number] = ["北鎌倉駅", 35.3364, 139.5456], daibutsu: [string, number, number] = ["大仏前", 35.3158, 139.5351];
+      const daibutsuzaka: [string, number, number] = ["大仏坂", 35.3172, 139.5337], jomyoji: [string, number, number] = ["浄明寺", 35.3212, 139.5703], junisho: [string, number, number] = ["十二所", 35.3199, 139.5793], enoshima: [string, number, number] = ["江ノ島", 35.3111, 139.4874];
+      const only = (id: string, legs: LegInput[]) => { const o = run({ ...d, passes: d.passes.filter(p => p.id === id) }, [{ dayIndex: 1, items: [] }], undefined, legs).results.find(r => r.planId === `plan_${id}`); return { paid: o?.components.find(c => c.name.startsWith("交通路段"))?.subtotal, unsure: o?.uncertainSavings }; };
+      const TEGATA = "pass_TRN_KMK_TEGATA", NORI = "pass_TRN_KMK_NORIORI";
+      check("鎌倉環境手形 ¥900（大人，市府頁 2026-11-02 更新）", price(TEGATA) === 900);
+      const inside = only(TEGATA, [hop("bus", "江ノ電バス", eki, kenchoji, 210), hop("bus", "京浜急行バス", eki, jomyoji, 220), hop("bus", "京浜急行バス", eki, daibutsu, 230), hop("rail", "江ノ島電鉄", hase, enodenKamakura, 240)]);
+      check("鎌倉環境手形：建長寺（中間站）、淨明寺、大佛前的巴士與江之電長谷→鎌倉都涵蓋，沒有不確定", inside.paid === 0 && !inside.unsure, JSON.stringify(inside));
+      const beyond = only(TEGATA, [hop("bus", "江ノ電バス", eki, kitakama, 210), hop("bus", "江ノ電バス", eki, daibutsuzaka, 230), hop("bus", "京浜急行バス", eki, junisho, 250), hop("rail", "江ノ島電鉄", enodenKamakura, enoshima, 260)]);
+      check("鎌倉環境手形：坐到大佛坂、十二所（終點的下一段）與江之島都自付（230+250+260＝740）", beyond.paid === 740 && !beyond.unsure, JSON.stringify(beyond));
+      // NAVITIME 免費方案沒有巴士：查不到路線時用「離站牌 500 公尺內」提示可能可以搭（規則 4.15），金額照樣保守算
+      const noBus = (name: string, lat: number, lng: number): LegInput => ({ dayIndex: 1, fromName: "鎌倉站", toName: name, status: "unavailable", options: [], from: { name: "鎌倉站", lat: 35.3190, lng: 139.5503 }, to: { name, lat, lng } });
+      const hokokuji = only(TEGATA, [noBus("報國寺", 35.3199, 139.5695)]), enoIsland = only(TEGATA, [noBus("江之島", 35.2994, 139.4806)]);
+      check("鎌倉環境手形：查不到路線時，報國寺（離淨明寺站牌約 160 公尺）提示可能再省；江之島不提示", !!hokokuji.unsure && !enoIsland.unsure, JSON.stringify([hokokuji, enoIsland]));
+      const nori = only(NORI, [hop("rail", "江ノ島電鉄", enodenKamakura, enoshima, 260), hop("bus", "江ノ電バス", eki, daibutsu, 230)]);
+      check("江之電一日券：路線資料寫「江ノ島電鉄」也對得上，鎌倉→江之島涵蓋；江之電巴士不含（230 自付）", nori.paid === 230 && !nori.unsure, JSON.stringify(nori));
+    }
     // 原文只寫「指定區域」的巴士、只寫「23 區內」的 JR：標不確定，引擎不算免費（CLAUDE.md 規則 3）
     const unclearOk = ["pass_TRN_KGC_MTFUJI1"].every(id => d.passes.find(p => p.id === id)!.transportCoverage!.rules.some(r => r.certainty === "unclear"));
     check("Mt.Fuji Pass 的交通規則標不確定（範圍還沒對到地圖）", unclearOk);

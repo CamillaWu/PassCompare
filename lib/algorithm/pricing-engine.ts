@@ -1359,7 +1359,9 @@ function busAreaPossible(pass: Pass, leg: LegInput, cities?: EvalContext["cities
     if (scope.kind === "listed_stations") {
       const located = scope.stations.filter(st => st.lat !== undefined && st.lng !== undefined);
       if (located.length > 0) {
-        return pts.every(pt => located.some(st => distanceKm(pt, { lat: st.lat!, lng: st.lng! }) * 1000 <= (st.radiusM ?? BUS_STOP_RADIUS_M)));
+        // radiusM 是「路線資料的站是不是這一站」的誤差（巴士 100 公尺），這裡量的是「景點離站牌多遠」，走路 500 公尺內都算（規則 4.15），
+        // 兩件事不同：只用 radiusM 的話，離站牌 200 公尺的寺會被當成搭不到。大站特別放大的照大的算
+        return pts.every(pt => located.some(st => distanceKm(pt, { lat: st.lat!, lng: st.lng! }) * 1000 <= Math.max(st.radiusM ?? 0, BUS_STOP_RADIUS_M)));
       }
     }
     const area = pass.applicableArea?.cities;
