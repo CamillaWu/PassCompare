@@ -1,6 +1,6 @@
 /**
  * F9、F10 第三個城市（布拉格）的考試：
- *  ① 搜尋：中文、英文名稱搜尋，Google 第一筆是不是正確地點（F9，門檻 95%）
+ *  ① 搜尋：中文、英文名稱搜尋，Google 第一筆是不是正確地點（F9，門檻每個城市 90%，決定 107）
  *  ② 推薦：「布拉格 觀光景點」依評論數前 10 個，有幾個在標準答案裡（F9，門檻 7 個）
  *  ③ 比對：Prague Visitor Pass 條款上的設施名稱，用網站現在的 matchAttraction 判斷是不是我們的景點（F10，門檻 90%）
  *
@@ -133,7 +133,7 @@ async function main() {
     console.log(`| ${zh} | ${ref.name}（${ref.primaryType ?? "-"}） | ${cells[0]} | ${cells[1]} |`);
   }
   const n = (r: string) => search.filter(s => s.result === r).length;
-  console.log(`\n① 第一筆正確 ${n("✅")}/${search.length}；另有 ${n("？")} 筆「？」要人看`);
+  console.log(`\n① 第一筆正確 ${n("✅")}/${search.length}；另有 ${n("？")} 筆「？」要人看（門檻 90%）`);
 
   // ② 熱門前 10：排除住宿、依評論數（跟薩爾斯堡同一個量法）
   const LODGING = /lodging|hotel|inn|hostel|guest_house|bed_and_breakfast/;
