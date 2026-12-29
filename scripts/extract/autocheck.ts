@@ -185,7 +185,7 @@ function sameRuleOtherShape(x: any, y: any): boolean {
 }
 
 /** 同一條規則：完全一樣，或關鍵欄位一樣、名稱相似 */
-function sameElement(field: string, x: any, y: any, canon: (v: any) => string): boolean {
+function sameElement(field: string, x: any, y: any, canon: (v: any) => string, listX: any[], listY: any[]): boolean {
   if (canon([x]) === canon([y])) return true;
   if (field === "exclusions") return x.kind === y.kind && similar(x.nameInTerms, y.nameInTerms);
   if (field === "coverage") return x.mode === y.mode && JSON.stringify(x.discount ?? null) === JSON.stringify(y.discount ?? null) && (x.quota ?? null) === (y.quota ?? null) && (x.quotaGroup ?? "") === (y.quotaGroup ?? "") && (x.quotaSlot ?? "") === (y.quotaSlot ?? "") && similar(x.nameInTerms, y.nameInTerms);
@@ -203,7 +203,13 @@ function sameElement(field: string, x: any, y: any, canon: (v: any) => string): 
     const cx = canon(x), cy = canon(y);
     const sameCanon = cx.length > 0 && cx.every((c: string | undefined) => c) && cy.every((c: string | undefined) => c)
       && [...new Set(cx)].sort().join() === [...new Set(cy)].sort().join();
-    return (similar(ops(x), ops(y)) || sameQuote(x, y) || sameCanon) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
+    // 一句話列好幾家業者、各寫一條時，每一條引的都是同一句。對方也有自己這家業者的規則，就不能靠同一句去配別家：
+    // 不然「Connexxion 全線」會配到另一次的「GVB 全線」，Connexxion 其實只限一區的差別就看不到（2026-12-30 阿姆斯特丹 Region Ticket）
+    const named = (list: any[], r: any) => list.some(o => similar(ops(o), ops(r)));
+    // 有一次沒寫業者的不算配錯家：範圍、交通工具都一樣，只是少寫公司名
+    const otherOperator = !!ops(x) && !!ops(y) && (named(listY, x) || named(listX, y));
+    const quoteOk = sameQuote(x, y) && !otherOperator;
+    return (similar(ops(x), ops(y)) || quoteOk || sameCanon) && modes(x) === modes(y) && scopeOk && (x.certainty ?? "stated") === (y.certainty ?? "stated")
       // 次數上限（決定 47）影響金額：兩次讀到的次數不同就不算同一條
       && (x.maxRides ?? null) === (y.maxRides ?? null);
   }
@@ -248,7 +254,7 @@ export function checkUnits(
       const reasons: string[] = [];
       // ① 讀兩次一致
       if (!b) reasons.push("只有一次讀取合格，沒辦法比對");
-      else if (scalar ? item.canon(sameDayKind(va)) !== item.canon(sameDayKind(vb)) : !(vb as any[]).some(x => sameElement(field, el, x, item.canon)))
+      else if (scalar ? item.canon(sameDayKind(va)) !== item.canon(sameDayKind(vb)) : !(vb as any[]).some(x => sameElement(field, el, x, item.canon, va, vb as any[])))
         reasons.push(READ_ONCE.differ);
       // ② 引文
       const ev: { sourceId: string; quote: string }[] = scalar ? (a.fieldEvidence?.[field] ?? []) : (el?.evidence ?? []);
@@ -282,7 +288,7 @@ export function checkUnits(
     }
     // 第 2 次有、第 1 次沒有的規則：也是不一致
     if (!scalar && b) for (const x of vb as any[]) {
-      if ((va as any[]).some(y => sameElement(field, y, x, item.canon))) continue;
+      if ((va as any[]).some(y => sameElement(field, y, x, item.canon, va, vb as any[]))) continue;
       // 第 1 次有同一句原文的另一種寫法：併進那一題，不重複問（規則 8.12）
       const twin = field === "rules" && units.find(u => u.field === "rules" && u.reasons.includes(READ_ONCE.differ) && sameRuleOtherShape(u.value, x));
       if (twin) { twin.reasons.push(`另一次寫成：${item.show([x]).join("；")}`); continue; }

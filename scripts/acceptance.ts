@@ -2400,6 +2400,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const full = { ...station, incomplete: false };
     check("規則 8.12：一次標車站清單不完整、一次標完整，算不一致", failedOf(read([rule(full, P)]), read([rule(station, P)]), "rules").some(u => u.reasons.includes("兩次讀到的不一樣")));
 
+    // 一句話列兩家業者：引文一樣不代表同一家
+    const by = (name: string, scope: unknown) => rule(scope, Q, { operators: [{ nameInTerms: name }] });
+    const zone = { kind: "map_area", note: "city zone" };
+    check("一句話列兩家業者：一次說 Redline 全線、一次說只限一區，要抓到，不能配到另一家的全線", failedOf(read([by("Bluebus", { kind: "all_lines" }), by("Redline", { kind: "all_lines" })]), read([by("Bluebus", { kind: "all_lines" }), by("Redline", zone)]), "rules").some(u => u.text.includes("Redline") && u.text.includes("全線")));
+    check("同一家業者兩次寫法不同、引同一句，照舊算一致", failedOf(read([by("市交通局", { kind: "all_lines" })]), read([by("City Subway", { kind: "all_lines" })]), "rules").length === 0);
+
     // 效期：第 1 次讀到 v1、第 2 次讀到 v2，引文 quote，票名 name；回傳效期那一條
     const validity = (v1: unknown, v2: unknown, quote: string, name?: string) => {
       const texts = new Map<string, string | null>([["t", norm(quote + " Adult ticket 20")]]);
