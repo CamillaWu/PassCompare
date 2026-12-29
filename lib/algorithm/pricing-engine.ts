@@ -2,6 +2,7 @@ import { countableDays, notCountedNotes } from "../itinerary/countable";
 import { dayTimeline, minutesToHhmm } from "../itinerary/timeline";
 import { inRange, priceOn } from "./date-price";
 import type {
+  Alternatives,
   Assumption,
   Attraction,
   ComparisonComponent,
@@ -13,6 +14,7 @@ import type {
   Hint,
   LegInput,
   LegOption,
+  LegSupport,
   Pass,
   Perk,
   PurchaseNotes,
@@ -64,6 +66,10 @@ export interface PricingOutput {
   results: ComparisonResult[];
   assumptions: Assumption[];
   hints: Hint[];
+  /** 指定搭哪種車、整趟重算的方案（v3.37，決定 104） */
+  alternatives: Alternatives;
+  /** 每段路的每種走法，哪些通票單獨就能搭完（v3.37，決定 104） */
+  legSupport: LegSupport[];
 }
 
 /** 一個方案最多組合幾張通票。三張已涵蓋「景點通票＋交通通票＋另一張」的常見情況 */
@@ -215,6 +221,9 @@ interface EvalContext {
   residency?: CompareRequest["residency"];
   /** 每段路在不在每張票的範圍內（legReach）算過就記著：同一段會被幾千種組合問到，國界有上千個點，不能每次重算 */
   reach: Map<Pass, Map<LegInput, LegReach>>;
+  /** 路段在 request.legs 的第幾個、原本的全部路段（v3.37）：指定走法時 options 變少，方案要寫回原本的編號 */
+  legIndex: Map<LegInput, number>;
+  originalLegs: LegInput[];
   /** 沒有任何含交通的票時，交通那一半的結果（evaluate 第一次算完記下來重放） */
   plainTransport?: { addends: number[]; legChoices: LegChoice[]; fareCap: CapResult; uncertainTotal: number };
 }
@@ -252,7 +261,85 @@ export function bestPlan(results: ComparisonResult[]): ComparisonResult | undefi
     ?? results.find(r => r.planId === "baseline_pay_as_you_go");
 }
 
+/** 換這一段至少要少搭幾分鐘，才拿來湊「折衷」（規則 5.16）。市區裡差兩三分鐘的走法換來換去沒有意義 */
+export const SWAP_MIN_MINUTES = 10;
+/** 折衷整趟至少要少搭幾分鐘才列。使用者要的是「多付一點、省很多時間」，少搭幾分鐘不值得多一個方案 */
+const BALANCED_MIN_MINUTES = 30;
+/** 折衷最多拿省最多分鐘的幾段來湊。每多一段，要重算的組合多一倍，算太久畫面會停在「重新比價中」 */
+const MAX_SWAP_LEGS = 3;
+
+/**
+ * 比價（v3.37 起分兩層，決定 104）。
+ *
+ * 照舊的那次（每段路挑最便宜的車）是主結果，算法與金額都沒變。另外指定每段搭哪種車、整趟重算出三個方案：
+ * 最省時間、折衷、你選的。為什麼要整趟重算、不能只加車票差價：改搭高鐵之後，原本划算的通票可能就不划算了
+ */
 export function comparePlans(request: CompareRequest): PricingOutput {
+  return addAlternatives(request, compareCheapest(request));
+}
+
+/**
+ * 只算主結果（每段路挑最便宜的車），不算另外三個方案。
+ * 為什麼拆開：香港、倫敦這種通票很多的地區算一次要好幾秒，另外三個方案要重算好幾次；
+ * 畫面先顯示主結果，再補上另外三個，使用者等的時間才跟以前一樣
+ */
+export function compareCheapest(request: CompareRequest): PricingOutput {
+  return compareOnce(request);
+}
+
+/** 把最省時間、折衷、你選的補進主結果 */
+export function addAlternatives(request: CompareRequest, main: PricingOutput): PricingOutput {
+  const legs = request.legs ?? [];
+  const cheap = bestPlan(main.results);
+  const chosen = new Map(cheap?.legs.map(l => [l.leg, l.option]));
+  // 有查到走法、最便宜方案也真的選了一種的路段，才談得上換車
+  const open = legs.flatMap((l, i) => (!l.drive && l.status === "ok" && l.options.length > 0 && chosen.get(i) !== undefined ? [i] : []));
+  if (!cheap || open.length === 0) return main;
+
+  const minutesOf = (i: number, o: number) => legs[i].options[o].minutes;
+  const fastestOf = (i: number) => Math.min(...legs[i].options.map(o => o.minutes));
+  // 一樣快的走法全部留著，讓引擎挑自付最少的那條
+  const fastestOptions = (i: number) => legs[i].options.flatMap((o, k) => (o.minutes === fastestOf(i) ? [k] : []));
+  const restricted = (allow: Map<number, number[]>, tag: string): ComparisonResult | undefined => {
+    const r = bestPlan(compareOnce(request, allow).results);
+    // 方案 id 加尾巴：同一張通票在主結果與這裡都可能出現，金額不同，不能被當成同一個方案。
+    // 「比最快多幾分」要跟全部走法比，不是跟指定的那條比
+    return r && { ...r, planId: `${r.planId}@${tag}`, fastestTransportMinutes: cheap.fastestTransportMinutes };
+  };
+  const alternatives: Alternatives = {};
+
+  const slower = open.filter(i => minutesOf(i, chosen.get(i)!) > fastestOf(i));
+  if (slower.length > 0) {
+    const fast = restricted(new Map(open.map(i => [i, fastestOptions(i)])), "fast");
+    alternatives.fast = fast;
+    const saving = (i: number) => minutesOf(i, chosen.get(i)!) - fastestOf(i);
+    const swaps = slower.filter(i => saving(i) >= SWAP_MIN_MINUTES).sort((a, b) => saving(b) - saving(a)).slice(0, MAX_SWAP_LEGS);
+    let bestRate = Infinity;
+    for (let mask = 1; mask < 1 << swaps.length; mask++) {
+      const picked = swaps.filter((_, k) => mask & (1 << k));
+      // 全部較慢的段都換掉就是「最省時間」；少搭不到 30 分鐘的不用算
+      if (picked.length === slower.length || picked.reduce((n, i) => n + saving(i), 0) < BALANCED_MIN_MINUTES) continue;
+      const r = restricted(new Map(picked.map(i => [i, fastestOptions(i)])), "balanced");
+      if (!r || picked.some(i => r.legs.find(l => l.leg === i)?.fareUnknown)) continue;
+      const saved = cheap.transportMinutes! - r.transportMinutes!;
+      const extra = r.price_total - cheap.price_total;
+      // 沒有比較快、沒有比較貴，或跟最省時間一樣快的，都不是「折衷」
+      if (saved < BALANCED_MIN_MINUTES || extra <= 0 || r.transportMinutes! <= fast!.transportMinutes!) continue;
+      if (extra / saved < bestRate) { bestRate = extra / saved; alternatives.balanced = r; }
+    }
+  }
+
+  // 旅客自己選的。路線重查後走法可能變少，選的那條不在了就當作沒選
+  const mine = new Map(open.flatMap(i => {
+    const p = legs[i].pick;
+    return p !== undefined && legs[i].options[p] ? [[i, [p]] as const] : [];
+  }).map(([i, o]) => [i, [...o]]));
+  if (mine.size > 0) alternatives.custom = restricted(mine, "custom");
+  return { ...main, alternatives };
+}
+
+/** 算一次。allow 有給的路段只能搭指定的走法（鍵是 request.legs 的第幾個，值是 options 的第幾個） */
+function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): PricingOutput {
   const { searchResults: data } = request;
   // 待確認的項目確認前不算（v3.11，決定 45）；還沒排的本來就不在 days 裡。原本的行程只拿來寫計算前提
   const itinerary = { ...request.itinerary, days: countableDays(request.itinerary.days) };
@@ -311,8 +398,17 @@ export function comparePlans(request: CompareRequest): PricingOutput {
   const guard = guardSearchResults(data);
   const blocked = data.passes.filter(p => guard.get(p.id)?.some(i => i.level === "block"));
   // 開車的路段（決定 51）不算車資、不算通票涵蓋：直接不放進比價。上面 legDays 照樣算它，那天才不會退回「搭 N 趟」
-  const legs = (request.legs ?? []).filter(l => !l.drive);
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency, reach: new Map() };
+  const originalLegs = request.legs ?? [];
+  const legIndex = new Map<LegInput, number>();
+  const legs = originalLegs.flatMap((l, i) => {
+    if (l.drive) return [];
+    const only = allow?.get(i);
+    // 走法的物件沿用同一個：涵蓋判斷的快取掛在上面，換了物件就要全部重算
+    const used = only ? { ...l, options: only.map(k => l.options[k]) } : l;
+    legIndex.set(used, i);
+    return [used];
+  });
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency, reach: new Map(), legIndex, originalLegs };
   indexGeoAreas(data);
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
@@ -420,6 +516,8 @@ export function comparePlans(request: CompareRequest): PricingOutput {
       ...fareCapNotes(data, baselineEval),
       ...estimatedLegNotes(ctx.legs),
     ],
+    alternatives: {},
+    legSupport: allow ? [] : buildLegSupport(prepared, ctx),
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
 }
@@ -1816,6 +1914,19 @@ function buildResult(a: BuildArgs): ComparisonResult {
     isBestValue: false,
     transportMinutes,
     fastestTransportMinutes,
+    legs: ev.legChoices.map(c => {
+      const leg = ctx.legIndex.get(c.leg)!;
+      const option = c.option && ctx.originalLegs[leg].options.indexOf(c.option);
+      // 查不到票價、又不是被通票免費涵蓋：付的錢是拿單程票價估的。查不到路線的段本來就是估的，也算
+      const free = !!c.coveredBy && c.cost === (c.fee ?? 0);
+      const fareUnknown = c.option ? c.option.steps.length > 0 && c.option.fare === undefined && !free : true;
+      return {
+        leg, paid: c.cost,
+        ...(option === undefined ? {} : { option }),
+        ...(c.coveredBy ? { coveredBy: c.coveredBy } : {}),
+        ...(fareUnknown ? { fareUnknown: true as const } : {}),
+      };
+    }),
     currency: a.currencyCode,
     price_total: ev.cost,
     tax_included: true,
@@ -1831,6 +1942,37 @@ function buildResult(a: BuildArgs): ComparisonResult {
     daily,
     windowChoices,
   };
+}
+
+/**
+ * 每段路的每種走法，單獨一張票能不能搭完（v3.37，決定 104）。
+ * 沒買的票也要標：旅客改搭高鐵後通票被拿掉，還是要看得出區域車原本可以用哪張票（2026-12-30 Camilla）。
+ * 那天根本用不到的票（只限週末、時段不合）不算；次數上限不看，因為那跟整趟怎麼用有關
+ */
+function buildLegSupport(prepared: PreparedPass[], ctx: EvalContext): LegSupport[] {
+  const scratch = new Set<string>();
+  const passes = prepared.filter(p => p.pass.transportCoverage);
+  return ctx.legs.filter(leg => leg.status === "ok").map(leg => {
+    const at = legTime(leg, ctx);
+    const usable = passes.filter(p => p.windows.some(w => inWindowOf(p, w, leg.dayIndex, at, ctx)));
+    return {
+      leg: ctx.legIndex.get(leg)!,
+      options: leg.options.map(option => {
+        const out = { covered: [] as string[], discounted: [] as string[], uncertain: [] as string[] };
+        if (option.steps.length === 0) return out;
+        for (const p of usable) {
+          const far = legReach(p.pass, leg, ctx) === "far";
+          const states = option.steps.map(step => (far
+            ? coversFarStep(p.pass, step, scratch, scratch, NONE_EXHAUSTED)
+            : coversStepCached(p.pass, step, scratch, scratch)));
+          if (states.some(x => x.state === "no")) continue;
+          const cut = states.some(x => x.state === "covered" && p.pass.transportCoverage!.rules[x.rule!].discount !== undefined);
+          (states.some(x => x.state === "uncertain") ? out.uncertain : cut ? out.discounted : out.covered).push(p.pass.id);
+        }
+        return out;
+      }),
+    };
+  });
 }
 
 /** 每一天的明細：景點門票、搭一趟車（合在一起）、查好的路段 */

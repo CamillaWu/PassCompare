@@ -26,7 +26,8 @@ import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/p
 import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
 import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
-import { explain } from "../lib/recommend/goals";
+import { applyPicks, buildLegViews, legKeys, optionKey } from "../lib/recommend/leg-view";
+import { compareWithCheap, explain, pickGoals } from "../lib/recommend/goals";
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
@@ -988,6 +989,66 @@ console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外�
   const outside: [string, string, number, number][] = [["科莫", "geo_ch", 45.8090, 9.0723], ["布魯塞爾", "geo_fr", 50.8357, 4.3365], ["慕尼黑", "geo_at", 48.1402, 11.5583], ["布拉提斯拉瓦", "geo_at", 48.1588, 17.1064], ["薩爾斯堡", "geo_de", 47.8128, 13.0457], ["文蒂米利亞", "geo_fr", 43.7927, 7.6098]];
   const leaked = outside.filter(([, id, lat, lng]) => place(id, lat, lng) === "inside").map(x => x[0]);
   check("國界：6 個隔壁國家的站都不算進來", leaked.length === 0, leaked.join("、"));
+}
+
+console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.16, 5.17］");
+{
+  // 羅馬 → 佛羅倫斯 → 威尼斯，用網站真的會用到的手寫火車。預期金額 2026-12-30 手算：
+  // 區域車兩段 €48.40 比 €39 的 Italia in Tour 貴，買票；只要有一段改高鐵，剩下那段單買就比票便宜，票要拿掉
+  const it = getLiveData("italy");
+  const end = (name: string, lat: number, lng: number) => ({ name, lat, lng });
+  const roma = end("Roma Termini", 41.9010, 12.5018), firenze = end("Firenze S. M. Novella", 43.7765, 11.2479), venezia = end("Venezia S. Lucia", 45.4413, 12.3211);
+  const leg = (day: number, i: number, from: typeof roma, to: typeof roma, pick?: number): LegInput => ({
+    dayIndex: day, fromName: from.name, toName: to.name, status: "ok", from, to, options: it.manualRoutes![i].options, ...(pick === undefined ? {} : { pick }),
+  });
+  const days = [1, 2].map(dayIndex => ({ dayIndex, items: [] as ItineraryDay["items"] }));
+  const trip = (p1?: number, p2?: number) => [leg(1, 0, roma, firenze, p1), leg(2, 1, firenze, venezia, p2)];
+  const out = run(it, days, undefined, trip());
+  const cheap = bestPlan(out.results)!;
+  const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 0.005;
+  const show = (r?: { price_total: number; transportMinutes?: number; passWindows: unknown[] }) => (r ? `${r.price_total}／${r.transportMinutes} 分鐘／${r.passWindows.length} 張票` : "沒有");
+  const { fast, balanced, custom } = out.alternatives;
+  check("最省錢照舊：買通票搭區域車 €39、519 分鐘", near(cheap.price_total, 39) && cheap.transportMinutes === 519, show(cheap));
+  check("最省時間：兩段都高鐵 €114、230 分鐘，不買通票", near(fast?.price_total, 114) && fast?.transportMinutes === 230 && fast.passWindows.length === 0, show(fast));
+  check("折衷：只有羅馬→佛羅倫斯換高鐵 €77.65、347 分鐘（多付 €38.65，不是車票差價 €29.25）", near(balanced?.price_total, 77.65) && balanced?.transportMinutes === 347 && balanced.passWindows.length === 0, show(balanced));
+  check("沒有自己選過，就沒有「你選的」", custom === undefined, show(custom));
+  check("每段路搭哪種車：最省錢是區域車（第 1 個），由 Italia in Tour 涵蓋", cheap.legs.map(l => l.option).join() === "1,1" && cheap.legs.every(l => l.paid === 0 && l.coveredBy?.join() === "pass_RAIL_ITA_IIT3"), JSON.stringify(cheap.legs));
+  check("每段路搭哪種車：最省時間是高鐵（第 0 個），自付 €55、€59", fast?.legs.map(l => `${l.option}:${l.paid}`).join() === "0:55,0:59", JSON.stringify(fast?.legs));
+
+  const mine = run(it, days, undefined, trip(1, 0));
+  check("自己把第二段改成高鐵：€84.75、402 分鐘，通票不划算了", near(mine.alternatives.custom?.price_total, 84.75) && mine.alternatives.custom?.transportMinutes === 402 && mine.alternatives.custom.passWindows.length === 0, show(mine.alternatives.custom));
+  check("自己選了車，其他方案的金額不變", near(bestPlan(mine.results)!.price_total, 39) && near(mine.alternatives.fast?.price_total, 114) && near(mine.alternatives.balanced?.price_total, 77.65), show(mine.alternatives.fast));
+  check("選的走法不存在（路線重查後變少）：當作沒選，不會壞掉", run(it, days, undefined, trip(9)).alternatives.custom === undefined);
+
+  const support = out.legSupport[0]?.options;
+  check("標籤：區域車標 Italia in Tour 可搭，高鐵不標（高鐵只有 Interrail 可搭）", !!support?.[1].covered.includes("pass_RAIL_ITA_IIT3") && !support[0].covered.includes("pass_RAIL_ITA_IIT3") && support[0].covered.length > 0 && support[0].covered.every(p => p.startsWith("pass_RAIL_IR_")), JSON.stringify(support));
+
+  // 查不到票價
+  // 區域車票價刻意設得比單程估價低，最省錢才會搭區域車
+  const noFare = trip().map(l => ({ ...l, options: l.options.map((o, i) => ({ ...o, fare: i === 0 ? undefined : 1 })) }));
+  const nf = run(it, days, undefined, noFare);
+  check("高鐵查不到票價：最省時間照列，但標出票價查不到；不拿來當折衷", !!nf.alternatives.fast?.legs.every(l => l.fareUnknown) && nf.alternatives.balanced === undefined, JSON.stringify(nf.alternatives.fast?.legs));
+
+  // 只差幾分鐘的市區路段：不列折衷
+  const small = run(it, days, undefined, trip().map(l => ({ ...l, options: [{ ...l.options[0], minutes: 20, fare: 5 }, { ...l.options[1], minutes: 25, fare: 2 }] })));
+  check("整趟少搭不到 30 分鐘：不列折衷", small.alternatives.balanced === undefined && small.alternatives.fast?.transportMinutes === 40, show(small.alternatives.fast));
+
+  // 畫面用的挑選與差價
+  const g = pickGoals(out.results, out.alternatives)!;
+  check("方案並排：最省錢、折衷、最省時間、最簡單", near(g.cheap.price_total, 39) && near(g.balanced?.price_total, 77.65) && near(g.fast?.price_total, 114) && !!g.simple);
+  const d = compareWithCheap(g.balanced!, g.cheap);
+  check("折衷寫「多付 €38.65、少搭 172 分鐘」", near(d.extra, 38.65) && d.saved === 172, JSON.stringify(d));
+  const gn = pickGoals(nf.results, nf.alternatives)!;
+  // 行程欄
+  const views = buildLegViews({ legs: trip(), plan: cheap, support: out.legSupport, data: it });
+  const v0 = views[legKeys(trip())[0]];
+  check("行程欄：亮起方案搭的區域車，寫已含的票名；高鐵不寫 Italia in Tour", v0.selected === 1 && v0.coveredBy.join() === "Italia in Tour 3 天" && v0.spread && v0.options[1].covered.some(n => n.startsWith("Italia in Tour")) && !v0.options[0].covered.some(n => n.startsWith("Italia in Tour")), JSON.stringify(v0));
+  check("同系列不同天數的票，標籤合成一個名字", v0.options[0].covered.length === new Set(v0.options[0].covered).size && v0.options[0].covered.length < support![0].covered.length, v0.options[0].covered.join("、"));
+  const twice = [...trip(), trip()[0]];
+  check("同一天同樣的路走兩次，選的車分開記", new Set(legKeys(twice)).size === 3);
+  const swapped = trip().map(l => ({ ...l, options: [...l.options].reverse() }));
+  check("路線重查後順序變了，選的還是同一種車", applyPicks(swapped, { [legKeys(trip())[0]]: optionKey(trip()[0].options[0]) })[0].pick === 1);
+  check("查不到票價時不說多付多少，只說少搭幾分鐘", compareWithCheap(gn.fast!, gn.cheap).extra === undefined && compareWithCheap(gn.fast!, gn.cheap).saved === 289);
 }
 
 console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值情報）［規則 4.15, 8.5］");

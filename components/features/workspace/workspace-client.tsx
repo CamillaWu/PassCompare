@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type CompareRequest, type ItineraryItem, type LegInput, type Lodging, type ResidencyZone } from "@/lib/types/schema";
-import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
+import { pickGoals, viewedPlan, type PlanView } from "@/lib/recommend/goals";
+import { applyPicks, buildLegViews, legKeys, optionKey, type LegView } from "@/lib/recommend/leg-view";
+import { bestPlan, compareCheapest, comparePlans } from "@/lib/algorithm/pricing-engine";
 import type { CompareDone, CompareJob } from "@/lib/algorithm/compare-worker";
 import { aiNoteOf, ResourceCard, stripAiNote, type ResourceData } from "@/components/features/discovery/resource-card";
 import { PassSeriesCard } from "@/components/features/discovery/pass-series-card";
@@ -80,13 +82,19 @@ interface EngineInput {
   hasItems: boolean;
   unscheduled: ItineraryItem[];
   residency?: ResidencyZone;
+  /** 旅客自己選的車（路段鍵 → 走法鍵） */
+  picks: Record<string, string>;
 }
 type Segment = EngineInput["segments"][number];
-interface Comparison { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }
+interface Comparison { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse;
+  /** 這次比價用的路段（跟引擎的編號對得上），行程欄要標每種車的票價與通票 */
+  legs: LegInput[];
+  /** 另外三個方案還在算 */
+  partial: boolean }
 
 /** 把畫面上的行程整理成每一段要丟給引擎的輸入。跟算分開，算的那一步才能搬到背景執行緒 */
 function prepareComparisons(input: EngineInput): { sg: Segment; request: CompareRequest }[] {
-  const { segments, legsByGroup, startDate, hasItems, unscheduled, residency } = input;
+  const { segments, legsByGroup, startDate, hasItems, unscheduled, residency, picks } = input;
   if (!hasItems) return [];
   return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
     const i = segments.indexOf(sg);
@@ -96,7 +104,7 @@ function prepareComparisons(input: EngineInput): { sg: Segment; request: Compare
       ...d,
       items: d.items.map(it => (it.type === "custom" && it.price !== undefined ? { ...it, price: Math.round(it.price * rate(d.dayIndex)! * 100) / 100 } : it)),
     })) : sg.days;
-    const legs = (legsByGroup[i] ?? []).map(l => (rate(l.dayIndex) === undefined ? l : {
+    const legs = applyPicks(legsByGroup[i] ?? [], picks).map(l => (rate(l.dayIndex) === undefined ? l : {
       ...l,
       options: l.options.map(o => (o.fare === undefined ? o : { ...o, fare: Math.round(o.fare * rate(l.dayIndex)! * 100) / 100 })),
     }));
@@ -114,15 +122,20 @@ function prepareComparisons(input: EngineInput): { sg: Segment; request: Compare
   });
 }
 
-/** 引擎算出來的結果包成畫面要的樣子。沒給 outputs 就當場算（第一次打開頁面、背景執行緒不能用時） */
-function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, outputs?: CompareDone["outputs"]): Comparison[] {
+/**
+ * 引擎算出來的結果包成畫面要的樣子。沒給 outputs 就當場算（第一次打開頁面、背景執行緒不能用時）。
+ * partial：只有主結果，最省時間、折衷、你選的之後再補
+ */
+function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, partial: boolean, outputs?: CompareDone["outputs"]): Comparison[] {
   return prepared.map(({ sg, request }, k) => {
-    const { results, assumptions, hints } = outputs?.[k] ?? comparePlans(request);
+    const { results, assumptions, hints, alternatives, legSupport } = outputs?.[k] ?? (partial ? compareCheapest : comparePlans)(request);
     return {
       name: sg.name,
       days: segmentDayLabel(sg),
       currency: sg.data.locationInfo.currencyCode,
       data: sg.data,
+      legs: request.legs ?? [],
+      partial,
       response: {
         meta: {
           contract_version: CONTRACT_VERSION,
@@ -134,6 +147,8 @@ function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, outp
         comparisonResults: results,
         assumptions,
         hints,
+        alternatives,
+        legSupport,
       },
     };
   });
@@ -481,7 +496,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     if (r) localStorage.setItem(RESIDENCY_KEY, r); else localStorage.removeItem(RESIDENCY_KEY);
     setResidencyState(r);
   };
-  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems, unscheduled, residency }), [segments, legsByGroup, startDate, hasItems, unscheduled, residency]);
+  // 旅客在行程欄自己選的車（決定 104）。只留在這次開著的頁面、不跟行程一起存：
+  // 路線是 Google、NAVITIME 即時查的，條款不准存，重開時班次也可能不一樣
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  // 每一段正在看哪個方案：行程欄亮哪種車、下面顯示哪個方案，兩邊用同一份才會連動
+  const [views, setViews] = useState<Record<string, PlanView>>({});
+  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems, unscheduled, residency, picks }), [segments, legsByGroup, startDate, hasItems, unscheduled, residency, picks]);
   const [paintedInput, setPaintedInput] = useState(engineInput);
   useEffect(() => {
     // requestAnimationFrame 在下一次畫面更新前執行，裡面再排 setTimeout，就一定在畫面更新之後
@@ -492,17 +512,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 比價在背景執行緒算（2026-12-12 Camilla 選乙）：倫敦、香港行程排滿時一次要好幾秒，在畫面這條算會整頁卡住。
   // 第一次（伺服器端與剛打開頁面）照舊直接算：那時行程很小，而且這樣打開頁面就有結果、不會先閃一下空白。
   // 之後每次改動丟給背景算，算的期間結果區留著上一次的；又改了就把還在算的那次丟掉，只算最後一次。
-  const [computed, setComputed] = useState(() => ({ input: paintedInput, comparisons: finishComparisons(prepareComparisons(paintedInput)) }));
+  const [computed, setComputed] = useState(() => ({ input: paintedInput, comparisons: finishComparisons(prepareComparisons(paintedInput), true), partial: true }));
+  // 主結果與補算會連著回來兩次；補算回來前這個 effect 不能因為 computed 變了又重丟一次，所以從 ref 讀
+  const computedRef = useRef(computed);
+  computedRef.current = computed;
   const workerRef = useRef<Worker | null>(null);
   const jobId = useRef(0);
   const busy = useRef(false);
   useEffect(() => () => { workerRef.current?.terminate(); workerRef.current = null; }, []);
   useEffect(() => {
-    if (paintedInput === computed.input) return;
+    // 第一次在畫面這條只算了主結果，也要丟給背景補另外三個方案
+    if (paintedInput === computedRef.current.input && !computedRef.current.partial) return;
     const prepared = prepareComparisons(paintedInput);
     const id = ++jobId.current;
     // 背景執行緒開不起來或中途出錯（很舊的瀏覽器、程式檔載入失敗）就退回在畫面這條算：慢，但一定有結果
-    const inline = () => { if (id === jobId.current) setComputed({ input: paintedInput, comparisons: finishComparisons(prepared) }); };
+    const inline = () => { if (id === jobId.current) setComputed({ input: paintedInput, comparisons: finishComparisons(prepared, false), partial: false }); };
     if (!prepared.length || typeof Worker === "undefined") { inline(); return; }
     // 上一次還沒算完才整條關掉重開：背景執行緒一次只能算一件事，不關的話新的要排在舊的後面等。
     // 閒著的就留著重複用，省掉每次重開、重新載入引擎的時間
@@ -515,15 +539,51 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     const worker = w;
     worker.onmessage = (e: MessageEvent<CompareDone>) => {
       if (e.data.id !== jobId.current) return;
-      busy.current = false;
-      setComputed({ input: paintedInput, comparisons: finishComparisons(prepared, e.data.outputs) });
+      if (!e.data.partial) busy.current = false;
+      setComputed({ input: paintedInput, comparisons: finishComparisons(prepared, e.data.partial, e.data.outputs), partial: e.data.partial });
     };
     worker.onerror = () => { worker.terminate(); if (workerRef.current === worker) workerRef.current = null; busy.current = false; inline(); };
     busy.current = true;
     const job: CompareJob = { id, requests: prepared.map(x => x.request) };
     worker.postMessage(job);
-  }, [paintedInput, computed.input]);
+  }, [paintedInput]);
   const comparisons = computed.comparisons;
+
+  // ---------- 選較快的車（規則 5.16、5.17，決定 104） ----------
+  const legViews = useMemo(() => Object.assign({}, ...comparisons.map(c => {
+    const goals = pickGoals(c.response.comparisonResults, c.response.alternatives);
+    if (!goals) return {};
+    const plan = viewedPlan(goals, c.response.comparisonResults, views[c.name]).plan;
+    const own = buildLegViews({ legs: c.legs, plan, support: c.response.legSupport, data: c.data });
+    return Object.fromEntries(Object.entries(own).map(([k, v]) => {
+      // 剛點完、新結果還沒算好時，先亮旅客點的那種車，不然會先跳回舊的再跳過去
+      const mine = views[c.name]?.goal === "custom" ? picks[k] : undefined;
+      const leg = mine === undefined ? undefined : c.legs[legKeys(c.legs).indexOf(k)];
+      const at = leg ? leg.options.findIndex(o => optionKey(o) === mine) : -1;
+      const v2 = at < 0 || at === v.selected ? v : { options: v.options, spread: v.spread, coveredBy: [], selected: at };
+      return [k, { ...v2, currency: c.currency }];
+    }));
+  })) as Record<string, LegView & { currency: string }>, [comparisons, views, picks]);
+
+  /** 旅客換了一段的車：沒改的段照正在看的方案，一起記下來，「你選的」才是一份完整的買法 */
+  const pickOption = useCallback((legKey: string, option: number) => {
+    const c = comparisons.find(x => legKeys(x.legs).includes(legKey));
+    if (!c) return;
+    const next: Record<string, string> = {};
+    legKeys(c.legs).forEach((k, i) => {
+      const o = k === legKey ? option : legViews[k]?.selected;
+      const picked = o === undefined ? undefined : c.legs[i].options[o];
+      if (picked) next[k] = optionKey(picked);
+    });
+    setPicks(prev => ({ ...prev, ...next }));
+    setViews(prev => ({ ...prev, [c.name]: { goal: "custom", picked: null } }));
+  }, [comparisons, legViews]);
+  const customShown = comparisons.some(c => views[c.name]?.goal === "custom");
+  const resetPicks = useCallback(() => {
+    setPicks({});
+    setViews(prev => Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, v.goal === "custom" ? { goal: "cheap" as const, picked: null } : v])));
+  }, []);
+  const setView = (name: string) => (v: PlanView) => setViews(prev => ({ ...prev, [name]: v }));
   // 超過半秒還沒算好才顯示「重新比價中」：大部分地區不到半秒，每改一下就閃一次字反而干擾
   const [comparing, setComparing] = useState(false);
   useEffect(() => {
@@ -1288,6 +1348,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 ticketInfo={ticketInfo}
                 formatPriceIn={fmtFor}
                 legs={legsByGroup.flat()}
+                legViews={legViews}
+                onPickOption={pickOption}
+                {...(customShown ? { onResetPicks: resetPicks } : {})}
                 onSetLodging={handleSetLodging}
                 hubs={[...new Map([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.hubs).map(h => [h.id, h])).values()]}
                 onSetEndpoint={setEndpoint}
@@ -1377,10 +1440,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  <div key={c.name}>
                    {/* 桌機直接展開明細（2026-12-01 Camilla 選甲）；手機維持精簡版＋全螢幕完整比較 */}
                    <div className="hidden lg:block">
-                     <FullCompare inline segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
+                     <FullCompare inline view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
                    </div>
                    <div className="lg:hidden">
                      <GoalResults
+                       view={views[c.name]}
+                       onView={setView(c.name)}
                        segment={c}
                        fmt={fmtFor(c.currency)}
                        showName={comparisons.length > 1}
@@ -1448,7 +1513,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
+        return c ? <FullCompare view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}

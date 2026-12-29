@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp, Car } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect } from "./endpoint-select";
@@ -15,6 +15,8 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { dropPosition, showsInsertLine } from "@/hooks/use-workspace-dnd";
 import { amountText } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { legKeys, type LegOptionView, type LegView } from "@/lib/recommend/leg-view";
 
 interface ItineraryBoardProps {
   days: ItineraryDay[];
@@ -25,6 +27,11 @@ interface ItineraryBoardProps {
   ticketNames?: Record<string, string>;
   /** 查好的路段（模組 5B） */
   legs?: LegInput[];
+  /** 每段路列出每種車、通票標籤、亮起正在看的方案搭的那種（規則 5.17，決定 104）。鍵是 legKeys */
+  legViews?: Record<string, LegView & { currency: string }>;
+  onPickOption?: (legKey: string, option: number) => void;
+  /** 旅客改過車才有：一下回到最省錢 */
+  onResetPicks?: () => void;
   onSetLodging?: (dayIndex: number, l: PickedLodging | undefined) => void;
   /** 可選的出發地／結束地（機場、主要車站）。決定 16：只能從清單選 */
   hubs?: Hub[];
@@ -317,8 +324,75 @@ function legOptions(leg: LegInput): string[] {
  * - 手機：收成一行「72 分・JR 快速 等 3 段 ›」，點了才展開起訖站與每種走法（2026-12-07 Camilla 選甲）。
  *   起訖站就是上下兩個項目，收合時省掉不會看不懂
  */
+const LegChoiceContext = createContext<{ viewOf: (leg: LegInput) => { key: string; view: LegView & { currency: string } } | undefined; onPick?: (key: string, option: number) => void }>({ viewOf: () => undefined });
+
+/** 一種車一格：車種、分鐘數、票價、哪張通票能搭。wide＝有得選，畫成可以點的格子 */
+function LegOptionRow({ o, on, view, onPick, boxed }: { o: LegOptionView; on: boolean; view: LegView & { currency: string }; onPick?: () => void; boxed: boolean }) {
+  const { fmtIn, fmt } = useContext(TicketInfoContext);
+  const money = fmtIn?.(view.currency) ?? fmt;
+  const [names, setNames] = useState(false);
+  const included = on && view.coveredBy.length > 0;
+  const usable = [...o.covered, ...o.discounted];
+  const chip = "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs";
+  const price = o.walk ? "不用錢" : included && view.paid !== undefined && o.fare !== undefined && view.paid < o.fare
+    ? <><s className="mr-1 text-slate-400">{money(o.fare)}</s>{money(view.paid)}</>
+    : included && view.paid !== undefined ? money(view.paid)
+    : o.fare === undefined ? <span className="text-xs text-slate-500">票價查不到{on && view.paid !== undefined ? `，先估 ${money(view.paid)}` : ""}</span> : money(o.fare);
+  return (
+    <div className={cn("text-sm", boxed && "rounded-lg border px-2.5 py-1.5", boxed && (on ? "border-teal-600 bg-teal-50" : "border-slate-200 bg-white"))}>
+      <button type="button" role={boxed ? "radio" : undefined} aria-checked={boxed ? on : undefined} disabled={!onPick} onClick={onPick}
+        className="flex w-full items-start gap-2 text-left">
+        {boxed && <span className={cn("mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2", on ? "border-4 border-teal-600 bg-white" : "border-slate-400")} />}
+        <span className="min-w-0 flex-1 text-slate-800"><span className={boxed ? "font-medium" : ""}>{o.label}</span> <span className="whitespace-nowrap">{o.minutes} 分鐘</span></span>
+        <span className="shrink-0 text-right text-slate-800" suppressHydrationWarning>{price}</span>
+      </button>
+      {!o.walk && (
+        <div className={cn("mt-0.5 flex flex-wrap items-center gap-1 text-xs text-slate-500", boxed && "pl-[22px]")}>
+          {included
+            ? view.coveredBy.map(n => <span key={n} className={cn(chip, "bg-teal-700 text-white")}><Ticket className="h-3 w-3 shrink-0" />已含在 {n}</span>)
+            : usable.length === 1
+              ? <span className={cn(chip, "border border-teal-200 bg-teal-50 text-teal-800")}><Ticket className="h-3 w-3 shrink-0" />{usable[0]} {o.covered.length ? "可搭" : "有折扣"}</span>
+              : usable.length > 1
+                ? <button type="button" onClick={() => setNames(v => !v)} aria-expanded={names} className={cn(chip, "border border-teal-200 bg-teal-50 text-teal-800")}>
+                    <Ticket className="h-3 w-3 shrink-0" />{usable.length} 種通票可搭{names ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                  </button>
+                : o.uncertain.length > 0 ? <span>不確定通票能不能搭（{o.uncertain.join("、")}）</span> : <span>沒有通票可搭，要另外買票</span>}
+          {names && !included && usable.length > 1 && <span className="basis-full text-slate-600">{[...o.covered, ...o.discounted.map(n => `${n}（有折扣）`)].join("、")}</span>}
+          {o.note && <span className="basis-full">{o.note}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 查好、也比過價的路段（規則 5.17）。時間差不多的走法只列搭的那種，其他收在「另有 N 種走法」 */
+function LegChoice({ leg, id, view }: { leg: LegInput; id: string; view: LegView & { currency: string } }) {
+  const { onPick } = useContext(LegChoiceContext);
+  const [more, setMore] = useState(false);
+  const all = view.options.length > 1 && (view.spread || more);
+  // 快的排前面還是慢的排前面：照分鐘數，跟以前「最快」在第一個一樣
+  const order = view.options.map((_, i) => i).sort((a, b) => view.options[a].minutes - view.options[b].minutes);
+  const list = all ? order : [view.selected ?? order[0]];
+  return (
+    <div className="ml-0 pl-2 md:ml-2 lg:ml-6 md:pl-0 py-1">
+      <p className="mb-1 flex items-start gap-1.5 text-sm text-slate-700"><Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />{leg.fromName} → {leg.toName}</p>
+      <div className={cn("space-y-1", !all && "pl-5")} role={all ? "radiogroup" : undefined} aria-label={all ? `${leg.fromName} 到 ${leg.toName} 搭哪種車` : undefined}>
+        {list.map(i => <LegOptionRow key={i} o={view.options[i]} on={i === view.selected} view={view} boxed={all} {...(all && onPick ? { onPick: () => onPick(id, i) } : {})} />)}
+      </div>
+      {view.options.length > 1 && !view.spread && (
+        <button type="button" onClick={() => setMore(v => !v)} aria-expanded={more} className="mt-0.5 pl-5 text-xs text-slate-500 underline">
+          {more ? "收起其他走法" : `另有 ${view.options.length - 1} 種走法`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function LegRow({ leg }: { leg: LegInput }) {
   const [open, setOpen] = useState(false);
+  const found = useContext(LegChoiceContext).viewOf(leg);
+  // 剛重查完、比價還沒跟上時，走法數量會對不上，先照舊的寫法顯示
+  if (found && leg.status === "ok" && found.view.options.length === leg.options.length) return <LegChoice leg={leg} id={found.key} view={found.view} />;
   // 開車的路段（決定 51）：沒查路線，只寫自駕、不算車資
   if (leg.drive) {
     return (
@@ -1127,7 +1201,7 @@ export function UnpricedNote({ days, className = "" }: { days: ItineraryDay[]; c
   );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice, formatPriceIn }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], legViews, onPickOption, onResetPicks, onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, formatPrice, formatPriceIn }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const scrollRoot = useRef<HTMLDivElement>(null);
   // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
@@ -1204,7 +1278,21 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
       dayActions.onRemoveDay(d);
     },
   };
+  const legChoice = useMemo(() => {
+    const keys = legKeys(legs);
+    const byLeg = new Map(legs.map((l, i) => [l, keys[i]]));
+    return {
+      viewOf: (l: LegInput) => {
+        const key = byLeg.get(l);
+        const view = key === undefined ? undefined : legViews?.[key];
+        return view ? { key: key!, view } : undefined;
+      },
+      ...(onPickOption ? { onPick: onPickOption } : {}),
+    };
+  }, [legs, legViews, onPickOption]);
+
   return (
+    <LegChoiceContext.Provider value={legChoice}>
     <SwipeContext.Provider value={{ openId: swipeOpenId, setOpenId: setSwipeOpenId, demoId, onDemoDone }}>
     <DraggingDayContext.Provider value={draggingDay}>
     <InsertAtContext.Provider value={insertAt}>
@@ -1225,6 +1313,9 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
                 {/* 桌機放左欄（2026-12-08 Camilla：右邊行程要盡量多顯示地點），這裡只給手機 */}
                 <UnpricedNote days={days} className="lg:hidden" />
                 <UnscheduledSection items={unscheduled} dayCount={days.length} ticketNames={ticketNames} />
+                {onResetPicks && (
+                    <p className="px-2 text-sm text-teal-700">你改過搭的車・<button type="button" onClick={onResetPicks} className="underline">回到最省錢</button></p>
+                )}
                 <SortableContext id="sortable-days" items={days.map(d => `daysort-${d.dayIndex}`)} strategy={verticalListSortingStrategy}>
                 {days.map((day, i) => (
                     <DayLane
@@ -1265,5 +1356,6 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     </InsertAtContext.Provider>
     </DraggingDayContext.Provider>
     </SwipeContext.Provider>
+    </LegChoiceContext.Provider>
   );
 }

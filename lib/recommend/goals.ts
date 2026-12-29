@@ -1,17 +1,18 @@
-import type { ComparisonResult, SearchResults } from "../types/schema";
+import type { Alternatives, ComparisonResult, SearchResults } from "../types/schema";
 import { bestPlan, isCrownable } from "../algorithm/pricing-engine";
 import { zhGroupName } from "./display-names";
 
 /**
- * E、F 站（2026-11-26 Camilla）：比價結果分三個固定目標，每個目標附「為什麼這樣買」。
+ * E、F 站（2026-11-26 Camilla）：比價結果分固定目標，每個目標附「為什麼這樣買」。
  * - 最省錢：引擎標的最划算；沒有（資料有疑點）就用總價最低的
- * - 最省時間：有查到路段（填了住宿或出發／結束車站）才算，搭車分鐘最少，同分挑便宜的；沒有就不給
+ * - 最省時間：每段路都搭最快的車，再挑最便宜的買法（決定 104 改的。以前只從「每段搭最便宜的車」的方案裡挑，高鐵永遠不會出現）
+ * - 折衷：部分路段換成較快的車，每少搭 1 分鐘多付最少錢的那個；你選的：旅客在行程欄自己選車（決定 104）
  * - 最簡單：要買的東西最少（通票張數＋另外買的門票張數；IC 卡刷的車不算），同樣多挑便宜的
- * - 最省時間、最簡單只從能被推薦的方案挑（isCrownable，2026-12-07 Camilla 選甲）；全部單買一定能被推薦，所以一定挑得到
+ * - 每個目標都只從能被推薦的方案挑（isCrownable，2026-12-07 Camilla 選甲）；全部單買一定能被推薦，所以一定挑得到
  * 句子裡的每個數字都來自引擎的 daily、passWindows、windowChoices，不另外算
  */
-export type GoalKey = "cheap" | "fast" | "simple";
-export const GOAL_LABEL: Record<GoalKey, string> = { cheap: "最省錢", fast: "最省時間", simple: "最簡單" };
+export type GoalKey = "custom" | "cheap" | "balanced" | "fast" | "simple";
+export const GOAL_LABEL: Record<GoalKey, string> = { custom: "你選的", cheap: "最省錢", balanced: "折衷", fast: "最省時間", simple: "最簡單" };
 
 export const BASELINE_ID = "baseline_pay_as_you_go";
 
@@ -34,9 +35,13 @@ export interface Goals {
   /** 沒有路段資料時是 undefined（畫面寫「地點不到兩個，或查不到路線，算不出搭車時間」） */
   fast?: ComparisonResult;
   simple: ComparisonResult;
+  /** 部分路段換成較快的車。沒有值得列的就沒有 */
+  balanced?: ComparisonResult;
+  /** 旅客在行程欄自己選過車才有 */
+  custom?: ComparisonResult;
 }
 
-export function pickGoals(results: ComparisonResult[]): Goals | null {
+export function pickGoals(results: ComparisonResult[], alternatives: Alternatives = {}): Goals | null {
   if (!results.length) return null;
   const byPrice = [...results].sort((a, b) => a.price_total - b.price_total);
   // 換匯合段差不多時沒有最划算（決定 52），取能當最划算裡最便宜的
@@ -44,13 +49,46 @@ export function pickGoals(results: ComparisonResult[]): Goals | null {
   // 有疑點的方案不推薦；萬一全部都有疑點（理論上全部單買不會），退回全部方案
   const ok = results.filter(isCrownable);
   const pool = ok.length ? ok : results;
-  const timed = pool.filter(r => r.transportMinutes !== undefined);
-  const fast = timed.length
-    ? [...timed].sort((a, b) => a.transportMinutes! - b.transportMinutes! || a.price_total - b.price_total)[0]
-    : undefined;
+  // 引擎沒給「最省時間」＝最省錢搭的已經是最快的車
+  const fast = alternatives.fast ?? (cheap.transportMinutes !== undefined ? cheap : undefined);
   const simple = [...pool].sort((a, b) => purchaseCount(a) - purchaseCount(b) || a.price_total - b.price_total)[0];
-  return { cheap, fast, simple };
+  return { cheap, fast, simple, balanced: alternatives.balanced, custom: alternatives.custom };
 }
+
+/**
+ * 跟最省錢比，多付多少、少搭幾分鐘（規則 5.16）。負的＝比較便宜／比較慢。
+ * 換了車、而且其中一邊查不到票價時不給 extra：那個金額是拿單程票價估的，高鐵會被說成只貴一點點
+ */
+export function compareWithCheap(r: ComparisonResult, cheap: ComparisonResult): { extra?: number; saved?: number } {
+  const unsure = r.legs.some(l => {
+    const c = cheap.legs.find(x => x.leg === l.leg);
+    if (!l.fareUnknown && !c?.fareUnknown) return false;
+    return !(l.fareUnknown && c?.fareUnknown && l.option === c.option);
+  });
+  return {
+    ...(unsure ? {} : { extra: r.price_total - cheap.price_total }),
+    ...(r.transportMinutes !== undefined && cheap.transportMinutes !== undefined ? { saved: cheap.transportMinutes - r.transportMinutes } : {}),
+  };
+}
+
+/** 正在看哪個方案：某個目標，或在比較表點了其他買法 */
+export interface PlanView { goal: GoalKey; picked: string | null }
+
+/** 正在看的方案。看的那個不在了（例如「你選的」還在算、行程改了）就退回最省錢 */
+export function viewedPlan(goals: Goals, results: ComparisonResult[], view?: PlanView): { goal: GoalKey; picked: string | null; plan: ComparisonResult } {
+  const other = view?.picked ? results.find(r => r.planId === view.picked) : undefined;
+  const goal = view && goals[view.goal] ? view.goal : "cheap";
+  return { goal, picked: other ? view!.picked : null, plan: other ?? goals[goal]! };
+}
+
+/** 兩個目標是不是同一個買法：同樣的票、同樣的車 */
+export function samePlan(a: ComparisonResult, b: ComparisonResult): boolean {
+  const key = (r: ComparisonResult) => JSON.stringify([r.price_total, r.passWindows, r.legs.map(l => [l.leg, l.option])]);
+  return key(a) === key(b);
+}
+
+/** 是不是「全部單買」：指定搭哪種車的方案 id 不一樣，看有沒有通票才準 */
+export const isBaseline = (r: ComparisonResult) => r.passWindows.length === 0;
 
 /** 通票的名稱：「氣候同行卡 短期券 (Climate Card)　3日券」→ 去掉括號英文 */
 export function passName(data: SearchResults, id: string): string {
@@ -85,7 +123,7 @@ function coveredSummary(r: ComparisonResult, passId: string): { text: string; va
  */
 export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: number) => string, cheapest?: ComparisonResult, all?: ComparisonResult[]): string[] {
   const out: string[] = [];
-  if (r.planId === BASELINE_ID) {
+  if (isBaseline(r)) {
     out.push("每一趟車、每一個景點都在現場單買，不買任何通票");
     // 全部單買最划算時，說明為什麼沒有通票划算：跟最接近的那個比
     const closest = (all ?? []).filter(x => x.planId !== BASELINE_ID).sort((a, b) => a.price_total - b.price_total)[0];
@@ -115,7 +153,7 @@ export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: numbe
     if (!wc.nextBest || wc.nextBest.value <= 0 || wc.chosen.value <= wc.nextBest.value) continue;
     out.push(`${passName(data, wc.passId)}放在${dayRange(wc.chosen.fromDay, wc.chosen.toDay)}涵蓋 ${fmt(wc.chosen.value)}，比放在${dayRange(wc.nextBest.fromDay, wc.nextBest.toDay)}（${fmt(wc.nextBest.value)}）多`);
   }
-  if (r.planId !== BASELINE_ID) {
+  if (!isBaseline(r)) {
     const paidDays = r.daily
       .map(d => ({ day: d.dayIndex, lines: d.lines.filter(l => l.paid > 0) }))
       .filter(d => d.lines.length)
@@ -127,8 +165,9 @@ export function explain(r: ComparisonResult, data: SearchResults, fmt: (n: numbe
     const rest = paidDays.slice(2).reduce((n, d) => n + d.total, 0);
     if (rest > 0) out.push(`其他天另外付 ${fmt(rest)}`);
   }
-  if (cheapest && cheapest.planId !== r.planId && r.price_total > cheapest.price_total) {
-    out.push(`比最省錢的買法多付 ${fmt(r.price_total - cheapest.price_total)}`);
+  if (cheapest && cheapest.planId !== r.planId) {
+    const { extra, saved } = compareWithCheap(r, cheapest);
+    if (extra !== undefined && extra > 0) out.push(`比最省錢的買法多付 ${fmt(extra)}${saved && saved > 0 ? `，少搭 ${saved} 分鐘` : ""}`);
   }
   return out;
 }
