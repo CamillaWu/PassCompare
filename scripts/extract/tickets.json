@@ -6370,5 +6370,649 @@
       }
     ],
     "fetched_at": "2026-12-16T15:05:00Z"
+  },
+  "lis_24h_cm": {
+    "name": "Lisboa 24h Carris/Metro 票",
+    "focus": "只填 24h CARRIS/METRO 成人票。價格填 2027 年適用的成人價；原文有分日期或年度時，把舊價寫進說明。卡片工本費另寫。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "car27",
+        "tier": "terms",
+        "name": "New Rates for 2027｜CARRIS",
+        "url": "https://www.carris.pt/en/discover/new-rates-for-2027/",
+        "file": "【F8 里斯本】Carris 2027 新票價公告（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "met27",
+        "tier": "terms",
+        "name": "New fares 2027｜Metropolitano de Lisboa",
+        "url": "https://www.metrolisboa.pt/en/2026/12/18/new-fares-2027/",
+        "file": "【F8 里斯本】Metro 2027 新票價公告（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "car",
+        "tier": "terms",
+        "name": "Occasional journeys（票價與使用規則）｜CARRIS",
+        "url": "https://www.carris.pt/en/buy/occasional-journeys-2/",
+        "file": "【F8 里斯本】Carris 票價與使用規則（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "met",
+        "tier": "terms",
+        "name": "Buy（購票與使用說明）｜Metropolitano de Lisboa",
+        "url": "https://www.metrolisboa.pt/en/buy/",
+        "file": "【F8 里斯本】Metro 購票與使用說明（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_24h_cmt": {
+    "name": "Lisboa 24h Carris/Metro/Transtejo 票",
+    "focus": "只填 24h CARRIS/METRO/TRANSTEJO 成人票；渡輪涵蓋的航線照原文寫。價格填 2027 年適用的成人價；原文有分日期或年度時，把舊價寫進說明。卡片工本費另寫。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "car27",
+        "tier": "terms",
+        "name": "New Rates for 2027｜CARRIS",
+        "url": "https://www.carris.pt/en/discover/new-rates-for-2027/",
+        "file": "【F8 里斯本】Carris 2027 新票價公告（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "met27",
+        "tier": "terms",
+        "name": "New fares 2027｜Metropolitano de Lisboa",
+        "url": "https://www.metrolisboa.pt/en/2026/12/18/new-fares-2027/",
+        "file": "【F8 里斯本】Metro 2027 新票價公告（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "car",
+        "tier": "terms",
+        "name": "Occasional journeys（票價與使用規則）｜CARRIS",
+        "url": "https://www.carris.pt/en/buy/occasional-journeys-2/",
+        "file": "【F8 里斯本】Carris 票價與使用規則（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "met",
+        "tier": "terms",
+        "name": "Buy（購票與使用說明）｜Metropolitano de Lisboa",
+        "url": "https://www.metrolisboa.pt/en/buy/",
+        "file": "【F8 里斯本】Metro 購票與使用說明（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_24h_cmcp": {
+    "name": "Lisboa 24h Carris/Metro/CP 票",
+    "focus": "只填 24h CARRIS/METRO/CP 成人票；國鐵涵蓋的線照原文寫。價格填 2027 年適用的成人價；原文有分日期或年度時，把舊價寫進說明。卡片工本費另寫。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "car27",
+        "tier": "terms",
+        "name": "New Rates for 2027｜CARRIS",
+        "url": "https://www.carris.pt/en/discover/new-rates-for-2027/",
+        "file": "【F8 里斯本】Carris 2027 新票價公告（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "met27",
+        "tier": "terms",
+        "name": "New fares 2027｜Metropolitano de Lisboa",
+        "url": "https://www.metrolisboa.pt/en/2026/12/18/new-fares-2027/",
+        "file": "【F8 里斯本】Metro 2027 新票價公告（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "car",
+        "tier": "terms",
+        "name": "Occasional journeys（票價與使用規則）｜CARRIS",
+        "url": "https://www.carris.pt/en/buy/occasional-journeys-2/",
+        "file": "【F8 里斯本】Carris 票價與使用規則（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "met",
+        "tier": "terms",
+        "name": "Buy（購票與使用說明）｜Metropolitano de Lisboa",
+        "url": "https://www.metrolisboa.pt/en/buy/",
+        "file": "【F8 里斯本】Metro 購票與使用說明（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "cp",
+        "tier": "terms",
+        "name": "24h Carris/Metro/CP pass｜CP",
+        "url": "https://www.cp.pt/info/en/w/24-hours-ticket",
+        "file": "【F8 里斯本】CP 24 小時票 Carris Metro CP 英文頁（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_mobicascais_day": {
+    "name": "MobiCascais 公車一日票",
+    "focus": "只填 Bilhete diário。App 與車上買的價格不同，兩個都要寫出來；效期怎麼算照原文。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "mobi",
+        "tier": "terms",
+        "name": "Tarifário e regulamento da rede MobiCascais",
+        "url": "https://mobi.cascais.pt/geral/tarifario-e-regulamento-do-sistema-tarifario-da-rede-mobicascais",
+        "file": "【F8 里斯本】MobiCascais 票價頁（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "casc",
+        "tier": "terms",
+        "name": "Tarifários da rede｜Câmara Municipal de Cascais",
+        "url": "https://www.cascais.pt/sub-area/tarifarios-da-rede",
+        "file": "【F8 里斯本】Cascais 市公車票價頁（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_card_24h": {
+    "name": "Lisboa Card 24 小時",
+    "focus": "只填 Lisboa Card 24 小時成人版。免費景點與折扣以服務清單為準，暫停開放與要預約的都要標；各頁寫的兌換期限如果不同，兩個都寫出來。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "lc",
+        "tier": "terms",
+        "name": "Lisboa Card 產品頁｜Turismo de Lisboa",
+        "url": "https://shop.visitlisboa.com/products/lisboa-card",
+        "file": "【F8 里斯本】Lisboa Card 產品頁（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "lcl",
+        "tier": "terms",
+        "name": "Lisboa Card Services List（2026-12 版）｜Turismo de Lisboa",
+        "url": "https://drive.google.com/file/d/1EQ_a1a_hyIuBoW2l_ZaOBlFQ6FXNh5R8/view",
+        "file": "【F8 里斯本】Lisboa Card 服務清單（官網原文 PDF 2026-12-30）.pdf"
+      },
+      {
+        "id": "lcg",
+        "tier": "terms",
+        "name": "Lisboa Card Guide（第 2～4、11、29 頁）｜Turismo de Lisboa",
+        "url": "https://drive.google.com/file/d/1tVnk8u0tN68_agKLV1XV3FH4PtIBRphQ/view",
+        "file": "【F8 里斯本】Lisboa Card 手冊（使用方式、辦公室、Jerónimos 與 Belém 預約）（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_card_48h": {
+    "name": "Lisboa Card 48 小時",
+    "focus": "只填 Lisboa Card 48 小時成人版。免費景點與折扣以服務清單為準，暫停開放與要預約的都要標；各頁寫的兌換期限如果不同，兩個都寫出來。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "lc",
+        "tier": "terms",
+        "name": "Lisboa Card 產品頁｜Turismo de Lisboa",
+        "url": "https://shop.visitlisboa.com/products/lisboa-card",
+        "file": "【F8 里斯本】Lisboa Card 產品頁（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "lcl",
+        "tier": "terms",
+        "name": "Lisboa Card Services List（2026-12 版）｜Turismo de Lisboa",
+        "url": "https://drive.google.com/file/d/1EQ_a1a_hyIuBoW2l_ZaOBlFQ6FXNh5R8/view",
+        "file": "【F8 里斯本】Lisboa Card 服務清單（官網原文 PDF 2026-12-30）.pdf"
+      },
+      {
+        "id": "lcg",
+        "tier": "terms",
+        "name": "Lisboa Card Guide（第 2～4、11、29 頁）｜Turismo de Lisboa",
+        "url": "https://drive.google.com/file/d/1tVnk8u0tN68_agKLV1XV3FH4PtIBRphQ/view",
+        "file": "【F8 里斯本】Lisboa Card 手冊（使用方式、辦公室、Jerónimos 與 Belém 預約）（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_card_72h": {
+    "name": "Lisboa Card 72 小時",
+    "focus": "只填 Lisboa Card 72 小時成人版。免費景點與折扣以服務清單為準，暫停開放與要預約的都要標；各頁寫的兌換期限如果不同，兩個都寫出來。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "lc",
+        "tier": "terms",
+        "name": "Lisboa Card 產品頁｜Turismo de Lisboa",
+        "url": "https://shop.visitlisboa.com/products/lisboa-card",
+        "file": "【F8 里斯本】Lisboa Card 產品頁（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "lcl",
+        "tier": "terms",
+        "name": "Lisboa Card Services List（2026-12 版）｜Turismo de Lisboa",
+        "url": "https://drive.google.com/file/d/1EQ_a1a_hyIuBoW2l_ZaOBlFQ6FXNh5R8/view",
+        "file": "【F8 里斯本】Lisboa Card 服務清單（官網原文 PDF 2026-12-30）.pdf"
+      },
+      {
+        "id": "lcg",
+        "tier": "terms",
+        "name": "Lisboa Card Guide（第 2～4、11、29 頁）｜Turismo de Lisboa",
+        "url": "https://drive.google.com/file/d/1tVnk8u0tN68_agKLV1XV3FH4PtIBRphQ/view",
+        "file": "【F8 里斯本】Lisboa Card 手冊（使用方式、辦公室、Jerónimos 與 Belém 預約）（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_feel_royal_palaces": {
+    "name": "Feel Sintra：Royal Palaces",
+    "focus": "只填個人票（Individual）。公車涵蓋哪幾條線、哪一段，介紹頁與列表頁說法不同就標不確定。價格用購票頁 2027 年日期的個人票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "p1186",
+        "tier": "terms",
+        "name": "Feel Sintra: Royal Palaces｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/viver-sintra-palacios-reais/1186/en",
+        "file": "【F8 里斯本】Feel Sintra Royal Palaces（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pdate",
+        "tier": "terms",
+        "name": "購票頁各日期票價｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Parques de Sintra 購票頁各日期票價（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "plist",
+        "tier": "terms",
+        "name": "Feel Sintra 列表頁｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Feel Sintra 列表頁（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pfaq",
+        "tier": "terms",
+        "name": "FAQs｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/plan-your-visit/faqs/",
+        "file": "【F8 里斯本】Parques de Sintra 常見問題（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pterm",
+        "tier": "terms",
+        "name": "General Conditions of Sale｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/general-conditions-of-sale/",
+        "file": "【F8 里斯本】Parques de Sintra 一般銷售條款（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pmob",
+        "tier": "terms",
+        "name": "Mobility in Sintra｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/mobilidade-em-sintra/1243/en",
+        "file": "【F8 里斯本】Mobility in Sintra（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_feel_royal_heritage": {
+    "name": "Feel Sintra：Royal Heritage",
+    "focus": "只填個人票（Individual）。公車涵蓋哪幾條線、哪一段，介紹頁與列表頁說法不同就標不確定。價格用購票頁 2027 年日期的個人票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "p1184",
+        "tier": "terms",
+        "name": "Feel Sintra: Royal Heritage｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/viver-sintra-heranca-real/1184/en",
+        "file": "【F8 里斯本】Feel Sintra Royal Heritage（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pdate",
+        "tier": "terms",
+        "name": "購票頁各日期票價｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Parques de Sintra 購票頁各日期票價（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "plist",
+        "tier": "terms",
+        "name": "Feel Sintra 列表頁｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Feel Sintra 列表頁（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pfaq",
+        "tier": "terms",
+        "name": "FAQs｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/plan-your-visit/faqs/",
+        "file": "【F8 里斯本】Parques de Sintra 常見問題（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pterm",
+        "tier": "terms",
+        "name": "General Conditions of Sale｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/general-conditions-of-sale/",
+        "file": "【F8 里斯本】Parques de Sintra 一般銷售條款（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pmob",
+        "tier": "terms",
+        "name": "Mobility in Sintra｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/mobilidade-em-sintra/1243/en",
+        "file": "【F8 里斯本】Mobility in Sintra（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_feel_sintra_biester": {
+    "name": "Feel Sintra：Sintra 宮＋Biester 宮",
+    "focus": "只填個人票（Individual）。公車涵蓋哪幾條線、哪一段，介紹頁與列表頁說法不同就標不確定。價格用購票頁 2027 年日期的個人票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "p1259",
+        "tier": "terms",
+        "name": "Biester Palace and Park + National Palace of Sintra｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/palacio-nacional-de-sintra-palacio-e-parque-biester/1259/en",
+        "file": "【F8 里斯本】Feel Sintra Biester 與 Sintra 宮（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pdate",
+        "tier": "terms",
+        "name": "購票頁各日期票價｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Parques de Sintra 購票頁各日期票價（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "plist",
+        "tier": "terms",
+        "name": "Feel Sintra 列表頁｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Feel Sintra 列表頁（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pfaq",
+        "tier": "terms",
+        "name": "FAQs｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/plan-your-visit/faqs/",
+        "file": "【F8 里斯本】Parques de Sintra 常見問題（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pterm",
+        "tier": "terms",
+        "name": "General Conditions of Sale｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/general-conditions-of-sale/",
+        "file": "【F8 里斯本】Parques de Sintra 一般銷售條款（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pmob",
+        "tier": "terms",
+        "name": "Mobility in Sintra｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/mobilidade-em-sintra/1243/en",
+        "file": "【F8 里斯本】Mobility in Sintra（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_feel_pena_biester": {
+    "name": "Feel Sintra：Pena 宮＋Biester 宮",
+    "focus": "只填個人票（Individual）。公車涵蓋哪幾條線、哪一段，介紹頁與列表頁說法不同就標不確定。價格用購票頁 2027 年日期的個人票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "p1261",
+        "tier": "terms",
+        "name": "Park and National Palace of Pena + Biester Palace｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/parque-e-palacio-nacional-da-pena-palacio-e-parque-biester/1261/en",
+        "file": "【F8 里斯本】Feel Sintra Pena 與 Biester（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pdate",
+        "tier": "terms",
+        "name": "購票頁各日期票價｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Parques de Sintra 購票頁各日期票價（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "plist",
+        "tier": "terms",
+        "name": "Feel Sintra 列表頁｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Feel Sintra 列表頁（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pfaq",
+        "tier": "terms",
+        "name": "FAQs｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/plan-your-visit/faqs/",
+        "file": "【F8 里斯本】Parques de Sintra 常見問題（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pterm",
+        "tier": "terms",
+        "name": "General Conditions of Sale｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/general-conditions-of-sale/",
+        "file": "【F8 里斯本】Parques de Sintra 一般銷售條款（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pmob",
+        "tier": "terms",
+        "name": "Mobility in Sintra｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/mobilidade-em-sintra/1243/en",
+        "file": "【F8 里斯本】Mobility in Sintra（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_feel_monserrate_biester": {
+    "name": "Feel Sintra：Monserrate 宮＋Biester 宮",
+    "focus": "只填個人票（Individual）。公車涵蓋哪幾條線、哪一段，介紹頁與列表頁說法不同就標不確定。價格用購票頁 2027 年日期的個人票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "p1263",
+        "tier": "terms",
+        "name": "Park and Palace of Monserrate + Biester Palace and Park｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/parque-e-palacio-de-monserrate-palacio-e-parque-biester/1263/en",
+        "file": "【F8 里斯本】Feel Sintra Monserrate 與 Biester（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pdate",
+        "tier": "terms",
+        "name": "購票頁各日期票價｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Parques de Sintra 購票頁各日期票價（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "plist",
+        "tier": "terms",
+        "name": "Feel Sintra 列表頁｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Feel Sintra 列表頁（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pfaq",
+        "tier": "terms",
+        "name": "FAQs｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/plan-your-visit/faqs/",
+        "file": "【F8 里斯本】Parques de Sintra 常見問題（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pterm",
+        "tier": "terms",
+        "name": "General Conditions of Sale｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/general-conditions-of-sale/",
+        "file": "【F8 里斯本】Parques de Sintra 一般銷售條款（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pmob",
+        "tier": "terms",
+        "name": "Mobility in Sintra｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/mobilidade-em-sintra/1243/en",
+        "file": "【F8 里斯本】Mobility in Sintra（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_sintra_natural_history": {
+    "name": "Sintra 宮＋Sintra 自然史博物館聯票",
+    "focus": "只填成人票。價格用購票頁 2027 年日期的成人票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "p1234",
+        "tier": "terms",
+        "name": "National Palace of Sintra + Sintra Natural History Museum｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/palacio-nacional-de-sintra-museu-de-historia-natural-de-sintra/1234/en",
+        "file": "【F8 里斯本】Sintra 宮與自然史博物館聯票（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pdate",
+        "tier": "terms",
+        "name": "購票頁各日期票價｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Parques de Sintra 購票頁各日期票價（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "pfaq",
+        "tier": "terms",
+        "name": "FAQs｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/plan-your-visit/faqs/",
+        "file": "【F8 里斯本】Parques de Sintra 常見問題（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pterm",
+        "tier": "terms",
+        "name": "General Conditions of Sale｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/general-conditions-of-sale/",
+        "file": "【F8 里斯本】Parques de Sintra 一般銷售條款（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_pena_trail": {
+    "name": "The Pena Trail（從鎮上走到山丘）",
+    "focus": "只填成人票。價格用購票頁 2027 年日期的成人票；不含的地方要寫出來。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "p1432",
+        "tier": "terms",
+        "name": "From the Town to the Hills: The Pena Trail｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/info/da-vila-a-serra-caminho-da-pena/1432/en",
+        "file": "【F8 里斯本】Pena Trail（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pdate",
+        "tier": "terms",
+        "name": "購票頁各日期票價｜Parques de Sintra",
+        "url": "https://bilheteira.parquesdesintra.pt/local/viver-sintra/1369/en",
+        "file": "【F8 里斯本】Parques de Sintra 購票頁各日期票價（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "pfaq",
+        "tier": "terms",
+        "name": "FAQs｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/plan-your-visit/faqs/",
+        "file": "【F8 里斯本】Parques de Sintra 常見問題（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "pterm",
+        "tier": "terms",
+        "name": "General Conditions of Sale｜Parques de Sintra",
+        "url": "https://www.parquesdesintra.pt/en/general-conditions-of-sale/",
+        "file": "【F8 里斯本】Parques de Sintra 一般銷售條款（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_bairro_museus_day": {
+    "name": "Bairro dos Museus 一日票（卡斯凱什）",
+    "focus": "只填可參觀全部館的一日票，不要讀單館票與 CP 聯票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "bm",
+        "tier": "terms",
+        "name": "Bilhética｜Bairro dos Museus",
+        "url": "https://bairrodosmuseus.cascais.pt/bilhetica",
+        "file": "【F8 里斯本】Bairro dos Museus 票價頁（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_oceanario_telecabine": {
+    "name": "Oceanário＋Telecabine 纜車聯票",
+    "focus": "只填成人聯票。兩個設施的使用期限不同，分開寫。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "oc",
+        "tier": "terms",
+        "name": "Oceanário de Lisboa + Cable Car｜Oceanário de Lisboa",
+        "url": "https://tickets.oceanario.pt/en/1548-online/9640-oceanario-de-lisboa-telecabine/info",
+        "file": "【F8 里斯本】Oceanário 與 Telecabine 聯票（官網畫面抄錄 2026-12-30）.html"
+      },
+      {
+        "id": "tel",
+        "tier": "terms",
+        "name": "Prices & Schedules｜Telecabine Lisboa",
+        "url": "https://www.telecabinelisboa.pt/Prices-Schedules",
+        "file": "【F8 里斯本】Telecabine 票價與時間（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_gulbenkian_all": {
+    "name": "Gulbenkian All Inclusive",
+    "focus": "只填 All Inclusive 成人票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "gul",
+        "tier": "terms",
+        "name": "Tickets｜Fundação Calouste Gulbenkian",
+        "url": "https://gulbenkian.pt/en/useful-information/tickets/",
+        "file": "【F8 里斯本】Gulbenkian 票價頁（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_museu_lisboa_joint": {
+    "name": "Museu de Lisboa 聯票",
+    "focus": "只填 Bilhete Conjunto，不要讀單館票。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "ml",
+        "tier": "terms",
+        "name": "Bilhete Conjunto｜Museu de Lisboa（BOL 官方售票）",
+        "url": "https://museudelisboa.bol.pt/Comprar/Cartoes/5844-8977-0-bilhete_conjunto_museu_de_lisboa-ml_palacio_pimenta/",
+        "file": "【F8 里斯本】Museu de Lisboa 聯票購票頁（官網原文 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_pack3": {
+    "name": "觀光局 3 館組合",
+    "focus": "只填成人（Adult）。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "k3",
+        "tier": "terms",
+        "name": "Pack 3 experiences 產品頁｜Turismo de Lisboa",
+        "url": "https://shop.visitlisboa.com/products/pack-3-experiences-lisbon-story-history-of-cod-fish-arch-rua-augusta",
+        "file": "【F8 里斯本】觀光局 3 館組合（官網原文 2026-12-30）.html"
+      },
+      {
+        "id": "k3p",
+        "tier": "terms",
+        "name": "Pack 3 experiences 票種價格｜Turismo de Lisboa",
+        "url": "https://shop.visitlisboa.com/products/pack-3-experiences-lisbon-story-history-of-cod-fish-arch-rua-augusta",
+        "file": "【F8 里斯本】觀光局 3 館組合票種價格（官網畫面抄錄 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_pack2_story_cod": {
+    "name": "觀光局 2 館組合：Story Centre＋鱈魚館",
+    "focus": "只填成人（Adult）。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "k2s",
+        "tier": "terms",
+        "name": "Pack 2 experiences: Lisbon Story + History of Cod Fish｜Turismo de Lisboa",
+        "url": "https://shop.visitlisboa.com/products/pack-2-experiences-lisbon-story-history-of-cod-fish",
+        "file": "【F8 里斯本】觀光局 2 館組合 Story Centre 與鱈魚館（官網畫面抄錄 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
+  },
+  "lis_pack2_cod_arch": {
+    "name": "觀光局 2 館組合：鱈魚館＋奧古斯塔拱門",
+    "focus": "只填成人（Adult）。沒寫清楚或頁面互相矛盾的規則標不確定，不要自己補。",
+    "files": [
+      {
+        "id": "k2a",
+        "tier": "terms",
+        "name": "Pack 2 experiences: History of Cod Fish + Arch in Rua Augusta｜Turismo de Lisboa",
+        "url": "https://shop.visitlisboa.com/products/pack-2-experiences-history-of-cod-fish-arch-in-rua-augusta",
+        "file": "【F8 里斯本】觀光局 2 館組合 鱈魚館與奧古斯塔拱門（官網畫面抄錄 2026-12-30）.html"
+      }
+    ],
+    "fetched_at": "2026-12-29T19:30:00Z"
   }
 }
