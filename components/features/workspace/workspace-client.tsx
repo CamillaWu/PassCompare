@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type CompareRequest, type ItineraryItem, type LegInput, type Lodging, type ResidencyZone } from "@/lib/types/schema";
-import { pickGoals, viewedPlan, type PlanView } from "@/lib/recommend/goals";
+import { pickGoals, totalText, viewedPlan, type PlanView } from "@/lib/recommend/goals";
 import { applyPicks, buildLegViews, legKeys, optionKey, type LegView } from "@/lib/recommend/leg-view";
 import { bestPlan, compareCheapest, comparePlans } from "@/lib/algorithm/pricing-engine";
 import type { CompareDone, CompareJob } from "@/lib/algorithm/compare-worker";
@@ -597,7 +597,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 少了它收到「價格不對」也查不出是哪個結果。金額用當地貨幣，不跟著畫面切成台幣，查官網才對得上
   const feedbackResult = useMemo(() => comparisons.map(c => {
     const best = bestPlan(c.response.comparisonResults);
-    return `${c.name}（${c.days}）：最省錢＝${best?.planName ?? "算不出"} ${best ? formatMoney(best.price_total, c.currency) : ""}`;
+    return `${c.name}（${c.days}）：最省錢＝${best?.planName ?? "算不出"} ${best ? totalText(best, n => formatMoney(n, c.currency)) : ""}`;
   }).join("\n"), [comparisons]);
   // 行程只附名稱與順序（使用者勾了才送）：不附住宿、座標、時間，夠重現比價就好
   const feedbackTrip = useMemo(() => itineraryDays.map(d => {
@@ -1046,7 +1046,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     const first = onlyCold ? undefined : comparisons[0];
     const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
     if (!first || !best) return "";
-    return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${fmtFor(first.currency)(best.price_total)}（${best.planName}）`;
+    return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${totalText(best, fmtFor(first.currency))}（${best.planName}）`;
   })();
 
   return (
@@ -1468,7 +1468,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {(() => {
         const first = onlyCold ? undefined : comparisons[0];
         const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
-        const fmtBest = best && first ? fmtFor(first.currency)(comparisons.length > 1 ? best.price_total : best.price_total) : "";
+        const fmtBest = best && first ? totalText(best, fmtFor(first.currency)) : "";
         const tabs = [
           { k: "find" as const, label: "找地點", Icon: SearchIcon },
           { k: "plan" as const, label: "行程", Icon: CalendarDays },

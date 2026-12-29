@@ -501,6 +501,8 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
     }
   }
 
+  addSwitchTo(results, candidates.map(c => ({ ev: c.ev, build: () => build(c) })), ctx);
+
   return {
     results,
     assumptions: [
@@ -520,6 +522,35 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
     legSupport: allow ? [] : buildLegSupport(prepared, ctx),
     hints: buildHints(prepared, ctx, winner?.price_total ?? baselineEval.cost, dayIndices, currencySymbol),
   };
+}
+
+/** 找改買哪張通票時，最多組幾個方案來看能不能推薦。組一個方案不便宜 */
+const MAX_SWITCH_TRIES = 40;
+
+/**
+ * 推薦的方案有長途車票查不到票價時，算出「車票合計超過多少，改買哪個方案比較省」（規則 4.22，決定 109）。
+ * 分界點＝那個方案的總價，減掉推薦方案扣掉估價後的總價；估的錢不能留在裡面，不然分界點會差一點點。
+ * 能搭最多段的優先：只搭其中一段的票，旅客還是得猜另一段多少錢
+ */
+function addSwitchTo(results: ComparisonResult[], candidates: { ev: Evaluation; build: () => ComparisonResult }[], ctx: EvalContext): void {
+  const top = bestPlan(results);
+  if (!top?.unpriced) return;
+  const missing = top.unpriced.legs;
+  const fits = candidates.flatMap(c => {
+    const left = c.ev.legChoices.filter(x => isUnpriced(x, ctx)).map(x => ctx.legIndex.get(x.leg)!);
+    // 多出別的查不到票價的段就比不出來
+    return left.length < missing.length && left.every(l => missing.includes(l)) ? [{ ...c, left }] : [];
+  }).sort((a, b) => a.left.length - b.left.length || a.ev.cost - b.ev.cost);
+  for (const f of fits.slice(0, MAX_SWITCH_TRIES)) {
+    const plan = f.build();
+    if (!isCrownable(plan)) continue;
+    const legs = missing.filter(l => !f.left.includes(l));
+    const estimated = top.legs.filter(l => legs.includes(l.leg)).reduce((s, l) => s + l.paid, 0);
+    top.unpriced.switchTo = { planId: plan.planId, passIds: plan.passWindows.map(w => w.passId), legs, above: plan.price_total - top.price_total + estimated };
+    // 提醒要改買的方案，「其他買法」裡一定要看得到
+    if (!results.some(r => r.planId === plan.planId)) results.push(plan);
+    return;
+  }
 }
 
 /** 給 API route 用的包裝。引擎本身是同步的純函式 */
@@ -774,7 +805,7 @@ function preparePass(
     for (const visit of ctx.visits) if (decide(visit).kind !== "none") extra.add(visit.at);
     if (pass.transportCoverage) {
       for (const leg of ctx.legs) {
-        if (leg.departMinute === undefined || !legCoverable(pass, leg)) continue;
+        if (leg.departMinute === undefined || !legCoverable(pass, leg, ctx)) continue;
         extra.add(absMinute(leg.dayIndex, leg.departMinute));
       }
     }
@@ -793,7 +824,9 @@ function preparePass(
   // 只看這張票自己能省多少，不跟其他票一起挑；寫進計算前提
   if (v.type === "flexible_days") {
     const prepared: PreparedPass = { pass, length, usable, windows: [], quota, decide };
-    const dayValue = new Map(dayIndices.map(d => [d, usable.get(d) === false ? 0 : windowValue(prepared, { from: d, to: d }, ctx)]));
+    const dayValue = new Map(dayIndices.map(d => [d, usable.get(d) === false ? 0
+      // 車票也要算（2026-12-30）：只看景點的話，Interrail 3 日票會漏掉只搭火車的那天，第二段火車變成自付
+      : windowValue(prepared, { from: d, to: d }, ctx) + legsValue(pass, { from: d, to: d }, ctx)]));
     windows = dayIndices.map(start => {
       const to = start + v.withinDays - 1;
       const rest = dayIndices
@@ -829,21 +862,25 @@ function hourlyWindow(startAt: number, hours: number, days: Day[]): Window {
   return { from, to: Math.max(from, ...reached), startAt, endAt };
 }
 
-/** 區間內被這張票整段涵蓋的路段值多少錢。只用來挑小時票的開卡時刻，不進金額 */
+/** 區間內被這張票整段涵蓋的路段值多少錢。只用來挑小時票的開卡時刻、任選天數票用在哪幾天，不進金額 */
 function legsValue(pass: Pass, w: Window, ctx: EvalContext): number {
   if (!pass.transportCoverage) return 0;
   let v = 0;
   for (const leg of ctx.legs) {
-    if (!dayIn(w, leg.dayIndex) || !inTime(w, legTime(leg, ctx)) || !inHoursOfUse(pass, legTime(leg, ctx), ctx) || !legCoverable(pass, leg)) continue;
+    if (!dayIn(w, leg.dayIndex) || !inTime(w, legTime(leg, ctx)) || !inHoursOfUse(pass, legTime(leg, ctx), ctx) || !legCoverable(pass, leg, ctx)) continue;
     v += Math.min(...leg.options.map(o => fareOf(leg, o, ctx)));
   }
   return v;
 }
 
-/** 這段路有沒有一種走法整段都被這張票涵蓋。只用來挑小時票的開卡時刻 */
-function legCoverable(pass: Pass, leg: LegInput): boolean {
+/** 這段路有沒有一種走法整段都被這張票涵蓋。只用來挑小時票的開卡時刻、任選天數票用在哪幾天 */
+function legCoverable(pass: Pass, leg: LegInput, ctx: EvalContext): boolean {
   if (leg.status !== "ok") return false;
-  return leg.options.some(o => o.steps.length > 0 && o.steps.every(step => coversStepCached(pass, step, new Set(), new Set()).state === "covered"));
+  // 長途段照主計算的判斷（規則 4.20），不然會把使用日浪費在其實搭不了的那天
+  const far = legReach(pass, leg, ctx) === "far";
+  return leg.options.some(o => o.steps.length > 0 && o.steps.every(step => (far
+    ? coversFarStep(pass, step, new Set(), new Set(), NONE_EXHAUSTED)
+    : coversStepCached(pass, step, new Set(), new Set())).state === "covered"));
 }
 
 /**
@@ -1416,6 +1453,18 @@ function fareOf(leg: LegInput, option: LegOption, ctx: EvalContext): number {
   return known.length ? Math.max(ctx.fare, Math.min(...known)) : ctx.fare;
 }
 
+/** 自付、長途、每一種車都查不到票價（規則 4.22）。還在查的不算：查到就會重算 */
+function isUnpriced(c: LegChoice, ctx: EvalContext): boolean {
+  return !c.coveredBy && noFareFound(c, ctx);
+}
+
+/** 長途段每一種車都查不到票價，不管有沒有被通票涵蓋：涵蓋的時候也說不出「單買要多少」 */
+function noFareFound(c: LegChoice, ctx: EvalContext): boolean {
+  if (c.leg.status === "pending" || !isLongLeg(c.leg)) return false;
+  if (c.option?.steps.length === 0) return false;
+  return !ctx.originalLegs[ctx.legIndex.get(c.leg)!].options.some(o => o.steps.length > 0 && o.fare !== undefined);
+}
+
 type LegReach = "near" | "far";
 function legReach(pass: Pass, leg: LegInput, ctx: EvalContext): LegReach {
   let perLeg = ctx.reach.get(pass);
@@ -1850,6 +1899,9 @@ function buildResult(a: BuildArgs): ComparisonResult {
   if (ev.legChoices.length > 0) {
     const lines = ev.legChoices.map(c => {
       const label = `第 ${c.leg.dayIndex} 天 ${c.leg.fromName}→${c.leg.toName}`;
+      // 規則 4.22：收據也不寫估的錢，旅客會當成真的票價
+      const unpricedLeg = isUnpriced(c, ctx);
+      if (!c.option && unpricedLeg) return `${label}：查不到大眾運輸，車票沒算進總價`;
       if (!c.option) {
         return c.leg.status === "pending"
           ? `${label}：交通時間更新中，暫以一趟 ${sym}${amountText(ctx.fare)} 估算`
@@ -1860,7 +1912,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       if (c.leg.estimatedFrom === "access") {
         const paidEst = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
           ? `由「${c.coveredBy.map(id => displayName(subset.find(p => p.pass.id === id)!.pass)).join("、")}」涵蓋`
-          : `自付 ${sym}${amountText(c.cost)}（估算）`;
+          : unpricedLeg ? "車票查不到票價，沒算進總價" : `自付 ${sym}${amountText(c.cost)}（估算）`;
         const maybeEst = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
         return `${label}：依景點到達路線估算 ${how}，時間不準，${paidEst}${maybeEst}`;
       }
@@ -1870,8 +1922,9 @@ function buildResult(a: BuildArgs): ComparisonResult {
       const paid = c.option.steps.length === 0 ? "不用錢" : c.coveredBy
         ? c.fee ? `由「${byNames}」涵蓋，另付訂位費 ${sym}${amountText(c.cost)}`
           : c.cost > 0 ? `用「${byNames}」打折，自付 ${sym}${amountText(c.cost)}` : `由「${byNames}」涵蓋`
+        : unpricedLeg ? "車票查不到票價，沒算進總價"
         : `自付 ${sym}${amountText(c.cost)}${c.option.fare === undefined ? "（估算）" : c.option.fareNote ? `（${c.option.fareNote}）` : ""}`;
-      const maybe = c.uncertainSaving ? `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）` : "";
+      const maybe = !c.uncertainSaving ? "" : unpricedLeg ? "，無法確定是否涵蓋" : `，無法確定是否涵蓋（可能再省 ${sym}${amountText(c.uncertainSaving)}）`;
       return `${label}：${how}，${c.option.minutes} 分鐘${slower}，${paid}${maybe}`;
     });
     const total = ev.legChoices.reduce((s, c) => s + c.cost, 0);
@@ -1889,7 +1942,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
     if (uncertainSavings > 0) {
       legFlags.push("COVERAGE_UNCERTAIN");
       flags.push("COVERAGE_UNCERTAIN");
-      warnings.push(`有 ${ev.legChoices.filter(c => c.uncertainSaving).length} 段交通無法確定是否涵蓋，已先算成自付。如果其實有涵蓋，可能再省 ${sym}${amountText(uncertainSavings)}，出發前請向業者確認`);
+      warnings.push(`有 ${ev.legChoices.filter(c => c.uncertainSaving).length} 段交通無法確定是否涵蓋，已先算成自付。如果其實有涵蓋，可能再省${ev.legChoices.some(c => c.uncertainSaving && isUnpriced(c, ctx)) ? "車票錢" : ` ${sym}${amountText(uncertainSavings)}`}，出發前請向業者確認`);
     }
     const scopeNotes = uncertainNotes;
     components.push({
@@ -1934,6 +1987,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
     return [{ passId: p.pass.id, chosen, ...(others[0] ? { nextBest: others[0] } : {}) }];
   });
 
+  const unpriced = ev.legChoices.filter(c => isUnpriced(c, ctx));
   const okChoices = ev.legChoices.filter(c => c.option);
   const transportMinutes = okChoices.length ? okChoices.reduce((s, c) => s + c.option!.minutes, 0) : undefined;
   const fastestTransportMinutes = okChoices.length ? okChoices.reduce((s, c) => s + (c.fastestMinutes ?? 0), 0) : undefined;
@@ -1957,6 +2011,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
         ...(fareUnknown ? { fareUnknown: true as const } : {}),
       };
     }),
+    ...(unpriced.length ? { unpriced: { legs: unpriced.map(c => ctx.legIndex.get(c.leg)!), estimated: unpriced.reduce((s, c) => s + c.cost, 0) } } : {}),
     currency: a.currencyCode,
     price_total: ev.cost,
     tax_included: true,
@@ -2031,6 +2086,7 @@ function buildDaily(ev: Evaluation, ctx: EvalContext, subset: PreparedPass[]): C
     push(c.leg.dayIndex, {
       kind: "leg", name: `${c.leg.fromName}→${c.leg.toName}`, single: Math.max(single, c.cost), paid: c.cost,
       ...(c.coveredBy ? { coveredBy: c.coveredBy.join("、") } : {}),
+      ...(noFareFound(c, ctx) ? { unpriced: true as const } : {}),
     });
   }
   // 封頂折回（v3.27）：記成負的一行，每天加起來才會等於總價
@@ -2294,7 +2350,7 @@ function buildAssumptions(
     list.push({
       key: "legs",
       label: "交通路段",
-      value: "路段由住宿（或選的起訖點）與景點順序自動產生，查最多 3 種走法（日本用 NAVITIME，其他地區用 Google Routes API），每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算；30 公里以上的路段改搭查得到票價的車，都查不到才用單程估，實際會貴很多",
+      value: "路段由住宿（或選的起訖點）與景點順序自動產生，查最多 3 種走法（日本用 NAVITIME，其他地區用 Google Routes API），每個方案各挑自付最少的。一種走法只要有一段沒被涵蓋，就付整趟的票價；沒有票價資料時以單程估算；30 公里以上的路段改搭查得到票價的車，都查不到時車票不算進總價，另外註明",
     });
     list.push({
       key: "coverage_scope",

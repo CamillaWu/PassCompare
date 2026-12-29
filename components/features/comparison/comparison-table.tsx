@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingDown, ExternalLink, AlertTriangle, Info, Lightbulb, ChevronDown } from "lucide-react";
 import { ComparisonComponent, ComparisonResult, CompareResponse, DataFlag, FLAG_MESSAGES, PurchaseQuote } from "@/lib/types/schema";
+import { totalText } from "@/lib/recommend/goals";
 import { cn } from "@/lib/utils";
 import { dropLatinParen } from "@/lib/recommend/display-names";
 import { formatTwd, toTwd, type FxRates } from "@/lib/fx";
@@ -194,9 +195,9 @@ function PlanCard({ plan, fmt, twd, defaultOpen, flat, originalOf }: { plan: Com
         <div className="flex items-center gap-1 shrink-0">
           <span className="flex flex-col items-end leading-tight">
             <span className="text-xl font-outfit font-bold text-slate-900" suppressHydrationWarning>
-              {fmt(plan.price_total)}
+              {totalText(plan, fmt)}
             </span>
-            {twd(plan.price_total) && <span className="text-xs text-slate-500">{twd(plan.price_total)}</span>}
+            {!plan.unpriced && twd(plan.price_total) && <span className="text-xs text-slate-500">{twd(plan.price_total)}</span>}
           </span>
           <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
         </div>
@@ -265,14 +266,15 @@ function PlanCard({ plan, fmt, twd, defaultOpen, flat, originalOf }: { plan: Com
                 <div className="text-slate-600 font-mono text-sm shrink-0 text-right" suppressHydrationWarning>
                   {/* 換算過的寫原價在前（Camilla 選甲：看得到哪裡是換算的，也對得上官網） */}
                   {originalOf?.(comp) && <span className="text-slate-500">{originalOf(comp)} <span className="text-teal-700">≈ </span></span>}
-                  {fmt(comp.subtotal)}
+                  {/* 路段那一列扣掉估的車票，加起來才等於下面的合計（規則 4.22） */}
+                  {plan.unpriced && comp.name.startsWith("交通路段") ? `${fmt(comp.subtotal - plan.unpriced.estimated)}＋${plan.unpriced.legs.length} 段車票` : fmt(comp.subtotal)}
                 </div>
               </div>
             );
           })}
           <div className="flex justify-between border-t pt-2 text-base font-bold">
             <span className="text-slate-600">合計</span>
-            <span className={plan.isBestValue ? "text-primary" : "text-slate-700"} suppressHydrationWarning>{fmt(plan.price_total)}</span>
+            <span className={plan.isBestValue ? "text-primary" : "text-slate-700"} suppressHydrationWarning>{totalText(plan, fmt)}</span>
           </div>
         </div>
       )}

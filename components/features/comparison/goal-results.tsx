@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Maximize2, Ticket } from "lucide-react";
-import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/types/schema";
+import type { ComparisonResult, CompareResponse, LegInput, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
-import { BASELINE_ID, compareWithCheap, explain, GOAL_LABEL, isBaseline, passName, pickGoals, purchaseText, samePlan, viewedPlan, type GoalKey, type PlanView } from "@/lib/recommend/goals";
+import { BASELINE_ID, comparable, compareWithCheap, explain, GOAL_LABEL, isBaseline, paidText, passName, pickGoals, purchaseText, samePlan, singleText, totalText, unpricedNote, viewedPlan, type GoalKey, type PlanView } from "@/lib/recommend/goals";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
 import { originalForLine, originalText } from "@/lib/multi-region";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -24,6 +24,8 @@ export interface SegmentResult {
   days: string;
   data: SearchResults;
   response: CompareResponse;
+  /** 這次比價用的路段：要寫出哪幾段車票查不到票價 */
+  legs: LegInput[];
   /** 最省時間、折衷、你選的還在算 */
   partial: boolean;
 }
@@ -77,6 +79,9 @@ function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }:
     if (g !== "cheap" && samePlan(r, goals.cheap)) return "跟最省錢一樣";
     if (g === "simple") return purchaseText(r);
     if (g !== "cheap") return versusCheap(r, goals.cheap, fmt);
+    // 車票沒算齊時不能說單買最划算，下面的提醒會寫超過多少改買通票（規則 4.22）
+    if (r.unpriced) return `${r.passWindows.length ? "" : "全部單買，"}有車票查不到票價`;
+    if (baseline && !comparable(baseline, r)) return "";
     return baseline && baseline.price_total > r.price_total ? `比全部單買省 ${fmt(baseline.price_total - r.price_total)}` : "全部單買最划算";
   };
   return (
@@ -94,7 +99,7 @@ function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }:
             <span className="flex flex-wrap items-baseline gap-x-3 md:block">
               <span className="w-16 text-sm font-semibold text-slate-700 md:block md:w-auto md:text-xs md:font-normal md:text-slate-500">{GOAL_LABEL[g]}</span>
               <span className={cn("text-base font-semibold leading-tight md:block md:text-xl", r ? "text-slate-900" : "text-slate-400 md:text-base")} suppressHydrationWarning>
-                {r ? fmt(r.price_total) : waiting ? "計算中…" : "算不準"}
+                {r ? totalText(r, fmt) : waiting ? "計算中…" : "算不準"}
               </span>
               {r?.transportMinutes !== undefined && <span className="whitespace-nowrap text-sm text-slate-600">搭車 {r.transportMinutes} 分鐘</span>}
             </span>
@@ -119,22 +124,24 @@ function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }:
 }
 
 /** 一個買法的結論與原因 */
-function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all }: {
-  plan: ComparisonResult; data: SearchResults; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number; all: ComparisonResult[];
+function PlanSummary({ plan, data, legs, fmt, cheapest, baseline, max, all }: {
+  plan: ComparisonResult; data: SearchResults; legs: LegInput[]; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number; all: ComparisonResult[];
 }) {
   // 指定搭哪種車的方案（最省時間、折衷、你選的）：主結果的「全部單買」搭的是別種車，拿來比省多少沒有意義，改跟最省錢比
   const swapped = plan.planId.includes("@");
   const reasons = explain(plan, data, fmt, swapped ? undefined : cheapest, swapped ? [] : all);
-  const diff = baseline ? baseline.price_total - plan.price_total : 0;
+  const diff = baseline && comparable(baseline, plan) ? baseline.price_total - plan.price_total : 0;
+  const missingFare = unpricedNote(plan, data, legs, fmt);
   const title = isBaseline(plan) ? "全部單買" : plan.passWindows.map(w => passName(data, w.passId)).join("＋");
   return (
     <div>
       <p className="text-[15px] lg:text-base font-semibold text-slate-900 leading-snug">{title}</p>
       <p className={cn("text-base mt-0.5", diff > 0 && !swapped ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>
-        總共 {fmt(plan.price_total)}
+        總共 {totalText(plan, fmt)}
         {swapped ? `，跟最省錢比：${versusCheap(plan, cheapest, fmt)}` : plan.planId !== BASELINE_ID && (diff > 0 ? `，比全部單買省 ${fmt(diff)}` : diff < 0 ? `，比全部單買貴 ${fmt(-diff)}` : "")}
       </p>
-      {plan.uncertainSavings ? <p className="text-sm text-amber-700 mt-0.5">有些路段不確定有沒有涵蓋，可能再省 {fmt(plan.uncertainSavings)}</p> : null}
+      {missingFare && <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900" suppressHydrationWarning>{missingFare}</p>}
+      {plan.uncertainSavings ? <p className="text-sm text-amber-700 mt-0.5">有些路段不確定有沒有涵蓋，可能再省{plan.unpriced ? "車票錢" : ` ${fmt(plan.uncertainSavings)}`}</p> : null}
       {reasons.length > 0 && (
         <>
           <p className="text-sm font-semibold text-slate-700 mt-3">為什麼這樣買</p>
@@ -159,7 +166,7 @@ export function GoalResults({ segment, fmt, showName, onExpand, view, onView }: 
       {showName && <h3 className="text-base font-semibold text-slate-800">{segment.days}・{segment.name}</h3>}
       <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} data={segment.data} fmt={fmt} onPick={setGoal} partial={segment.partial} />
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <PlanSummary plan={plan} data={segment.data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} />
+        <PlanSummary plan={plan} data={segment.data} legs={segment.legs} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} />
         <button onClick={onExpand} className="mt-3 inline-flex items-center gap-1 text-base font-medium text-teal-700 hover:underline">
           <Maximize2 className="w-3.5 h-3.5" />看完整比較（每天的明細、其他買法）
         </button>
@@ -236,7 +243,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
         <div className="md:hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
           {rows.map(r => {
             const on = r.planId === plan.planId;
-            const diff = baseline ? baseline.price_total - r.price_total : 0;
+            const diff = baseline && comparable(baseline, r) ? baseline.price_total - r.price_total : 0;
             return (
               <button key={r.planId} onClick={() => setPicked(r.planId)} className={cn("flex w-full items-center justify-between gap-3 px-4 py-3 text-left", on && "bg-teal-50")}>
                 <span className="min-w-0">
@@ -246,7 +253,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                   {goalOf(r).length > 0 && <span className="mt-0.5 flex gap-1">{goalOf(r).map(t => <span key={t} className="rounded bg-teal-100 px-1.5 text-xs text-teal-800">{t}</span>)}</span>}
                 </span>
                 <span className="shrink-0 text-right" suppressHydrationWarning>
-                  <span className="block text-base font-semibold text-slate-900">{fmt(r.price_total)}</span>
+                  <span className="block text-base font-semibold text-slate-900">{totalText(r, fmt)}</span>
                   {r.planId !== BASELINE_ID && diff !== 0 && <span className={cn("block text-xs", diff > 0 ? "text-teal-700" : "text-slate-500")}>{diff > 0 ? `省 ${fmt(diff)}` : `貴 ${fmt(-diff)}`}</span>}
                 </span>
               </button>
@@ -285,7 +292,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
               {rows.map(r => {
                 const on = r.planId === plan.planId;
                 const tags = goalOf(r);
-                const diff = baseline ? baseline.price_total - r.price_total : 0;
+                const diff = baseline && comparable(baseline, r) ? baseline.price_total - r.price_total : 0;
                 return (
                   <tr
                     key={r.planId}
@@ -303,7 +310,8 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                     </td>
                     {/* 通票的天數：每張通票固定佔一行，用到的那幾天連成一條；沒用到的天留空，各天才對得齊 */}
                     {dayIdx.map(d => {
-                      const paid = r.daily.find(x => x.dayIndex === d)?.lines.reduce((n, l) => n + l.paid, 0) ?? 0;
+                      const lines = r.daily.find(x => x.dayIndex === d)?.lines ?? [];
+                      const paid = lines.reduce((n, l) => n + l.paid, 0);
                       return (
                         <td key={d} className="px-0 py-2">
                           {layout.lanes(r).map((lane, li) => {
@@ -327,13 +335,13 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                             );
                           })}
                           <div className={cn("px-3 text-xs", paid ? "text-slate-700" : "text-slate-400")} suppressHydrationWarning>
-                            {paid ? `另付 ${fmt(paid)}` : "—"}
+                            {paid ? `另付 ${paidText(lines, fmt)}` : "—"}
                           </div>
                         </td>
                       );
                     })}
                     <td className={cn("sticky right-0 z-10 px-4 py-3 text-right", on ? "bg-teal-50" : "bg-white")}>
-                      <p className="font-semibold text-slate-900" suppressHydrationWarning>{fmt(r.price_total)}</p>
+                      <p className="font-semibold text-slate-900" suppressHydrationWarning>{totalText(r, fmt)}</p>
                       {r.planId !== BASELINE_ID && diff !== 0 && (
                         <p className={cn("text-xs", diff > 0 ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>{diff > 0 ? `省 ${fmt(diff)}` : `貴 ${fmt(-diff)}`}</p>
                       )}
@@ -352,7 +360,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
           <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-5">
               {picked && <p className="mb-2 text-sm text-teal-700">正在看其他買法・<button className="underline" onClick={() => setPicked(null)}>回到{GOAL_LABEL[goal]}</button></p>}
-              <PlanSummary plan={plan} data={data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} />
+              <PlanSummary plan={plan} data={data} legs={segment.legs} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} />
             </div>
             {passes.length > 0 && (
               <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
@@ -384,7 +392,6 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
             <div className="mt-2 divide-y divide-slate-100 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2">
               {plan.daily.map(d => {
                 const paid = d.lines.reduce((n, l) => n + l.paid, 0);
-                const single = d.lines.reduce((n, l) => n + l.single, 0);
                 return (
                   <div key={d.dayIndex} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5">
                     <div>
@@ -393,14 +400,14 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                         {d.lines.map((l, i) => (
                           <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
                             {/* 封頂折回（v3.27）是負的一行，寫「折回」不寫「單買」。倫敦、紐約上線前不會出現，版面到時再給甲乙丙 */}
-                            {l.name}：{l.kind === "fare_cap" ? `折回 ${fmt(-l.paid)}` : l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
+                            {l.name}：{l.kind === "fare_cap" ? `折回 ${fmt(-l.paid)}` : l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、")  : l.unpriced ? "車票查不到票價" : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
                           </li>
                         ))}
                       </ul>
                     </div>
                     <div className="text-right" suppressHydrationWarning>
-                      <p className="text-base text-slate-900">{paid ? `另付 ${fmt(paid)}` : "不用另外付"}</p>
-                      <p className="text-xs text-slate-400">全部單買 {fmt(single)}</p>
+                      <p className="text-base text-slate-900">{paid ? `另付 ${paidText(d.lines, fmt)}` : "不用另外付"}</p>
+                      <p className="text-xs text-slate-400">全部單買 {singleText(d.lines, fmt)}</p>
                     </div>
                   </div>
                 );
