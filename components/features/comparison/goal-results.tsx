@@ -4,7 +4,9 @@ import { useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Maximize2, Ticket } from "lucide-react";
 import type { ComparisonResult, CompareResponse, LegInput, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
-import { BASELINE_ID, comparable, compareWithCheap, explain, GOAL_LABEL, isBaseline, paidText, passName, pickGoals, purchaseText, samePlan, singleText, totalText, unpricedNote, viewedPlan, type GoalKey, type PlanView } from "@/lib/recommend/goals";
+import { BASELINE_ID, cardLabel, comparable, compareWithCheap, explain, GOAL_LABEL, isBaseline, paidText, passName, pickGoals, planCards, singleText, totalText, unpricedNote, viewedPlan, type GoalKey, type PlanView } from "@/lib/recommend/goals";
+import { dailyLegKeys } from "@/lib/recommend/leg-view";
+import { LegLine, type LegViewShown } from "@/components/features/legs/leg-choice";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
 import { originalForLine, originalText } from "@/lib/multi-region";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -13,7 +15,7 @@ import { originalGroupName } from "@/lib/recommend/display-names";
 
 /**
  * E、F 站比價結果（2026-11-26 Camilla 看草圖決定）：
- * - 固定目標（最省錢、折衷、最省時間、最簡單，自己選過車再加「你選的」），點了看那個目標的買法
+ * - 最多三張方案卡（最省錢、折衷、最省時間，買法一樣的合併；自己換過車再加「你選的」），點了看那張的買法
  * - 每個買法都有「為什麼這樣買」，數字全部來自引擎
  * - 其他買法點了一樣看得到原因與每天的明細
  * - 金額只顯示一種幣別，畫面上可以切換（fmt 由外面給）
@@ -44,6 +46,7 @@ interface Props extends ViewProps {
   onExpand: () => void;
 }
 
+/** 完整比較表每一列標的目標 */
 const GOALS: GoalKey[] = ["custom", "cheap", "balanced", "fast", "simple"];
 
 function goalState(segment: SegmentResult, { view, onView }: ViewProps) {
@@ -73,11 +76,13 @@ function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }:
   goals: NonNullable<ReturnType<typeof pickGoals>>; goal: GoalKey; picked: string | null; baseline?: ComparisonResult;
   data: SearchResults; fmt: (n: number) => string; onPick: (g: GoalKey) => void; partial: boolean;
 }) {
-  // 折衷、你選的有才列；最省時間一定列，算不出來要說明為什麼
-  const shown = GOALS.filter(g => goals[g] || g === "fast");
+  // 較快的方案還在算時，引擎先拿最省錢頂著：不能先寫「最省錢，也最省時間」，另外放一張「計算中」
+  const waiting = partial && goals.fast !== undefined;
+  const cards: { goal: GoalKey; goals: GoalKey[]; label: string; plan?: ComparisonResult }[] =
+    planCards(waiting ? { ...goals, fast: undefined } : goals).map(c => ({ ...c, label: cardLabel(c) }));
+  // 算不出搭車時間也要列一張，說明為什麼沒有「最省時間」
+  if (waiting || !goals.fast) cards.push({ goal: "fast", goals: ["fast"], label: GOAL_LABEL.fast });
   const subOf = (g: GoalKey, r: ComparisonResult) => {
-    if (g !== "cheap" && samePlan(r, goals.cheap)) return "跟最省錢一樣";
-    if (g === "simple") return purchaseText(r);
     if (g !== "cheap") return versusCheap(r, goals.cheap, fmt);
     // 車票沒算齊時不能說單買最划算，下面的提醒會寫超過多少改買通票（規則 4.22）
     if (r.unpriced) return `${r.passWindows.length ? "" : "全部單買，"}有車票查不到票價`;
@@ -86,18 +91,15 @@ function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }:
   };
   return (
     <div className="grid gap-2 md:grid-flow-col md:auto-cols-fr" role="tablist">
-      {shown.map(g => {
-        // 另外三個還在算時，不能先寫「最省時間跟最省錢一樣」
-        const waiting = g === "fast" && partial && goals.fast !== undefined;
-        const r = waiting ? undefined : goals[g];
-        const on = !picked && g === goal;
+      {cards.map(({ goal: g, goals: all, label, plan: r }) => {
+        const on = !picked && all.includes(goal) && !!r;
         return (
           <button key={g} role="tab" aria-selected={on} onClick={() => r && onPick(g)} disabled={!r}
             className={cn("flex flex-col items-start justify-start rounded-xl border px-3 py-2 text-left transition-colors md:px-4 md:py-3",
               on ? "border-teal-600 bg-teal-50 ring-1 ring-teal-600" : "border-slate-200 bg-white hover:border-slate-300",
               !r && "cursor-default bg-slate-50")}>
             <span className="flex flex-wrap items-baseline gap-x-3 md:block">
-              <span className="w-16 text-sm font-semibold text-slate-700 md:block md:w-auto md:text-xs md:font-normal md:text-slate-500">{GOAL_LABEL[g]}</span>
+              <span className="min-w-16 text-sm font-semibold text-slate-700 md:block md:text-xs md:font-normal md:text-slate-500">{label}</span>
               <span className={cn("text-base font-semibold leading-tight md:block md:text-xl", r ? "text-slate-900" : "text-slate-400 md:text-base")} suppressHydrationWarning>
                 {r ? totalText(r, fmt) : waiting ? "計算中…" : "算不準"}
               </span>
@@ -107,7 +109,7 @@ function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }:
               {r ? subOf(g, r) : waiting ? "正在比較快的車" : "地點不到兩個，或查不到路線，算不出搭車時間"}
             </span>
             {/* 通票用有票券圖示的標籤，跟火車名稱分得開（2026-12-30 Camilla） */}
-            {r && g !== "simple" && r.passWindows.length > 0 && (
+            {r && r.passWindows.length > 0 && (
               <span className="mt-1 flex flex-wrap gap-1">
                 {r.passWindows.map(w => (
                   <span key={w.passId} className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-xs text-teal-800">
@@ -196,7 +198,9 @@ function laneLayout(rows: ComparisonResult[]): { lanes: (r: ComparisonResult) =>
 }
 
 /** 整個畫面寬度的完整比較 */
-export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyNote, onClose, inline, showName, view, onView }: ViewProps & {
+export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyNote, onClose, inline, showName, view, onView, legViews, onPickOption }: ViewProps & {
+  /** 每段路搭哪班車、能換成什麼（規則 5.17）；跟行程欄同一份 */
+  legViews: Record<string, LegViewShown>; onPickOption: (legKey: string, option: number) => void;
   segment: SegmentResult; fmt: (n: number) => string; onClose?: () => void;
   /** 手機全螢幕：幣別小按鈕跟「購買前請以官網為準」同一行、靠右（2026-12-07 Camilla：放金額旁會隨字數換行跑版）。
    * moneyNote 是匯率出處這類補充，收進 ⓘ，點了才展開，不佔一行 */
@@ -392,17 +396,25 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
             <div className="mt-2 divide-y divide-slate-100 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2">
               {plan.daily.map(d => {
                 const paid = d.lines.reduce((n, l) => n + l.paid, 0);
+                const legKeysOfDay = dailyLegKeys(d);
                 return (
                   <div key={d.dayIndex} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5">
                     <div>
                       <p className="text-base font-medium text-slate-800">第 {d.dayIndex} 天</p>
                       <ul className="mt-0.5 space-y-0.5 text-xs">
-                        {d.lines.map((l, i) => (
-                          <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
+                        {d.lines.map((l, i) => {
+                          const key = legKeysOfDay[i];
+                          const leg = key === undefined ? undefined : legViews[key];
+                          // 查到路線的路段：寫搭哪班車、幾分鐘，在這裡就能換車，不用滑回行程欄
+                          if (key !== undefined && leg) {
+                            const title = l.name.replace("→", " → ");
+                            return <li key={i} className="py-0.5"><span className="block text-slate-500">{title}</span><LegLine id={key} title={title} view={leg} fmt={fmt} onPick={onPickOption} /></li>;
+                          }
+                          return <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
                             {/* 封頂折回（v3.27）是負的一行，寫「折回」不寫「單買」。倫敦、紐約上線前不會出現，版面到時再給甲乙丙 */}
-                            {l.name}：{l.kind === "fare_cap" ? `折回 ${fmt(-l.paid)}` : l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、")  : l.unpriced ? "車票查不到票價" : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
-                          </li>
-                        ))}
+                            {l.name}：{l.kind === "fare_cap" ? `折回 ${fmt(-l.paid)}` : l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : l.unpriced ? "車票查不到票價" : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
+                          </li>;
+                        })}
                       </ul>
                     </div>
                     <div className="text-right" suppressHydrationWarning>

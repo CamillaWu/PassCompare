@@ -1012,5 +1012,344 @@ export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTe
     "radiusM": 300
    }
   ]
+ },
+ "nishitetsu_tenjin_yanagawa": {
+  "note": "西鐵天神大牟田線 福岡（天神）～柳川",
+  "stations": [
+   {
+    "nameInTerms": "西鉄福岡（天神）",
+    "lat": 33.58943,
+    "lng": 130.39938,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "薬院",
+    "lat": 33.58191,
+    "lng": 130.40181,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西鉄平尾",
+    "lat": 33.5738,
+    "lng": 130.40631,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高宮",
+    "lat": 33.56687,
+    "lng": 130.41501,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大橋",
+    "lat": 33.55909,
+    "lng": 130.42681,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "井尻",
+    "lat": 33.55222,
+    "lng": 130.44301,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "雑餉隈",
+    "lat": 33.54727,
+    "lng": 130.46238,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "桜並木",
+    "lat": 33.54469,
+    "lng": 130.46656,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "春日原",
+    "lat": 33.53795,
+    "lng": 130.47311,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "白木原",
+    "lat": 33.52857,
+    "lng": 130.48281,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "下大利",
+    "lat": 33.52249,
+    "lng": 130.48919,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "都府楼前",
+    "lat": 33.51164,
+    "lng": 130.50801,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西鉄二日市",
+    "lat": 33.50214,
+    "lng": 130.51788,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "紫",
+    "lat": 33.49603,
+    "lng": 130.52256,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "朝倉街道",
+    "lat": 33.48403,
+    "lng": 130.5326,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "桜台",
+    "lat": 33.47161,
+    "lng": 130.54242,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "筑紫",
+    "lat": 33.46281,
+    "lng": 130.55296,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "津古",
+    "lat": 33.44644,
+    "lng": 130.56557,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "三国が丘",
+    "lat": 33.43668,
+    "lng": 130.56317,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "三沢",
+    "lat": 33.42281,
+    "lng": 130.56037,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大保",
+    "lat": 33.41146,
+    "lng": 130.55812,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西鉄小郡",
+    "lat": 33.39637,
+    "lng": 130.55365,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "端間",
+    "lat": 33.37888,
+    "lng": 130.55083,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "味坂",
+    "lat": 33.35296,
+    "lng": 130.54059,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "宮の陣",
+    "lat": 33.32935,
+    "lng": 130.53093,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "櫛原",
+    "lat": 33.3195,
+    "lng": 130.52433,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西鉄久留米",
+    "lat": 33.31226,
+    "lng": 130.52105,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "花畑",
+    "lat": 33.30586,
+    "lng": 130.51504,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "聖マリア病院前",
+    "lat": 33.30214,
+    "lng": 130.5104,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "津福",
+    "lat": 33.29653,
+    "lng": 130.49775,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "安武",
+    "lat": 33.28654,
+    "lng": 130.48934,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大善寺",
+    "lat": 33.27044,
+    "lng": 130.47406,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "三潴",
+    "lat": 33.25603,
+    "lng": 130.46947,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "犬塚",
+    "lat": 33.24732,
+    "lng": 130.46287,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大溝",
+    "lat": 33.22694,
+    "lng": 130.44979,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "八丁牟田",
+    "lat": 33.20887,
+    "lng": 130.43752,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "蒲池",
+    "lat": 33.18994,
+    "lng": 130.42287,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "矢加部",
+    "lat": 33.17386,
+    "lng": 130.41587,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西鉄柳川",
+    "lat": 33.16511,
+    "lng": 130.41924,
+    "radiusM": 300
+   }
+  ]
+ },
+ "nishitetsu_dazaifu": {
+  "note": "西鐵太宰府線 全線",
+  "stations": [
+   {
+    "nameInTerms": "西鉄二日市",
+    "lat": 33.50214,
+    "lng": 130.51788,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西鉄五条",
+    "lat": 33.51105,
+    "lng": 130.52606,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "太宰府",
+    "lat": 33.51834,
+    "lng": 130.5312,
+    "radiusM": 300
+   }
+  ]
+ },
+ "nishitetsu_amagi": {
+  "note": "西鐵甘木線 全線",
+  "stations": [
+   {
+    "nameInTerms": "宮の陣",
+    "lat": 33.32897,
+    "lng": 130.53075,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "五郎丸",
+    "lat": 33.33047,
+    "lng": 130.53994,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "学校前",
+    "lat": 33.3363,
+    "lng": 130.54749,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "古賀茶屋",
+    "lat": 33.34359,
+    "lng": 130.56699,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "北野",
+    "lat": 33.34537,
+    "lng": 130.58273,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大城",
+    "lat": 33.35099,
+    "lng": 130.60782,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "金島",
+    "lat": 33.35324,
+    "lng": 130.62309,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大堰",
+    "lat": 33.37222,
+    "lng": 130.62406,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "本郷",
+    "lat": 33.38484,
+    "lng": 130.62883,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上浦",
+    "lat": 33.39871,
+    "lng": 130.63715,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "馬田",
+    "lat": 33.40754,
+    "lng": 130.64067,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "甘木",
+    "lat": 33.41826,
+    "lng": 130.65479,
+    "radiusM": 300
+   }
+  ]
  }
 };

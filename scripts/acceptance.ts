@@ -26,9 +26,10 @@ import { isFoodOrShop } from "../lib/places/place-kind";
 import { servingAttraction, servingHint, matchAttraction, distM } from "../lib/places/same-place";
 import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
 import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
+import { perkList, perkOfferText } from "../lib/recommend/pass-perks";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
-import { applyPicks, buildLegViews, legKeys, optionKey } from "../lib/recommend/leg-view";
-import { comparable, compareWithCheap, explain, pickGoals, totalText, unpricedNote } from "../lib/recommend/goals";
+import { applyPicks, buildLegViews, dailyLegKeys, legKeys, optionKey } from "../lib/recommend/leg-view";
+import { cardLabel, comparable, compareWithCheap, explain, pickGoals, planCards, totalText, unpricedNote } from "../lib/recommend/goals";
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
@@ -300,6 +301,9 @@ console.log("\n折扣算進價格（v3.22 決定 58，2026-12-09 Camilla 選乙�
   const tp = (n: string) => tOut.results.find(r => r.planName.includes(n) && !r.planName.includes("＋"));
   check("全國通票：火車免費、火車＋纜車整段照 5 折算（寧可少算）＝ 300 ＋ 50", tp("全國通票")?.price_total === 350, `實際 ${tp("全國通票")?.price_total}`);
   check("半價交通卡：兩段都 5 折 ＝ 50 ＋ 100 ＋ 50", tp("半價交通卡")?.price_total === 200, `實際 ${tp("半價交通卡")?.price_total}`);
+  // 換車小視窗的標籤（規則 5.17）：只打折的票寫「有折扣」，不能寫「可搭」，不然會以為不用再付錢
+  const s0 = tOut.legSupport[0]?.options[0];
+  check("標籤：火車免費的票算可搭，半價卡只算有折扣［規則 5.17］", s0?.covered.join() === "pass_TEST_STP" && s0.discounted.join() === "pass_TEST_HFC", JSON.stringify(s0));
   check("路段收據寫「打折，自付」", JSON.stringify(tp("半價交通卡")).includes("打折，自付"));
 }
 
@@ -858,6 +862,8 @@ console.log("\nv3.33 地理範圍：上下車站座標在不在範圍內（決�
   check("下車站在範圍外（水原）：那段自付", legPart(out)?.subtotal === 1500 && !legPart(out)?.flags.includes("COVERAGE_UNCERTAIN"), JSON.stringify(legPart(out)));
   const nearEdge = plan([bus(A, B), bus(A, edge)]);
   check("一站在邊界附近：不確定，先自付、列可能再省", legPart(nearEdge)?.subtotal === 1500 && nearEdge?.uncertainSavings === 1500 && legPart(nearEdge)!.details.some(d => d.includes("邊界附近")), JSON.stringify([nearEdge?.uncertainSavings, legPart(nearEdge)?.details]));
+  const edgeOption = run(data, days, undefined, [bus(A, edge)]).legSupport[0]?.options[0];
+  check("標籤：條款判斷不了的票寫不確定，不算可搭［規則 5.17］", edgeOption?.uncertain.includes("pass_TRN_TEST_GEO") === true && edgeOption.covered.length === 0, JSON.stringify(edgeOption));
   const noCoord = plan([bus(A, B), bus(A, { name: "沒座標的站" })]);
   check("一站沒有座標：不確定", noCoord?.uncertainSavings === 1500 && legPart(noCoord)!.details.some(d => d.includes("沒有座標")), JSON.stringify(legPart(noCoord)?.details));
   const inHole = plan([bus(A, B), bus(A, hole)]);
@@ -1085,7 +1091,7 @@ console.log("\n長途段每一種車都查不到票價：總價寫「＋N 段車
   check("有一種車查得到票價：照規則 4.21，不寫＋車票", !bestPlan(run(it, days, undefined, [leg(1, 0, roma, firenze, [undefined, 25.75])]).results)!.unpriced);
 }
 
-console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.16, 5.17］");
+console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.1, 5.16, 5.17］");
 {
   // 羅馬 → 佛羅倫斯 → 威尼斯，用網站真的會用到的手寫火車。預期金額 2026-12-30 手算：
   // 區域車兩段 €48.40 比 €39 的 Italia in Tour 貴，買票；只要有一段改高鐵，剩下那段單買就比票便宜，票要拿掉
@@ -1129,17 +1135,39 @@ console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.16
 
   // 畫面用的挑選與差價
   const g = pickGoals(out.results, out.alternatives)!;
-  check("方案並排：最省錢、折衷、最省時間、最簡單", near(g.cheap.price_total, 39) && near(g.balanced?.price_total, 77.65) && near(g.fast?.price_total, 114) && !!g.simple);
+  const cards = planCards(g);
+  check("最多三張方案卡：最省錢、折衷、最省時間，沒有「最簡單」", cards.map(c => `${c.goal}:${c.plan.price_total}`).join() === "cheap:39,balanced:77.65,fast:114", cards.map(cardLabel).join("／"));
+  // 只有一種車：三個目標都是同一個買法，合併成一張（2026-12-30 Camilla 的截圖：三張卡都是 NT$7,156）
+  const only = run(it, days, undefined, trip().map(l => ({ ...l, options: [l.options[0]] })));
+  const onlyCards = planCards(pickGoals(only.results, only.alternatives)!);
+  check("買法都一樣：合併成一張，寫「最省錢，也最省時間、最簡單」", onlyCards.length === 1 && cardLabel(onlyCards[0]) === "最省錢，也最省時間、最簡單", onlyCards.map(cardLabel).join("／"));
+  const mineCards = planCards(pickGoals(mine.results, mine.alternatives)!);
+  check("自己換過車：多一張「你選的」，排最前面", mineCards.map(cardLabel).join("／") === "你選的／最省錢／折衷／最省時間", mineCards.map(cardLabel).join("／"));
+  const back = run(it, days, undefined, trip(1, 1));
+  const backCards = planCards(pickGoals(back.results, back.alternatives)!);
+  check("自己選的跟最省錢一樣：不多一張，亮最省錢那張", backCards.length === 3 && backCards[0].goal === "cheap" && backCards[0].goals.includes("custom") && cardLabel(backCards[0]) === "最省錢", backCards.map(cardLabel).join("／"));
   const d = compareWithCheap(g.balanced!, g.cheap);
   check("折衷寫「多付 €38.65、少搭 172 分鐘」", near(d.extra, 38.65) && d.saved === 172, JSON.stringify(d));
   const gn = pickGoals(nf.results, nf.alternatives)!;
   // 行程欄
-  const views = buildLegViews({ legs: trip(), plan: cheap, support: out.legSupport, data: it });
+  const views = buildLegViews({ legs: trip(), plan: cheap, goals: g, support: out.legSupport, data: it });
   const v0 = views[legKeys(trip())[0]];
-  check("行程欄：亮起方案搭的區域車，寫已含的票名；高鐵不寫 Italia in Tour", v0.selected === 1 && v0.coveredBy.join() === "Italia in Tour 3 天" && v0.spread && v0.options[1].covered.some(n => n.startsWith("Italia in Tour")) && !v0.options[0].covered.some(n => n.startsWith("Italia in Tour")), JSON.stringify(v0));
+  check("行程欄：亮起方案搭的區域車，寫已含的票名；高鐵不寫 Italia in Tour", v0.selected === 1 && v0.coveredBy.join() === "Italia in Tour 3 天" && v0.options[1].covered.some(n => n.startsWith("Italia in Tour")) && !v0.options[0].covered.some(n => n.startsWith("Italia in Tour")), JSON.stringify(v0));
   check("同系列不同天數的票，標籤合成一個名字", v0.options[0].covered.length === new Set(v0.options[0].covered).size && v0.options[0].covered.length < support![0].covered.length, v0.options[0].covered.join("、"));
+  const choicesOf = (v: typeof v0) => v.choices.map(c => `${c.option}:${c.goals.join("+")}`).join();
+  const v1 = views[legKeys(trip())[1]];
+  check("換車只列三個方案搭的車，寫是哪個方案：第一段折衷和最省時間都搭高鐵", choicesOf(v0) === "1:cheap,0:balanced+fast" && choicesOf(v1) === "1:cheap+balanced,0:fast", `${choicesOf(v0)}｜${choicesOf(v1)}`);
+  // 多一種又慢又貴的車，三個方案都不會搭
+  const three = trip().map(l => ({ ...l, options: [...l.options, { ...l.options[1], minutes: 400, fare: 80 }] }));
+  const o3 = run(it, days, undefined, three);
+  const v3 = buildLegViews({ legs: three, plan: bestPlan(o3.results)!, goals: pickGoals(o3.results, o3.alternatives)!, support: o3.legSupport, data: it })[legKeys(three)[0]];
+  check("三個方案都沒用到的車不列", v3.options.length === 3 && v3.choices.length === 2 && !v3.choices.some(c => c.option === 2), choicesOf(v3));
+  check("只有一種車：沒得換", Object.values(buildLegViews({ legs: trip().map(l => ({ ...l, options: [l.options[0]] })), plan: bestPlan(only.results)!, goals: pickGoals(only.results, only.alternatives)!, support: only.legSupport, data: it })).every(v => v.choices.length === 1));
   const twice = [...trip(), trip()[0]];
   check("同一天同樣的路走兩次，選的車分開記", new Set(legKeys(twice)).size === 3);
+  const tw = bestPlan(run(it, days, undefined, twice).results)!;
+  const k2 = legKeys(twice);
+  check("「每天用了什麼」每段路對得到行程欄的同一段，走兩次的也分得開", tw.daily.flatMap(d => dailyLegKeys(d)).filter(Boolean).sort().join() === [...k2].sort().join(), JSON.stringify(tw.daily.map(d => dailyLegKeys(d))));
   const swapped = trip().map(l => ({ ...l, options: [...l.options].reverse() }));
   check("路線重查後順序變了，選的還是同一種車", applyPicks(swapped, { [legKeys(trip())[0]]: optionKey(trip()[0].options[0]) })[0].pick === 1);
   check("查不到票價時不說多付多少，只說少搭幾分鐘", compareWithCheap(gn.fast!, gn.cheap).extra === undefined && compareWithCheap(gn.fast!, gn.cheap).saved === 289);
@@ -1174,6 +1202,15 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   check("西鐵 1 日券：博多↔太宰府↔天神（福岡地區）西鐵巴士涵蓋", legPart(ntIn)?.subtotal === 0 && !ntIn?.uncertainSavings, JSON.stringify([ntIn?.uncertainSavings, legPart(ntIn)?.details]));
   const ntOut = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("bus", "西鉄バス", hakata, dazaifuSt, 700), step("bus", "西鉄バス", tenjin, kokura, 1350)]);
   check("西鐵 1 日券：天神→小倉（北九州不在條款寫的地區）自付", legPart(ntOut)?.subtotal === 1350 && !ntOut?.uncertainSavings, JSON.stringify([ntOut?.uncertainSavings, legPart(ntOut)?.details]));
+  // 西鐵 1 日券的電車（2026-12-30 重讀核對）：條款寫「天神～柳川之間每一站、太宰府線、甘木線」，以前只有兩端站名、整段算不確定，
+  // 這張票的電車永遠只列「可能再省」。補齊站名後要能確定算涵蓋；柳川以南與別家鐵路照舊自付
+  const ntTenjin = { name: "西鉄福岡（天神）", lat: 33.5887, lng: 130.3995 }, ntDazaifu = { name: "太宰府", lat: 33.5190, lng: 130.5316 }, ntYanagawa = { name: "西鉄柳川", lat: 33.1652, lng: 130.4195 }, ntOhashi = { name: "大橋", lat: 33.5594, lng: 130.4267 }, ntOmuta = { name: "大牟田", lat: 33.0303, lng: 130.4436 }, ntKurume = { name: "西鉄久留米", lat: 33.3126, lng: 130.5212 };
+  const ntRail = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("rail", "西日本鉄道", ntTenjin, ntDazaifu, 420), step("rail", "西日本鉄道", ntDazaifu, ntYanagawa, 690), step("rail", "西日本鉄道", ntYanagawa, ntTenjin, 870), step("rail", "西日本鉄道", ntOhashi, ntKurume, 560)]);
+  check("西鐵 1 日券：天神→太宰府→柳川→天神、大橋→久留米的西鐵電車確定涵蓋", legPart(ntRail)?.subtotal === 0 && !ntRail?.uncertainSavings, JSON.stringify([ntRail?.uncertainSavings, legPart(ntRail)?.details]));
+  const ntSouth = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("rail", "西日本鉄道", ntTenjin, ntDazaifu, 420), step("rail", "西日本鉄道", ntTenjin, ntOmuta, 1040)]);
+  check("西鐵 1 日券：天神→大牟田（柳川以南不在條款範圍）自付", legPart(ntSouth)?.subtotal === 1040 && !ntSouth?.uncertainSavings, JSON.stringify([ntSouth?.uncertainSavings, legPart(ntSouth)?.details]));
+  const ntJr = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("rail", "西日本鉄道", ntTenjin, ntDazaifu, 420), step("rail", "九州旅客鉄道", ntOhashi, ntKurume, 760)]);
+  check("西鐵 1 日券：同一段改搭 JR 九州照舊自付", legPart(ntJr)?.subtotal === 760, JSON.stringify([ntJr?.uncertainSavings, legPart(ntJr)?.details]));
   const takayamaSt = { name: "高山濃飛バスセンター", lat: 36.141, lng: 137.251 }, hidaNoSato = { name: "飛騨の里", lat: 36.1318, lng: 137.2345 }, hirayu = { name: "平湯温泉", lat: 36.19, lng: 137.55 };
   const nohiIn = planOf("nagoya", "pass_TRN_TKY_NOHI_CITY2", [step("bus", "濃飛バス", takayamaSt, hidaNoSato, 210), step("bus", "濃飛バス", hidaNoSato, takayamaSt, 210)]);
   check("高山市內 2 日券：高山站↔飛驒之里（市區）濃飛巴士涵蓋", legPart(nohiIn)?.subtotal === 0 && !nohiIn?.uncertainSavings, JSON.stringify([nohiIn?.uncertainSavings, legPart(nohiIn)?.details]));
@@ -4717,6 +4754,33 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("各句一樣的數字照留", mergeByNumbers(["34 個景點，24 小時", "34 個景點，48 小時"]) === "34 個景點，N 小時");
     const all = groupPassSeries(at, desc);
     check("合併只改顯示：每張票都還在、沒有重複", all.flatMap(s => s.passes).length === at.length && new Set(all.flatMap(s => s.passes.map(p => p.id))).size === at.length);
+  }
+
+  console.log("\n通票卡片的折扣與優惠：10 項以內全列，超過只列 5 項重點（決定 106）［規則 5.18］");
+  {
+    const base = getMockData("lisbon").passes[0];
+    const mk = (name: string, perks: Pass["perks"]): Pass => ({ ...base, id: name, name, perks, sources: [{ ...base.sources![0], id: "list", url: "https://example.com/discounts" }] });
+    const pct = (n: string, value: number, ticketId: string | null = null, note?: string) => ({ nameInTerms: n, offer: { kind: "percent" as const, value }, note, match: { ticketId, method: ticketId ? "exact" as const : "unmatched" as const }, evidence: [{ sourceId: "list", quote: n }] });
+    const many = (n: number) => Array.from({ length: n }, (_, i) => pct(`店 ${i + 1}`, 10));
+    check("沒有折扣與優惠的票不出現這一行", perkList([mk("A", undefined), mk("B", [])], "EUR") === undefined);
+    const ten = perkList([mk("A", many(10))], "EUR");
+    check("剛好 10 項：全部列出、不放官網連結", ten?.lines.length === 10 && ten.moreUrl === undefined);
+    const eleven = perkList([mk("A", many(11))], "EUR");
+    check("11 項：只列 5 項，附總數與官網列出折扣的那一頁", eleven?.lines.length === 5 && eleven.total === 11 && eleven.moreUrl === "https://example.com/discounts", eleven?.moreUrl);
+    const mixed = perkList([mk("A", [
+      { nameInTerms: "沒寫清楚", offer: { kind: "other", text: "有折扣" } }, { nameInTerms: "贈品", offer: { kind: "gift", text: "送明信片" } },
+      { nameInTerms: "折抵", offer: { kind: "amount", value: 5 } }, pct("9 折店", 10), pct("7 折店", 30), pct("本站景點", 5, "tkt_X"),
+    ])], "EUR");
+    check("順序：本站景點、打折（折多的先）、折抵、贈品、沒寫清楚的", mixed?.lines.map(l => l.name).join() === "本站景點,7 折店,9 折店,折抵,贈品,沒寫清楚", mixed?.lines.map(l => l.name).join());
+    check("寫法：折掉 25 % 是 7.5 折、折掉 100 % 是免費、折抵用當地貨幣", perkOfferText({ kind: "percent", value: 25 }, "EUR") === "7.5 折" && perkOfferText({ kind: "percent", value: 100 }, "EUR") === "免費" && perkOfferText({ kind: "amount", value: 2.5 }, "EUR") === "折抵 €2.50", perkOfferText({ kind: "amount", value: 2.5 }, "EUR"));
+    const same = perkList([mk("A", [pct("x", 10, null, "結帳前出示"), pct("y", 20, null, "結帳前出示")])], "EUR");
+    check("每一項條件都一樣：只寫一次", same?.sharedNote === "結帳前出示" && same.lines.every(l => l.note === undefined));
+    const diff = perkList([mk("24 小時", [pct("共同", 10)]), mk("72 小時", [pct("共同", 10), pct("限定", 10)])], "EUR");
+    check("各版本都有的只列一次，部分版本有的寫明哪個", diff?.total === 2 && diff.lines.find(l => l.name === "共同")?.versions === undefined && diff.lines.find(l => l.name === "限定")?.versions === "只有 72 小時", JSON.stringify(diff?.lines));
+    const lis = perkList(getMockData("lisbon").passes.filter(p => p.groupName?.startsWith("Lisboa Card")), "EUR");
+    check("真實資料：Lisboa Card 33 項，列 5 項重點，連到官方折扣清單而不是商店首頁", lis?.total === 33 && lis.lines.length === 5 && !!lis.moreUrl && !lis.moreUrl.includes("shop.visitlisboa.com"), JSON.stringify({ total: lis?.total, url: lis?.moreUrl }));
+    const muc = perkList(getMockData("germany").passes.filter(p => p.groupName === "Munich Card"), "EUR");
+    check("真實資料：Munich Card 重點先列本站有門票的現代藝術陳列館", !!muc?.lines[0].name.startsWith("Pinakothek der Moderne"), muc?.lines[0].name);
   }
 
   console.log("\n區域型通票補缺口（2026-12-16 Camilla 選乙）：早就讀好的大範圍票掛進該用得到的地區［規則 4.10］");

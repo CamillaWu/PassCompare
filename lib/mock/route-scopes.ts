@@ -44,7 +44,10 @@ const FIXES: Record<string, RouteScopeFix[]> = {
     why: "官方手冊範圍圖：函館線小樽～岩見澤、札沼線札幌～北海道醫療大學、札幌～新千歲機場、南千歲～登別（不含洞爺）" }],
   pass_RAIL_HKD_FURA4: [{ rule: 0, was: "listed_stations", stations: ["jrh_otaru_asahikawa", "jrh_sapporo_airport", "jrh_takikawa_furano", "jrh_asahikawa_furano"],
     why: "官方手冊範圍圖：函館線小樽～旭川、札幌～新千歲機場、根室線瀧川～富良野、富良野線旭川～美瑛～富良野（不含 TOMAMU）" }],
-
+  // 西鐵 FUKUOKA 1DAY PASS（2026-12-30 重讀核對）：條款文字就寫「天神～柳川之間每一站、太宰府線、甘木線」，範圍是清楚的，
+  // 只因為沒逐站列出就整段算不確定，會讓這張票的電車永遠進不了「確定省下」。三段合成一份範圍：天神→太宰府要跨兩條線
+  pass_TRN_FUK_NT1DAY: [{ rule: 0, was: "listed_stations", stations: ["nishitetsu_tenjin_yanagawa", "nishitetsu_dazaifu", "nishitetsu_amagi"],
+    why: "官網文字：天神大牟田線福岡（天神）～柳川之間每一站、太宰府線、甘木線（柳川以南不含）" }],
 };
 
 /** 對照表上每一筆。驗收題用它檢查每一筆都真的套上去了 */

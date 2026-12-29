@@ -6,8 +6,9 @@ import { zhGroupName } from "./display-names";
  * E、F 站（2026-11-26 Camilla）：比價結果分固定目標，每個目標附「為什麼這樣買」。
  * - 最省錢：引擎標的最划算；沒有（資料有疑點）就用總價最低的
  * - 最省時間：每段路都搭最快的車，再挑最便宜的買法（決定 104 改的。以前只從「每段搭最便宜的車」的方案裡挑，高鐵永遠不會出現）
- * - 折衷：部分路段換成較快的車，每少搭 1 分鐘多付最少錢的那個；你選的：旅客在行程欄自己選車（決定 104）
- * - 最簡單：要買的東西最少（通票張數＋另外買的門票張數；IC 卡刷的車不算），同樣多挑便宜的
+ * - 折衷：部分路段換成較快的車，每少搭 1 分鐘多付最少錢的那個；你選的：旅客自己換過車（決定 104）
+ * - 最簡單：要買的東西最少（通票張數＋另外買的門票張數；IC 卡刷的車不算），同樣多挑便宜的。
+ *   2026-12-30 起不單獨一張卡（Camilla 選甲：最多三張，決定越少越好），只在完整比較表標出來
  * - 每個目標都只從能被推薦的方案挑（isCrownable，2026-12-07 Camilla 選甲）；全部單買一定能被推薦，所以一定挑得到
  * 句子裡的每個數字都來自引擎的 daily、passWindows、windowChoices，不另外算
  */
@@ -22,14 +23,6 @@ export function purchaseCount(r: ComparisonResult): number {
   return r.passWindows.length + tickets;
 }
 
-/** 「最簡單」卡片的說明：分開寫通票與門票（2026-12-07 Camilla：寫「買 3 樣」，下面「要買的通票」卻只有一張，對不起來） */
-export function purchaseText(r: ComparisonResult): string {
-  const passes = r.passWindows.length;
-  const tickets = purchaseCount(r) - passes;
-  if (!passes && !tickets) return "不用先買票";
-  return [passes ? `${passes} 張通票` : "", tickets ? `${tickets} 張門票` : ""].filter(Boolean).join("＋");
-}
-
 export interface Goals {
   cheap: ComparisonResult;
   /** 沒有路段資料時是 undefined（畫面寫「地點不到兩個，或查不到路線，算不出搭車時間」） */
@@ -37,7 +30,7 @@ export interface Goals {
   simple: ComparisonResult;
   /** 部分路段換成較快的車。沒有值得列的就沒有 */
   balanced?: ComparisonResult;
-  /** 旅客在行程欄自己選過車才有 */
+  /** 旅客自己換過車才有 */
   custom?: ComparisonResult;
 }
 
@@ -121,6 +114,35 @@ export function viewedPlan(goals: Goals, results: ComparisonResult[], view?: Pla
 export function samePlan(a: ComparisonResult, b: ComparisonResult): boolean {
   const key = (r: ComparisonResult) => JSON.stringify([r.price_total, r.passWindows, r.legs.map(l => [l.leg, l.option])]);
   return key(a) === key(b);
+}
+
+/** 一張方案卡。goals 是這張卡代表的所有目標，goal 是點了要看的那個 */
+export interface PlanCard { goal: GoalKey; goals: GoalKey[]; plan: ComparisonResult }
+
+/**
+ * 比價結果最上面的方案卡（規則 5.1）：最省錢、折衷、最省時間，自己換過車再加「你選的」。
+ * 買法一樣的合併成一張：以前三張卡都寫同一個金額，看了三次其實沒得選（2026-12-30 Camilla 的截圖）
+ */
+export function planCards(goals: Goals): PlanCard[] {
+  const cards: PlanCard[] = [];
+  for (const goal of ["cheap", "balanced", "fast"] as const) {
+    const plan = goals[goal];
+    if (!plan) continue;
+    const same = cards.find(c => samePlan(c.plan, plan));
+    if (same) same.goals.push(goal); else cards.push({ goal, goals: [goal], plan });
+  }
+  cards.find(c => samePlan(c.plan, goals.simple))?.goals.push("simple");
+  if (goals.custom) {
+    const same = cards.find(c => samePlan(c.plan, goals.custom!));
+    if (same) same.goals.push("custom"); else cards.unshift({ goal: "custom", goals: ["custom"], plan: goals.custom });
+  }
+  return cards;
+}
+
+/** 卡片標題：「最省錢，也最省時間、最簡單」。自己選的剛好跟某張一樣時不寫「你選的」，亮那張就夠了 */
+export function cardLabel(card: PlanCard): string {
+  const [first, ...rest] = card.goals.filter(g => g !== "custom" || card.goal === "custom").map(g => GOAL_LABEL[g]);
+  return rest.length ? `${first}，也${rest.join("、")}` : first;
 }
 
 /** 是不是「全部單買」：指定搭哪種車的方案 id 不一樣，看有沒有通票才準 */

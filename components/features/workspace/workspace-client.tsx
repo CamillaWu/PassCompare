@@ -3,7 +3,8 @@
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type CompareRequest, type ItineraryItem, type LegInput, type Lodging, type ResidencyZone } from "@/lib/types/schema";
 import { pickGoals, totalText, viewedPlan, type PlanView } from "@/lib/recommend/goals";
-import { applyPicks, buildLegViews, legKeys, optionKey, type LegView } from "@/lib/recommend/leg-view";
+import { applyPicks, buildLegViews, legKeys, optionKey } from "@/lib/recommend/leg-view";
+import type { LegViewShown } from "@/components/features/legs/leg-choice";
 import { bestPlan, compareCheapest, comparePlans } from "@/lib/algorithm/pricing-engine";
 import type { CompareDone, CompareJob } from "@/lib/algorithm/compare-worker";
 import { aiNoteOf, ResourceCard, stripAiNote, type ResourceData } from "@/components/features/discovery/resource-card";
@@ -121,6 +122,9 @@ function prepareComparisons(input: EngineInput): { sg: Segment; request: Compare
     };
   });
 }
+
+/** 一段路有哪些走法。路線重查後走法變了，上一次的「換車」選項就不能沿用 */
+const optionsKey = (v: Pick<LegViewShown, "options">) => v.options.map(o => `${o.label}/${o.minutes}`).join("|");
 
 /**
  * 引擎算出來的結果包成畫面要的樣子。沒給 outputs 就當場算（第一次打開頁面、背景執行緒不能用時）。
@@ -550,20 +554,41 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const comparisons = computed.comparisons;
 
   // ---------- 選較快的車（規則 5.16、5.17，決定 104） ----------
+  // 每次改行程或換車，都會先回來一份只有最省錢的結果。這時還不知道較快的方案搭什麼車，先沿用上一次的選項，
+  // 不然「換車」按鈕會消失一下，開著的小視窗跟著被關掉
+  const lastChoices = useRef<Record<string, { options: string; choices: LegViewShown["choices"] }>>({});
   const legViews = useMemo(() => Object.assign({}, ...comparisons.map(c => {
     const goals = pickGoals(c.response.comparisonResults, c.response.alternatives);
     if (!goals) return {};
     const plan = viewedPlan(goals, c.response.comparisonResults, views[c.name]).plan;
-    const own = buildLegViews({ legs: c.legs, plan, support: c.response.legSupport, data: c.data });
-    return Object.fromEntries(Object.entries(own).map(([k, v]) => {
+    // 較快的方案還在算時，引擎先拿最省錢頂著，不能標成「最省時間」
+    const own = buildLegViews({ legs: c.legs, plan, goals: { ...goals, ...(c.partial ? { fast: undefined } : {}) }, support: c.response.legSupport, data: c.data });
+    let pending = false;
+    const shown = Object.entries(own).map(([k, fresh]) => {
+      const last = lastChoices.current[k];
+      const v = c.partial && last?.options === optionsKey(fresh) ? { ...fresh, choices: last.choices } : fresh;
       // 剛點完、新結果還沒算好時，先亮旅客點的那種車，不然會先跳回舊的再跳過去
       const mine = views[c.name]?.goal === "custom" ? picks[k] : undefined;
       const leg = mine === undefined ? undefined : c.legs[legKeys(c.legs).indexOf(k)];
       const at = leg ? leg.options.findIndex(o => optionKey(o) === mine) : -1;
-      const v2 = at < 0 || at === v.selected ? v : { options: v.options, spread: v.spread, coveredBy: [], selected: at };
-      return [k, { ...v2, currency: c.currency }];
-    }));
-  })) as Record<string, LegView & { currency: string }>, [comparisons, views, picks]);
+      const v2 = at < 0 || at === v.selected ? v : { options: v.options, choices: v.choices, coveredBy: [], selected: at };
+      if (v2 !== v) pending = true;
+      return [k, v2] as const;
+    });
+    // 小視窗下面的整趟總價：還有一段沒跟上就先不寫，舊的金額會讓人以為換車不影響價錢
+    const trip = pending ? {} : { trip: plan };
+    return Object.fromEntries(shown.map(([k, v]) => [k, { ...v, ...trip, currency: c.currency }]));
+  })) as Record<string, LegViewShown>, [comparisons, views, picks]);
+
+  useEffect(() => {
+    for (const c of comparisons) {
+      if (c.partial) continue;
+      for (const k of legKeys(c.legs)) {
+        const v = legViews[k];
+        if (v) lastChoices.current[k] = { options: optionsKey(v), choices: v.choices };
+      }
+    }
+  }, [comparisons, legViews]);
 
   /** 旅客換了一段的車：沒改的段照正在看的方案，一起記下來，「你選的」才是一份完整的買法 */
   const pickOption = useCallback((legKey: string, option: number) => {
@@ -1228,12 +1253,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                     key={`series-${series.passes[0].id}`}
                                     series={series}
                                     describe={p => stripAiNote(p.rawTerms)}
+                                    currency={viewData.locationInfo.currencyCode}
                                     formatPrice={p => fmtFor(p.currency ?? viewData.locationInfo.currencyCode)(p.price)}
                                 />
                             ) : (
                                 <ResourceCard
                                     key={series.passes[0].id}
                                     data={{ kind: "pass", pass: series.passes[0] }}
+                                    currency={viewData.locationInfo.currencyCode}
                                     currencySymbol={viewData.locationInfo.currencySymbol}
                             // 通票用別的貨幣標價（v3.25，決定 61，例 Klook Pass 澳門標港幣）：清單照原文貨幣寫，比價時才換
                             formatPrice={fmtFor(series.passes[0].currency ?? viewData.locationInfo.currencyCode)}
@@ -1440,7 +1467,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  <div key={c.name}>
                    {/* 桌機直接展開明細（2026-12-01 Camilla 選甲）；手機維持精簡版＋全螢幕完整比較 */}
                    <div className="hidden lg:block">
-                     <FullCompare inline view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
+                     <FullCompare inline legViews={legViews} onPickOption={pickOption} view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
                    </div>
                    <div className="lg:hidden">
                      <GoalResults
@@ -1513,7 +1540,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
+        return c ? <FullCompare legViews={legViews} onPickOption={pickOption} view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}
