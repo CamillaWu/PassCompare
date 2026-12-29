@@ -992,6 +992,15 @@ console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值�
   check("西鐵 1 日券：博多↔太宰府↔天神（福岡地區）西鐵巴士涵蓋", legPart(ntIn)?.subtotal === 0 && !ntIn?.uncertainSavings, JSON.stringify([ntIn?.uncertainSavings, legPart(ntIn)?.details]));
   const ntOut = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("bus", "西鉄バス", hakata, dazaifuSt, 700), step("bus", "西鉄バス", tenjin, kokura, 1350)]);
   check("西鐵 1 日券：天神→小倉（北九州不在條款寫的地區）自付", legPart(ntOut)?.subtotal === 1350 && !ntOut?.uncertainSavings, JSON.stringify([ntOut?.uncertainSavings, legPart(ntOut)?.details]));
+  // 西鐵 1 日券的電車（2026-12-30 重讀核對）：條款寫「天神～柳川之間每一站、太宰府線、甘木線」，以前只有兩端站名、整段算不確定，
+  // 這張票的電車永遠只列「可能再省」。補齊站名後要能確定算涵蓋；柳川以南與別家鐵路照舊自付
+  const ntTenjin = { name: "西鉄福岡（天神）", lat: 33.5887, lng: 130.3995 }, ntDazaifu = { name: "太宰府", lat: 33.5190, lng: 130.5316 }, ntYanagawa = { name: "西鉄柳川", lat: 33.1652, lng: 130.4195 }, ntOhashi = { name: "大橋", lat: 33.5594, lng: 130.4267 }, ntOmuta = { name: "大牟田", lat: 33.0303, lng: 130.4436 }, ntKurume = { name: "西鉄久留米", lat: 33.3126, lng: 130.5212 };
+  const ntRail = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("rail", "西日本鉄道", ntTenjin, ntDazaifu, 420), step("rail", "西日本鉄道", ntDazaifu, ntYanagawa, 690), step("rail", "西日本鉄道", ntYanagawa, ntTenjin, 870), step("rail", "西日本鉄道", ntOhashi, ntKurume, 560)]);
+  check("西鐵 1 日券：天神→太宰府→柳川→天神、大橋→久留米的西鐵電車確定涵蓋", legPart(ntRail)?.subtotal === 0 && !ntRail?.uncertainSavings, JSON.stringify([ntRail?.uncertainSavings, legPart(ntRail)?.details]));
+  const ntSouth = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("rail", "西日本鉄道", ntTenjin, ntDazaifu, 420), step("rail", "西日本鉄道", ntTenjin, ntOmuta, 1040)]);
+  check("西鐵 1 日券：天神→大牟田（柳川以南不在條款範圍）自付", legPart(ntSouth)?.subtotal === 1040 && !ntSouth?.uncertainSavings, JSON.stringify([ntSouth?.uncertainSavings, legPart(ntSouth)?.details]));
+  const ntJr = planOf("fukuoka", "pass_TRN_FUK_NT1DAY", [step("rail", "西日本鉄道", ntTenjin, ntDazaifu, 420), step("rail", "九州旅客鉄道", ntOhashi, ntKurume, 760)]);
+  check("西鐵 1 日券：同一段改搭 JR 九州照舊自付", legPart(ntJr)?.subtotal === 760, JSON.stringify([ntJr?.uncertainSavings, legPart(ntJr)?.details]));
   const takayamaSt = { name: "高山濃飛バスセンター", lat: 36.141, lng: 137.251 }, hidaNoSato = { name: "飛騨の里", lat: 36.1318, lng: 137.2345 }, hirayu = { name: "平湯温泉", lat: 36.19, lng: 137.55 };
   const nohiIn = planOf("nagoya", "pass_TRN_TKY_NOHI_CITY2", [step("bus", "濃飛バス", takayamaSt, hidaNoSato, 210), step("bus", "濃飛バス", hidaNoSato, takayamaSt, 210)]);
   check("高山市內 2 日券：高山站↔飛驒之里（市區）濃飛巴士涵蓋", legPart(nohiIn)?.subtotal === 0 && !nohiIn?.uncertainSavings, JSON.stringify([nohiIn?.uncertainSavings, legPart(nohiIn)?.details]));
