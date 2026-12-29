@@ -28,7 +28,8 @@
  *   node scripts/paste-itinerary-eval.mjs --set=blind      正式考卷（盲測集，決定 80、88～92）。題目在 scripts/private/blind/，要做決定時才考，
  *     改提示詞的時候不准看。格式跟 f12 一樣（cases.json、golden.json），標準答案多了：每天的城市 cities、算在哪一欄 col、
  *     哪幾天都對 altDays、讀出店名或遊船就對 words。及格沒有：npm run paste-metrics -- --formal <結果檔>
- *     Google 每天最多搜 1,000 次，一次考不完：先 --read-only，再用 --rescore=<檔> --only=… 分天算分
+ *     Google 每天最多搜 1,000 次，一次考不完：先 --read-only，再用 --rescore=<檔> --only=… 分天算分。
+ *     兩個模型一起算（--rescore=<檔1>,<檔2>）：標準答案和同名的地點只搜一次，省每月額度
  *   node scripts/paste-itinerary-eval.mjs --ai=claude      改用 Claude 讀（預設 Sonnet 5.5；加 --dev 用 Haiku 5.5；--claude-model=… 指定）。
  *     每次都花錢（Claude 沒有免費 key），--max-usd=（預設 1）超過就停；每次成功記進 cost-pending.jsonl，跑完用 log-cost.mjs 記帳
  * Google 條款只允許永久存地點 ID：存檔只存 ID，不存 Google 的名稱與座標
@@ -132,6 +133,7 @@ async function searchDay(items, field, city) {
 }
 
 /** 標準答案每個「可接受的地點」查成地點（第一筆）；印出來核對有沒有查到對的地方 */
+const goldPlace = async (it, q, where) => (where?.at ? await top1(q, where.at, { box: true, lang: where.lang }) : await top1(q));
 async function resolveGolden(key, print) {
   const g = GOLDEN[key];
   for (const it of g.items) {
@@ -144,8 +146,11 @@ async function resolveGolden(key, print) {
     // 直接認 Google 地點 ID（2026-12-22 Camilla 用地圖連結指定「硫磺山也接受這一個」）：
     // 搜尋文字找不到她要的那一筆時用；ID 相同就算同一個地方（samePlace 先比 ID），不用花搜尋
     for (const id of it.ids ?? []) it.places.push({ id, displayName: { text: it.label } });
-    for (const q of it.q ?? []) {
-      const p = where?.at ? await top1(q, where.at, { box: true, lang: where.lang }) : await top1(q);
+    // 正式考卷先只搜正式名稱；其他名稱等對不上時才搜（score 裡），不然標準答案就要多花將近一倍的次數
+    it.where = where;
+    it.later = BLIND && !print ? (it.q ?? []).slice(1) : [];
+    for (const q of BLIND && !print ? (it.q ?? []).slice(0, 1) : it.q ?? []) {
+      const p = await goldPlace(it, q, where);
       if (p) it.places.push(p);
       if (print) console.log(`  第 ${it.day} 天 ${it.label}${it.scored === false ? "（不計分）" : ""}｜${q} → ${p ? `${p.displayName?.text}［${p.primaryType ?? "?"}］` : "找不到"}`);
     }
@@ -265,6 +270,8 @@ const sameSpot = (a, b) => samePlace(a, b) || (!!a.location && !!b.location && (
 // 正式考卷的車站、機場也算分（決定 88），所以交通項目也要搜；舊考卷照舊不搜，分數才能跟以前比
 const PLACE_TYPES = new Set(["attraction", "food", "shop", "lodging", ...(BLIND ? ["transport"] : [])]);
 const EXTRA_TYPES = new Set(BLIND ? ["attraction", "food", "shop"] : ["attraction"]);
+/** 名稱一樣，或一個包含另一個而且短的有長的一半以上（同 lib/paste/eval-stats.ts 的 nameMatches） */
+const sameName = (a, b) => { const x = normName(a), y = normName(b); return x.length >= 2 && y.length >= 2 && (x === y || ((x.includes(y) || y.includes(x)) && Math.min(x.length, y.length) * 2 >= Math.max(x.length, y.length))); };
 const hasWord = (it, words) => (words ?? []).some(w => [it.text, it.searchName].some(t => normName(t).includes(normName(w))));
 
 async function score(c, ai, field) {
@@ -276,28 +283,49 @@ async function score(c, ai, field) {
   // 兩輪配對：先配「地點 ID 完全一樣」的，再配「附近而且名稱像」的。
   // 只配一輪時，「定山渓神社」跟「定山渓温泉」在 300 公尺內、名稱一半相同，神社被溫泉街先搶走（2026-12-02 第二輪）
   const match = new Map();
-  // 正式考卷第三輪：連鎖店沒寫分店、遊船沒寫碼頭，讀出店名或遊船就對，不管搜到哪一家（決定 88）
-  for (const exact of BLIND ? [true, false, "words"] : [true, false]) {
+  const candidates = (gi, how) => {
+    if (gi.kind === "tour") return how === "id" ? flat.filter(it => it.type === "tour" && !used.has(it)) : [];
+    if (how === "name") {
+      if (gi.scored === false) return [];
+      // 連鎖店沒寫分店、遊船沒寫碼頭：讀出店名或遊船就對，不管搜到哪一家（決定 88）
+      if (gi.words) return flat.filter(it => !used.has(it) && hasWord(it, gi.words));
+      // 車站、機場：名稱寫對就算讀對。飛機、長途車那天的出發地在別的城市，程式只在當天城市附近找，一定找不到，那不是 AI 讀錯
+      if (gi.col === "交通") return flat.filter(it => !used.has(it) && it.type === "transport" && [...gi.q, ...(gi.names ?? [])].some(n => sameName(it.searchName ?? it.text, n)));
+      return [];
+    }
+    return flat.filter(it => it.hit && !used.has(it) && (gi.places ?? []).some(p => how === "id" ? it.hit.id === p.id : sameSpot(it.hit, p)));
+  };
+  const take = (gi, m, how) => { used.add(m); match.set(gi, m); if (how === "name") gi.byNameOnly = true; };
+  if (BLIND) {
+    for (const gi of g.items) gi.byNameOnly = false;
+    const sameDay = (gi, it) => it.day === gi.day || !!gi.altDays?.includes(it.day);
+    const round = (when, strict) => {
+      for (const how of ["id", "near", "name"]) for (const gi of g.items) {
+        if (match.has(gi)) continue;
+        const m = candidates(gi, how).find(it => (when === "any" || sameDay(gi, it)) && (!strict || (it.type === "transport") === (gi.col === "交通")));
+        if (m) take(gi, m, how);
+      }
+    };
+    // 先配同一天的，再配別天的：正式考卷常有同一個地方去兩天（同一座橋、來回同一個機場），
+    // 不先配同一天，前一天漏讀時會把後一天讀對的那個搶走，變成「放錯天」又「漏讀」
+    // 「搭車到小鎮」和「逛小鎮」會搜到同一個地點：先只配交通對交通、景點對景點，剩下的才放寬，不然一個會搶走另一個
+    round("same", true);
+    round("same");
+    // 還沒對上的才搜其他名稱，搜過一次就留著，下一個模型不用再搜
+    for (const gi of g.items) if (!match.has(gi) && gi.scored !== false) for (const q of (gi.later ?? []).splice(0)) { const p = await goldPlace(gi, q, gi.where); if (p) gi.places.push(p); }
+    round("same");
+    round("any");
+  } else for (const how of ["id", "near"]) {
     for (const gi of g.items) {
       if (match.has(gi)) continue;
-      let cands;
-      if (exact === "words") {
-        if (gi.scored === false || !gi.words) continue;
-        cands = flat.filter(it => !used.has(it) && hasWord(it, gi.words));
-      } else
-      if (gi.kind === "tour") {
-        if (!exact) continue;
-        cands = flat.filter(it => it.type === "tour" && !used.has(it));
-      } else {
-        cands = flat.filter(it => it.hit && !used.has(it) && (gi.places ?? []).some(p => exact ? it.hit.id === p.id : sameSpot(it.hit, p)));
-      }
+      const cands = candidates(gi, how);
       const m = cands.find(it => it.day === gi.day || gi.altDays?.includes(it.day)) ?? cands[0];
-      if (m) { used.add(m); match.set(gi, m); }
+      if (m) take(gi, m, how);
     }
   }
   const rows = g.items.map(gi => {
     const m = match.get(gi);
-    return { day: gi.day, label: gi.label, scored: gi.scored !== false, why: gi.why, found: !!m, rightDay: !!m && (m.day === gi.day || !!gi.altDays?.includes(m.day)), aiText: m?.text, aiDay: m?.day, optional: m?.optional, ...(BLIND ? { col: gi.col, altDays: gi.altDays, aiIndex: m?.index } : {}) };
+    return { day: gi.day, label: gi.label, scored: gi.scored !== false, why: gi.why, found: !!m, rightDay: !!m && (m.day === gi.day || !!gi.altDays?.includes(m.day)), aiText: m?.text, aiDay: m?.day, optional: m?.optional, ...(BLIND ? { col: gi.col, altDays: gi.altDays, aiIndex: m?.index, byNameOnly: gi.byNameOnly, noOrder: gi.noOrder } : {}) };
   });
   // 多讀：AI 當成景點、但對不上任何標準答案（含不計分的）的項目
   const extra = flat.filter(it => EXTRA_TYPES.has(it.type) && !used.has(it)).map(it => ({ day: it.day, text: it.text, query: it[field] ?? it.text, hitId: it.hit?.id ?? null, hitName: it.hit?.displayName?.text ?? "找不到" }));
@@ -329,16 +357,22 @@ if (process.argv.includes("--resolve")) {
 
 const only = arg("only")?.split(",");
 const rescore = arg("rescore");
-const saved = rescore ? JSON.parse(readFileSync(rescore, "utf8")) : null;
+// 每個要重算的檔案一份結果；沒有要重算就是一份（邊讀邊算）
+const RUNS = (rescore ? rescore.split(",") : [null]).map(f => ({ file: f, saved: f ? JSON.parse(readFileSync(f, "utf8")) : null, results: [] }));
+if (rescore && RUNS.length > 1 && !BLIND) throw new Error("一次重算兩個檔案只支援 --set=blind");
 const READ_ONLY = process.argv.includes("--read-only");
-const results = [];
 const OUT = `${DIR}run-${new Date().toISOString().replace(/[:.]/g, "-")}${CLAUDE ? `-${CLAUDE_MODEL}` : DEV ? "-dev" : ""}${READ_ONLY ? "-read" : ""}.json`;
 // 每題做完就存一次：2026-12-02 第一輪在題目 5 遇到 503 中斷，題目 1～4 的 AI 輸出（付費）沒存到，只能重跑
 // 重算也要存（檔名加 -rescore，不蓋掉原本的）：以前只印在 log，放寬答案後的分數沒辦法拿去逐題配對（決定 78）
-const save = () => writeFileSync(saved ? OUT.replace(/\.json$/, "-rescore.json") : OUT, JSON.stringify(results, null, 2));
+const outOf = run => (run.saved ? OUT.replace(/\.json$/, `${RUNS.length > 1 ? `-${RUNS.indexOf(run) + 1}` : ""}-rescore.json`) : OUT);
+const save = run => writeFileSync(outOf(run), JSON.stringify(run.results, null, 2));
 let tokens = { paidIn: 0, paidOut: 0, freeCalls: 0, paidCalls: 0 };
-if (!READ_ONLY) for (const key of Object.keys(GOLDEN)) await resolveGolden(key, false);
-for (const c of CASES.filter(c => !only || only.includes(c.id))) {
+const TODO = CASES.filter(c => !only || only.includes(c.id));
+// 正式考卷只查這次要算的那幾份標準答案（分天算分才省得到次數）；舊考卷照舊全部查
+if (!READ_ONLY && !BLIND) for (const key of Object.keys(GOLDEN)) await resolveGolden(key, false);
+for (const c of TODO) for (const run of RUNS) {
+  const { saved, results } = run;
+  if (BLIND && !READ_ONLY && run === RUNS[0]) await resolveGolden(c.golden, false);
   let ai, meta = {};
   if (saved) {
     ai = saved.find(s => s.id === c.id)?.ai;
@@ -362,7 +396,7 @@ for (const c of CASES.filter(c => !only || only.includes(c.id))) {
     const phones = ai.days.flatMap(d => d.items.map(it => it.text)).filter(t => (t.replace(/\D/g, "").length >= 9) && /\d[\d\s-]{7,}\d/.test(t));
     console.log(phones.length ? `  ⚠ AI 輸出裡像電話的項目 ${phones.length} 個（網站會在輸出端遮掉）：${phones.join("｜")}` : "  AI 輸出裡沒有像電話的字串");
   }
-  if (READ_ONLY) { results.push({ id: c.id, ai, meta }); save(); console.log(`  讀到 ${ai.days.length} 天、${ai.days.reduce((a, d) => a + d.items.length, 0)} 個項目`); continue; }
+  if (READ_ONLY) { results.push({ id: c.id, ai, meta }); save(run); console.log(`  讀到 ${ai.days.length} 天、${ai.days.reduce((a, d) => a + d.items.length, 0)} 個項目`); continue; }
   // 原文寫法 vs AI 名稱：第一、二輪已有結論（AI 名稱高約 9 個百分點），預設只算 AI 名稱，省一半 Google 搜尋（每日配額）；要比再加 --both
   const byText = process.argv.includes("--both") ? await score(c, ai, "text") : null;
   const byName = await score(c, ai, "searchName");
@@ -371,22 +405,24 @@ for (const c of CASES.filter(c => !only || only.includes(c.id))) {
   // 存檔：AI 輸出（行程內容，所以放 private）＋分數；Google 只存地點 ID
   const strip = r => ({ ...r, extra: r.extra.map(({ hitName, ...x }) => x) });
   results.push({ id: c.id, ai, meta, ...(byText ? { byText: strip(byText) } : {}), byName: strip(byName) });
-  save();
+  save(run);
 }
 
 // 合計（題目 1～4 同一份內容，另外算）
+for (const { file, results } of RUNS) {
 const sum = (ids, f) => {
   const rs = results.filter(r => ids.includes(r.id)).map(r => r[f]);
   const h = rs.reduce((a, r) => a + r.read.hit, 0), t = rs.reduce((a, r) => a + r.read.total, 0);
   const dh = rs.reduce((a, r) => a + r.rightDay.hit, 0), dt = rs.reduce((a, r) => a + r.rightDay.total, 0);
   return `① ${h}/${t}（${pct(t ? h / t : 1)}）　② 天數對 ${rs.filter(r => r.days.ok).length}/${rs.length} 份，放對天 ${dh}/${dt}（${pct(dt ? dh / dt : 1)}）　③ 多讀 ${rs.reduce((a, r) => a + r.extra.length, 0)}`;
 };
-if (!READ_ONLY) console.log("\n══ 合計");
+if (!READ_ONLY) console.log(`\n══ 合計${RUNS.length > 1 ? `：${file.split("/").pop()}` : ""}`);
 if (!READ_ONLY) for (const [name, f] of [["原文寫法", "byText"], ["AI 搜尋名稱", "byName"]].filter(([, f]) => results.every(r => r[f]))) {
   console.log(`  ${name}：全部 ${sum(results.map(r => r.id), f)}`);
+}
 }
 // 價格：Gemini 3.8 Flash 輸入 $0.75、輸出（含思考）$3.75／百萬 tokens（成本模型 2026-11）；--dev 的 Flash-Lite 便宜很多，這裡照 Flash 算是上限
 const usd = (tokens.paidIn * 0.75 + tokens.paidOut * 3.75) / 1e6;
 if (CLAUDE) console.log(`\nClaude（${CLAUDE_MODEL}）：約 US$${claudeUsd.toFixed(4)}（自己依 token 算，以 Claude Console 為準）；Google 搜尋 ${googleCalls} 次`);
 if (!CLAUDE) console.log(`\nGemini：付費 ${tokens.paidCalls} 次（輸入 ${tokens.paidIn}、輸出含思考 ${tokens.paidOut} tokens，約 US$${usd.toFixed(4)}）、免費 ${tokens.freeCalls} 次；Google 搜尋 ${googleCalls} 次`);
-if (!saved) console.log(`存檔：${OUT}`);
+for (const run of RUNS) console.log(`存檔：${outOf(run)}`);

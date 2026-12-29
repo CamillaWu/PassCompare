@@ -18,7 +18,7 @@ type GoldenItem = { day: number; label: string; q?: string[]; scored?: boolean }
 /** realExtra：標準答案沒列、但 Camilla 看過說「是真的地點」的多讀，不算讀錯 */
 type Golden = Record<string, { days: number; items: GoldenItem[]; realExtra?: string[] }>;
 type AiItem = { text: string; searchName?: string | null; type: string };
-type RunCase = { id: string; ai: { days: { day: number; items: AiItem[] }[] }; byName: { rows: { day: number; label: string; scored: boolean; found: boolean; col?: string; altDays?: number[]; aiDay?: number; aiIndex?: number }[]; extra: { day: number; text: string; query: string }[] } };
+type RunCase = { id: string; ai: { days: { day: number; items: AiItem[] }[] }; byName: { rows: { day: number; label: string; scored: boolean; found: boolean; col?: string; altDays?: number[]; aiDay?: number; aiIndex?: number; byNameOnly?: boolean; noOrder?: boolean }[]; extra: { day: number; text: string; query: string }[] } };
 
 const args = process.argv.slice(2);
 const only = args.find(a => a.startsWith("--only="))?.slice(7).split(",");
@@ -90,7 +90,7 @@ function formal(paths: string[]) {
   const missing = metas.filter(m => !runs.some(r => r.id === m.id)).map(m => m.id);
   if (missing.length) console.log(`還沒考或還沒算分：${missing.join("、")}（下面不是完整成績）`);
   for (const group of ["text", "files"] as const) {
-    const t = { ok: 0, total: 0, day: 0, dayTotal: 0, order: 0, orderTotal: 0, broken: 0, worst: 1 };
+    const t = { ok: 0, total: 0, day: 0, dayTotal: 0, order: 0, orderTotal: 0, broken: 0, worst: 1, byName: 0 };
     const cols = new Map<string, { ok: number; total: number }>();
     console.log(`\n══ ${group === "text" ? "文字" : "截圖／PDF"}`);
     for (const m of metas.filter(x => x.group === group)) {
@@ -106,15 +106,17 @@ function formal(paths: string[]) {
       }
       const found = rows.filter(r => r.found);
       const placed: Placed[] = found.map(r => ({ goldDay: r.altDays?.includes(r.aiDay!) ? r.aiDay! : r.day, aiDay: r.aiDay!, aiIndex: r.aiIndex! }));
-      const d = scoreDays(placed, golden[m.golden].days, run.ai.days.length), o = scoreOrder(placed, d.shift);
+      const d = scoreDays(placed, golden[m.golden].days, run.ai.days.length), o = scoreOrder(placed.filter((_, i) => !found[i].noOrder), d.shift);
       const rate = found.length / rows.length;
       t.ok += found.length; t.total += rows.length; t.day += d.ok; t.dayTotal += d.total; t.order += o.ok; t.orderTotal += o.total;
-      t.broken += d.broken.length ? 1 : 0; t.worst = Math.min(t.worst, rate);
+      t.broken += d.broken.length ? 1 : 0; t.byName += found.filter(r => r.byNameOnly).length; t.worst = Math.min(t.worst, rate);
       for (const r of rows) { const c = cols.get(r.col ?? "?") ?? { ok: 0, total: 0 }; c.total++; if (r.found) c.ok++; cols.set(r.col ?? "?", c); }
       console.log(`  ${m.id}：讀對 ${pc(found.length, rows.length)}${rate < PASS_RATE ? " ✗ 沒到九成" : ""}，放對天 ${pc(d.ok, d.total)}，先後 ${pc(o.ok, o.total)}${d.broken.length ? `　✗ ${d.broken.join("；")}` : ""}`);
     }
     if (!t.total) continue;
     console.log(`  三欄：${[...cols].map(([k, v]) => `${k} ${pc(v.ok, v.total)}`).join("、")}`);
+    // 原文沒寫先後的（例如只在「午餐」欄寫店名）標 noOrder，不算順序
+    if (t.byName) console.log(`  其中 ${t.byName} 個車站、機場或連鎖店是靠名稱對上的：AI 讀對了，但程式沒在那天的城市找到同一個地點`);
     console.log(`  合計：讀對 ${line(t.ok, t.total)}；放對天 ${pc(t.day, t.dayTotal)}；先後順序 ${pc(t.order, t.orderTotal)}（不設門檻）`);
     const bad = [t.worst < PASS_RATE && "有一份沒到九成", t.broken > 0 && `${t.broken} 份切錯天`, t.day / t.dayTotal < DAY_RATE && "放對天沒到 95%"].filter(Boolean);
     console.log(`  ${bad.length ? `✗ 沒過：${bad.join("、")}` : missing.length ? "目前都過，等全部考完再下結論" : "✓ 過（換模型還要跟現在的模型比，用 --vs）"}`);
