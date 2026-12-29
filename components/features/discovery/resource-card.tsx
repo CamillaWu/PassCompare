@@ -1,5 +1,6 @@
 import { attractionLink, googleMapsSearchUrl } from "@/lib/places/same-place";
 import { agencyRetailNote, dropLatinParen, originalGroupName, zhGroupName } from "@/lib/recommend/display-names";
+import { PassPerks } from "./pass-perks";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { Plus, ExternalLink, MapPin, GripVertical } from "lucide-react";
 import { Attraction, Pass } from "@/lib/types/schema";
@@ -21,6 +22,8 @@ export type ResourceData =
 interface ResourceCardProps {
   data: ResourceData;
   currencySymbol?: string;
+  /** 地區貨幣代碼，通票卡片寫折抵金額用 */
+  currency?: string;
   /** 只有景點會呼叫。refId 是被選中的票券 id */
   /** 景點加門票；區域加成沒有門票的地點（v3.5） */
   onAdd?: (item: NewItineraryItem) => void;
@@ -46,7 +49,7 @@ function cheapestTicket(attraction: Attraction) {
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, note, addLabel = "加入", formatPrice, extra }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", onAdd, draggableId, note, addLabel = "加入", formatPrice, extra }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
@@ -115,8 +118,9 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
     <div
       ref={draggableId ? setNodeRef : undefined}
       style={style}
-      {...listeners}
-      {...attributes}
+      {/* 不能拖的卡（通票）不掛拖曳屬性：那些屬性會把整張卡標成「停用的按鈕」，
+          讀螢幕的人會以為裡面「看 N 項折扣與優惠」不能按（2026-12-30） */
+      ...(draggableId ? { ...listeners, ...attributes } : {})}
       className={`group rounded-lg border bg-white px-3 py-2 ${
         draggableId ? "lg:cursor-grab lg:active:cursor-grabbing" : ""
       } ${isDragging ? "border-orange-300 shadow-xl" : "border-slate-200 hover:border-slate-300"}`}
@@ -179,6 +183,8 @@ export function ResourceCard({ data, currencySymbol = "¥", onAdd, draggableId, 
         </button>
       )}
       </div>
+      {/* 卡片左右內距是 px-3，拉回來讓分隔線貼齊卡片邊，跟系列卡同一個樣子 */}
+      {!isAttraction && <div className="-mx-3 -mb-2 mt-2 empty:hidden"><PassPerks passes={[data.pass]} currency={currency} /></div>}
       {/* 縮排跟名稱對齊：桌機左邊有拖曳把手（w-4、-ml-1，加 gap-2） */}
       {isAttraction && extra && <div className={draggableId ? "lg:pl-5" : ""}>{extra}</div>}
     </div>
