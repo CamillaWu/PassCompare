@@ -44,7 +44,31 @@ const FIXES: Record<string, RouteScopeFix[]> = {
     why: "官方手冊範圍圖：函館線小樽～岩見澤、札沼線札幌～北海道醫療大學、札幌～新千歲機場、南千歲～登別（不含洞爺）" }],
   pass_RAIL_HKD_FURA4: [{ rule: 0, was: "listed_stations", stations: ["jrh_otaru_asahikawa", "jrh_sapporo_airport", "jrh_takikawa_furano", "jrh_asahikawa_furano"],
     why: "官方手冊範圍圖：函館線小樽～旭川、札幌～新千歲機場、根室線瀧川～富良野、富良野線旭川～美瑛～富良野（不含 TOMAMU）" }],
-
+  // ── 金澤（2026-12-30）：條款只寫「A～B 區間」兩端，中間站用國土數值情報的車站資料補齊 ──
+  pass_RAIL_KNZ_AIIR1: [{ rule: 0, was: "listed_stations", stations: ["ir_kanazawa_kurikara", "ainokaze_all"], why: "條款：IR 金澤～俱利伽羅、愛之風全線（俱利伽羅～越中宮崎）" }],
+  // 三家互相直通（例：金澤→富山是 IR 開進愛之風），上下車站常常分屬兩家，所以三條規則都用同一份整片範圍
+  pass_RAIL_KNZ_3KEN2: [0, 1, 2].map(rule => ({ rule, was: "listed_stations" as const, stations: ["ainokaze_all", "ir_kurikara_daishoji", "hapiline_all"] as (keyof typeof ROUTE_STATIONS)[],
+    why: "條款：越中宮崎～俱利伽羅～大聖寺～敦賀，三家全線" })),
+  pass_RAIL_KNZ_ODEKAKE: [
+    { rule: 0, was: "listed_stations", stations: "jrw_tsuruga_aonogo", why: "條款：JR 小濱線敦賀～青鄉" },
+    { rule: 2, was: "listed_stations", stations: "jrw_toyama_inotani", why: "條款：JR 高山本線富山～豬谷" },
+    { rule: 3, was: "listed_stations", stations: "jrw_itoigawa_nakatsuchi", why: "條款：JR 大糸線糸魚川～中土" },
+    ...([[4, "all_lines"], [5, "all_lines"], [6, "all_lines"], [8, "listed_stations"], [9, "listed_stations"]] as const).map(([rule, was]) => ({ rule, was,
+      stations: ["hapiline_all", "ir_kurikara_daishoji", "ainokaze_all", "etr_ichiburi_naoetsu", "etr_naoetsu_joetsumyoko"] as (keyof typeof ROUTE_STATIONS)[],
+      why: "條款：Hapi-Line、IR、愛之風全線與越後心動鐵道市振～上越妙高；互相直通，合成一片" })),
+    { rule: 7, was: "listed_stations", stations: "noto_nanao_wakura", why: "條款：能登鐵道七尾～和倉溫泉" },
+  ],
+  // 七尾線普通車從金澤站直通，上車站是 IR 的金澤、下車站是 JR 的七尾，所以兩段合成一片
+  pass_RAIL_KNZ_NOTO: [0, 1].map(rule => ({ rule, was: "listed_stations" as const, stations: ["ir_kanazawa_tsubata", "jrw_tsubata_nanao"] as (keyof typeof ROUTE_STATIONS)[],
+    why: "條款：IR 金澤～津幡、JR 七尾線津幡～七尾" })),
+  pass_TRN_KNZ_TOYAMA2: [
+    { rule: 1, was: "listed_stations", stations: "jrw_toyama_yatsuo", why: "條款：JR 高山本線富山～越中八尾" },
+    { rule: 2, was: "listed_stations", stations: "ainokaze_takaoka_toyama", why: "條款：愛之風高岡～富山" },
+  ],
+  pass_TRN_KNZ_TAKAOKA: [{ rule: 3, was: "listed_stations", stations: "manyo_takaoka_yoshihisa", why: "條款：萬葉線高岡站～吉久" }],
+  pass_TRN_KNZ_TOYTB1: [{ rule: 1, was: "listed_stations", stations: "chitetsu_toyama_minamitoyama", why: "條款：富山地鐵電鐵富山～南富山" }],
+  pass_TRN_KNZ_TOYT1: [{ rule: 1, was: "listed_stations", stations: "chitetsu_toyama_minamitoyama", why: "官網：富山地鐵電鐵富山～南富山" }],
+  pass_RAIL_KNZ_HAP4: [{ rule: 0, was: "listed_stations", stations: "jrw_hokuriku_shinkansen", why: "條款：北陸新幹線敦賀～黑部宇奈月溫泉" }],
 };
 
 /** 對照表上每一筆。驗收題用它檢查每一筆都真的套上去了 */
