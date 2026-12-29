@@ -116,6 +116,8 @@
         {"ticket": "ise_kumano", "field": "rules", "has": "業者：JR、Ise Tetsudo｜鐵路｜車站清單 15 站（完整）：Nagoy", "label": "讀錯", "why": "把區間端點讀成完整車站清單"},
         {"ticket": "ise_kumano", "field": "rules", "has": "業者：Mie Kotsu Buses｜巴士｜車站清單 5 站（完整）：Owase", "label": "讀錯", "why": "把區間端點讀成完整車站清單"},
         {"ticket": "ise_kumano", "field": "rules", "has": "業者：Kumano Gobo Nankai Bus｜巴士｜車站清單 6 站（完整", "label": "讀錯", "why": "把區間端點讀成完整車站清單"},
+        {"ticket": "ise_kumano", "field": "rules", "has": "業者：Mie Kotsu Buses｜巴士｜只有這些路線：Geku-Naiku line", "label": "誤報", "why": "跟官網原文逐字相同（2026-12-30 Claude 補批改，Camilla 未複核）"},
+        {"ticket": "ise_kumano", "field": "rules", "has": "業者：Kumano Gobo Nankai Bus｜巴士｜只有這些路線：Kii Katsuura", "label": "誤報", "why": "跟官網原文逐字相同（2026-12-30 Claude 補批改，Camilla 未複核）"},
         {"ticket": "jtp_3", "field": "validity", "has": "連續 3 天", "label": "不清楚", "why": "原文沒寫是否要連續"},
         {"ticket": "jtp_3", "field": "startTrigger", "has": "（沒填）", "label": "不清楚", "why": "原文沒寫起算方式"},
         {"ticket": "jtp_3", "field": "rules", "has": "業者：Bernese Oberland Railway (BOB)｜鐵路｜只有這", "label": "誤報", "why": "同一句原文，一次寫路線一次寫車站，都對"},

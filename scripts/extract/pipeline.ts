@@ -18,7 +18,7 @@ import { publishTolerates } from "./tolerate";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
-import { checkUnits, expandLineRange, sourceTexts } from "./autocheck";
+import { adoptUnits, checkUnits, expandLineRange, sourceTexts } from "./autocheck";
 import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
 /**
@@ -1363,7 +1363,7 @@ function publish(key: string) {
   const ov: any[] = existsSync(ovFile) ? JSON.parse(readFileSync(ovFile, "utf8")).rules ?? [] : [];
   const aliasDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/operator-aliases.json"), "utf8"));
 
-  const result = JSON.parse(JSON.stringify(a));
+  const result = adoptUnits(a, units);
   const tc = result.transportCoverage ?? { rules: [], exclusions: [] };
   const log: string[] = [];
   const pick = (field: string) => field === "rules" ? (tc.rules ??= []) : field === "exclusions" ? (tc.exclusions ??= []) : (result.coverage ??= []);

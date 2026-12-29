@@ -36,7 +36,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { join } from "path";
 import { createHash } from "crypto";
 import { ROOT, MODEL, TICKETS, buildPrompt, callAI, requireEnv, toPass, spent, type RawJson, type Part, type CallOptions } from "../extract/lib";
-import { checkUnits, norm, type Unit } from "../extract/autocheck";
+import { adoptUnits, checkUnits, norm, type Unit } from "../extract/autocheck";
 import { ITEMS } from "../extract/pipeline";
 import { fetchPage, termsLinks } from "../extract/region-pages";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../../lib/background/official-domain";
@@ -147,7 +147,7 @@ async function quoteOnPage(url: string, quote: string): Promise<boolean> {
 function conservative(key: string, parsed: RawJson, units: Unit[], log: string[]): Pass | null {
   const failed = (field: string) => units.some(u => u.field === field && !u.passed);
   for (const f of ["price", "validity", "usableOn"]) if (failed(f)) { log.push(`${f} 沒通過檢查，整張不上`); return null; }
-  const r = JSON.parse(JSON.stringify(parsed));
+  const r = adoptUnits(parsed, units);
   if (failed("startTrigger")) { delete r.startTrigger; log.push("起算方式沒通過，留空"); }
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   for (const u of units.filter(u => !u.passed)) {

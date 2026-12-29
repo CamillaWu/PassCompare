@@ -86,6 +86,8 @@ export type Unit = {
   /** 這條規則的程式檢查結果 */
   passed: boolean;
   reasons: string[];
+  /** 採用第 2 次的寫法時，第 1 次那條的原值（規則 8.15）：上線前要換掉，兩條都留的話範圍會變大 */
+  replaces?: any;
 };
 
 const FIELD_LABEL: Record<string, string> = { price: "售價", validity: "效期", startTrigger: "起算方式", usableOn: "可用日", coverage: "涵蓋設施", rules: "交通規則", exclusions: "交通排除" };
@@ -153,8 +155,9 @@ export function expandLineRange(name: unknown): string[] | null {
 }
 
 /** 範圍裡列的路線或車站（路線號範圍先展開） */
-const scopeNames = (r: any): string[] => [...(r.scope?.lines ?? []), ...(r.scope?.stations ?? [])]
-  .flatMap((l: any) => expandLineRange(l.nameInTerms) ?? [l.nameInTerms]).map(norm).sort();
+const scopeNames = (r: any): string[] => [...new Set<string>([...(r.scope?.lines ?? []), ...(r.scope?.stations ?? [])]
+  // 遊船起訖同一站會寫兩次站名，重複的只算一個
+  .flatMap((l: any) => expandLineRange(l.nameInTerms) ?? [l.nameInTerms]).map(norm))].sort();
 
 /** 兩次列的路線、車站是不是同一批 */
 function sameNames(x: any, y: any): boolean {
@@ -162,6 +165,8 @@ function sameNames(x: any, y: any): boolean {
   if (a.join() === b.join()) return true;
   // 全部是路線號時要一模一樣：1～14 和 1～12 只差兩個字元，用「像不像」比會被當成同一條
   if ([...a, ...b].every(n => /^\d+$/.test(n))) return false;
+  // 數量不同就是有一次漏列或多列：[甲線、乙線] 和 [甲線] 用「像不像」比會因為一段包含另一段而過關
+  if (a.length !== b.length) return false;
   return similar(a.join(), b.join());
 }
 
@@ -182,6 +187,79 @@ function sameRuleOtherShape(x: any, y: any): boolean {
   return [x, y].every(r => ["listed_lines", "listed_stations", "map_area"].includes(r.scope?.kind)) && x.scope.kind !== y.scope.kind
     && ops(x) === ops(y) && modes(x) === modes(y) && sameQuote(x, y)
     && (x.maxRides ?? null) === (y.maxRides ?? null) && JSON.stringify(x.discount ?? null) === JSON.stringify(y.discount ?? null);
+}
+
+/**
+ * 拆成「一家業者、一種交通工具、一條路線」的小條（規則 8.14）：引擎只要符合任何一條就算，合寫、分開寫結果一樣。
+ * 有次數上限的不拆：次數是整條共用的，拆開會變成每家各有 N 次
+ */
+function atoms(rule: any): any[] {
+  if (rule.maxRides != null) return [rule];
+  const ops = rule.operators?.length ? rule.operators.map((o: any) => [o]) : [rule.operators];
+  const modes = rule.modes?.length ? rule.modes.map((m: string) => [m]) : [rule.modes];
+  const scopes = rule.scope?.kind === "listed_lines" && rule.scope.lines?.length
+    ? rule.scope.lines.flatMap((l: any) => (expandLineRange(l.nameInTerms) ?? [l.nameInTerms]).map(nameInTerms => ({ ...rule.scope, lines: [{ nameInTerms }] })))
+    : [rule.scope];
+  return ops.flatMap((operators: any) => modes.flatMap((m: any) => scopes.map((scope: any) => ({ ...rule, operators, modes: m, scope }))));
+}
+
+/**
+ * 小條比對要更嚴：範圍寫法要同一種、路線名要一模一樣。
+ * 為什麼：整條比對時「全線」和「只列一條路線」算同一件事，拆成小條後每一小條都只剩一條路線，
+ * 「只有這些路線」就會全部配到「全線」，抓不到讀成全線的錯（放錯測試從 85／85 掉到 81／85 才發現）
+ */
+function sameAtom(x: any, y: any): boolean {
+  return x.scope?.kind === y.scope?.kind && (x.scope?.kind !== "listed_lines" || norm(x.scope.lines?.[0]?.nameInTerms) === norm(y.scope.lines?.[0]?.nameInTerms));
+}
+
+/** 「A - B」路線名拆成站名；不是區間寫法就只有一段 */
+const sectionParts = (l: any): string[] => String(l.nameInTerms).split(/\s+[-–—－]\s+|\s*[⇔↔～〜]\s*/).map(norm);
+
+/**
+ * 小條的「A - B」區間，另一次拆出去寫成車站（規則 8.15）：兩端都在同業者的車站清單裡，就算讀到同一段。
+ * 只放行路線寫法，不放行車站寫法。為什麼：車站寫法範圍比較大（只看站名，同業者別的車也會算免費），
+ * 兩邊都放行時，把區間端點當成完整車站清單的錯就漏掉了（ise_kumano 那 2 條）
+ */
+function sectionInStations(x: any, list: any[]): boolean {
+  if (x.scope?.kind !== "listed_lines") return false;
+  const parts = sectionParts(x.scope.lines[0]);
+  const who = (r: any) => [norm((r.operators ?? []).map((o: any) => o.nameInTerms).join()), [...(r.modes ?? [])].sort().join(), r.certainty ?? "stated", r.maxRides ?? "", JSON.stringify(r.discount ?? null)].join("|");
+  return parts.length > 1 && list.some(y => y.scope?.kind === "listed_stations" && !y.scope.incomplete && who(y) === who(x) && parts.every(n => scopeNames(y).includes(n)));
+}
+
+/** 「Lauterbrunnen - Grütschalp」這種用車站名組成的路線，拆開後和車站清單是同一批（規則 8.15） */
+function sectionsEqualStations(lines: any, stations: any): boolean {
+  if (lines.scope?.kind !== "listed_lines" || stations.scope?.kind !== "listed_stations" || stations.scope.incomplete) return false;
+  const parts = (lines.scope.lines ?? []).map(sectionParts);
+  if (!parts.length || parts.some((p: string[]) => p.length < 2)) return false;
+  const list = (stations.scope.stations ?? []).map((x: any) => norm(x.nameInTerms));
+  return [...new Set(parts.flat())].sort().join("|") === [...new Set(list)].sort().join("|");
+}
+
+/** 兩條是同一段路的兩種寫法時，回傳要採用的車站寫法；不是就回 null（規則 8.15） */
+function sectionAsStations(x: any, y: any): any | null {
+  if (!sameRuleOtherShape(x, y) || [x, y].some(r => (r.certainty ?? "stated") !== "stated")) return null;
+  return sectionsEqualStations(x, y) ? y : sectionsEqualStations(y, x) ? x : null;
+}
+
+/** 同一句原文，其中一次沒寫業者：同一件事的兩種讀法，併成一題（規則 8.12） */
+function sameQuoteNoOperator(x: any, y: any): boolean {
+  const modes = (r: any) => [...(r.modes ?? [])].sort().join();
+  return !!x.operators?.length !== !!y.operators?.length && modes(x) === modes(y) && sameQuote(x, y)
+    && (x.maxRides ?? null) === (y.maxRides ?? null) && JSON.stringify(x.discount ?? null) === JSON.stringify(y.discount ?? null);
+}
+
+/** 第 1 次的讀取，換成檢查後採用的寫法。上線和背景讀取都要先過這一步，不然被換掉的那條會跟著上線 */
+export function adoptUnits<T>(parsed: T, units: Pick<Unit, "field" | "value" | "replaces">[]): T {
+  const out = JSON.parse(JSON.stringify(parsed));
+  for (const u of units) {
+    if (u.field !== "rules" || !u.replaces) continue;
+    const rules: any[] = out.transportCoverage?.rules ?? [];
+    const i = rules.findIndex(x => JSON.stringify(x) === JSON.stringify(u.replaces));
+    if (i < 0) throw new Error(`找不到要換掉的規則：${JSON.stringify(u.replaces).slice(0, 80)}`);
+    rules[i] = JSON.parse(JSON.stringify(u.value));
+  }
+  return out;
 }
 
 /** 同一條規則：完全一樣，或關鍵欄位一樣、名稱相似 */
@@ -250,12 +328,21 @@ export function checkUnits(
     if (field === "usableOn" && va === undefined && vb === undefined) continue;
     const scalar = !Array.isArray(va);
     const elems: any[] = scalar ? [va] : va;
-    for (const el of elems) {
+    const has = (list: any[], x: any, one: (y: any) => boolean) => list.some(one)
+      // 規則 8.14：整條對不到時，拆成小條，每一小條都對得到才算
+      || (field === "rules" && atoms(x).every(t => sectionInStations(t, list) || list.flatMap(atoms).some(y => sameAtom(t, y) && sameElement(field, t, y, item.canon, elems, vb as any[]))));
+    const adopted = new Set<any>();
+    for (const first of elems) {
       const reasons: string[] = [];
+      let el = first;
       // ① 讀兩次一致
       if (!b) reasons.push("只有一次讀取合格，沒辦法比對");
-      else if (scalar ? item.canon(sameDayKind(va)) !== item.canon(sameDayKind(vb)) : !(vb as any[]).some(x => sameElement(field, el, x, item.canon, va, vb as any[])))
-        reasons.push(READ_ONCE.differ);
+      else if (scalar ? item.canon(sameDayKind(va)) !== item.canon(sameDayKind(vb)) : !(vb as any[]).some(x => sameElement(field, el, x, item.canon, va, vb as any[]))) {
+        // 先試整條換成車站寫法（引擎對得上），不行才拆成小條比
+        const other = field === "rules" ? (vb as any[]).find(x => !adopted.has(x) && sectionAsStations(el, x)) : undefined;
+        if (other) { adopted.add(other); el = sectionAsStations(el, other); }
+        else if (scalar || !has(vb as any[], el, () => false)) reasons.push(READ_ONCE.differ);
+      }
       // ② 引文
       const ev: { sourceId: string; quote: string }[] = scalar ? (a.fieldEvidence?.[field] ?? []) : (el?.evidence ?? []);
       reasons.push(...evidenceProblems(ev, texts));
@@ -284,13 +371,14 @@ export function checkUnits(
       units.push({
         field, label: FIELD_LABEL[field], text: item.show(scalar ? el : [el]).join("；"), value: el,
         evidence: ev, passed: !reasons.length, reasons: [...new Set(reasons)],
+        ...(el !== first ? { replaces: first } : {}),
       });
     }
     // 第 2 次有、第 1 次沒有的規則：也是不一致
     if (!scalar && b) for (const x of vb as any[]) {
-      if ((va as any[]).some(y => sameElement(field, y, x, item.canon, va, vb as any[]))) continue;
+      if (adopted.has(x) || has(va as any[], x, y => sameElement(field, y, x, item.canon, va, vb as any[]))) continue;
       // 第 1 次有同一句原文的另一種寫法：併進那一題，不重複問（規則 8.12）
-      const twin = field === "rules" && units.find(u => u.field === "rules" && u.reasons.includes(READ_ONCE.differ) && sameRuleOtherShape(u.value, x));
+      const twin = field === "rules" && units.find(u => u.field === "rules" && u.reasons.includes(READ_ONCE.differ) && (sameRuleOtherShape(u.value, x) || sameQuoteNoOperator(u.value, x)));
       if (twin) { twin.reasons.push(`另一次寫成：${item.show([x]).join("；")}`); continue; }
       units.push({ field, label: FIELD_LABEL[field], text: item.show([x]).join("；"), value: x, evidence: x?.evidence ?? [],
         // 引文也要查：規則 8.11 會直接採用只讀到一次的排除，不能採用一句編出來的原文

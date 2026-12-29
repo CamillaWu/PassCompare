@@ -48,7 +48,7 @@ import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
-import { checkUnits, norm } from "./extract/autocheck";
+import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
@@ -2373,7 +2373,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     }
   }
 
-  console.log("\n守門警告少亂叫：只有一次讀到的「不能搭」、寫法不同的同一條、效期換算（2026-12-30，F6）［規則 8.11, 8.12, 8.13］");
+  console.log("\n守門警告少亂叫：只有一次讀到的「不能搭」、寫法不同的同一條、效期換算（2026-12-30，F6）［規則 8.11, 8.12, 8.13, 8.14, 8.15］");
   {
     // 虛構的條款，不放真的官網原文（倉庫公開）
     const page = "Lines 1-14 are included. Regional buses 120 as far as Northtown. Night bus N1 is not covered. Adult ticket 20 valid 1 day.";
@@ -2414,6 +2414,40 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const zone = { kind: "map_area", note: "city zone" };
     check("一句話列兩家業者：一次說 Redline 全線、一次說只限一區，要抓到，不能配到另一家的全線", failedOf(read([by("Bluebus", { kind: "all_lines" }), by("Redline", { kind: "all_lines" })]), read([by("Bluebus", { kind: "all_lines" }), by("Redline", zone)]), "rules").some(u => u.text.includes("Redline") && u.text.includes("全線")));
     check("同一家業者兩次寫法不同、引同一句，照舊算一致", failedOf(read([by("市交通局", { kind: "all_lines" })]), read([by("City Subway", { kind: "all_lines" })]), "rules").length === 0);
+
+    // 規則 8.14：合寫、分開寫
+    const all = { kind: "all_lines" };
+    const joint = rule(all, Q, { operators: [{ nameInTerms: "Bluebus" }, { nameInTerms: "Redline" }], modes: ["bus", "tram"] });
+    const apart = ["Bluebus", "Redline"].flatMap(n => ["bus", "tram"].map(m => rule(all, Q, { operators: [{ nameInTerms: n }], modes: [m] })));
+    check("規則 8.14：兩家業者、兩種交通工具合寫一條，和分開寫四條算一致（順序對調也一樣）", failedOf(read([joint]), read(apart), "rules").length === 0 && failedOf(read(apart), read([joint]), "rules").length === 0);
+    check("規則 8.14：分開寫的少了一家業者的一種交通工具，照樣問", failedOf(read([joint]), read(apart.slice(1)), "rules").length > 0 && failedOf(read(apart.slice(1)), read([joint]), "rules").length > 0);
+    check("規則 8.14：路線合寫、分開寫算一致；少一條路線照樣問", failedOf(read([rule(lines("Lake A", "Lake B"), Q)]), read([rule(lines("Lake A"), Q), rule(lines("Lake B"), Q)]), "rules").length === 0
+      && failedOf(read([rule(lines("Lake A", "Lake B"), Q)]), read([rule(lines("Lake A"), Q)]), "rules").length > 0);
+    check("規則 8.14：「只有這兩條路線」和「全線」，照樣問", failedOf(read([rule(all, Q)]), read([rule(lines("Lake A", "Lake B"), Q)]), "rules").length > 0);
+    check("規則 8.14：有次數上限的不拆，照樣問", failedOf(read([{ ...joint, maxRides: 2 }]), read(apart.map(r => ({ ...r, maxRides: 2 }))), "rules").length > 0);
+
+    // 規則 8.15：「A - B」路線和車站清單
+    const stops = (...n: string[]) => ({ kind: "listed_stations", label: "section", stations: n.map(nameInTerms => ({ nameInTerms })) });
+    const [sec, st] = [rule(lines("Lakeside - Hilltop", "Hilltop - Northtown"), Q), rule(stops("Lakeside", "Hilltop", "Northtown"), Q)];
+    for (const [a, b] of [[sec, st], [st, sec]]) {
+      const us = checkUnits(read([a]), read([b]), src, ITEMS).filter(u => u.field === "rules");
+      check("規則 8.15：路線名由同一批車站組成，算一致，採用車站寫法", us.length === 1 && us[0].passed && us[0].value.scope.kind === "listed_stations");
+      const kept = (adoptUnits(read([a]), us).transportCoverage.rules as { scope: { kind: string } }[]);
+      check("規則 8.15：上線的規則只剩車站那一條，路線那條要換掉", kept.length === 1 && kept[0].scope.kind === "listed_stations");
+    }
+    check("規則 8.15：路線有自己的名字、車站不完整、車站不同批，照樣問", [
+      [rule(lines("Coast Line"), Q), st], [sec, rule({ ...stops("Lakeside", "Hilltop", "Northtown"), incomplete: true }, Q)], [sec, rule(stops("Lakeside", "Hilltop"), Q)],
+    ].every(([a, b]) => failedOf(read([a]), read([b]), "rules").length > 0));
+
+    const mixed = [rule(lines("Red Line", "Lakeside - Hilltop"), Q)], split = [rule(lines("Red Line"), Q), rule(stops("Lakeside", "Hilltop"), Q)];
+    const mixedFailed = failedOf(read(mixed), read(split), "rules");
+    check("規則 8.15：另一次把區間拆成車站，路線寫法不問、車站寫法（範圍較大）照樣問", mixedFailed.length === 1 && JSON.stringify(mixedFailed[0]).includes("listed_stations"));
+    check("規則 8.15：區間有一端對不上，路線寫法照樣問", failedOf(read(mixed), read([split[0], rule(stops("Lakeside", "Northtown"), Q)]), "rules").some(u => JSON.stringify(u).includes("listed_lines")));
+
+    // 規則 8.12：其中一次沒寫業者
+    const noOp = { ...rule(stops("Lakeside"), Q), operators: undefined };
+    const one = failedOf(read([noOp]), read([rule(all, Q)]), "rules");
+    check("規則 8.12：同一句原文，一次沒寫業者，併成一題、兩種讀法都列、還是不確定", one.length === 1 && one[0].reasons.some(r => r.includes("另一次寫成")) && finalOf(one[0], "yes") !== "算進排名");
 
     // 效期：第 1 次讀到 v1、第 2 次讀到 v2，引文 quote，票名 name；回傳效期那一條
     const validity = (v1: unknown, v2: unknown, quote: string, name?: string) => {
