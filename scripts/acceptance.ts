@@ -6,6 +6,7 @@
  *
  * 執行：npm run acceptance
  */
+import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
 import { readFileSync } from "node:fs";
@@ -2653,6 +2654,21 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("冬天少女峰用冬季價 CHF 225.60", Math.abs(winter.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total - 225.6) < 0.01);
   }
 
+  console.log("\n城市卡的折扣清單照官網夥伴頁補（2026-12-30 決定 105）［規則 8.10］");
+  {
+    const ber = getLiveData("germany");
+    const cards = ber.passes.filter(p => /^pass_TRN_BER_WCAB\d$/.test(p.id) || p.id === BERLIN_WELCOMECARD_MUSEUM_ISLAND.id);
+    const pct = (p: (typeof cards)[number], t: string) => { const c = p.coverage.find(c => c.match?.ticketId === t); return c?.mode === "discount" && c.discount.kind === "percent" ? c.discount.value : undefined; };
+    check("WelcomeCard 經典版 5 張＋博物館島版：東德 25%、自然史 27%、德國歷史 25%", cards.length === 6 && cards.every(p => pct(p, "tkt_BER_DDR_MUSEUM") === 25 && pct(p, "tkt_BER_NATURKUNDE") === 27 && pct(p, "tkt_BER_DHM") === 25), JSON.stringify(cards.map(p => p.id)));
+    const tower = ber.attractions.find(a => a.name.includes("電視塔"))!.ticketOptions.map(t => t.id);
+    check("電視塔的 25% 只限現場票：線上票不算折扣", cards.every(p => !p.coverage.some(c => c.match?.ticketId && tower.includes(c.match.ticketId))));
+    const ab2 = run({ ...ber, passes: [cards.find(p => p.id === "pass_TRN_BER_WCAB2")!] }, [{ dayIndex: 1, items: ["tkt_BER_DDR_MUSEUM", "tkt_BER_NATURKUNDE", "tkt_BER_DHM"].map(ticket) }], "2027-06-10").results.find(r => r.components.some(c => c.id === "pass_TRN_BER_WCAB2"))?.price_total;
+    check("48 小時卡去這三館：28.50＋10.43＋8.03＋5.25＝€52.21", ab2 !== undefined && Math.abs(ab2 - 52.205) < 0.02, String(ab2));
+    const vcc = getLiveData("austria").passes.find(p => p.id === "pass_TRN_VIE_VCC24")!;
+    const hints = ["tkt_SISI", "tkt_BELVEDERE_UPPER", "tkt_KHM", "tkt_ALBERTINA", "tkt_RIESENRAD"];
+    check("維也納手冊只到 2026 年底：5 處只提示、不算錢", vcc.coverage.length === 0 && hints.every(t => vcc.perks!.some(k => k.match?.ticketId === t)), JSON.stringify(vcc.perks!.map(k => [k.nameInTerms, k.match?.ticketId])));
+  }
+
   console.log("\n東京接上網站（2026-12-11）：27 張官方條款通票、GRUTTO 80 處門票、箱根鎌倉河口湖歸東京［規則 8.6］");
   {
     const d = getLiveData("tokyo");
@@ -3065,7 +3081,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("Bayern-Ticket：換日 03:00、平日 9:00 起、週末從換日起，時段都附原文", bay.dayBoundary === "03:00" && bay.hoursOfUse?.length === 2 && bay.hoursOfUse[0].from === "09:00" && bay.hoursOfUse[0].weekdays?.join() === "1,2,3,4,5" && !bay.hoursOfUse[1].from && bay.hoursOfUse.every(h => h.evidence?.length), JSON.stringify(bay.hoursOfUse));
     check("Munich City Pass 1～5 日、Munich Card 2～5 日換日 06:00；Munich Card 24 小時不填", [1, 2, 3, 4, 5].every(n => d.passes.find(p => p.id === `pass_ATT_MUC_CP${n}`)?.dayBoundary === "06:00") && [2, 3, 4, 5].every(n => d.passes.find(p => p.id === `pass_TRN_MUC_MC${n}`)?.dayBoundary === "06:00") && !d.passes.find(p => p.id === "pass_TRN_MUC_MC1")?.dayBoundary);
     // 條款原名要對得到門票，讀完條款才算得出省多少
-    const covered = (id: string) => d.passes.find(p => p.id === id)!.coverage.filter(c => c.match?.ticketId).map(c => c.match!.ticketId!).sort().join();
+    // 只數免費入場的；打折的館另有題目（規則 8.10）
+    const covered = (id: string) => d.passes.find(p => p.id === id)!.coverage.filter(c => c.match?.ticketId && c.mode !== "discount").map(c => c.match!.ticketId!).sort().join();
     check("城堡 14 日票對到王宮、寶物館、劇院、寧芬堡、馬廄、巴伐利亞雕像、新天鵝堡（不含高天鵝堡）", covered("pass_ATT_BAV_SB14") === ["tkt_FUS_NEUSCHWANSTEIN", "tkt_MUC_BAVARIA", "tkt_MUC_CUVILLIES", "tkt_MUC_MARSTALL", "tkt_MUC_NYMPHENBURG", "tkt_MUC_RESIDENZ", "tkt_MUC_TREASURY"].sort().join(), covered("pass_ATT_BAV_SB14"));
     check("City Pass 對到 10 張慕尼黑門票", covered("pass_ATT_MUC_CP1").split(",").length === 10, covered("pass_ATT_MUC_CP1"));
     check("博物館島卡對到博物館島 5 館", covered("pass_ATT_BER_WCMI") === ["tkt_BER_ALTES_MUSEUM", "tkt_BER_ALTE_NATIONALGALERIE", "tkt_BER_BODE", "tkt_BER_NEUES_MUSEUM", "tkt_BER_PERGAMON_PANORAMA"].sort().join(), covered("pass_ATT_BER_WCMI"));
