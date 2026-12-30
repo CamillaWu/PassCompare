@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle, Info, Search as SearchIcon, CalendarDays, Receipt, ChevronRight, ChevronDown, GripVertical, Home, Plus, Share2, X } from "lucide-react";
 import Link from "next/link";
 import { PlaceSearch, type PickedPlace } from "@/components/features/home/place-search";
-import { coldNote, coldResultText, coldTabLabel } from "@/lib/background/labels";
+import { coldNote, coldResultText, coldTabLabel, inQueue, limitNote } from "@/lib/background/labels";
 import type { RegionStatus } from "@/lib/background/queue";
 import { BG_REGISTRY, bgKey, isRegistered, registerColdPack, resolveColdDays, resolveColdItems } from "@/lib/background/packs";
 import type { PickedLodging } from "@/components/features/itinerary/lodging-search";
@@ -386,6 +386,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 行程裡有冷門地區就記一次「有人要這區」；同一個瀏覽器 7 天內再打開只查狀態、不再加人數，免得重新整理就把排隊順序灌上去
   const [coldStatus, setColdStatus] = useState<Record<string, RegionStatus>>({});
   const coldKey = colds.map(c => c.name).join("|");
+  // 今天名額用完、沒排進去的地區合成一條說明（規則 2.16）
+  const limited = colds.filter(c => coldStatus[c.name]?.status === "limit");
+  const limitedText = limited.length
+    ? limitNote(limited.map(c => c.name), dayRangeText([...new Set(limited.flatMap(c => c.days))].sort((a, b) => a - b)), hotNames).text
+    : null;
   useEffect(() => {
     if (!coldKey) return;
     const names = coldKey.split("|");
@@ -406,8 +411,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         body: JSON.stringify({ regions: toSend.map(n => ({ name: n, ...(startDate ? { startDate } : {}), ...(placeOf(n) ? { placeId: placeOf(n) } : {}), ...coordsOf(n) })) }),
       }).then(r => r.json()).then((j: { regions?: RegionStatus[] }) => {
         take(j);
-        // 真的排進去了才記「送過」：服務連不上時下次打開還會再送
-        for (const r of j.regions ?? []) if (r.status !== "unavailable") try { window.localStorage.setItem(sentKey(r.name), String(Date.now())); } catch { /* 存不了就下次再送 */ }
+        // 真的排進去了才記「送過」：服務連不上、隊伍滿、今天名額用完時，下次打開還會再送（規則 2.16）
+        for (const r of j.regions ?? []) if (inQueue(r.status)) try { window.localStorage.setItem(sentKey(r.name), String(Date.now())); } catch { /* 存不了就下次再送 */ }
       }).catch(() => {});
     }
     if (toAsk.length) {
@@ -1151,7 +1156,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
               </div>
             )}
             {/* 冷門地區說明（乙）：一區一行。熱門地區照常比價，說清楚不影響它；排第幾、預計哪天好也寫在這行（背景讀取，2026-12-16） */}
-            {colds.map(c => {
+            {colds.filter(c => coldStatus[c.name]?.status !== "limit").map(c => {
               const note = coldNote(coldStatus[c.name], c.name, dayRangeText(c.days), hotNames);
               return (
                 <p key={`cold-note-${c.name}`} className={`rounded-md border px-3 py-2 text-sm ${note.tone === "green" ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
@@ -1159,6 +1164,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 </p>
               );
             })}
+            {limitedText && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{limitedText}</p>}
         </div>
         
         {/* 示範資料警告：說對哪些是真的、哪些還是手寫（lib/demo-notice.ts，2026-12-07 Camilla 選甲） */}

@@ -365,7 +365,7 @@ async function main() {
   if (API) requireEnv();
   let entry = manual ? (await Q.queueSnapshot()).find(e => e.name === manual) ?? null : await Q.takeNext();
   if (manual && !entry) {
-    await Q.enqueue([{ name: manual }]);
+    await Q.enqueue([{ name: manual }], async () => true);
     entry = (await Q.queueSnapshot()).find(e => e.name === manual) ?? null;
   }
   if (!entry) { console.log("排隊是空的，今天不讀"); return; }
