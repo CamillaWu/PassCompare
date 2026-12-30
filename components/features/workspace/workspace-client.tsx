@@ -1102,7 +1102,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     <div className="max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:h-[100dvh] max-lg:z-30 max-lg:flex max-lg:flex-col max-lg:bg-background lg:grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:gap-6 h-auto">
       
       {/* 左：找地點 */}
-      <div className={`min-w-0 max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 lg:h-[calc(100vh-8rem)] space-y-4 overflow-y-auto lg:pr-4 pb-6 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
+      {/* 桌機高度跟著右邊的行程欄（h-0 不撐高這一列、min-h-full 再填滿），兩欄底部才對齊。
+          以前左欄固定用畫面高度算，視窗矮的時候右欄比較高，左欄會短一截（2026-12-30 Camilla） */}
+      <div className={`min-w-0 max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 lg:h-0 lg:min-h-full space-y-4 overflow-y-auto lg:pr-4 pb-6 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
