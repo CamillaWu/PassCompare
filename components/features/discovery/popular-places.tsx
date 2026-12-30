@@ -5,10 +5,10 @@ import { ChevronDown, ChevronRight, ExternalLink, GripVertical, Loader2, MapPin,
 import { useDraggable } from "@dnd-kit/core";
 import type { ItineraryDay, SearchResults } from "@/lib/types/schema";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
-import { attractionLink, distM, googleMapsUrl, matchAttraction, matchIncludedPlace, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
+import { attractionLink, googleMapsUrl, matchAttraction, matchIncludedPlace, servingAttraction, servingHint, type GooglePlace } from "@/lib/places/same-place";
 import { plainName } from "@/lib/itinerary/shared-ticket";
 import { coverageLabel } from "@/lib/recommend/pass-picks";
-import { findRegion, REGIONS } from "@/lib/regions";
+import { popularCities } from "@/lib/recommend/popular-cities";
 import { noteDegraded } from "@/lib/degraded";
 import { amountText } from "@/lib/money";
 
@@ -32,42 +32,24 @@ const memo = new Map<string, GooglePlace[]>();
 
 /**
  * C 站 C2（2026-11-26）：熱門 10 個從 Google 即時查，對到我們的景點就顯示門票價格與「○○券涵蓋」。
- * 只查行程裡出現的城市（北海道有三個城市），行程空的就查第一個，一次最多 2 個城市。
+ * 行程裡的每個城市一個分頁，只查打開的那個（規則 5.3）。
  */
 export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched, focus, addLabel = "加入", formatPrice }: Props) {
   const sym = data.locationInfo.currencySymbol;
   const money = formatPrice ?? ((n: number) => `${sym}${amountText(n)}`);
 
-  // 要查的城市：有中心點的城市清單；東京、大阪示範資料沒有城市清單，用地區中心
-  const cities = useMemo(() => {
-    const list = data.cities.length
-      ? data.cities.map(c => ({ name: c.cityName, center: c.center }))
-      : (REGIONS.find(r => r.key === regionKey)?.centers.slice(0, 1) ?? []).map(center => ({ name: data.locationInfo.cityName, center }));
-    const ticketCity = new Map<string, string | undefined>();
-    for (const a of data.attractions) for (const t of a.ticketOptions) ticketCity.set(t.id, a.cityName);
-    const used = new Set<string>();
-    for (const d of itineraryDays) for (const i of d.items) {
-      if (i.type === "ticket" && ticketCity.get(i.refId)) used.add(ticketCity.get(i.refId)!);
-      if (i.type === "place" && i.reason !== "other_region" && i.lat !== undefined && i.lng !== undefined) {
-        const near = [...list].sort((x, y) => distM({ lat: i.lat!, lng: i.lng! }, x.center) - distM({ lat: i.lat!, lng: i.lng! }, y.center))[0];
-        // 別區的地點（多地區分頁，2026-12-09）：東京的地點不能把「離它最近的北海道城市」算成要查的城市。
-        // 只排除確定在別區的；不在任何地區 30 公里內的（例如小樽）照舊算最近的城市
-        const other = findRegion({ lat: i.lat!, lng: i.lng! });
-        if (near && (!other || other.key === regionKey)) used.add(near.name);
-      }
-    }
-    const picked = list.filter(c => used.has(c.name));
-    // 使用者剛選的城市排最前面，再接行程裡的城市；一次最多 2 個城市不變（控制 Google 費用）
-    const focused = focus ? [...list].sort((x, y) => distM(focus, x.center) - distM(focus, y.center))[0] : undefined;
-    const ordered = focused ? [focused, ...picked.filter(c => c.name !== focused.name)] : picked;
-    return ordered.length ? ordered.slice(0, 2) : list.slice(0, 1);
-  }, [data, regionKey, itineraryDays, focus]);
+  // 行程裡的每個城市一個分頁（2026-12-30 Camilla：收合成往下排，不滑到下面不知道有威尼斯）
+  const cities = useMemo(() => popularCities(data, regionKey, itineraryDays, focus), [data, regionKey, itineraryDays, focus]);
+  const [tab, setTab] = useState<string>();
 
   // 查回來的結果；還沒回來的城市顯示「查詢中」（從 memo 讀，不在 effect 裡同步設定狀態）
   const [results, setResults] = useState<Record<string, GooglePlace[] | "error">>({});
   const keyOf = (c: { name: string; center: { lat: number; lng: number } }) => `${c.name}@${c.center.lat},${c.center.lng}`;
+  // 選的城市被移出行程了，就回到第一個
+  const current = cities.find(c => c.name === tab) ?? cities[0];
+  // 只查打開的那個城市：點到別的 tab 才查，城市再多也不會一次花很多 Google 額度
   useEffect(() => {
-    for (const c of cities) {
+    for (const c of current ? [current] : []) {
       const key = keyOf(c);
       if (memo.has(key)) continue;
       const q = new URLSearchParams({ city: c.name, lat: String(c.center.lat), lng: String(c.center.lng) });
@@ -78,7 +60,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
         setResults(r => ({ ...r, [key]: j.places }));
       }).catch(() => setResults(r => ({ ...r, [key]: "error" })));
     }
-  }, [cities]);
+  }, [current]);
 
   const rows = cities.map(c => {
     const r = (memo.get(keyOf(c)) ?? results[keyOf(c)] ?? "loading") as GooglePlace[] | "error" | "loading";
@@ -86,10 +68,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
     return { city: c.name, state: r, items: places.map(p => { const inside = matchIncludedPlace(p, data.attractions); return { p, a: inside?.attraction ?? matchAttraction(p, data.attractions), site: inside?.site }; }) };
   });
 
-  // 每個城市可以收合（2026-12-01 Camilla：城市一多清單就超長）。預設只展開第一個城市，其他收起來
-  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [allOpen, setAllOpen] = useState(true);
-  const isOpen = (city: string, i: number) => open[city] ?? i === 0;
 
   const matchedIds = rows.flatMap(r => r.items.map(x => x.a?.id).filter(Boolean)) as string[];
   const matchedKey = matchedIds.join(",");
@@ -104,17 +83,19 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
         </button>
         <span className="text-xs text-slate-400">來源：Google Maps</span>
       </div>
-      {allOpen && rows.map((row, ri) => (
-        <div key={row.city} className="space-y-2">
-          {rows.length > 1 || data.cities.length > 1 ? (
-            <button onClick={() => setOpen(o => ({ ...o, [row.city]: !isOpen(row.city, ri) }))}
-              className="flex w-full items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800" aria-expanded={isOpen(row.city, ri)}>
-              {isOpen(row.city, ri) ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-              {row.city}
-              {!isOpen(row.city, ri) && Array.isArray(row.state) && <span className="font-normal text-slate-400">（{row.items.length} 個）</span>}
+      {allOpen && rows.length > 1 && (
+        // 底線樣式，跟上面「地區」的膠囊按鈕分得出上下層；放不下就換行，不藏在右邊
+        <div className="flex flex-wrap gap-x-5 border-b border-slate-300/70" role="tablist" aria-label="熱門景點的城市">
+          {rows.map(r => (
+            <button key={r.city} role="tab" aria-selected={r.city === current?.name} onClick={() => setTab(r.city)}
+              className={`-mb-px border-b-2 px-1 py-1.5 text-base ${r.city === current?.name ? "border-orange-500 font-semibold text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+              {r.city}
             </button>
-          ) : null}
-          {isOpen(row.city, ri) && <>
+          ))}
+        </div>
+      )}
+      {allOpen && rows.filter(r => r.city === current?.name).map(row => (
+        <div key={row.city} className="space-y-2">
           {row.state === "loading" && <p className="flex items-center gap-1 text-sm text-slate-500"><Loader2 className="w-3 h-3 animate-spin" />查詢中…</p>}
           {row.state === "error" && <p className="text-sm text-amber-800">熱門景點暫時查不到，可以直接用上面的搜尋框加地點</p>}
           {row.items.map(({ p, a, site }) => {
@@ -161,7 +142,6 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
               </DraggableRow>
             );
           })}
-          </>}
         </div>
       ))}
     </div>

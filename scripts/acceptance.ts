@@ -7,6 +7,7 @@
  * 執行：npm run acceptance
  */
 import { OSAKA_CLOSURES } from "../lib/mock/osaka-amazing-closures";
+import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
@@ -39,6 +40,7 @@ import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
+import { STAY_RULE_TEXT, defaultStayMinutes } from "../lib/itinerary/stay";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
@@ -337,8 +339,8 @@ console.log("\n5A 規則：限時段免費的設施照推算到達時刻算（�
 
 // ------------------------------------------------------------
 // 休館與限期的日期（v3.28，決定 64，2026-12-10 Camilla 選乙）：以前有日期的休館只能寫 other，整年都當不涵蓋。
-// 現在行程那天落在區間內才擋，區間外照常涵蓋；沒填日期時退回 other 的做法
-console.log("\n休館與限期的日期（v3.28 決定 64）［規則 4.5, 4.17］");
+// 現在行程那天落在區間內才擋，區間外照常涵蓋；沒填日期時看一年休幾天（決定 121）
+console.log("\n休館與限期的日期（v3.28 決定 64）［規則 4.5, 4.17, 4.25］");
 {
   const base = getMockData("osaka");
   const withClosure = (conditions: Pass["coverage"][number]["conditions"]) => ({
@@ -366,8 +368,15 @@ console.log("\n休館與限期的日期（v3.28 決定 64）［規則 4.5, 4.17�
   check("休館期間外（2027-03-01）：大阪城由周遊卡涵蓋", outside.c.subtotal === 0, `實際 ${outside.c.subtotal}`);
   check("休館期間外：12/31 那一天也擋（單日區間）", castle("2027-12-31").c.subtotal === 600);
 
+  // 沒填日期［規則 4.25］：休 26 天＝先算進去並提醒；休 30 天以上＝當沒涵蓋
   const noDate = castle();
-  check("沒填日期：當沒涵蓋、標 RULE_NOT_MODELLED", noDate.c.subtotal === 600 && noDate.c.flags.includes("RULE_NOT_MODELLED"), `${noDate.c.subtotal} ${noDate.c.flags}`);
+  check("［規則 4.25］沒填日期、一年休 26 天：照涵蓋算，收據提醒休哪幾天", noDate.c.subtotal === 0 && noDate.c.details.some(x => x.includes("12/31 與 1/12～2/5 休航")) && !noDate.c.flags.includes("RULE_NOT_MODELLED"), `${noDate.c.subtotal} ${noDate.c.details}`);
+  check("［規則 4.25］填了日期、沒碰到休館：不用再提醒", !outside.c.details.some(x => x.includes("休航")), outside.c.details.join(""));
+  const undated = (start: string, end: string) => run(withClosure([{ kind: "unavailable_dates", ranges: [{ start, end }], text: "整修" }]), days)
+    .results.find(r => r.planName.includes("大阪周遊卡"))!.components.find(c => c.id === "tkt_OSACASTLE")!;
+  check("［規則 4.25］沒填日期、休 29 天（12-20～01-17，跨年）：照涵蓋算", undated("12-20", "01-17").subtotal === 0);
+  const long = undated("06-01", "06-30");
+  check("［規則 4.25］沒填日期、剛好休 30 天：當沒涵蓋、標 RULE_NOT_MODELLED", long.subtotal === 600 && long.flags.includes("RULE_NOT_MODELLED"), `${long.subtotal} ${long.flags}`);
   check("沒填日期：計算前提的「出發日期」有列出", noDate.out.assumptions.some(a => a.key === "no_start_date"));
 
   // 仿夕暮れ遊船：9、10 月只開週五六 ＝ 9/1～10/31 的週日到週四不能用。2027-10-29 是週五
@@ -392,6 +401,11 @@ console.log("\n大阪周遊卡：設施公休日［規則 4.17］");
   check("年底休館那天（2026-12-30）：天守閣照原價算", paid("2026-12-30") === castle.price, `實際 ${paid("2026-12-30")}`);
   check("休館最後一天（2027-01-01，跨年）：也照原價算", paid("2027-01-01") === castle.price, `實際 ${paid("2027-01-01")}`);
   check("開館那天（2027-01-06）：天守閣由周遊卡涵蓋", paid("2027-01-06") === 0, `實際 ${paid("2027-01-06")}`);
+  // 沒填日期時，公休補上去不能讓周遊卡方案變貴（決定 121）：四個景點都含，只付票價。
+  // 這張票有最晚使用日，沒填日期本來就不列最省錢（決定 49），所以這裡看金額，不看推薦
+  const four = kansai.attractions.filter(x => /大阪城天守閣|梅田藍天大廈|通天閣|TOMBORI/.test(x.name)).map(x => ticket(x.ticketOptions[0].id));
+  const undated = run(kansai, [{ dayIndex: 1, items: four }]).results.find(r => r.components.some(c => c.id === "pass_ATT_OSA_AMAZING1"));
+  check("［規則 4.25］四個景點一天、沒填日期：周遊卡方案 ¥3,500 全包", four.length === 4 && undated?.price_total === 3500, `實際 ${undated?.price_total}`);
   const amazing = kansai.passes.filter(p => p.id.startsWith("pass_ATT_OSA_AMAZING"));
   check("3 種周遊卡，9 處公休日都有對到設施名", amazing.length === 3 && amazing.every(p => OSAKA_CLOSURES.every(x =>
     p.coverage.some(c => c.nameInTerms === x.nameInTerms && c.conditions.some(k => k.kind === "unavailable_dates")))));
@@ -573,11 +587,11 @@ console.log("\nNAVITIME 省額度：不看時間、近的走路（2026-12-08 Cam
   const data = getMockData("hokkaido");
   const sapporo = { name: "札幌某飯店", lat: 43.0640, lng: 141.3520, cityName: "札幌" };
   const now = new Date("2026-12-08T00:00:00Z");
-  const spot = (name: string, lat: number, lng: number, stayMinutes?: number) =>
-    ({ instanceId: name, type: "place" as const, name, reason: "unpriced" as const, lat, lng, ...(stayMinutes ? { stayMinutes } : {}) });
+  const spot = (name: string, lat: number, lng: number) =>
+    ({ instanceId: name, type: "place" as const, name, reason: "unpriced" as const, lat, lng });
   // 札幌飯店 → 大通附近（約 500 公尺）→ 小樽（約 30 公里）→ 飯店
-  const near = spot("大通附近", 43.0600, 141.3480, 60);
-  const otaru = spot("小樽", 43.1970, 140.9940, 120);
+  const near = spot("大通附近", 43.0600, 141.3480);
+  const otaru = spot("小樽", 43.1970, 140.9940);
   const day = (items: ReturnType<typeof spot>[]) => [{ dayIndex: 1, lodging: sapporo, items }];
   const base = buildLegRequests(day([near, otaru]), data, "2027-05-01", now);
   const walk = base[0];
@@ -586,11 +600,11 @@ console.log("\nNAVITIME 省額度：不看時間、近的走路（2026-12-08 Cam
   check("走路時間：約 500 公尺 × 1.3 ÷ 每分鐘 80 公尺 ≈ 8～9 分", (walk?.manual?.options[0].minutes ?? 0) >= 7 && (walk?.manual?.options[0].minutes ?? 0) <= 10, String(walk?.manual?.options[0].minutes));
   check("遠的照常查", base.filter(r => r.toName === "小樽" || r.fromName === "小樽").every(r => !r.manual));
 
-  // 甲：改出發日、在前面插一個有停留時間的點，原本的路段鍵都不變（不用重查）
+  // 甲：改出發日、在前面插一個點，原本的路段鍵都不變（不用重查）
   const keys = new Set(base.map(r => r.key));
   const otherDate = buildLegRequests(day([near, otaru]), data, "2027-06-15", now);
   check("NAVITIME 改出發日期：沒有新的路段要查", otherDate.every(r => keys.has(r.key)), JSON.stringify(otherDate.map(r => r.key)));
-  const inserted = buildLegRequests(day([spot("北大", 43.0750, 141.3410, 90), near, otaru]), data, "2027-05-01", now);
+  const inserted = buildLegRequests(day([spot("北大", 43.0750, 141.3410), near, otaru]), data, "2027-05-01", now);
   const fresh = inserted.filter(r => !r.manual && !keys.has(r.key)).map(r => `${r.fromName}→${r.toName}`);
   check("NAVITIME 在前面插一個點：只有跟新點相連的路段要查，後面的不因出發時間變了而重查", fresh.length === 2 && fresh.every(n => n.includes("北大")), JSON.stringify(fresh));
   const seoul = buildLegRequests([{ dayIndex: 1, lodging: { name: "明洞" }, items: [ticket("tkt_GYEONGBOK")] }], getMockData("seoul"), "2027-05-01", now);
@@ -1979,6 +1993,19 @@ console.log("\nv3.6 去這個地點常用哪張票（決定 40）［規則 2.11�
   // 地點本身不收錢：只有展望台時全部單買是 0
   const out = run(data, [{ dayIndex: 1, items: [item] }]);
   check("只排展望台：全部單買 ¥0（不替使用者假設搭纜車）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 0);
+}
+
+console.log("\n熱門景點的城市：行程裡每個城市一個分頁［規則 5.3］");
+{
+  const ita = getMockData("italy");
+  const at = (city: string) => ita.cities.find(c => c.cityName === city)!.center;
+  const day = (...cities: string[]): ItineraryDay[] => [{ dayIndex: 1, items: cities.map((c, i) => ({ type: "place", instanceId: `pc${i}`, name: c, reason: "unpriced", ...at(c) })) }];
+  const names = (days: ItineraryDay[], focus?: { lat: number; lng: number }) => popularCities(ita, "italy", days, focus).map(c => c.name).join("、");
+  check("行程有三個城市，三個都列（以前只列兩個）", names(day("羅馬", "佛羅倫斯", "威尼斯")) === "羅馬、佛羅倫斯、威尼斯", names(day("羅馬", "佛羅倫斯", "威尼斯")));
+  check("行程是空的，列第一個城市", names([]) === ita.cities[0].cityName);
+  check("剛搜的城市排最前面", names(day("羅馬"), at("威尼斯")) === "威尼斯、羅馬");
+  const vienna = getMockData("austria").cities[0].center;
+  check("別國的地點不算進這一區的城市", names([{ dayIndex: 1, items: [...day("佛羅倫斯")[0].items, { type: "place", instanceId: "pcv", name: "維也納", reason: "unpriced", ...vienna }] }]) === "佛羅倫斯");
 }
 
 console.log("\nC3 用通票可以省錢的 5 個［規則 5.4］");
@@ -4020,23 +4047,22 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   {
     const d = getMockData("austria");
     const withCards = { ...d, passes: resolveCoverageMatches(d.passes, d.attractions) };
-    const stay = (refId: string, stayMinutes: number) => ({ ...ticket(refId), stayMinutes });
-    // 第 1 天 13:00 到薩爾斯堡：動物園 13:30 到、停 2 小時，海爾布倫宮 16:00 到。
-    // 第 2 天 day2Start 出發：莫札特出生地出發後 30 分到、停 1 小時，溫特山纜車再 1.5 小時後到
+    // 第 1 天 13:00 到薩爾斯堡：動物園 13:30 到、停 3 小時（規則 3.5），海爾布倫宮 17:00 到。
+    // 第 2 天 day2Start 出發：莫札特出生地出發後 30 分到、停 90 分鐘，溫特山纜車再 2 小時後到
     const trip = (day2Start: string) => run(withCards, [
-      { dayIndex: 1, startTime: "13:00", items: [stay("tkt_SALZBURG_ZOO", 120), ticket("tkt_HELLBRUNN")] },
-      { dayIndex: 2, startTime: day2Start, items: [stay("tkt_MOZART_BIRTHPLACE", 60), ticket("tkt_UNTERSBERG")] },
+      { dayIndex: 1, startTime: "13:00", items: [ticket("tkt_SALZBURG_ZOO"), ticket("tkt_HELLBRUNN")] },
+      { dayIndex: 2, startTime: day2Start, items: [ticket("tkt_MOZART_BIRTHPLACE"), ticket("tkt_UNTERSBERG")] },
     ], "2027-05-28");
     // 只買 Salzburg Card 24 小時的方案
     const card24 = (out: ReturnType<typeof run>) => out.results.find(r => r.planId === "plan_pass_ATT_SZG_CARD24");
-    const a = card24(trip("09:00"));
-    // 第 1 天 13:00 出發就開卡 → 隔天 11:00 前到的才算（24 − 2 小時）：莫札特 09:30、溫特山 11:00 都算
+    const a = card24(trip("08:30"));
+    // 第 1 天 13:00 出發就開卡 → 隔天 11:00 前到的才算（24 − 2 小時）：莫札特 09:00、溫特山 11:00 都算
     check("下午開卡用到隔天早上：24h €38 涵蓋動物園、海爾布倫宮、莫札特、溫特山（隔天 11:00 到，在 11:00 前）", a?.price_total === 38, JSON.stringify(a && { total: a.price_total, daily: a.daily }));
     const comp = a?.components.find(c => c.id === "pass_ATT_SZG_CARD24");
     check("跨夜要寫開卡時刻：「第 1 天約 13:00 開始用」", !!comp?.notes?.includes("第 1 天約 13:00 開始用"), comp?.notes);
-    const b = card24(trip("10:30"));
-    // 第 2 天 10:30 出發：13:00 開卡只蓋到 11:00，莫札特 11:00 到、溫特山 12:30 到。引擎改挑 16:00 在海爾布倫宮開，動物園另付
-    check("開卡時刻會自己挑：改在海爾布倫宮 16:00 開，動物園另付 €17 → €55", b?.price_total === 38 + 17 && b.components.some(c => c.notes?.includes("第 1 天約 16:00 開始用")), JSON.stringify(b && { total: b.price_total, notes: b.components.map(c => c.notes) }));
+    const b = card24(trip("10:00"));
+    // 第 2 天 10:00 出發：13:00 開卡只蓋到 11:00，莫札特 10:30 到、溫特山 12:30 到。引擎改挑 17:00 在海爾布倫宮開，動物園另付
+    check("開卡時刻會自己挑：改在海爾布倫宮 17:00 開，動物園另付 €17 → €55", b?.price_total === 38 + 17 && b.components.some(c => c.notes?.includes("第 1 天約 17:00 開始用")), JSON.stringify(b && { total: b.price_total, notes: b.components.map(c => c.notes) }));
     // 緩衝：第 1 天 15:00 出發、海爾布倫宮 15:30 到；第 2 天 13:30 出發、溫特山 14:00 到。
     // 卡其實有效到隔天 15:30，但超過緩衝（13:30）就不算，所以 24 小時票只能涵蓋其中一個
     const tight = card24(run(withCards, [
@@ -4047,11 +4073,34 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const morning = run(withCards, [{ dayIndex: 1, items: [ticket("tkt_UNTERSBERG"), ticket("tkt_SALZBURG_ZOO")] }], "2027-05-29").results.find(r => r.planId === "plan_pass_ATT_SZG_CARD24");
     const mc = morning?.components.find(c => c.id === "pass_ATT_SZG_CARD24");
     check("一早開卡照舊：不寫開卡時刻、只寫「用在第 1 天」", !!mc && mc.notes!.includes("用在第 1 天") && !mc.notes!.includes("開始用"), mc?.notes);
-    const out = trip("09:00");
+    const out = trip("08:30");
     check("計算前提寫推算方法與 2 小時緩衝", out.assumptions.some(x => x.key === "hours_to_days" && x.value.includes("N−2 小時") && x.value.includes("90 分鐘")), JSON.stringify(out.assumptions.find(x => x.key === "hours_to_days")));
-    // 路段的推算出發時刻：跟引擎同一套（出發 10:00、停 60 分、車程先估 30 分）
-    const reqs = buildLegRequests([{ dayIndex: 1, startTime: "10:00", lodging: { name: "薩爾斯堡飯店", lat: 47.8095, lng: 13.0550 }, items: [stay("tkt_MOZART_BIRTHPLACE", 60), stay("tkt_HELLBRUNN", 60)] }], d, "2027-05-28", new Date("2026-12-08T00:00:00Z"));
-    check("路段出發時刻：飯店 10:00、莫札特 11:30、海爾布倫宮 13:00", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 690, 780]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
+    // 路段的推算出發時刻：跟引擎同一套（出發 10:00、停 90 分鐘、車程先估 30 分鐘）
+    const reqs = buildLegRequests([{ dayIndex: 1, startTime: "10:00", lodging: { name: "薩爾斯堡飯店", lat: 47.8095, lng: 13.0550 }, items: [ticket("tkt_MOZART_BIRTHPLACE"), ticket("tkt_HELLBRUNN")] }], d, "2027-05-28", new Date("2026-12-08T00:00:00Z"));
+    check("路段出發時刻：飯店 10:00、莫札特 12:00、海爾布倫宮 14:00", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 720, 840]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
+  }
+
+  console.log("\n停留時間照地點預設，旅客不用填（決定 115，2026-12-30 Camilla 選乙）［規則 3.5］");
+  {
+    const want: [number, string[]][] = [
+      [480, ["日本環球影城 (USJ)", "樂天世界 (Lotte World)", "釜山樂天世界 (Lotte World Busan)", "東京迪士尼樂園", "Disneyland Paris", "二世古格蘭比羅夫滑雪場", "Everland", "香港海洋公園"]],
+      [180, ["旭山動物園 (Asahiyama Zoo)", "沖繩美麗海水族館 (Okinawa Churaumi Aquarium)", "巴塞隆納動物園 (Zoo de Barcelona)", "樂天世界水族館 (Lotte World Aquarium)", "葛西臨海水族園 (Tokyo Sea Life Park)", "海之中道海洋世界 (Marine World Uminonakamichi)", "LEGOLAND Discovery Centre 香港"]],
+      // 名稱有那些字，但不是去玩的：車站、飯店、商店、塔
+      [90, ["莫札特出生地", "記念公園前（美麗海水族館）", "樂天世界塔 (Lotte World Tower)", "迪士尼商店", "動物園前站", "環球影城飯店", "東京迪士尼樂園大飯店", "Zoologischer Garten Station"]],
+    ];
+    const wrong = want.flatMap(([m, names]) => names.filter(n => defaultStayMinutes(n) !== m).map(n => `${n} ${defaultStayMinutes(n)}≠${m}`));
+    check("樂園、滑雪場 8 小時，動物園、水族館 3 小時，其他和車站、飯店、商店、塔 90 分鐘", wrong.length === 0, wrong.join("；"));
+    // 旅客看到的說明要跟實際用的分鐘數一樣，改了預設忘記改說明就會講錯（2026-12-30 Camilla：要告訴使用者）
+    const said = [["每個地點", defaultStayMinutes("莫札特出生地") + " 分鐘"], ["水族館", defaultStayMinutes("美麗海水族館") / 60 + " 小時"], ["滑雪場", defaultStayMinutes("比羅夫滑雪場") / 60 + " 小時"]];
+    check("給旅客看的說明，跟實際用的停留時間一樣", said.every(([who, len]) => STAY_RULE_TEXT.split("，").some(s => s.includes(who) && s.includes(len))), STAY_RULE_TEXT);
+    const osaka = getMockData("kansai");
+    const usj = osaka.attractions.find(a => a.name.includes("環球影城"))!;
+    const at = (lat: number, lng: number, name: string) => ({ instanceId: name, type: "place" as const, name, reason: "unpriced" as const, lat, lng });
+    // 門票的名稱要從資料查，舊行程留下的 stayMinutes 不採用
+    const day: ItineraryDay = { dayIndex: 1, items: [{ ...ticket(usj.ticketOptions[0].id), stayMinutes: 30 } as ItineraryDay["items"][number], at(34.6687, 135.5013, "道頓堀"), at(34.7055, 135.4900, "梅田")] };
+    const legs = buildLegRequests([day], osaka, "2027-05-01", new Date("2026-12-30T00:00:00Z"));
+    check("環球影城 09:30 到、17:30 離開，道頓堀 19:30 離開；以前填過的停留時間不採用", JSON.stringify(legs.map(l => l.departMinute)) === JSON.stringify([1050, 1170]), JSON.stringify(legs.map(l => `${l.fromName} ${l.departMinute}`)));
+    check("查路線的出發時間照舊用當天出發時間，不一段一段往後推", new Set(legs.map(l => l.departureTime)).size === 1, JSON.stringify(legs.map(l => l.departureTime)));
   }
 
   console.log("\n奧地利警告（2026-12-08 Camilla 選甲：改講火車；三段換官方價後拿掉）［規則 5.15］");
@@ -5295,13 +5344,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("座標認城市：還沒有任何資料包 → 不算", nearestPack({}, { lat: 36.56, lng: 136.66 }, 30000) === null);
     const a = pack.attractions.find(x => x.ticketOptions.length && x.location)!;
     const days: ItineraryDay[] = [{ dayIndex: 1, items: [
-      { instanceId: "c1", type: "place", name: a.name, reason: "other_region", regionName: "測試市", lat: a.location!.lat, lng: a.location!.lng, stayMinutes: 90 },
+      { instanceId: "c1", type: "place", name: a.name, reason: "other_region", regionName: "測試市", lat: a.location!.lat, lng: a.location!.lng },
       { instanceId: "c2", type: "place", name: "別區的地點", reason: "other_region", regionName: "別的市" },
     ] }];
     const key = registerColdPack("測試市", pack);
     const r = resolveColdDays(days, "測試市", pack);
     const first = r.days[0].items[0];
-    check("讀好了：那區的地點改對門票，順序與停留時間不動", r.changed === 1 && first.type === "ticket" && first.instanceId === "c1" && first.stayMinutes === 90, JSON.stringify(first));
+    check("讀好了：那區的地點改對門票，順序不動", r.changed === 1 && first.type === "ticket" && first.instanceId === "c1", JSON.stringify(first));
     check("讀好了：別區的冷門地點不動", r.days[0].items[1].type === "place");
     const segs = buildSegments(r.days, "tokyo");
     check("讀好了：比價多一段，用讀好的資料包", key === bgKey("測試市") && segs.some(sg => sg.regionKeys.includes(key)), segs.map(sg => sg.name).join("、"));

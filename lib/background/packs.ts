@@ -28,7 +28,7 @@ export function isRegistered(name: string): boolean {
 /**
  * 行程裡標「在別的地區（name）」的地點，改用讀好的資料包對門票（跟加進熱門地區的地點同一套 placeToItem：
  * 先比地點 ID、再比名稱與別名、最後 300 公尺內而且名稱像）。對不到的變成「價格未查」的地點，照樣留在那天。
- * instanceId 留原本的：行程裡的順序、停留時間不動
+ * instanceId 留原本的：行程裡的順序不動
  */
 export function resolveColdItems<T extends ItineraryItem>(items: T[], name: string, data: SearchResults): { items: ItineraryItem[]; changed: number } {
   let changed = 0;
@@ -36,7 +36,7 @@ export function resolveColdItems<T extends ItineraryItem>(items: T[], name: stri
     if (i.type !== "place" || i.reason !== "other_region" || i.regionName !== name) return i;
     changed++;
     const next = placeToItem(data, { name: i.name, ...(i.placeId ? { placeId: i.placeId } : {}), ...(i.lat !== undefined && i.lng !== undefined ? { lat: i.lat, lng: i.lng } : {}) });
-    return { ...next, instanceId: i.instanceId, ...(i.stayMinutes ? { stayMinutes: i.stayMinutes } : {}) } as ItineraryItem;
+    return { ...next, instanceId: i.instanceId } as ItineraryItem;
   });
   return { items: out, changed };
 }
