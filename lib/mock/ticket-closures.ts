@@ -43,6 +43,17 @@ const nthWeekday = (year: number, day: number, ns: number[], note: string): Clos
     const iso = `${year}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     return range(iso, iso, note);
   })).flat();
+/** 一年裡每個星期幾，扣掉 skip 說照開的那幾天。用在「週日休、但最後一個週日照開」這種每週休館寫不出來的規則 */
+const everyExcept = (year: number, day: number, skip: (iso: string, isLastOfMonth: boolean) => boolean, note: string): Closed[] => {
+  const out: Closed[] = [];
+  for (let t = Date.UTC(year, 0, 1); new Date(t).getUTCFullYear() === year; t += 86400000) {
+    const d = new Date(t);
+    if (d.getUTCDay() !== day) continue;
+    const iso = d.toISOString().slice(0, 10);
+    if (!skip(iso, new Date(t + 7 * 86400000).getUTCMonth() !== d.getUTCMonth())) out.push(range(iso, iso, note));
+  }
+  return out;
+};
 /** 日本公立館最常見的寫法：每週休一天、遇假日改休下一個平日、年底年初也休 */
 const HOLIDAY_SHIFT = "；遇國定假日改休下一個平日";
 const jp = (day: number, from: string, to: string, label: string, extra: Closed[] = []): Closed[] => [...extra, range(from, to, `${label} 休館`), weekly(day, HOLIDAY_SHIFT)];
@@ -50,6 +61,14 @@ const KNZ = "https://www.kanazawa-museum.jp/";
 const KAGA = "https://www.kaga-canbus.jp/";
 const VK = "https://visitkanazawa.jp/tw/attractions/detail_";
 const knz = (day: number, path: string, quote: string, extra: Closed[] = []): TicketClosure => ({ closed: jp(day, "12-29", "01-03", "12/29～1/3", extra), url: KNZ + path, quote });
+
+/** NEMO 官網只列 2027 年照開的週一，其他週一休館 */
+const NEMO_OPEN = ["01-04", "02-08", "02-15", "02-22", "03-22", "03-29", "04-05", "04-12", "04-19", "04-26", "05-03", "05-10", "05-17", "05-24", "05-31", "06-07", "06-14", "06-21", "06-28", "07-05", "07-12", "07-19", "07-26", "08-02", "08-09", "08-16", "08-23", "08-30", "10-18", "10-25", "11-01", "12-27"].map(d => `2027-${d}`);
+/** 慕尼黑王宮、寧芬堡宮同一個管理單位，休館日一樣 */
+const MUC_PALACE = [...days("01-01", "12-24", "12-25", "12-31"), range("2027-02-09", "2027-02-09", "懺悔星期二休館")];
+const MUC_RES: TicketClosure = { closed: MUC_PALACE, url: "https://www.residenz-muenchen.de/englisch/tourist/opening.htm", quote: "closed only on the following days: 1 January, Shrove Tuesday and 24 / 25 / 31 December" };
+const MUC_NYM: TicketClosure = { closed: MUC_PALACE, url: "https://www.schloss-nymphenburg.de/englisch/tourist/opening.htm", quote: "All objects are closed on 1 January, Shrove Tuesday and 24 / 25 / 31 December." };
+const SALZWELTEN: TicketClosure = { closed: [range("2027-01-07", "2027-01-29", "1/7～1/29 停開"), ...days("12-24", "12-31")], url: "https://www.salzwelten.at/en/hallstatt/prices-opening-hours", quote: "7.1.2027 - 29.1.2027 | closed；closed on 24.12 & 31.12" };
 
 /** 鑰匙是門票 id */
 export const TICKET_CLOSURES: Record<string, TicketClosure> = {
@@ -190,6 +209,45 @@ export const TICKET_CLOSURES: Record<string, TicketClosure> = {
   tkt_MUC_DEUTSCHES_MUSEUM: { closed: [...days("01-01", "05-01", "11-01", "12-24", "12-25", "12-31"), range("2027-02-09", "2027-02-09", "懺悔星期二休館"), range("2027-03-26", "2027-03-26", "耶穌受難日休館"), range("2027-11-10", "2027-11-10", "員工大會，展覽不開放")], url: "https://www.deutsches-museum.de/en/museum-island/visit/opening-hours", quote: "官網逐日列出，這裡只記日期，沒有逐字原文" },
   tkt_SAINTE_CHAPELLE: { closed: [...days("01-01", "05-01", "12-25")], url: "https://www.sainte-chapelle.fr/en/visit/practical-information", quote: "Closed on 1 January, 1 May and 25 December." },
   tkt_NAGOYA_CASTLE: { closed: [range("12-29", "01-01", "12/29～1/1 休園")], url: "https://www.nagoyajo.city.nagoya.jp/", quote: "12月29日～31日、1月1日（4日間）" },
+  // 第二批（2026-12-31 補查）
+  tkt_NIJO: { closed: [range("12-29", "12-31", "12/29～12/31 休城")], url: "https://nijo-jocastle.city.kyoto.lg.jp/", quote: "休城日 12月29日～12月31日" },
+  tkt_NIJO_NINOMARU: { closed: [range("12-29", "12-31", "12/29～12/31 休城"), range("12-26", "12-28", "12/26～12/28 二之丸御殿不開"), range("01-01", "01-03", "1/1～1/3 二之丸御殿不開"), weekly(2, "，只有二之丸御殿不開；遇國定假日改休隔天", "01-01", "01-31"), weekly(2, "，只有二之丸御殿不開；遇國定假日改休隔天", "07-01", "07-31"), weekly(2, "，只有二之丸御殿不開；遇國定假日改休隔天", "08-01", "08-31"), weekly(2, "，只有二之丸御殿不開；遇國定假日改休隔天", "12-01", "12-31")], url: "https://nijo-jocastle.city.kyoto.lg.jp/", quote: "二の丸御殿 観覧休止日 12月26日～28日 1月1日～3日。毎年1月・7月・8月・12月の毎週火曜日" },
+  tkt_TAKAYAMA_JINYA: { closed: [range("12-29", "01-03", "12/29～1/3 休館"), range("2027-01-26", "2027-01-26", "1/26 臨時休館")], url: "https://jinya.gifu.jp/", quote: "年末年始（12月29日～1月3日）に休館とするほか、荒天時や施設管理の都合により臨時閉館する場合があります。" },
+  tkt_ASO_VOLCANO_MUSEUM: { closed: [range("2027-01-13", "2027-01-13", "1/13 臨時休館")], url: "https://asomuse.jp/", quote: "臨時休館のお知らせ 2027年1月13日(水)館内メンテナンスを行います" },
+  tkt_FUKUOKA_CITY_MUSEUM: { closed: [range("2026-12-28", "2027-01-04", "12/28～1/4 休館"), weekly(1, HOLIDAY_SHIFT)], url: "https://museum.city.fukuoka.jp/", quote: "毎週月曜日（月曜が祝休日にあたる場合は翌平日）※年末年始の休館日は12月28日（月）～1月4日（月）まで" },
+  tkt_FUKUOKA_ASIAN_ART: { closed: [range("12-26", "01-01", "12/26～1/1 休館"), weekly(3, HOLIDAY_SHIFT)], url: "https://faam.city.fukuoka.lg.jp/", quote: "毎週水曜日（水曜が休日の場合はその翌平日）；年末・年始（12月26日〜1月1日）" },
+  tkt_KYUSHU_RAILWAY_MUSEUM: { closed: [range("2027-01-13", "2027-01-13", "1/13 休館")], url: "https://www.k-rhm.jp/", quote: "次の休館日は 1月13日(水)です" },
+  tkt_HK_MARITIME: { closed: [range("2027-02-06", "2027-02-07", "農曆初一、初二休館")], url: "https://www.hkmaritimemuseum.org/", quote: "*Closes on the first two days of the Chinese New Year." },
+  tkt_VATICAN_MUSEUMS: { closed: [...["01-01", "01-06", "02-11", "03-19", "03-29", "05-01", "06-29", "08-14", "08-16", "11-01", "12-08", "12-25"].map(x => range(`2027-${x}`, `2027-${x}`, "官網公告的休館日")), ...everyExcept(2027, 0, (_, last) => last, "週日休館，只有每月最後一個週日照開")], url: "https://www.museivaticani.va/content/museivaticani/en/info/orari-musei-vaticani.html", quote: "Sunday (except the last Sunday of each month, if not in conjunction with the Feast of 29* June, Saints Peter and Paul)" },
+  tkt_CA_REZZONICO: { closed: [weekly(2)], url: "https://carezzonico.visitmuve.it/en/pianifica-la-tua-visita/opening-times/", quote: "Close: Tuesday" },
+  tkt_ACCADEMIA_VE: { closed: [weekly(1)], url: "https://www.gallerieaccademia.it/en/visit/opening-hours-and-tickets/", quote: "Tuesday to Sunday: 9:00 AM to 7:00 PM." },
+  tkt_ST_PAULS: { closed: [weekly(0, "；週一到週六才開放參觀")], url: "https://www.stpauls.co.uk/", quote: "We're open from 8.30am Monday to Saturday for sightseeing." },
+  tkt_KEW_GARDENS: { closed: [...days("12-24", "12-25")], url: "https://www.kew.org/kew-gardens/visit-kew-gardens/opening-and-closing-times", quote: "Closed 24 and 25 December (daytime)" },
+  tkt_ARC: { closed: [...days("05-01")], url: "https://www.paris-arc-de-triomphe.fr/en/visit/practical-information", quote: "Annual closures on 1st May, 8 May, 14 July, 11 November (morning)." },
+  tkt_PANTHEON_PAR: { closed: [...days("01-01", "05-01", "12-25")], url: "https://www.paris-pantheon.fr/en/visit/practical-information", quote: "1 January, 1 May, 25 December" },
+  tkt_CONCIERGERIE: { closed: [...days("05-01", "12-25")], url: "https://www.paris-conciergerie.fr/en/visit/practical-information", quote: "Closed on 1 May and 25 December" },
+  tkt_NOTRE_DAME_TOWERS: { closed: [...days("01-01", "05-01", "12-25")], url: "https://www.tours-notre-dame-de-paris.fr/en/visit/practical-information", quote: "Closed on 1 January, 1 May and 25 December." },
+  tkt_ARMEE: { closed: [...days("01-01", "05-01", "12-25")], url: "https://www.musee-armee.fr/votre-visite/horaires-et-tarifs.html", quote: "Fermeture annuelle les 1er janvier, 1er mai et 25 décembre." },
+  tkt_ANNEFRANK: { closed: [range("2027-10-11", "2027-10-11", "猶太贖罪日休館")], url: "https://www.annefrank.org/en/museum/tickets/", quote: "11 October 2027 - Yom Kippur: closed" },
+  tkt_REMBRANDTHUIS: { closed: [...days("04-27", "12-25")], url: "https://www.rembrandthuis.nl/en/", quote: "open every day from 10 a.m except King's Day and December 25th" },
+  tkt_SCHEEPVAART: { closed: [...days("01-01", "04-27", "12-25")], url: "https://www.hetscheepvaartmuseum.com/visit/opening-hours-and-admission", quote: "King’s Day – 27 April；Christmas Day – 25 December；New Year’s Day – 1 January" },
+  tkt_NEMO: { closed: [...everyExcept(2027, 1, iso => NEMO_OPEN.includes(iso), "這個週一休館")], url: "https://www.nemosciencemuseum.nl/en/plan-your-visit", quote: "Open on Mondays: Monday 4 January 2027 …" },
+  tkt_MUC_RESIDENZ: MUC_RES,
+  tkt_MUC_TREASURY: MUC_RES,
+  tkt_MUC_CUVILLIES: MUC_RES,
+  tkt_MUC_NYMPHENBURG: MUC_NYM,
+  tkt_MUC_MARSTALL: MUC_NYM,
+  tkt_BER_PERGAMON_PANORAMA: { closed: [weekly(1)], url: "https://www.smb.museum/en/plan-your-visit/opening-hours/", quote: "Mon closed" },
+  tkt_BER_DHM: { closed: [...days("12-24")], url: "https://www.dhm.de/en/", quote: "closed on 24 December" },
+  tkt_SALZWELTEN_COMBO: SALZWELTEN,
+  tkt_SALZBERGBAHN: SALZWELTEN,
+  tkt_UNTERSBERG: { closed: [range("2027-03-30", "2027-04-16", "3/30～4/16 春季檢修停駛")], url: "https://www.untersbergbahn.at/en/operating-hours", quote: "2027 Spring Inspection: March 30 through April 16, 2027." },
+  tkt_PADRAO: { closed: [...days("01-01", "05-01", "12-24", "12-25", "12-31")], url: "https://padraodosdescobrimentos.pt/en/", quote: "January 1st, May 1st, December 24th, 25th and 31st" },
+  tkt_SAO_JORGE: { closed: [...days("01-01", "05-01", "12-24", "12-25", "12-31")], url: "https://castelodesaojorge.pt/en/plan-your-visit/schedules/", quote: "January 1st, May 1st, December 24th, 25th, and 31st." },
+  tkt_PEDRERA: { closed: [range("2027-01-11", "2027-01-17", "1/11～1/17 休館"), ...days("12-25")], url: "https://www.lapedrera.com/en/plan-your-visit/opening-hours", quote: "Closed on 6 July, 7 September and 25 December 2026, as well as from 11 to 17 January 2027." },
+  tkt_SANTPAU: { closed: [...days("12-25")], url: "https://santpaubarcelona.org/en/prepara-la-teva-visita", quote: "Closing day: 25th of December." },
+  tkt_BUD_SIKLO: { closed: [range("2027-01-04", "2027-01-22", "1/4～1/22 檢修停駛"), range("2027-04-12", "2027-04-16", "4/12～4/16 年度檢修"), range("2027-09-27", "2027-10-08", "9/27～10/8 年度檢修"), ...["02-01", "02-15", "03-01", "03-16", "03-30", "04-26", "05-10", "05-24", "06-07", "06-21", "07-19", "08-02", "08-16", "08-30", "09-13", "10-25", "11-08", "11-22", "12-06", "12-20"].map(x => range(`2027-${x}`, `2027-${x}`, "定期檢修停駛"))], url: "https://bkv.hu/en/content/buda_castle_funicular", quote: "Technical reasons 4-22. January；planned annual maintenance 12-16. April, 27. September - 8. October" },
+  tkt_PRG_NM: { closed: [...days("12-24", "01-01")], url: "https://www.nm.cz/en", quote: "The museum is closed on Christmas Eve and New Year's Day." },
 };
 
 /** 把休館日接到門票的價格表後面。門票自己已經寫的（海爾布倫宮冬季休館）放前面，照留 */
