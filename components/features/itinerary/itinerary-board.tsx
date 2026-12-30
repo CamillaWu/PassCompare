@@ -745,6 +745,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     const ia = useContext(ItemActionsContext);
     const insertAt = useContext(InsertAtContext);
     const [adding, setAdding] = useState(false);
+    // 在「結束於」選了今晚住宿、正要去填飯店
+    const [endAtLodging, setEndAtLodging] = useState(false);
     // 手機從下面跳出來的：menu＝⋯ 的選單，edit＝填出發和結束
     const [sheet, setSheet] = useState<"menu" | "edit" | null>(null);
     // 整天可以拖曳排序（2026-12-01 Camilla 選乙），抓的是天數標題左邊的把手
@@ -780,8 +782,9 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     );
     const endField = onSetEndpoint && (
       <EndpointSelect value={day.endAt} hubs={hubs} emptyLabel={endLabel} ariaLabel={`第 ${day.dayIndex} 天結束地`}
-        onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)}
+        onChange={v => { setEndAtLodging(false); onSetEndpoint(day.dayIndex, "endAt", v); }}
         onFillLodging={lodgingName || !onSetLodging ? undefined : () => {
+          setEndAtLodging(true);
           // 住宿框電腦版在同一行、手機在跳出來的視窗裡，兩個都畫著，游標放到看得到的那個
           requestAnimationFrame(() => [...document.querySelectorAll<HTMLInputElement>(`input[aria-label="第 ${day.dayIndex} 天住宿"]`)].find(e => e.offsetParent)?.focus());
         }} />
@@ -793,7 +796,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
           lodging={day.lodging}
           // 結束地另外選了（例如車站）時，今晚不是沿用前一晚的住宿，不寫「沿用」
           inheritedName={inheritedLodging && !day.endAt ? lodgingName : undefined}
-          onPick={l => onSetLodging(day.dayIndex, l)}
+          onPick={l => {
+            onSetLodging(day.dayIndex, l);
+            // 從「結束於」選了今晚住宿才過來填的：飯店定了，結束地才換成住宿
+            if (endAtLodging) { onSetEndpoint?.(day.dayIndex, "endAt", undefined); setEndAtLodging(false); }
+          }}
           onClear={() => onSetLodging(day.dayIndex, undefined)}
         />
         {/* 「確認位置」併進住宿名稱（名稱本身連地圖） */}

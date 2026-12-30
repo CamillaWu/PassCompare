@@ -65,7 +65,8 @@ export function EndpointSelect({ value, hubs, emptyLabel, ariaLabel, onChange, o
             const v = e.target.value;
             if (v === CUSTOM) { setSearching(true); return; }
             if (v === CURRENT) return;
-            if (v === LODGING) { onChange(undefined); onFillLodging?.(); return; }
+            // 先不動原本選的：沒挑飯店就離開，車站還在（2026-12-30 Camilla）；挑了飯店才由外面換過去
+            if (v === LODGING) { onFillLodging?.(); return; }
             onChange(v || undefined);
           }}
           className={`max-w-[14rem] rounded border border-slate-200 bg-white px-1 py-0.5 lg:max-w-full lg:text-base lg:font-medium lg:text-slate-900 lg:[field-sizing:content] ${QUIET_FIELD}`}

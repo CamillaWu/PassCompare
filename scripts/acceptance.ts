@@ -6,6 +6,7 @@
  *
  * 執行：npm run acceptance
  */
+import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
@@ -1962,6 +1963,19 @@ console.log("\nv3.6 去這個地點常用哪張票（決定 40）［規則 2.11�
   // 地點本身不收錢：只有展望台時全部單買是 0
   const out = run(data, [{ dayIndex: 1, items: [item] }]);
   check("只排展望台：全部單買 ¥0（不替使用者假設搭纜車）", out.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total === 0);
+}
+
+console.log("\n熱門景點的城市：行程裡每個城市一個分頁［規則 5.3］");
+{
+  const ita = getMockData("italy");
+  const at = (city: string) => ita.cities.find(c => c.cityName === city)!.center;
+  const day = (...cities: string[]): ItineraryDay[] => [{ dayIndex: 1, items: cities.map((c, i) => ({ type: "place", instanceId: `pc${i}`, name: c, reason: "unpriced", ...at(c) })) }];
+  const names = (days: ItineraryDay[], focus?: { lat: number; lng: number }) => popularCities(ita, "italy", days, focus).map(c => c.name).join("、");
+  check("行程有三個城市，三個都列（以前只列兩個）", names(day("羅馬", "佛羅倫斯", "威尼斯")) === "羅馬、佛羅倫斯、威尼斯", names(day("羅馬", "佛羅倫斯", "威尼斯")));
+  check("行程是空的，列第一個城市", names([]) === ita.cities[0].cityName);
+  check("剛搜的城市排最前面", names(day("羅馬"), at("威尼斯")) === "威尼斯、羅馬");
+  const vienna = getMockData("austria").cities[0].center;
+  check("別國的地點不算進這一區的城市", names([{ dayIndex: 1, items: [...day("佛羅倫斯")[0].items, { type: "place", instanceId: "pcv", name: "維也納", reason: "unpriced", ...vienna }] }]) === "佛羅倫斯");
 }
 
 console.log("\nC3 用通票可以省錢的 5 個［規則 5.4］");
