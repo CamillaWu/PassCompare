@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { InfoTip } from "@/components/ui/info-tip";
 import { GOAL_LABEL, totalText } from "@/lib/recommend/goals";
 import type { ComparisonResult } from "@/lib/types/schema";
-import type { LegOptionView, LegView } from "@/lib/recommend/leg-view";
+import { coveredText, type LegOptionView, type LegView } from "@/lib/recommend/leg-view";
 
 /**
  * 一段路搭哪班車，加「換車」小視窗（規則 5.17，決定 104）。行程欄和比價結果的「每天用了什麼」共用這一份，
@@ -39,7 +39,7 @@ const LIVE_TIP = "Google 目前查到的最低價，越晚買可能越貴，購�
 /** 正在看的方案搭的那班：「區域快車 251 分鐘　[票 Italia in Tour 3 天]　換車」 */
 export function LegLine({ id, title, view, fmt, onPick, plain }: {
   id: string; title: string; view: LegViewShown; fmt: (n: number) => string; onPick?: (legKey: string, option: number) => void;
-  /** 手機行程頁：查不到票價時不寫「先估多少」，在比價結果看就好（決定 117） */
+  /** 行程頁：通票只寫「通票已含」，票名收進氣泡（決定 130）；手機查不到票價時不寫「先估多少」，在比價結果看就好（決定 117） */
   plain?: boolean;
 }) {
   const o = view.selected === undefined ? undefined : view.options[view.selected];
@@ -50,7 +50,9 @@ export function LegLine({ id, title, view, fmt, onPick, plain }: {
           <>
             <span><span className="font-medium">{o.label}</span> <span className="whitespace-nowrap">{o.minutes} 分鐘</span></span>
             {/* 通票已含就只寫票名；打折票還要付錢，票名後面要接金額 */}
-            {view.coveredBy.map(n => <span key={n} className={cn(CHIP, "bg-teal-700 text-white")}><Ticket className="h-3 w-3 shrink-0" />{n}</span>)}
+            {plain && coveredText(view)
+              ? <InfoTip label="看是哪張通票" align="left" trigger={<span className="inline-flex items-center gap-1 whitespace-nowrap text-teal-700"><Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden />{coveredText(view)}</span>}>{view.coveredBy.join("、")}</InfoTip>
+              : view.coveredBy.map(n => <span key={n} className={cn(CHIP, "bg-teal-700 text-white")}><Ticket className="h-3 w-3 shrink-0" />{n}</span>)}
             {/* 走路不寫「不用錢」：本來就知道，少幾個字 */}
             {!o.walk && (view.coveredBy.length === 0 || (view.paid ?? 0) > 0) && <span className={cn(plain && o.fare === undefined && "max-lg:hidden")} suppressHydrationWarning>{priceOf(o, true, view, fmt)}</span>}
             {isLive(o, view.coveredBy.length > 0) && <span className="inline-flex items-center gap-1 text-xs text-slate-500">目前最低價<InfoTip label="這個票價哪裡來的" align="left">{LIVE_TIP}</InfoTip></span>}

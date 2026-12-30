@@ -30,7 +30,7 @@ import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
 import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
 import { perkList, perkOfferText } from "../lib/recommend/pass-perks";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
-import { applyPicks, buildLegViews, dailyLegKeys, legKeys, optionKey } from "../lib/recommend/leg-view";
+import { applyPicks, buildLegViews, coveredText, dailyLegKeys, legKeys, optionKey } from "../lib/recommend/leg-view";
 import { cardLabel, comparable, compareWithCheap, explain, liveFareNote, otherPlans, pickGoals, planCards, totalText, unpricedNote, viewedPlan } from "../lib/recommend/goals";
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
@@ -313,6 +313,8 @@ console.log("\n折扣算進價格（v3.22 決定 58，2026-12-09 Camilla 選乙�
   // 換車小視窗的標籤（規則 5.17）：只打折的票寫「有折扣」，不能寫「可搭」，不然會以為不用再付錢
   const s0 = tOut.legSupport[0]?.options[0];
   check("標籤：火車免費的票算可搭，半價卡只算有折扣［規則 5.17］", s0?.covered.join() === "pass_TEST_STP" && s0.discounted.join() === "pass_TEST_HFC", JSON.stringify(s0));
+  // 行程欄收短的標籤（決定 130，2026-12-31 Camilla 選乙）：還要補錢的不能寫「已含」
+  check("行程欄的短標籤：不用付錢寫「通票已含」，還要補錢寫「用通票，另付」，沒用到通票不寫［規則 5.17］", coveredText({ coveredBy: ["A"], paid: 0 }) === "通票已含" && coveredText({ coveredBy: ["A"], paid: 5 }) === "用通票，另付" && coveredText({ coveredBy: [], paid: 5 }) === undefined);
   check("路段收據寫「打折，自付」", JSON.stringify(tp("半價交通卡")).includes("打折，自付"));
 }
 

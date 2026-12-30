@@ -11,7 +11,7 @@ import { Info } from "lucide-react";
  * 氣泡浮在下方，不推動下面的內容：以前點了會多一行字，整頁往下跳。
  * align：氣泡從 ⓘ 往哪邊展開。放在畫面右側的用 "right"（往左長），左側的用 "left"
  */
-export function InfoTip({ label, children, align = "right" }: { label: string; children: React.ReactNode; align?: "left" | "right" }) {
+export function InfoTip({ label, children, align = "right", trigger }: { label: string; children: React.ReactNode; align?: "left" | "right"; /** 不用 ⓘ，改用這段文字當按鈕（行程欄的「通票已含」）。報讀軟體會先唸文字再唸 label */ trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   // 滑過打開的才在移開時收：手機點一下後，瀏覽器會補一個「滑鼠移開」，點開的氣泡會馬上被關掉（2026-12-30）
   const byHover = useRef(false);
@@ -44,8 +44,8 @@ export function InfoTip({ label, children, align = "right" }: { label: string; c
       <button ref={btn} type="button" onClick={() => setOpen(true)} onPointerEnter={e => { if (e.pointerType === "mouse") { byHover.current = true; setOpen(true); } }}
         onPointerLeave={() => { if (byHover.current) { byHover.current = false; setOpen(false); } }}
         onFocus={e => { if (e.currentTarget.matches(":focus-visible")) setOpen(true); }} onBlur={() => setOpen(false)}
-        className="p-1 -m-1 text-slate-400 hover:text-slate-600" aria-label={label} aria-expanded={open}>
-        <Info className="w-3.5 h-3.5" />
+        className={trigger ? "relative cursor-help touch-manipulation text-left before:absolute before:-inset-1.5 before:content-['']" : "p-1 -m-1 text-slate-400 hover:text-slate-600"} aria-label={trigger ? undefined : label} aria-expanded={open}>
+        {trigger ? <>{trigger}<span className="sr-only">，{label}</span></> : <Info className="w-3.5 h-3.5" />}
       </button>
       {open && createPortal(
         <span ref={bubble} role="tooltip" style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? "visible" : "hidden" }}
