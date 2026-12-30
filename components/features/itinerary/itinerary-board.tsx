@@ -669,17 +669,18 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
 
 // 2. Droppable + Sortable Lane
 /** 手機路線上的起點、終點（決定 117）：平常只看，整列點了才跳出來填 */
-function StopRow({ name, sub, label, last, onClick }: { name: string; sub: string; label: string; last?: boolean; onClick: () => void }) {
+function StopRow({ name, sub, label, last, tip, onClick }: { name: string; sub: string; label: string; last?: boolean; tip?: React.ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} aria-haspopup="dialog" aria-label={label}
-      className={`relative flex w-full items-start gap-2.5 py-1 pl-2 text-left lg:hidden ${last ? "bg-background" : ""}`}>
-      <span aria-hidden className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-slate-400 bg-background" />
-      <span className="min-w-0 flex-1">
+    // 按鈕鋪在整列底下，ⓘ 疊在上面：按鈕裡面不能再放按鈕
+    <div className={`relative flex w-full items-start gap-2.5 py-1 pl-2 lg:hidden ${last ? "bg-background" : ""}`}>
+      <button type="button" onClick={onClick} aria-haspopup="dialog" aria-label={label} className="absolute inset-0" />
+      <span aria-hidden className="pointer-events-none relative mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-slate-400 bg-background" />
+      <span className="pointer-events-none relative min-w-0 flex-1">
         <span className="block text-base font-medium text-slate-900">{name}</span>
-        {sub && <span className="block text-sm text-slate-500">{sub}</span>}
+        {sub && <span className="flex items-center gap-1.5 text-sm text-slate-500">{sub}{tip && <span className="pointer-events-auto flex">{tip}</span>}</span>}
       </span>
-      <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-slate-400" />
-    </button>
+      <ChevronRight aria-hidden className="pointer-events-none relative mt-1 h-4 w-4 shrink-0 text-slate-400" />
+    </div>
   );
 }
 
@@ -777,6 +778,13 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     const startField = onSetEndpoint && (
       <EndpointSelect value={day.startFrom} hubs={hubs} emptyLabel={startLabel} ariaLabel={`第 ${day.dayIndex} 天出發地`}
         onChange={v => onSetEndpoint(day.dayIndex, "startFrom", v)} />
+    );
+    // 停留時間拿掉不用填之後，要讓人知道網站自己估了（規則 3.5）。放在出發時間旁邊、不另外佔一行；
+    // 每天的算法一樣，只放第 1 天（2026-12-30 Camilla：原本自己一行，位置奇怪又佔空間）
+    const stayTip = day.dayIndex === 1 && (
+      <InfoTip label="停留時間怎麼估" align="left">
+        每個地點待多久由網站估，不用自己填：{STAY_RULE_TEXT}。只用來推算 24 小時券、限時段的票能用到哪裡；照天數算的票不受影響。
+      </InfoTip>
     );
     const timeField = onSetStartTime && (
       <input type="time" value={day.startTime ?? "09:00"} onChange={e => onSetStartTime(day.dayIndex, e.target.value)}
@@ -889,26 +897,15 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
             <span aria-hidden className="absolute bottom-6 left-[14px] top-4 border-l-2 border-dashed border-slate-300" />
             {canEdit && (
               <StopRow name={endpointName(day.startFrom) ?? lastNightName ?? lodgingName ?? "還沒決定出發地"}
-                sub={`${day.startTime ?? "09:00"} 出發`} label={`改第 ${day.dayIndex} 天的出發地和時間`} onClick={() => setSheet("edit")} />
+                sub={`${day.startTime ?? "09:00"} 出發`} tip={stayTip} label={`改第 ${day.dayIndex} 天的出發地和時間`} onClick={() => setSheet("edit")} />
             )}
             {/* 每天開頭：從哪裡、幾點出發（2026-12-07 Camilla 選甲：照一天的時間順序，開頭寫昨晚、結尾寫今晚）。
                 以前今晚住宿擺在開頭、旁邊寫「出發」，貼上行程時「住函館車站附近」看起來就像從函館站出發 */}
             {(onSetEndpoint || onSetStartTime) && (
               <div className="relative hidden items-start gap-1 pl-2 text-sm text-slate-600 lg:flex">
                 <StopDot />
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{startField}{timeField}<span>出發</span></div>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{startField}{timeField}<span className="flex items-center gap-1.5">出發{stayTip}</span></div>
               </div>
-            )}
-
-            {/* 停留時間拿掉不用填之後，要讓人知道網站自己估了（2026-12-30 Camilla，規則 3.5）。
-                只寫在第 1 天：每天都一樣，每天寫一次會讓路線變亂 */}
-            {day.dayIndex === 1 && (
-              <p className="relative flex items-center gap-1.5 pl-8 text-sm text-slate-500">
-                每個地點待多久由網站估
-                <InfoTip label="停留時間怎麼估" align="left">
-                  {STAY_RULE_TEXT}，不用自己填。只用來推算 24 小時券、限時段的票能用到哪裡；照天數算的票不受影響。
-                </InfoTip>
-              </p>
             )}
 
             {onSetDrive && day.drive && (
