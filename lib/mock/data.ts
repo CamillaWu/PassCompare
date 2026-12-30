@@ -5,6 +5,7 @@ import { KORAIL_PASS_3 } from "./extracted/korail-pass-3";
 import { KORAIL_PASS_4 } from "./extracted/korail-pass-4";
 import { KORAIL_PASS_5 } from "./extracted/korail-pass-5";
 import { resolveCoverageMatches } from "../algorithm/name-match";
+import { applySiteNoteText } from "./site-note-text";
 import { applyGeoScopes } from "./geo-scopes";
 import { applyRouteScopes } from "./route-scopes";
 import { applyExclusionTerms } from "./exclusion-terms";
@@ -911,7 +912,7 @@ export function toSearchResults(input: CityData, real = false): SearchResults {
     cities: data.cities ?? [],
     hubs: data.hubs ?? [],
     // 名稱比對是獨立的一步：資料只寫條款原名，這裡才對到票券。
-    passes: resolveCoverageMatches(network.passes, data.attractions),
+    passes: resolveCoverageMatches(applySiteNoteText(network.passes), data.attractions),
     ...(geoAreas.length ? { geoAreas } : {}),
     meta: {
       contract_version: CONTRACT_VERSION,

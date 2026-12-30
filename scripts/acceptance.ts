@@ -4851,6 +4851,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("倫敦 16 張通票（London Pass 8、Explorer 6、Uber Boat 2）、紐約 21 張", ldn.passes.filter(notIR).length === 16 && ny.passes.length === 21, `${ldn.passes.filter(notIR).length}/${ny.passes.length}`);
     const price = (id: string) => ny.passes.find(p => p.id === id)?.price;
     check("CityPASS 系列售價含每張 US$2 手續費：149→151、109→111、259→261", price("pass_ATT_NYC_CP") === 151 && price("pass_ATT_NYC_C3") === 111 && price("pass_ATT_NYC_CALL") === 261, `${price("pass_ATT_NYC_CP")}/${price("pass_ATT_NYC_C3")}/${price("pass_ATT_NYC_CALL")}`);
+    // 2026-12-30：原本每種標註都接同一句「標註期間就用不了」，「只有週末能用」變成「週末不能用」
+    const siteNotes = [...ny.passes, ...getMockData("london").passes].flatMap(p => p.coverage.flatMap(c => c.conditions.flatMap(x => x.kind === "other" ? [x.text] : [])));
+    check("Go City 標註的說明沒有寫反：Weekends only、Available until、Seasonal 不寫「標註期間就用不了」，Closed 照舊",
+      siteNotes.includes("官網標註「Weekends only」，只有週末能用") && !siteNotes.some(t => /「(Weekends only|Available until|Seasonal)/.test(t) && t.includes("標註期間")) && siteNotes.some(t => t.includes("「Closed") && t.includes("標註期間")));
     check("Go City 紐約沒有手續費：全包 1 天照官網價", ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price === 169, String(ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price));
     const lp3 = ldn.passes.find(p => p.id === "pass_ATT_LON_LP3")!;
     check("London Pass 3 天有 credits 上限 £670，每個景點有業者單買價", lp3.valueCap?.amount === 670 && lp3.coverage.every(c => typeof c.capPrice === "number"), String(lp3.valueCap?.amount));
