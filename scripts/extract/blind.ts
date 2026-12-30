@@ -202,7 +202,7 @@ async function collect() {
     if (msg.stop_reason !== "end_turn" || !api.parsed) { rows.push({ key: t.key, status: `API 讀的不合格（${msg.stop_reason}：${api.error ?? ""}）`, money: [], display: [] }); continue; }
 
     // 影響金額的欄位：用 pipeline 同一套程式檢查（①兩次一致 ②引文 ③數字 ④寫清楚），只挑「兩次讀到的不一樣」出來
-    const units = checkUnits(session.parsed, api.parsed, sourceTexts(t.key), ITEMS);
+    const units = checkUnits(session.parsed, api.parsed, sourceTexts(t.key), ITEMS, TICKETS[t.key].name);
     writeFileSync(join(dir, "units.json"), JSON.stringify(units, null, 2));
     // 報告裡兩邊都列出來，人才看得出誰對；逐條的檢查結果另存在 units.json
     const diffFields = new Set(units.filter(x => x.reasons.includes("兩次讀到的不一樣")).map(x => x.field));

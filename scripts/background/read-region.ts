@@ -36,7 +36,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { join } from "path";
 import { createHash } from "crypto";
 import { ROOT, MODEL, TICKETS, buildPrompt, callAI, requireEnv, toPass, spent, type RawJson, type Part, type CallOptions } from "../extract/lib";
-import { checkUnits, norm, type Unit } from "../extract/autocheck";
+import { adoptUnits, checkUnits, norm, type Unit } from "../extract/autocheck";
 import { ITEMS } from "../extract/pipeline";
 import { fetchPage, termsLinks } from "../extract/region-pages";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../../lib/background/official-domain";
@@ -147,7 +147,7 @@ async function quoteOnPage(url: string, quote: string): Promise<boolean> {
 function conservative(key: string, parsed: RawJson, units: Unit[], log: string[]): Pass | null {
   const failed = (field: string) => units.some(u => u.field === field && !u.passed);
   for (const f of ["price", "validity", "usableOn"]) if (failed(f)) { log.push(`${f} 沒通過檢查，整張不上`); return null; }
-  const r = JSON.parse(JSON.stringify(parsed));
+  const r = adoptUnits(parsed, units);
   if (failed("startTrigger")) { delete r.startTrigger; log.push("起算方式沒通過，留空"); }
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   for (const u of units.filter(u => !u.passed)) {
@@ -157,6 +157,8 @@ function conservative(key: string, parsed: RawJson, units: Unit[], log: string[]
       if (rule) { rule.certainty = "unclear"; rule.certaintyNote = `背景自動讀取，程式檢查沒通過：${u.reasons.join("；")}`; log.push(`交通規則標不確定：${u.text.slice(0, 40)}`); }
     }
   }
+  // 規則 8.17：第 1 次放在優惠欄、第 2 次讀成折扣，檢查全過的加進涵蓋
+  for (const u of units) if (u.passed && u.field === "coverage" && !(r.coverage ?? []).some((c: unknown) => same(c, u.value))) (r.coverage ??= []).push(u.value);
   if (r.transportCoverage && !(r.transportCoverage.rules ?? []).length && !(r.transportCoverage.exclusions ?? []).length) delete r.transportCoverage;
   // 出處那一句：畫面的 ⓘ 認這個開頭（lib/recommend/display-names.ts AI_NOTE）
   const note = `由 AI 讀官方條款產生（claude-background/${MODEL}），經程式檢查（冷門地區背景自動讀取，尚無 AI 獨立核對與人工確認），每條規則附原文。`;
