@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Map } from "lucide-react";
 import { placeToItem, sampleItinerary } from "@/lib/regions";
-import type { ItineraryDay, ItineraryItem } from "@/lib/types/schema";
+import { StayKindSchema, type ItineraryDay, type ItineraryItem } from "@/lib/types/schema";
 
 interface SearchPageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -43,7 +43,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     const cold = one(p.cold)?.replace(/\s+/g, " ").trim().slice(0, 40);
     const item: ItineraryItem = cold
       ? { instanceId: crypto.randomUUID(), type: "place", name: name.slice(0, 100), reason: "other_region", regionName: cold, ...(placeId ? { placeId } : {}), ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) }
-      : placeToItem(searchData, { name: name.slice(0, 100), placeId, foodShop: one(p.fs) === "1", ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) });
+      : placeToItem(searchData, { name: name.slice(0, 100), placeId, foodShop: one(p.fs) === "1", stayKind: StayKindSchema.safeParse(one(p.sk)).data, ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}) });
     initialDays = [{ dayIndex: 1, items: [item] }, { dayIndex: 2, items: [] }, { dayIndex: 3, items: [] }];
   }
 
