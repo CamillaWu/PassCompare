@@ -1382,7 +1382,7 @@ console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.1,
   check("查不到票價時不說多付多少，只說少搭幾分鐘", compareWithCheap(gn.fast!, gn.cheap).extra === undefined && compareWithCheap(gn.fast!, gn.cheap).saved === 289);
 }
 
-console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值情報）［規則 4.15, 8.5］");
+console.log("\nv3.33 地理範圍：真資料（行政區邊界，國土數值情報）［規則 4.9, 4.15, 8.5］");
 {
   type St = { name: string; lat: number; lng: number };
   const step = (mode: "bus" | "rail", op: string, a: St, b: St, fare: number): LegInput => ({ dayIndex: 1, fromName: a.name, toName: b.name, status: "ok", options: [
