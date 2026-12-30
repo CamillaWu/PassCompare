@@ -80,6 +80,7 @@ import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, coun
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
+import { blockedPasses, passRides, ridesText, type RideSource } from "../lib/recommend/pass-rides";
 import { isLinkOnly } from "../lib/paste/link";
 import { clipboardImages } from "../lib/paste/files";
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
@@ -913,6 +914,47 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
     each("hokkaido", ["pass_RAIL_JRE_SHKD"], [mono]);
     // 關西機場版周遊卡：只含機場→難波單程，程式分不出方向，整段照自付（刻意保守）
     eq("大阪周遊卡關西機場版：難波→關西機場", paid("kansai", "pass_ATT_OSA_AMAZINGKIX", "南海電気鉄道", "南海空港線急行", nankaiNamba, kix), 1000);
+  }
+  // 2026-12-31 第四批：東京、名古屋熊本、京都各用 NAVITIME 實查 5 段。公司名、線名照實際回傳的字寫，
+  // 交通種類用正式的轉換函式判斷，不手動填：Osaka Metro 就是因為被標成火車，只含地鐵的一日券整天都算自付
+  {
+    const modeOf = (op: string, line: string) => toLegOptionsNavitime([{ sections: [{ type: "move", move: "local_train", time: 10, line_name: line, transport: { company: { name: op } } }] }])[0].steps[0].mode;
+    type Ride = [op: string, line: string, a: St, b: St, want: number];
+    const real = (region: string, ids: string[], rides: Ride[]) => { for (const id of ids) for (const [op, line, a, b, want] of rides) eq(`實查寫法 ${id}：${op} ${line} ${a[0]}→${b[0]}`, paid(region, id, op, line, a, b, modeOf(op, line)), want); };
+    // 京都、大阪
+    const OM = "大阪市高速電気軌道", KT = "近畿日本鉄道", KC = "京都市交通局", RD = "京福電気鉄道（京都本社）";
+    const umeda: St = ["梅田（Osaka Metro）", 34.7029, 135.4978], nanba: St = ["なんば〔Osaka Metro〕", 34.6661, 135.5005], kyo: St = ["京都", 34.9864, 135.7596], saidaiji: St = ["大和西大寺", 34.6937, 135.7828], takeda: St = ["竹田（京都府）", 34.9569, 135.7561], kNara: St = ["近鉄奈良", 34.6844, 135.8275];
+    const shijo: St = ["四条（京都市営）", 35.0030, 135.7596], saiin: St = ["西院〔嵐電〕", 35.0037, 135.7334], arashiyama: St = ["嵐山〔嵐電〕", 35.0152, 135.6778];
+    real("kansai", ["pass_TRN_OSA_ECO", "pass_TRN_KSI_KHOM1", "pass_TRN_KSI_LITE2", "pass_TRN_KSI_LITE3"], [[OM, "OsakaMetro御堂筋線", umeda, nanba, 0]]);
+    real("kansai", ["pass_TRN_KYO_SUBWAY1", "pass_TRN_KSI_HKHS1"], [[OM, "OsakaMetro御堂筋線", umeda, nanba, 1000]]);
+    real("kansai", ["pass_TRN_KSI_LITE2", "pass_TRN_KSI_LITE3", "pass_TRN_KSI_KRP2", "pass_TRN_KSI_KRP5", "pass_TRN_KSI_KRP5P"], [
+      [KT, "近鉄京都線特急", kyo, saidaiji, 1000], [KT, "近鉄奈良線特急", saidaiji, kNara, 1000], [KT, "近鉄京都線急行", kyo, saidaiji, 0], [KT, "近鉄京都線急行（地下鉄直通）", takeda, kNara, 0]]);
+    real("kansai", ["pass_TRN_KYO_SUBWAY1", "pass_TRN_KYO_COMM1"], [[KC, "京都市営烏丸線", kyo, shijo, 0], [KT, "近鉄京都線急行（地下鉄直通）", takeda, kNara, 1000], [RD, "嵐電嵐山本線", saiin, arashiyama, 1000]]);
+    real("kansai", ["pass_TRN_KYO_RANDEN1", "pass_TRN_KYO_SUBRANDEN1"], [[RD, "嵐電嵐山本線", saiin, arashiyama, 0]]);
+    // 大阪周遊卡：範圍只畫在官方圖上，圖例列出六家電車公司與終點站，寫明沒列的線（JR）不能搭。
+    // 以前整段當不確定；Osaka Metro 對得到之後不補，網站會叫人買了周遊卡再多買一張地鐵一日券
+    {
+      const osk = (key: string, name: string): St => { const s = ROUTE_STATIONS[key].stations.find(x => x.nameInTerms === name)!; return [name, s.lat, s.lng]; };
+      const hUmeda: St = ["大阪梅田（阪急線）", 34.7053, 135.4984], juso: St = ["十三", 34.7201, 135.4824], minamikata: St = ["南方（大阪府）", 34.7255, 135.4989], kawaramachi: St = ["京都河原町", 35.0036, 135.7689], kNamba = osk("osk_kintetsu_imazato", "大阪難波");
+      real("kansai", ["pass_ATT_OSA_AMAZING1", "pass_ATT_OSA_AMAZING2", "pass_ATT_OSA_AMAZINGKIX"], [
+        [OM, "OsakaMetro御堂筋線", umeda, nanba, 0], ["阪急電鉄", "阪急神戸本線特急", juso, hUmeda, 0], ["阪急電鉄", "阪急京都本線準急", juso, minamikata, 0], ["阪急電鉄", "阪急京都本線特急", kawaramachi, juso, 1000],
+        ["阪神電気鉄道", "阪神なんば線", kNamba, osk("osk_hanshin_namba", "尼崎"), 0], ["京阪電気鉄道", "京阪本線", osk("osk_keihan_main", "淀屋橋"), osk("osk_keihan_main", "京橋"), 0], ["京阪電気鉄道", "京阪本線特急", osk("osk_keihan_main", "淀屋橋"), ["出町柳", 35.0305, 135.7733], 1000],
+        [KT, "近鉄奈良線急行", kNamba, osk("osk_kintetsu_imazato", "鶴橋"), 0], [KT, "近鉄奈良線特急", kNamba, osk("osk_kintetsu_imazato", "鶴橋"), 1000], [KT, "近鉄奈良線急行", kNamba, kNara, 1000],
+        ["南海電気鉄道", "南海本線", osk("osk_nankai_sakai", "難波"), osk("osk_nankai_sakai", "堺"), 0], ["ＪＲ西日本", "ＪＲ大阪環状線", osaka, tennoji, 1000]]);
+    }
+    // 東京：舍人線不是地鐵，只含地鐵的票不能搭
+    const TO = "東京都交通局", nishiNippori: St = ["西日暮里", 35.7324, 139.7669], toneriPark: St = ["舎人公園", 35.7961, 139.7703], sengakuji: St = ["泉岳寺", 35.6387, 139.7399], asakusaSt: St = ["浅草", 35.7100, 139.7973];
+    const subwayOnly = ["pass_TRN_TYO_SUB24", "pass_TRN_TYO_SUB48", "pass_TRN_TYO_SUB72", "pass_TRN_TYO_COMMON1D", "pass_TRN_TYO_CITYPASS1D"];
+    real("tokyo", subwayOnly, [[TO, "都営日暮里・舎人ライナー", nishiNippori, toneriPark, 1000], [TO, "都営浅草線エアポート快特", sengakuji, asakusaSt, 0]]);
+    real("tokyo", ["pass_TRN_TYO_TOEI1D", "pass_TRN_TYO_TOKYOFREE", gtp], [[TO, "都営日暮里・舎人ライナー", nishiNippori, toneriPark, 0], [TO, "都電荒川線", ["早稲田〔都電荒川線〕", 35.7117, 139.7194], ["大塚駅前", 35.7316, 139.7293], 0]]);
+    real("tokyo", [gtp], [["横浜高速鉄道", "東急東横線特急", yokohama, motomachi, 0], ["京浜急行電鉄", "京急エアポート快特", ["羽田空港第３ターミナル（京急）", 35.5449, 139.7675], sengakuji, 0]]);
+    // 名古屋：機場離市區超過 30 公里，名鐵一日券照樣涵蓋；全車要買座位的ミュースカイ自付
+    const ME = "名古屋鉄道", meiNagoya: St = ["名鉄名古屋", 35.1705, 136.8840], centrair: St = ["中部国際空港", 34.8596, 136.8163], kanayama: St = ["金山（愛知県）", 35.1429, 136.9012], inuyamaYuen: St = ["犬山遊園", 35.3905, 136.9473];
+    real("nagoya", ["pass_RAIL_NGO_MEITETSU1D"], [[ME, "名鉄常滑線特急", kanayama, centrair, 0], [ME, "名鉄常滑線ミュースカイ", meiNagoya, centrair, 1000], [ME, "名鉄犬山線ミュースカイ", meiNagoya, inuyamaYuen, 1000], [ME, "名鉄犬山線特急", meiNagoya, inuyamaYuen, 0]]);
+    real("nagoya", ["pass_TRN_NGO_BUSSUB1D", "pass_TRN_NGO_SUB24H"], [["名古屋市交通局", "名古屋市営名城線", ["名古屋城", 35.1820, 136.9058], kanayama, 0], [ME, "名鉄常滑線特急", kanayama, centrair, 1000]]);
+    // 熊本
+    real("kumamoto", ["pass_TRN_KMJ_TRAM1D", "pass_TRN_KMJ_WK1"], [["熊本市交通局", "熊本市電Ａ系統", ["熊本駅前", 32.7895, 130.6896], ["国府（熊本県）", 32.7919, 130.7295], 0]]);
+    real("kumamoto", ["pass_RAIL_KYU_S3", "pass_RAIL_JRKYUSHU_NORTH3"], [["ＪＲ九州", "ＪＲ豊肥線", ["熊本", 32.7898, 130.6888], ["いこいの村", 32.9367, 131.0943], 0]]);
   }
   for (const line of ["のぞみ", "ひかり", "こだま"]) eq(`高山北陸 Pass：${line} 京都→新大阪`, thp("ＪＲ東海", line, kyoto, shinosaka), 1000);
   eq("高山北陸 Pass：名古屋→京都（條款沒有這段）", thp("ＪＲ東海", "ＪＲ東海道本線新快速", nagoyaSt, kyoto), 1000);
@@ -3241,7 +3283,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const allPasses = new Map(REGIONS.flatMap(r => getLiveData(r.key).passes).map(p => [p.id, p]));
     const notApplied = GEO_FIX_RULES().filter(f => allPasses.get(f.passId)?.transportCoverage?.rules[f.rule]?.scope.kind !== "geo_area");
     check("低8：地理範圍對照表每一筆都套上去了（沒有因為票重讀而對不上）", notApplied.length === 0, JSON.stringify(notApplied));
-    const routeNotApplied = ROUTE_FIX_RULES().filter(f => allPasses.get(f.passId)?.transportCoverage?.rules[f.rule]?.scope.kind !== (f.stations ? "listed_stations" : "all_lines"));
+    // 另外加的那幾條（大阪周遊卡一家一條）不在原本的位置，用業者找；只縮交通方式的不看範圍
+    const routeNotApplied = ROUTE_FIX_RULES().filter(f => {
+      const rules = allPasses.get(f.passId)?.transportCoverage?.rules ?? [];
+      const rule = f.added ? rules.find((r, i) => i > f.rule && r.operators?.[0]?.nameInTerms === f.added) : rules[f.rule];
+      return f.keepScope ? rule?.modes.join() !== "bus" : rule?.scope.kind !== (f.stations ? "listed_stations" : "all_lines");
+    });
     check("路線圖對照表（決定 70）每一筆都套上去了（沒有因為票重讀而對不上）", routeNotApplied.length === 0, JSON.stringify(routeNotApplied));
 
     // 低6：查不到路線的段，用那天所在城市的單程價
@@ -3655,8 +3702,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const hand = d.passes.filter(p => !p.review);
     check("手寫一日券 8 張，出處都是官網", hand.length === 8 && hand.every(p => p.provenance.is_official), hand.map(p => p.id).join(","));
     check("Enjoy Eco Card 週末版只在週六日與假日", (() => { const p = d.passes.find(x => x.id === "pass_TRN_OSA_ECO_WKND")!; return JSON.stringify(p.usableOn?.weekdays) === "[0,6]" && p.usableOn?.holidays === true; })());
-    // 周遊卡的交通範圍官網只有地圖圖片（大阪市內），照 PRD 4.2（名古屋熊本那串 Camilla 選甲）標不確定、不算錢
-    check("周遊卡的交通範圍（只有地圖）標不確定", (() => { const p = d.passes.find(x => x.id === "pass_ATT_OSA_AMAZING1")!; return p.transportCoverage!.rules.every(r => r.certainty === "unclear"); })());
+    // 2026-12-31：電車照官方範圍圖一家一條；巴士只畫灰色區塊、沒有站牌清單，照舊標不確定、不算錢
+    check("周遊卡：巴士（只有地圖）標不確定，電車六家都確定", (() => { const r = d.passes.find(x => x.id === "pass_ATT_OSA_AMAZING1")!.transportCoverage!.rules; return r.filter(x => x.certainty === "unclear").every(x => x.modes.join() === "bus") && r.filter(x => x.certainty !== "unclear").length === 6; })());
     check("價格照官網：周遊卡 1 日 ¥3,500、2 日 ¥5,000、Enjoy Eco 平日 ¥820、京都地鐵一日 ¥800、阪急阪神一日 ¥1,600",
       [["pass_ATT_OSA_AMAZING1", 3500], ["pass_ATT_OSA_AMAZING2", 5000], ["pass_TRN_OSA_ECO", 820], ["pass_TRN_KYO_SUBWAY1", 800], ["pass_TRN_KSI_HKHS1", 1600]].every(([id, pr]) => d.passes.some(p => p.id === id && p.price === pr)));
     // 手算（2026-12-11，照官網價）：空中庭園 2,000＋TOMBORI 遊船 2,000＋大阪城天守閣 1,200＋通天閣 1,500＝6,700；
@@ -5727,6 +5774,55 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("真實資料：Lisboa Card 33 項，列 5 項重點，連到官方折扣清單而不是商店首頁", lis?.total === 33 && lis.lines.length === 5 && !!lis.moreUrl && !lis.moreUrl.includes("shop.visitlisboa.com"), JSON.stringify({ total: lis?.total, url: lis?.moreUrl }));
     const muc = perkList(getMockData("germany").passes.filter(p => p.groupName === "Munich Card"), "EUR");
     check("真實資料：Munich Card 重點先列本站有門票的現代藝術陳列館", !!muc?.lines[0].name.startsWith("Pinakothek der Moderne"), muc?.lines[0].name);
+  }
+
+  console.log("\n通票卡片寫出你行程的車能搭幾段（決定 137，Camilla 選乙）［規則 5.19］");
+  {
+    const at = getMockData("austria");
+    const opt = (lineName: string, operatorName = "ÖBB", mode: "rail" | "bus" | "subway" = "rail") => ({ minutes: 30, fare: 10, steps: [{ mode, operatorName, lineName, minutes: 30 }] });
+    const walk = { minutes: 8, steps: [] };
+    const leg = (dayIndex: number, options: LegInput["options"], extra: Partial<LegInput> = {}): LegInput => ({ dayIndex, fromName: `起${dayIndex}`, toName: `訖${dayIndex}`, status: "ok", options, ...extra });
+    const [a, b] = at.passes.filter(p => p.groupName === "Interrail Austria Pass");
+    const s = (covered: string[] = [], discounted: string[] = [], uncertain: string[] = []) => ({ covered, discounted, uncertain });
+    const src = (legs: LegInput[], sup: ReturnType<typeof s>[][], selected: (number | undefined)[] = [], name = "奧地利"): RideSource =>
+      ({ name, legs, data: at, selected: legs.map((_, i) => selected[i] ?? 0), support: sup.map((options, i) => ({ leg: i, options })), blocked: new Set() });
+
+    const mix = passRides([a], [src(
+      [leg(1, [opt("RJX")]), leg(2, [opt("REX")]), leg(2, [opt("150")]), leg(3, [opt("U4")])],
+      [[s([a.id])], [s([], [a.id])], [s([], [], [a.id])], [s()]])]);
+    check("免費、打折、不確定分開寫，不能搭的只算進總數", !!mix && ridesText(mix) === "你行程的 4 段車，能搭 1 段、1 段有折扣、1 段不確定" && mix.lines.length === 3, mix && ridesText(mix));
+    const none = passRides([a], [src([leg(1, [opt("U4")])], [[s()]])]);
+    check("一段都不能搭：照實寫，沒有清單可點開", !!none && ridesText(none) === "你行程的 1 段車，這張都不能搭" && none.lines.length === 0, none && ridesText(none));
+
+    const two = [leg(1, [opt("高鐵"), opt("區域車"), opt("慢車")])];
+    const viaOther = passRides([a], [src(two, [[s(), s([a.id]), s([a.id])]])]);
+    check("正在搭的車不能用，另一種車可以：算能搭，寫能搭的那種", viaOther?.covered === 1 && viaOther.lines[0].label === "區域車", JSON.stringify(viaOther));
+    const viaNow = passRides([a], [src(two, [[s(), s([a.id]), s([a.id])]], [2])]);
+    check("兩種車都能搭：寫正在看的方案搭的那種", viaNow?.lines[0].label === "慢車", JSON.stringify(viaNow));
+    const better = passRides([a], [src(two, [[s([], [], [a.id]), s([a.id]), s()]])]);
+    check("正在搭的不確定、另一種確定能搭：寫確定的那種", better?.covered === 1 && better.uncertain === 0 && better.lines[0].label === "區域車", JSON.stringify(better));
+
+    const skip = passRides([a], [src(
+      [leg(1, [opt("RJX")]), leg(1, [walk, opt("U4")]), leg(2, [], { drive: true }), leg(2, [], { status: "unavailable" }), leg(3, [opt("猜的")], { estimatedFrom: "access" })],
+      [[s([a.id])], [s(), s([a.id])], [], [], [s([a.id])]])]);
+    check("走路、開車不算一段車；查不到路線的、猜的路線不算進總數，另外記幾段", skip?.total === 1 && skip.covered === 1 && skip.unknown === 2, JSON.stringify(skip));
+    check("都還沒查到路線：不出現", passRides([a], [src([leg(1, [], { status: "pending" })], [])]) === undefined);
+    check("不含交通的票：不出現", passRides([{ ...a, transportCoverage: undefined }], [src([leg(1, [opt("RJX")])], [[s([a.id])]])]) === undefined);
+    check("資料有錯、沒拿來比的票：不出現，不能寫成都不能搭", passRides([a], [{ ...src([leg(1, [opt("RJX")])], [[s()]]), blocked: new Set([a.id]) }]) === undefined && blockedPasses(at).size === 0);
+
+    const part = passRides([a, b], [src([leg(1, [opt("RJX")]), leg(2, [opt("REX")])], [[s([a.id, b.id])], [s([b.id])]])]);
+    check("同系列：每個版本都能搭不寫，只有部分版本能搭寫明哪個", part?.covered === 2 && part.lines[0].versions === undefined && part.lines[1].versions === `只有 ${b.name}`, JSON.stringify(part?.lines));
+    const other: RideSource = { ...src([leg(4, [opt("ICE")])], [[s()]], [], "日本"), data: { ...at, passes: [] } };
+    const region = passRides([a], [src([leg(1, [opt("RJX")])], [[s([a.id])]]), other]);
+    check("行程分好幾區比價：只算有這張票的那區，寫出地區名", !!region && ridesText(region) === "你在奧地利的 1 段車，能搭 1 段", region && ridesText(region));
+
+    // 接真的引擎：全國火車票能搭長途火車、不能搭維也納地鐵；維也納的票相反
+    const legs = [leg(1, [{ minutes: 150, fare: 60, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "RJX", minutes: 150, fromStop: { name: "Wien Hbf", lat: 48.185, lng: 16.376 }, toStop: { name: "Salzburg Hbf", lat: 47.813, lng: 13.046 } }] }]),
+      leg(1, [{ minutes: 12, fare: 3.2, steps: [{ mode: "subway", operatorName: "Wiener Linien", lineName: "U4", minutes: 12, fromStop: { name: "Schönbrunn", lat: 48.186, lng: 16.319 }, toStop: { name: "Karlsplatz", lat: 48.2, lng: 16.369 } }] }])];
+    const real = run(at, [{ dayIndex: 1, items: [ticket(at.attractions[0].ticketOptions[0].id)] }], undefined, legs);
+    const realSrc: RideSource = { name: "奧地利", legs, data: at, selected: [0, 0], support: real.legSupport, blocked: blockedPasses(at) };
+    const lines = (g: string) => passRides(at.passes.filter(p => p.groupName === g), [realSrc])?.lines.filter(l => l.state === "covered").map(l => l.label).join();
+    check("真實資料：Interrail Austria 只搭得到長途火車，Wiener Linien 只搭得到地鐵", lines("Interrail Austria Pass") === "RJX" && lines("Wiener Linien") === "U4", JSON.stringify([lines("Interrail Austria Pass"), lines("Wiener Linien")]));
   }
 
   console.log("\n區域型通票補缺口（2026-12-16 Camilla 選乙）：早就讀好的大範圍票掛進該用得到的地區［規則 4.10］");
