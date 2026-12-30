@@ -124,6 +124,36 @@ SPECS = {
     "saitama_omiya_museum": {"op": "埼玉新都市交通", "lines": ["伊奈線"], "from": "大宮", "to": "鉄道博物館", "note": "埼玉新都市交通 大宮～鐵道博物館"},
 }
 
+# 一整片範圍（2026-12-31 JR TOKYO Wide Pass）：條款只寫「JR EAST Lines」，範圍畫在官方圖上。線很多、又互相交叉，
+# 逐段寫起訖站容易漏支線，所以整條在圖內的線全收，只有一部分在圖內的線用圖上的終點站切（south／east：終點站以南／以東）。
+# whole 之外的 JR 東日本路線一律不在圖內
+AREAS = {
+    "jre_tokyo_wide": {
+        "op": "東日本旅客鉄道",
+        "whole": ["東海道線", "伊東線", "横須賀線", "根岸線", "横浜線", "南武線", "鶴見線", "相模線", "山手線", "赤羽線", "武蔵野線", "京葉線",
+                  "総武線", "成田線", "鹿島線", "東金線", "外房線", "内房線", "久留里線", "青梅線", "五日市線", "八高線", "川越線", "高崎線",
+                  "両毛線", "水戸線", "日光線", "烏山線", "吾妻線", "小海線"],
+        "cut": {"東北線": ("south", "黒磯"), "東北新幹線": ("south", "那須塩原"), "常磐線": ("south", "大津港"), "水郡線": ("south", "常陸大子"),
+                "上越線": ("south", "越後湯沢"), "上越新幹線": ("south", "越後湯沢"), "中央線": ("east", "小淵沢"), "北陸新幹線": ("east", "佐久平"), "信越線": ("south", "横川")},
+        "extra": ["ガーラ湯沢"],  # 在越後湯澤北邊一點，圖上有列
+        "note": "JR 東日本 東京廣域範圍（JR TOKYO Wide Pass 官方路線圖）",
+    },
+}
+
+def area(spec):
+    stops = [s for s in st.values() if s["op"] == spec["op"]]
+    def edge(line, name): return next(s["pt"] for s in stops if s["line"] == line and s["name"] == name)
+    def inside(s):
+        if s["line"] in spec["whole"] or s["name"] in spec["extra"]: return True
+        if s["line"] not in spec["cut"]: return False
+        way, name = spec["cut"][s["line"]]; e = edge(s["line"], name)
+        return s["pt"].y <= e.y + 1e-6 if way == "south" else s["pt"].x >= e.x - 1e-6
+    picked = {}
+    for s in stops:
+        # 同名站只差一點點（同站不同線）留一個；離得遠的（東京站京葉線月台）各留一個，座標才對得到
+        if inside(s): picked.setdefault((s["name"], round(s["pt"].y, 3), round(s["pt"].x, 3)), s)
+    return sorted(picked.values(), key=lambda s: (s["line"], s["pt"].y, s["pt"].x))
+
 def codes(name, spec):
     c = [s["code"] for s in st.values() if s["name"] == name and s["op"] == spec["op"] and s["line"] in spec["lines"]]
     assert c, f"找不到車站：{name}（{spec['op']} {spec['lines']}）"
@@ -167,6 +197,12 @@ for key, spec in SPECS.items():
         stations.append({"nameInTerms": name, "lat": round(s["pt"].y, 5), "lng": round(s["pt"].x, 5), "radiusM": RADIUS_M})
     print(f"## {key}：{len(names)} 站\n{'、'.join(names)}\n")
     out[key] = {"note": spec["note"], "stations": stations}
+
+for key, spec in AREAS.items():
+    picked = area(spec)
+    print(f"## {key}：{len(picked)} 站")
+    for line in dict.fromkeys(s["line"] for s in picked): print(f"{line}：{'、'.join(s['name'] for s in picked if s['line'] == line)}")
+    out[key] = {"note": spec["note"], "stations": [{"nameInTerms": s["name"], "lat": round(s["pt"].y, 5), "lng": round(s["pt"].x, 5), "radiusM": RADIUS_M} for s in picked]}
 
 ts = '''/**
  * 路線圖展開的站清單（PRD 決定 70）。由 scripts/geo/route-stations.py 產生，不要手改。

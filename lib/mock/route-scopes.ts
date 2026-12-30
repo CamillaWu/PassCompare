@@ -77,6 +77,8 @@ const FIXES: Record<string, RouteScopeFix[]> = {
   pass_TRN_KGC_FUJIHAKONE: [odakyuOdawara, hakoneCable(2), { rule: 6, was: "listed_stations", why: "條款：Entire Fujikyu Railway（大月～河口湖），就是全線" }],
   // 地方鐵道離東京、北海道的適用城市都超過 30 公里，寫「全線」會被規則 4.20 擋掉，所以換成逐站清單
   pass_RAIL_TYO_JRWIDE3: [
+    // JR 東日本：條款只寫「JR EAST Lines」，範圍在官方圖上。寫全線又沒邊界，日光、輕井澤會被規則 4.20 當成自付，照圖列出每一站
+    { rule: 0, was: "all_lines", stations: ["jre_tokyo_wide"], why: "官方路線圖（map_available-area）：越後湯澤、佐久平、那須塩原／黑磯、大津港、小淵澤、熱海、伊東以內" },
     { rule: 1, was: "all_lines", stations: "monorail_all", why: "條款：東京單軌電車" },
     { rule: 2, was: "all_lines", stations: "izukyu_all", why: "條款：Izu Kyuko Line" },
     { rule: 4, was: "all_lines", stations: "joshin_all", why: "條款：Joshin Dentetsu Line" },
@@ -169,8 +171,9 @@ export function applyRouteScopes(passes: Pass[]): { passes: Pass[]; problems: st
       const { certainty: _c, certaintyNote: _n, ...rest } = rules[fix.rule];
       const keys = fix.stations === undefined ? [] : Array.isArray(fix.stations) ? fix.stations : [fix.stations];
       const segs = keys.map(k => ROUTE_STATIONS[k]);
-      // 幾段共用的轉乘站（札幌、南千歲）只留一次
-      const stations = segs.flatMap(s => s.stations).filter((st, i, all) => all.findIndex(x => x.nameInTerms === st.nameInTerms) === i);
+      // 幾段共用的轉乘站（札幌、南千歲）只留一次。同名但座標不同的都留：東京站的京葉線月台離主站 400 公尺，
+      // 只留第一個的話，從東京站出發的車就對不到（2026-12-31 在瀏覽器看東京→輕井澤抓到）
+      const stations = segs.flatMap(s => s.stations).filter((st, i, all) => all.findIndex(x => x.nameInTerms === st.nameInTerms && x.lat === st.lat && x.lng === st.lng) === i);
       rules[fix.rule] = {
         ...rest,
         ...(fix.modes ? { modes: fix.modes } : {}),
