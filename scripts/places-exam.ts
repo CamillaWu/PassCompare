@@ -70,13 +70,15 @@ const EXTRA: typeof GOLDEN = [
 ];
 
 /** ③ 的標準答案：條款名稱 → 應該對上的景點。沒列出的＝不該對上任何景點。
- * Mirror Maze、Prague Jewish Town Route 原本草擬成該對上，Camilla 2026-12-30 看過第一次結果後判不同意，拿掉 */
+ * Prague Jewish Town Route 原本草擬成該對上，Camilla 2026-12-30 看過第一次結果後判不同意，拿掉。
+ * Mirror Maze 她原本也沒勾，查到捷克文是 Zrcadlové bludiště na Petříně，就是佩特任的鏡子迷宮，放回來 */
 const EXPECT: Record<string, string> = {
   "Prague Castle": "attr_PRG_001",
   "Old Town Hall with Astronomical Clock": "attr_PRG_002",
   "Old Town Bridge Tower": "attr_PRG_003",
   "Powder Gate": "attr_PRG_004",
   "Petrin Lookout Tower": "attr_PRG_005",
+  "Mirror Maze": "attr_PRG_006",
   "The Clementinum": "attr_PRG_007",
   "Loreta": "attr_PRG_009",
   "Lobkowicz Palace": "attr_PRG_010",
