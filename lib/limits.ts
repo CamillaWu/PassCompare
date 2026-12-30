@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { NEW_REGIONS_PER_DAY } from "./background/daily-limit";
 
 /**
  * 次數上限（資安清單第 1、6 條；看板第 7 張，2026-12-02 Camilla 照建議）。
@@ -325,13 +326,21 @@ export async function googleUsed(kind: GoogleKind): Promise<number | null> {
 export const PERSON_DAILY = { autocomplete: 600, details: 200, stations: 100, popular: 50, geocode: 100, routes: 500, navitime: 60 } as const;
 export type PersonKind = keyof typeof PERSON_DAILY;
 /** 回 false＝這個人今天這一種用完了，不要打外部服務。先記再比，同時很多請求也不會超過太多 */
-export async function personTake(kind: PersonKind, request: Request): Promise<boolean> {
+export const personTake = (kind: PersonKind, request: Request) => takeDaily(kind, PERSON_DAILY[kind], request);
+
+/**
+ * 用掉一個「新地區」名額（規則 2.16）；回 false＝今天用完了。
+ * 不放進 PERSON_DAILY：那組管的是打外部服務的次數，這個管的是排隊（排隊不花錢，擋的是一個人把隊伍塞滿）
+ */
+export const newRegionTake = (request: Request) => takeDaily("newRegion", NEW_REGIONS_PER_DAY, request);
+
+async function takeDaily(kind: string, cap: number, request: Request): Promise<boolean> {
   const cookie = request.headers.get("cookie")?.split(";").map(c => c.trim()).find(c => c.startsWith(`${ADMIN_COOKIE}=`))?.slice(ADMIN_COOKIE.length + 1);
   if (isAdmin(cookie)) return true;
   const store = getStore();
   if (!store) return true;
   try {
-    return (await store.incr(`person:${today()}:${kind}:${personKey(request.headers)}`, 2 * 86400)) <= PERSON_DAILY[kind];
+    return (await store.incr(`person:${today()}:${kind}:${personKey(request.headers)}`, 2 * 86400)) <= cap;
   } catch { return true; }
 }
 
