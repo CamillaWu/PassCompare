@@ -32,6 +32,7 @@ import { MTFUJI_PASS_3D } from "./extracted/mtfuji-pass-3d";
 import { FUJIKYU_RAIL_BUS_2D } from "./extracted/fujikyu-rail-bus-2d";
 import { KAWAGUCHIKO_LAKE_BUS_1D } from "./extracted/kawaguchiko-lake-bus-1d";
 import { KAWAGUCHIKO_LAKE_BUS_2D } from "./extracted/kawaguchiko-lake-bus-2d";
+import { KAWAGUCHIKO_COMBO_PASSES, withMtFujiFacilities } from "./kawaguchiko";
 
 /**
  * 東京＋箱根、鎌倉、河口湖的通票（2026-12-11 接上網站）。
@@ -62,12 +63,12 @@ export const TOKYO_PASSES: Pass[] = [
   KAMAKURA_KANKYO_TEGATA,
   FUJI_HAKONE_PASS,
   JR_TOKYO_WIDE,
-  MTFUJI_PASS_1D,
-  MTFUJI_PASS_2D,
-  MTFUJI_PASS_3D,
+  // 附的設施和富士急行線在 kawaguchiko.ts 補（2026-12-30）
+  ...[MTFUJI_PASS_1D, MTFUJI_PASS_2D, MTFUJI_PASS_3D].map(withMtFujiFacilities),
   FUJIKYU_RAIL_BUS_2D,
   KAWAGUCHIKO_LAKE_BUS_1D,
   KAWAGUCHIKO_LAKE_BUS_2D,
+  ...KAWAGUCHIKO_COMBO_PASSES,
   // 大範圍 JR 通票（2026-12-16 區域型通票補缺口）：早就讀好，只是沒掛進東京。
   // JR Pass 也在北海道、關西：同一張票出現在兩區，東京＋京都這種行程會合成一段一起比（lib/multi-region.ts）。
   // 富士山靜岡 Mini 的範圍（熱海～豐橋、御殿場線、三島～修善寺）是從東京去箱根、富士山南側會碰到的，所以掛東京

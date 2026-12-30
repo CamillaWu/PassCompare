@@ -73,7 +73,9 @@ const FIXES: Record<string, TermFix[]> = {
   pass_RAIL_TYO_TOKUNAI: [{ missing: { kind: "not_covered", note: "只含普通、快速列車的普通車自由席，特急與新幹線不能搭", evidence: [{ sourceId: "tokunai", quote: "using non-reserved seats in ordinary cars of ordinary trains (including rapid trains)" }] }, terms: ["特急", ...JR_EAST_TRAINS] }],
   // 都營淺草線直通的京急、京成「特急」不用加錢，所以這張不能單獨寫「特急」
   pass_TRN_TYO_TOKYOFREE: [{ missing: { kind: "not_covered", note: "JR 只含普通車自由席，特急與新幹線不能搭", evidence: [{ sourceId: "jrfree", quote: "non-reserved seats in ordinary cars of ordinary trains (including rapid trains)" }] }, terms: ["JR東日本特急", ...JR_EAST_TRAINS] }],
-  pass_TRN_KGC_RAILBUS2: [{ base: "Highway Bus, Fujiyoshida City Community Bus (Town Sneaker), Umagaeshi Bus, and Mt.Fuji Climbing Bus", terms: ["高速バス", "タウンスニーカー", "馬返し", "富士登山バス", "富士スバルライン"] }],
+  pass_TRN_KGC_RAILBUS2: [{ base: "Highway Bus, Fujiyoshida City Community Bus (Town Sneaker), Umagaeshi Bus, and Mt.Fuji Climbing Bus", terms: ["高速バス", "タウンスニーカー", "馬返し", "富士登山バス", "富士スバルライン"] },
+    // 2026-12-30 業者名補了「富士山麓電気鉄道」之後才對得到電車；特急券要另買（富士急行線官方公告：特急券は別途）
+    { missing: { kind: "surcharge", note: "條款只寫不限次數搭車，特急要另買特急券", evidence: [{ sourceId: "fujikyurb", quote: "Unlimited rides for 2 days on all Fujikyuko lines and buses in the Mt. Fuji / Fuji Five Lakes area." }] }, terms: ["フジサン特急", "富士山ビュー特急", "富士回遊"] }],
   // ---- 福岡 ----
   // 名字比對分不出「にちりんシーガイア」（條款說可以搭），會一起當自付。寧可少算：同一段有ソニック，含在票裡，引擎會挑它
   ...Object.fromEntries(["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5"].map(id => [id, [

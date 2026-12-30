@@ -136,6 +136,9 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "東京臨海高速鉄道": ["東京臨海高速鉄道", "りんかい線", "Rinkai Line", "臨海線"],
   // 2026-12-16：JR EAST PASS 條款寫「Tobu Railway」，NAVITIME 回「東武鉄道」，沒這筆直通東武的特急一律對不上
   "東武鉄道": ["東武鉄道", "東武", "東武鐵道", "Tobu", "Tobu Railway"],
+  // 2026-12-30 河口湖：條款寫「富士急行線」「Fujikyu Railway」，路線資料是分家後的公司名「富士山麓電気鉄道」，互不包含。
+  // 只放電車，富士急巴士是另一家公司，不能併進來
+  "富士山麓電気鉄道": ["富士山麓電気鉄道", "富士急行", "富士急行線", "富士急行電車", "Fujikyu Railway", "Fujikyu Railway Line", "Fujikyuko", "Fujikyuko Line", "Fuji Sanroku Electric Railway"],
   // 關西（2026-12-11）：條款有英文、日文、中文寫法，NAVITIME 回公司正式名稱（函館市電回「函館市企業局交通部」那種）。
   // Osaka Metro 的正式名稱是「大阪市高速電気軌道」，市營巴士是「大阪シティバス」，兩家分開：只含地鐵的票不能對到巴士
   "大阪市高速電気軌道": ["大阪市高速電気軌道", "Osaka Metro", "大阪メトロ", "大阪地下鉄", "大阪市営地下鉄", "大阪地鐵", "大阪Metro"],

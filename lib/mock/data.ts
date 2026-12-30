@@ -48,6 +48,7 @@ import { KANAZAWA_DATA } from "./kanazawa";
 import { BUDAPEST_DATA } from "./budapest";
 import { PRAGUE_DATA } from "./prague";
 import { TOKYO_GRUTTO_ATTRACTIONS } from "./tokyo-grutto-attractions";
+import { KAWAGUCHIKO_ATTRACTIONS } from "./kawaguchiko";
 import { TOKYO_PASSES } from "./tokyo-passes";
 import { SWITZERLAND_DATA } from "./switzerland";
 
@@ -180,6 +181,8 @@ export const TOKYO_DATA: CityData = {
     },
     // GRUTTO Pass 免費設施 80 處（2026-12-11 Camilla 選乙，lib/mock/tokyo-grutto-attractions.ts）
     ...TOKYO_GRUTTO_ATTRACTIONS,
+    // 河口湖、富士吉田、忍野、山中湖 20 處（2026-12-30，lib/mock/kawaguchiko.ts）
+    ...KAWAGUCHIKO_ATTRACTIONS,
   ],
   // 2026-12-11 換成讀官方條款的 27 張（lib/mock/tokyo-passes.ts）。舊的示範通票（樂享周遊券、編造價格的地鐵券）拿掉；
   // 驗收的規則題讀 scripts/fixtures 的凍結副本，不受影響
