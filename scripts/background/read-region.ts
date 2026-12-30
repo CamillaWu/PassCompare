@@ -154,7 +154,7 @@ function conservative(key: string, parsed: RawJson, units: Unit[], log: string[]
     if (u.field === "coverage") { r.coverage = (r.coverage ?? []).filter((c: unknown) => !same(c, u.value)); log.push(`設施當沒涵蓋：${u.text.slice(0, 40)}`); }
     if (u.field === "rules") {
       const rule = (r.transportCoverage?.rules ?? []).find((x: unknown) => same(x, u.value));
-      if (rule) { rule.certainty = "unclear"; rule.certaintyNote = `背景自動讀取，程式檢查沒通過：${u.reasons.join("；")}`; log.push(`交通規則標不確定：${u.text.slice(0, 40)}`); }
+      if (rule) { rule.certainty = "unclear"; rule.certaintyNote = "官網沒寫清楚能不能搭，搭之前請先確認"; (r.makerNotes ??= []).push({ field: "transportCoverage.rules.certaintyNote", text: `背景自動讀取，程式檢查沒通過：${u.reasons.join("；")}` }); log.push(`交通規則標不確定：${u.text.slice(0, 40)}`); }
     }
   }
   // 規則 8.17：第 1 次放在優惠欄、第 2 次讀成折扣，檢查全過的加進涵蓋

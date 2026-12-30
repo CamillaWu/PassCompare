@@ -74,6 +74,8 @@ export const PROMPT_EXAMS: PromptExam[] = [
       { date: "2026-12-31", model: "claude-sonnet-5-6", prompt: "bf093533", what: "P16：另付訂位費的車種記金額", scores: [{ name: "算錢的", ok: 36, total: 39 }, { name: "說明的", ok: 19, total: 20 }], passed: false },
       { date: "2026-12-31", model: "claude-sonnet-5-6", prompt: "4bf8b05c", what: "P17：輸出前核對三件事（規則 8.18～8.20）；沒過，先上線（決定 126）", scores: [{ name: "算錢的", ok: 38, total: 39 }, { name: "說明的", ok: 20, total: 20 }], passed: false },
     ],
+    // P18（規則 8.24，決定 139）
+    notYet: { prompt: "41fb9ed9", why: "P18 只加製作筆記一欄、規定說明欄寫給旅客看，沒動算錢的欄位；下次讀新地區之前補考，確認算錢的沒退步" },
   },
   {
     id: "find",

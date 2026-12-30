@@ -85,7 +85,7 @@ export const BARCELONA_DATA: CityData = {
     },
     {
       id: "attr_BCN_003", googlePlaceIds: ["ChIJYUFLSe2ipBIRD04uni940kA"], name: "巴特略之家 (Casa Batlló)", aliases: ["Casa Batlló", "Casa Batllo", "巴特婁之家"], cityName: "巴塞隆納", isPopular: true,
-      description: "不在任何一張通票裡（Barcelona Card 只有折扣，不算錢）。",
+      description: "不在任何一張通票裡（Barcelona Card 只有折扣，比價沒算進去）。",
       officialWebsite: "https://www.casabatllo.es/",
       location: { lat: 41.3916, lng: 2.165 },
       ticketOptions: [{ id: "tkt_BATLLO", name: "General Visit (成人)", price: 29, description: "官網「起價 €29」，越早訂越便宜、旺季較貴。", provenance: off("Casa Batlló 官方", "https://www.casabatllo.es/en/visit/faqs/"), flags: [] }],
