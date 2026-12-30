@@ -39,13 +39,14 @@ import { z } from "zod";
  *  - v3.36（決定 100，2026-12-30）：applicableArea 加 wholeNetwork（全路網可用）；離適用城市 30 公里外的長途段照通票範圍判斷，修正決定 60
  *  - v3.37（決定 104，2026-12-30）：路段加 pick（旅客選的車）；方案加 legs（每段搭哪種車）；回應加 alternatives（最省時間、折衷、你選的）與 legSupport（每種車哪些通票能搭）
  *  - v3.38（決定 109，2026-12-30）：方案加 unpriced（哪幾段長途車票查不到票價、估了多少、超過多少改買哪張通票）
+ *  - v3.40（決定 114，2026-12-30）：路段走法加 liveFare（路線服務當下的票價），方案加 liveFares（哪幾段、超過多少改買哪張通票）
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.39.0";
+export const CONTRACT_VERSION = "3.40.0";
 
 // ==========================================
 // 出處與旗標
@@ -1023,6 +1024,11 @@ export const LegOptionSchema = z.object({
    * 為什麼：門票都填線上價、說明寫現場價，手寫路段原本沒地方寫，使用者不知道要先預約。只顯示，不影響計算
    */
   fareNote: z.string().max(100).optional(),
+  /**
+   * 票價是路線服務當下查到的，可能是特價、會變（v3.40，決定 114，規則 4.24）。只有 Google 填，手寫路段與 NAVITIME 不填。
+   * 為什麼：Google 的長途票價多半是早鳥特價，不講明的話通票會看起來比實際不划算。只顯示，不影響計算
+   */
+  liveFare: z.literal(true).optional(),
   steps: z.array(z.object({
     mode: TransportModeSchema,
     /** 業者原名，不翻譯不改寫，比對交給 name-match */
@@ -1161,6 +1167,16 @@ export const ComparisonResultSchema = z.object({
   unpriced: z.object({
     legs: z.array(z.number().int().nonnegative()),
     estimated: z.number(),
+    switchTo: z.object({
+      planId: z.string(), passIds: z.array(z.string()), legs: z.array(z.number().int().nonnegative()), above: z.number(),
+    }).optional(),
+  }).optional(),
+  /**
+   * 自付的長途段裡，哪幾段用的是路線服務當下的票價（v3.40，決定 114，規則 4.24）。金額照算，畫面標「目前最低價」。
+   * switchTo 跟 unpriced 的同一個意思，只有推薦的方案才有
+   */
+  liveFares: z.object({
+    legs: z.array(z.number().int().nonnegative()),
     switchTo: z.object({
       planId: z.string(), passIds: z.array(z.string()), legs: z.array(z.number().int().nonnegative()), above: z.number(),
     }).optional(),

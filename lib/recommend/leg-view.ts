@@ -15,6 +15,8 @@ export interface LegOptionView {
   walk: boolean;
   /** 沒有就是查不到票價 */
   fare?: number;
+  /** 票價是 Google 當下查到的長途特價，旁邊要寫「目前最低價」（規則 4.24） */
+  liveFare?: true;
   covered: string[];
   discounted: string[];
   uncertain: string[];
@@ -85,14 +87,14 @@ function seriesNames(data: SearchResults, ids: string[]): string[] {
   return [...groups].map(([key, list]) => (list.length === 1 ? passName(data, list[0]) : zhGroupName(key).replace(/\s*\([^)]*\)/g, "")));
 }
 
-function optionView(o: LegOption, s: LegSupport["options"][number] | undefined, data: SearchResults): LegOptionView {
+function optionView(o: LegOption, s: LegSupport["options"][number] | undefined, data: SearchResults, long: boolean): LegOptionView {
   const full = o.steps.length ? o.steps.map(x => x.lineName || x.operatorName).join(" → ") : "步行";
   const m = o.steps.length === 1 ? full.match(/^(.+?)（(.+)）$/) : null;
   const covered = seriesNames(data, s?.covered ?? []);
   const discounted = seriesNames(data, s?.discounted ?? []);
   return {
     label: m ? m[1] : full, ...(m ? { note: m[2] } : {}), minutes: o.minutes, walk: o.steps.length === 0,
-    ...(o.steps.length === 0 ? { fare: 0 } : o.fare === undefined ? {} : { fare: o.fare }),
+    ...(o.steps.length === 0 ? { fare: 0 } : o.fare === undefined ? {} : { fare: o.fare, ...(long && o.liveFare ? { liveFare: true as const } : {}) }),
     covered, discounted, uncertain: seriesNames(data, s?.uncertain ?? []),
   };
 }
@@ -120,7 +122,7 @@ export function buildLegViews(input: {
     };
     for (const g of ["cheap", "balanced", "fast"] as const) add(goals[g]?.legs.find(l => l.leg === i)?.option, g);
     add(used?.option);
-    const options = leg.options.map((o, k) => optionView(o, s?.options[k], data));
+    const options = leg.options.map((o, k) => optionView(o, s?.options[k], data, isLongLeg(leg)));
     // 至少兩種車查得到票價才能換（決定 112）：沒有票價比不出多付多少，給了選擇也幫不上忙
     const priced = (c: { option: number }) => options[c.option].fare !== undefined;
     const swappable = choices.filter(priced).length > 1;

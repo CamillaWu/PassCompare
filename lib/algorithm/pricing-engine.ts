@@ -546,10 +546,15 @@ const MAX_SWITCH_TRIES = 40;
  */
 function addSwitchTo(results: ComparisonResult[], candidates: { ev: Evaluation; build: () => ComparisonResult }[], ctx: EvalContext): void {
   const top = bestPlan(results);
-  if (!top?.unpriced) return;
-  const missing = top.unpriced.legs;
+  // 票價是 Google 當下特價的段也算分界點（規則 4.24）。兩種都有時只算查不到票價的，免得出現兩個數字
+  const target = top?.unpriced ?? top?.liveFares;
+  if (!top || !target) return;
+  const loose = top.unpriced ? isUnpriced : isLiveFare;
+  const missing = target.legs;
   const fits = candidates.flatMap(c => {
-    const left = c.ev.legChoices.filter(x => isUnpriced(x, ctx)).map(x => ctx.legIndex.get(x.leg)!);
+    // 換過去的方案不能反而多出查不到票價的段，總價會看起來太低
+    if (!top.unpriced && c.ev.legChoices.some(x => isUnpriced(x, ctx))) return [];
+    const left = c.ev.legChoices.filter(x => loose(x, ctx)).map(x => ctx.legIndex.get(x.leg)!);
     // 多出別的查不到票價的段就比不出來
     return left.length < missing.length && left.every(l => missing.includes(l)) ? [{ ...c, left }] : [];
   }).sort((a, b) => a.left.length - b.left.length || a.ev.cost - b.ev.cost);
@@ -558,7 +563,7 @@ function addSwitchTo(results: ComparisonResult[], candidates: { ev: Evaluation; 
     if (!isCrownable(plan)) continue;
     const legs = missing.filter(l => !f.left.includes(l));
     const estimated = top.legs.filter(l => legs.includes(l.leg)).reduce((s, l) => s + l.paid, 0);
-    top.unpriced.switchTo = { planId: plan.planId, passIds: plan.passWindows.map(w => w.passId), legs, above: plan.price_total - top.price_total + estimated };
+    target.switchTo = { planId: plan.planId, passIds: plan.passWindows.map(w => w.passId), legs, above: plan.price_total - top.price_total + estimated };
     // 提醒要改買的方案，「其他買法」裡一定要看得到
     if (!results.some(r => r.planId === plan.planId)) results.push(plan);
     return;
@@ -1480,6 +1485,11 @@ function isUnpriced(c: LegChoice, ctx: EvalContext): boolean {
   return !c.coveredBy && noFareFound(c, ctx);
 }
 
+/** 自付、長途、票價是路線服務當下查到的（規則 4.24）：可能是特價，越晚買越貴 */
+function isLiveFare(c: LegChoice): boolean {
+  return !c.coveredBy && c.option?.fare !== undefined && !!c.option.liveFare && isLongLeg(c.leg);
+}
+
 /** 長途段每一種車都查不到票價，不管有沒有被通票涵蓋：涵蓋的時候也說不出「單買要多少」 */
 function noFareFound(c: LegChoice, ctx: EvalContext): boolean {
   if (c.leg.status === "pending" || !isLongLeg(c.leg)) return false;
@@ -2013,6 +2023,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
   });
 
   const unpriced = ev.legChoices.filter(c => isUnpriced(c, ctx));
+  const live = ev.legChoices.filter(isLiveFare);
   const okChoices = ev.legChoices.filter(c => c.option);
   const transportMinutes = okChoices.length ? okChoices.reduce((s, c) => s + c.option!.minutes, 0) : undefined;
   const fastestTransportMinutes = okChoices.length ? okChoices.reduce((s, c) => s + (c.fastestMinutes ?? 0), 0) : undefined;
@@ -2037,6 +2048,7 @@ function buildResult(a: BuildArgs): ComparisonResult {
       };
     }),
     ...(unpriced.length ? { unpriced: { legs: unpriced.map(c => ctx.legIndex.get(c.leg)!), estimated: unpriced.reduce((s, c) => s + c.cost, 0) } } : {}),
+    ...(live.length ? { liveFares: { legs: live.map(c => ctx.legIndex.get(c.leg)!) } } : {}),
     currency: a.currencyCode,
     price_total: ev.cost,
     tax_included: true,

@@ -520,7 +520,8 @@ export function toLegOptions(routes: RoutesApiRoute[]): LegOption[] {
     const fare = f && (f.units !== undefined || f.nanos !== undefined) ? Math.round((Number(f.units ?? 0) + (f.nanos ?? 0) / 1e9) * 100) / 100 : undefined;
     return {
       minutes: Math.round(seconds(r.duration) / 60),
-      ...(fare !== undefined ? { fare } : {}),
+      // Google 的長途票價多半是當下的特價，記下來源，畫面才能提醒（規則 4.24，決定 114）
+      ...(fare !== undefined ? { fare, liveFare: true as const } : {}),
       steps,
     };
   });

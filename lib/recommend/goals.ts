@@ -88,16 +88,30 @@ export function comparable(a: ComparisonResult, b: ComparisonResult): boolean {
   return JSON.stringify(a.unpriced?.legs ?? []) === JSON.stringify(b.unpriced?.legs ?? []);
 }
 
+/** 一句「這幾段合計超過多少的話，改買哪張比較省」。規則 4.22、4.24 共用 */
+function switchText(missing: number[], switchTo: { passIds: string[]; legs: number[]; above: number }, names: (ids: number[]) => string, data: SearchResults, fmt: (n: number) => string): string {
+  const which = switchTo.legs.length === missing.length ? (missing.length > 1 ? `這 ${missing.length} 段合計` : "這段車票") : `其中${names(switchTo.legs)}的車票`;
+  return `${which}超過 ${fmt(switchTo.above)} 的話，改買 ${switchTo.passIds.map(id => passName(data, id)).join("＋")} 比較省`;
+}
+const legNames = (legs: LegInput[]) => (ids: number[]) => ids.flatMap(i => (legs[i] ? [`${legs[i].fromName} → ${legs[i].toName}`] : [])).join("、");
+
+/** Google 的長途票價多半是特價（規則 4.24，決定 114）：照算，但要講明會漲，再給一個買票時能對照的數字 */
+export function liveFareNote(r: ComparisonResult, data: SearchResults, legs: LegInput[], fmt: (n: number) => string): string | undefined {
+  if (!r.liveFares) return undefined;
+  const { legs: live, switchTo } = r.liveFares;
+  const names = legNames(legs);
+  const head = `${names(live)}的車票用的是目前查到的最低價，越晚買可能越貴。`;
+  return switchTo ? head + switchText(live, switchTo, names, data, fmt) : `${head}購買前請到官網確認`;
+}
+
 /** 查不到票價的提醒：哪幾段沒算進總價、超過多少改買哪張通票 */
 export function unpricedNote(r: ComparisonResult, data: SearchResults, legs: LegInput[], fmt: (n: number) => string): string | undefined {
   if (!r.unpriced) return undefined;
-  const names = (ids: number[]) => ids.flatMap(i => (legs[i] ? [`${legs[i].fromName} → ${legs[i].toName}`] : [])).join("、");
+  const names = legNames(legs);
   const { legs: missing, switchTo } = r.unpriced;
   const head = `${names(missing)}的車票查不到票價，沒算進總價。`;
   if (!switchTo) return `${head}購買前請到官網查票價`;
-  const which = switchTo.legs.length === missing.length ? (missing.length > 1 ? `這 ${missing.length} 段合計` : "這段車票") : `其中${names(switchTo.legs)}的車票`;
-  const passes = switchTo.passIds.map(id => passName(data, id)).join("＋");
-  return `${head}${which}超過 ${fmt(switchTo.above)} 的話，改買 ${passes} 比較省`;
+  return head + switchText(missing, switchTo, names, data, fmt);
 }
 
 /** 正在看哪個方案：某個目標，或在比較表點了其他買法 */
@@ -140,6 +154,11 @@ export function planCards(goals: Goals): PlanCard[] {
 }
 
 /** 卡片標題：「最省錢，也最省時間、最簡單」。自己選的剛好跟某張一樣時不寫「你選的」，亮那張就夠了 */
+/** 手機「其他買法」列哪些（規則 5.1，決定 113）：上面已經有按鈕的不重複列；照總價排，全部單買放最後 */
+export function otherPlans(results: ComparisonResult[], cards: PlanCard[]): ComparisonResult[] {
+  return results.filter(r => !cards.some(c => c.plan.planId === r.planId))
+    .sort((a, b) => Number(a.planId === BASELINE_ID) - Number(b.planId === BASELINE_ID) || a.price_total - b.price_total);
+}
 export function cardLabel(card: PlanCard): string {
   const [first, ...rest] = card.goals.filter(g => g !== "custom" || card.goal === "custom").map(g => GOAL_LABEL[g]);
   return rest.length ? `${first}，也${rest.join("、")}` : first;

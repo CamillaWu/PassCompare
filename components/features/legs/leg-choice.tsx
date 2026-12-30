@@ -32,6 +32,10 @@ function priceOf(o: LegOptionView, on: boolean, view: LegViewShown, fmt: (n: num
   return fmt(o.fare);
 }
 
+/** Google 的長途票價多半是特價（規則 4.24）：這段要自己付錢時才寫 */
+const isLive = (o: LegOptionView, included: boolean) => !!o.liveFare && !included;
+const LIVE_TIP = "Google 目前查到的最低價，越晚買可能越貴，購買前請到官網確認";
+
 /** 正在看的方案搭的那班：「區域快車 251 分鐘　[票 Italia in Tour 3 天]　換車」 */
 export function LegLine({ id, title, view, fmt, onPick }: {
   id: string; title: string; view: LegViewShown; fmt: (n: number) => string; onPick?: (legKey: string, option: number) => void;
@@ -47,6 +51,7 @@ export function LegLine({ id, title, view, fmt, onPick }: {
             {view.coveredBy.map(n => <span key={n} className={cn(CHIP, "bg-teal-700 text-white")}><Ticket className="h-3 w-3 shrink-0" />{n}</span>)}
             {/* 走路不寫「不用錢」：本來就知道，少幾個字 */}
             {!o.walk && (view.coveredBy.length === 0 || (view.paid ?? 0) > 0) && <span suppressHydrationWarning>{priceOf(o, true, view, fmt)}</span>}
+            {isLive(o, view.coveredBy.length > 0) && <span className="inline-flex items-center gap-1 text-xs text-slate-500">目前最低價<InfoTip label="這個票價哪裡來的" align="left">{LIVE_TIP}</InfoTip></span>}
           </>
         ) : <span className="text-slate-500">查不到路線</span>}
       </span>
@@ -165,7 +170,7 @@ function ChoiceRow({ o, on, settling, view, fmt, label, onPick }: {
         <span className={cn("mt-1 h-3.5 w-3.5 rounded-full border-2", on ? "border-4 border-teal-600 bg-white" : "border-slate-400")} />
         <span><span className="block font-medium text-slate-900">{o.label}</span><span className="block text-xs text-teal-700">{label}</span></span>
         <span className="whitespace-nowrap text-right text-slate-800">{o.minutes} 分鐘</span>
-        <span className="text-right font-medium text-slate-900" suppressHydrationWarning>{priceOf(o, known, view, fmt)}</span>
+        <span className="text-right font-medium text-slate-900" suppressHydrationWarning>{priceOf(o, known, view, fmt)}{isLive(o, included) && <span className="block text-xs font-normal text-slate-500">目前最低價</span>}</span>
       </button>
       {!o.walk && (
         <div className="mt-1 flex flex-wrap items-center gap-1 pl-[22px] text-xs text-slate-500">

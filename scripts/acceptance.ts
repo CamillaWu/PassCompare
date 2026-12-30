@@ -29,7 +29,7 @@ import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
 import { perkList, perkOfferText } from "../lib/recommend/pass-perks";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
 import { applyPicks, buildLegViews, dailyLegKeys, legKeys, optionKey } from "../lib/recommend/leg-view";
-import { cardLabel, comparable, compareWithCheap, explain, pickGoals, planCards, totalText, unpricedNote } from "../lib/recommend/goals";
+import { cardLabel, comparable, compareWithCheap, explain, liveFareNote, otherPlans, pickGoals, planCards, totalText, unpricedNote } from "../lib/recommend/goals";
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
@@ -1165,6 +1165,37 @@ console.log("\n長途段每一種車都查不到票價：總價寫「＋N 段車
   check("有一種車查得到票價：照規則 4.21，不寫＋車票", !bestPlan(run(it, days, undefined, [leg(1, 0, roma, firenze, [undefined, 25.75])]).results)!.unpriced);
 }
 
+console.log("\nGoogle 給的長途票價：標明是目前最低價，寫超過多少改買通票［規則 4.24］");
+{
+  // 手算：車票 €10＋€12＝€22，單買比 Italia in Tour €39 便宜；分界點就是 €39
+  const it = getLiveData("italy");
+  const at = (name: string, lat: number, lng: number) => ({ name, lat, lng });
+  const roma = at("羅馬", 41.9010, 12.5018), firenze = at("佛羅倫斯", 43.7765, 11.2479), venezia = at("威尼斯", 45.4413, 12.3211);
+  const leg = (day: number, i: number, from: typeof roma, to: typeof roma, fare: number | undefined, live = true): LegInput => ({
+    dayIndex: day, fromName: from.name, toName: to.name, status: "ok", from, to,
+    options: it.manualRoutes![i].options.filter(o => /區域/.test(o.steps[0].lineName)).map(o => ({ minutes: o.minutes, steps: o.steps, ...(fare === undefined ? {} : { fare, ...(live ? { liveFare: true as const } : {}) }) })),
+  });
+  const days: ItineraryDay[] = [{ dayIndex: 1, items: [] }, { dayIndex: 2, items: [] }];
+  const eur = (n: number) => `€${Math.round(n * 100) / 100}`;
+  const top = (legs: LegInput[]) => { const out = run(it, days, undefined, legs); return { best: bestPlan(out.results)!, out }; };
+  const legs = [leg(1, 0, roma, firenze, 10), leg(2, 1, firenze, venezia, 12)];
+  const { best, out } = top(legs);
+  check("照用 Google 的票價算總價：€22，單買最省錢", best.price_total === 22 && best.passWindows.length === 0, `${best.planName} ${best.price_total}`);
+  check("標出兩段是目前最低價，分界點 €39 改買 Italia in Tour", best.liveFares?.legs.join() === "0,1" && Math.abs((best.liveFares.switchTo?.above ?? 0) - 39) < 0.005 && best.liveFares.switchTo?.passIds.join() === "pass_RAIL_ITA_IIT3", JSON.stringify(best.liveFares));
+  const note = liveFareNote(best, it, legs, eur);
+  check("提醒寫出越晚買可能越貴、超過多少、改買哪張", !!note && note.includes("目前查到的最低價") && note.includes("越晚買可能越貴") && note.includes("這 2 段合計超過 €39") && note.includes("Italia in Tour"), note);
+  const up = top([leg(1, 0, roma, firenze, 20), leg(2, 1, firenze, venezia, 20)]).best;
+  check("驗算：漲到合計 €40，最省錢換成通票，不再提醒", up.passWindows[0]?.passId === "pass_RAIL_ITA_IIT3" && !up.liveFares, up.planName);
+  check("被通票涵蓋的方案不標", !out.results.find(r => r.passWindows.some(w => w.passId === "pass_RAIL_ITA_IIT3"))?.liveFares);
+  check("自己查官網填的票價不標", !top([leg(1, 0, roma, firenze, 10, false), leg(2, 1, firenze, venezia, 12, false)]).best.liveFares);
+  const close = { name: "B", lat: 41.95, lng: 12.55 };
+  check("30 公里內不標", !top([leg(1, 0, roma, close, 3)]).best.liveFares);
+  const mixed = top([leg(1, 0, roma, firenze, 10), leg(2, 1, firenze, venezia, undefined)]).best;
+  check("另一段查不到票價：分界點只寫規則 4.22 那一句", !!mixed.unpriced && !!mixed.liveFares && !mixed.liveFares.switchTo, JSON.stringify([mixed.unpriced, mixed.liveFares]));
+  const g = toLegOptions([{ duration: "9000s", travelAdvisory: { transitFare: { units: "9", nanos: 900000000 } }, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: "9000s", transitDetails: { transitLine: { name: "RJ", agencies: [{ name: "ÖBB" }] } } }] }] }]);
+  check("Google 查回來的票價有記號", g[0]?.fare === 9.9 && g[0]?.liveFare === true, JSON.stringify(g[0]));
+}
+
 console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.1, 5.16, 5.17］");
 {
   // 羅馬 → 佛羅倫斯 → 威尼斯，用網站真的會用到的手寫火車。預期金額 2026-12-30 手算：
@@ -1220,6 +1251,8 @@ console.log("\n選較快的車：最省時間、折衷、你選的［規則 5.1,
   const back = run(it, days, undefined, trip(1, 1));
   const backCards = planCards(pickGoals(back.results, back.alternatives)!);
   check("自己選的跟最省錢一樣：不多一張，亮最省錢那張", backCards.length === 3 && backCards[0].goal === "cheap" && backCards[0].goals.includes("custom") && cardLabel(backCards[0]) === "最省錢", backCards.map(cardLabel).join("／"));
+  const rest = otherPlans(out.results, cards);
+  check("手機的其他買法：不重複列已經有按鈕的買法，照總價排、全部單買放最後", rest.length === out.results.length - 1 && !rest.some(r => r.planId === g.cheap.planId) && rest.at(-1)?.planId === "baseline_pay_as_you_go", rest.map(r => r.planName).join("／"));
   const d = compareWithCheap(g.balanced!, g.cheap);
   check("折衷寫「多付 €38.65、少搭 172 分鐘」", near(d.extra, 38.65) && d.saved === 172, JSON.stringify(d));
   const gn = pickGoals(nf.results, nf.alternatives)!;
