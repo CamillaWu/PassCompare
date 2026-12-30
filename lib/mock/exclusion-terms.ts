@@ -26,7 +26,7 @@ const KINTETSU_TRAINS = ["ひのとり", "しまかぜ", "アーバンライナ�
 const JR_WEST_TRAINS = ["はるか", "くろしお", "サンダーバード", "こうのとり", "きのさき", "はしだて", "まいづる", "はくと", "はまかぜ", "らくラク", "まほろば", "サンライズ"];
 // 不單獨列「湘南」：會擋到免費的湘南新宿ライン
 const JR_EAST_TRAINS = ["成田エクスプレス", "あずさ", "かいじ", "富士回遊", "はちおうじ", "おうめ", "ひたち", "ときわ", "踊り子", "特急湘南", "わかしお", "さざなみ", "しおさい", "あかぎ", "草津・四万", "きぬがわ", "サンライズ", "新幹線"];
-const ROMANCECAR = ["ロマンスカー", "小田急電鉄特急", "はこね", "さがみ", "えのしま", "モーニングウェイ", "ホームウェイ"];
+const ROMANCECAR = ["ロマンスカー", "小田急電鉄特急", "はこね", "さがみ", "えのしま", "モーニングウェイ", "ホームウェイ", "ふじさん"];
 /** 近鐵、南海、京阪的全車指定席列車。阪急沒有全車要加錢的車 */
 const KANSAI_RESERVED = ["近畿日本鉄道特急", "近鉄特急", ...KINTETSU_TRAINS, "ラピート", "こうや", "りんかん", "天空", "泉北ライナー", "京阪電気鉄道ライナー", "京阪ライナー"];
 const WAKUWAKU_BUSES: TermFix = {
@@ -35,6 +35,11 @@ const WAKUWAKU_BUSES: TermFix = {
 };
 
 const FIXES: Record<string, TermFix[]> = {
+  // ---- 大範圍 ----
+  // 條款：連自由席都不能搭，要另付車資與特急費（或另買專用券）。Hikari、Kodama、Sakura 含在票裡，不列
+  pass_RAIL_JRP7: [{ base: "NOZOMI and MIZUHO", terms: ["のぞみ", "みずほ"] }],
+  // 東海道新幹線整條不能搭；京都、新大阪又都在在來線的站清單上，不擋的話京都→新大阪搭新幹線會算成免費
+  pass_RAIL_TAKAYAMA_HOKURIKU: [{ base: "The Tokaido Shinkansen between Kyoto – Shin-Osaka station", terms: ["東海道新幹線", "のぞみ", "ひかり", "こだま"] }],
   // ---- 關西 ----
   pass_RAIL_KSI_JRMINI: [{ base: "Limited Express", terms: ["特急", ...JR_WEST_TRAINS] }],
   ...Object.fromEntries(["pass_TRN_KSI_KRP1", "pass_TRN_KSI_KRP2", "pass_TRN_KSI_KRP5", "pass_TRN_KSI_KRP5P"].map(id => [id, [
@@ -56,7 +61,7 @@ const FIXES: Record<string, TermFix[]> = {
     missing: { kind: "surcharge", note: "收費特急、對號座列車要另買特急票或對號座票",
       evidence: [{ sourceId: "gtp", quote: "如搭乘收費特急列車或對號座列車時，請另行購買特急車票或對號座票。" }] },
     terms: [...ROMANCECAR, "スカイライナー", "モーニングライナー", "イブニングライナー", "京王ライナー", "Mt.TAKAO", "ウィング",
-      "西武鉄道特急", "ちちぶ", "むさし", "S-TRAIN", "拝島ライナー", "東武鉄道特急", "スペーシア", "リバティ", "りょうもう", "けごん", "きぬ",
+      "西武鉄道特急", "小江戸", "ちちぶ", "むさし", "S-TRAIN", "拝島ライナー", "東武鉄道特急", "スペーシア", "リバティ", "りょうもう", "けごん", "きぬ",
       "スカイツリーライナー", "アーバンパークライナー", "TJライナー", "THライナー"],
   }],
   pass_RAIL_TYO_TOKUNAI: [{ missing: { kind: "not_covered", note: "只含普通、快速列車的普通車自由席，特急與新幹線不能搭", evidence: [{ sourceId: "tokunai", quote: "using non-reserved seats in ordinary cars of ordinary trains (including rapid trains)" }] }, terms: ["特急", ...JR_EAST_TRAINS] }],
