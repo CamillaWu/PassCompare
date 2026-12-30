@@ -1,4 +1,5 @@
 import { CONTRACT_VERSION } from "../types/schema";
+import { withTicketClosures } from "./ticket-closures";
 import type { SearchResults, Provenance, TransportCoverage } from "../types/schema";
 import { KORAIL_PASS_2 } from "./extracted/korail-pass-2";
 import { KORAIL_PASS_3 } from "./extracted/korail-pass-3";
@@ -892,7 +893,7 @@ const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, SEOUL_DATA, FUKUOKA_
  * 新景點只要在 japan-access.ts 用景點 id 加一筆就生效。資料檔自己寫了 access 的（沖繩那霸站）以資料檔為準
  */
 function withJapanAccess(data: CityData): CityData {
-  const attractions = data.attractions.map(a => a.access || !JAPAN_ACCESS[a.id] ? a : { ...a, access: JAPAN_ACCESS[a.id] });
+  const attractions = withTicketClosures(data.attractions).map(a => a.access || !JAPAN_ACCESS[a.id] ? a : { ...a, access: JAPAN_ACCESS[a.id] });
   const cities = data.cities?.map(c => c.hub.access || !JAPAN_HUB_ACCESS[c.hub.name] ? c : { ...c, hub: { ...c.hub, access: JAPAN_HUB_ACCESS[c.hub.name] } });
   const hubs = data.hubs?.map(h => h.access || !JAPAN_HUB_ACCESS[h.name] ? h : { ...h, access: JAPAN_HUB_ACCESS[h.name] });
   return { ...data, attractions, ...(cities ? { cities } : {}), ...(hubs ? { hubs } : {}) };
