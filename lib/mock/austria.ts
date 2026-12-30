@@ -86,7 +86,7 @@ export const AUSTRIA_DATA: CityData = {
       // 2026-12-13 新時刻表起 ÖBB 調價，使用者都在之後才出發，所以照新票價表（Camilla 2026-12-12 決定，F2 價格過期）。
       // WESTbahn WestFlexpreis €68.90 仍是 Camilla 2026-12-08 在官網查 2027-05-14 乘車的全價（Salzburg Hbf → Wien Westbahnhof，含訂位）
       bothEndsOnly: true,
-      provenance: { source_name: "ÖBB 官方票價表 Relationspreise（2026-12-13 起，二等 Standardticket 全價）；WESTbahn 官方購票網站（Camilla 2026-12-08 查 2027-05-14 乘車）", source_url: "https://www.oebb.at/static/tarife/de/relationspreise/index.html", fetched_at: "2026-12-12T00:00:00.000Z", is_official: true },
+      provenance: { source_name: "ÖBB 官方票價表 Relationspreise（2026-12-13 起，二等 Standardticket 全價）；WESTbahn 官方購票網站（2026-12-08 查 2027-05-14 乘車）", source_url: "https://www.oebb.at/static/tarife/de/relationspreise/index.html", fetched_at: "2026-12-12T00:00:00.000Z", is_official: true },
     },
     {
       from: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762, radiusKm: 6 },

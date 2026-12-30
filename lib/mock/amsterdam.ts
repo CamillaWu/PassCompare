@@ -129,7 +129,7 @@ export const AMSTERDAM_DATA: CityData = {
     },
     {
       id: "attr_AMS_009", googlePlaceIds: ["ChIJSxklPO0JxkcRCqxBkavK008"], name: "海尼根體驗館 (Heineken Experience)", aliases: ["Heineken Experience", "海尼根博物館"], cityName: "阿姆斯特丹", isPopular: true,
-      description: "不在任何一張通票裡（I amsterdam 只有折扣，不算錢）。",
+      description: "不在任何一張通票裡（I amsterdam 只有折扣，比價沒算進去）。",
       officialWebsite: "https://www.heinekenexperience.com/",
       location: { lat: 52.3578, lng: 4.8918 },
       ticketOptions: [{ id: "tkt_HEINEKEN", name: "Heineken Tour (成人)", price: 24.95, provenance: off("Heineken Experience 官方", "https://heinekenexperience.com/en/discover-our-tours/heineken-tour"), flags: [] }],

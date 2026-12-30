@@ -19,7 +19,7 @@ const FIXED: Record<string, string> = {
  * 契約沒有「限定方向」，只有這一張用得到就不加欄位，畫面照自付算，改用文字講清楚。
  */
 const NOTE_FIRST: Record<string, string> = {
-  pass_ATT_OSA_AMAZINGKIX: "票裡其實已含一趟南海電鐵關西機場→難波（普通、急行，只限這個方向）。網站分不出方向，這趟先照自付計算，實際會再省這筆車資。",
+  pass_ATT_OSA_AMAZINGKIX: "票裡其實已含一趟南海電鐵關西機場→難波（普通、急行，只限這個方向）。比價金額把這趟算成自付，從機場進市區的話，實際會再省這筆車資。",
 };
 
 export function applySiteNoteText(passes: Pass[]): Pass[] {

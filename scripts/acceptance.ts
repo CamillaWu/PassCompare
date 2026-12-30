@@ -40,6 +40,7 @@ import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, p
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { cleanName, enqueue, mergeRequest, nearestPack, rankQueue, regionStatuses, statusOf, QUEUE_KEY, QUEUE_MAX, type QueueEntry } from "../lib/background/queue";
 import { coldNote, coldResultText, coldTabLabel, inQueue, limitNote } from "../lib/background/labels";
+import { makerNoteIssues, moveMakerNotes } from "../lib/pass-text";
 import { NEW_REGIONS_PER_DAY } from "../lib/background/daily-limit";
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
@@ -2049,6 +2050,35 @@ console.log("\nv3.3 折扣與優惠、購買須知［規則 4.17, 5.12］");
   const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
   check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",
     !!ccPass?.purchase_info?.notes.some(n => n.text.includes("說法不同")) && ccPass.flags.includes("PURCHASE_RESTRICTED"), JSON.stringify(ccPass?.purchase_info?.notes));
+}
+
+console.log("\nv3.46 說明欄只寫給旅客看［規則 8.24］");
+{
+  const base = seoulDsp24().passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
+  const withNote = (note: string): Pass => ({ ...base, purchaseNotes: { note } });
+  const issues = (note: string) => makerNoteIssues(withNote(note)).filter(i => i.field === "purchaseNotes.note");
+  for (const bad of ["這頁沒讀，價格這裡先填大人價。", "原文沒寫能不能退。", "內容見 sc_faq。", "Tickets are valid for one single journey between the airport and the city centre only."])
+    check(`抓得到製作筆記：${bad.slice(0, 18)}`, issues(bad).length > 0);
+  for (const ok of ["官網沒寫能不能退。", "在官方網站買，出示 QR 碼入場。", "限 Top of Europe Shops、Grindelwald Terminal、Grindelwald-First 使用"])
+    check(`正常說明不誤擋：${ok.slice(0, 18)}`, issues(ok).length === 0, JSON.stringify(issues(ok)));
+  const moved = moveMakerNotes(withNote("要先預約。原文沒寫能不能退。"));
+  check("背景讀取：抓到的那句移到製作筆記，其他句留著",
+    moved.purchaseNotes?.note === "要先預約。" && moved.makerNotes?.length === 1 && moved.makerNotes[0].field === "purchaseNotes.note", JSON.stringify(moved.makerNotes));
+
+  const header = moveMakerNotes({ ...base, purchaseNotes: { note: "要先預約。", evidence: [{ sourceId: "A", quote: "來源：https://example.com/ ；某天用誰的瀏覽器存的" }, { sourceId: "A", quote: "예약 필수" }] } });
+  check("存檔說明不能當官方原文引用，其他引文照留", header.purchaseNotes?.evidence?.length === 1 && header.makerNotes?.[0].field === "purchaseNotes.evidence", JSON.stringify(header.makerNotes));
+
+  const left: string[] = [];
+  let leaked = 0;
+  for (const r of REGIONS) for (const p of getLiveData(r.key).passes) {
+    if (p.makerNotes) leaked++;
+    for (const i of makerNoteIssues(p)) left.push(`${p.id} ${i.field}：${i.text}`);
+  }
+  check("所有地區的通票說明都沒有製作筆記", left.length === 0, `${new Set(left).size} 句，例 ${[...new Set(left)].slice(0, 60).join("\n    ")}`);
+  // 不只通票：景點、手寫路線的出處也會送到瀏覽器，所以整包都找
+  const named = REGIONS.filter(r => /Camilla/i.test(JSON.stringify(getLiveData(r.key)))).map(r => r.key);
+  check("送到瀏覽器的資料沒有做資料的人的名字", named.length === 0, named.join("、"));
+  check("製作筆記不送到旅客的瀏覽器", leaked === 0, `${leaked} 張帶著`);
 }
 
 console.log("\nv3.4 購買管道、提醒標籤［規則 5.12, 5.13］");
@@ -4534,7 +4564,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const stay = stayLookup(italy.attractions);
     const byName = (n: string) => ticket(italy.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id);
     check("站上景點用查到的建議時間：烏菲茲 2～3 小時取 2.5 小時，萬神殿 1 小時", stay(byName("烏菲茲")) === 150 && stay(byName("萬神殿")) === 60, `${stay(byName("烏菲茲"))} ${stay(byName("萬神殿"))}`);
-    check("查不到建議時間的站上景點不硬填，照 90 分鐘", stay(byName("麥地奇禮拜堂")) === 90);
+    // 挑還沒查到的那一個當例子；哪天補到了，換另一個沒查到的
+    check("查不到建議時間的站上景點不硬填，照 90 分鐘", stay(byName("慕拉諾玻璃博物館")) === 90);
+    // 纜車要換好幾段的，90 分鐘連來回都不夠（2026-12-31 補查，官網：觀景台至少 2.5 小時、一座冰洞約 2 小時）
+    const austria = getMockData("austria");
+    const cable = ticket(austria.attractions.find(a => a.name.includes("克里彭施泰因"))!.ticketOptions[0].id);
+    check("克里彭施泰因纜車用查到的 3.5 小時，不用預設的 1.5 小時", stayLabel(cable, stayLookup(austria.attractions)) === "約 3.5 小時", stayLabel(cable, stayLookup(austria.attractions)));
     const allIds = new Set(REGIONS.flatMap(r => getLiveData(r.key).attractions.map(a => a.id)));
     const bad = Object.entries(SITE_STAY_MINUTES).filter(([id, m]) => !allIds.has(id) || m % 30 !== 0 || m < 30 || m > 480);
     check("建議時間表每一筆都對得到站上的景點，而且是 30 分鐘到 8 小時、以半小時為單位", bad.length === 0, JSON.stringify(bad));

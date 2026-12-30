@@ -160,7 +160,7 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     "activationDeadline": {"monthsAfterPurchase":N, "latestStartDate":"YYYY-MM-DD"}（購買後多久內要開始用）,
     "cardRestriction": {"kind":"domestic_cards_only", "certainty":"stated"|"unclear"|"conflicting", "note":"…", "evidence":[引文]}（只收當地發行的信用卡、提款卡時才填）,
     "refund": {"kind":"refundable"（可以退）|"not_after_activation"（開通或使用後不能退）|"non_refundable"（買了就不能退）, "note":"手續費、期限等", "evidence":[引文]}（條款沒寫就省略）,
-    "note": "上面寫不進去的購買限制",
+    "note": "上面寫不進去、旅客買票或用票時要知道的事",
     "evidence":[引文]},
   "purchaseChannels": [檔案裡提到的購買管道，只列檔案寫到的，不要自己補
     {"kind":"official_site"（官網）|"official_app"（官方 App）|"counter"（窗口、案內所、車站）|"ticket_machine"（售票機）|"authorized_agent"（官方列出的代理商，例如 Klook）。判斷官方或代理商看「誰經營這個網站或 App」：檔案寫明由票券發行單位以外的公司營運（常寫在頁尾、註腳），就填 authorized_agent，即使是官方頁面介紹的,
@@ -169,12 +169,18 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
      "deviceRestriction":"只能用特定裝置時寫出來（例：只限 Android 12 以上）",
      "obtain":"digital"（手機 QR 碼直接用）|"exchange_required"（拿到兌換券或 QR 碼，要到窗口換實體票）|"physical"（當場拿到實體票）|"card_then_charge"（要先買實體卡再儲值）（檔案沒寫就省略）,
      "note":"這個管道的限制（例：只收現金、只在某期間販售）", "evidence":[引文]}],
-  "sources": [{"id":"檔案代號", "source_updated_at":"YYYY-MM-DD"（這份檔案的內容是哪天的資料：只看檔案自己標的「更新日期」「最後修改」「某年某月現在」。和曆換成西元（令和6年＝2024年），只寫到月就填該月 1 日。規定的生效日（「自某日起適用」）、販售期間、列印或存檔時間都不算。沒有就省略）}]
+  "sources": [{"id":"檔案代號", "source_updated_at":"YYYY-MM-DD"（這份檔案的內容是哪天的資料：只看檔案自己標的「更新日期」「最後修改」「某年某月現在」。和曆換成西元（令和6年＝2024年），只寫到月就填該月 1 日。規定的生效日（「自某日起適用」）、販售期間、列印或存檔時間都不算。沒有就省略）}],
+  "makerNotes": [給做資料的人看的筆記，不會給旅客看；沒有就省略
+    {"field":"跟哪一欄有關，例：purchaseNotes.note、price、perks", "text":"一件事一筆"}]
 }
 
 引文的格式：{"sourceId":"檔案代號","quote":"逐字照抄檔案裡的句子，保留原文語言"}。每條交通規則、每個排除、每個設施、每個折扣與優惠、購買須知、每個購買管道，至少附一句。
 
-說明文字的語言：所有 note、eligibility.other、deviceRestriction 都用繁體中文寫給看不懂日文、英文的台灣旅客看（金額、時間、App 名稱照抄）。原文只放在引文的 quote。nameInTerms、管道名稱照原文，不要翻譯（比對要用原名）。`;
+說明文字寫給誰看：所有 note、text、certaintyNote、eligibility.other、deviceRestriction 都會直接顯示在網站上，讀的人是看不懂日文、英文的台灣旅客。
+- 用繁體中文寫（金額、時間、App 名稱照抄），不要整段貼外文。原文只放在引文的 quote
+- 只寫旅客買票或用票時用得到的事。你怎麼讀、哪一頁沒讀、欄位先填了什麼、檔案代號、同一頁還有哪些別的票，都寫進 makerNotes
+- 官網沒寫清楚、會影響旅客的，用旅客的角度寫。例（虛構）：不要寫「原文沒寫能不能退，這裡先不填」，寫「能不能退，官網沒寫，買之前先問」；欄位沒填這件事寫進 makerNotes
+nameInTerms、管道名稱照原文，不要翻譯（比對要用原名）。`;
 
 // conditions 分三種（2026-12-09 Camilla 選乙＝改 prompt 重讀）：原本只給 AI「other」一種，
 // 讀首爾 Discover Seoul Pass 時它把公休日、換票地點、「每處限一次」全寫成 other，引擎照規則當作不涵蓋，
@@ -214,7 +220,7 @@ const TIER = { terms: "條款", official_other: "官方其他頁面", unofficial
 const MULTI_SOURCE = `檔案分成「條款」和「官方其他頁面」（路線圖、購票頁、新聞、常見問題）。
 - 官方其他頁面補充了條款沒寫清楚的地方（例如條款只說「指定區間」，路線圖列出了範圍），可以照官方其他頁面填，certainty 填 stated，引文指向那一頁
 - 路線圖、範圍圖上有寫站名時，把圖上的站名逐一抄成 listed_stations（label 填 section），incomplete 填 true（圖通常只畫主要站）；不要只寫「依路線圖」（map_area 只留給沒有站名的圖）
-- 條款和官方其他頁面說法不一樣時，不要自己挑一邊：交通規則的 certainty 填 conflicting，certaintyNote 寫出兩邊各怎麼說；購買須知寫在 note 裡，兩邊都寫出來`;
+- 條款和官方其他頁面說法不一樣時，不要自己挑一邊：交通規則的 certainty 填 conflicting，certaintyNote 寫出兩邊各怎麼說；購買須知寫在 note 裡，兩邊都寫出來（寫「官網說法不一：一處寫…，另一處寫…」，不要寫檔案代號）`;
 
 export function buildPrompt(ticket: TicketConfig, fileList?: string, multiOverride?: boolean): string {
   const files = fileList ?? ticket.files.map(f => `- ${f.id}：${f.name}（${TIER[f.tier]}）`).join("\n");
