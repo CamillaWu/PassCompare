@@ -60,7 +60,7 @@ function byImportance(a: Perk, b: Perk): number {
 }
 
 /** 哪幾個版本有。版本多時不逐一列（紐約 Go City 18 個）：少數沒有的寫「沒有」，連續的寫頭尾 */
-function versionText(passes: Pass[], from: Set<Pass>): string | undefined {
+export function versionText(passes: Pass[], from: Set<Pass>): string | undefined {
   const has = passes.filter(p => from.has(p)), lacks = passes.filter(p => !from.has(p));
   if (!lacks.length) return undefined;
   if (has.length > 3 && lacks.length <= 3) return `${lacks.map(p => p.name).join("、")}沒有`;

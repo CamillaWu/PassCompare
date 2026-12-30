@@ -30,6 +30,7 @@ import { passPicks, tripAnchors } from "@/lib/recommend/pass-picks";
 import { buildSegments, itemRegion, regionData, segmentDayLabel } from "@/lib/multi-region";
 import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
+import { blockedPasses, passRides } from "@/lib/recommend/pass-rides";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { coldTabs, currentPrices, dayRangeText, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
@@ -613,6 +614,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       }
     }
   }, [comparisons, legViews]);
+
+  // 通票卡片的「你行程的 N 段車，能搭 M 段」（規則 5.19）：用比價時已經查好的路段，不另外查路線
+  const rideSources = useMemo(() => comparisons.map(c => ({
+    name: c.name, legs: c.legs, support: c.response.legSupport, data: c.data, selected: legKeys(c.legs).map(k => legViews[k]?.selected), blocked: blockedPasses(c.data),
+  })), [comparisons, legViews]);
 
   /** 旅客換了一段的車：沒改的段照正在看的方案，一起記下來，「你選的」才是一份完整的買法 */
   const pickOption = useCallback((legKey: string, option: number) => {
@@ -1273,6 +1279,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                 <PassSeriesCard
                                     key={`series-${series.passes[0].id}`}
                                     series={series}
+                                    rides={passRides(series.passes, rideSources)}
                                     describe={p => stripAiNote(p.rawTerms)}
                                     currency={viewData.locationInfo.currencyCode}
                                     formatPrice={p => fmtFor(p.currency ?? viewData.locationInfo.currencyCode)(p.price)}
@@ -1281,6 +1288,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                 <ResourceCard
                                     key={series.passes[0].id}
                                     data={{ kind: "pass", pass: series.passes[0] }}
+                                    rides={passRides(series.passes, rideSources)}
                                     currency={viewData.locationInfo.currencyCode}
                                     currencySymbol={viewData.locationInfo.currencySymbol}
                             // 通票用別的貨幣標價（v3.25，決定 61，例 Klook Pass 澳門標港幣）：清單照原文貨幣寫，比價時才換
