@@ -3,9 +3,10 @@
  *
  * 為什麼要有：讀條款時寫的「這裡先填」「原文沒寫」是做資料的人的筆記，以前跟給旅客看的說明寫在同一格，
  * 旅客在「怎麼買」裡就看得到。每一格分開檢查容易漏，所以走法只寫一份，改寫、檢查、背景讀取都用它。
- * 引文（evidence）不走：那是官網原句，本來就是外文。
+ * 引文（evidence）不在這裡改：那是官網原句，本來就是外文。只有混進引文的存檔說明要拿掉，見 withoutFileHeaders。
  */
 import type { MakerNote, Pass } from "./types/schema";
+import { AI_NOTE } from "./recommend/display-names";
 
 /** field 是契約裡的位置，例 purchaseNotes.note */
 type Visit = (text: string, field: string) => string;
@@ -24,6 +25,11 @@ export function mapPassText(pass: Pass, fn: Visit): Pass {
     r[k] = fn(r[k] as string, field) || r[k];
   };
   opt(p, "description", "description");
+  // 卡片上的一句話介紹。開頭「由 AI 讀官方條款產生…」是刻意給旅客看的出處，照留，只看後面
+  if (p.rawTerms) {
+    const from = p.rawTerms.match(AI_NOTE)?.[0] ?? "", body = p.rawTerms.slice(from.length);
+    if (body) p.rawTerms = from + fn(body, "rawTerms");
+  }
   opt(p.valueCap, "note", "valueCap.note");
   p.priceByDate?.forEach(x => opt(x, "note", "priceByDate.note"));
   const n = p.purchaseNotes;
@@ -40,6 +46,28 @@ export function mapPassText(pass: Pass, fn: Visit): Pass {
   });
   p.transportCoverage?.exclusions.forEach(x => opt(x, "note", "transportCoverage.exclusions.note"));
   return p;
+}
+
+/**
+ * 存官網原文時，檔案開頭會寫「來源：網址；哪天用誰的瀏覽器存的」。有些票把這行當成官網原句引用，畫面會標「官方原文」。
+ * 那不是官網寫的話，還帶著人名，所以從引文拿掉。同一格的其他引文照留
+ */
+const FILE_HEADER = /^來源：https?:/;
+export function withoutFileHeaders(pass: Pass): { pass: Pass; moved: MakerNote[] } {
+  const p = structuredClone(pass), moved: MakerNote[] = [];
+  const walk = (o: unknown, path: string) => {
+    if (Array.isArray(o)) return o.forEach(x => walk(x, path));
+    if (!o || typeof o !== "object") return;
+    const r = o as Record<string, unknown>;
+    if (Array.isArray(r.evidence)) r.evidence = (r.evidence as { quote: string }[]).filter(e => {
+      if (!FILE_HEADER.test(e.quote)) return true;
+      moved.push({ field: `${path}evidence`, text: e.quote });
+      return false;
+    });
+    for (const [k, v] of Object.entries(r)) if (k !== "evidence" && k !== "makerNotes") walk(v, `${path}${k}.`);
+  };
+  walk(p, "");
+  return moved.length ? { pass: p, moved } : { pass, moved };
 }
 
 /** 照句號、換行切；句號留在句子上，接回去才會跟原文一樣 */
@@ -69,7 +97,7 @@ export const isMakerNote = (sentence: string) => MAKER_WORDS.some(w => w.test(se
 
 /** 這張票的說明裡還有哪幾句是製作筆記。空的＝可以上線 */
 export function makerNoteIssues(pass: Pass): MakerNote[] {
-  const found: MakerNote[] = [];
+  const found: MakerNote[] = withoutFileHeaders(pass).moved;
   mapPassText(pass, (text, field) => { for (const s of splitSentences(text)) if (isMakerNote(s)) found.push({ field, text: s }); return text; });
   return found;
 }
@@ -79,9 +107,9 @@ export function makerNoteIssues(pass: Pass): MakerNote[] {
  * 必填的格子（例：限制的說明）整格都是筆記時，換成一句旅客看得懂的話，因為那條限制本身還在
  */
 export function moveMakerNotes(pass: Pass): Pass {
-  const moved: MakerNote[] = [];
+  const { pass: clean, moved } = withoutFileHeaders(pass);
   const required = new Set(["purchaseNotes.eligibility", "perks.offer.text", "coverage.conditions", "transportCoverage.rules.scope.note"]);
-  const p = mapPassText(pass, (text, field) => {
+  const p = mapPassText(clean, (text, field) => {
     const all = splitSentences(text), keep = all.filter(s => !isMakerNote(s));
     if (keep.length === all.length) return text;
     all.filter(isMakerNote).forEach(s => moved.push({ field, text: s }));

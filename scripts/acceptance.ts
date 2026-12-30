@@ -1979,6 +1979,9 @@ console.log("\nv3.46 說明欄只寫給旅客看［規則 8.24］");
   check("背景讀取：抓到的那句移到製作筆記，其他句留著",
     moved.purchaseNotes?.note === "要先預約。" && moved.makerNotes?.length === 1 && moved.makerNotes[0].field === "purchaseNotes.note", JSON.stringify(moved.makerNotes));
 
+  const header = moveMakerNotes({ ...base, purchaseNotes: { note: "要先預約。", evidence: [{ sourceId: "A", quote: "來源：https://example.com/ ；某天用誰的瀏覽器存的" }, { sourceId: "A", quote: "예약 필수" }] } });
+  check("存檔說明不能當官方原文引用，其他引文照留", header.purchaseNotes?.evidence?.length === 1 && header.makerNotes?.[0].field === "purchaseNotes.evidence", JSON.stringify(header.makerNotes));
+
   const left: string[] = [];
   let leaked = 0;
   for (const r of REGIONS) for (const p of getLiveData(r.key).passes) {
@@ -1986,6 +1989,9 @@ console.log("\nv3.46 說明欄只寫給旅客看［規則 8.24］");
     for (const i of makerNoteIssues(p)) left.push(`${p.id} ${i.field}：${i.text}`);
   }
   check("所有地區的通票說明都沒有製作筆記", left.length === 0, `${new Set(left).size} 句，例 ${[...new Set(left)].slice(0, 60).join("\n    ")}`);
+  // 不只通票：景點、手寫路線的出處也會送到瀏覽器，所以整包都找
+  const named = REGIONS.filter(r => /Camilla/i.test(JSON.stringify(getLiveData(r.key)))).map(r => r.key);
+  check("送到瀏覽器的資料沒有做資料的人的名字", named.length === 0, named.join("、"));
   check("製作筆記不送到旅客的瀏覽器", leaked === 0, `${leaked} 張帶著`);
 }
 
