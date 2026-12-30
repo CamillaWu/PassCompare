@@ -730,6 +730,18 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
   eq("JR Pass：みずほ", paid("kansai", "pass_RAIL_JRP7", "ＪＲ西日本", "みずほ", shinosaka, hakata), 1000);
   eq("JR Pass：さくら", paid("kansai", "pass_RAIL_JRP7", "ＪＲ西日本", "さくら", shinosaka, hakata), 0);
 
+  // NAVITIME 實際的寫法（2026-12-31 實查 5 段）：車名後面帶「（東海道）」，同一段會同時給 Nozomi 與 Hikari。
+  // 有 JR Pass 就挑得到 Hikari，不會因為 Nozomi 最快就整段自付
+  {
+    const p = (x: St) => ({ name: x[0], lat: x[1], lng: x[2] });
+    const ride = (line: string, minutes: number) => ({ minutes, fare: 14000, steps: [{ mode: "rail" as const, operatorName: "ＪＲ東海", lineName: line, minutes, fromStop: p(tokyoSt), toStop: p(shinosaka) }] });
+    const leg: LegInput = { dayIndex: 1, fromName: "東京", toName: "新大阪", status: "ok", from: p(tokyoSt), to: p(shinosaka), options: [ride("のぞみ（東海道）", 160), ride("ひかり（東海道）", 180)] };
+    const d = getLiveData("tokyo");
+    const plan = run({ ...d, passes: d.passes.filter(x => x.id === "pass_RAIL_JRP7") }, [{ dayIndex: 1, items: [] }], undefined, [leg]).results.find(x => x.planId === "plan_pass_RAIL_JRP7");
+    check("JR Pass：Nozomi 與 Hikari 都查得到時，改搭 Hikari、只付票錢", plan?.price_total === 50000, `得到 ${plan?.price_total}`);
+    check("JR Pass：畫面寫的是 Hikari，不是 Nozomi", JSON.stringify(plan).includes("ひかり") && !JSON.stringify(plan).includes("のぞみ"));
+  }
+
   // 反過來：公司名對不上，能搭的車被算成自付
   const odawara: St = ["小田原駅", 35.2564, 139.1553], yumoto: St = ["箱根湯本駅", 35.2333, 139.1036], gora: St = ["強羅駅", 35.2506, 139.0478], sounzan: St = ["早雲山駅", 35.2468, 139.0407], enoshima: St = ["片瀬江ノ島駅", 35.3092, 139.4833];
   const sjk: St = ["新宿駅", 35.6912, 139.6997], togendai: St = ["桃源台駅", 35.2387, 138.9954], asakusa: St = ["浅草駅", 35.7107, 139.7976], yokohama: St = ["横浜駅", 35.4657, 139.6223], motomachi: St = ["元町・中華街駅", 35.4425, 139.6506];
@@ -754,6 +766,11 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
   eq("Greater Tokyo Pass：地鐵銀座線（路線資料標 subway）", paid("tokyo", gtp, "東京メトロ", "東京メトロ銀座線", asakusa, shibuya, "subway"), 0);
   for (const [op, line] of [["京王電鉄", "京王線特急"], ["京急電鉄", "京急本線快特"], ["相模鉄道", "相鉄本線"], ["西武鉄道", "西武新宿線急行"], ["東急電鉄", "東急東横線特急"], ["東京都交通局", "都営新宿線"], ["東武鉄道", "東武スカイツリーライン"], ["横浜市交通局", "横浜市営地下鉄ブルーライン"], ["ゆりかもめ", "ゆりかもめ"]])
     eq(`Greater Tokyo Pass：${op}`, paid("tokyo", gtp, op, line, shibuya, sjk), 0);
+  // 實查到的寫法：東京 Metro 帶括號、機場直通車上的都營
+  eq("Greater Tokyo Pass：東京地下鉄（メトロ）", paid("tokyo", gtp, "東京地下鉄（メトロ）", "東京メトロ銀座線", ueno, asakusa, "subway"), 0);
+  eq("Greater Tokyo Pass：成田機場特急（京成）", paid("tokyo", gtp, "京成電鉄", "京成成田スカイアクセス線アクセス特急", asakusa, funabashi), 0);
+  // 這家名字併寫兩家公司，高砂～印旛日本醫大的北總站條款說不能用，分不出來就保守算自付
+  eq("Greater Tokyo Pass：北総鉄道/京成電鉄 併寫", paid("tokyo", gtp, "北総鉄道/京成電鉄(成田空港線)", "京成成田スカイアクセス線アクセス特急", asakusa, funabashi), 1000);
   eq("Greater Tokyo Pass：港未來線", paid("tokyo", gtp, "横浜高速鉄道", "みなとみらい線", yokohama, motomachi), 0);
   // 京急空港、羽田線也不能因此多算：JR、單軌電車、箱根登山電車不在這張票裡
   for (const [op, line] of [["ＪＲ東日本", "ＪＲ山手線"], ["東京モノレール", "東京モノレール羽田空港線"], ["小田急箱根", "箱根登山鉄道鉄道線"]])
