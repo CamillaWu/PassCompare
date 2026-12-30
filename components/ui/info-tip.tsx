@@ -39,6 +39,18 @@ export function InfoTip({ label, children, align = "right", trigger }: { label: 
     return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
   }, [open]);
 
+  // 點氣泡和按鈕以外的地方就收（2026-12-31 Camilla 用 iPhone 回報點空白處不會消失）。
+  // 不能只靠 onBlur：iPhone 的 Safari 點按鈕不會給 focus，沒有 focus 就不會有 blur
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!btn.current?.contains(t) && !bubble.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [open]);
+
   return (
     <span className="relative inline-flex">
       <button ref={btn} type="button" onClick={() => setOpen(true)} onPointerEnter={e => { if (e.pointerType === "mouse") { byHover.current = true; setOpen(true); } }}
