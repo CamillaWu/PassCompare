@@ -13,6 +13,7 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { nameMatches, nothingScheduled, pairedCompare, passAll, scoreDays, scoreOrder, wilson, maxMistakes, type ItemResult, type Placed } from "../lib/paste/eval-stats";
 import { DAY_RATE, DOC_FLOOR, GROUP_FROM, PASS_RATE } from "../lib/paste/model-exam";
+import { PROMPT_EXAMS, scoreDiff } from "./prompt-exams";
 
 type GoldenItem = { day: number; label: string; q?: string[]; scored?: boolean };
 /** realExtra：標準答案沒列、但 Camilla 看過說「是真的地點」的多讀，不算讀錯 */
@@ -123,6 +124,9 @@ function formal(paths: string[]) {
     console.log(`  整組錯 ${wrong} 個，最多可以錯 ${Math.max(0, allowed)} 個（${GROUP_FROM} 起的考試用這條，之前的不重判）`);
     const bad = [wrong > allowed && "整組錯太多", t.worst < DOC_FLOOR && "有一份低於八成", t.broken > 0 && `${t.broken} 份切錯天`, t.day / t.dayTotal < DAY_RATE && "放對天沒到 95%"].filter(Boolean);
     console.log(`  ${bad.length ? `✗ 沒過：${bad.join("、")}` : missing.length ? "目前都過，等全部考完再下結論" : look ? "△ 有單份沒到九成，Camilla 看過錯在哪、寫下理由才算過（lowDocReviewed）" : "✓ 過（換模型還要跟現在的模型比，用 --vs）"}`);
+    // 沒考完就比會把沒考的當成沒錯，所以考齊才列（規則 1.20）
+    const last = PROMPT_EXAMS.find(e => e.id === "paste")!.runs.slice(-1)[0];
+    if (!missing.length) console.log(`  跟上一筆紀錄比（${last.date}，${last.model}，提示詞 ${last.prompt}）：${scoreDiff(last.scores, [{ name: group === "text" ? "文字" : "截圖／PDF", ok: t.ok, total: t.total }])[0]}`);
     console.log(`  寫進考過試的清單：${JSON.stringify({ ok: t.ok, total: t.total, worstDoc: +t.worst.toFixed(4), rightDay: { ok: t.day, total: t.dayTotal }, brokenDays: t.broken })}`);
   }
 }

@@ -59,6 +59,8 @@ import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
 import { buildPrompt as buildTermsPrompt } from "./extract/lib";
+import { findPromptText } from "./extract/region";
+import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type PromptExam } from "./prompt-exams";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { EXCLUSION_TERM_FIXES, applyExclusionTerms } from "../lib/mock/exclusion-terms";
@@ -4909,9 +4911,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("考試時的提示詞跟現在一樣：沒問題", promptMismatch({ text: t, files: f }, [exam]).length === 0);
     check("提示詞改過、沒交代：列出來", promptMismatch({ text: "00000000", files: f }, [exam]).join() === "x");
     check("沒記考試時的提示詞：也列出來（不知道就當不一樣）", promptMismatch({ text: t, files: f }, [{ ...exam, prompt: undefined }]).length === 1);
-    check("改過但寫了為什麼、何時補考：放行", promptMismatch({ text: "00000000", files: f }, [{ ...exam, promptDrift: "下次考試補" }]).length === 0);
-    const bad = promptMismatch({ text: t, files: f });
+    const drift = [{ ...exam, promptDrift: "下次考試補" }];
+    check("改過、寫了原因、這一版也有考試紀錄或先上線的原因：放行", promptMismatch({ text: "00000000", files: f }, drift, [`00000000/${f}`]).length === 0);
+    check("寫過原因之後提示詞又改一次：舊原因不能再用，要列出來", promptMismatch({ text: "11111111", files: f }, drift, [`00000000/${f}`]).join() === "x");
+    const pasteExam = PROMPT_EXAMS.find(e => e.id === "paste")!;
+    const bad = promptMismatch({ text: t, files: f }, MODEL_EXAMS, [...pasteExam.runs.map(r => r.prompt), ...(pasteExam.notYet ? [pasteExam.notYet.prompt] : [])]);
     check("考過試的清單：每個模型的提示詞都對得上現在的，或寫了沒重考的原因", bad.length === 0, bad.join("、"));
+  }
+
+  console.log("\n改了提示詞沒重考就提醒，考完列出跟上次的分數差（2026-12-31 決定 135）［規則 1.20, 8.23］");
+  {
+    const run = (prompt: string, ok: number, total = 100, model = "m") => ({ date: "2026-12-30", model, prompt, what: "", scores: [{ name: "文字", ok, total }], passed: false });
+    const ex: PromptExam = { id: "terms", name: "測試", howTo: "照這樣考", runs: [run("aaaa", 90), run("bbbb", 94)] };
+    const st = (now: string, e: PromptExam = ex) => promptStatus(e, now);
+    check("現在這版考過：不提醒，列出跟上次的差（90 → 94＝進步 4.0 個百分點、少錯 4 個）", st("bbbb").state === "examined" && st("bbbb").lines[0].includes("進步 4.0 個百分點，少錯 4 個"), st("bbbb").lines.join());
+    check("改成沒考過的版本：擋下，寫出上次考幾分、怎麼重考", st("cccc").state === "changed" && st("cccc").lines.some(l => l.includes("94／100")) && st("cccc").lines.some(l => l.includes("照這樣考")));
+    const wait = { ...ex, notYet: { prompt: "cccc", why: "等 1 月一起考" } };
+    check("寫了這一版先上線的原因：放行，但照樣提醒", st("cccc", wait).state === "waiting" && st("cccc", wait).lines[0].includes("等 1 月一起考"));
+    check("之後又改一版：舊原因不算數，重新擋下", st("dddd", wait).state === "changed");
+    check("原因留空白：不算交代", st("cccc", { ...ex, notYet: { prompt: "cccc", why: " " } }).state === "changed");
+    check("改回以前考過的版本：算考過，用那一次的分數", st("aaaa").state === "examined" && st("aaaa").run!.scores[0].ok === 90);
+    check("上次是別的模型考的：不比，分不出是模型還是提示詞", st("cccc", { ...ex, runs: [...ex.runs, run("cccc", 80, 100, "n")] }).lines[0].includes("沒有上次可以比"));
+    // 手算：169／172＝98.26%、170／172＝98.84% → 退步 0.6；235／249＝94.38%、231／249＝92.77% → 進步 1.6
+    const d = (a: number, b: number, t1: number, t2 = t1) => scoreDiff([{ name: "x", ok: a, total: t1 }], [{ name: "x", ok: b, total: t2 }])[0];
+    check("170 → 169／172：退步 0.6 個百分點、多錯 1 個；231 → 235／249：進步 1.6、少錯 4 個", d(170, 169, 172).includes("退步 0.6 個百分點，多錯 1 個") && d(231, 235, 249).includes("進步 1.6 個百分點，少錯 4 個"), d(170, 169, 172) + d(231, 235, 249));
+    check("題數不一樣：註明題目換過；分數沒變：寫一樣", d(147, 169, 158, 172).includes("題目換過，只能參考") && d(20, 20, 20).endsWith("一樣"));
+    const now = promptsNow();
+    check("找票的版本真的包含每一段問法：營運商、逐家查、售票平台", ["所有可能發行旅客票券的單位", "請用網路搜尋下面每一家的票價頁", "請搜尋售票平台「Klook」"].every(w => findPromptText().includes(w)));
+    check("讀行程的版本是文字版、附檔版兩份一起看", now.paste === `${promptVersion(false)}/${promptVersion(true)}`);
+    for (const s of allStatus()) check(`${s.exam.name}：現在的提示詞考過，或寫了這一版先上線的原因`, s.state !== "changed", `\n      ${s.lines.join("\n      ")}`);
   }
 
   console.log("\n背景讀取每張票鎖在自己的官網網域（2026-12-22）［規則 8.7］");
