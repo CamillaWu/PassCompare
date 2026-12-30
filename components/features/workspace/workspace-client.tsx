@@ -173,7 +173,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       setEndpoint,
       setStartTime,
       setDrive,
-      setStayMinutes,
       addDay,
       removeDay,
       moveDay,
@@ -887,7 +886,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         ...next,
         instanceId: old.instanceId,
         ...(old.pastedText ? { pastedText: old.pastedText } : {}),
-        ...(old.type !== "transport" && old.stayMinutes && next.type !== "transport" ? { stayMinutes: old.stayMinutes } : {}),
       } as ItineraryItem));
     },
     onSchedule: scheduleItem,
@@ -1391,7 +1389,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 onSetEndpoint={setEndpoint}
                 onSetStartTime={setStartTime}
                 onSetDrive={setDrive}
-                onSetStayMinutes={setStayMinutes}
                 placeHint={placeHint}
                 unscheduled={unscheduled}
                 itemActions={itemActions}

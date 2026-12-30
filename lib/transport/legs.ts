@@ -1,6 +1,7 @@
 import { countableDays } from "../itinerary/countable";
 // 查路線用的出發時間跟引擎的推算時刻用同一組預設值（lib/itinerary/timeline.ts）
-import { ASSUMED_LEG_MINUTES, DEFAULT_START, DEFAULT_STAY_MINUTES, dayTimeline } from "../itinerary/timeline";
+import { DEFAULT_START, dayTimeline } from "../itinerary/timeline";
+import { stayLookup } from "../itinerary/stay";
 import type { Access, DayEndpoint, ItineraryDay, LegInput, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
 import { estimateFromAccess, preferSharedLine } from "./access";
 
@@ -14,7 +15,7 @@ import { estimateFromAccess, preferSharedLine } from "./access";
  *    換城市但沒排景點的那天，也會有一段長途（決定 16）
  *  - 住宿有座標就用座標（Geocoding，決定 15）；沒有座標時，Google 用地址文字、NAVITIME 用城市大站
  *  - 路線 API 查不到的觀光巴士用手動資料；只有一端在範圍內就拆成兩段
- *  - 出發時間：每天一個（預設 09:00）。有人填了停留時間，才一路推算每段幾點出發（決定 14）
+ *  - 查路線的出發時間：每天一個（預設 09:00），當天每段都用它。停留時間是網站估的（決定 115），拿來查班表只會假裝很準
  *  - 出發地／結束地可以是清單外的地點（v3.9 決定 43）：同一國家照常查；在別的國家的那一端不算（見 resolveEndpoint）
  */
 
@@ -244,6 +245,7 @@ export function buildLegRequests(
 
   const sorted = [...days].sort((a, b) => a.dayIndex - b.dayIndex);
   const requests: LegRequest[] = [];
+  const stayOf = stayLookup(data.attractions);
   for (let di = 0; di < sorted.length; di++) {
     const day = sorted[di];
     const tonight = lodging.get(day.dayIndex);
@@ -261,7 +263,7 @@ export function buildLegRequests(
     // 結束地：選了就用，沒選就回今晚住宿（含沿用前一晚）。最後一天要去機場，選「結束於 新千歲機場」
     const end = to.abroad ? undefined : to.point ?? (tonight ? lodgingPoint(tonight, data, provider) : undefined);
 
-    const timeline = dayTimeline(day);
+    const timeline = dayTimeline(day, stayOf);
     const stops: Point[] = [];
     const offset0 = start ? 1 : 0;
     // 自駕（決定 51）：取車、還車在路線上的第幾個點。開車的路段＝起點在 pickAt 之後、終點在 dropAt 之前
@@ -273,10 +275,10 @@ export function buildLegRequests(
       if (item.type === "ticket") {
         // 門票裡的其中一個地點（v3.39）：路線查到那個地點，不是景點本身（布拉諾蕾絲博物館在另一座島上）
         const p = (item.siteId ? places.get(`${item.refId}#${item.siteId}`) : undefined) ?? places.get(item.refId);
-        if (p) stops.push({ ...p, stay: item.stayMinutes, leave });
+        if (p) stops.push({ ...p, leave });
       } else if (item.type === "place" && item.reason !== "other_region" && item.lat !== undefined && item.lng !== undefined) {
         // 沒有門票的地點（v3.5）：有座標就當一站。別的地區的不算（決定 39a），不然會出現「函館飯店 → 首爾」
-        stops.push({ name: item.name, at: { lat: item.lat, lng: item.lng }, stay: item.stayMinutes, leave });
+        stops.push({ name: item.name, at: { lat: item.lat, lng: item.lng }, leave });
       }
       // 取車的項目本身是一站就從它開始；不是一站（自訂項目「租車」）就從它前一站開始，寧可多算一段開車（保守）
       if (day.drive?.pickUp === item.instanceId) pickAt = Math.max(0, offset0 + stops.length - 1);
@@ -289,15 +291,12 @@ export function buildLegRequests(
     if (route.length < 2) continue;
     if (stops.length === 0 && start && end && endpointKey(start.at) === endpointKey(end.at)) continue;
 
-    const cascade = day.items.some(i => (i.type === "ticket" || i.type === "custom" || i.type === "place") && i.stayMinutes);
     const date = travelDate(startDate, day.dayIndex, today, offset);
-    let minutesFromStart = 0;
+    const departure = localToUtc(date, day.startTime ?? DEFAULT_START, 0, offset);
 
     for (let i = 0; i < route.length - 1; i++) {
       const from = route[i];
       const to = route[i + 1];
-      if (cascade && i > 0) minutesFromStart += ASSUMED_LEG_MINUTES + (from.stay ?? DEFAULT_STAY_MINUTES);
-      const departure = localToUtc(date, day.startTime ?? DEFAULT_START, minutesFromStart, offset);
       if (isDrive(i)) {
         // 開車：不查路線（也省 NAVITIME 額度），不拆觀光巴士段
         requests.push({

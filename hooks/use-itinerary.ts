@@ -175,20 +175,6 @@ export function useItinerary(initialDays: ItineraryDay[] = [], initialUnschedule
     });
   }, []);
 
-  /** 停留時間（分鐘），選填。0 代表清除 */
-  const setStayMinutes = useCallback((dayIndex: number, instanceId: string, minutes: number) => {
-    setItineraryDays(prev => prev.map(d => {
-      if (d.dayIndex !== dayIndex) return d;
-      return {
-        ...d,
-        items: d.items.map(i => {
-          if (i.instanceId !== instanceId || i.type === "transport") return i;
-          return { ...i, stayMinutes: minutes > 0 ? minutes : undefined };
-        }),
-      };
-    }));
-  }, []);
-
   /** 還沒排的項目排到某一天的最後。排進去就是要去了，拿掉備選標記 */
   const scheduleItem = useCallback((instanceId: string, dayIndex: number) => {
     const item = unscheduled.find(i => i.instanceId === instanceId);
@@ -240,7 +226,6 @@ export function useItinerary(initialDays: ItineraryDay[] = [], initialUnschedule
     setEndpoint,
     setStartTime,
     setDrive,
-    setStayMinutes,
     addItem,
     removeItem,
     reorderItem,
