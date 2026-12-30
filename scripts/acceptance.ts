@@ -76,6 +76,7 @@ import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, coun
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
+import { blockedPasses, passRides, ridesText, type RideSource } from "../lib/recommend/pass-rides";
 import { isLinkOnly } from "../lib/paste/link";
 import { clipboardImages } from "../lib/paste/files";
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
@@ -5674,6 +5675,55 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("真實資料：Lisboa Card 33 項，列 5 項重點，連到官方折扣清單而不是商店首頁", lis?.total === 33 && lis.lines.length === 5 && !!lis.moreUrl && !lis.moreUrl.includes("shop.visitlisboa.com"), JSON.stringify({ total: lis?.total, url: lis?.moreUrl }));
     const muc = perkList(getMockData("germany").passes.filter(p => p.groupName === "Munich Card"), "EUR");
     check("真實資料：Munich Card 重點先列本站有門票的現代藝術陳列館", !!muc?.lines[0].name.startsWith("Pinakothek der Moderne"), muc?.lines[0].name);
+  }
+
+  console.log("\n通票卡片寫出你行程的車能搭幾段（決定 137，Camilla 選乙）［規則 5.19］");
+  {
+    const at = getMockData("austria");
+    const opt = (lineName: string, operatorName = "ÖBB", mode: "rail" | "bus" | "subway" = "rail") => ({ minutes: 30, fare: 10, steps: [{ mode, operatorName, lineName, minutes: 30 }] });
+    const walk = { minutes: 8, steps: [] };
+    const leg = (dayIndex: number, options: LegInput["options"], extra: Partial<LegInput> = {}): LegInput => ({ dayIndex, fromName: `起${dayIndex}`, toName: `訖${dayIndex}`, status: "ok", options, ...extra });
+    const [a, b] = at.passes.filter(p => p.groupName === "Interrail Austria Pass");
+    const s = (covered: string[] = [], discounted: string[] = [], uncertain: string[] = []) => ({ covered, discounted, uncertain });
+    const src = (legs: LegInput[], sup: ReturnType<typeof s>[][], selected: (number | undefined)[] = [], name = "奧地利"): RideSource =>
+      ({ name, legs, data: at, selected: legs.map((_, i) => selected[i] ?? 0), support: sup.map((options, i) => ({ leg: i, options })), blocked: new Set() });
+
+    const mix = passRides([a], [src(
+      [leg(1, [opt("RJX")]), leg(2, [opt("REX")]), leg(2, [opt("150")]), leg(3, [opt("U4")])],
+      [[s([a.id])], [s([], [a.id])], [s([], [], [a.id])], [s()]])]);
+    check("免費、打折、不確定分開寫，不能搭的只算進總數", !!mix && ridesText(mix) === "你行程的 4 段車，能搭 1 段、1 段有折扣、1 段不確定" && mix.lines.length === 3, mix && ridesText(mix));
+    const none = passRides([a], [src([leg(1, [opt("U4")])], [[s()]])]);
+    check("一段都不能搭：照實寫，沒有清單可點開", !!none && ridesText(none) === "你行程的 1 段車，這張都不能搭" && none.lines.length === 0, none && ridesText(none));
+
+    const two = [leg(1, [opt("高鐵"), opt("區域車"), opt("慢車")])];
+    const viaOther = passRides([a], [src(two, [[s(), s([a.id]), s([a.id])]])]);
+    check("正在搭的車不能用，另一種車可以：算能搭，寫能搭的那種", viaOther?.covered === 1 && viaOther.lines[0].label === "區域車", JSON.stringify(viaOther));
+    const viaNow = passRides([a], [src(two, [[s(), s([a.id]), s([a.id])]], [2])]);
+    check("兩種車都能搭：寫正在看的方案搭的那種", viaNow?.lines[0].label === "慢車", JSON.stringify(viaNow));
+    const better = passRides([a], [src(two, [[s([], [], [a.id]), s([a.id]), s()]])]);
+    check("正在搭的不確定、另一種確定能搭：寫確定的那種", better?.covered === 1 && better.uncertain === 0 && better.lines[0].label === "區域車", JSON.stringify(better));
+
+    const skip = passRides([a], [src(
+      [leg(1, [opt("RJX")]), leg(1, [walk, opt("U4")]), leg(2, [], { drive: true }), leg(2, [], { status: "unavailable" }), leg(3, [opt("猜的")], { estimatedFrom: "access" })],
+      [[s([a.id])], [s(), s([a.id])], [], [], [s([a.id])]])]);
+    check("走路、開車不算一段車；查不到路線的、猜的路線不算進總數，另外記幾段", skip?.total === 1 && skip.covered === 1 && skip.unknown === 2, JSON.stringify(skip));
+    check("都還沒查到路線：不出現", passRides([a], [src([leg(1, [], { status: "pending" })], [])]) === undefined);
+    check("不含交通的票：不出現", passRides([{ ...a, transportCoverage: undefined }], [src([leg(1, [opt("RJX")])], [[s([a.id])]])]) === undefined);
+    check("資料有錯、沒拿來比的票：不出現，不能寫成都不能搭", passRides([a], [{ ...src([leg(1, [opt("RJX")])], [[s()]]), blocked: new Set([a.id]) }]) === undefined && blockedPasses(at).size === 0);
+
+    const part = passRides([a, b], [src([leg(1, [opt("RJX")]), leg(2, [opt("REX")])], [[s([a.id, b.id])], [s([b.id])]])]);
+    check("同系列：每個版本都能搭不寫，只有部分版本能搭寫明哪個", part?.covered === 2 && part.lines[0].versions === undefined && part.lines[1].versions === `只有 ${b.name}`, JSON.stringify(part?.lines));
+    const other: RideSource = { ...src([leg(4, [opt("ICE")])], [[s()]], [], "日本"), data: { ...at, passes: [] } };
+    const region = passRides([a], [src([leg(1, [opt("RJX")])], [[s([a.id])]]), other]);
+    check("行程分好幾區比價：只算有這張票的那區，寫出地區名", !!region && ridesText(region) === "你在奧地利的 1 段車，能搭 1 段", region && ridesText(region));
+
+    // 接真的引擎：全國火車票能搭長途火車、不能搭維也納地鐵；維也納的票相反
+    const legs = [leg(1, [{ minutes: 150, fare: 60, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "RJX", minutes: 150, fromStop: { name: "Wien Hbf", lat: 48.185, lng: 16.376 }, toStop: { name: "Salzburg Hbf", lat: 47.813, lng: 13.046 } }] }]),
+      leg(1, [{ minutes: 12, fare: 3.2, steps: [{ mode: "subway", operatorName: "Wiener Linien", lineName: "U4", minutes: 12, fromStop: { name: "Schönbrunn", lat: 48.186, lng: 16.319 }, toStop: { name: "Karlsplatz", lat: 48.2, lng: 16.369 } }] }])];
+    const real = run(at, [{ dayIndex: 1, items: [ticket(at.attractions[0].ticketOptions[0].id)] }], undefined, legs);
+    const realSrc: RideSource = { name: "奧地利", legs, data: at, selected: [0, 0], support: real.legSupport, blocked: blockedPasses(at) };
+    const lines = (g: string) => passRides(at.passes.filter(p => p.groupName === g), [realSrc])?.lines.filter(l => l.state === "covered").map(l => l.label).join();
+    check("真實資料：Interrail Austria 只搭得到長途火車，Wiener Linien 只搭得到地鐵", lines("Interrail Austria Pass") === "RJX" && lines("Wiener Linien") === "U4", JSON.stringify([lines("Interrail Austria Pass"), lines("Wiener Linien")]));
   }
 
   console.log("\n區域型通票補缺口（2026-12-16 Camilla 選乙）：早就讀好的大範圍票掛進該用得到的地區［規則 4.10］");
