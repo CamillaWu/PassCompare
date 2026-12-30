@@ -21,7 +21,7 @@ const ROOT = process.cwd();
 const VAULT = process.env.VAULT_PROJECT_DIR
   ?? join(homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents/Obsidian-Vault/1 Projects/票券通卡比價王");
 
-let bad = 0;
+let bad = 0, waiting = 0;
 const fail = m => { bad++; console.log(`  ✗ ${m}`); };
 const warn = m => console.log(`  △ ${m}`);
 const ok = m => console.log(`  ✓ ${m}`);
@@ -121,6 +121,29 @@ console.log("\nAI 提示詞全文");
 
 // 2026-12-17 Camilla 選乙（決定 75）：功能規格是規則的唯一出處，每條規則編號；驗收題段名標［規則 N.M］。
 // 為什麼要查：編號是規格和驗收題之間唯一的線，一邊改了另一邊沒跟上，就會出現「沒人驗的規則」或「驗一條不存在的規則」。
+// 2026-12-30 Camilla 同意：題目已經寫在還沒合併的分支上，改成 △ 提醒，✗ 只留給真的沒人寫題的規則。
+// 為什麼：vault 只有一份、程式有很多分支，照「先寫規格、後合併」做一定會有空窗期；每次都亮紅字，真的漏寫時就沒人看了。
+/** 驗收題段名標了哪些規則編號 */
+const taggedRules = text => new Set([...text.matchAll(/［規則 ([\d., ]+)］/g)].flatMap(m => m[1].split(/[, ]+/).filter(Boolean)));
+/** 還沒合併的遠端分支各自「新加」了哪些編號。只看這台電腦上次 git fetch 的結果，不自己連網路 */
+function pendingRules() {
+  const git = args => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 }).trim();
+  const tagsAt = ref => taggedRules(git(["show", `${ref}:scripts/acceptance.ts`]));
+  const out = new Map(); // 編號 → 分支名
+  let refs = [];
+  // 已經在 main 或目前分支裡的不算：題目要是在這裡被刪掉，就是真的缺
+  try { refs = git(["for-each-ref", "--no-merged=origin/main", "--no-merged=HEAD", "--format=%(refname)", "refs/remotes/origin"]).split("\n").filter(Boolean); }
+  catch { return out; } // 沒有 origin/main（例如淺複製）就當作查不到，照樣亮紅字
+  for (const ref of refs) {
+    try {
+      // 跟分出去那一點比：舊分支帶著 main 後來刪掉的題目，不能當成「等合併」
+      const before = tagsAt(git(["merge-base", "origin/main", ref]));
+      for (const k of tagsAt(ref)) if (!before.has(k)) out.set(k, [...(out.get(k) ?? []), ref.replace("refs/remotes/origin/", "")]);
+    } catch { /* 這條分支沒有驗收檔或跟 main 沒有共同起點，跳過 */ }
+  }
+  return out;
+}
+
 console.log("\n功能規格 ↔ 驗收題");
 {
   const dir = "01 產品/功能規格";
@@ -143,18 +166,27 @@ console.log("\n功能規格 ↔ 驗收題");
       }
     }
     const acc = readFileSync(join(ROOT, "scripts/acceptance.ts"), "utf8");
-    const tagged = new Set([...acc.matchAll(/［規則 ([\d., ]+)］/g)].flatMap(m => m[1].split(/[, ]+/).filter(Boolean)));
+    const tagged = taggedRules(acc);
     const noField = [...rules].filter(([, v]) => !v).map(([k]) => k);
     const saysButNone = [...rules].filter(([k, v]) => v.startsWith("驗收題") && !tagged.has(k)).map(([k]) => k);
+    const pending = saysButNone.length ? pendingRules() : new Map();
+    const onBranch = saysButNone.filter(k => pending.has(k)), missing = saysButNone.filter(k => !pending.has(k));
     const ghost = [...tagged].filter(k => !rules.has(k));
     const untaggedSection = [...acc.matchAll(/console\.log\("\\n([^"]*)"\)/g)].filter(m => !m[1].includes("［規則 ")).map(m => m[1].slice(0, 30));
     if (noField.length) fail(`這些規則沒寫「驗收」：${noField.join("、")}`);
-    if (saysButNone.length) fail(`規格寫有驗收題，但 acceptance.ts 沒有段落標這個編號：${saysButNone.join("、")}`);
+    if (onBranch.length) {
+      waiting += onBranch.length;
+      // 在同一批分支上的編號併成一行，不然十幾條時看不出是等哪條分支
+      const byBranch = new Map();
+      for (const k of onBranch) { const b = pending.get(k).join("、"); byBranch.set(b, [...(byBranch.get(b) ?? []), k]); }
+      for (const [b, ks] of byBranch) warn(`${ks.join("、")}：題目在還沒合併的分支上，合併後就會有（${b}）`);
+    }
+    if (missing.length) fail(`規格寫有驗收題，但這裡和還沒合併的分支都沒有段落標這個編號：${missing.join("、")}（題目剛在別處推上去的話，先 git fetch 再跑）`);
     if (ghost.length) fail(`acceptance.ts 標了規格裡沒有的編號：${ghost.join("、")}`);
     if (untaggedSection.length) fail(`acceptance.ts 有段落沒標［規則 N.M］：${untaggedSection.join("、")}`);
-    if (!noField.length && !saysButNone.length && !ghost.length && !untaggedSection.length) {
+    if (!noField.length && !missing.length && !ghost.length && !untaggedSection.length) {
       const none = [...rules].filter(([, v]) => v.startsWith("無")).length;
-      ok(`${rules.size} 條規則：${rules.size - none} 條有驗收題或評測，${none} 條寫明沒有（原因在規格裡）`);
+      ok(`${rules.size} 條規則：${rules.size - none - onBranch.length} 條有驗收題或評測，${onBranch.length ? `${onBranch.length} 條等分支合併，` : ""}${none} 條寫明沒有（原因在規格裡）`);
     }
   }
 }
@@ -205,5 +237,5 @@ console.log("\n改規則的順序（規格要先改）");
   }
 }
 
-console.log(bad ? `\n${bad} 項要修\n` : "\n文件對帳通過\n");
+console.log(bad ? `\n${bad} 項要修\n` : `\n文件對帳通過${waiting ? `（${waiting} 條規則的驗收題等合併）` : ""}\n`);
 process.exit(bad ? 1 : 0);

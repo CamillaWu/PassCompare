@@ -1369,6 +1369,13 @@ function busAreaPossible(pass: Pass, leg: LegInput, cities?: EvalContext["cities
   if (ends.some(e => e?.lat === undefined || e?.lng === undefined)) return false;
   const pts = ends.map(e => ({ lat: e!.lat!, lng: e!.lng! }));
   const busRules = (pass.transportCoverage?.rules ?? []).filter(r => r.modes.includes("bus"));
+  // 一張票常把每條巴士路線寫成一條規則（鎌倉環境手形：建長寺在一條、淨明寺在另一條），中間轉一次車整段都能搭，
+  // 所以兩端可以落在不同規則的站牌附近，照規則 4.15「兩端都在通票巴士站牌 500 公尺內」。
+  // 只併有座標的站牌；全線、地理範圍的規則照下面各自判斷。
+  // radiusM 是「路線資料的站是不是這一站」的誤差（巴士 100 公尺），這裡量的是「景點離站牌多遠」，走路 500 公尺內都算，
+  // 兩件事不同：只用 radiusM 的話，離站牌 200 公尺的寺會被當成搭不到。大站特別放大的照大的算
+  const located = busRules.flatMap(r => (r.scope.kind === "listed_stations" ? r.scope.stations : [])).filter(st => st.lat !== undefined && st.lng !== undefined);
+  if (located.length > 0 && pts.every(pt => located.some(st => distanceKm(pt, { lat: st.lat!, lng: st.lng! }) * 1000 <= Math.max(st.radiusM ?? 0, BUS_STOP_RADIUS_M)))) return true;
   return busRules.some(rule => {
     const scope = rule.scope;
     // 地理範圍（v3.33）：兩端都在範圍裡才算「可能」，不再退回城市中心 12 公里
@@ -1378,12 +1385,8 @@ function busAreaPossible(pass: Pass, leg: LegInput, cities?: EvalContext["cities
       if (areas.some(a => !a)) return false;
       return pts.every(pt => placeInAreas(pt, areas as GeoArea[]) === "inside");
     }
-    if (scope.kind === "listed_stations") {
-      const located = scope.stations.filter(st => st.lat !== undefined && st.lng !== undefined);
-      if (located.length > 0) {
-        return pts.every(pt => located.some(st => distanceKm(pt, { lat: st.lat!, lng: st.lng! }) * 1000 <= (st.radiusM ?? BUS_STOP_RADIUS_M)));
-      }
-    }
+    // 有座標的站牌上面已經一起量過了，不再退回城市中心 12 公里
+    if (scope.kind === "listed_stations" && scope.stations.some(st => st.lat !== undefined && st.lng !== undefined)) return false;
     const area = pass.applicableArea?.cities;
     const centers = (cities ?? []).filter(c => !area || area.includes(c.cityName));
     return centers.length > 0 && pts.every(pt => centers.some(c => distanceKm(pt, c.center) <= BUS_AREA_FALLBACK_KM));

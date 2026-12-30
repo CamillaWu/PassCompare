@@ -115,6 +115,11 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "JR九州": ["JR九州", "九州旅客鉄道", "JR Kyushu", "JR-KYUSHU", "九州旅客鐵道"],
   "京成電鉄": ["京成電鉄", "京成電鐵", "京成", "Keisei", "Keisei Electric Railway"],
   "京浜急行電鉄": ["京浜急行電鉄", "京急", "京急電鉄", "京濱急行", "Keikyu"],
+  // 2026-12-30 鎌倉環境手形：江之電一日券條款寫「江ノ電」、路線資料寫「江ノ島電鉄」，互不包含，沒這筆一日券永遠對不上。
+  // 電車跟巴士是不同公司，分兩組；京急巴士也不能併進「京急」電車那組
+  "江ノ島電鉄": ["江ノ島電鉄", "江ノ電", "江之電", "江之島電鐵", "Enoden", "Enoden Line", "Enoshima Electric Railway", "Enoshima Electric Railway (Enoden)"],
+  "江ノ電バス": ["江ノ電バス", "江之電巴士", "Enoden Bus"],
+  "京浜急行バス": ["京浜急行バス", "京急バス", "京急巴士", "京濱急行巴士", "Keikyu Bus"],
   "東京モノレール": ["東京モノレール", "Tokyo Monorail", "東京單軌電車"],
   "ゆりかもめ": ["ゆりかもめ", "Yurikamome", "百合海鷗號"],
   "東京臨海高速鉄道": ["東京臨海高速鉄道", "りんかい線", "Rinkai Line", "臨海線"],
