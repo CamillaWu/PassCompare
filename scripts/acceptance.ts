@@ -38,8 +38,9 @@ import { cardLabel, comparable, compareWithCheap, explain, lastDateNote, liveFar
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
-import { cleanName, mergeRequest, nearestPack, rankQueue, statusOf, type QueueEntry } from "../lib/background/queue";
-import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels";
+import { cleanName, enqueue, mergeRequest, nearestPack, rankQueue, regionStatuses, statusOf, QUEUE_KEY, QUEUE_MAX, type QueueEntry } from "../lib/background/queue";
+import { coldNote, coldResultText, coldTabLabel, inQueue, limitNote } from "../lib/background/labels";
+import { NEW_REGIONS_PER_DAY } from "../lib/background/daily-limit";
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
@@ -54,12 +55,14 @@ import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatch
 import { dedupeStations, lodgingKind, stayKindOf } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
-import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
+import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, newRegionTake, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
 import { buildPrompt as buildTermsPrompt } from "./extract/lib";
+import { findPromptText } from "./extract/region";
+import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type PromptExam } from "./prompt-exams";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { EXCLUSION_TERM_FIXES, applyExclusionTerms } from "../lib/mock/exclusion-terms";
@@ -911,6 +914,47 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
     each("hokkaido", ["pass_RAIL_JRE_SHKD"], [mono]);
     // 關西機場版周遊卡：只含機場→難波單程，程式分不出方向，整段照自付（刻意保守）
     eq("大阪周遊卡關西機場版：難波→關西機場", paid("kansai", "pass_ATT_OSA_AMAZINGKIX", "南海電気鉄道", "南海空港線急行", nankaiNamba, kix), 1000);
+  }
+  // 2026-12-31 第四批：東京、名古屋熊本、京都各用 NAVITIME 實查 5 段。公司名、線名照實際回傳的字寫，
+  // 交通種類用正式的轉換函式判斷，不手動填：Osaka Metro 就是因為被標成火車，只含地鐵的一日券整天都算自付
+  {
+    const modeOf = (op: string, line: string) => toLegOptionsNavitime([{ sections: [{ type: "move", move: "local_train", time: 10, line_name: line, transport: { company: { name: op } } }] }])[0].steps[0].mode;
+    type Ride = [op: string, line: string, a: St, b: St, want: number];
+    const real = (region: string, ids: string[], rides: Ride[]) => { for (const id of ids) for (const [op, line, a, b, want] of rides) eq(`實查寫法 ${id}：${op} ${line} ${a[0]}→${b[0]}`, paid(region, id, op, line, a, b, modeOf(op, line)), want); };
+    // 京都、大阪
+    const OM = "大阪市高速電気軌道", KT = "近畿日本鉄道", KC = "京都市交通局", RD = "京福電気鉄道（京都本社）";
+    const umeda: St = ["梅田（Osaka Metro）", 34.7029, 135.4978], nanba: St = ["なんば〔Osaka Metro〕", 34.6661, 135.5005], kyo: St = ["京都", 34.9864, 135.7596], saidaiji: St = ["大和西大寺", 34.6937, 135.7828], takeda: St = ["竹田（京都府）", 34.9569, 135.7561], kNara: St = ["近鉄奈良", 34.6844, 135.8275];
+    const shijo: St = ["四条（京都市営）", 35.0030, 135.7596], saiin: St = ["西院〔嵐電〕", 35.0037, 135.7334], arashiyama: St = ["嵐山〔嵐電〕", 35.0152, 135.6778];
+    real("kansai", ["pass_TRN_OSA_ECO", "pass_TRN_KSI_KHOM1", "pass_TRN_KSI_LITE2", "pass_TRN_KSI_LITE3"], [[OM, "OsakaMetro御堂筋線", umeda, nanba, 0]]);
+    real("kansai", ["pass_TRN_KYO_SUBWAY1", "pass_TRN_KSI_HKHS1"], [[OM, "OsakaMetro御堂筋線", umeda, nanba, 1000]]);
+    real("kansai", ["pass_TRN_KSI_LITE2", "pass_TRN_KSI_LITE3", "pass_TRN_KSI_KRP2", "pass_TRN_KSI_KRP5", "pass_TRN_KSI_KRP5P"], [
+      [KT, "近鉄京都線特急", kyo, saidaiji, 1000], [KT, "近鉄奈良線特急", saidaiji, kNara, 1000], [KT, "近鉄京都線急行", kyo, saidaiji, 0], [KT, "近鉄京都線急行（地下鉄直通）", takeda, kNara, 0]]);
+    real("kansai", ["pass_TRN_KYO_SUBWAY1", "pass_TRN_KYO_COMM1"], [[KC, "京都市営烏丸線", kyo, shijo, 0], [KT, "近鉄京都線急行（地下鉄直通）", takeda, kNara, 1000], [RD, "嵐電嵐山本線", saiin, arashiyama, 1000]]);
+    real("kansai", ["pass_TRN_KYO_RANDEN1", "pass_TRN_KYO_SUBRANDEN1"], [[RD, "嵐電嵐山本線", saiin, arashiyama, 0]]);
+    // 大阪周遊卡：範圍只畫在官方圖上，圖例列出六家電車公司與終點站，寫明沒列的線（JR）不能搭。
+    // 以前整段當不確定；Osaka Metro 對得到之後不補，網站會叫人買了周遊卡再多買一張地鐵一日券
+    {
+      const osk = (key: string, name: string): St => { const s = ROUTE_STATIONS[key].stations.find(x => x.nameInTerms === name)!; return [name, s.lat, s.lng]; };
+      const hUmeda: St = ["大阪梅田（阪急線）", 34.7053, 135.4984], juso: St = ["十三", 34.7201, 135.4824], minamikata: St = ["南方（大阪府）", 34.7255, 135.4989], kawaramachi: St = ["京都河原町", 35.0036, 135.7689], kNamba = osk("osk_kintetsu_imazato", "大阪難波");
+      real("kansai", ["pass_ATT_OSA_AMAZING1", "pass_ATT_OSA_AMAZING2", "pass_ATT_OSA_AMAZINGKIX"], [
+        [OM, "OsakaMetro御堂筋線", umeda, nanba, 0], ["阪急電鉄", "阪急神戸本線特急", juso, hUmeda, 0], ["阪急電鉄", "阪急京都本線準急", juso, minamikata, 0], ["阪急電鉄", "阪急京都本線特急", kawaramachi, juso, 1000],
+        ["阪神電気鉄道", "阪神なんば線", kNamba, osk("osk_hanshin_namba", "尼崎"), 0], ["京阪電気鉄道", "京阪本線", osk("osk_keihan_main", "淀屋橋"), osk("osk_keihan_main", "京橋"), 0], ["京阪電気鉄道", "京阪本線特急", osk("osk_keihan_main", "淀屋橋"), ["出町柳", 35.0305, 135.7733], 1000],
+        [KT, "近鉄奈良線急行", kNamba, osk("osk_kintetsu_imazato", "鶴橋"), 0], [KT, "近鉄奈良線特急", kNamba, osk("osk_kintetsu_imazato", "鶴橋"), 1000], [KT, "近鉄奈良線急行", kNamba, kNara, 1000],
+        ["南海電気鉄道", "南海本線", osk("osk_nankai_sakai", "難波"), osk("osk_nankai_sakai", "堺"), 0], ["ＪＲ西日本", "ＪＲ大阪環状線", osaka, tennoji, 1000]]);
+    }
+    // 東京：舍人線不是地鐵，只含地鐵的票不能搭
+    const TO = "東京都交通局", nishiNippori: St = ["西日暮里", 35.7324, 139.7669], toneriPark: St = ["舎人公園", 35.7961, 139.7703], sengakuji: St = ["泉岳寺", 35.6387, 139.7399], asakusaSt: St = ["浅草", 35.7100, 139.7973];
+    const subwayOnly = ["pass_TRN_TYO_SUB24", "pass_TRN_TYO_SUB48", "pass_TRN_TYO_SUB72", "pass_TRN_TYO_COMMON1D", "pass_TRN_TYO_CITYPASS1D"];
+    real("tokyo", subwayOnly, [[TO, "都営日暮里・舎人ライナー", nishiNippori, toneriPark, 1000], [TO, "都営浅草線エアポート快特", sengakuji, asakusaSt, 0]]);
+    real("tokyo", ["pass_TRN_TYO_TOEI1D", "pass_TRN_TYO_TOKYOFREE", gtp], [[TO, "都営日暮里・舎人ライナー", nishiNippori, toneriPark, 0], [TO, "都電荒川線", ["早稲田〔都電荒川線〕", 35.7117, 139.7194], ["大塚駅前", 35.7316, 139.7293], 0]]);
+    real("tokyo", [gtp], [["横浜高速鉄道", "東急東横線特急", yokohama, motomachi, 0], ["京浜急行電鉄", "京急エアポート快特", ["羽田空港第３ターミナル（京急）", 35.5449, 139.7675], sengakuji, 0]]);
+    // 名古屋：機場離市區超過 30 公里，名鐵一日券照樣涵蓋；全車要買座位的ミュースカイ自付
+    const ME = "名古屋鉄道", meiNagoya: St = ["名鉄名古屋", 35.1705, 136.8840], centrair: St = ["中部国際空港", 34.8596, 136.8163], kanayama: St = ["金山（愛知県）", 35.1429, 136.9012], inuyamaYuen: St = ["犬山遊園", 35.3905, 136.9473];
+    real("nagoya", ["pass_RAIL_NGO_MEITETSU1D"], [[ME, "名鉄常滑線特急", kanayama, centrair, 0], [ME, "名鉄常滑線ミュースカイ", meiNagoya, centrair, 1000], [ME, "名鉄犬山線ミュースカイ", meiNagoya, inuyamaYuen, 1000], [ME, "名鉄犬山線特急", meiNagoya, inuyamaYuen, 0]]);
+    real("nagoya", ["pass_TRN_NGO_BUSSUB1D", "pass_TRN_NGO_SUB24H"], [["名古屋市交通局", "名古屋市営名城線", ["名古屋城", 35.1820, 136.9058], kanayama, 0], [ME, "名鉄常滑線特急", kanayama, centrair, 1000]]);
+    // 熊本
+    real("kumamoto", ["pass_TRN_KMJ_TRAM1D", "pass_TRN_KMJ_WK1"], [["熊本市交通局", "熊本市電Ａ系統", ["熊本駅前", 32.7895, 130.6896], ["国府（熊本県）", 32.7919, 130.7295], 0]]);
+    real("kumamoto", ["pass_RAIL_KYU_S3", "pass_RAIL_JRKYUSHU_NORTH3"], [["ＪＲ九州", "ＪＲ豊肥線", ["熊本", 32.7898, 130.6888], ["いこいの村", 32.9367, 131.0943], 0]]);
   }
   for (const line of ["のぞみ", "ひかり", "こだま"]) eq(`高山北陸 Pass：${line} 京都→新大阪`, thp("ＪＲ東海", line, kyoto, shinosaka), 1000);
   eq("高山北陸 Pass：名古屋→京都（條款沒有這段）", thp("ＪＲ東海", "ＪＲ東海道本線新快速", nagoyaSt, kyoto), 1000);
@@ -3216,7 +3260,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const allPasses = new Map(REGIONS.flatMap(r => getLiveData(r.key).passes).map(p => [p.id, p]));
     const notApplied = GEO_FIX_RULES().filter(f => allPasses.get(f.passId)?.transportCoverage?.rules[f.rule]?.scope.kind !== "geo_area");
     check("低8：地理範圍對照表每一筆都套上去了（沒有因為票重讀而對不上）", notApplied.length === 0, JSON.stringify(notApplied));
-    const routeNotApplied = ROUTE_FIX_RULES().filter(f => allPasses.get(f.passId)?.transportCoverage?.rules[f.rule]?.scope.kind !== (f.stations ? "listed_stations" : "all_lines"));
+    // 另外加的那幾條（大阪周遊卡一家一條）不在原本的位置，用業者找；只縮交通方式的不看範圍
+    const routeNotApplied = ROUTE_FIX_RULES().filter(f => {
+      const rules = allPasses.get(f.passId)?.transportCoverage?.rules ?? [];
+      const rule = f.added ? rules.find((r, i) => i > f.rule && r.operators?.[0]?.nameInTerms === f.added) : rules[f.rule];
+      return f.keepScope ? rule?.modes.join() !== "bus" : rule?.scope.kind !== (f.stations ? "listed_stations" : "all_lines");
+    });
     check("路線圖對照表（決定 70）每一筆都套上去了（沒有因為票重讀而對不上）", routeNotApplied.length === 0, JSON.stringify(routeNotApplied));
 
     // 低6：查不到路線的段，用那天所在城市的單程價
@@ -3630,8 +3679,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const hand = d.passes.filter(p => !p.review);
     check("手寫一日券 8 張，出處都是官網", hand.length === 8 && hand.every(p => p.provenance.is_official), hand.map(p => p.id).join(","));
     check("Enjoy Eco Card 週末版只在週六日與假日", (() => { const p = d.passes.find(x => x.id === "pass_TRN_OSA_ECO_WKND")!; return JSON.stringify(p.usableOn?.weekdays) === "[0,6]" && p.usableOn?.holidays === true; })());
-    // 周遊卡的交通範圍官網只有地圖圖片（大阪市內），照 PRD 4.2（名古屋熊本那串 Camilla 選甲）標不確定、不算錢
-    check("周遊卡的交通範圍（只有地圖）標不確定", (() => { const p = d.passes.find(x => x.id === "pass_ATT_OSA_AMAZING1")!; return p.transportCoverage!.rules.every(r => r.certainty === "unclear"); })());
+    // 2026-12-31：電車照官方範圍圖一家一條；巴士只畫灰色區塊、沒有站牌清單，照舊標不確定、不算錢
+    check("周遊卡：巴士（只有地圖）標不確定，電車六家都確定", (() => { const r = d.passes.find(x => x.id === "pass_ATT_OSA_AMAZING1")!.transportCoverage!.rules; return r.filter(x => x.certainty === "unclear").every(x => x.modes.join() === "bus") && r.filter(x => x.certainty !== "unclear").length === 6; })());
     check("價格照官網：周遊卡 1 日 ¥3,500、2 日 ¥5,000、Enjoy Eco 平日 ¥820、京都地鐵一日 ¥800、阪急阪神一日 ¥1,600",
       [["pass_ATT_OSA_AMAZING1", 3500], ["pass_ATT_OSA_AMAZING2", 5000], ["pass_TRN_OSA_ECO", 820], ["pass_TRN_KYO_SUBWAY1", 800], ["pass_TRN_KSI_HKHS1", 1600]].every(([id, pr]) => d.passes.some(p => p.id === id && p.price === pr)));
     // 手算（2026-12-11，照官網價）：空中庭園 2,000＋TOMBORI 遊船 2,000＋大阪城天守閣 1,200＋通天閣 1,500＝6,700；
@@ -4864,9 +4913,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("考試時的提示詞跟現在一樣：沒問題", promptMismatch({ text: t, files: f }, [exam]).length === 0);
     check("提示詞改過、沒交代：列出來", promptMismatch({ text: "00000000", files: f }, [exam]).join() === "x");
     check("沒記考試時的提示詞：也列出來（不知道就當不一樣）", promptMismatch({ text: t, files: f }, [{ ...exam, prompt: undefined }]).length === 1);
-    check("改過但寫了為什麼、何時補考：放行", promptMismatch({ text: "00000000", files: f }, [{ ...exam, promptDrift: "下次考試補" }]).length === 0);
-    const bad = promptMismatch({ text: t, files: f });
+    const drift = [{ ...exam, promptDrift: "下次考試補" }];
+    check("改過、寫了原因、這一版也有考試紀錄或先上線的原因：放行", promptMismatch({ text: "00000000", files: f }, drift, [`00000000/${f}`]).length === 0);
+    check("寫過原因之後提示詞又改一次：舊原因不能再用，要列出來", promptMismatch({ text: "11111111", files: f }, drift, [`00000000/${f}`]).join() === "x");
+    const pasteExam = PROMPT_EXAMS.find(e => e.id === "paste")!;
+    const bad = promptMismatch({ text: t, files: f }, MODEL_EXAMS, [...pasteExam.runs.map(r => r.prompt), ...(pasteExam.notYet ? [pasteExam.notYet.prompt] : [])]);
     check("考過試的清單：每個模型的提示詞都對得上現在的，或寫了沒重考的原因", bad.length === 0, bad.join("、"));
+  }
+
+  console.log("\n改了提示詞沒重考就提醒，考完列出跟上次的分數差（2026-12-31 決定 135）［規則 1.20, 8.23］");
+  {
+    const run = (prompt: string, ok: number, total = 100, model = "m") => ({ date: "2026-12-30", model, prompt, what: "", scores: [{ name: "文字", ok, total }], passed: false });
+    const ex: PromptExam = { id: "terms", name: "測試", howTo: "照這樣考", runs: [run("aaaa", 90), run("bbbb", 94)] };
+    const st = (now: string, e: PromptExam = ex) => promptStatus(e, now);
+    check("現在這版考過：不提醒，列出跟上次的差（90 → 94＝進步 4.0 個百分點、少錯 4 個）", st("bbbb").state === "examined" && st("bbbb").lines[0].includes("進步 4.0 個百分點，少錯 4 個"), st("bbbb").lines.join());
+    check("改成沒考過的版本：擋下，寫出上次考幾分、怎麼重考", st("cccc").state === "changed" && st("cccc").lines.some(l => l.includes("94／100")) && st("cccc").lines.some(l => l.includes("照這樣考")));
+    const wait = { ...ex, notYet: { prompt: "cccc", why: "等 1 月一起考" } };
+    check("寫了這一版先上線的原因：放行，但照樣提醒", st("cccc", wait).state === "waiting" && st("cccc", wait).lines[0].includes("等 1 月一起考"));
+    check("之後又改一版：舊原因不算數，重新擋下", st("dddd", wait).state === "changed");
+    check("原因留空白：不算交代", st("cccc", { ...ex, notYet: { prompt: "cccc", why: " " } }).state === "changed");
+    check("改回以前考過的版本：算考過，用那一次的分數", st("aaaa").state === "examined" && st("aaaa").run!.scores[0].ok === 90);
+    check("上次是別的模型考的：不比，分不出是模型還是提示詞", st("cccc", { ...ex, runs: [...ex.runs, run("cccc", 80, 100, "n")] }).lines[0].includes("沒有上次可以比"));
+    // 手算：169／172＝98.26%、170／172＝98.84% → 退步 0.6；235／249＝94.38%、231／249＝92.77% → 進步 1.6
+    const d = (a: number, b: number, t1: number, t2 = t1) => scoreDiff([{ name: "x", ok: a, total: t1 }], [{ name: "x", ok: b, total: t2 }])[0];
+    check("170 → 169／172：退步 0.6 個百分點、多錯 1 個；231 → 235／249：進步 1.6、少錯 4 個", d(170, 169, 172).includes("退步 0.6 個百分點，多錯 1 個") && d(231, 235, 249).includes("進步 1.6 個百分點，少錯 4 個"), d(170, 169, 172) + d(231, 235, 249));
+    check("題數不一樣：註明題目換過；分數沒變：寫一樣", d(147, 169, 158, 172).includes("題目換過，只能參考") && d(20, 20, 20).endsWith("一樣"));
+    const now = promptsNow();
+    check("找票的版本真的包含每一段問法：營運商、逐家查、售票平台", ["所有可能發行旅客票券的單位", "請用網路搜尋下面每一家的票價頁", "請搜尋售票平台「Klook」"].every(w => findPromptText().includes(w)));
+    check("讀行程的版本是文字版、附檔版兩份一起看", now.paste === `${promptVersion(false)}/${promptVersion(true)}`);
+    for (const s of allStatus()) check(`${s.exam.name}：現在的提示詞考過，或寫了這一版先上線的原因`, s.state !== "changed", `\n      ${s.lines.join("\n      ")}`);
   }
 
   console.log("\n背景讀取每張票鎖在自己的官網網域（2026-12-22）［規則 8.7］");
@@ -5752,6 +5827,45 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("排隊服務連不上：不說「已排進」，只說沒資料", !down.includes("排") && down.includes("還沒有通票資料"), down);
     check("整份冷門時比價區：不顯示最划算，說還在排隊", coldResultText(st, "廣島").title === "廣島的票還在排隊，這段先不算");
     check("讀好了：綠色、說多了幾張", coldNote(statusOf(q[4], "峴港", []), "峴港", "第 1 天", []).tone === "green" && coldTabLabel(statusOf(q[4], "峴港", [])) === "新");
+  }
+
+  console.log("\n每人每天最多排 5 個新地區（2026-11-25 Camilla 定的數字，2026-12-31 做）［規則 2.16］");
+  {
+    const store = getStore()!;
+    const req = (ip: string, cookie?: string) => new Request("https://example.com/", { headers: { "x-forwarded-for": ip, ...(cookie ? { cookie } : {}) } });
+    const go = (ip: string, names: string[], cookie?: string) => enqueue(names.map(name => ({ name })), () => newRegionTake(req(ip, cookie)));
+    const st = (rs: { status: string }[]) => rs.map(r => r.status).join();
+    const A = "198.51.100.1", B = "198.51.100.2", C = "198.51.100.3", D = "198.51.100.4";
+
+    check("上限是 Camilla 定的 5 個", NEW_REGIONS_PER_DAY === 5);
+    const seven = await go(A, ["甲市", "乙市", "丙市", "丁市", "戊市", "己市", "庚市"]);
+    check("一份行程 7 個新地區：前 5 個照行程順序排進去，後 2 個今天不排", st(seven) === "queued,queued,queued,queued,queued,limit,limit", st(seven));
+    check("今天不排的沒有偷偷寫進隊伍", (await regionStatuses(["己市", "庚市"])).every(r => r.status === "unavailable"));
+    check("同一天再打開：第 6 個還是不排，已排的照樣顯示排隊中", st(await go(A, ["己市", "甲市"])) === "limit,queued");
+    check("別人排過的地區不佔名額：B 要甲市＋5 個新的，6 個都排進去", st(await go(B, ["甲市", "辛市", "壬市", "癸市", "子市", "丑市"])) === "queued,queued,queued,queued,queued,queued");
+    check("名額用完的人，加入別人排過的地區照常", st(await go(A, ["辛市"])) === "queued");
+    process.env.ADMIN_PASSWORD = "acceptance-only-not-a-real-password";
+    check("管理者登入後不受限", st(await go(A, ["寅市"], `${ADMIN_COOKIE}=${adminToken()}`)) === "queued");
+    delete process.env.ADMIN_PASSWORD;
+
+    // 隊伍滿的時候不該扣名額：旅客什麼都沒排到
+    const now = Object.values(await store.hgetallText(QUEUE_KEY)).filter(v => JSON.parse(v).status === "queued").length;
+    const filler = Object.fromEntries(Array.from({ length: QUEUE_MAX - now }, (_, i) => [`填${i}`, JSON.stringify({ name: `填${i}`, status: "queued", firstAt: "2026-12-10T00:00:00Z", count: 1, placeIds: [] })]));
+    await store.hsetMany(QUEUE_KEY, filler);
+    const full = await go(C, ["滿1", "滿2", "滿3", "滿4", "滿5", "滿6"]);
+    await store.hsetMany(QUEUE_KEY, Object.fromEntries(Object.keys(filler).map(k => [k, JSON.stringify({ name: k, status: "done", firstAt: "2026-12-10T00:00:00Z", count: 1, placeIds: [] })])));
+    const after = await go(C, ["滿1", "滿2", "滿3", "滿4", "滿5"]);
+    check("隊伍滿了排不進去，不扣今天的名額", full.every(r => r.status === "full") && after.every(r => r.status === "queued"), `${st(full)}｜${st(after)}`);
+    check("別人已經讀好的地區也不佔名額", st(await go(D, ["填0", "卯1", "卯2", "卯3", "卯4", "卯5"])) === "done,queued,queued,queued,queued,queued");
+
+    // 瀏覽器記「送過了」就 7 天不再送：今天不排、隊伍滿、連不上的不能記，不然明天打開不會自動排
+    check("只有真的排進去的才記「送過了」", inQueue("queued") && inQueue("reading") && inQueue("done") && inQueue("failed") && !inQueue("limit") && !inQueue("full") && !inQueue("unavailable"));
+
+    const note = limitNote(["德島", "鹿兒島"], "第 8～10 天", ["東京"]).text;
+    check("說明條：兩區合成一條，說原因、明天再打開會自動排、不影響熱門地區", note === "德島、鹿兒島還沒有通票資料，今天先不排：每人每天最多排 5 個新地區。明天再打開這份行程，會自動排進去。第 8～10 天在這些地區的地點先不算進比價，不影響東京的比價。", note);
+    check("只有一區時寫地區名，不寫「這些地區」", limitNote(["德島"], "第 8 天", []).text.endsWith("第 8 天在德島的地點先不算進比價。"));
+    const lim = { name: "德島", status: "limit" as const };
+    check("分頁按鈕寫「明天再排」；整份都冷門時比價區也說明天會排", coldTabLabel(lim) === "明天再排" && coldResultText(lim, "德島").body.includes("明天再打開這份行程"));
   }
 
   console.log("\n讀好的冷門地區接進比價（草圖流程③）［規則 2.14］");

@@ -26,9 +26,12 @@ const KINTETSU_TRAINS = ["ひのとり", "しまかぜ", "アーバンライナ�
 const JR_WEST_TRAINS = ["はるか", "くろしお", "サンダーバード", "こうのとり", "きのさき", "はしだて", "まいづる", "はくと", "はまかぜ", "らくラク", "まほろば", "サンライズ"];
 // 不單獨列「湘南」：會擋到免費的湘南新宿ライン
 const JR_EAST_TRAINS = ["成田エクスプレス", "あずさ", "かいじ", "富士回遊", "はちおうじ", "おうめ", "ひたち", "ときわ", "踊り子", "特急湘南", "わかしお", "さざなみ", "しおさい", "あかぎ", "草津・四万", "きぬがわ", "サンライズ", "新幹線"];
-const ROMANCECAR = ["ロマンスカー", "小田急電鉄特急", "はこね", "さがみ", "えのしま", "モーニングウェイ", "ホームウェイ", "ふじさん"];
+const ROMANCECAR = ["ロマンスカー", "小田急電鉄特急", "はこね", "さがみ", "えのしま", "モーニングウェイ", "ホームウェイ", "ふじさん", "小田急小田原線特急", "小田急江ノ島線特急", "小田急多摩線特急"];
+/** 路線資料把沒有車名的特急寫成「線名＋特急」（2026-12-31 實查「近鉄京都線特急」），「近鉄特急」四個字比不到，要一條線一筆 */
+const lineExpress = (prefix: string, lines: string[]) => lines.map(l => `${prefix}${l}線特急`);
+const KINTETSU_EXPRESS = lineExpress("近鉄", ["京都", "奈良", "難波", "大阪", "橿原", "南大阪", "吉野", "名古屋", "山田", "鳥羽", "志摩", "湯の山"]);
 /** 近鐵、南海、京阪的全車指定席列車。阪急沒有全車要加錢的車 */
-const KANSAI_RESERVED = ["近畿日本鉄道特急", "近鉄特急", ...KINTETSU_TRAINS, "ラピート", "こうや", "りんかん", "天空", "泉北ライナー", "京阪電気鉄道ライナー", "京阪ライナー"];
+const KANSAI_RESERVED = ["近畿日本鉄道特急", "近鉄特急", ...KINTETSU_EXPRESS, ...KINTETSU_TRAINS, "ラピート", "こうや", "りんかん", "天空", "泉北ライナー", "京阪電気鉄道ライナー", "京阪ライナー"];
 /** 京阪三個版本的條款引文：範圍圖或票頁寫「能搭哪些線」的那一句 */
 const KEIHAN_QUOTE: Record<string, string> = {
   khmap_k: "Only major stations shown. Holders of this pass can use any station on the available lines.",
@@ -75,6 +78,9 @@ const FIXES: Record<string, TermFix[]> = {
   ]])),
   ...Object.fromEntries(["pass_ATT_OSA_AMAZING1", "pass_ATT_OSA_AMAZING2"].map(id => [id, [{ base: "express reserved-seat trains", terms: KANSAI_RESERVED }]])),
   pass_ATT_OSA_AMAZINGKIX: [{ base: "reserved-seat limited express trains", terms: KANSAI_RESERVED }],
+  // ---- 名古屋 ----
+  // 名鐵一般特急有免費的車廂，不能寫「特急」；全車都是特別車的只有ミュースカイ（2026-12-31 實查「名鉄常滑線ミュースカイ」）
+  pass_RAIL_NGO_MEITETSU1D: [{ base: "特別車", terms: ["ミュースカイ"] }],
   // ---- 東京、箱根、鎌倉、河口湖 ----
   ...Object.fromEntries(["pass_TRN_HKN_FREE_SJK2", "pass_TRN_HKN_FREE_SJK3", "pass_TRN_HKN_FREE_ODW2", "pass_TRN_HKN_FREE_ODW3", "pass_TRN_HKN_KAMAKURA3", "pass_TRN_KMK_ENO_FJS", "pass_TRN_KMK_ENO_SJK"].map(id => [id, [
     { base: "Limited Express Romancecar", terms: ROMANCECAR },
@@ -83,6 +89,8 @@ const FIXES: Record<string, TermFix[]> = {
     missing: { kind: "surcharge", note: "收費特急、對號座列車要另買特急票或對號座票",
       evidence: [{ sourceId: "gtp", quote: "如搭乘收費特急列車或對號座列車時，請另行購買特急車票或對號座票。" }] },
     terms: [...ROMANCECAR, "スカイライナー", "モーニングライナー", "イブニングライナー", "京王ライナー", "Mt.TAKAO", "ウィング",
+      // 西武、東武照近鐵實查到的「線名＋特急」寫法補，這兩家的特急全部要加錢；沒有實查過
+      ...lineExpress("西武", ["池袋", "新宿", "秩父"]), ...lineExpress("東武", ["伊勢崎", "日光", "鬼怒川", "東上"]), "東武スカイツリーライン特急",
       "西武鉄道特急", "小江戸", "ちちぶ", "むさし", "S-TRAIN", "拝島ライナー", "東武鉄道特急", "スペーシア", "リバティ", "りょうもう", "けごん", "きぬ",
       "スカイツリーライナー", "アーバンパークライナー", "TJライナー", "THライナー"],
   }],
