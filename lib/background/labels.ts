@@ -1,4 +1,5 @@
 import type { RegionStatus } from "./queue";
+import { NEW_REGIONS_PER_DAY } from "./daily-limit";
 
 /**
  * 冷門地區說明條、分頁按鈕、比價區的文字（UJM B 站背景讀取，2026-12-16 Camilla 看過草圖 flow-wait）。
@@ -40,6 +41,18 @@ export function coldNote(st: RegionStatus | undefined, name: string, dayText: st
   }
 }
 
+/** 真的排進隊伍（或已經讀過）才算：瀏覽器記「送過了」7 天不再送，沒排到的記了，明天打開就不會自動排（規則 2.16） */
+export const inQueue = (status: RegionStatus["status"]) => status === "queued" || status === "reading" || status === "done" || status === "failed";
+
+/** 今天名額用完、沒排進去的地區（規則 2.16）：合成一條，原因只說一次。dayText 是這幾區合起來的天數 */
+export function limitNote(names: string[], dayText: string, hotNames: string[]): ColdNote {
+  const where = names.length > 1 ? "這些地區" : names[0];
+  return {
+    tone: "amber",
+    text: `${names.join("、")}還沒有通票資料，今天先不排：每人每天最多排 ${NEW_REGIONS_PER_DAY} 個新地區。明天再打開這份行程，會自動排進去。${dayText}在${where}的地點先不算進比價${hotNames.length ? `，不影響${hotNames.join("、")}的比價` : ""}。`,
+  };
+}
+
 /** 灰色分頁按鈕上的小字 */
 export function coldTabLabel(st: RegionStatus | undefined): string {
   switch (st?.status) {
@@ -47,6 +60,7 @@ export function coldTabLabel(st: RegionStatus | undefined): string {
     case "reading": return "讀取中";
     case "failed": return "這次沒讀成";
     case "done": return "新";
+    case "limit": return "明天再排";
     default: return "沒有通票資料";
   }
 }
@@ -60,5 +74,6 @@ export function coldResultText(st: RegionStatus | undefined, name: string): { ti
     return { title: `${name}的票還在排隊，這段先不算`, body: "讀好之前不顯示「最划算」，免得把沒算到的當成結論。讀好了回來打開這份行程就會更新。" };
   }
   if (st?.status === "failed") return { title: `${name}的票這次沒讀成，這段先不算`, body: st.retryOn ? `${md(st.retryOn)} 會再試。` : "之後會再試。" };
+  if (st?.status === "limit") return { title: `${name}還沒有通票資料，這段先不算`, body: `每人每天最多排 ${NEW_REGIONS_PER_DAY} 個新地區，今天排滿了。明天再打開這份行程，會自動排進去。` };
   return { title: `${name}還沒有通票資料，這段先不算`, body: "沒有資料之前不顯示「最划算」，免得把沒算到的當成結論。" };
 }
