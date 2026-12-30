@@ -44,8 +44,9 @@ export interface ModelExam {
    */
   prompt?: { text: string; files: string };
   /**
-   * 考完之後提示詞又改過、還沒重考：寫清楚改了什麼、什麼時候補考。
-   * 驗收題會比對現在的提示詞跟這裡記的，不一樣又沒寫這欄就不過（改提示詞不能默默上線）
+   * 考完之後提示詞又改過：寫清楚改了什麼、什麼時候用新提示詞補考。
+   * 只寫這欄不夠：現在的提示詞還要在考試紀錄（scripts/prompt-exams.ts）裡考過，或寫了只對這一版有效的原因。
+   * 2026-12-31 前只看有沒有寫，寫過一次之後怎麼改都不會再提醒（規則 1.20，決定 135）
    */
   promptDrift?: string;
   text: ExamSet;
@@ -136,11 +137,13 @@ export function examProblems(e: ModelExam): string[] {
 
 /**
  * 規則 1.20：考過試的模型，考試時的提示詞跟現在網站用的是不是同一份。
- * 回傳不一樣、又沒寫 promptDrift 的模型（空陣列＝都對得上或有交代）。
+ * 回傳對不上的模型（空陣列＝都對得上或有交代）。不一樣時要兩件都有才算交代：寫了 promptDrift，而且現在這版在 known 裡。
+ * known＝提示詞考試紀錄裡考過、或寫了先上線原因的版本（「文字版/附檔版」），由呼叫的人傳進來，沒傳就當作都沒有。
  * 現在的指紋由呼叫的人傳進來：這個檔案 /admin 也會載入，不能引用 node:crypto
  */
-export function promptMismatch(now: { text: string; files: string }, exams = MODEL_EXAMS): string[] {
-  return exams.filter(e => !e.promptDrift && (!e.prompt || e.prompt.text !== now.text || e.prompt.files !== now.files)).map(e => e.model);
+export function promptMismatch(now: { text: string; files: string }, exams = MODEL_EXAMS, known: string[] = []): string[] {
+  const covered = known.includes(`${now.text}/${now.files}`);
+  return exams.filter(e => !(e.promptDrift && covered) && (!e.prompt || e.prompt.text !== now.text || e.prompt.files !== now.files)).map(e => e.model);
 }
 
 /** 這個模型能不能放心用：考過，或規則之前就上線、寫了理由 */

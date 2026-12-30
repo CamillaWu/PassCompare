@@ -27,6 +27,13 @@ interface RouteScopeFix {
   modes?: TransportRule["modes"];
   /** 條款的業者寫法對不到公司名時換掉（2026-12-31）：富士山靜岡 Mini 寫「JR Lines」，那幾段都是 JR 東海 */
   operators?: TransportRule["operators"];
+  /**
+   * 原本那條留著，照它的出處另外加一條（2026-12-31 大阪周遊卡）：條款只寫「大阪市區的電車與巴士」一條，
+   * 範圍圖上卻是六家公司、每家的終點站不同，要拆成一家一條，否則分不出同一帶不能搭的 JR
+   */
+  add?: true;
+  /** 範圍不動，只把這條縮到這幾種交通方式：剩下的部分照舊不確定（大阪周遊卡的巴士） */
+  keepScope?: true;
   /** 為什麼可以確定：寫給收據與審查看 */
   why: string;
 }
@@ -36,6 +43,20 @@ const hakoneCable = (rule: number): RouteScopeFix => ({ rule, was: "all_lines", 
 const odakyuOdawara: RouteScopeFix = { rule: 0, was: "listed_stations", stations: "odakyu_shinjuku_odawara", why: "條款：新宿～小田原來回；沒說中途能不能上下車，只算兩端" };
 
 type Seg = keyof typeof ROUTE_STATIONS;
+/** 大阪周遊卡：官方範圍圖的圖例列出六家電車公司，寫明「沒列的線不能搭」（所以 JR 自付）；私鐵只到圖上的終點站 */
+const osakaAmazing = (rule: number): RouteScopeFix[] => {
+  const line = (operator: string, modes: TransportRule["modes"], stations?: Seg[]): RouteScopeFix =>
+    ({ rule, was: "listed_stations", add: true, operators: [{ nameInTerms: operator }], modes, ...(stations ? { stations } : {}), why: "官方範圍圖（service_about_train）" });
+  return [
+    line("Osaka Metro", ["subway"]),
+    line("Hankyu Railway", ["rail"], ["osk_hankyu_kanzakigawa", "osk_hankyu_mikuni", "osk_hankyu_aikawa", "osk_hankyu_senri"]),
+    line("Hanshin Electric Railway", ["rail"], ["osk_hanshin_main", "osk_hanshin_namba"]),
+    line("Keihan Electric Railway", ["rail"], ["osk_keihan_main", "keihan_nakanoshima"]),
+    line("Kintetsu Railway", ["rail"], ["osk_kintetsu_imazato", "osk_kintetsu_yata"]),
+    line("Nankai Electric Railway", ["rail"], ["osk_nankai_sakai", "osk_nankai_nakamozu"]),
+    { rule, was: "listed_stations", keepScope: true, modes: ["bus"], why: "電車已經逐家列出，這條只剩巴士；巴士範圍是圖上的灰色區塊，沒有站牌清單，照舊不確定" },
+  ];
+};
 const KEIHAN_KYOTO: Seg[] = ["keihan_kyoto_main", "keihan_uji"];
 const KEIHAN_ALL: Seg[] = ["keihan_main", "keihan_uji", "keihan_katano"];
 const keihanCable = (rule: number): RouteScopeFix => ({ rule, was: "listed_lines", stations: "keihan_cable", why: "條款：石清水八幡宮參道纜車" });
@@ -43,6 +64,11 @@ const keihanCable = (rule: number): RouteScopeFix => ({ rule, was: "listed_lines
 const MINI_JR: Seg[] = ["jrc_atami_toyohashi", "jrc_numazu_matsuda", "jrc_fuji_shimobe"];
 
 const FIXES: Record<string, RouteScopeFix[]> = {
+  pass_ATT_OSA_AMAZING1: osakaAmazing(0),
+  pass_ATT_OSA_AMAZING2: osakaAmazing(0),
+  pass_ATT_OSA_AMAZINGKIX: osakaAmazing(1), // 第 0 條是南海機場→難波單程
+  // 名鐵全線一日券：中部機場離名古屋超過 30 公里，寫全線會被規則 4.20 擋掉，最常搭的機場線反而算自付
+  pass_RAIL_NGO_MEITETSU1D: [{ rule: 0, was: "all_lines", stations: ["meitetsu_all"], why: "官網：名鉄電車全線が１日乗車フリー" }],
   // 京阪京都觀光一日券／24h：圖上只畫主要站，圖註寫「有效路線上每一站都能用」；兩次讀取都是本線 出町柳～石清水八幡宮
   ...Object.fromEntries(["pass_TRN_KYO_KHK1", "pass_TRN_KYO_KHK24"].map(id => [id, [
     // 本線和宇治線兩條規則都用同一片：條款寫線名（Uji Line），路線資料的線名帶車種、對不上，改看車站（2026-12-31）
@@ -156,7 +182,7 @@ const FIXES: Record<string, RouteScopeFix[]> = {
 };
 
 /** 對照表上每一筆。驗收題用它檢查每一筆都真的套上去了 */
-export const ROUTE_FIX_RULES = () => Object.entries(FIXES).flatMap(([passId, fixes]) => fixes.map(f => ({ passId, rule: f.rule, stations: f.stations })));
+export const ROUTE_FIX_RULES = () => Object.entries(FIXES).flatMap(([passId, fixes]) => fixes.map(f => ({ passId, rule: f.rule, stations: f.stations, keepScope: f.keepScope, added: f.add ? f.operators?.[0].nameInTerms : undefined })));
 
 export function applyRouteScopes(passes: Pass[]): { passes: Pass[]; problems: string[] } {
   const problems: string[] = [];
@@ -167,6 +193,7 @@ export function applyRouteScopes(passes: Pass[]): { passes: Pass[]; problems: st
     const bad = fixes.flatMap(fix => rules[fix.rule]?.scope.kind === fix.was ? [] : [`${pass.id} 第 ${fix.rule} 條規則不是 ${fix.was}（票重讀過？請對一下 lib/mock/route-scopes.ts）`]);
     if (bad.length) { problems.push(...bad); return pass; }
     for (const fix of fixes) {
+      if (fix.keepScope) { rules[fix.rule] = { ...rules[fix.rule], modes: fix.modes ?? rules[fix.rule].modes }; continue; }
       // 舊的「沒寫清楚」原因一起拿掉，換成這次確定的依據，收據才不會說錯原因
       const { certainty: _c, certaintyNote: _n, ...rest } = rules[fix.rule];
       const keys = fix.stations === undefined ? [] : Array.isArray(fix.stations) ? fix.stations : [fix.stations];
@@ -174,7 +201,7 @@ export function applyRouteScopes(passes: Pass[]): { passes: Pass[]; problems: st
       // 幾段共用的轉乘站（札幌、南千歲）只留一次。同名但座標不同的都留：東京站的京葉線月台離主站 400 公尺，
       // 只留第一個的話，從東京站出發的車就對不到（2026-12-31 在瀏覽器看東京→輕井澤抓到）
       const stations = segs.flatMap(s => s.stations).filter((st, i, all) => all.findIndex(x => x.nameInTerms === st.nameInTerms && x.lat === st.lat && x.lng === st.lng) === i);
-      rules[fix.rule] = {
+      rules[fix.add ? rules.length : fix.rule] = {
         ...rest,
         ...(fix.modes ? { modes: fix.modes } : {}),
         ...(fix.operators ? { operators: fix.operators } : {}),

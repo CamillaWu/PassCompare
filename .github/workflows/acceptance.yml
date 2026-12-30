@@ -55,3 +55,9 @@ jobs:
             echo "::notice::私人驗收題不在 git，這裡略過；合併前仍要在 Mac 跑一次 npm run acceptance"
           fi
           npm run acceptance
+
+      # 改了提示詞沒重考，在 PR 頁面跳提醒並列出上次分數（規則 1.20、8.23）。只比對版本，不叫 AI、不花錢。
+      # always()：驗收題就是因為沒重考而紅的時候，更要看得到這段寫了怎麼重考
+      - name: 提示詞重考提醒（npm run prompt-check）
+        if: always()
+        run: npm run prompt-check
