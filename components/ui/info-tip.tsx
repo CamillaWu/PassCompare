@@ -13,6 +13,8 @@ import { Info } from "lucide-react";
  */
 export function InfoTip({ label, children, align = "right" }: { label: string; children: React.ReactNode; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
+  // 滑過打開的才在移開時收：手機點一下後，瀏覽器會補一個「滑鼠移開」，點開的氣泡會馬上被關掉（2026-12-30）
+  const byHover = useRef(false);
   const btn = useRef<HTMLButtonElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; arrow: number } | null>(null);
@@ -39,7 +41,8 @@ export function InfoTip({ label, children, align = "right" }: { label: string; c
 
   return (
     <span className="relative inline-flex">
-      <button ref={btn} type="button" onClick={() => setOpen(true)} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+      <button ref={btn} type="button" onClick={() => setOpen(true)} onPointerEnter={e => { if (e.pointerType === "mouse") { byHover.current = true; setOpen(true); } }}
+        onPointerLeave={() => { if (byHover.current) { byHover.current = false; setOpen(false); } }}
         onFocus={e => { if (e.currentTarget.matches(":focus-visible")) setOpen(true); }} onBlur={() => setOpen(false)}
         className="p-1 -m-1 text-slate-400 hover:text-slate-600" aria-label={label} aria-expanded={open}>
         <Info className="w-3.5 h-3.5" />

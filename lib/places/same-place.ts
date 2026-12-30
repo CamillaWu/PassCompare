@@ -1,5 +1,5 @@
-import type { Attraction, SearchResults } from "../types/schema";
-import { attractionAliases } from "../algorithm/name-match";
+import type { Attraction, IncludedPlace, SearchResults } from "../types/schema";
+import { attractionAliases, normalizeName } from "../algorithm/name-match";
 import { coverageLabel } from "../recommend/pass-picks";
 import { amountText } from "../money";
 
@@ -77,6 +77,29 @@ export function matchAttraction(place: GooglePlace, attractions: Attraction[]): 
     .find(a => [a.name, ...attractionAliases(a)].some(n => similarToAttraction(place.name, n, a.cityName) >= SIMILAR));
   if (near) return near;
   return matchAttractionByName(place.name, attractions.filter(a => !a.location));
+}
+
+/** 同名的地點離登記的座標超過這個距離就不算（別的城市也有「考古博物館」） */
+const INCLUDED_NEAR_M = 1000;
+
+/**
+ * 搜到的是不是某張門票裡的其中一個地點（v3.39，規則 2.15）。
+ * 名稱只認完全相同，不用「像不像」：「舊新會堂」跟「克勞森會堂」在 100 公尺內、名稱有一半一樣，
+ * 但舊新會堂不在猶太博物館的門票裡，對錯會多算一張票
+ */
+export function matchIncludedPlace(place: { id?: string; name: string; lat?: number; lng?: number }, attractions: Attraction[]): { attraction: Attraction; site: IncludedPlace } | undefined {
+  const all = attractions.flatMap(attraction => (attraction.includedPlaces ?? []).map(site => ({ attraction, site })));
+  const byId = place.id ? all.find(x => x.site.googlePlaceIds?.includes(place.id!)) : undefined;
+  if (byId) return byId;
+  // 地點 ID 就是景點本身：不是裡面的某一個地點
+  if (place.id && attractions.some(a => a.googlePlaceIds?.includes(place.id!))) return undefined;
+  const target = normalizeName(place.name);
+  const hits = all.filter(({ attraction, site }) => {
+    if (![site.name, ...attractionAliases(site)].some(n => normalizeName(n) === target)) return false;
+    const at = site.location ?? attraction.location;
+    return !at || place.lat === undefined || place.lng === undefined || distM({ lat: place.lat, lng: place.lng }, at) <= INCLUDED_NEAR_M;
+  });
+  return hits.length === 1 ? hits[0] : undefined;
 }
 
 /**

@@ -13,11 +13,12 @@
  *   npm run extract:pipeline -- sheet hakodate     用最近一次讀取重產確認清單（不花錢）
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
+import { finalOf, isMonthRule } from "./decide";
 import { publishTolerates } from "./tolerate";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
-import { checkUnits, sourceTexts } from "./autocheck";
+import { adoptUnits, checkUnits, expandLineRange, sourceTexts } from "./autocheck";
 import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
 /**
@@ -359,6 +360,53 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "里斯本觀光局組合票", passName: "故事館＋鱈魚館", summary: "里斯本故事館、鱈魚歷史館。" },
   lis_pack2_cod_arch: { file: "visit-lisboa-pack-2-cod-arch.ts", exportName: "VISIT_LISBOA_PACK_2_COD_ARCH", id: "pass_ATT_LIS_PACK2B", cities: ["里斯本"], category: "attraction",
     groupName: "里斯本觀光局組合票", passName: "鱈魚館＋拱門", summary: "鱈魚歷史館、奧古斯塔拱門。" },
+  // ── 金澤（含加賀、能登、高岡、富山、五箇山・白川鄉；2026-12-30 接上，23 張，對話中讀兩次）──
+  kz_city_1day: { file: "kanazawa-city-1day.ts", exportName: "KANAZAWA_CITY_1DAY", id: "pass_TRN_KNZ_CITY1", cities: ["金澤"], category: "transport",
+    groupName: "金澤市內 1 日券", passName: "1 日", summary: "北鐵的城下町金澤周遊巴士、ふらっとバス、購物巴士當天不限次數，加北鐵電車金澤～上諸江、野町～新西金澤。均一區間內的其他路線巴士範圍只有地圖（不算錢）。不含燈光巴士與 IR 石川鐵道。" },
+  kz_tabiwa_kanazawa: { file: "kanazawa-tabiwa.ts", exportName: "KANAZAWA_TABIWA", id: "pass_ATT_KNZ_TABIWA", cities: ["金澤"], category: "attraction",
+    groupName: "金澤 tabiwa 通票", passName: "2 日", summary: "兼六園、成巽閣、金澤城菱櫓、懷華樓、野村家免費，加城下町金澤周遊巴士，連續 2 天。只能用手機 App 買。" },
+  kz_bunka_no_mori: { file: "kanazawa-bunka-no-mori.ts", exportName: "KANAZAWA_BUNKA_NO_MORI", id: "pass_ATT_KNZ_BUNKA", cities: ["金澤"], category: "attraction",
+    groupName: "文化之森通票", passName: "2 日", summary: "兼六園、金澤城菱櫓、縣立美術館、鈴木大拙館、野村家等 15 處免費，成巽閣、加賀本多博物館有折扣，連續 2 天，不含交通。" },
+  kz_museum_1day: { file: "kanazawa-museum-1day.ts", exportName: "KANAZAWA_MUSEUM_1DAY", id: "pass_ATT_KNZ_MUS1", cities: ["金澤"], category: "attraction",
+    groupName: "金澤市文化設施共通券", passName: "1 日", summary: "泉鏡花記念館、金箔工藝館、鈴木大拙館等 17 間市立館當天免費，縣立美術館等另 5 處有折扣，不含交通。" },
+  kz_museum_3day: { file: "kanazawa-museum-3day.ts", exportName: "KANAZAWA_MUSEUM_3DAY", id: "pass_ATT_KNZ_MUS3", cities: ["金澤"], category: "attraction",
+    groupName: "金澤市文化設施共通券", passName: "3 日", summary: "泉鏡花記念館、金箔工藝館、鈴木大拙館等 17 間市立館免費，縣立美術館等另 5 處有折扣，連續 3 天，不含交通。" },
+  kz_kenrokuen_plus1: { file: "kenrokuen-plus1.ts", exportName: "KENROKUEN_PLUS1", id: "pass_ATT_KNZ_KENPLUS1", cities: ["金澤"], category: "attraction",
+    groupName: "兼六園＋1", passName: "2 日", summary: "兼六園，加金澤城菱櫓、縣立美術館等 6 處任選 1 處，連續 2 天。" },
+  kz_gokayama_shirakawago: { file: "gokayama-shirakawago.ts", exportName: "GOKAYAMA_SHIRAKAWAGO", id: "pass_TRN_KNZ_GOKASHIRA", cities: ["高岡", "五箇山・白川鄉"], category: "transport",
+    groupName: "世界遺產巴士自由券", passName: "五箇山・白川鄉", summary: "加越能巴士高岡～五箇山～白川鄉，連續 2 天不限次數。" },
+  kz_gokayama: { file: "gokayama-free.ts", exportName: "GOKAYAMA_FREE", id: "pass_TRN_KNZ_GOKA", cities: ["高岡", "五箇山・白川鄉"], category: "transport",
+    groupName: "世界遺產巴士自由券", passName: "五箇山", summary: "加越能巴士高岡～五箇山，連續 2 天不限次數，不到白川鄉。" },
+  kz_nanto_sekaiisan: { file: "nanto-kanazawa-world-heritage.ts", exportName: "NANTO_KANAZAWA_WORLD_HERITAGE", id: "pass_TRN_KNZ_NANTOWH", cities: ["金澤", "高岡", "五箇山・白川鄉"], category: "transport",
+    groupName: "南礪・金澤自由券", passName: "＋世界遺產巴士", summary: "南礪金澤線巴士（金澤～城端），加世界遺產巴士（高岡～五箇山～白川鄉），連續 3 天不限次數。" },
+  kz_nanto_kanazawa: { file: "nanto-kanazawa.ts", exportName: "NANTO_KANAZAWA", id: "pass_TRN_KNZ_NANTO", cities: ["金澤", "五箇山・白川鄉"], category: "transport",
+    groupName: "南礪・金澤自由券", passName: "2 日", summary: "南礪金澤線巴士（金澤～井波～城端），連續 2 天不限次數。" },
+  kz_ir_kurikara: { file: "ir-ishikawa-kurikara-1day.ts", exportName: "IR_ISHIKAWA_KURIKARA_1DAY", id: "pass_RAIL_KNZ_IRKUR", cities: ["金澤"], category: "transport",
+    groupName: "IR 石川鐵道 1 日券", passName: "金澤～俱利伽羅", summary: "金澤到津幡、俱利伽羅當天不限次數；只有週末、假日與指定期間能用。" },
+  kz_ir_daishoji: { file: "ir-ishikawa-daishoji-1day.ts", exportName: "IR_ISHIKAWA_DAISHOJI_1DAY", id: "pass_RAIL_KNZ_IRDAI", cities: ["金澤", "加賀"], category: "transport",
+    groupName: "IR 石川鐵道 1 日券", passName: "大聖寺～金澤", summary: "金澤到小松、加賀溫泉、大聖寺當天不限次數；只有週末、假日與指定期間能用。" },
+  kz_ir_all: { file: "ir-ishikawa-all-1day.ts", exportName: "IR_ISHIKAWA_ALL_1DAY", id: "pass_RAIL_KNZ_IRALL", cities: ["金澤", "加賀"], category: "transport",
+    groupName: "IR 石川鐵道 1 日券", passName: "全線", summary: "大聖寺～金澤～俱利伽羅全線當天不限次數；只有週末、假日與指定期間能用。" },
+  kz_ainokaze_ir_1day: { file: "ainokaze-ir-1day.ts", exportName: "AINOKAZE_IR_1DAY", id: "pass_RAIL_KNZ_AIIR1", cities: ["金澤", "高岡", "富山"], category: "transport",
+    groupName: "愛之風・IR 1 日券", passName: "1 日", summary: "金澤～高岡～富山～越中宮崎的普通車當天不限次數；只有週末、假日與指定期間能用，不含新幹線。" },
+  kz_hokuriku_3ken_2day: { file: "hokuriku-3ken-2day.ts", exportName: "HOKURIKU_3KEN_2DAY", id: "pass_RAIL_KNZ_3KEN2", cities: ["金澤", "加賀", "高岡", "富山"], category: "transport",
+    groupName: "北陸三縣 2 日券", passName: "2 日", summary: "敦賀～福井～金澤～富山～越中宮崎的普通車，連續 2 天不限次數；只有指定日期能用，不含新幹線。" },
+  kz_hokuriku_odekake: { file: "hokuriku-odekake-tabiwa.ts", exportName: "HOKURIKU_ODEKAKE_TABIWA", id: "pass_RAIL_KNZ_ODEKAKE", cities: ["金澤", "加賀", "能登", "高岡", "富山"], category: "transport",
+    groupName: "北陸 tabiwa 通票", passName: "1 日", summary: "北陸三縣的 JR 在來線、IR 石川、愛之風富山、福井 Hapi-Line 普通車當天不限次數，不含新幹線。要提前買。" },
+  kz_kanazawa_noto: { file: "kanazawa-noto-tabiwa.ts", exportName: "KANAZAWA_NOTO_TABIWA", id: "pass_RAIL_KNZ_NOTO", cities: ["金澤", "能登"], category: "transport",
+    groupName: "金澤能登 tabiwa 通票", passName: "2 日", summary: "金澤～七尾～和倉溫泉～穴水的普通車，加奧能登的北鐵能登巴士，連續 2 天不限次數；特急要另付特急券。" },
+  kz_toyama_2day: { file: "toyama-2day-tabiwa.ts", exportName: "TOYAMA_2DAY_TABIWA", id: "pass_TRN_KNZ_TOYAMA2", cities: ["高岡", "富山"], category: "transport",
+    groupName: "富山周遊 2 日券", passName: "2 日", summary: "富山市電、萬葉線、JR 冰見線與城端線、富山～高岡普通車，連續 2 天不限次數。" },
+  kz_hokuriku_area_pass: { file: "hokuriku-area-pass.ts", exportName: "HOKURIKU_AREA_PASS", id: "pass_RAIL_KNZ_HAP4", cities: ["金澤", "加賀", "能登", "高岡", "富山"], category: "transport",
+    groupName: "Hokuriku Area Pass", passName: "4 日", summary: "外國旅客專用：北陸新幹線敦賀～金澤～富山～黑部宇奈月溫泉自由座，加範圍內 JR 在來線，連續 4 天。在來線與 JR 巴士的範圍只有地圖（不算錢）。" },
+  kz_canbus_1day: { file: "kaga-canbus-1day.ts", exportName: "KAGA_CANBUS_1DAY", id: "pass_TRN_KNZ_CANBUS1", cities: ["加賀"], category: "transport",
+    groupName: "加賀周遊巴士 CAN BUS", passName: "1 日", summary: "山線、海線、小松機場線當天不限次數，加賀溫泉站出發。" },
+  kz_kaga_passport_bus: { file: "kaga-onsen-passport-bus.ts", exportName: "KAGA_ONSEN_PASSPORT_BUS", id: "pass_ATT_KNZ_KAGABUS", cities: ["加賀"], category: "attraction",
+    groupName: "加賀溫泉鄉護照", passName: "含 CAN BUS", summary: "山代、山中、片山津等地 22 處任選 3 處，加 CAN BUS 1 日券。" },
+  kz_takaoka_wide: { file: "takaoka-wide.ts", exportName: "TAKAOKA_WIDE", id: "pass_TRN_KNZ_TAKAOKA", cities: ["高岡"], category: "transport",
+    groupName: "高岡 Wide 自由券", passName: "1 日", summary: "加越能巴士新高岡站～高岡站～金屋、雨晴海岸，加萬葉線高岡站～吉久，當天不限次數。" },
+  kz_toyama_tram_bus: { file: "toyama-tram-bus-1day.ts", exportName: "TOYAMA_TRAM_BUS_1DAY", id: "pass_TRN_KNZ_TOYTB1", cities: ["富山"], category: "transport",
+    groupName: "富山市電 1 日券", passName: "市電＋巴士", summary: "富山市電、富山港線、地鐵電鐵富山～南富山當天不限次數；路線巴士的範圍只有地圖（不算錢）。" },
   bcn_card_48h: { file: "barcelona-card-48h.ts", exportName: "BARCELONA_CARD_48H", id: "pass_ATT_BCN_BC48", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
     groupName: "Barcelona Card（含交通）", passName: "48 小時（2 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 2 個日曆天。目前只賣到 2026-12-31。" },
   bcn_card_72h: { file: "barcelona-card-72h.ts", exportName: "BARCELONA_CARD_72H", id: "pass_ATT_BCN_BC72", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
@@ -750,6 +798,8 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "Enoshima-Kamakura Freepass", passName: "藤澤出發", summary: "江之電全線，加江之島鎌倉區小田急，1 天；區內小田急路線原文沒列。" },
   km_noriorikun: { file: "enoden-noriorikun.ts", exportName: "ENODEN_NORIORIKUN", id: "pass_TRN_KMK_NORIORI", cities: ["鎌倉"], category: "transport",
     groupName: "江之電一日券（のりおりくん）", passName: "1 日", summary: "江之電全線當天無限搭，沿線設施有優惠。" },
+  km_kankyo_tegata: { file: "kamakura-kankyo-tegata.ts", exportName: "KAMAKURA_KANKYO_TEGATA", id: "pass_TRN_KMK_TEGATA", cities: ["鎌倉"], category: "transport",
+    groupName: "鎌倉環境手形（鎌倉フリー環境手形）", passName: "1 日", summary: "江之電鎌倉～長谷，加鎌倉站東口往北鎌倉、淨明寺、大塔宮、大佛前、名越 5 個方向的京急巴士與江之電巴士，購買當天無限搭；往江之島要另付。" },
   kg_fuji_hakone: { file: "fuji-hakone-pass.ts", exportName: "FUJI_HAKONE_PASS", id: "pass_TRN_KGC_FUJIHAKONE", cities: ["東京", "箱根", "河口湖"], region: "東京＋箱根＋富士山", category: "transport",
     groupName: "Fuji Hakone Pass", passName: "3 日", summary: "新宿⇔小田原小田急、箱根周遊交通、富士急電車與指定巴士，連續 3 天；新宿⇔大月 JR、高速巴士要另付；兩區巴士只寫指定區域。" },
   kg_jr_tokyo_wide: { file: "jr-tokyo-wide.ts", exportName: "JR_TOKYO_WIDE", id: "pass_RAIL_TYO_JRWIDE3", cities: ["東京", "鎌倉", "河口湖"], region: "關東", category: "transport",
@@ -1169,7 +1219,7 @@ function writeSheet(key: string, dir: string) {
 function check(key: string, dir: string) {
   const ok = ["1", "2"].map(t => JSON.parse(readFileSync(join(dir, `read-${t}.json`), "utf8"))).filter(r => !r.error);
   if (!ok.length) { console.log("兩次都不合格，原始輸出在", dir); return; }
-  const units = checkUnits(ok[0].parsed, ok[1]?.parsed, sourceTexts(key), ITEMS);
+  const units = checkUnits(ok[0].parsed, ok[1]?.parsed, sourceTexts(key), ITEMS, TICKETS[key].name);
   const pass = units.filter(u => u.passed), fail = units.filter(u => !u.passed);
   const out = [
     `# 檢查結果：${TICKETS[key].name}`, ``,
@@ -1235,7 +1285,7 @@ ${list}
   for (const [i, u] of units.entries()) {
     const v = res.find(x => x.id === i);
     u.ai = v ?? { supported: "unclear", why: "AI 沒回這條" };
-    u.final = u.passed && u.ai.supported === "yes" ? "算進排名" : "不確定（待回答）";
+    u.final = finalOf(u, u.ai.supported);
   }
   writeFileSync(unitsFile, JSON.stringify(units, null, 2));
   const ok = units.filter(u => u.final === "算進排名"), q = units.filter(u => u.final !== "算進排名");
@@ -1362,7 +1412,7 @@ function publish(key: string) {
   const ov: any[] = existsSync(ovFile) ? JSON.parse(readFileSync(ovFile, "utf8")).rules ?? [] : [];
   const aliasDict: Record<string, string[]> = JSON.parse(readFileSync(join(ROOT, "scripts/extract/operator-aliases.json"), "utf8"));
 
-  const result = JSON.parse(JSON.stringify(a));
+  const result = adoptUnits(a, units);
   const tc = result.transportCoverage ?? { rules: [], exclusions: [] };
   const log: string[] = [];
   const pick = (field: string) => field === "rules" ? (tc.rules ??= []) : field === "exclusions" ? (tc.exclusions ??= []) : (result.coverage ??= []);
@@ -1425,12 +1475,9 @@ function publish(key: string) {
     const out: any[] = [];
     let n = 0;
     for (const l of r.scope.lines) {
-      const body = String(l.nameInTerms).replace(/^lines?\s+/i, "").trim();
-      if (!/^\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*$/.test(body) || !/[-,]/.test(body)) { out.push(l); continue; }
-      for (const part of body.split(",")) {
-        const [a, b] = part.split("-").map(x => Number(x.trim()));
-        for (let k = a; k <= (b ?? a); k++) out.push({ nameInTerms: String(k) });
-      }
+      const each = expandLineRange(l.nameInTerms);
+      if (!each) { out.push(l); continue; }
+      out.push(...each.map(nameInTerms => ({ nameInTerms })));
       n++;
     }
     if (n) { r.scope.lines = out; log.push(`路線範圍拆成一條一條：${(r.operators ?? []).map((o: any) => o.nameInTerms).join("、")}（共 ${out.length} 條）`); }
@@ -1487,20 +1534,12 @@ function publish(key: string) {
   if (units.some(startUnverified)) { delete result.startTrigger; log.push("起算方式：讀到的值沒通過檢查，留空（不影響金額）"); }
   // 條款寫「N 個月」、AI 照讀條款規則填最短天數（1 個月＝28 天，prompt 寫的換算）：程式找不到 28、AI 核對說原文是「1 個月」。
   // 這是我們自己訂的換算（寧可少算一兩天），不是讀錯，所以放行（瑞士 Flex、半價卡，2026-12-09）
-  const MONTH_DAYS: Record<number, number> = { 28: 1, 59: 2, 89: 3, 120: 4, 150: 5, 181: 6, 365: 12 };
-  const monthRule = (u: any) => {
-    if (u.field !== "validity") return false;
-    const n = u.value?.type === "flexible_days" ? u.value.withinDays : u.value?.days;
-    const m = MONTH_DAYS[n];
-    const quotes = JSON.stringify(u.evidence ?? []).toLowerCase();
-    return !!m && (m === 12 ? /1 year|one year|12 months/.test(quotes) : new RegExp(`(${m}|${["", "one", "two", "three", "four", "five", "six"][m]}) months?`).test(quotes));
-  };
-  if (units.some(u => monthRule(u) && u.final !== "算進排名")) log.push("效期：條款寫「N 個月」，照讀條款規則取最短天數（1 個月＝28 天）");
+  if (units.some(isMonthRule)) log.push("效期：條款寫「N 個月」，照讀條款規則取最短天數（1 個月＝28 天）");
   // 效期由 Camilla 決定（validityDecided）：放行，效期換成她決定的值。同系列的變體看代表那張的設定
   const decided = OUTPUT[src]?.validityDecided;
   const decidedRule = (u: any) => !!decided && u.field === "validity";
   if (decided) { result.validity = decided.value; if (!cfg.variantOf) log.push(`效期：${decided.note}`); }
-  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !startUnverified(u) && !monthRule(u) && !decidedRule(u) && !confirmed(u));
+  const bad = units.filter(u => ["price", "validity", "startTrigger", "usableOn"].includes(u.field) && u.final !== "算進排名" && !startUnknown(u) && !startUnverified(u) && !isMonthRule(u) && !decidedRule(u) && !confirmed(u));
   if (bad.length) { console.log(`還不能上線：${bad.map(u => u.label).join("、")} 沒通過檢查`); process.exit(1); }
 
   const { pass, error } = toPass(src, result);

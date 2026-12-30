@@ -57,7 +57,7 @@ export default function TermsPage() {
         <p>本站判斷「這一站在不在通票的範圍內」時，用到下列公開的邊界資料：</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>日本的市區町村與都道府縣邊界：出處為<Ext href="https://nlftp.mlit.go.jp/ksj/">國土交通省「國土數值情報（行政區域資料）」</Ext>，經 <Ext href="https://github.com/smartnews-smri/japan-topography">SmartNews Media Research Institute japan-topography</Ext> 簡化，本站再合併、簡化並把海岸線往外推後使用。</li>
-          <li>日本 JR 區域票的範圍，以及通票有效區間的車站清單：出處為<Ext href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html">國土交通省「國土數值情報（鐵道資料）」</Ext>，本站依各票官方範圍圖挑出範圍內的車站，再把車站周圍畫成一塊範圍、或列成車站清單後使用。</li>
+          <li>日本 JR 區域票的範圍，以及通票有效區間的車站清單：出處為<Ext href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html">國土交通省「國土數值情報（鐵道資料）」</Ext>與<Ext href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P11-2022.html">「國土數值情報（バス停留所資料）」</Ext>，本站依各票官方範圍圖或官網寫的區間挑出範圍內的車站與巴士站，再把車站周圍畫成一塊範圍、或列成車站清單後使用。</li>
           {/* 2026-12-16：日本景點到達路線的下車站座標也用國土數值情報（規約要求標出處、註明加工）；Google 條款不准存座標所以不用 Google */}
           <li>日本景點到達路線的下車站位置：出處為<Ext href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html">國土交通省「國土數值情報（鐵道資料）」</Ext>與<Ext href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P11-2022.html">「國土數值情報（バス停留所資料）」</Ext>，本站依業者與站名挑出車站、巴士站，同名的幾個點取平均後使用。</li>
           <li>德國的邦界、布達佩斯與布拉格的市界：<Ext href="https://www.naturalearthdata.com/">Natural Earth</Ext>（公有領域）。</li>

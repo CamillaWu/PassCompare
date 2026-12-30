@@ -1,8 +1,13 @@
 "use client";
 
+import { freeTicketItems, plainName, ticketKey, ticketNameOf } from "@/lib/itinerary/shared-ticket";
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { SearchResults, CompareResponse, CONTRACT_VERSION, ItineraryDay, type CompareRequest, type ItineraryItem, type LegInput, type Lodging, type ResidencyZone } from "@/lib/types/schema";
-import { bestPlan, comparePlans } from "@/lib/algorithm/pricing-engine";
+import { pickGoals, totalText, viewedPlan, type PlanView } from "@/lib/recommend/goals";
+import { applyPicks, buildLegViews, legKeys, optionKey } from "@/lib/recommend/leg-view";
+import type { LegViewShown } from "@/components/features/legs/leg-choice";
+import { TripMenu } from "./trip-menu";
+import { bestPlan, compareCheapest, comparePlans } from "@/lib/algorithm/pricing-engine";
 import type { CompareDone, CompareJob } from "@/lib/algorithm/compare-worker";
 import { aiNoteOf, ResourceCard, stripAiNote, type ResourceData } from "@/components/features/discovery/resource-card";
 import { PassSeriesCard } from "@/components/features/discovery/pass-series-card";
@@ -80,13 +85,19 @@ interface EngineInput {
   hasItems: boolean;
   unscheduled: ItineraryItem[];
   residency?: ResidencyZone;
+  /** 旅客自己選的車（路段鍵 → 走法鍵） */
+  picks: Record<string, string>;
 }
 type Segment = EngineInput["segments"][number];
-interface Comparison { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse }
+interface Comparison { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse;
+  /** 這次比價用的路段（跟引擎的編號對得上），行程欄要標每種車的票價與通票 */
+  legs: LegInput[];
+  /** 另外三個方案還在算 */
+  partial: boolean }
 
 /** 把畫面上的行程整理成每一段要丟給引擎的輸入。跟算分開，算的那一步才能搬到背景執行緒 */
 function prepareComparisons(input: EngineInput): { sg: Segment; request: CompareRequest }[] {
-  const { segments, legsByGroup, startDate, hasItems, unscheduled, residency } = input;
+  const { segments, legsByGroup, startDate, hasItems, unscheduled, residency, picks } = input;
   if (!hasItems) return [];
   return segments.filter(sg => sg.days.some(d => d.items.length)).map(sg => {
     const i = segments.indexOf(sg);
@@ -96,7 +107,7 @@ function prepareComparisons(input: EngineInput): { sg: Segment; request: Compare
       ...d,
       items: d.items.map(it => (it.type === "custom" && it.price !== undefined ? { ...it, price: Math.round(it.price * rate(d.dayIndex)! * 100) / 100 } : it)),
     })) : sg.days;
-    const legs = (legsByGroup[i] ?? []).map(l => (rate(l.dayIndex) === undefined ? l : {
+    const legs = applyPicks(legsByGroup[i] ?? [], picks).map(l => (rate(l.dayIndex) === undefined ? l : {
       ...l,
       options: l.options.map(o => (o.fare === undefined ? o : { ...o, fare: Math.round(o.fare * rate(l.dayIndex)! * 100) / 100 })),
     }));
@@ -114,15 +125,23 @@ function prepareComparisons(input: EngineInput): { sg: Segment; request: Compare
   });
 }
 
-/** 引擎算出來的結果包成畫面要的樣子。沒給 outputs 就當場算（第一次打開頁面、背景執行緒不能用時） */
-function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, outputs?: CompareDone["outputs"]): Comparison[] {
+/** 一段路有哪些走法。路線重查後走法變了，上一次的「換車」選項就不能沿用 */
+const optionsKey = (v: Pick<LegViewShown, "options">) => v.options.map(o => `${o.label}/${o.minutes}`).join("|");
+
+/**
+ * 引擎算出來的結果包成畫面要的樣子。沒給 outputs 就當場算（第一次打開頁面、背景執行緒不能用時）。
+ * partial：只有主結果，最省時間、折衷、你選的之後再補
+ */
+function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, partial: boolean, outputs?: CompareDone["outputs"]): Comparison[] {
   return prepared.map(({ sg, request }, k) => {
-    const { results, assumptions, hints } = outputs?.[k] ?? comparePlans(request);
+    const { results, assumptions, hints, alternatives, legSupport } = outputs?.[k] ?? (partial ? compareCheapest : comparePlans)(request);
     return {
       name: sg.name,
       days: segmentDayLabel(sg),
       currency: sg.data.locationInfo.currencyCode,
       data: sg.data,
+      legs: request.legs ?? [],
+      partial,
       response: {
         meta: {
           contract_version: CONTRACT_VERSION,
@@ -134,6 +153,8 @@ function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, outp
         comparisonResults: results,
         assumptions,
         hints,
+        alternatives,
+        legSupport,
       },
     };
   });
@@ -321,7 +342,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 行程卡片顯示票券名稱，不顯示 id
   const ticketNames = useMemo(() => {
     const m: Record<string, string> = {};
-    for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) for (const t of a.ticketOptions) m[t.id] = `${a.name.replace(/\s*\(.*\)$/, "")}　${t.name}`;
+    for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) for (const t of a.ticketOptions) {
+      m[t.id] = `${a.name.replace(/\s*\(.*\)$/, "")}　${t.name}`;
+      // 門票裡的其中一個地點（v3.39）：行程照旅客搜的名字寫，不改成博物館
+      for (const s of a.includedPlaces ?? []) m[ticketKey({ refId: t.id, siteId: s.id })] = plainName(s.name);
+    }
     return m;
   }, [currentData, segments]);
 
@@ -334,11 +359,18 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       const official = attractionLink(a)?.url;
       for (const t of a.ticketOptions) {
         if (m[t.id]) continue;
-        m[t.id] = { price: t.price, currency: d.locationInfo.currencyCode, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
+        m[t.id] = { attraction: plainName(a.name), price: t.price, currency: d.locationInfo.currencyCode, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
+        for (const s of a.includedPlaces ?? []) m[ticketKey({ refId: t.id, siteId: s.id })] = { ...m[t.id], mapsUrl: googleMapsSearchUrl(plainName(s.name)) };
       }
     }
     return m;
   }, [currentData, segments]);
+
+  // 同一張門票的第二個地點起寫「不另收」（v3.39）：跟引擎同一套判斷
+  const freeTickets = useMemo(() => {
+    const byTicket = new Map([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions).flatMap(a => a.ticketOptions.map(t => [t.id, a] as const)));
+    return freeTicketItems(itineraryDays, id => byTicket.get(id));
+  }, [currentData, segments, itineraryDays]);
 
   // 出發日期選填（契約 v3 決定 1）。有填才檢查限定日的票
   const [startDate, setStartDate] = useState<string>("");
@@ -481,7 +513,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     if (r) localStorage.setItem(RESIDENCY_KEY, r); else localStorage.removeItem(RESIDENCY_KEY);
     setResidencyState(r);
   };
-  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems, unscheduled, residency }), [segments, legsByGroup, startDate, hasItems, unscheduled, residency]);
+  // 旅客在行程欄自己選的車（決定 104）。只留在這次開著的頁面、不跟行程一起存：
+  // 路線是 Google、NAVITIME 即時查的，條款不准存，重開時班次也可能不一樣
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  // 每一段正在看哪個方案：行程欄亮哪種車、下面顯示哪個方案，兩邊用同一份才會連動
+  const [views, setViews] = useState<Record<string, PlanView>>({});
+  const engineInput = useMemo(() => ({ segments, legsByGroup, startDate, hasItems, unscheduled, residency, picks }), [segments, legsByGroup, startDate, hasItems, unscheduled, residency, picks]);
   const [paintedInput, setPaintedInput] = useState(engineInput);
   useEffect(() => {
     // requestAnimationFrame 在下一次畫面更新前執行，裡面再排 setTimeout，就一定在畫面更新之後
@@ -492,17 +529,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 比價在背景執行緒算（2026-12-12 Camilla 選乙）：倫敦、香港行程排滿時一次要好幾秒，在畫面這條算會整頁卡住。
   // 第一次（伺服器端與剛打開頁面）照舊直接算：那時行程很小，而且這樣打開頁面就有結果、不會先閃一下空白。
   // 之後每次改動丟給背景算，算的期間結果區留著上一次的；又改了就把還在算的那次丟掉，只算最後一次。
-  const [computed, setComputed] = useState(() => ({ input: paintedInput, comparisons: finishComparisons(prepareComparisons(paintedInput)) }));
+  const [computed, setComputed] = useState(() => ({ input: paintedInput, comparisons: finishComparisons(prepareComparisons(paintedInput), true), partial: true }));
+  // 主結果與補算會連著回來兩次；補算回來前這個 effect 不能因為 computed 變了又重丟一次，所以從 ref 讀
+  const computedRef = useRef(computed);
+  computedRef.current = computed;
   const workerRef = useRef<Worker | null>(null);
   const jobId = useRef(0);
   const busy = useRef(false);
   useEffect(() => () => { workerRef.current?.terminate(); workerRef.current = null; }, []);
   useEffect(() => {
-    if (paintedInput === computed.input) return;
+    // 第一次在畫面這條只算了主結果，也要丟給背景補另外三個方案
+    if (paintedInput === computedRef.current.input && !computedRef.current.partial) return;
     const prepared = prepareComparisons(paintedInput);
     const id = ++jobId.current;
     // 背景執行緒開不起來或中途出錯（很舊的瀏覽器、程式檔載入失敗）就退回在畫面這條算：慢，但一定有結果
-    const inline = () => { if (id === jobId.current) setComputed({ input: paintedInput, comparisons: finishComparisons(prepared) }); };
+    const inline = () => { if (id === jobId.current) setComputed({ input: paintedInput, comparisons: finishComparisons(prepared, false), partial: false }); };
     if (!prepared.length || typeof Worker === "undefined") { inline(); return; }
     // 上一次還沒算完才整條關掉重開：背景執行緒一次只能算一件事，不關的話新的要排在舊的後面等。
     // 閒著的就留著重複用，省掉每次重開、重新載入引擎的時間
@@ -515,15 +556,72 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     const worker = w;
     worker.onmessage = (e: MessageEvent<CompareDone>) => {
       if (e.data.id !== jobId.current) return;
-      busy.current = false;
-      setComputed({ input: paintedInput, comparisons: finishComparisons(prepared, e.data.outputs) });
+      if (!e.data.partial) busy.current = false;
+      setComputed({ input: paintedInput, comparisons: finishComparisons(prepared, e.data.partial, e.data.outputs), partial: e.data.partial });
     };
     worker.onerror = () => { worker.terminate(); if (workerRef.current === worker) workerRef.current = null; busy.current = false; inline(); };
     busy.current = true;
     const job: CompareJob = { id, requests: prepared.map(x => x.request) };
     worker.postMessage(job);
-  }, [paintedInput, computed.input]);
+  }, [paintedInput]);
   const comparisons = computed.comparisons;
+
+  // ---------- 選較快的車（規則 5.16、5.17，決定 104） ----------
+  // 每次改行程或換車，都會先回來一份只有最省錢的結果。這時還不知道較快的方案搭什麼車，先沿用上一次的選項，
+  // 不然「換車」按鈕會消失一下，開著的小視窗跟著被關掉
+  const lastChoices = useRef<Record<string, { options: string; choices: LegViewShown["choices"] }>>({});
+  const legViews = useMemo(() => Object.assign({}, ...comparisons.map(c => {
+    const goals = pickGoals(c.response.comparisonResults, c.response.alternatives);
+    if (!goals) return {};
+    const plan = viewedPlan(goals, c.response.comparisonResults, views[c.name]).plan;
+    // 較快的方案還在算時，引擎先拿最省錢頂著，不能標成「最省時間」
+    const own = buildLegViews({ legs: c.legs, plan, goals: { ...goals, ...(c.partial ? { fast: undefined } : {}) }, support: c.response.legSupport, data: c.data });
+    let pending = false;
+    const shown = Object.entries(own).map(([k, fresh]) => {
+      const last = lastChoices.current[k];
+      const v = c.partial && last?.options === optionsKey(fresh) ? { ...fresh, choices: last.choices } : fresh;
+      // 剛點完、新結果還沒算好時，先亮旅客點的那種車，不然會先跳回舊的再跳過去
+      const mine = views[c.name]?.goal === "custom" ? picks[k] : undefined;
+      const leg = mine === undefined ? undefined : c.legs[legKeys(c.legs).indexOf(k)];
+      const at = leg ? leg.options.findIndex(o => optionKey(o) === mine) : -1;
+      const v2 = at < 0 || at === v.selected ? v : { options: v.options, choices: v.choices, coveredBy: [], singleCheaper: false, selected: at };
+      if (v2 !== v) pending = true;
+      return [k, v2] as const;
+    });
+    // 小視窗下面的整趟總價：還有一段沒跟上就先不寫，舊的金額會讓人以為換車不影響價錢
+    const trip = pending ? {} : { trip: plan };
+    return Object.fromEntries(shown.map(([k, v]) => [k, { ...v, ...trip, currency: c.currency }]));
+  })) as Record<string, LegViewShown>, [comparisons, views, picks]);
+
+  useEffect(() => {
+    for (const c of comparisons) {
+      if (c.partial) continue;
+      for (const k of legKeys(c.legs)) {
+        const v = legViews[k];
+        if (v) lastChoices.current[k] = { options: optionsKey(v), choices: v.choices };
+      }
+    }
+  }, [comparisons, legViews]);
+
+  /** 旅客換了一段的車：沒改的段照正在看的方案，一起記下來，「你選的」才是一份完整的買法 */
+  const pickOption = useCallback((legKey: string, option: number) => {
+    const c = comparisons.find(x => legKeys(x.legs).includes(legKey));
+    if (!c) return;
+    const next: Record<string, string> = {};
+    legKeys(c.legs).forEach((k, i) => {
+      const o = k === legKey ? option : legViews[k]?.selected;
+      const picked = o === undefined ? undefined : c.legs[i].options[o];
+      if (picked) next[k] = optionKey(picked);
+    });
+    setPicks(prev => ({ ...prev, ...next }));
+    setViews(prev => ({ ...prev, [c.name]: { goal: "custom", picked: null } }));
+  }, [comparisons, legViews]);
+  const customShown = comparisons.some(c => views[c.name]?.goal === "custom");
+  const resetPicks = useCallback(() => {
+    setPicks({});
+    setViews(prev => Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, v.goal === "custom" ? { goal: "cheap" as const, picked: null } : v])));
+  }, []);
+  const setView = (name: string) => (v: PlanView) => setViews(prev => ({ ...prev, [name]: v }));
   // 超過半秒還沒算好才顯示「重新比價中」：大部分地區不到半秒，每改一下就閃一次字反而干擾
   const [comparing, setComparing] = useState(false);
   useEffect(() => {
@@ -537,11 +635,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 少了它收到「價格不對」也查不出是哪個結果。金額用當地貨幣，不跟著畫面切成台幣，查官網才對得上
   const feedbackResult = useMemo(() => comparisons.map(c => {
     const best = bestPlan(c.response.comparisonResults);
-    return `${c.name}（${c.days}）：最省錢＝${best?.planName ?? "算不出"} ${best ? formatMoney(best.price_total, c.currency) : ""}`;
+    return `${c.name}（${c.days}）：最省錢＝${best?.planName ?? "算不出"} ${best ? totalText(best, n => formatMoney(n, c.currency)) : ""}`;
   }).join("\n"), [comparisons]);
   // 行程只附名稱與順序（使用者勾了才送）：不附住宿、座標、時間，夠重現比價就好
   const feedbackTrip = useMemo(() => itineraryDays.map(d => {
-    const names = d.items.flatMap(it => it.type === "ticket" ? [ticketNames[it.refId]?.split("　")[0] ?? "門票"]
+    const names = d.items.flatMap(it => it.type === "ticket" ? [ticketNameOf(it, ticketNames)?.split("　")[0] ?? "門票"]
       : it.type === "place" || it.type === "custom" ? [it.name] : []);
     return `第 ${d.dayIndex} 天：${names.join("、") || "（沒有地點）"}`;
   }).join("\n"), [itineraryDays, ticketNames]);
@@ -891,11 +989,6 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   );
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
   const [expanded, setExpanded] = useState<string | null>(null);
-  // 手機存檔說明關掉後記在瀏覽器，下次不再出現（2026-12-07 Camilla 選甲）。掛載後才讀，避免伺服器與瀏覽器畫的不一樣
-  const NOTE_KEY = "passcompare:save-note-closed";
-  const [noteClosed, setNoteClosed] = useState(false);
-  useEffect(() => { setNoteClosed(localStorage.getItem(NOTE_KEY) === "1"); }, []);
-  const closeNote = () => { localStorage.setItem(NOTE_KEY, "1"); setNoteClosed(true); };
   // 手機的返回鍵／返回手勢要回到比價結果，不是離開網站（2026-12-07 Camilla 選甲：完整比較回不去）。
   // 打開時在瀏覽紀錄多放一筆，按返回或「‹ 比價結果」都走 history.back()，由 popstate 統一關掉
   const openFull = (name: string) => {
@@ -986,7 +1079,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     const first = onlyCold ? undefined : comparisons[0];
     const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
     if (!first || !best) return "";
-    return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${fmtFor(first.currency)(best.price_total)}（${best.planName}）`;
+    return `${comparisons.length > 1 ? `${first.name} ` : ""}最省錢 ${totalText(best, fmtFor(first.currency))}（${best.planName}）`;
   })();
 
   return (
@@ -1009,7 +1102,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     <div className="max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:h-[100dvh] max-lg:z-30 max-lg:flex max-lg:flex-col max-lg:bg-background lg:grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:gap-6 h-auto">
       
       {/* 左：找地點 */}
-      <div className={`min-w-0 max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 lg:h-[calc(100vh-8rem)] space-y-4 overflow-y-auto lg:pr-4 pb-6 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
+      {/* 桌機高度跟著右邊的行程欄（h-0 不撐高這一列、min-h-full 再填滿），兩欄底部才對齊。
+          以前左欄固定用畫面高度算，視窗矮的時候右欄比較高，左欄會短一截（2026-12-30 Camilla） */}
+      <div className={`min-w-0 max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 lg:h-0 lg:min-h-full space-y-4 overflow-y-auto lg:pr-4 pb-6 lg:pb-20 scrollbar-hide lg:flex flex-col ${mobileTab === "find" ? "flex" : "hidden"}`}>
         <div className="sticky top-0 bg-background z-10 py-2 space-y-2 border-b pb-4 mb-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
                 加入要去的地方
@@ -1168,12 +1263,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                     key={`series-${series.passes[0].id}`}
                                     series={series}
                                     describe={p => stripAiNote(p.rawTerms)}
+                                    currency={viewData.locationInfo.currencyCode}
                                     formatPrice={p => fmtFor(p.currency ?? viewData.locationInfo.currencyCode)(p.price)}
                                 />
                             ) : (
                                 <ResourceCard
                                     key={series.passes[0].id}
                                     data={{ kind: "pass", pass: series.passes[0] }}
+                                    currency={viewData.locationInfo.currencyCode}
                                     currencySymbol={viewData.locationInfo.currencySymbol}
                             // 通票用別的貨幣標價（v3.25，決定 61，例 Klook Pass 澳門標港幣）：清單照原文貨幣寫，比價時才換
                             formatPrice={fmtFor(series.passes[0].currency ?? viewData.locationInfo.currencyCode)}
@@ -1192,8 +1289,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 右：行程 */}
       {/* 行程區至少 600 高（2026-12-02 Camilla 選丙：筆電螢幕矮時一次只看得到一個地點）。
           欄的高度是「一個螢幕」與「上方＋600」取大的，螢幕矮時整頁多捲一點，行程區不會被壓扁 */}
-      <div className={`min-w-0 lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] max-lg:flex-1 max-lg:min-h-0 max-lg:px-4 max-lg:pt-2 ${mobileTab === "plan" ? "flex" : "hidden"}`}>
-         <div className="flex flex-col gap-2 mb-3">
+      <div className={`min-w-0 lg:flex flex-col lg:h-auto lg:min-h-[calc(100vh-8rem)] max-lg:flex-1 max-lg:min-h-0 max-lg:overflow-y-auto max-lg:overflow-x-hidden max-lg:px-4 ${mobileTab === "plan" ? "flex" : "hidden"}`} data-plan-scroll>
+         {/* 手機：這一塊跟著內容滑走，只有下面天數那一排固定（2026-12-30 Camilla：標題佔太多畫面） */}
+         <div className="flex shrink-0 flex-col gap-2 lg:mb-3 max-lg:pt-2 max-lg:pb-1">
              {/* 結果放到下方之後，拖景點的人看不到結論變了：上面放一條摘要，點了捲到結果（決定同上） */}
              {desktopBest && (
                <button
@@ -1218,9 +1316,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  showTransport={showTransport} onToggleTransport={() => setShowTransport(s => !s)} onUndo={undoPaste} onClose={closePaste} />
              )}
              {/* 標題、存檔狀態、天數、出發日期併成一列（2026-12-02 Camilla 選丙），寬度不夠才換行。
-                 手機（2026-12-07 Camilla 選甲）：標題與出發日期擠在同一行；存檔說明放到下一行、可以關掉，關了就不再出現 */}
-             <div className="flex flex-wrap items-center gap-x-2 lg:gap-x-4 gap-y-1">
-                <h2 className="text-lg font-semibold flex items-center gap-2">
+                 手機（2026-12-30 Camilla）：全部收成一行，存檔說明和刪除收進「⋯」 */}
+             <div className="flex items-center gap-x-2 lg:flex-wrap lg:gap-x-4 gap-y-1">
+                <h2 className="text-lg font-semibold flex shrink-0 items-center gap-1.5 lg:gap-2 whitespace-nowrap">
                   {/* 手機內頁拿掉 logo 列，回首頁改放這裡 */}
                   <Link href="/" className="lg:hidden -ml-1 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="回首頁"><Home className="w-4 h-4" /></Link>
                   我的行程
@@ -1233,7 +1331,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 </h2>
                 {/* 自動存在瀏覽器（UJM H 站） */}
                 {hasAnything && (
-                  <div className={`order-last lg:order-none basis-full lg:basis-auto items-start gap-2 ${noteClosed ? "hidden lg:flex" : "flex"}`}>
+                  <div className="hidden items-start gap-2 lg:flex">
                     {untouchedSample ? (
                       <p className="text-xs text-slate-500">範例行程，改過任何地方就會自動存在這個瀏覽器</p>
                     ) : (
@@ -1242,29 +1340,25 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                         <button onClick={handleDeleteTrip} className="text-teal-700 hover:underline">刪除這份行程</button>
                       </p>
                     )}
-                    <button onClick={closeNote} className="lg:hidden ml-auto shrink-0 text-slate-400" aria-label="關掉這個說明"><X className="w-3.5 h-3.5" /></button>
                   </div>
                 )}
                 {/* 出發日期：選填。只限週末、季節性的票要有日期才判斷得了 */}
-                <label className="ml-auto flex items-center gap-1.5 lg:gap-2 text-sm text-slate-600">
-                  {/* 手機寫「出發」：輸入框字級 16px 後變寬，四個字放不下（防 iPhone 點了放大） */}
-                  <span className="shrink-0"><span className="lg:hidden">出發</span><span className="hidden lg:inline">出發日期</span></span>
-                  {/* 沒選日期時手機蓋一行灰字「選日期（選填）」（2026-12-07 Camilla：iPhone 上是一片空白）。
-                      日期框不吃 placeholder：iPhone 空白、Android 顯示 年/月/日，所以自己疊一層字，原生字變透明 */}
-                  <span className="relative">
-                    <input
-                        type="date"
-                        value={startDate}
-                        onChange={e => setStartDate(e.target.value)}
-                        className={`w-[9.5rem] lg:w-auto rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm ${startDate ? "" : "max-lg:text-transparent"}`}
-                        aria-label="出發日期（選填）"
-                    />
-                    {!startDate && (
-                      <span className="lg:hidden pointer-events-none absolute inset-y-0 left-2 flex items-center text-base text-slate-400">選日期（選填）</span>
-                    )}
-                  </span>
-                  <span className="hidden lg:inline text-xs text-slate-400 shrink-0">選填</span>
+                <label className="ml-auto hidden items-center gap-2 text-sm text-slate-600 lg:flex">
+                  <span className="shrink-0">出發日期</span>
+                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm" aria-label="出發日期（選填）" />
+                  <span className="shrink-0 text-xs text-slate-400">選填</span>
                 </label>
+                {/* 手機：做成小按鈕，真正的日期框透明疊在上面。日期框在 iPhone 是一片空白、又一定要 16px 才不會放大畫面，直接放太寬 */}
+                <label className="relative ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-sm text-teal-700 lg:hidden">
+                  <CalendarDays className="h-4 w-4" aria-hidden />
+                  {startDate ? `${Number(startDate.slice(5, 7))}/${Number(startDate.slice(8, 10))} 出發` : "出發日"}
+                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
+                    // 電腦和 Android 點日期框的文字不會打開月曆，要自己叫；不支援的瀏覽器維持原本的行為
+                    onClick={e => { try { e.currentTarget.showPicker?.(); } catch { /* 不給開就算了，還是可以打字 */ } }}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="出發日期（選填）" />
+                </label>
+                {hasAnything && <TripMenu note={untouchedSample ? "範例行程，改過任何地方就會自動存在這個瀏覽器" : "✓ 已自動存在這個瀏覽器"} {...(untouchedSample ? {} : { onDelete: handleDeleteTrip })} />}
              </div>
              {shareResult && (
                <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
@@ -1279,15 +1373,19 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                </div>
              )}
          </div>
-         <div className="flex-1 lg:basis-0 lg:min-h-[600px] overflow-hidden lg:border lg:rounded-xl lg:shadow-inner lg:bg-slate-50/50">
+         <div className="lg:flex-1 lg:basis-0 lg:min-h-[600px] lg:overflow-hidden lg:border lg:rounded-xl lg:shadow-inner lg:bg-slate-50/50">
             <ItineraryBoard
                 days={itineraryDays}
                 onRemoveItem={removeItemMon}
                 startDate={startDate}
                 ticketNames={ticketNames}
                 ticketInfo={ticketInfo}
+                freeTickets={freeTickets}
                 formatPriceIn={fmtFor}
                 legs={legsByGroup.flat()}
+                legViews={legViews}
+                onPickOption={pickOption}
+                {...(customShown ? { onResetPicks: resetPicks } : {})}
                 onSetLodging={handleSetLodging}
                 hubs={[...new Map([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.hubs).map(h => [h.id, h])).values()]}
                 onSetEndpoint={setEndpoint}
@@ -1377,10 +1475,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  <div key={c.name}>
                    {/* 桌機直接展開明細（2026-12-01 Camilla 選甲）；手機維持精簡版＋全螢幕完整比較 */}
                    <div className="hidden lg:block">
-                     <FullCompare inline segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
+                     <FullCompare inline legViews={legViews} onPickOption={pickOption} view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
                    </div>
                    <div className="lg:hidden">
                      <GoalResults
+                       view={views[c.name]}
+                       onView={setView(c.name)}
                        segment={c}
                        fmt={fmtFor(c.currency)}
                        showName={comparisons.length > 1}
@@ -1403,7 +1503,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {(() => {
         const first = onlyCold ? undefined : comparisons[0];
         const best = first ? (bestPlan(first.response.comparisonResults)) : undefined;
-        const fmtBest = best && first ? fmtFor(first.currency)(comparisons.length > 1 ? best.price_total : best.price_total) : "";
+        const fmtBest = best && first ? totalText(best, fmtFor(first.currency)) : "";
         const tabs = [
           { k: "find" as const, label: "找地點", Icon: SearchIcon },
           { k: "plan" as const, label: "行程", Icon: CalendarDays },
@@ -1430,7 +1530,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/30" onClick={() => setPendingAdd(null)}>
           <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={e => e.stopPropagation()}>
             <p className="text-base font-semibold text-slate-900">
-              「{pendingAdd.type === "ticket" ? (ticketNames[pendingAdd.refId]?.split("　")[0] ?? "這個景點") : pendingAdd.name}」加到第幾天？
+              「{pendingAdd.type === "ticket" ? (ticketNameOf(pendingAdd, ticketNames)?.split("　")[0] ?? "這個景點") : pendingAdd.name}」加到第幾天？
             </p>
             <div className="mt-3 grid grid-cols-4 gap-2">
               {itineraryDays.map(d => (
@@ -1448,7 +1548,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
+        return c ? <FullCompare legViews={legViews} onPickOption={pickOption} view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}
@@ -1472,7 +1572,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                  <div className="font-medium text-base truncate">
                                    {activeDragType === "day" ? `DAY ${activeDragItem.dayIndex}`
                                      : activeDragType === "resource" ? activeDragItem.label
-                                     : activeDragItem.type === "ticket" ? (ticketNames[activeDragItem.refId] ?? "門票")
+                                     : activeDragItem.type === "ticket" ? (ticketNameOf(activeDragItem as { refId: string; siteId?: string }, ticketNames) ?? "門票")
                                      : activeDragItem.name}
                                  </div>
                              </div>

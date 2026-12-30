@@ -73,22 +73,28 @@ export function matchName(nameInTerms: string, attractions: Attraction[]): Cover
 }
 
 /** 景點的別名：資料寫的，加上名稱括號裡的寫法 */
-export function attractionAliases(attraction: Attraction): string[] {
+export function attractionAliases(attraction: Pick<Attraction, "name" | "aliases">): string[] {
   const inBrackets = [...attraction.name.normalize("NFKC").matchAll(/[（(]([^）)]+)[）)]/g)].map(m => m[1]);
   return [...(attraction.aliases ?? []), ...inBrackets];
 }
 
 /** 幫每張通票還沒有比對結果的涵蓋項目、折扣與優惠補上 match。已經有的不動 */
 export function resolveCoverageMatches(passes: Pass[], attractions: Attraction[]): Pass[] {
-  return passes.map(pass => ({
-    ...pass,
-    coverage: pass.coverage.map(c =>
+  return passes.map(pass => {
+    const coverage = pass.coverage.map(c =>
       c.match ? c : { ...c, match: matchName(c.nameInTerms, attractions) }
-    ),
-    perks: (pass.perks ?? []).map(k =>
-      k.match ? k : { ...k, match: matchName(k.nameInTerms, attractions) }
-    ),
-  }));
+    );
+    // 規則 8.17：同一個折扣可能同時在優惠欄。對到景點、會算錢的，就不要再寫「不計入比價」；
+    // 對不到的（餐廳、店家）留著當提示
+    const counted = new Set(coverage.filter(c => c.mode === "discount" && c.match?.ticketId).map(c => c.nameInTerms));
+    return {
+      ...pass,
+      coverage,
+      perks: (pass.perks ?? []).filter(k => !counted.has(k.nameInTerms)).map(k =>
+        k.match ? k : { ...k, match: matchName(k.nameInTerms, attractions) }
+      ),
+    };
+  });
 }
 
 /**
@@ -109,6 +115,11 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "JR九州": ["JR九州", "九州旅客鉄道", "JR Kyushu", "JR-KYUSHU", "九州旅客鐵道"],
   "京成電鉄": ["京成電鉄", "京成電鐵", "京成", "Keisei", "Keisei Electric Railway"],
   "京浜急行電鉄": ["京浜急行電鉄", "京急", "京急電鉄", "京濱急行", "Keikyu"],
+  // 2026-12-30 鎌倉環境手形：江之電一日券條款寫「江ノ電」、路線資料寫「江ノ島電鉄」，互不包含，沒這筆一日券永遠對不上。
+  // 電車跟巴士是不同公司，分兩組；京急巴士也不能併進「京急」電車那組
+  "江ノ島電鉄": ["江ノ島電鉄", "江ノ電", "江之電", "江之島電鐵", "Enoden", "Enoden Line", "Enoshima Electric Railway", "Enoshima Electric Railway (Enoden)"],
+  "江ノ電バス": ["江ノ電バス", "江之電巴士", "Enoden Bus"],
+  "京浜急行バス": ["京浜急行バス", "京急バス", "京急巴士", "京濱急行巴士", "Keikyu Bus"],
   "東京モノレール": ["東京モノレール", "Tokyo Monorail", "東京單軌電車"],
   "ゆりかもめ": ["ゆりかもめ", "Yurikamome", "百合海鷗號"],
   "東京臨海高速鉄道": ["東京臨海高速鉄道", "りんかい線", "Rinkai Line", "臨海線"],
@@ -165,7 +176,9 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "MÁV": ["MÁV", "MÁV-START", "MAV-START", "MÁV-HÉV", "Hungarian State Railways", "匈牙利國鐵"],
   "GYSEV": ["GYSEV", "Raaberbahn", "GYSEV/Raaberbahn"],
   "ÖBB": ["ÖBB", "OEBB", "Österreichische Bundesbahnen", "ÖBB-Personenverkehr", "奧地利國鐵"],
-  "Trenitalia": ["Trenitalia", "Trenitalia Tper", "義大利國鐵"],
+  // 2026-12-30 交通正確率測驗實際查到：網站問 Google 要中文，它回簡體「意大利列车」「瑞士联邦铁路」，沒列就全部算自付。
+  // Trenord 的「北方列車」刻意不列：它跟 Trenitalia 是不同公司，Italia in Tour 不能搭
+  "Trenitalia": ["Trenitalia", "Trenitalia Tper", "義大利國鐵", "意大利列车", "意大利列車", "義大利列車"],
   "RENFE": ["RENFE", "Renfe", "Renfe Viajeros", "Rodalies de Catalunya", "Cercanías", "西班牙國鐵"],
   "SNCF": ["SNCF", "SNCF Voyageurs", "TER", "Transilien", "法國國鐵"],
   // 里斯本（2026-12-30，用預覽站實際查過 Google 回傳的名稱）：Google 的中文把 Carris 直譯成「里斯本電力鐵道」、
@@ -178,7 +191,8 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "Metropolitano de Lisboa": ["Metropolitano de Lisboa", "Metro de Lisboa", "Lisbon Metro", "里斯本地鐵"],
   "Comboios de Portugal": ["Comboios de Portugal", "CP", "CP-Comboios de Portugal", "CP - Comboios de Portugal", "葡萄牙國鐵", "葡萄牙铁路", "葡萄牙鐵路"],
   "Transtejo Soflusa": ["Transtejo Soflusa", "Transtejo", "TTSL", "TTSL - Transtejo Soflusa"],
-  "SBB/CFF/FFS": ["SBB/CFF/FFS", "SBB", "SBB CFF FFS", "CFF", "FFS", "瑞士聯邦鐵路"],
+  "SBB/CFF/FFS": ["SBB/CFF/FFS", "SBB", "SBB CFF FFS", "CFF", "FFS", "瑞士聯邦鐵路", "瑞士联邦铁路"],
+  "Rhätische Bahn": ["Rhätische Bahn", "Rhaetian Railway", "RhB"],
 };
 const operatorIndex = new Map<string, string>();
 for (const [id, names] of Object.entries(OPERATOR_GROUPS)) for (const n of names) operatorIndex.set(normalizeName(n), id);
@@ -241,6 +255,14 @@ const LINE_GROUPS: Record<string, string[]> = {
   "Linha do Sado": ["Linha do Sado", "Sado"],
   "Sintra 434": ["434", "Sintra 434", "Sintra 434 Circular"],
   "Sintra 435": ["435", "Sintra 435", "Sintra 435 Circular"],
+  // 北陸（2026-12-30，實際查過 NAVITIME）：JR 路線前面會多「ＪＲ」；七尾～和倉溫泉那段業者是 JR、線名卻是「のと鉄道七尾線」。
+  // 富山市電不叫「市内電車」，而是「１系統」「環状線」，前面加公司名（7 系統以後沒有）。富山港線沒查到實際名稱，不猜
+  "七尾線": ["七尾線", "JR七尾線", "のと鉄道七尾線"],
+  "城端線": ["城端線", "JR城端線"],
+  "氷見線": ["氷見線", "JR氷見線"],
+  "越美北線": ["越美北線", "JR越美北線"],
+  "小浜線": ["小浜線", "JR小浜線"],
+  "富山市内電車": ["市内電車", "市内軌道線", "富山地方鉄道環状線", "環状線", ...[1, 2, 3, 4, 5, 6].flatMap(n => [`富山地方鉄道${n}系統`, `${n}系統`])],
 };
 const lineIndex = new Map<string, string>();
 for (const [id, names] of Object.entries(LINE_GROUPS)) for (const n of names) lineIndex.set(normalizeName(n), id);

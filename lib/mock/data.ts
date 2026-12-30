@@ -5,8 +5,10 @@ import { KORAIL_PASS_3 } from "./extracted/korail-pass-3";
 import { KORAIL_PASS_4 } from "./extracted/korail-pass-4";
 import { KORAIL_PASS_5 } from "./extracted/korail-pass-5";
 import { resolveCoverageMatches } from "../algorithm/name-match";
+import { applySiteNoteText } from "./site-note-text";
 import { applyGeoScopes } from "./geo-scopes";
 import { applyRouteScopes } from "./route-scopes";
+import { applyExclusionTerms } from "./exclusion-terms";
 import { applyNetworkScopes } from "./network-scopes";
 import { HAKODATE_1DAY } from "./extracted/hakodate-1day";
 import { HOKKAIDO_RAIL_PASS_5 } from "./extracted/hokkaido-rail-pass-5";
@@ -42,6 +44,7 @@ import { PARIS_DATA } from "./paris";
 import { AMSTERDAM_DATA } from "./amsterdam";
 import { BARCELONA_DATA } from "./barcelona";
 import { LISBON_DATA } from "./lisbon";
+import { KANAZAWA_DATA } from "./kanazawa";
 import { BUDAPEST_DATA } from "./budapest";
 import { PRAGUE_DATA } from "./prague";
 import { TOKYO_GRUTTO_ATTRACTIONS } from "./tokyo-grutto-attractions";
@@ -837,6 +840,9 @@ const MOCK_DB: Record<string, CityData> = {
   // 里斯本（含辛特拉、卡斯卡伊斯）2026-12-30 接上（通票對話讀兩次、景點官網價）
   lisbon: LISBON_DATA,
   里斯本: LISBON_DATA,
+  // 金澤（含加賀、能登、高岡、富山、五箇山・白川鄉）2026-12-30 接上（通票 23 張對話讀兩次＋5 張手寫、景點官方價）
+  kanazawa: KANAZAWA_DATA,
+  金澤: KANAZAWA_DATA,
   // 布達佩斯、布拉格 2026-12-16 接上（通票對話讀＋API 盲讀核對、景點官網價）。兩國不同貨幣，分成兩個地區
   budapest: BUDAPEST_DATA,
   布達佩斯: BUDAPEST_DATA,
@@ -874,7 +880,7 @@ function countSources(data: CityData): number {
 // 布達佩斯、布拉格 2026-12-16 加入：13 張通票對話讀官方條款（程式檢查通過）＋Claude API 盲讀核對、門票官網價、交通用 Google（同巴黎做法）
 // 首爾 2026-12-22 加入：通票讀 Discover Seoul Pass 官方條款；11 個景點門票都有官方出處（N首爾塔、西大門刑務所官網打不開，改用首爾市官方觀光網與市府新聞）
 // 福岡 2026-12-22 加入：通票讀官方條款、門票官網價；座標改用國土地理院地址檢索與國土數值情報核對（不用 Google 座標，條款不准）
-const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, SEOUL_DATA, FUKUOKA_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, TOKYO_DATA, NAGOYA_DATA, KUMAMOTO_DATA, SWITZERLAND_DATA, OKINAWA_DATA, AMSTERDAM_DATA, BARCELONA_DATA, LISBON_DATA, BUDAPEST_DATA, PRAGUE_DATA]);
+const REAL_DATA_REGIONS = new Set<CityData>([HOKKAIDO_DATA, SEOUL_DATA, FUKUOKA_DATA, AUSTRIA_DATA, BUSAN_DATA, HONGKONG_DATA, MACAU_DATA, ITALY_DATA, LONDON_DATA, NEWYORK_DATA, GERMANY_DATA, PARIS_DATA, KANSAI_DATA, TOKYO_DATA, NAGOYA_DATA, KANAZAWA_DATA, KUMAMOTO_DATA, SWITZERLAND_DATA, OKINAWA_DATA, AMSTERDAM_DATA, BARCELONA_DATA, LISBON_DATA, BUDAPEST_DATA, PRAGUE_DATA]);
 
 /** 把城市資料包成查詢結果（加 meta、做名稱比對）。驗收題的凍結示範資料也用這個 */
 /**
@@ -897,7 +903,8 @@ export function toSearchResults(input: CityData, real = false): SearchResults {
   const data = withJapanAccess(input);
   // 地理範圍（v3.33）：範圍對到哪塊地是獨立的對照表，這裡才套上去；只帶這個地區用得到的範圍
   // 路線圖展開的站清單（決定 70）先套，再套地理範圍；兩張表管的是不同的規則
-  const geo = applyGeoScopes(applyRouteScopes(data.passes).passes);
+  // 「不能搭」補上路線資料會出現的寫法（2026-12-30）：條款寫英文、NAVITIME 回日文，不補就比不到
+  const geo = applyGeoScopes(applyRouteScopes(applyExclusionTerms(data.passes).passes).passes);
   const network = applyNetworkScopes(geo.passes);
   const geoAreas = [...geo.geoAreas, ...network.geoAreas];
   return {
@@ -905,7 +912,7 @@ export function toSearchResults(input: CityData, real = false): SearchResults {
     cities: data.cities ?? [],
     hubs: data.hubs ?? [],
     // 名稱比對是獨立的一步：資料只寫條款原名，這裡才對到票券。
-    passes: resolveCoverageMatches(network.passes, data.attractions),
+    passes: resolveCoverageMatches(applySiteNoteText(network.passes), data.attractions),
     ...(geoAreas.length ? { geoAreas } : {}),
     meta: {
       contract_version: CONTRACT_VERSION,

@@ -98,6 +98,11 @@ export const NAGOYA_DATA: CityData = {
       description: "尾張德川家的收藏，與蓬左文庫共用一張票。",
       officialWebsite: "https://www.tokugawa-art-museum.jp/",
       location: { lat: 35.1858, lng: 136.9336 },
+      // 跟德川美術館相連、共用一張票
+      includedValidDays: 1,
+      includedPlaces: [
+        { id: "hosa", name: "蓬左文庫 (Hosa Library)", aliases: ["名古屋市蓬左文庫", "Hosa Bunko"] },
+      ],
       ticketOptions: [{ id: "tkt_TOKUGAWA_ART", name: "觀覽券 (一般)", price: 2000, description: "含蓬左文庫。", provenance: official("德川美術館", "https://www.tokugawa-art-museum.jp/visit/"), flags: [] }],
     },
     {

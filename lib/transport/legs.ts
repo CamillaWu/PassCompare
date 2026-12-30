@@ -238,6 +238,7 @@ export function buildLegRequests(
   const places = new Map<string, { name: string; at: Endpoint; access?: Access[] }>();
   for (const a of data.attractions) {
     if (!a.location) continue;
+    for (const t of a.ticketOptions) for (const s of a.includedPlaces ?? []) places.set(`${t.id}#${s.id}`, { name: shortName(s.name), at: s.location ?? { lat: a.location.lat, lng: a.location.lng } });
     for (const t of a.ticketOptions) places.set(t.id, { name: shortName(a.name), at: { lat: a.location.lat, lng: a.location.lng }, ...(a.access ? { access: a.access } : {}) });
   }
 
@@ -270,7 +271,8 @@ export function buildLegRequests(
       const stopsBefore = stops.length;
       const leave = timeline.items.get(item.instanceId)?.leave;
       if (item.type === "ticket") {
-        const p = places.get(item.refId);
+        // 門票裡的其中一個地點（v3.39）：路線查到那個地點，不是景點本身（布拉諾蕾絲博物館在另一座島上）
+        const p = (item.siteId ? places.get(`${item.refId}#${item.siteId}`) : undefined) ?? places.get(item.refId);
         if (p) stops.push({ ...p, stay: item.stayMinutes, leave });
       } else if (item.type === "place" && item.reason !== "other_region" && item.lat !== undefined && item.lng !== undefined) {
         // 沒有門票的地點（v3.5）：有座標就當一站。別的地區的不算（決定 39a），不然會出現「函館飯店 → 首爾」
@@ -305,7 +307,9 @@ export function buildLegRequests(
         });
         continue;
       }
-      for (const piece of splitByManualRoutes(from, to, data.manualRoutes ?? [])) {
+      // 走路就到的近路段（NAVITIME）不套「兩端都對到才用」的手動路線：站牌範圍有半徑，兩點可能只隔幾百公尺卻被當成要搭巴士
+      const walkable = provider === "navitime" && walkOption(from.at, to.at) !== undefined;
+      for (const piece of splitByManualRoutes(from, to, (data.manualRoutes ?? []).filter(r => !(walkable && r.bothEndsOnly)))) {
         // NAVITIME 近的路段直接當走路（乙）
         const walk = provider === "navitime" && !piece.manual ? walkOption(piece.from.at, piece.to.at) : undefined;
         requests.push({
@@ -516,7 +520,8 @@ export function toLegOptions(routes: RoutesApiRoute[]): LegOption[] {
     const fare = f && (f.units !== undefined || f.nanos !== undefined) ? Math.round((Number(f.units ?? 0) + (f.nanos ?? 0) / 1e9) * 100) / 100 : undefined;
     return {
       minutes: Math.round(seconds(r.duration) / 60),
-      ...(fare !== undefined ? { fare } : {}),
+      // Google 的長途票價多半是當下的特價，記下來源，畫面才能提醒（規則 4.24，決定 114）
+      ...(fare !== undefined ? { fare, liveFare: true as const } : {}),
       steps,
     };
   });
@@ -570,7 +575,8 @@ function navitimeStop(s?: NavitimeSection): LegStop | undefined {
 function navitimeMode(move: string | undefined, line: string): TransportMode {
   if (move === "shuttle_bus" || move === "local_bus" || move === "highway_bus") return "bus";
   if (move === "ferry") return "ferry";
-  if (/市電|路面|電車.*系統|系統$/.test(line)) return "tram";
+  // 富山市電的環狀線、高岡的萬葉線不帶「市電」字樣（2026-12-30 實際查過）。環狀線要連公司名一起看，大阪環狀線是火車
+  if (/市電|路面|電車.*系統|系統$|富山地方鉄道環状線|万葉線/.test(line)) return "tram";
   if (/地下鉄|市営.*線|メトロ|都営/.test(line)) return "subway";
   if (/ロープウェイ|ケーブル/.test(line)) return "ropeway";
   return "rail";

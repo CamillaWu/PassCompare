@@ -3,6 +3,7 @@ import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { WIEN_24H } from "./extracted/wien-24h";
 import { WIEN_7D } from "./extracted/wien-7d";
+import { withViennaDiscountHints } from "./city-card-discounts";
 import { VIENNA_CITY_CARD_24H } from "./extracted/vienna-city-card-24h";
 import { SALZBURG_CARD_24 } from "./extracted/salzburg-card-24";
 import { SALZBURG_CARD_48 } from "./extracted/salzburg-card-48";
@@ -232,6 +233,13 @@ export const AUSTRIA_DATA: CityData = {
       description: "主教宮、大教堂廊道、聖彼得修道院博物館連成一條參觀路線。",
       officialWebsite: "https://www.domquartier.at/",
       location: { lat: 47.7983, lng: 13.0466 },
+      // 官網列的四館，主教宮畫廊（Residenzgalerie）關到 2027 秋天，不放（2026-12-30 查）
+      includedValidDays: 1,
+      includedPlaces: [
+        { id: "cathedral_museum", name: "薩爾斯堡大教堂博物館 (Dommuseum Salzburg)", aliases: ["大教堂博物館", "Cathedral Museum", "Salzburg Cathedral Museum", "Dommuseum"] },
+        { id: "st_peter_museum", name: "聖彼得修道院博物館 (Museum St. Peter)", aliases: ["St. Peter's Museum", "Museum Sankt Peter"] },
+        { id: "state_rooms", name: "薩爾斯堡主教宮 (Salzburg Residenz)", aliases: ["薩爾斯堡主教官邸", "Residenz zu Salzburg", "Salzburg Residence", "Residenz Salzburg", "Residenz State Rooms"] },
+      ],
       ticketOptions: [{ id: "tkt_DOMQUARTIER", name: "入館 (成人)", price: 15, description: "部分區域關閉時 €12。", provenance: off("DomQuartier Salzburg 官方", "https://www.domquartier.at/en/visit/ticket-prices-hours"), flags: [] }],
     },
     {
@@ -272,7 +280,7 @@ export const AUSTRIA_DATA: CityData = {
       ],
     },
   ],
-  passes: [WIEN_24H, WIEN_7D, VIENNA_CITY_CARD_24H, SALZBURG_CARD_24, SALZBURG_CARD_48, SALZBURG_CARD_72,
+  passes: [WIEN_24H, WIEN_7D, withViennaDiscountHints(VIENNA_CITY_CARD_24H), SALZBURG_CARD_24, SALZBURG_CARD_48, SALZBURG_CARD_72,
     // 2026-12-16 Interrail 全國鐵路通票（單國＋Global）
     ...INTERRAIL_AT, ...INTERRAIL_GLOBAL,
   ],

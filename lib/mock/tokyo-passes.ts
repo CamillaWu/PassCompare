@@ -18,6 +18,7 @@ import { HAKONE_KAMAKURA_PASS } from "./extracted/hakone-kamakura-pass";
 import { ENOSHIMA_KAMAKURA_SHINJUKU } from "./extracted/enoshima-kamakura-shinjuku";
 import { ENOSHIMA_KAMAKURA_FUJISAWA } from "./extracted/enoshima-kamakura-fujisawa";
 import { ENODEN_NORIORIKUN } from "./extracted/enoden-noriorikun";
+import { KAMAKURA_KANKYO_TEGATA } from "./extracted/kamakura-kankyo-tegata";
 import { FUJI_HAKONE_PASS } from "./extracted/fuji-hakone-pass";
 import { JR_TOKYO_WIDE } from "./extracted/jr-tokyo-wide";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
@@ -34,7 +35,7 @@ import { KAWAGUCHIKO_LAKE_BUS_2D } from "./extracted/kawaguchiko-lake-bus-2d";
 
 /**
  * 東京＋箱根、鎌倉、河口湖的通票（2026-12-11 接上網站）。
- * 27 張都是對話中的 Claude 讀官方條款、程式檢查通過後由 pipeline publish 產生（決定 66），
+ * 頭 27 張都是對話中的 Claude 讀官方條款、程式檢查通過後由 pipeline publish 產生（決定 66），
  * 讀取過程與限制在 vault《【評測】比價王：對話中讀條款（東京）》。京成 Skyliner & Tokyo Subway Ticket 價格在圖片，沒讀（Camilla 12-10 選乙）。
  */
 export const TOKYO_PASSES: Pass[] = [
@@ -57,6 +58,8 @@ export const TOKYO_PASSES: Pass[] = [
   ENOSHIMA_KAMAKURA_SHINJUKU,
   ENOSHIMA_KAMAKURA_FUJISAWA,
   ENODEN_NORIORIKUN,
+  // 2026-12-30 鎌倉環境手形：這區唯一含鎌倉市區巴士的一日券；中間站牌在 route-scopes.ts 補
+  KAMAKURA_KANKYO_TEGATA,
   FUJI_HAKONE_PASS,
   JR_TOKYO_WIDE,
   MTFUJI_PASS_1D,

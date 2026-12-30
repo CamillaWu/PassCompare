@@ -31,6 +31,9 @@ SPECS = {
     # 江之島鎌倉 Freepass：小田急只有藤澤～片瀨江之島（兩次讀取都是 OE 藤澤～片瀨江之島）
     "odakyu_fujisawa_enoshima": {"op": "小田急電鉄", "lines": ["江ノ島線"], "from": "藤沢", "to": "片瀬江ノ島",
                                  "note": "小田急江之島線 藤澤～片瀨江之島（官方範圍圖）"},
+    # 鎌倉フリー環境手形（2026-12-30）：市府頁只寫「鎌倉駅から長谷駅」，中間的和田塚、由比ヶ浜照線序補
+    "enoden_kamakura_hase": {"op": "江ノ島電鉄", "lines": ["江ノ島電鉄線"], "from": "鎌倉", "to": "長谷",
+                             "note": "江之電 鎌倉～長谷（鎌倉市官網寫的區間）"},
     # JR 北海道 Sapporo-Noboribetsu／Sapporo-Furano Area Pass（2026-12-16 區域型通票補缺口）：手冊「Valid area」圖只畫主要站，
     # 照圖上的線段兩端展開。札幌登別：小樽～岩見澤、札幌～北海道醫療大學、札幌～新千歲機場、南千歲～登別（不含洞爺）
     "jrh_otaru_iwamizawa": {"op": "北海道旅客鉄道", "lines": ["函館線"], "from": "小樽", "to": "岩見沢",
@@ -48,6 +51,32 @@ SPECS = {
                             "note": "JR 根室線 瀧川～富良野（札幌富良野 Area Pass 手冊範圍圖）"},
     "jrh_asahikawa_furano": {"op": "北海道旅客鉄道", "lines": ["富良野線"], "from": "旭川", "to": "富良野",
                              "note": "JR 富良野線 旭川～美瑛～富良野（札幌富良野 Area Pass 手冊範圍圖）"},
+    # 金澤（2026-12-30）：條款只寫「A 站～B 站」或「全線」，沒列中間站。用車站資料補齊，跨公司直通的車才判斷得出來
+    "ir_kurikara_daishoji": {"op": "IRいしかわ鉄道", "lines": ["IRいしかわ鉄道線"], "from": "倶利伽羅", "to": "大聖寺", "note": "IR 石川鐵道 俱利伽羅～大聖寺（全線）"},
+    "ir_kanazawa_kurikara": {"op": "IRいしかわ鉄道", "lines": ["IRいしかわ鉄道線"], "from": "金沢", "to": "倶利伽羅", "note": "IR 石川鐵道 金澤～俱利伽羅"},
+    "ir_kanazawa_tsubata": {"op": "IRいしかわ鉄道", "lines": ["IRいしかわ鉄道線"], "from": "金沢", "to": "津幡", "note": "IR 石川鐵道 金澤～津幡"},
+    "ainokaze_all": {"op": "あいの風とやま鉄道", "lines": ["あいの風とやま鉄道線"], "from": "倶利伽羅", "to": "越中宮崎", "note": "愛之風富山鐵道 俱利伽羅～越中宮崎"},
+    "ainokaze_takaoka_toyama": {"op": "あいの風とやま鉄道", "lines": ["あいの風とやま鉄道線"], "from": "高岡", "to": "富山", "note": "愛之風富山鐵道 高岡～富山"},
+    "hapiline_all": {"op": "ハピラインふくい", "lines": ["ハピラインふくい線"], "from": "大聖寺", "to": "南今庄", "append": ("西日本旅客鉄道", "敦賀"), "note": "HAPI-LINE 福井 大聖寺～敦賀（全線）"},
+    "etr_ichiburi_naoetsu": {"op": "えちごトキめき鉄道", "lines": ["日本海ひすいライン"], "from": "市振", "to": "直江津", "note": "越後心動鐵道 市振～直江津"},
+    "etr_naoetsu_joetsumyoko": {"op": "えちごトキめき鉄道", "lines": ["妙高はねうまライン"], "from": "直江津", "to": "上越妙高", "note": "越後心動鐵道 直江津～上越妙高"},
+    "jrw_tsubata_nanao": {"op": "西日本旅客鉄道", "lines": ["七尾線"], "from": "津幡", "to": "七尾", "note": "JR 七尾線 津幡～七尾"},
+    "noto_nanao_wakura": {"op": "のと鉄道", "lines": ["七尾線"], "from": "七尾", "to": "和倉温泉", "note": "能登鐵道 七尾～和倉溫泉"},
+    "jrw_tsuruga_aonogo": {"op": "西日本旅客鉄道", "lines": ["小浜線"], "from": "敦賀", "to": "青郷", "note": "JR 小濱線 敦賀～青鄉"},
+    "jrw_toyama_inotani": {"op": "西日本旅客鉄道", "lines": ["高山線"], "from": "富山", "to": "猪谷", "note": "JR 高山線 富山～豬谷"},
+    "jrw_toyama_yatsuo": {"op": "西日本旅客鉄道", "lines": ["高山線"], "from": "富山", "to": "越中八尾", "note": "JR 高山線 富山～越中八尾"},
+    "jrw_itoigawa_nakatsuchi": {"op": "西日本旅客鉄道", "lines": ["大糸線"], "from": "糸魚川", "to": "中土", "note": "JR 大糸線 糸魚川～中土"},
+    "jrw_hokuriku_shinkansen": {"op": "西日本旅客鉄道", "lines": ["北陸新幹線"], "from": "敦賀", "to": "黒部宇奈月温泉", "note": "北陸新幹線 敦賀～黑部宇奈月溫泉"},
+    "manyo_takaoka_yoshihisa": {"op": "万葉線", "lines": ["高岡軌道線"], "from": "高岡駅", "to": "吉久", "note": "萬葉線 高岡站～吉久"},
+    "chitetsu_toyama_minamitoyama": {"op": "富山地方鉄道", "lines": ["本線", "不二越線"], "from": "電鉄富山", "to": "南富山", "note": "富山地鐵 電鐵富山～南富山"},
+    # 西鐵 FUKUOKA 1DAY PASS（2026-12-30 重讀核對）：條款文字已寫「天神大牟田線 福岡（天神）～柳川之間每一站、太宰府線、甘木線」，
+    # 不用讀圖，只差每一站的站名。柳川以南（到大牟田）條款沒寫，不列
+    "nishitetsu_tenjin_yanagawa": {"op": "西日本鉄道", "lines": ["天神大牟田線"], "from": "西鉄福岡（天神）", "to": "西鉄柳川",
+                                   "note": "西鐵天神大牟田線 福岡（天神）～柳川"},
+    "nishitetsu_dazaifu": {"op": "西日本鉄道", "lines": ["天神大牟田線", "太宰府線"], "from": "西鉄二日市", "to": "太宰府",
+                           "note": "西鐵太宰府線 全線"},
+    "nishitetsu_amagi": {"op": "西日本鉄道", "lines": ["天神大牟田線", "甘木線"], "from": "宮の陣", "to": "甘木",
+                         "note": "西鐵甘木線 全線"},
 }
 
 def codes(name, spec):
@@ -78,6 +107,11 @@ for key, spec in SPECS.items():
         if names and names[-1] == s["name"]: continue  # 換線的轉乘站只留一次
         names.append(s["name"])
         stations.append({"nameInTerms": s["name"], "lat": round(s["pt"].y, 5), "lng": round(s["pt"].x, 5), "radiusM": RADIUS_M})
+    if "append" in spec:  # N02 裡敦賀站的代碼跟 JR 共用，只算在 JR 名下，HAPI-LINE 走不到最後一站，另外補上
+        op, name = spec["append"]
+        s = next(x for x in st.values() if x["op"] == op and x["name"] == name)
+        names.append(name)
+        stations.append({"nameInTerms": name, "lat": round(s["pt"].y, 5), "lng": round(s["pt"].x, 5), "radiusM": RADIUS_M})
     print(f"## {key}：{len(names)} 站\n{'、'.join(names)}\n")
     out[key] = {"note": spec["note"], "stations": stations}
 
