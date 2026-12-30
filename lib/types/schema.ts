@@ -42,13 +42,14 @@ import { z } from "zod";
  *  - v3.40（決定 114，2026-12-30）：路段走法加 liveFare（路線服務當下的票價），方案加 liveFares（哪幾段、超過多少改買哪張通票）
  *  - v3.41（決定 115，2026-12-30）：拿掉行程項目的 stayMinutes，停留時間由網站照地點預設（lib/itinerary/stay.ts）
  *  - v3.42（決定 120，2026-12-30）：place 項目加選填 stayKind（待多久的級別），自己搜的地點照 Google 種類估停留時間
+ *  - v3.44（決定 127，2026-12-31）：比價請求加選填 today，沒填出發日時用來排除已過期的票；有最晚日期的票沒填出發日也能列最划算
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.42.0";
+export const CONTRACT_VERSION = "3.44.0";
 
 // ==========================================
 // 出處與旗標
@@ -1096,6 +1097,11 @@ export const CompareRequestSchema = z.object({
    * 填了，門票有同一個身分的 residentPrice 就改用居民價。通票價不分身分
    */
   residency: ResidencyZoneSchema.optional(),
+  /**
+   * 今天（v3.44，決定 127）。只在沒填出發日時用：就算今天出發也用不到的票（已過期）不能推薦。
+   * 由畫面帶進來、引擎自己不看時鐘，同樣的輸入才會得到同樣的輸出
+   */
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 export type CompareRequest = z.infer<typeof CompareRequestSchema>;

@@ -31,7 +31,7 @@ import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
 import { perkList, perkOfferText } from "../lib/recommend/pass-perks";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
 import { applyPicks, buildLegViews, dailyLegKeys, legKeys, optionKey } from "../lib/recommend/leg-view";
-import { cardLabel, comparable, compareWithCheap, explain, liveFareNote, otherPlans, pickGoals, planCards, totalText, unpricedNote, viewedPlan } from "../lib/recommend/goals";
+import { cardLabel, comparable, compareWithCheap, explain, lastDateNote, liveFareNote, otherPlans, pickGoals, planCards, totalText, unpricedNote, viewedPlan } from "../lib/recommend/goals";
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
@@ -403,7 +403,6 @@ console.log("\n大阪周遊卡：設施公休日［規則 4.17］");
   check("休館最後一天（2027-01-01，跨年）：也照原價算", paid("2027-01-01") === castle.price, `實際 ${paid("2027-01-01")}`);
   check("開館那天（2027-01-06）：天守閣由周遊卡涵蓋", paid("2027-01-06") === 0, `實際 ${paid("2027-01-06")}`);
   // 沒填日期時，公休補上去不能讓周遊卡方案變貴（決定 121）：四個景點都含，只付票價。
-  // 這張票有最晚使用日，沒填日期本來就不列最省錢（決定 49），所以這裡看金額，不看推薦
   const four = kansai.attractions.filter(x => /大阪城天守閣|梅田藍天大廈|通天閣|TOMBORI/.test(x.name)).map(x => ticket(x.ticketOptions[0].id));
   const undated = run(kansai, [{ dayIndex: 1, items: four }]).results.find(r => r.components.some(c => c.id === "pass_ATT_OSA_AMAZING1"));
   check("［規則 4.25］四個景點一天、沒填日期：周遊卡方案 ¥3,500 全包", four.length === 4 && undated?.price_total === 3500, `實際 ${undated?.price_total}`);
@@ -466,9 +465,46 @@ console.log("\n效期的最晚日期（v3.14 決定 49）［規則 4.18］");
   check("跨過最晚日期（3/31、4/1）：第 2 天不能用，要自付第 2 天的車資", after?.price_total === 1350, `實際 ${after?.price_total}（300 ＋ 第 2 天 5 趟 1,050）`);
   const noDate = run(data, days);
   const p = noDate.results.find(r => r.planName.includes("最晚到"))!;
-  check("沒填日期：不列為最划算，計算前提有說明", p.flags.includes("RULE_NOT_MODELLED") && !p.isBestValue && noDate.assumptions.some(a => a.key === "no_start_date"));
+  check("［規則 4.26］沒填日期：照樣列為最划算，計算前提有說明", p.price_total === 300 && !p.flags.includes("RULE_NOT_MODELLED") && p.isBestValue && noDate.assumptions.some(a => a.key === "no_start_date"));
   const oldStyle = run({ ...base, passes: [{ ...lastPass, validity: { type: "consecutive_days", days: 59 } }] }, days);
   check("沒有最晚日期的舊資料：沒填日期也照常（不標旗標）", !oldStyle.results.find(r => r.planName.includes("最晚到"))!.flags.includes("RULE_NOT_MODELLED"));
+}
+
+// 沒填出發日時，有最晚使用日的票（決定 127，2026-12-31 Camilla 選甲）。起因：大阪上面推薦單買，下面周遊卡卻便宜一半
+console.log("\n沒填出發日，有最晚使用日的票照樣推薦並提醒（v3.44 決定 127）［規則 4.26］");
+{
+  const kansai = getMockData("kansai");
+  const AMAZING1 = "pass_ATT_OSA_AMAZING1";
+  const items = kansai.attractions.filter(x => /大阪城天守閣|梅田藍天大廈|通天閣|TOMBORI/.test(x.name)).map(x => ticket(x.ticketOptions[0].id));
+  const at = (data: SearchResults, days: ItineraryDay[], today?: string, startDate?: string) =>
+    comparePlans({ searchResults: data, itinerary: { days, ...(startDate ? { startDate } : {}) }, userInfo: { language: "zh-TW" }, ...(today ? { today } : {}) }).results;
+  const best = (rs: ReturnType<typeof at>) => rs.find(r => r.isBestValue)!;
+  const has = (r: ReturnType<typeof best>, passId: string) => r.passWindows.some(w => w.passId === passId);
+  const one = [{ dayIndex: 1, items }];
+  const undated = best(at(kansai, one, "2026-12-31"));
+  check("大阪四個景點、沒填日期：最省錢是周遊卡 ¥3,500，不是單買 ¥6,700", has(undated, AMAZING1) && undated.price_total === 3500, `${undated.planName} ${undated.price_total}`);
+  check("推薦的方案不帶「只能在特定日子使用」的警告", !undated.warnings.some(w => w.includes("特定日子")), undated.warnings.join("；"));
+  check("提醒寫最晚用到哪天", lastDateNote(undated, kansai) === "這張票最晚用到 2027 年 3 月 31 日。之後才出發，結果會不同。", lastDateNote(undated, kansai));
+  check("填了出發日就不提醒", lastDateNote(undated, kansai, "2027-01-14") === undefined);
+  check("全部單買沒有提醒", lastDateNote(at(kansai, one, "2026-12-31").find(r => r.planId === "baseline_pay_as_you_go")!, kansai) === undefined);
+  check("最後一天（2027-03-31）還推薦 1 日券", has(best(at(kansai, one, "2027-03-31")), AMAZING1));
+  check("過期隔天（2027-04-01）：1 日券不再出現", !at(kansai, one, "2027-04-01").some(r => has(r, AMAZING1)));
+  check("景點排在第 2 天、今天 3/31：最早 4/1 才用得到，1 日券不出現", !at(kansai, [{ dayIndex: 1, items: [] }, { dayIndex: 2, items }], "2027-03-31").some(r => has(r, AMAZING1)));
+  check("填了出發日就看出發日，不看今天", has(best(at(kansai, one, "2027-06-01", "2027-01-14")), AMAZING1));
+
+  // 固定日期區間、只限週末：用測試票，答案不跟著真資料換期變
+  const osaka = getMockData("osaka");
+  const base: Pass = { ...osaka.passes.find(p => p.id === "pass_TRN_OSA_1DAY")!, id: "pass_TEST_UNDATED", name: "測試票", groupName: undefined, price: 300, usableOn: undefined };
+  const trip = [{ dayIndex: 1, items: rides(5) }];
+  const withPass = (extra: Partial<Pass>, today: string) => { const data = { ...osaka, passes: [{ ...base, ...extra } as Pass] }; return { data, rs: at(data, trip, today) }; };
+  const season = withPass({ validity: { type: "date_range", start: "2027-01-10", end: "2027-06-30" } }, "2026-12-31");
+  check("固定日期區間、還沒結束：照樣推薦，提醒寫從哪天到哪天", has(best(season.rs), base.id)
+    && lastDateNote(best(season.rs), season.data) === "這張票只能在 2027 年 1 月 10 日到 2027 年 6 月 30 日之間用。不在這段時間出發，結果會不同。", lastDateNote(best(season.rs), season.data));
+  check("固定日期區間、已經結束：不出現", !withPass({ validity: { type: "date_range", start: "2026-01-10", end: "2026-06-30" } }, "2026-12-31").rs.some(r => has(r, base.id)));
+  const weekend = { type: "consecutive_days" as const, days: 1, lastDate: "2027-03-31" };
+  const wk = withPass({ validity: weekend, usableOn: { weekdays: [0, 6] } }, "2026-12-31").rs;
+  check("只限週末的票：沒填日期照舊不推薦", !has(best(wk), base.id) && wk.some(r => has(r, base.id) && r.flags.includes("RULE_NOT_MODELLED")));
+  check("只限週末又已過期：不出現", !withPass({ validity: weekend, usableOn: { weekdays: [0, 6] } }, "2027-04-01").rs.some(r => has(r, base.id)));
 }
 
 // ------------------------------------------------------------
