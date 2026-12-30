@@ -29,7 +29,7 @@
 | 判斷算不算 MVP | `01 產品/`【PRD】2.2 範疇邊界（舊的【範疇】MVP 完成定義 MVP 上線後已封存） |
 | 寫介面文字 | `01 產品/`【詞彙表】 |
 
-做完照專案規則，更新表裡這次碰到的文件（看板卡片只留兩行：狀態一句＋剩一句，細節寫進文件），並跑 `npm run check-docs` 對帳；碰過原文或 `scripts/private/` 的，再跑 `npm run check-sources`（沒在用的原文與 `tmp-` 暫存檔搬到 `scripts/private/_to_delete/`，只搬不刪；新地區原文要先把標籤加進 `scripts/sources-pending.json`）。`99 封存/` 與倉庫 `docs/archive/` 是舊文件，不要照它們寫程式。教學內容寫在 vault 的 `2 Areas/AI PM/` 概念卡，不寫進規格文件。
+做完照專案規則，更新表裡這次碰到的文件（看板卡片 80 字內：要完成什麼＋誰做下一步＋細節在哪份文件，格式見 skill），並跑 `npm run check-docs` 對帳；碰過原文或 `scripts/private/` 的，再跑 `npm run check-sources`（沒在用的原文與 `tmp-` 暫存檔搬到 `scripts/private/_to_delete/`，只搬不刪；新地區原文要先把標籤加進 `scripts/sources-pending.json`）。`99 封存/` 與倉庫 `docs/archive/` 是舊文件，不要照它們寫程式。教學內容寫在 vault 的 `2 Areas/AI PM/` 概念卡，不寫進規格文件。
 
 ## 規則
 

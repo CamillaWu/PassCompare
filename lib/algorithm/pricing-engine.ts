@@ -673,7 +673,7 @@ function datePriceNotes(
   closedVisits: { dayIndex: number; name: string; note?: string }[]
 ): Assumption[] {
   const list: Assumption[] = [];
-  const seasonalPasses = startDate ? [] : prepared.filter(p => p.pass.priceByDate?.length);
+  const seasonalPasses = startDate ? [] : prepared.filter(p => p.pass.priceByDate?.some(e => e.price !== undefined));
   if (!startDate && (seasonalTickets.size || seasonalPasses.length)) {
     list.push({
       key: "seasonal_price_no_date",
@@ -685,7 +685,7 @@ function datePriceNotes(
     list.push({
       key: "closed_on_day",
       label: "不開放的日子",
-      value: `第 ${c.dayIndex} 天的「${c.name}」在這段期間不開放${c.note ? `（${c.note}）` : ""}，金額照算，請確認行程`,
+      value: `第 ${c.dayIndex} 天的「${c.name}」那天不開放${c.note ? `（${c.note}）` : ""}，金額照算，請確認行程`,
     });
   }
   return list;

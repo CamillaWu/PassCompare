@@ -6,6 +6,8 @@
  *
  * 執行：npm run acceptance
  */
+import { TICKET_CLOSURES } from "../lib/mock/ticket-closures";
+import { closureOnDay, closureText, priceOn } from "../lib/algorithm/date-price";
 import { OSAKA_CLOSURES } from "../lib/mock/osaka-amazing-closures";
 import { LONDON_CLOSURES, NYC_CLOSURES } from "../lib/mock/gocity-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
@@ -68,7 +70,7 @@ import { ROUTE_STATIONS } from "../lib/mock/route-stations";
 import { NETWORK_SCOPES } from "../lib/mock/network-scopes";
 import { COUNTRY_GEO_AREAS } from "../lib/mock/geo-areas-country";
 import { placeInAreas } from "../lib/algorithm/geo-area";
-import { CoverageConditionSchema } from "../lib/types/schema";
+import { CoverageConditionSchema, PriceByDateSchema } from "../lib/types/schema";
 import { AiOutputSchema, FILE_NOTE, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
@@ -79,6 +81,7 @@ import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, coun
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
+import { blockedPasses, passRides, ridesText, type RideSource } from "../lib/recommend/pass-rides";
 import { isLinkOnly } from "../lib/paste/link";
 import { clipboardImages } from "../lib/paste/files";
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
@@ -5638,6 +5641,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("巴黎 5 月：羅浮宮＋聖禮拜堂＋凡爾賽 非居民 €91、歐洲居民 €70", parTotal() === 91 && parTotal("EEA") === 70, `${parTotal()} / ${parTotal("EEA")}`);
   }
 
+  // 景點那天休館（2026-12-31 Camilla，決定 138）：行程加三角形、比價金額照算。星期幾是查月曆寫的，不是看程式結果回填
+  console.log("\n景點那天休館：特定日期與每週固定［規則 5.20］");
+  {
+    const t = (region: string, id: string) => getLiveData(region).attractions.flatMap(a => a.ticketOptions).find(x => x.id === id)!;
+    const on = (region: string, id: string, date: string | undefined, day = 1) => closureOnDay(t(region, id), date, day);
+    check("倫敦眼 2027-01-11、01-24 休館，01-10、01-25 有開", !!on("london", "tkt_LONDON_EYE", "2027-01-11") && !!on("london", "tkt_LONDON_EYE", "2027-01-24") && !on("london", "tkt_LONDON_EYE", "2027-01-10") && !on("london", "tkt_LONDON_EYE", "2027-01-25"));
+    check("大阪城天守閣每年 12/28～1/1 休館（跨年），1/2 有開", !!on("kansai", "tkt_OSACASTLE", "2027-12-28") && !!on("kansai", "tkt_OSACASTLE", "2028-01-01") && !on("kansai", "tkt_OSACASTLE", "2028-01-02"));
+    check("景福宮週二休：2027-01-05（二）標、01-06（三）不標", !!on("seoul", "tkt_GYEONGBOK", "2027-01-05") && !on("seoul", "tkt_GYEONGBOK", "2027-01-06"));
+    check("昌德宮週一休：2027-01-04（一）標、01-05（二）不標", !!on("seoul", "tkt_CHANGDEOK", "2027-01-04") && !on("seoul", "tkt_CHANGDEOK", "2027-01-05"));
+    check("看的是去的那天：1/4（一）出發，第 2 天（二）去景福宮才標", !on("seoul", "tkt_GYEONGBOK", "2027-01-04", 1) && !!on("seoul", "tkt_GYEONGBOK", "2027-01-04", 2));
+    check("山梨寶石博物館週三休、7～8 月不休：2027-06-30（三）標、07-07（三）不標、09-01（三）標", !!on("tokyo", "tkt_KGC_GEM", "2027-06-30") && !on("tokyo", "tkt_KGC_GEM", "2027-07-07") && !!on("tokyo", "tkt_KGC_GEM", "2027-09-01"));
+    check("羅浮宮週二休、5/1 也休：2027-05-01（六）標", !!on("paris", "tkt_LOUVRE", "2027-05-01") && !!on("paris", "tkt_LOUVRE", "2027-01-05") && !on("paris", "tkt_LOUVRE", "2027-01-06"));
+    check("沒填出發日：不標", !on("seoul", "tkt_GYEONGBOK", undefined));
+    check("說明寫出那天和原因", closureText(on("seoul", "tkt_GYEONGBOK", "2027-01-05")!, "2027-01-05", 1).startsWith("1/5（二）沒開：每週二休館"), closureText(on("seoul", "tkt_GYEONGBOK", "2027-01-05")!, "2027-01-05", 1));
+    const go = (date?: string) => run(getLiveData("seoul"), [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK")] }], date);
+    const total = (o: ReturnType<typeof go>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total;
+    check("［規則 4.5］休館那天金額照算 ₩3,000，計算前提也寫", total(go("2027-01-05")) === 3000 && go("2027-01-05").assumptions.some(a => a.key === "closed_on_day" && a.value.includes("週二")) && !go("2027-01-06").assumptions.some(a => a.key === "closed_on_day"));
+    check("只有休館、沒有季節價的門票，沒填日期不寫「依季節不同價」", !go().assumptions.some(a => a.key === "seasonal_price_no_date"));
+    const mix = { price: 10, priceByDate: [{ from: "01-01", to: "12-31", weekdays: [1], closed: true as const, note: "每週一休館" }, { from: "07-01", to: "08-31", price: 15 }] };
+    const july = priceOn(mix, new Date("2027-07-05T00:00:00Z"), "low");
+    check("休館日同時在旺季：價格用旺季 15，也回報休館（休館那筆不會蓋掉季節價）", july.price === 15 && !!july.closed, JSON.stringify(july));
+    check("weekdays 只能跟 closed 一起用", !PriceByDateSchema.safeParse([{ from: "01-01", to: "12-31", weekdays: [1], price: 5 }]).success && PriceByDateSchema.safeParse(mix.priceByDate).success);
+    const ids = new Set(REGIONS.flatMap(r => getLiveData(r.key).attractions.flatMap(a => a.ticketOptions.map(o => o.id))));
+    check("休館資料的每一筆都對得到門票，都有官方網址和原文", Object.entries(TICKET_CLOSURES).every(([id, c]) => ids.has(id) && c.url.startsWith("https://") && c.quote.length > 0), Object.keys(TICKET_CLOSURES).filter(id => !ids.has(id)).join("、"));
+    // 說明寫的星期幾要跟程式算的同一天，打錯數字旅客會被標錯天
+    const W = "日一二三四五六";
+    check("說明寫的星期幾跟資料一致", Object.values(TICKET_CLOSURES).every(c => c.closed.every(e => !e.weekdays || e.weekdays.every(w => e.note!.includes(`每週${W[w]}`)))));
+  }
+
   // 倫敦、紐約 Go City：官網寫得出日期的休館（2026-12-31 補）。
   // 倫敦眼原本只寫在備註、休館那兩週照樣算免費（太樂觀）；其他是整年都不算（太保守）
   console.log("\n倫敦、紐約 Go City：有日期的休館［規則 4.17, 4.25］");
@@ -5785,6 +5817,55 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("真實資料：Lisboa Card 33 項，列 5 項重點，連到官方折扣清單而不是商店首頁", lis?.total === 33 && lis.lines.length === 5 && !!lis.moreUrl && !lis.moreUrl.includes("shop.visitlisboa.com"), JSON.stringify({ total: lis?.total, url: lis?.moreUrl }));
     const muc = perkList(getMockData("germany").passes.filter(p => p.groupName === "Munich Card"), "EUR");
     check("真實資料：Munich Card 重點先列本站有門票的現代藝術陳列館", !!muc?.lines[0].name.startsWith("Pinakothek der Moderne"), muc?.lines[0].name);
+  }
+
+  console.log("\n通票卡片寫出你行程的車能搭幾段（決定 137，Camilla 選乙）［規則 5.19］");
+  {
+    const at = getMockData("austria");
+    const opt = (lineName: string, operatorName = "ÖBB", mode: "rail" | "bus" | "subway" = "rail") => ({ minutes: 30, fare: 10, steps: [{ mode, operatorName, lineName, minutes: 30 }] });
+    const walk = { minutes: 8, steps: [] };
+    const leg = (dayIndex: number, options: LegInput["options"], extra: Partial<LegInput> = {}): LegInput => ({ dayIndex, fromName: `起${dayIndex}`, toName: `訖${dayIndex}`, status: "ok", options, ...extra });
+    const [a, b] = at.passes.filter(p => p.groupName === "Interrail Austria Pass");
+    const s = (covered: string[] = [], discounted: string[] = [], uncertain: string[] = []) => ({ covered, discounted, uncertain });
+    const src = (legs: LegInput[], sup: ReturnType<typeof s>[][], selected: (number | undefined)[] = [], name = "奧地利"): RideSource =>
+      ({ name, legs, data: at, selected: legs.map((_, i) => selected[i] ?? 0), support: sup.map((options, i) => ({ leg: i, options })), blocked: new Set() });
+
+    const mix = passRides([a], [src(
+      [leg(1, [opt("RJX")]), leg(2, [opt("REX")]), leg(2, [opt("150")]), leg(3, [opt("U4")])],
+      [[s([a.id])], [s([], [a.id])], [s([], [], [a.id])], [s()]])]);
+    check("免費、打折、不確定分開寫，不能搭的只算進總數", !!mix && ridesText(mix) === "你行程的 4 段車，能搭 1 段、1 段有折扣、1 段不確定" && mix.lines.length === 3, mix && ridesText(mix));
+    const none = passRides([a], [src([leg(1, [opt("U4")])], [[s()]])]);
+    check("一段都不能搭：照實寫，沒有清單可點開", !!none && ridesText(none) === "你行程的 1 段車，這張都不能搭" && none.lines.length === 0, none && ridesText(none));
+
+    const two = [leg(1, [opt("高鐵"), opt("區域車"), opt("慢車")])];
+    const viaOther = passRides([a], [src(two, [[s(), s([a.id]), s([a.id])]])]);
+    check("正在搭的車不能用，另一種車可以：算能搭，寫能搭的那種", viaOther?.covered === 1 && viaOther.lines[0].label === "區域車", JSON.stringify(viaOther));
+    const viaNow = passRides([a], [src(two, [[s(), s([a.id]), s([a.id])]], [2])]);
+    check("兩種車都能搭：寫正在看的方案搭的那種", viaNow?.lines[0].label === "慢車", JSON.stringify(viaNow));
+    const better = passRides([a], [src(two, [[s([], [], [a.id]), s([a.id]), s()]])]);
+    check("正在搭的不確定、另一種確定能搭：寫確定的那種", better?.covered === 1 && better.uncertain === 0 && better.lines[0].label === "區域車", JSON.stringify(better));
+
+    const skip = passRides([a], [src(
+      [leg(1, [opt("RJX")]), leg(1, [walk, opt("U4")]), leg(2, [], { drive: true }), leg(2, [], { status: "unavailable" }), leg(3, [opt("猜的")], { estimatedFrom: "access" })],
+      [[s([a.id])], [s(), s([a.id])], [], [], [s([a.id])]])]);
+    check("走路、開車不算一段車；查不到路線的、猜的路線不算進總數，另外記幾段", skip?.total === 1 && skip.covered === 1 && skip.unknown === 2, JSON.stringify(skip));
+    check("都還沒查到路線：不出現", passRides([a], [src([leg(1, [], { status: "pending" })], [])]) === undefined);
+    check("不含交通的票：不出現", passRides([{ ...a, transportCoverage: undefined }], [src([leg(1, [opt("RJX")])], [[s([a.id])]])]) === undefined);
+    check("資料有錯、沒拿來比的票：不出現，不能寫成都不能搭", passRides([a], [{ ...src([leg(1, [opt("RJX")])], [[s()]]), blocked: new Set([a.id]) }]) === undefined && blockedPasses(at).size === 0);
+
+    const part = passRides([a, b], [src([leg(1, [opt("RJX")]), leg(2, [opt("REX")])], [[s([a.id, b.id])], [s([b.id])]])]);
+    check("同系列：每個版本都能搭不寫，只有部分版本能搭寫明哪個", part?.covered === 2 && part.lines[0].versions === undefined && part.lines[1].versions === `只有 ${b.name}`, JSON.stringify(part?.lines));
+    const other: RideSource = { ...src([leg(4, [opt("ICE")])], [[s()]], [], "日本"), data: { ...at, passes: [] } };
+    const region = passRides([a], [src([leg(1, [opt("RJX")])], [[s([a.id])]]), other]);
+    check("行程分好幾區比價：只算有這張票的那區，寫出地區名", !!region && ridesText(region) === "你在奧地利的 1 段車，能搭 1 段", region && ridesText(region));
+
+    // 接真的引擎：全國火車票能搭長途火車、不能搭維也納地鐵；維也納的票相反
+    const legs = [leg(1, [{ minutes: 150, fare: 60, steps: [{ mode: "rail", operatorName: "ÖBB", lineName: "RJX", minutes: 150, fromStop: { name: "Wien Hbf", lat: 48.185, lng: 16.376 }, toStop: { name: "Salzburg Hbf", lat: 47.813, lng: 13.046 } }] }]),
+      leg(1, [{ minutes: 12, fare: 3.2, steps: [{ mode: "subway", operatorName: "Wiener Linien", lineName: "U4", minutes: 12, fromStop: { name: "Schönbrunn", lat: 48.186, lng: 16.319 }, toStop: { name: "Karlsplatz", lat: 48.2, lng: 16.369 } }] }])];
+    const real = run(at, [{ dayIndex: 1, items: [ticket(at.attractions[0].ticketOptions[0].id)] }], undefined, legs);
+    const realSrc: RideSource = { name: "奧地利", legs, data: at, selected: [0, 0], support: real.legSupport, blocked: blockedPasses(at) };
+    const lines = (g: string) => passRides(at.passes.filter(p => p.groupName === g), [realSrc])?.lines.filter(l => l.state === "covered").map(l => l.label).join();
+    check("真實資料：Interrail Austria 只搭得到長途火車，Wiener Linien 只搭得到地鐵", lines("Interrail Austria Pass") === "RJX" && lines("Wiener Linien") === "U4", JSON.stringify([lines("Interrail Austria Pass"), lines("Wiener Linien")]));
   }
 
   console.log("\n區域型通票補缺口（2026-12-16 Camilla 選乙）：早就讀好的大範圍票掛進該用得到的地區［規則 4.10］");

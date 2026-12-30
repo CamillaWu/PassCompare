@@ -26,25 +26,38 @@ export function inRange(date: Date, start: string, end: string): boolean {
   return start <= end ? md >= start && md <= end : md >= start || md <= end;
 }
 
-/** 那天適用哪一筆：照清單順序，第一筆包含那天的 */
-export function entryOn(item: Priced, date: Date): Entry | undefined {
-  return item.priceByDate?.find(e => inRange(date, e.from, e.to));
-}
+/** 那筆期間包含這天嗎。weekdays 只有休館會填（v3.45） */
+const covers = (e: Entry, date: Date) => inRange(date, e.from, e.to) && (!e.weekdays || e.weekdays.includes(date.getUTCDay()));
 
 /**
  * 那天的價格。沒有日期時取保守值：
  *  - "low"（門票）：所有可能的價格裡最低的，單買少算 → 通票省的錢少算
  *  - "high"（通票）：最高的，通票成本多算 → 一樣是省的錢少算
- * 休館／停售那幾段不算進保守值（那段根本買不到）；那天休館也照基本價或該段價格算，只回報 closed 讓引擎提醒
+ * 休館／停售那幾段不算進保守值（那段根本買不到）；那天休館也照基本價或該段價格算，只回報 closed 讓引擎提醒。
+ * 休館和價格分開找（v3.45）：以前只取第一筆符合的，加了「每週一休館」就會把同一天的旺季價蓋掉。
+ * byDate：價格會不會隨日期變。只寫了休館的票不算，才不會被說成「依季節不同價」
  */
 export function priceOn(item: Priced, date: Date | undefined, conservative: "low" | "high"): { price: number; closed?: Entry; byDate: boolean } {
   const table = item.priceByDate ?? [];
-  if (!table.length) return { price: item.price, byDate: false };
+  const priced = table.filter(e => e.price !== undefined);
+  const byDate = priced.length > 0;
   if (!date) {
-    const all = [item.price, ...table.filter(e => !e.closed && e.price !== undefined).map(e => e.price!)];
-    return { price: conservative === "low" ? Math.min(...all) : Math.max(...all), byDate: true };
+    const all = [item.price, ...priced.filter(e => !e.closed).map(e => e.price!)];
+    return { price: conservative === "low" ? Math.min(...all) : Math.max(...all), byDate };
   }
-  const e = entryOn(item, date);
-  if (!e) return { price: item.price, byDate: true };
-  return { price: e.price ?? item.price, ...(e.closed ? { closed: e } : {}), byDate: true };
+  const closed = table.find(e => e.closed && covers(e, date));
+  return { price: priced.find(e => covers(e, date))?.price ?? item.price, ...(closed ? { closed } : {}), byDate };
+}
+
+const dayDate = (startDate: string, dayIndex: number) => new Date(Date.parse(`${startDate}T00:00:00Z`) + (dayIndex - 1) * 86_400_000);
+
+/** 行程第幾天去，那天休館嗎（規則 5.20）。沒填出發日不知道是星期幾，回 undefined、畫面不標 */
+export function closureOnDay(item: Priced, startDate: string | undefined, dayIndex: number): Entry | undefined {
+  return startDate ? priceOn(item, dayDate(startDate, dayIndex), "low").closed : undefined;
+}
+
+/** 三角形點開的說明：「1/5（二）沒開：每週二休館」 */
+export function closureText(closed: Entry, startDate: string, dayIndex: number): string {
+  const d = dayDate(startDate, dayIndex);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${"日一二三四五六"[d.getUTCDay()]}）沒開${closed.note ? `：${closed.note}` : ""}`;
 }
