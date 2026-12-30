@@ -1738,7 +1738,10 @@ function coversStep(
   let discounted: number | undefined;
   for (const [ruleIndex, rule] of tc.rules.entries()) {
     if (exhausted.has(ruleIndex)) continue;
-    if (!rule.modes.includes(step.mode)) continue;
+    // 單軌和火車當同一種（2026-12-31，規則 4.15）：NAVITIME 把單軌標成火車，條款有的寫單軌、有的寫火車。
+    // 只在規則有寫業者時放寬，業者對得上才算，不會因此多算到別家
+    const sameTrack = rule.operators !== undefined && (step.mode === "monorail" || step.mode === "rail") && (rule.modes.includes("monorail") || rule.modes.includes("rail"));
+    if (!rule.modes.includes(step.mode) && !sameTrack) continue;
     if (rule.operators) {
       if (matchOperator(step.operatorName, rule.operators) === "unmatched") {
         operatorMissed = true;

@@ -29,6 +29,13 @@ const JR_EAST_TRAINS = ["成田エクスプレス", "あずさ", "かいじ", "�
 const ROMANCECAR = ["ロマンスカー", "小田急電鉄特急", "はこね", "さがみ", "えのしま", "モーニングウェイ", "ホームウェイ", "ふじさん"];
 /** 近鐵、南海、京阪的全車指定席列車。阪急沒有全車要加錢的車 */
 const KANSAI_RESERVED = ["近畿日本鉄道特急", "近鉄特急", ...KINTETSU_TRAINS, "ラピート", "こうや", "りんかん", "天空", "泉北ライナー", "京阪電気鉄道ライナー", "京阪ライナー"];
+/** 京阪三個版本的條款引文：範圍圖或票頁寫「能搭哪些線」的那一句 */
+const KEIHAN_QUOTE: Record<string, string> = {
+  khmap_k: "Only major stations shown. Holders of this pass can use any station on the available lines.",
+  khmap_ko: "Only major stations shown. Holders of this pass can use any station on the available lines.",
+  khosaka: "Keihan Main Line (Otsu Line not included), Uji Line,",
+};
+const TOKAIDO_SHINKANSEN = ["東海道新幹線", "のぞみ", "ひかり", "こだま"];
 const WAKUWAKU_BUSES: TermFix = {
   base: "高速バス、特急バス、快速バス、九州横断バス、空港リムジンバス、定期観光バス、阿蘇火口線",
   terms: ["高速バス", "特急バス", "快速バス", "九州横断バス", "リムジンバス", "定期観光バス", "阿蘇火口線"],
@@ -46,7 +53,14 @@ const FIXES: Record<string, TermFix[]> = {
   ]])),
   // 東京～大宮只有這兩種車要另買特急券；やまびこ、とき、あさま含在票裡，不列
   pass_RAIL_JRW_ARCH7: [{ base: "HAYABUSA", terms: ["はやぶさ"] }, { base: "KOMACHI", terms: ["こまち"] }],
+  // 站清單補齊之後（route-scopes.ts，2026-12-31）名古屋～新大阪、三島～靜岡會被新幹線對到，條款只含在來線，要一起擋
+  pass_RAIL_FUJI_SHIZUOKA: [{ base: "Tokaido Shinkansen", terms: TOKAIDO_SHINKANSEN }, { base: "Sleeper Trains", terms: ["サンライズ"] }],
+  pass_RAIL_ISE_KUMANO: [{ missing: { kind: "not_covered", note: "條款只列在來線與伊勢鐵道，新幹線不含", evidence: [{ sourceId: "ikw_page", quote: "Non-reserved seating on JR, Ise Tetsudo limited express, express, rapid, and local trains" }] }, terms: [...TOKAIDO_SHINKANSEN, "新幹線", "みずほ", "さくら"] }],
   // ---- 關西 ----
+  // 京阪的特急不用加錢，全車要買座位的只有ライナー；條款沒寫，保守算自付
+  ...Object.fromEntries([["pass_TRN_KYO_KHK1", "khmap_k"], ["pass_TRN_KYO_KHK24", "khmap_k"], ["pass_TRN_KSI_KHKO1", "khmap_ko"], ["pass_TRN_KSI_KHKO24", "khmap_ko"], ["pass_TRN_KSI_KHOM1", "khosaka"]].map(([id, sourceId]) => [id, [
+    { missing: { kind: "surcharge" as const, note: "條款沒寫全車指定席的ライナー能不能搭，保守算自付", evidence: [{ sourceId, quote: KEIHAN_QUOTE[sourceId] }] }, terms: ["京阪電気鉄道ライナー", "京阪ライナー"] },
+  ]])),
   pass_RAIL_KSI_JRMINI: [{ base: "Limited Express", terms: ["特急", ...JR_WEST_TRAINS] }],
   ...Object.fromEntries(["pass_TRN_KSI_KRP1", "pass_TRN_KSI_KRP2", "pass_TRN_KSI_KRP5", "pass_TRN_KSI_KRP5P"].map(id => [id, [
     { base: "Limited Express", terms: ["特急", ...KINTETSU_TRAINS] },
@@ -60,7 +74,7 @@ const FIXES: Record<string, TermFix[]> = {
   ...Object.fromEntries(["pass_ATT_OSA_AMAZING1", "pass_ATT_OSA_AMAZING2"].map(id => [id, [{ base: "express reserved-seat trains", terms: KANSAI_RESERVED }]])),
   pass_ATT_OSA_AMAZINGKIX: [{ base: "reserved-seat limited express trains", terms: KANSAI_RESERVED }],
   // ---- 東京、箱根、鎌倉、河口湖 ----
-  ...Object.fromEntries(["pass_TRN_HKN_FREE_SJK2", "pass_TRN_HKN_FREE_SJK3", "pass_TRN_HKN_FREE_ODW2", "pass_TRN_HKN_FREE_ODW3", "pass_TRN_HKN_KAMAKURA3", "pass_TRN_KGC_FUJIHAKONE", "pass_TRN_KMK_ENO_FJS", "pass_TRN_KMK_ENO_SJK"].map(id => [id, [
+  ...Object.fromEntries(["pass_TRN_HKN_FREE_SJK2", "pass_TRN_HKN_FREE_SJK3", "pass_TRN_HKN_FREE_ODW2", "pass_TRN_HKN_FREE_ODW3", "pass_TRN_HKN_KAMAKURA3", "pass_TRN_KMK_ENO_FJS", "pass_TRN_KMK_ENO_SJK"].map(id => [id, [
     { base: "Limited Express Romancecar", terms: ROMANCECAR },
   ]])),
   pass_TRN_TYO_GREATER5D: [{
@@ -73,6 +87,11 @@ const FIXES: Record<string, TermFix[]> = {
   pass_RAIL_TYO_TOKUNAI: [{ missing: { kind: "not_covered", note: "只含普通、快速列車的普通車自由席，特急與新幹線不能搭", evidence: [{ sourceId: "tokunai", quote: "using non-reserved seats in ordinary cars of ordinary trains (including rapid trains)" }] }, terms: ["特急", ...JR_EAST_TRAINS] }],
   // 都營淺草線直通的京急、京成「特急」不用加錢，所以這張不能單獨寫「特急」
   pass_TRN_TYO_TOKYOFREE: [{ missing: { kind: "not_covered", note: "JR 只含普通車自由席，特急與新幹線不能搭", evidence: [{ sourceId: "jrfree", quote: "non-reserved seats in ordinary cars of ordinary trains (including rapid trains)" }] }, terms: ["JR東日本特急", ...JR_EAST_TRAINS] }],
+  pass_TRN_KGC_FUJIHAKONE: [
+    { base: "Limited Express Romancecar", terms: ROMANCECAR },
+    // 富士急全線對得到之後（route-scopes.ts），特急也會被算成免費；條款沒寫，理由同下一張
+    { missing: { kind: "surcharge", note: "條款只寫富士急電車全線，特急要另買特急券", evidence: [{ sourceId: "fujihakone", quote: "Entire Fujikyu Railway (Otsuki Sta.‒Kawaguchiko Sta.)" }] }, terms: ["フジサン特急", "富士山ビュー特急", "富士回遊"] },
+  ],
   pass_TRN_KGC_RAILBUS2: [{ base: "Highway Bus, Fujiyoshida City Community Bus (Town Sneaker), Umagaeshi Bus, and Mt.Fuji Climbing Bus", terms: ["高速バス", "タウンスニーカー", "馬返し", "富士登山バス", "富士スバルライン"] },
     // 2026-12-30 業者名補了「富士山麓電気鉄道」之後才對得到電車；特急券要另買（富士急行線官方公告：特急券は別途）
     { missing: { kind: "surcharge", note: "條款只寫不限次數搭車，特急要另買特急券", evidence: [{ sourceId: "fujikyurb", quote: "Unlimited rides for 2 days on all Fujikyuko lines and buses in the Mt. Fuji / Fuji Five Lakes area." }] }, terms: ["フジサン特急", "富士山ビュー特急", "富士回遊"] }],
