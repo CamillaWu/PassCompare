@@ -37,13 +37,16 @@ import { z } from "zod";
  *  - v3.33.1（2026-12-12 程式審查）：欄位不變；time_window 的時刻限 HH:MM
  *  - v3.34（決定 73，2026-12-16）：排除項目 surcharge 可填 fee（每趟訂位費），涵蓋的車段算「通票＋訂位費」
  *  - v3.36（決定 100，2026-12-30）：applicableArea 加 wholeNetwork（全路網可用）；離適用城市 30 公里外的長途段照通票範圍判斷，修正決定 60
+ *  - v3.37（決定 104，2026-12-30）：路段加 pick（旅客選的車）；方案加 legs（每段搭哪種車）；回應加 alternatives（最省時間、折衷、你選的）與 legSupport（每種車哪些通票能搭）
+ *  - v3.38（決定 109，2026-12-30）：方案加 unpriced（哪幾段長途車票查不到票價、估了多少、超過多少改買哪張通票）
+ *  - v3.40（決定 114，2026-12-30）：路段走法加 liveFare（路線服務當下的票價），方案加 liveFares（哪幾段、超過多少改買哪張通票）
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.39.0";
+export const CONTRACT_VERSION = "3.40.0";
 
 // ==========================================
 // 出處與旗標
@@ -1021,6 +1024,11 @@ export const LegOptionSchema = z.object({
    * 為什麼：門票都填線上價、說明寫現場價，手寫路段原本沒地方寫，使用者不知道要先預約。只顯示，不影響計算
    */
   fareNote: z.string().max(100).optional(),
+  /**
+   * 票價是路線服務當下查到的，可能是特價、會變（v3.40，決定 114，規則 4.24）。只有 Google 填，手寫路段與 NAVITIME 不填。
+   * 為什麼：Google 的長途票價多半是早鳥特價，不講明的話通票會看起來比實際不划算。只顯示，不影響計算
+   */
+  liveFare: z.literal(true).optional(),
   steps: z.array(z.object({
     mode: TransportModeSchema,
     /** 業者原名，不翻譯不改寫，比對交給 name-match */
@@ -1055,6 +1063,11 @@ export const LegInputSchema = z.object({
    * 引擎照常判斷涵蓋，但標 ROUTE_ESTIMATED、寫進計算前提，因為轉車、時間、票價都是猜的
    */
   estimatedFrom: z.literal("access").optional(),
+  /**
+   * 旅客在行程欄選的走法（v3.37，決定 104）：options 的第幾個。有一段填了，引擎就多算一個「你選的」方案；
+   * 其他方案不受影響，才能留著比
+   */
+  pick: z.number().int().nonnegative().optional(),
 });
 
 export const ItinerarySchema = z.object({
@@ -1135,6 +1148,39 @@ export const ComparisonResultSchema = z.object({
   /** 這個方案搭車總共幾分鐘（只算查得到的路段），以及每段都挑最快時的總分鐘 */
   transportMinutes: z.number().optional(),
   fastestTransportMinutes: z.number().optional(),
+  /**
+   * 這個方案每段路搭哪一種車（v3.37，決定 104）。leg 是 CompareRequest.legs 的第幾個，option 是那段 options 的第幾個；
+   * 開車的段不放。fareUnknown＝查不到票價，paid 是拿單程票價估的，畫面不能拿它說「多付多少」
+   */
+  legs: z.array(z.object({
+    leg: z.number().int().nonnegative(),
+    option: z.number().int().nonnegative().optional(),
+    paid: z.number(),
+    coveredBy: z.array(z.string()).optional(),
+    fareUnknown: z.literal(true).optional(),
+  })).default([]),
+  /**
+   * 長途段自付、每一種車都查不到票價（v3.38，決定 109，規則 4.22）。estimated 是 price_total 裡拿市區單程估的錢，
+   * 畫面要扣掉、改寫「＋N 段車票」，不然旅客會以為高鐵只要 €1.50。
+   * switchTo 只有推薦的方案才有：legs 這幾段車票合計超過 above，改買那個方案比較省
+   */
+  unpriced: z.object({
+    legs: z.array(z.number().int().nonnegative()),
+    estimated: z.number(),
+    switchTo: z.object({
+      planId: z.string(), passIds: z.array(z.string()), legs: z.array(z.number().int().nonnegative()), above: z.number(),
+    }).optional(),
+  }).optional(),
+  /**
+   * 自付的長途段裡，哪幾段用的是路線服務當下的票價（v3.40，決定 114，規則 4.24）。金額照算，畫面標「目前最低價」。
+   * switchTo 跟 unpriced 的同一個意思，只有推薦的方案才有
+   */
+  liveFares: z.object({
+    legs: z.array(z.number().int().nonnegative()),
+    switchTo: z.object({
+      planId: z.string(), passIds: z.array(z.string()), legs: z.array(z.number().int().nonnegative()), above: z.number(),
+    }).optional(),
+  }).optional(),
   /** 方案層級的旗標。帶 RULE_NOT_MODELLED 的方案不會被標成最划算 */
   flags: z.array(DataFlagSchema).default([]),
   /** 方案層級的說明，對應 flags 的具體原因 */
@@ -1155,6 +1201,8 @@ export const ComparisonResultSchema = z.object({
       paid: z.number(),
       coveredBy: z.string().optional(),
       note: z.string().optional(),
+      /** 這段車票查不到票價，single 是估的（沒被通票涵蓋時 paid 也是），畫面不寫出來（v3.38，規則 4.22） */
+      unpriced: z.literal(true).optional(),
     })),
   })).default([]),
   /**
@@ -1180,11 +1228,37 @@ export const HintSchema = z.object({
   potentialSavings: z.number(),
 });
 
+/**
+ * 指定搭哪種車、整趟重算的方案（v3.37，決定 104）。跟 comparisonResults 分開放：那邊每段都是最便宜的車，
+ * 混在一起「其他買法」會出現同一張通票好幾列、金額卻不同
+ */
+export const AlternativesSchema = z.object({
+  /** 每段都搭最快的車 */
+  fast: ComparisonResultSchema.optional(),
+  /** 部分路段換成較快的車，每少搭 1 分鐘多付最少錢的那個 */
+  balanced: ComparisonResultSchema.optional(),
+  /** 旅客自己選的（LegInput.pick） */
+  custom: ComparisonResultSchema.optional(),
+});
+
+/** 一段路的每種走法，單獨一張通票能不能搭完（v3.37，決定 104）。裝的是通票 id */
+export const LegSupportSchema = z.object({
+  leg: z.number().int().nonnegative(),
+  options: z.array(z.object({
+    covered: z.array(z.string()),
+    /** 只打折、不是免費 */
+    discounted: z.array(z.string()),
+    uncertain: z.array(z.string()),
+  })),
+});
+
 export const CompareResponseSchema = z.object({
   meta: MetaSchema,
   comparisonResults: z.array(ComparisonResultSchema),
   assumptions: z.array(AssumptionSchema).default([]),
   hints: z.array(HintSchema).default([]),
+  alternatives: AlternativesSchema.default({}),
+  legSupport: z.array(LegSupportSchema).default([]),
   /** AI 總結。只能複述引擎算出來的數字，由使用者明確觸發才生成 */
   aiSummary: z.string().optional(),
 });
@@ -1237,6 +1311,8 @@ export type DayEndpoint = z.infer<typeof EndpointSchema>;
 export type ManualRoute = z.infer<typeof ManualRouteSchema>;
 export type Lodging = NonNullable<ItineraryDay["lodging"]>;
 export type ComparisonResult = z.infer<typeof ComparisonResultSchema>;
+export type Alternatives = z.infer<typeof AlternativesSchema>;
+export type LegSupport = z.infer<typeof LegSupportSchema>;
 export type ComparisonComponent = z.infer<typeof ComponentSchema>;
 export type Assumption = z.infer<typeof AssumptionSchema>;
 export type Hint = z.infer<typeof HintSchema>;

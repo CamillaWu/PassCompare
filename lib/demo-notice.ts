@@ -29,7 +29,7 @@ export function demoNotice(data: Pick<SearchResults, "meta" | "passes"> & Partia
   if (readFromTerms && tickets.length > 0 && tickets.every(t => t.provenance.is_official)) {
     return {
       title: "城市之間的火車票價還沒加進來。",
-      body: "通票讀自官方條款，景點門票是官網價；長途火車查不到票價時用市內單程估，會少算，交通通票看起來會比實際不划算。購買前請看官網。",
+      body: "通票讀自官方條款，景點門票是官網價；長途火車查不到票價時不算進總價，會另外註明。購買前請看官網。",
     };
   }
   // 門票換成官網價、通票還是手寫（東京、大阪，2026-12-09 Camilla 選甲）：說清楚假的是通票那一半。

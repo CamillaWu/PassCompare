@@ -757,7 +757,7 @@
   },
   "actv_1d": {
     "name": "ACTV 1 day VENEZIA DAILY PASS",
-    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 1 day VENEZIA DAILY PASS」，price 填 25。效期 24 小時。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。1 天券另含威尼斯市內 Trenitalia 區域車（R、RV）：Venezia S. Lucia、Venezia P.to Marghera、Venezia Mestre、Venezia Carpenedo、Venezia Mestre Ospedale 之間，也填進 transportCoverage。",
+    "focus": "同一頁有 1、2、3、7 天，只填「ACTV 1 day VENEZIA DAILY PASS」，price 填 25。效期 24 小時。ACTV 水上巴士（不含 16、19 號線、Casinò 線、Alilaguna）、People Mover、本島外（Mestre–Marghera）公車與電車、Lido 與 Pellestrina 公車無限搭，填 transportCoverage；不含往機場的 Aerobus。第一次刷卡起算（first_use）。景點都不放 coverage。1 天券另含威尼斯市內 Trenitalia 區域車（R、RV）：Venezia S. Lucia、Venezia P.to Marghera、Venezia Mestre、Venezia Carpenedo、Venezia Mestre Ospedale 之間，也填進 transportCoverage。只含區域車：Frecciarossa、Frecciargento、Frecciabianca、Intercity、EuroCity、Railjet 各一條放進 exclusions（not_covered）。",
     "files": [
       {
         "id": "actv",
@@ -841,7 +841,7 @@
   },
   "italia_in_tour_3": {
     "name": "Italia in Tour 3",
-    "focus": "大人 39。指定日起連續 3 天（日曆日），購買時就選好開始日。Trenitalia 與 Trenitalia Tper 的區域車（Regionale）、快速區域車（Regionale Veloce）、市郊車二等座無限搭，填 transportCoverage；高鐵 Frecciarossa、Frecciargento、Intercity 不含。不適用：五漁村國家公園範圍（Levanto 到 La Spezia Centrale）、波札諾自治省的站、Trento–Bassano del Grappa、Trenord 等其他公司、Apulia express、Micotra。Leonardo express 原文前後矛盾（先說含、後列不適用），當不含。記名、不退、不能換人，寫進 purchaseNotes。景點都不放 coverage。",
+    "focus": "大人 39。指定日起連續 3 天（日曆日），購買時就選好開始日。Trenitalia 與 Trenitalia Tper 的區域車（Regionale）、快速區域車（Regionale Veloce）、市郊車二等座無限搭，填 transportCoverage；條款只列能搭的車種，沒列的要明寫：Frecciarossa、Frecciargento、Frecciabianca、Intercity、EuroCity、Railjet 各一條放進 exclusions（not_covered）。不適用：五漁村國家公園範圍（Levanto 到 La Spezia Centrale）、波札諾自治省的站、Trento–Bassano del Grappa、Trenord 等其他公司、Apulia express、Micotra。Leonardo express 原文前後矛盾（先說含、後列不適用），當不含。記名、不退、不能換人，寫進 purchaseNotes。景點都不放 coverage。",
     "files": [
       {
         "id": "iit",

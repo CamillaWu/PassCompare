@@ -7,6 +7,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-actv_1d-2026-12-09T19-31-04；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
 
+ * 2026-12-30 補：高鐵與長途車 6 種列進不能搭，理由同 italia-in-tour-3.ts。
  */
 export const ACTV_1D: Pass = PassSchema.parse({
   "id": "pass_TRN_VCE_1D",
@@ -173,6 +174,72 @@ export const ACTV_1D: Pass = PassSchema.parse({
           {
             "sourceId": "actv",
             "quote": "NOT INCLUDED: ACTV transport to/from  Marco Polo Airport AEROBUS"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Frecciarossa",
+        "kind": "not_covered",
+        "note": "高鐵不能搭：條款只含區域車（R）、快速區域車（RV）",
+        "evidence": [
+          {
+            "sourceId": "actv",
+            "quote": "The 24-hour ticket includes Trenitalia train service on Regional (R) and Fast Regional (RV) trains within the territory of the Municipality of Venice"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Frecciargento",
+        "kind": "not_covered",
+        "note": "高鐵不能搭：條款只含區域車（R）、快速區域車（RV）",
+        "evidence": [
+          {
+            "sourceId": "actv",
+            "quote": "The 24-hour ticket includes Trenitalia train service on Regional (R) and Fast Regional (RV) trains within the territory of the Municipality of Venice"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Frecciabianca",
+        "kind": "not_covered",
+        "note": "高鐵不能搭：條款只含區域車（R）、快速區域車（RV）",
+        "evidence": [
+          {
+            "sourceId": "actv",
+            "quote": "The 24-hour ticket includes Trenitalia train service on Regional (R) and Fast Regional (RV) trains within the territory of the Municipality of Venice"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Intercity",
+        "kind": "not_covered",
+        "note": "長途車（含夜車 Intercity Notte）不能搭：條款只含區域車（R）、快速區域車（RV）",
+        "evidence": [
+          {
+            "sourceId": "actv",
+            "quote": "The 24-hour ticket includes Trenitalia train service on Regional (R) and Fast Regional (RV) trains within the territory of the Municipality of Venice"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "EuroCity",
+        "kind": "not_covered",
+        "note": "跨國長途車不能搭：條款只含區域車（R）、快速區域車（RV）",
+        "evidence": [
+          {
+            "sourceId": "actv",
+            "quote": "The 24-hour ticket includes Trenitalia train service on Regional (R) and Fast Regional (RV) trains within the territory of the Municipality of Venice"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Railjet",
+        "kind": "not_covered",
+        "note": "跨國長途車不能搭：條款只含區域車（R）、快速區域車（RV）",
+        "evidence": [
+          {
+            "sourceId": "actv",
+            "quote": "The 24-hour ticket includes Trenitalia train service on Regional (R) and Fast Regional (RV) trains within the territory of the Municipality of Venice"
           }
         ]
       }

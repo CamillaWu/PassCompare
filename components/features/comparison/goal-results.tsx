@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
-import type { ComparisonResult, CompareResponse, SearchResults } from "@/lib/types/schema";
+import { useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, Maximize2, Ticket } from "lucide-react";
+import type { ComparisonResult, CompareResponse, LegInput, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
-import { BASELINE_ID, explain, GOAL_LABEL, passName, pickGoals, purchaseText, type GoalKey } from "@/lib/recommend/goals";
+import { BASELINE_ID, cardLabel, comparable, compareWithCheap, explain, GOAL_LABEL, isBaseline, liveFareNote, otherPlans, paidText, passName, pickGoals, planCards, singleText, totalText, unpricedNote, viewedPlan, type GoalKey, type PlanView } from "@/lib/recommend/goals";
+import { dailyLegKeys } from "@/lib/recommend/leg-view";
+import { LegLine, type LegViewShown } from "@/components/features/legs/leg-choice";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
 import { originalForLine, originalText } from "@/lib/multi-region";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -13,7 +15,7 @@ import { originalGroupName } from "@/lib/recommend/display-names";
 
 /**
  * E、F 站比價結果（2026-11-26 Camilla 看草圖決定）：
- * - 三個固定目標（最省錢、最省時間、最簡單），點了看那個目標的買法
+ * - 最多三張方案卡（最省錢、折衷、最省時間，買法一樣的合併；自己換過車再加「你選的」），點了看那張的買法
  * - 每個買法都有「為什麼這樣買」，數字全部來自引擎
  * - 其他買法點了一樣看得到原因與每天的明細
  * - 金額只顯示一種幣別，畫面上可以切換（fmt 由外面給）
@@ -24,9 +26,19 @@ export interface SegmentResult {
   days: string;
   data: SearchResults;
   response: CompareResponse;
+  /** 這次比價用的路段：要寫出哪幾段車票查不到票價 */
+  legs: LegInput[];
+  /** 最省時間、折衷、你選的還在算 */
+  partial: boolean;
 }
 
-interface Props {
+interface ViewProps {
+  /** 正在看哪個方案。放在外面：行程欄要亮這個方案搭的車（決定 104） */
+  view?: PlanView;
+  onView: (v: PlanView) => void;
+}
+
+interface Props extends ViewProps {
   segment: SegmentResult;
   fmt: (n: number) => string;
   /** 只有一段時不顯示段落名稱 */
@@ -34,102 +46,139 @@ interface Props {
   onExpand: () => void;
 }
 
-const GOALS: GoalKey[] = ["cheap", "fast", "simple"];
+/** 完整比較表每一列標的目標 */
+const GOALS: GoalKey[] = ["custom", "cheap", "balanced", "fast", "simple"];
 
-function useGoalState(results: ComparisonResult[]) {
-  const goals = useMemo(() => pickGoals(results), [results]);
-  const [goal, setGoal] = useState<GoalKey>("cheap");
-  const [picked, setPicked] = useState<string | null>(null);
-  const goalPlan = goals ? (goals[goal] ?? goals.cheap) : undefined;
-  const plan = (picked ? results.find(r => r.planId === picked) : undefined) ?? goalPlan;
-  return { goals, goal, setGoal: (g: GoalKey) => { setGoal(g); setPicked(null); }, picked, setPicked, plan };
+function goalState(segment: SegmentResult, { view, onView }: ViewProps) {
+  const results = segment.response.comparisonResults;
+  const goals = pickGoals(results, segment.response.alternatives);
+  if (!goals) return null;
+  return {
+    goals, ...viewedPlan(goals, results, view),
+    setGoal: (goal: GoalKey) => onView({ goal, picked: null }),
+    setPicked: (picked: string | null) => onView({ goal: view?.goal ?? "cheap", picked }),
+  };
 }
 
-/** 三個目標標籤 */
-function GoalTabs({ goals, goal, picked, baseline, fmt, onPick, size }: {
-  goals: NonNullable<ReturnType<typeof pickGoals>>; goal: GoalKey; picked: string | null; baseline?: ComparisonResult;
-  fmt: (n: number) => string; onPick: (g: GoalKey) => void; size: "sm" | "lg";
+/** 跟最省錢比的一句話：「多付 €38.65，少搭 172 分鐘」。查不到票價時不說多付多少（規則 5.16） */
+function versusCheap(r: ComparisonResult, cheap: ComparisonResult, fmt: (n: number) => string): string {
+  const { extra, saved } = compareWithCheap(r, cheap);
+  const money = extra === undefined ? "有車票查不到票價，總金額不準" : extra > 0 ? `多付 ${fmt(extra)}` : extra < 0 ? `少付 ${fmt(-extra)}` : "金額一樣";
+  const time = !saved ? "" : saved > 0 ? `少搭 ${saved} 分鐘` : `多搭 ${-saved} 分鐘`;
+  return [money, time].filter(Boolean).join("，");
+}
+
+type TabCard = { goal: GoalKey; goals: GoalKey[]; label: string; plan?: ComparisonResult };
+/** 有哪幾張方案卡。還在算的、算不出來的也列一張，寫明原因 */
+function tabCards(goals: NonNullable<ReturnType<typeof pickGoals>>, partial: boolean): { cards: TabCard[]; waiting: boolean } {
+  // 較快的方案還在算時，引擎先拿最省錢頂著：不能先寫「最省錢，也最省時間」，另外放一張「計算中」
+  const waiting = partial && goals.fast !== undefined;
+  const cards: TabCard[] = planCards(waiting ? { ...goals, fast: undefined } : goals).map(c => ({ ...c, label: cardLabel(c) }));
+  // 算不出搭車時間也要列一張，說明為什麼沒有「最省時間」
+  if (waiting || !goals.fast) cards.push({ goal: "fast", goals: ["fast"], label: GOAL_LABEL.fast });
+  return { cards, waiting };
+}
+
+/**
+ * 手機「完整比較」最上面固定的一排方案（2026-12-30 Camilla 選乙，決定 113，規則 5.1）。
+ * 為什麼：以前是一疊卡片，點了之後變的內容在好幾頁下面，看不到哪裡有變化
+ */
+function PlanStrip({ goals, goal, picked, fmt, onPick, partial }: {
+  goals: NonNullable<ReturnType<typeof pickGoals>>; goal: GoalKey; picked: string | null; fmt: (n: number) => string; onPick: (g: GoalKey) => void; partial: boolean;
 }) {
-  const subOf = (g: GoalKey) => {
-    const r = goals[g];
-    return !r ? "地點不到兩個，或查不到路線，算不出搭車時間"
-      : g === "fast" ? (r.planId === goals.cheap.planId ? "跟最省錢一樣" : `搭車 ${r.transportMinutes} 分`)
-      : g === "simple" ? purchaseText(r)
-      : baseline && baseline.price_total > r.price_total ? `比全部單買省 ${fmt(baseline.price_total - r.price_total)}` : "全部單買最划算";
-  };
-  // 手機：三欄卡片在 360px 寬放不下金額，文字也對不齊（2026-12-07 Camilla 選乙）。
-  // 改成只放字的小分頁，金額與原因交給下面那一張；同一個買法也是別的目標時寫在分頁下面，不用每個都點
-  const cur = goals[goal];
-  const same = cur ? GOALS.filter(g => g !== goal && goals[g]?.planId === cur.planId).map(g => GOAL_LABEL[g]) : [];
-  const mobile = (
-    <div className="md:hidden">
-      <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1" role="tablist">
-        {GOALS.map(g => {
-          const on = !picked && g === goal;
-          return (
-            <button key={g} role="tab" aria-selected={on} onClick={() => goals[g] && onPick(g)} disabled={!goals[g]}
-              className={cn("rounded-lg py-1.5 text-sm font-medium transition-colors",
-                on ? "bg-teal-700 text-white shadow-sm" : "text-slate-600", !goals[g] && "text-slate-400")}>
-              {GOAL_LABEL[g]}
-            </button>
-          );
-        })}
-      </div>
-      {!picked && (
-        <p className="mt-1.5 px-1 text-xs text-slate-500" suppressHydrationWarning>
-          {subOf(goal)}{same.length > 0 && goal !== "fast" ? `・${same.join("、")}也是這個買法` : ""}
-        </p>
-      )}
-    </div>
-  );
+  const { cards, waiting } = tabCards(goals, partial);
   return (
-    <>
-    {mobile}
-    <div className="hidden md:grid grid-cols-3 gap-2">
-      {GOALS.map(g => {
-        const r = goals[g];
-        const on = !picked && g === goal;
-        const sub = subOf(g);
+    <div role="tablist" aria-label="方案" className="grid grid-flow-col auto-cols-fr border-b border-slate-200 bg-white">
+      {cards.map(({ goal: g, goals: all, label, plan: r }) => {
+        const on = !picked && all.includes(goal) && !!r;
         return (
-          <button
-            key={g}
-            onClick={() => r && onPick(g)}
-            disabled={!r}
-            className={cn(
-              "rounded-xl border bg-white text-left transition-colors",
-              size === "lg" ? "px-4 py-3" : "px-2.5 py-2",
-              on ? "border-teal-600 ring-1 ring-teal-600" : "border-slate-200 hover:border-slate-300",
-              !r && "bg-slate-50 cursor-default",
-            )}
-          >
-            <p className="text-xs text-slate-500">{GOAL_LABEL[g]}</p>
-            <p className={cn("font-semibold text-slate-900 leading-tight", size === "lg" ? "text-xl" : "text-base", !r && "text-base text-slate-400")} suppressHydrationWarning>
-              {r ? fmt(r.price_total) : "算不準"}
-            </p>
-            <p className="text-xs text-slate-500 leading-snug mt-0.5">{sub}</p>
+          <button key={g} role="tab" aria-selected={on} onClick={() => r && onPick(g)} disabled={!r}
+            className={cn("flex min-w-0 touch-manipulation flex-col items-center border-b-[3px] px-1 py-2 text-center", on ? "border-teal-600 bg-teal-50 text-teal-800" : "border-transparent text-slate-600")}>
+            <span className="text-xs leading-snug">{label}</span>
+            <span className={cn("text-[15px] font-semibold leading-snug", on ? "text-teal-800" : r ? "text-slate-900" : "text-slate-400")} suppressHydrationWarning>
+              {r ? totalText(r, fmt) : waiting ? "計算中…" : "算不準"}
+            </span>
+            {r?.transportMinutes !== undefined && <span className="text-xs leading-snug">{r.transportMinutes} 分鐘</span>}
           </button>
         );
       })}
     </div>
-    </>
+  );
+}
+
+/**
+ * 方案並排（2026-12-30 Camilla 選甲＋丙，決定 104）：每個方案寫金額、搭車幾分鐘、比最省錢多付多少少搭多久。
+ * 點一個，行程欄的車就跟著換。桌機橫排；手機一行一個（原本三個小分頁放不下金額，五個更放不下）
+ */
+function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }: {
+  goals: NonNullable<ReturnType<typeof pickGoals>>; goal: GoalKey; picked: string | null; baseline?: ComparisonResult;
+  data: SearchResults; fmt: (n: number) => string; onPick: (g: GoalKey) => void; partial: boolean;
+}) {
+  const { cards, waiting } = tabCards(goals, partial);
+  const subOf = (g: GoalKey, r: ComparisonResult) => {
+    if (g !== "cheap") return versusCheap(r, goals.cheap, fmt);
+    // 車票沒算齊時不能說單買最划算，下面的提醒會寫超過多少改買通票（規則 4.22）
+    if (r.unpriced) return `${r.passWindows.length ? "" : "全部單買，"}有車票查不到票價`;
+    if (baseline && !comparable(baseline, r)) return "";
+    return baseline && baseline.price_total > r.price_total ? `比全部單買省 ${fmt(baseline.price_total - r.price_total)}` : "全部單買最划算";
+  };
+  return (
+    <div className="grid gap-2 md:grid-flow-col md:auto-cols-fr" role="tablist">
+      {cards.map(({ goal: g, goals: all, label, plan: r }) => {
+        const on = !picked && all.includes(goal) && !!r;
+        return (
+          <button key={g} role="tab" aria-selected={on} onClick={() => r && onPick(g)} disabled={!r}
+            className={cn("flex flex-col items-start justify-start rounded-xl border px-3 py-2 text-left transition-colors md:px-4 md:py-3",
+              on ? "border-teal-600 bg-teal-50 ring-1 ring-teal-600" : "border-slate-200 bg-white hover:border-slate-300",
+              !r && "cursor-default bg-slate-50")}>
+            <span className="flex flex-wrap items-baseline gap-x-3 md:block">
+              <span className="min-w-16 text-sm font-semibold text-slate-700 md:block md:text-xs md:font-normal md:text-slate-500">{label}</span>
+              <span className={cn("text-base font-semibold leading-tight md:block md:text-xl", r ? "text-slate-900" : "text-slate-400 md:text-base")} suppressHydrationWarning>
+                {r ? totalText(r, fmt) : waiting ? "計算中…" : "算不準"}
+              </span>
+              {r?.transportMinutes !== undefined && <span className="whitespace-nowrap text-sm text-slate-600">搭車 {r.transportMinutes} 分鐘</span>}
+            </span>
+            <span className={cn("mt-0.5 block text-xs leading-snug", r ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>
+              {r ? subOf(g, r) : waiting ? "正在比較快的車" : "地點不到兩個，或查不到路線，算不出搭車時間"}
+            </span>
+            {/* 通票用有票券圖示的標籤，跟火車名稱分得開（2026-12-30 Camilla） */}
+            {r && r.passWindows.length > 0 && (
+              <span className="mt-1 flex flex-wrap gap-1">
+                {r.passWindows.map(w => (
+                  <span key={w.passId} className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-xs text-teal-800">
+                    <Ticket className="h-3 w-3 shrink-0" />用通票 {passName(data, w.passId)}
+                  </span>
+                ))}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
 /** 一個買法的結論與原因 */
-function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all }: {
-  plan: ComparisonResult; data: SearchResults; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number; all: ComparisonResult[];
+function PlanSummary({ plan, data, legs, fmt, cheapest, baseline, max, all }: {
+  plan: ComparisonResult; data: SearchResults; legs: LegInput[]; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number; all: ComparisonResult[];
 }) {
-  const reasons = explain(plan, data, fmt, cheapest, all);
-  const diff = baseline ? baseline.price_total - plan.price_total : 0;
-  const title = plan.planId === BASELINE_ID ? "全部單買" : plan.passWindows.map(w => passName(data, w.passId)).join("＋");
+  // 指定搭哪種車的方案（最省時間、折衷、你選的）：主結果的「全部單買」搭的是別種車，拿來比省多少沒有意義，改跟最省錢比
+  const swapped = plan.planId.includes("@");
+  const reasons = explain(plan, data, fmt, swapped ? undefined : cheapest, swapped ? [] : all);
+  const diff = baseline && comparable(baseline, plan) ? baseline.price_total - plan.price_total : 0;
+  const missingFare = unpricedNote(plan, data, legs, fmt);
+  const liveFare = liveFareNote(plan, data, legs, fmt);
+  const title = isBaseline(plan) ? "全部單買" : plan.passWindows.map(w => passName(data, w.passId)).join("＋");
   return (
     <div>
       <p className="text-[15px] lg:text-base font-semibold text-slate-900 leading-snug">{title}</p>
-      <p className={cn("text-base mt-0.5", diff > 0 ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>
-        總共 {fmt(plan.price_total)}
-        {plan.planId !== BASELINE_ID && (diff > 0 ? `，比全部單買省 ${fmt(diff)}` : diff < 0 ? `，比全部單買貴 ${fmt(-diff)}` : "")}
+      <p className={cn("text-base mt-0.5", diff > 0 && !swapped ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>
+        總共 {totalText(plan, fmt)}
+        {swapped ? `，跟最省錢比：${versusCheap(plan, cheapest, fmt)}` : plan.planId !== BASELINE_ID && (diff > 0 ? `，比全部單買省 ${fmt(diff)}` : diff < 0 ? `，比全部單買貴 ${fmt(-diff)}` : "")}
       </p>
-      {plan.uncertainSavings ? <p className="text-sm text-amber-700 mt-0.5">有些路段不確定有沒有涵蓋，可能再省 {fmt(plan.uncertainSavings)}</p> : null}
+      {missingFare && <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900" suppressHydrationWarning>{missingFare}</p>}
+      {liveFare && <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-700" suppressHydrationWarning>{liveFare}</p>}
+      {plan.uncertainSavings ? <p className="text-sm text-amber-700 mt-0.5">有些路段不確定有沒有涵蓋，可能再省{plan.unpriced ? "車票錢" : ` ${fmt(plan.uncertainSavings)}`}</p> : null}
       {reasons.length > 0 && (
         <>
           <p className="text-sm font-semibold text-slate-700 mt-3">為什麼這樣買</p>
@@ -143,17 +192,18 @@ function PlanSummary({ plan, data, fmt, cheapest, baseline, max, all }: {
 }
 
 /** 右欄的精簡版 */
-export function GoalResults({ segment, fmt, showName, onExpand }: Props) {
+export function GoalResults({ segment, fmt, showName, onExpand, view, onView }: Props) {
   const results = segment.response.comparisonResults;
-  const { goals, goal, setGoal, picked, plan } = useGoalState(results);
-  if (!goals || !plan) return null;
+  const state = goalState(segment, { view, onView });
+  if (!state) return null;
+  const { goals, goal, setGoal, picked, plan } = state;
   const baseline = results.find(r => r.planId === BASELINE_ID);
   return (
     <div className="space-y-3">
       {showName && <h3 className="text-base font-semibold text-slate-800">{segment.days}・{segment.name}</h3>}
-      <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="sm" />
+      <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} data={segment.data} fmt={fmt} onPick={setGoal} partial={segment.partial} />
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <PlanSummary plan={plan} data={segment.data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} />
+        <PlanSummary plan={plan} data={segment.data} legs={segment.legs} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} />
         <button onClick={onExpand} className="mt-3 inline-flex items-center gap-1 text-base font-medium text-teal-700 hover:underline">
           <Maximize2 className="w-3.5 h-3.5" />看完整比較（每天的明細、其他買法）
         </button>
@@ -183,7 +233,9 @@ function laneLayout(rows: ComparisonResult[]): { lanes: (r: ComparisonResult) =>
 }
 
 /** 整個畫面寬度的完整比較 */
-export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyNote, onClose, inline, showName }: {
+export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyNote, onClose, inline, showName, view, onView, legViews, onPickOption }: ViewProps & {
+  /** 每段路搭哪班車、能換成什麼（規則 5.17）；跟行程欄同一份 */
+  legViews: Record<string, LegViewShown>; onPickOption: (legKey: string, option: number) => void;
   segment: SegmentResult; fmt: (n: number) => string; onClose?: () => void;
   /** 手機全螢幕：幣別小按鈕跟「購買前請以官網為準」同一行、靠右（2026-12-07 Camilla：放金額旁會隨字數換行跑版）。
    * moneyNote 是匯率出處這類補充，收進 ⓘ，點了才展開，不佔一行 */
@@ -195,9 +247,12 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
   showName?: boolean;
 }) {
   const [detailOpen, setDetailOpen] = useState(true);
+  const [othersOpen, setOthersOpen] = useState(false);
+  const page = useRef<HTMLDivElement>(null);
   const results = segment.response.comparisonResults;
-  const { goals, goal, setGoal, picked, setPicked, plan } = useGoalState(results);
-  if (!goals || !plan) return null;
+  const state = goalState(segment, { view, onView });
+  if (!state) return null;
+  const { goals, goal, setGoal, picked, setPicked, plan } = state;
   const baseline = results.find(r => r.planId === BASELINE_ID);
   const data = segment.data;
   const dayIdx = [...new Set(results.flatMap(r => r.daily.map(d => d.dayIndex)))].sort((a, b) => a - b);
@@ -211,8 +266,8 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
   };
   const passes = plan.components.filter(c => c.type === "pass");
 
-  // 表格的列：照總價排；全部單買固定放最後
-  const rows = [...results].filter(r => r.planId !== BASELINE_ID).sort((a, b) => a.price_total - b.price_total).concat(baseline ? [baseline] : []);
+  // 其他買法：上面已經有卡片的不重複列（2026-12-30 Camilla：下面的怎麼跟最省錢一樣？）。照總價排，全部單買放最後
+  const rows = otherPlans(results, planCards(goals));
   const layout = laneLayout(rows);
   const catOf = (id: string) => data.passes.find(p => p.id === id)?.category ?? "attraction";
   const goalOf = (r: ComparisonResult) => GOALS.filter(g => goals[g]?.planId === r.planId).map(g => GOAL_LABEL[g]);
@@ -221,17 +276,21 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
     return lines.filter(l => l.kind !== "rides" && l.kind !== "fare_cap").map(l => l.name).slice(0, 3).join("、");
   };
 
-  const tabs = <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} fmt={fmt} onPick={setGoal} size="lg" />;
-  const table = (<>
-
-        {/* 照天數對齊：每一列一種買法，通票橫跨它用的天數，下面一行是那天另外付的 */}
-        {/* 手機：不放寬表格，改成每種買法一行，點了看細節 */}
-        <div className="md:hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+  const tabs = <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} data={data} fmt={fmt} onPick={setGoal} partial={segment.partial} />;
+  // 手機在下面的清單點一種，要回到最上面，不然變的內容又在看不到的地方（決定 113）
+  const pickOther = (id: string) => { setPicked(id); setOthersOpen(false); page.current?.scrollTo({ top: 0 }); };
+  const otherList = rows.length > 0 && (
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <button onClick={() => setOthersOpen(v => !v)} aria-expanded={othersOpen} className="flex w-full items-center justify-between px-4 py-3 text-base text-slate-700">
+        其他買法（{rows.length} 種）{othersOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+      </button>
+      {othersOpen && (
+        <div className="divide-y divide-slate-100 border-t border-slate-100">
           {rows.map(r => {
             const on = r.planId === plan.planId;
-            const diff = baseline ? baseline.price_total - r.price_total : 0;
+            const diff = baseline && comparable(baseline, r) ? baseline.price_total - r.price_total : 0;
             return (
-              <button key={r.planId} onClick={() => setPicked(r.planId)} className={cn("flex w-full items-center justify-between gap-3 px-4 py-3 text-left", on && "bg-teal-50")}>
+              <button key={r.planId} onClick={() => pickOther(r.planId)} className={cn("flex w-full items-center justify-between gap-3 px-4 py-3 text-left", on && "bg-teal-50")}>
                 <span className="min-w-0">
                   <span className={cn("block text-base font-medium", on ? "text-teal-800" : "text-slate-800")}>
                     {r.planId === BASELINE_ID ? "全部單買" : r.passWindows.map(w => passName(data, w.passId)).join("＋")}
@@ -239,21 +298,25 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                   {goalOf(r).length > 0 && <span className="mt-0.5 flex gap-1">{goalOf(r).map(t => <span key={t} className="rounded bg-teal-100 px-1.5 text-xs text-teal-800">{t}</span>)}</span>}
                 </span>
                 <span className="shrink-0 text-right" suppressHydrationWarning>
-                  <span className="block text-base font-semibold text-slate-900">{fmt(r.price_total)}</span>
+                  <span className="block text-base font-semibold text-slate-900">{totalText(r, fmt)}</span>
                   {r.planId !== BASELINE_ID && diff !== 0 && <span className={cn("block text-xs", diff > 0 ? "text-teal-700" : "text-slate-500")}>{diff > 0 ? `省 ${fmt(diff)}` : `貴 ${fmt(-diff)}`}</span>}
                 </span>
               </button>
             );
           })}
         </div>
-
+      )}
+    </div>
+  );
+  const table = (<>
+        {/* 照天數對齊：每一列一種買法，通票橫跨它用的天數，下面一行是那天另外付的。只有桌機用，手機是上面的 otherList */}
         {/* 圖例放在表格上面、用色塊（2026-12-07 Camilla：原本一行小字放在最下面太不顯眼） */}
-        <div className="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
           <span className="inline-flex items-center gap-1.5"><span className="h-3 w-6 rounded bg-sky-100 ring-1 ring-sky-300" />交通票</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-3 w-6 rounded bg-violet-100 ring-1 ring-violet-300" />景點票</span>
           <span>長條＝用在哪幾天・「另付」＝那天沒被通票涵蓋的錢・點一列看原因與明細</span>
         </div>
-        <div className="hidden md:block rounded-xl border border-slate-200 bg-white overflow-x-auto">
+        <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
           {/* 固定欄寬（2026-12-02 Camilla 選甲）：原本自動分欄，每天那格的通票長條不換行、先搶寬度，
               天數一多買法欄就被擠成一字一行。買法 240、每天 144、總金額 168 像素，放不下就左右捲 */}
           <table className="w-full table-fixed border-collapse text-base" style={{ minWidth: 240 + dayIdx.length * 144 + 168 }}>
@@ -278,7 +341,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
               {rows.map(r => {
                 const on = r.planId === plan.planId;
                 const tags = goalOf(r);
-                const diff = baseline ? baseline.price_total - r.price_total : 0;
+                const diff = baseline && comparable(baseline, r) ? baseline.price_total - r.price_total : 0;
                 return (
                   <tr
                     key={r.planId}
@@ -296,7 +359,8 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                     </td>
                     {/* 通票的天數：每張通票固定佔一行，用到的那幾天連成一條；沒用到的天留空，各天才對得齊 */}
                     {dayIdx.map(d => {
-                      const paid = r.daily.find(x => x.dayIndex === d)?.lines.reduce((n, l) => n + l.paid, 0) ?? 0;
+                      const lines = r.daily.find(x => x.dayIndex === d)?.lines ?? [];
+                      const paid = lines.reduce((n, l) => n + l.paid, 0);
                       return (
                         <td key={d} className="px-0 py-2">
                           {layout.lanes(r).map((lane, li) => {
@@ -320,13 +384,13 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                             );
                           })}
                           <div className={cn("px-3 text-xs", paid ? "text-slate-700" : "text-slate-400")} suppressHydrationWarning>
-                            {paid ? `另付 ${fmt(paid)}` : "—"}
+                            {paid ? `另付 ${paidText(lines, fmt)}` : "—"}
                           </div>
                         </td>
                       );
                     })}
                     <td className={cn("sticky right-0 z-10 px-4 py-3 text-right", on ? "bg-teal-50" : "bg-white")}>
-                      <p className="font-semibold text-slate-900" suppressHydrationWarning>{fmt(r.price_total)}</p>
+                      <p className="font-semibold text-slate-900" suppressHydrationWarning>{totalText(r, fmt)}</p>
                       {r.planId !== BASELINE_ID && diff !== 0 && (
                         <p className={cn("text-xs", diff > 0 ? "text-teal-700" : "text-slate-500")} suppressHydrationWarning>{diff > 0 ? `省 ${fmt(diff)}` : `貴 ${fmt(-diff)}`}</p>
                       )}
@@ -345,7 +409,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
           <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-5">
               {picked && <p className="mb-2 text-sm text-teal-700">正在看其他買法・<button className="underline" onClick={() => setPicked(null)}>回到{GOAL_LABEL[goal]}</button></p>}
-              <PlanSummary plan={plan} data={data} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} />
+              <PlanSummary plan={plan} data={data} legs={segment.legs} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} />
             </div>
             {passes.length > 0 && (
               <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
@@ -377,24 +441,31 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
             <div className="mt-2 divide-y divide-slate-100 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2">
               {plan.daily.map(d => {
                 const paid = d.lines.reduce((n, l) => n + l.paid, 0);
-                const single = d.lines.reduce((n, l) => n + l.single, 0);
+                const legKeysOfDay = dailyLegKeys(d);
                 return (
-                  <div key={d.dayIndex} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5">
-                    <div>
-                      <p className="text-base font-medium text-slate-800">第 {d.dayIndex} 天</p>
-                      <ul className="mt-0.5 space-y-0.5 text-xs">
-                        {d.lines.map((l, i) => (
-                          <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
+                  // 金額只佔標題那一行，下面用滿整個寬度（2026-12-30 Camilla：好擠）。以前金額自成一欄，手機上右半邊整條空著
+                  <div key={d.dayIndex} className="py-3">
+                    <div className="flex items-baseline justify-between gap-3" suppressHydrationWarning>
+                      <p className="shrink-0 text-base font-medium text-slate-800">第 {d.dayIndex} 天</p>
+                      <p className="text-right text-base text-slate-900">{paid ? `另付 ${paidText(d.lines, fmt)}` : "不用另外付"}
+                        <span className="ml-2 inline-block text-xs text-slate-400">全部單買 {singleText(d.lines, fmt)}</span>
+                      </p>
+                    </div>
+                    <ul className="mt-1.5 space-y-1.5 text-xs">
+                        {d.lines.map((l, i) => {
+                          const key = legKeysOfDay[i];
+                          const leg = key === undefined ? undefined : legViews[key];
+                          // 查到路線的路段：寫搭哪班車、幾分鐘，在這裡就能換車，不用滑回行程欄
+                          if (key !== undefined && leg) {
+                            const title = l.name.replace("→", " → ");
+                            return <li key={i}><span className="block text-slate-500">{title}</span><LegLine id={key} title={title} view={leg} fmt={fmt} onPick={onPickOption} /></li>;
+                          }
+                          return <li key={i} className={l.coveredBy ? "text-teal-700" : "text-slate-600"} suppressHydrationWarning>
                             {/* 封頂折回（v3.27）是負的一行，寫「折回」不寫「單買」。倫敦、紐約上線前不會出現，版面到時再給甲乙丙 */}
-                            {l.name}：{l.kind === "fare_cap" ? `折回 ${fmt(-l.paid)}` : l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
-                          </li>
-                        ))}
+                            {l.name}：{l.kind === "fare_cap" ? `折回 ${fmt(-l.paid)}` : l.coveredBy ? l.coveredBy.split("、").map(id => passName(data, id)).join("、") : l.unpriced ? "車票查不到票價" : `單買 ${originalForLine(l, data) ? `${originalForLine(l, data)} ≈ ` : ""}${fmt(l.paid)}`}
+                          </li>;
+                        })}
                       </ul>
-                    </div>
-                    <div className="text-right" suppressHydrationWarning>
-                      <p className="text-base text-slate-900">{paid ? `另付 ${fmt(paid)}` : "不用另外付"}</p>
-                      <p className="text-xs text-slate-400">全部單買 {fmt(single)}</p>
-                    </div>
                   </div>
                 );
               })}
@@ -426,9 +497,9 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
         <button onClick={() => setDetailOpen(v => !v)} aria-expanded={detailOpen}
           className="inline-flex items-center gap-1 text-base font-medium text-teal-700 hover:underline">
           {detailOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-          {detailOpen ? "收起其他買法與收據" : "看其他買法、收據與計算前提"}
+          {rows.length > 0 ? (detailOpen ? `收起其他買法（${rows.length} 種）與收據` : `看其他買法（${rows.length} 種）、收據與計算前提`) : detailOpen ? "收起收據" : "看收據與計算前提"}
         </button>
-        {detailOpen && <>{table}{receipt}</>}
+        {detailOpen && <>{rows.length > 0 && table}{receipt}</>}
       </div>
     );
   }
@@ -436,12 +507,15 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
   // 手機全螢幕（2026-12-07 Camilla 選甲）：最上面一條一直黏著「‹ 比價結果」，捲到哪都回得去；
   // 手機返回鍵也是回到比價結果（外面用瀏覽紀錄處理）。原本回去的按鈕只在最上面，跟幣別切換擠在一起忽左忽右
   return (
-    <div className="fixed inset-0 z-50 bg-slate-50 overflow-y-auto">
-      <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-2 py-2 backdrop-blur">
+    <div ref={page} className="fixed inset-0 z-50 bg-slate-50 overflow-y-auto">
+      <div className="sticky top-0 z-20 bg-white shadow-sm">
+      <div className="flex items-center gap-2 border-b border-slate-200 px-2 py-2">
         <button onClick={onClose} className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1.5 text-base font-medium text-teal-700 hover:bg-slate-100">
           <ChevronLeft className="w-5 h-5" />比價結果
         </button>
         <p className="min-w-0 flex-1 truncate text-right text-sm text-slate-500 pr-2">完整比較・{segment.name}・{segment.days}</p>
+      </div>
+      <PlanStrip goals={goals} goal={goal} picked={picked} fmt={fmt} onPick={setGoal} partial={segment.partial} />
       </div>
       <div className="mx-auto max-w-6xl px-4 md:px-6 py-4 md:py-6 space-y-5">
         <div className="flex items-center justify-between gap-2">
@@ -452,9 +526,8 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
           </p>
           <span className="flex flex-wrap items-center justify-end gap-2">{residencySwitch}{moneySwitch}</span>
         </div>
-        {tabs}
-        {table}
         {detail}
+        {otherList}
         {receiptEl(true)}
       </div>
     </div>

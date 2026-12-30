@@ -7,6 +7,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-italia_in_tour_3-2026-12-09T19-31-04；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
 
+ * 2026-12-30 補：高鐵與長途車 6 種列進不能搭。條款只寫能搭區域車，沒列的車種要明寫，引擎才會擋。
  */
 export const ITALIA_IN_TOUR_3: Pass = PassSchema.parse({
   "id": "pass_RAIL_ITA_IIT3",
@@ -132,6 +133,72 @@ export const ITALIA_IN_TOUR_3: Pass = PassSchema.parse({
           {
             "sourceId": "iit",
             "quote": "Micotra\" trains operated on the Trieste Centrale - Tarvisio Boscoverde route"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Frecciarossa",
+        "kind": "not_covered",
+        "note": "高鐵不能搭：條款只列區域車、快速區域車、市郊車",
+        "evidence": [
+          {
+            "sourceId": "iit",
+            "quote": "You can travel for 3 consecutive days throughout Italy on all Trenitalia and Trenitalia Tper regional, fast regional and metropolitan trains"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Frecciargento",
+        "kind": "not_covered",
+        "note": "高鐵不能搭：條款只列區域車、快速區域車、市郊車",
+        "evidence": [
+          {
+            "sourceId": "iit",
+            "quote": "You can travel for 3 consecutive days throughout Italy on all Trenitalia and Trenitalia Tper regional, fast regional and metropolitan trains"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Frecciabianca",
+        "kind": "not_covered",
+        "note": "高鐵不能搭：條款只列區域車、快速區域車、市郊車",
+        "evidence": [
+          {
+            "sourceId": "iit",
+            "quote": "You can travel for 3 consecutive days throughout Italy on all Trenitalia and Trenitalia Tper regional, fast regional and metropolitan trains"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Intercity",
+        "kind": "not_covered",
+        "note": "長途車（含夜車 Intercity Notte）不能搭：條款只列區域車、快速區域車、市郊車",
+        "evidence": [
+          {
+            "sourceId": "iit",
+            "quote": "You can travel for 3 consecutive days throughout Italy on all Trenitalia and Trenitalia Tper regional, fast regional and metropolitan trains"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "EuroCity",
+        "kind": "not_covered",
+        "note": "跨國長途車不能搭：條款只列區域車、快速區域車、市郊車",
+        "evidence": [
+          {
+            "sourceId": "iit",
+            "quote": "You can travel for 3 consecutive days throughout Italy on all Trenitalia and Trenitalia Tper regional, fast regional and metropolitan trains"
+          }
+        ]
+      },
+      {
+        "nameInTerms": "Railjet",
+        "kind": "not_covered",
+        "note": "跨國長途車不能搭：條款只列區域車、快速區域車、市郊車",
+        "evidence": [
+          {
+            "sourceId": "iit",
+            "quote": "You can travel for 3 consecutive days throughout Italy on all Trenitalia and Trenitalia Tper regional, fast regional and metropolitan trains"
           }
         ]
       }

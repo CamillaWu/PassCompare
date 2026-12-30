@@ -12,7 +12,7 @@ import { COUNTRY_GEO_AREAS } from "./geo-areas-country";
  * areas：業者會開出通票範圍時填國界（ÖBB 開到慕尼黑、SNCF 開到布魯塞爾）。空的＝不用限制。
  *
  * 刻意不列：Berner Oberland Pass、JR 東京廣域（寫 JR 東日本線，實際只有關東）、
- * Italia in Tour（只能搭區域車，但資料沒排除高鐵，列了會把高鐵也算成免費）
+ * Italia in Tour（高鐵 2026-12-30 已排除，但五漁村、波札諾不能搭是寫地名，引擎比不出來，列了會算得太樂觀）
  */
 interface NetworkScope { ids: string[]; areas: string[]; why: string }
 
