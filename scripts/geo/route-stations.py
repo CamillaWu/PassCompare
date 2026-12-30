@@ -77,6 +77,16 @@ SPECS = {
                            "note": "西鐵太宰府線 全線"},
     "nishitetsu_amagi": {"op": "西日本鉄道", "lines": ["天神大牟田線", "甘木線"], "from": "宮の陣", "to": "甘木",
                          "note": "西鐵甘木線 全線"},
+    # 小田急來回票（2026-12-31）：條款只寫「新宿～小田原」「新宿～片瀨江之島」來回，沒說中途能不能上下車，所以只列兩端（保守）
+    "odakyu_shinjuku_odawara": {"op": "小田急電鉄", "lines": ["小田原線"], "from": "新宿", "to": "小田原", "ends_only": True,
+                                "note": "小田急 新宿～小田原（只算兩端）"},
+    "odakyu_shinjuku_enoshima": {"op": "小田急電鉄", "lines": ["小田原線", "江ノ島線"], "from": "新宿", "to": "片瀬江ノ島", "ends_only": True,
+                                 "note": "小田急 新宿～片瀨江之島（只算兩端）"},
+    # 高山北陸 Pass（2026-12-31）：條款只寫起訖站與經過的線（東海道／高山、北陸／湖西／東海道、阪和／關西空港）
+    "jr_nagoya_inotani": {"op": "東海旅客鉄道", "lines": ["東海道線", "高山線"], "from": "名古屋", "to": "猪谷", "note": "JR 東海道線＋高山線 名古屋～豬谷"},
+    "jrw_toyama_tsuruga_shinkansen": {"op": "西日本旅客鉄道", "lines": ["北陸新幹線"], "from": "富山", "to": "敦賀", "note": "北陸新幹線 富山～敦賀"},
+    "jrw_tsuruga_osaka": {"op": "西日本旅客鉄道", "lines": ["北陸線", "湖西線", "東海道線"], "from": "敦賀", "to": "大阪", "via": "堅田", "note": "JR 北陸線＋湖西線＋東海道線 敦賀～京都～大阪"},
+    "jrw_tennoji_kix": {"op": "西日本旅客鉄道", "lines": ["阪和線", "関西空港線"], "from": "天王寺", "to": "関西空港", "note": "JR 阪和線＋關西機場線 天王寺～關西機場"},
 }
 
 def codes(name, spec):
@@ -85,6 +95,13 @@ def codes(name, spec):
     return c
 
 def path(spec):
+    # 有兩條路可走時（敦賀→京都：湖西線或繞米原），用 via 指定條款寫的那條
+    if "via" in spec:
+        a = walk({**spec, "to": spec["via"]}); b = walk({**spec, "from": spec["via"]})
+        return a + b[1:]
+    return walk(spec)
+
+def walk(spec):
     ok = lambda c: st[c]["op"] == spec["op"] and st[c]["line"] in spec["lines"]
     goal = set(codes(spec["to"], spec))
     prev = {c: None for c in codes(spec["from"], spec)}
@@ -107,6 +124,7 @@ for key, spec in SPECS.items():
         if names and names[-1] == s["name"]: continue  # 換線的轉乘站只留一次
         names.append(s["name"])
         stations.append({"nameInTerms": s["name"], "lat": round(s["pt"].y, 5), "lng": round(s["pt"].x, 5), "radiusM": RADIUS_M})
+    if spec.get("ends_only"): stations = [stations[0], stations[-1]]
     if "append" in spec:  # N02 裡敦賀站的代碼跟 JR 共用，只算在 JR 名下，HAPI-LINE 走不到最後一站，另外補上
         op, name = spec["append"]
         s = next(x for x in st.values() if x["op"] == op and x["name"] == name)

@@ -2611,5 +2611,773 @@ export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTe
     "radiusM": 300
    }
   ]
+ },
+ "odakyu_shinjuku_odawara": {
+  "note": "小田急 新宿～小田原（只算兩端）",
+  "stations": [
+   {
+    "nameInTerms": "新宿",
+    "lat": 35.69118,
+    "lng": 139.69966,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "小田原",
+    "lat": 35.25635,
+    "lng": 139.15543,
+    "radiusM": 300
+   }
+  ]
+ },
+ "odakyu_shinjuku_enoshima": {
+  "note": "小田急 新宿～片瀨江之島（只算兩端）",
+  "stations": [
+   {
+    "nameInTerms": "新宿",
+    "lat": 35.69118,
+    "lng": 139.69966,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "片瀬江ノ島",
+    "lat": 35.30931,
+    "lng": 139.48292,
+    "radiusM": 300
+   }
+  ]
+ },
+ "jr_nagoya_inotani": {
+  "note": "JR 東海道線＋高山線 名古屋～豬谷",
+  "stations": [
+   {
+    "nameInTerms": "名古屋",
+    "lat": 35.17119,
+    "lng": 136.88177,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "枇杷島",
+    "lat": 35.19965,
+    "lng": 136.86134,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "清洲",
+    "lat": 35.22543,
+    "lng": 136.83453,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "稲沢",
+    "lat": 35.25304,
+    "lng": 136.82096,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "尾張一宮",
+    "lat": 35.302,
+    "lng": 136.79738,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "木曽川",
+    "lat": 35.34807,
+    "lng": 136.78116,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "岐阜",
+    "lat": 35.40954,
+    "lng": 136.75653,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "長森",
+    "lat": 35.40208,
+    "lng": 136.80285,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "那加",
+    "lat": 35.40054,
+    "lng": 136.83558,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "蘇原",
+    "lat": 35.40326,
+    "lng": 136.87163,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "各務ケ原",
+    "lat": 35.40389,
+    "lng": 136.90116,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "鵜沼",
+    "lat": 35.39756,
+    "lng": 136.94605,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "坂祝",
+    "lat": 35.42639,
+    "lng": 136.97681,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "美濃太田",
+    "lat": 35.44561,
+    "lng": 137.01957,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "古井",
+    "lat": 35.45736,
+    "lng": 137.04753,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "中川辺",
+    "lat": 35.48709,
+    "lng": 137.06513,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "下麻生",
+    "lat": 35.51494,
+    "lng": 137.08712,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上麻生",
+    "lat": 35.54132,
+    "lng": 137.1188,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "白川口",
+    "lat": 35.57937,
+    "lng": 137.18484,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "下油井",
+    "lat": 35.63327,
+    "lng": 137.18311,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "飛騨金山",
+    "lat": 35.66249,
+    "lng": 137.16439,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "焼石",
+    "lat": 35.72563,
+    "lng": 137.20061,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "下呂",
+    "lat": 35.80595,
+    "lng": 137.23951,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "禅昌寺",
+    "lat": 35.84911,
+    "lng": 137.22523,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "飛騨萩原",
+    "lat": 35.87462,
+    "lng": 137.21385,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上呂",
+    "lat": 35.91096,
+    "lng": 137.20466,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "飛騨宮田",
+    "lat": 35.92845,
+    "lng": 137.23555,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "飛騨小坂",
+    "lat": 35.95078,
+    "lng": 137.25686,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "渚",
+    "lat": 36.00145,
+    "lng": 137.28795,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "久々野",
+    "lat": 36.05234,
+    "lng": 137.27683,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "飛騨一ノ宮",
+    "lat": 36.08837,
+    "lng": 137.24767,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高山",
+    "lat": 36.14069,
+    "lng": 137.2514,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上枝",
+    "lat": 36.18099,
+    "lng": 137.24583,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "飛騨国府",
+    "lat": 36.21112,
+    "lng": 137.21577,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "飛騨古川",
+    "lat": 36.23662,
+    "lng": 137.18998,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "杉崎",
+    "lat": 36.24989,
+    "lng": 137.16899,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "飛騨細江",
+    "lat": 36.26112,
+    "lng": 137.14563,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "角川",
+    "lat": 36.29991,
+    "lng": 137.11336,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "坂上",
+    "lat": 36.32754,
+    "lng": 137.14091,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "打保",
+    "lat": 36.38394,
+    "lng": 137.182,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "杉原",
+    "lat": 36.41586,
+    "lng": 137.19247,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "猪谷",
+    "lat": 36.47181,
+    "lng": 137.23784,
+    "radiusM": 300
+   }
+  ]
+ },
+ "jrw_toyama_tsuruga_shinkansen": {
+  "note": "北陸新幹線 富山～敦賀",
+  "stations": [
+   {
+    "nameInTerms": "富山",
+    "lat": 36.70144,
+    "lng": 137.21331,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新高岡",
+    "lat": 36.72695,
+    "lng": 137.01188,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "金沢",
+    "lat": 36.57792,
+    "lng": 136.64804,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "小松",
+    "lat": 36.40234,
+    "lng": 136.4531,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "加賀温泉",
+    "lat": 36.32029,
+    "lng": 136.35081,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "芦原温泉",
+    "lat": 36.21543,
+    "lng": 136.23536,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "福井",
+    "lat": 36.06165,
+    "lng": 136.22338,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "越前たけふ",
+    "lat": 35.89567,
+    "lng": 136.19891,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "敦賀",
+    "lat": 35.64495,
+    "lng": 136.07792,
+    "radiusM": 300
+   }
+  ]
+ },
+ "jrw_tsuruga_osaka": {
+  "note": "JR 北陸線＋湖西線＋東海道線 敦賀～京都～大阪",
+  "stations": [
+   {
+    "nameInTerms": "敦賀",
+    "lat": 35.64483,
+    "lng": 136.07662,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新疋田",
+    "lat": 35.59421,
+    "lng": 136.10069,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近江塩津",
+    "lat": 35.53971,
+    "lng": 136.15139,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "永原",
+    "lat": 35.49879,
+    "lng": 136.12227,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "マキノ",
+    "lat": 35.46116,
+    "lng": 136.05954,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近江中庄",
+    "lat": 35.4406,
+    "lng": 136.03856,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近江今津",
+    "lat": 35.39821,
+    "lng": 136.0323,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新旭",
+    "lat": 35.35549,
+    "lng": 136.03557,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "安曇川",
+    "lat": 35.32795,
+    "lng": 136.01988,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近江高島",
+    "lat": 35.29278,
+    "lng": 136.01015,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "北小松",
+    "lat": 35.25334,
+    "lng": 135.97009,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近江舞子",
+    "lat": 35.23636,
+    "lng": 135.95937,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "比良",
+    "lat": 35.21996,
+    "lng": 135.94407,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "志賀",
+    "lat": 35.20236,
+    "lng": 135.9249,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "蓬莱",
+    "lat": 35.18255,
+    "lng": 135.91513,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "和邇",
+    "lat": 35.16155,
+    "lng": 135.92239,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "小野",
+    "lat": 35.13885,
+    "lng": 135.92269,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "堅田",
+    "lat": 35.12101,
+    "lng": 135.9151,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "おごと温泉",
+    "lat": 35.09693,
+    "lng": 135.8946,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "比叡山坂本",
+    "lat": 35.07078,
+    "lng": 135.8784,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "唐崎",
+    "lat": 35.0498,
+    "lng": 135.86696,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大津京",
+    "lat": 35.02442,
+    "lng": 135.85725,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "山科",
+    "lat": 34.9926,
+    "lng": 135.81658,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "京都",
+    "lat": 34.98568,
+    "lng": 135.75852,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西大路",
+    "lat": 34.98106,
+    "lng": 135.73163,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "桂川",
+    "lat": 34.96464,
+    "lng": 135.71038,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "向日町",
+    "lat": 34.95486,
+    "lng": 135.70977,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "長岡京",
+    "lat": 34.9235,
+    "lng": 135.7009,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "山崎",
+    "lat": 34.89226,
+    "lng": 135.67924,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "島本",
+    "lat": 34.88038,
+    "lng": 135.66252,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高槻",
+    "lat": 34.85124,
+    "lng": 135.61711,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "摂津富田",
+    "lat": 34.83768,
+    "lng": 135.59333,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "JR総持寺",
+    "lat": 34.82852,
+    "lng": 135.57767,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "茨木",
+    "lat": 34.81511,
+    "lng": 135.56209,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "千里丘",
+    "lat": 34.79149,
+    "lng": 135.55145,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "岸辺",
+    "lat": 34.77694,
+    "lng": 135.54133,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "吹田",
+    "lat": 34.76322,
+    "lng": 135.52376,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東淀川",
+    "lat": 34.73921,
+    "lng": 135.504,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新大阪",
+    "lat": 34.73404,
+    "lng": 135.50176,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大阪",
+    "lat": 34.70247,
+    "lng": 135.4948,
+    "radiusM": 300
+   }
+  ]
+ },
+ "jrw_tennoji_kix": {
+  "note": "JR 阪和線＋關西機場線 天王寺～關西機場",
+  "stations": [
+   {
+    "nameInTerms": "天王寺",
+    "lat": 34.64731,
+    "lng": 135.5153,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "美章園",
+    "lat": 34.63863,
+    "lng": 135.52378,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "南田辺",
+    "lat": 34.62556,
+    "lng": 135.52087,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "鶴ヶ丘",
+    "lat": 34.61803,
+    "lng": 135.5171,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "長居",
+    "lat": 34.61052,
+    "lng": 135.51252,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "我孫子町",
+    "lat": 34.60229,
+    "lng": 135.50704,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "杉本町",
+    "lat": 34.59301,
+    "lng": 135.50302,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "浅香",
+    "lat": 34.58529,
+    "lng": 135.50248,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "堺市",
+    "lat": 34.57762,
+    "lng": 135.49867,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "三国ヶ丘",
+    "lat": 34.5662,
+    "lng": 135.49277,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "百舌鳥",
+    "lat": 34.55854,
+    "lng": 135.48914,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上野芝",
+    "lat": 34.54939,
+    "lng": 135.47802,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "津久野",
+    "lat": 34.54228,
+    "lng": 135.46825,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "鳳",
+    "lat": 34.5319,
+    "lng": 135.45877,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "富木",
+    "lat": 34.52252,
+    "lng": 135.45122,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "北信太",
+    "lat": 34.51054,
+    "lng": 135.44144,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "信太山",
+    "lat": 34.50026,
+    "lng": 135.43296,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "和泉府中",
+    "lat": 34.48798,
+    "lng": 135.42387,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "久米田",
+    "lat": 34.46569,
+    "lng": 135.4055,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "下松",
+    "lat": 34.45743,
+    "lng": 135.39693,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東岸和田",
+    "lat": 34.44933,
+    "lng": 135.38583,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東貝塚",
+    "lat": 34.44005,
+    "lng": 135.37304,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "和泉橋本",
+    "lat": 34.4273,
+    "lng": 135.35882,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東佐野",
+    "lat": 34.41663,
+    "lng": 135.35004,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "熊取",
+    "lat": 34.40629,
+    "lng": 135.34122,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "日根野",
+    "lat": 34.39073,
+    "lng": 135.33129,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "りんくうタウン",
+    "lat": 34.41097,
+    "lng": 135.29945,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "関西空港",
+    "lat": 34.43588,
+    "lng": 135.24319,
+    "radiusM": 300
+   }
+  ]
  }
 };
