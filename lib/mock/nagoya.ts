@@ -124,7 +124,10 @@ export const NAGOYA_DATA: CityData = {
   ],
   passes: [
     ...NAGOYA_HANDWRITTEN, ...TAKAYAMA_HANDWRITTEN,
-    NAGOYA_SIGHTSEEING_PASS, HIDA_AREA_FREE_BUS, NOHI_TAKAYAMA_SHINHOTAKA_2DAY, NOHI_OKUHIDA_VALUE,
+    NAGOYA_SIGHTSEEING_PASS,
+    // 三段停用期間只寫在條款的排除項目，引擎看不到（2026-12-31 補）。寫成「能用的日期」是因為契約只有這種寫法；
+    // 沒填出發日期時不會被標成最省錢（規則 4.15）
+    { ...HIDA_AREA_FREE_BUS, usableOn: { extraDateRanges: [{ start: "01-07", end: "04-26" }, { start: "05-07", end: "08-09" }, { start: "08-20", end: "12-27" }] } }, NOHI_TAKAYAMA_SHINHOTAKA_2DAY, NOHI_OKUHIDA_VALUE,
     ALPINE_TAKAYAMA, TAKAYAMA_HOKURIKU,
     // 2026-12-16 區域型通票補缺口：伊勢熊野和歌山是從名古屋出發的票，原本只掛在關西；JR Pass 全國都能用
     ISE_KUMANO, JAPAN_RAIL_PASS_7,

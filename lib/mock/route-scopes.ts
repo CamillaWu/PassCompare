@@ -1,10 +1,11 @@
 import type { Pass, TransportRule } from "../types/schema";
 import { ROUTE_STATIONS as RAIL_STATIONS } from "./route-stations";
 import { BUS_STATIONS } from "./bus-stations";
+import { EUROPE_STATIONS } from "./europe-stations";
 import { BUS_STATIONS as KANAZAWA_BUS_STATIONS } from "./kanazawa-bus";
 
 /** 火車（N02）與巴士的區間放在一起查，寫對照表時不用管來自哪份資料。巴士：鎌倉是程式從 P11 產生的，金澤在自己的檔案 */
-export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTerms: string; aliases?: string[]; lat: number; lng: number; radiusM: number }[] }> = { ...RAIL_STATIONS, ...BUS_STATIONS, ...KANAZAWA_BUS_STATIONS };
+export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTerms: string; aliases?: string[]; lat: number; lng: number; radiusM: number }[] }> = { ...RAIL_STATIONS, ...BUS_STATIONS, ...KANAZAWA_BUS_STATIONS, ...EUROPE_STATIONS };
 
 /**
  * 路線圖讀出來的範圍，套回通票規則（PRD 決定 70；2026-12-16 路線圖讀兩次一致的那幾張）。
@@ -75,6 +76,22 @@ const KOBE_CITY: RouteScopeFix[] = [
 const TOBU_THROUGH: Seg[] = ["tobu_through", "tobu_nikko", "tobu_kinugawa"];
 const tobuThrough = (rule: number): RouteScopeFix => ({ rule, was: "listed_stations", stations: TOBU_THROUGH, why: "條款：下今市～東武日光、鬼怒川溫泉；栗橋～下今市只限直通特急" });
 
+/** 伊勢熊野、高山北陸兩張官方路線圖的大阪市內放大圖都有的 JR 線：環狀線、櫻島線、東西線到加島、塚本～東淀川 */
+const OSAKA_CITY: Seg[] = ["osk_loop_east", "osk_loop_west", "osk_sakurajima", "osk_tozai", "osk_tokaido"];
+/** 函館線七飯～大沼、大沼～森各有兩條路，都要列 */
+const HAKODATE_MORI: Seg[] = ["jrh_hakodate_mori", "jrh_nanae_hokuto", "jrh_nanae_niyama", "jrh_onuma_sawara_mori"];
+/** 南北海道兩張：條款只寫「Hakodate, Sapporo, Otaru area」，官方範圍圖畫出每條線 */
+const SOUTH_HOKKAIDO: RouteScopeFix = { rule: 1, was: "listed_stations", stations: [...HAKODATE_MORI, "jrh_mori_sapporo", "jrh_oshamambe_numanohata", "jrh_higashimuroran_muroran", "jrh_sapporo_airport", "jrh_hokkaido_shinkansen"],
+  why: "官方範圍圖：函館～小樽～札幌、長萬部～室蘭～札幌、新千歲機場、北海道新幹線；圖上寫明旭川、富良野、美瑛不含" };
+/** 少女峰通票：條款逐段列出路線，路線資料給的是德文業者名，要補別名 */
+const JUNGFRAU: RouteScopeFix[] = [
+  { rule: 0, was: "listed_lines", stations: "jungfrau_bob", operators: [{ nameInTerms: "Bernese Oberland Railway (BOB)", aliases: ["Berner Oberland-Bahn", "Berner Oberland Bahn"] }], why: "條款：BOB 因特拉肯東～勞特布魯嫩／格林德瓦" },
+  { rule: 1, was: "listed_lines", stations: "jungfrau_wab", operators: [{ nameInTerms: "Wengernalp Railway (WAB)", aliases: ["Wengernalpbahn"] }], why: "條款：WAB 勞特布魯嫩～小夏戴克～格林德瓦" },
+  { rule: 2, was: "listed_lines", stations: "jungfrau_blm", operators: [{ nameInTerms: "The Lauterbrunnen-Mürren Rail & Cableway (BLM)", aliases: ["Bergbahn Lauterbrunnen-Mürren", "Lauterbrunnen-Mürren"] }], why: "條款：BLM 勞特布魯嫩～格呂特許阿爾卑～米倫" },
+];
+/** 巴塞隆納：路線資料把纜索鐵路標成 ropeway，條款讀成 rail */
+const bcnFunicular = (rule: number): RouteScopeFix => ({ rule, was: "listed_stations", stations: "bcn_montjuic_funicular", modes: ["rail", "ropeway"], why: "條款：含 Montjuïc Funicular；這條線只有兩站" });
+
 const FIXES: Record<string, RouteScopeFix[]> = {
   // 同一家的幾段合成一片：桂往嵐山、西大寺往奈良這種跨兩段的車才對得到
   pass_TRN_KSI_ONEKYOTO: [
@@ -86,6 +103,7 @@ const FIXES: Record<string, RouteScopeFix[]> = {
   pass_TRN_KOB_MACHI: [...KOBE_CITY, kobeKosoku("阪急電鉄", "kobe_kosoku_hankyu"), kobeKosoku("阪神電気鉄道", "kobe_kosoku_hanshin")],
   pass_TRN_KOB_MACHIHK: [...KOBE_CITY, kobeKosoku("阪神電気鉄道", "kobe_kosoku_hanshin")],
   ...Object.fromEntries(["pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10"].map(id => [id, [
+    { rule: 7, was: "listed_stations" as const, stations: "etr_naoetsu_arai" as Seg, operators: [{ nameInTerms: "Echigo Tokimeki Railway", aliases: ["えちごトキめき鉄道"] }], why: "條款：越後心動鐵道 直江津～新井" },
     // 直通特急另有一條列車名的規則，這條只管下今市以後的普通車
     { rule: 8, was: "listed_stations" as const, stations: ["tobu_nikko", "tobu_kinugawa"] as Seg[], why: "條款：東武普通車（含快速）下今市～東武日光、鬼怒川溫泉" },
   ]])),
@@ -137,8 +155,8 @@ const FIXES: Record<string, RouteScopeFix[]> = {
     tobuThrough(8),
   ],
   // JR 東日本・南北海道、東北・南北海道：條款寫「某某鐵道 Line」就是那家全線（東北版寫 all … lines），路線資料給的線名不同
-  pass_RAIL_JRE_SHKD: ([[2, "monorail_all"], [3, "aoimori_all"], [4, "igr_all"], [5, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：這家鐵道全線，各家只有這一條線" } as RouteScopeFix)).concat(tobuThrough(6)),
-  pass_RAIL_JRT_SHKD: ([[2, "aoimori_all"], [3, "igr_all"], [4, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：all Aoimori Railway, IGR and Sendai Airport Transit lines" })),
+  pass_RAIL_JRE_SHKD: ([[2, "monorail_all"], [3, "aoimori_all"], [4, "igr_all"], [5, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：這家鐵道全線，各家只有這一條線" } as RouteScopeFix)).concat(tobuThrough(6), SOUTH_HOKKAIDO),
+  pass_RAIL_JRT_SHKD: ([[2, "aoimori_all"], [3, "igr_all"], [4, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：all Aoimori Railway, IGR and Sendai Airport Transit lines" } as RouteScopeFix)).concat(SOUTH_HOKKAIDO),
   // ── JR 東海的三張周遊券（2026-12-31）：條款只寫線名與起訖站（英文）。新幹線不含，擋在 exclusion-terms.ts ──
   pass_RAIL_FUJI_SHIZUOKA: [
     ...[0, 1, 2].map(rule => ({ rule, was: "listed_stations" as const, stations: MINI_JR, operators: [{ nameInTerms: "JR Lines", aliases: ["JR東海"] }], why: "條款：東海道線熱海～豐橋、御殿場線沼津～松田、身延線富士～下部溫泉" })),
@@ -151,17 +169,30 @@ const FIXES: Record<string, RouteScopeFix[]> = {
     { rule: 2, was: "listed_stations", stations: ["chitetsu_toyama_tateyama", "tateyama_cable", "kurobe_cable"], why: "條款：電鐵富山～信濃大町的立山黑部路線" },
   ],
   // 大阪市內只算條款列的線經過的站；環狀線、大阪站條款沒列站名，先不算
+  // 補不齊的資料（2026-12-31）
+  ...Object.fromEntries([3, 4, 5, 6, 7, 8].map(d => [`pass_TRN_CHE_JTP${d}`, JUNGFRAU])),
+  ...Object.fromEntries([48, 72, 96, 120].map(h => [`pass_TRN_BCN_HOLA${h}`, [bcnFunicular(5)]])),
+  ...Object.fromEntries(["BC48", "BC72", "BC96", "BC120", "BCF72", "BCF96", "BCF120"].map(k => [`pass_ATT_BCN_${k}`, [bcnFunicular(3)]])),
+  pass_TRN_HKD_PASSPORT1: [{ rule: 0, was: "listed_stations", stations: HAKODATE_MORI, why: "條款：函館～森（含經渡島砂原），普通與快速" }],
+  // 沖繩離峰券：當初沒有時段欄位才標不確定，現在時段填在 okinawa.ts 的 hoursOfUse，範圍本來就寫得很清楚
+  pass_TRN_OKA_BUSOP1: [{ rule: 0, was: "all_lines", why: "條款：四家公司的本島路線巴士；9:00～16:00 由 hoursOfUse 判斷" }],
+  // 飛驒：自由區間外只有名古屋能上下車，所以第 0 條只多列名古屋，不列中間的岐阜、美濃太田
+  pass_RAIL_NGO_HIDA3: [
+    { rule: 0, was: "listed_stations", stations: ["jrc_nagoya_only", "hida_free_area"], operators: [{ nameInTerms: "JR東海" }], why: "條款：名古屋～飛驒地區來回各一趟" },
+    { rule: 1, was: "listed_stations", stations: "hida_free_area", operators: [{ nameInTerms: "JR東海" }], why: "條款：飛驒金山～飛驒古川自由上下車" },
+  ],
+  pass_TRN_KMJ_WK1: [{ rule: 1, was: "listed_stations", stations: ["kumaden_kamikumamoto", "kumaden_fujisaki"], why: "條款：熊本電鐵 上熊本、藤崎宮前～堀川" }],
   pass_RAIL_ISE_KUMANO: [
-    { rule: 0, was: "listed_lines", stations: ["jrc_nagoya_kameyama", "jrw_kameyama_namba", "jrc_kameyama_shingu", "jrw_shingu_wakayamashi", "jrw_tennoji_wakayama", "jrw_tennoji_kix", "jrw_otori_higashihagoromo", "jrc_taki_toba", "jrw_kizu_kyobashi", "jrw_kyuhoji_shinosaka", "ise_kawarada_tsu"],
-      why: "條款：關西、紀勢、阪和、關西機場、參宮、片町、大阪東線與伊勢鐵道，起訖站都寫明" },
+    { rule: 0, was: "listed_lines", stations: ["jrc_nagoya_kameyama", "jrw_kameyama_namba", "jrc_kameyama_shingu", "jrw_shingu_wakayamashi", "jrw_tennoji_wakayama", "jrw_tennoji_kix", "jrw_otori_higashihagoromo", "jrc_taki_toba", "jrw_kizu_kyobashi", "jrw_kyuhoji_shinosaka", "ise_kawarada_tsu", ...OSAKA_CITY],
+      why: "條款：關西、紀勢、阪和、關西機場、參宮、片町、大阪東線與伊勢鐵道，起訖站都寫明；大阪市內照官方路線圖" },
     { rule: 1, was: "listed_stations", stations: "wakayama_kishi", why: "條款：和歌山電鐵 和歌山～貴志" },
   ],
   // 高山北陸 Pass（2026-12-31）：條款只寫起訖站與經過的線。名古屋～富山要獨立一片，不能跟京都那片合在一起：
-  // 條款沒有名古屋～京都，合起來會把那段也算成免費。大阪市內的其他站（環狀線）條款沒列站名，先不算
+  // 條款沒有名古屋～京都，合起來會把那段也算成免費。大阪市內的其他站照官方路線圖補
   pass_RAIL_TAKAYAMA_HOKURIKU: [
     { rule: 0, was: "listed_stations", stations: ["jr_nagoya_inotani", "jrw_toyama_inotani"], why: "條款：名古屋～富山（經東海道線、高山線）" },
     // 兩段在大阪市內相連，はるか從京都直達關西機場會跨兩段
-    ...[1, 2].map(rule => ({ rule, was: "listed_stations" as const, stations: ["jrw_tsuruga_osaka", "jrw_tennoji_kix"] as (keyof typeof ROUTE_STATIONS)[],
+    ...[1, 2].map(rule => ({ rule, was: "listed_stations" as const, stations: ["jrw_tsuruga_osaka", "jrw_tennoji_kix", ...OSAKA_CITY, "osk_katamachi", "osk_yamatoji", "osk_higashi"],
       why: "條款：敦賀～京都～大阪市內（經北陸、湖西、東海道線）、大阪市內～關西機場（經阪和、關西機場線）" })),
     { rule: 3, was: "listed_stations", stations: "jrw_toyama_tsuruga_shinkansen", why: "條款：北陸新幹線富山～敦賀" },
   ],

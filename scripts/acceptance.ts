@@ -66,7 +66,7 @@ import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type Prom
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { EXCLUSION_TERM_FIXES, applyExclusionTerms } from "../lib/mock/exclusion-terms";
-import { ROUTE_STATIONS } from "../lib/mock/route-stations";
+import { ROUTE_STATIONS } from "../lib/mock/route-scopes";
 import { NETWORK_SCOPES } from "../lib/mock/network-scopes";
 import { COUNTRY_GEO_AREAS } from "../lib/mock/geo-areas-country";
 import { placeInAreas } from "../lib/algorithm/geo-area";
@@ -992,6 +992,54 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
     const local: Ride[] = [[TB, "東武日光線", imaichi, nikko, 0], [TB, "東武鬼怒川線", imaichi, S("tobu_kinugawa", "東武ワールドスクウェア"), 0], [TB, "けごん", imaichi, nikko, 1000], [TB, "リバティ会津", imaichi, kinu, 1000], [TB, "けごん", kuriTobu, nikko, 1000], [TB, "東武日光線区間急行", kuriTobu, imaichi, 1000]];
     for (const [region, id] of [["tokyo", "pass_RAIL_TYO_JRWIDE3"], ["tokyo", "pass_RAIL_JRE_PASS5"], ["tokyo", "pass_RAIL_JRE_PASS10"], ["hokkaido", "pass_RAIL_JRE_SHKD"]])
       real(region, [id], [[JE, "日光（新宿-東武日光）", sjkSt, kuriJr, 0], [TB, "日光（新宿-東武日光）", kuriTobu, nikko, 0], [TB, "きぬがわ", kuriTobu, kinu, 0], [TB, "スペーシアきぬがわ", kuriTobu, kinu, 0], ...local]);
+    // ［規則 4.15］2026-12-31 第二批：大阪市內照官方路線圖
+    const loop = S("osk_loop_west", "西九条"), usj = S("osk_sakurajima", "ユニバーサルシティ"), kyobashi = S("osk_loop_east", "京橋"), shinosakaSt: St = ["新大阪", 34.7335, 135.5002];
+    for (const [region, id] of [["kansai", "pass_RAIL_ISE_KUMANO"], ["nagoya", "pass_RAIL_ISE_KUMANO"], ["nagoya", "pass_RAIL_TAKAYAMA_HOKURIKU"]])
+      real(region, [id], [[JW, "ＪＲ大阪環状線", osakaSt, tennoji, 0], [JW, "ＪＲ大阪環状線", osakaSt, kyobashi, 0], [JW, "ＪＲゆめ咲線", loop, usj, 0], [JW, "ＪＲ東西線", kyobashi, S("osk_tozai", "加島"), 0],
+        [JW, "ＪＲ神戸線新快速", osakaSt, ["三ノ宮（ＪＲ）", 34.6946, 135.1950], 1000], ["ＪＲ東海", "のぞみ（東海道）", ["名古屋", 35.1709, 136.8815], shinosakaSt, 1000]]);
+    // 飛驒：名古屋～自由區間含，中途的岐阜、美濃太田不能上下車
+    const hd = (n: string) => S("hida_free_area", n), ngo: St = ["名古屋", 35.1709, 136.8815];
+    real("nagoya", ["pass_RAIL_NGO_HIDA3"], [["ＪＲ東海", "ひだ", ngo, hd("高山"), 0], ["ＪＲ東海", "ＪＲ高山本線", hd("下呂"), hd("高山"), 0], ["ＪＲ東海", "ひだ", ["岐阜", 35.4096, 136.7567], hd("高山"), 1000], ["ＪＲ東海", "ＪＲ東海道本線新快速", ngo, ["岐阜", 35.4096, 136.7567], 1000]]);
+    real("kumamoto", ["pass_TRN_KMJ_WK1"], [["熊本電気鉄道", "熊本電鉄菊池線", S("kumaden_kamikumamoto", "上熊本"), S("kumaden_kamikumamoto", "堀川"), 0], ["熊本電気鉄道", "熊本電鉄藤崎線", S("kumaden_fujisaki", "藤崎宮前"), S("kumaden_kamikumamoto", "堀川"), 0], ["熊本電気鉄道", "熊本電鉄菊池線", S("kumaden_kamikumamoto", "上熊本"), ["御代志", 32.8811, 130.7547], 1000]]);
+    // 越後心動、函館、南北海道
+    real("tokyo", ["pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10"], [["えちごトキめき鉄道", "えちごトキめき鉄道妙高はねうまライン", S("etr_naoetsu_arai", "直江津"), S("etr_naoetsu_arai", "高田"), 0], ["えちごトキめき鉄道", "えちごトキめき鉄道日本海ひすいライン", S("etr_naoetsu_arai", "直江津"), S("etr_ichiburi_naoetsu", "市振"), 1000]]);
+    const JH = "ＪＲ北海道", hako: St = ["函館", 41.7737, 140.7264], sapporoSt: St = ["札幌", 43.0687, 141.3508], mori = S("jrh_hakodate_mori", "森"), hokuto = S("jrh_nanae_hokuto", "新函館北斗");
+    real("hokkaido", ["pass_TRN_HKD_PASSPORT1"], [[JH, "ＪＲ函館本線", hako, S("jrh_hakodate_mori", "大沼公園"), 0], [JH, "ＪＲ函館本線", hako, S("jrh_onuma_sawara_mori", "渡島砂原"), 0], [JH, "はこだてライナー", hako, hokuto, 0], [JH, "ＪＲ函館本線", hako, S("jrh_nanae_niyama", "仁山"), 0],
+      [JH, "北斗", hako, S("jrh_hakodate_mori", "大沼公園"), 1000], [JH, "ＪＲ函館本線", hako, S("jrh_mori_sapporo", "長万部"), 1000], [JH, "はやぶさ", S("jrh_hokkaido_shinkansen", "新青森"), hokuto, 1000]]);
+    real("hokkaido", ["pass_RAIL_JRE_SHKD", "pass_RAIL_JRT_SHKD"], [[JH, "北斗", hako, sapporoSt, 0], [JH, "ＪＲ函館本線", sapporoSt, S("jrh_mori_sapporo", "小樽"), 0], [JH, "エアポート", sapporoSt, S("jrh_sapporo_airport", "新千歳空港"), 0], [JH, "すずらん", sapporoSt, S("jrh_higashimuroran_muroran", "室蘭"), 0],
+      [JH, "はやぶさ", S("jrh_hokkaido_shinkansen", "新青森"), hokuto, 0], [JH, "カムイ", sapporoSt, S("jrh_otaru_asahikawa", "旭川"), 1000], [JH, "ＪＲ函館本線", sapporoSt, S("jrh_otaru_iwamizawa", "岩見沢"), 1000]]);
+    // 歐洲：路線服務給的是 Google 的車種與德文業者名
+    const ride = (region: string, id: string, op: string, line: string, a: St, b: St, want: number, mode: "rail" | "ropeway" = "rail") => eq(`${id}：${op} ${a[0]}→${b[0]}`, paid(region, id, op, line, a, b, mode), want);
+    const EU = (key: string, name: string) => S(key, name);
+    for (const d of [3, 4, 5, 6, 7, 8]) {
+      const id = `pass_TRN_CHE_JTP${d}`, B = (n: string) => EU("jungfrau_bob", n), W = (n: string) => EU("jungfrau_wab", n), M = (n: string) => EU("jungfrau_blm", n);
+      ride("switzerland", id, "Berner Oberland-Bahn", "R", B("Interlaken Ost"), B("Lauterbrunnen"), 0);
+      ride("switzerland", id, "Berner Oberland-Bahn", "R", B("Interlaken Ost"), B("Grindelwald Terminal"), 0);
+      ride("switzerland", id, "Wengernalpbahn", "R", W("Lauterbrunnen"), W("Wengen"), 0);
+      ride("switzerland", id, "Wengernalpbahn", "R", W("Kleine Scheidegg"), W("Grindelwald Grund"), 0);
+      ride("switzerland", id, "Bergbahn Lauterbrunnen-Mürren", "", M("Lauterbrunnen"), M("Grütschalp"), 0, "ropeway");
+      ride("switzerland", id, "Bergbahn Lauterbrunnen-Mürren", "R", M("Grütschalp"), M("Mürren BLM"), 0);
+      ride("switzerland", id, "SBB", "IC", ["Bern", 46.9489, 7.4391], B("Interlaken Ost"), 1000);
+    }
+    const par = EU("bcn_montjuic_funicular", "Paral·lel"), parc = EU("bcn_montjuic_funicular", "Parc de Montjuïc");
+    for (const id of [...[48, 72, 96, 120].map(h => `pass_TRN_BCN_HOLA${h}`), ...["BC48", "BC72", "BC96", "BC120", "BCF72", "BCF96", "BCF120"].map(k => `pass_ATT_BCN_${k}`)]) {
+      ride("barcelona", id, "TMB", "FM", par, parc, 0, "ropeway");
+      ride("barcelona", id, "Telefèric de Montjuïc", "Telefèric", parc, ["Castell de Montjuïc", 41.3641, 2.1666], 1000, "ropeway");
+    }
+    // 飛驒：自由區間內先用不限次數的那條，不扣名古屋來回的兩趟
+    const L = (day: number, a: St, b: St): LegInput => { const q = (x: St) => ({ name: x[0], lat: x[1], lng: x[2] }); return { dayIndex: day, fromName: a[0], toName: b[0], status: "ok", from: q(a), to: q(b), options: [{ minutes: 60, fare: 1000, steps: [{ mode: "rail", operatorName: "ＪＲ東海", lineName: "ひだ", minutes: 60, fromStop: q(a), toStop: q(b) }] }] }; };
+    const nd = getLiveData("nagoya"), hidaData = { ...nd, passes: nd.passes.filter(p => p.id === "pass_RAIL_NGO_HIDA3") };
+    const hidaPlan = (start: string | undefined, rides: LegInput[]) => run(hidaData, [1, 2, 3].map(dayIndex => ({ dayIndex, items: [] })), start, rides).results.find(x => x.planId === "plan_pass_RAIL_NGO_HIDA3");
+    const trip = [L(1, ngo, hd("高山")), L(2, hd("高山"), hd("下呂")), L(2, hd("下呂"), hd("高山")), L(3, hd("高山"), ngo)];
+    const legCost = (r: ReturnType<typeof hidaPlan>) => r?.components.filter(c => c.name.startsWith("交通路段")).reduce((a, c) => a + c.subtotal, 0) ?? 0;
+    check("飛驒：來回名古屋＋中間兩趟下呂，全部涵蓋", legCost(hidaPlan("2027-02-01", trip)) === 0, String(legCost(hidaPlan("2027-02-01", trip))));
+    check("飛驒：第三趟進出名古屋自付", legCost(hidaPlan("2027-02-01", [...trip, L(3, ngo, hd("高山"))])) === 1000);
+    check("飛驒：黃金週不能用、沒填日期不列最省錢", (() => { const g = hidaPlan("2027-05-01", trip), n = hidaPlan(undefined, trip); return (!g || g.flags.length > 0 || legCost(g) > 0) && !!n && n.flags.includes("RULE_NOT_MODELLED"); })());
+    // 沖繩離峰券、Me-guru：時段與日期填進欄位，不只寫在說明
+    const op1 = getLiveData("okinawa").passes.find(p => p.id === "pass_TRN_OKA_BUSOP1")!, meg = nd.passes.find(p => p.id === "pass_TRN_NGO_MEGURU1D")!;
+    check("沖繩離峰券：9:00～16:00 有填、巴士範圍確定", op1.hoursOfUse?.[0].from === "09:00" && op1.hoursOfUse[0].until === "16:00" && op1.transportCoverage!.rules.every(r => r.certainty !== "unclear"));
+    check("Me-guru：週一不能用、年末年始停駛", !meg.usableOn!.weekdays!.includes(1) && !!meg.priceByDate?.some(e => e.closed && e.from === "12-29"));
+    check("機場版周遊卡：購買須知第一句寫明已含機場→難波", getLiveData("kansai").passes.find(p => p.id === "pass_ATT_OSA_AMAZINGKIX")!.purchaseNotes!.note!.startsWith("票裡其實已含一趟南海電鐵關西機場→難波"));
   }
   for (const line of ["のぞみ", "ひかり", "こだま"]) eq(`高山北陸 Pass：${line} 京都→新大阪`, thp("ＪＲ東海", line, kyoto, shinosaka), 1000);
   eq("高山北陸 Pass：名古屋→京都（條款沒有這段）", thp("ＪＲ東海", "ＪＲ東海道本線新快速", nagoyaSt, kyoto), 1000);
@@ -3747,8 +3795,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("ゆいレール 1日／2日：購買起 24／48 小時、手寫（沒有 review）", (() => { const a = o.passes.find(p => p.id === "pass_TRN_OKA_YUI1")!, b = o.passes.find(p => p.id === "pass_TRN_OKA_YUI2")!;
       return a.validity.type === "continuous_hours" && a.validity.hours === 24 && b.validity.type === "continuous_hours" && b.validity.hours === 48 && a.startTrigger === "purchase" && !a.review && !b.review; })());
     // 12-10 Camilla 四題選甲：オフ・ピーク券的巴士、周遊パス＋ゆいレール 3 日券的單軌標不確定；JTB ジャングリア票的 JUNGLIA 不算
-    check("オフ・ピーク券巴士、3 日＋ゆいレール的單軌都標不確定", o.passes.find(p => p.id === "pass_TRN_OKA_BUSOP1")!.transportCoverage!.rules.every(r => r.certainty === "unclear")
-      && o.passes.find(p => p.id === "pass_TRN_OKA_BUSYUI3")!.transportCoverage!.rules.some(r => r.modes.includes("monorail") && r.certainty === "unclear"));
+    check("3 日＋ゆいレール的單軌標不確定（オフ・ピーク券 2026-12-31 已填時段，不再不確定）", o.passes.find(p => p.id === "pass_TRN_OKA_BUSYUI3")!.transportCoverage!.rules.some(r => r.modes.includes("monorail") && r.certainty === "unclear"));
     check("JTB ジャングリア票：JUNGLIA 有對到門票，但帶「其他條件」（引擎當沒涵蓋）", (() => { const c = o.passes.find(p => p.id === "pass_ATT_OKA_JTBJG5")!.coverage.find(x => x.match?.ticketId === "tkt_JUNGLIA"); return !!c && (c.conditions ?? []).some(k => k.kind === "other"); })());
     // 名稱比對：JTB 用日文、FunPASS 用中文商品名；FunPASS「東南植物樂園體驗館入場券」是另一個東西，不能對到植物園門票
     const fun = o.passes.find(p => p.id === "pass_ATT_OKA_FUNC4")!;

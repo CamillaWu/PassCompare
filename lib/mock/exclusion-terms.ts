@@ -61,6 +61,8 @@ const FIXES: Record<string, TermFix[]> = {
   ],
   // ---- 大範圍 ----
   // 條款：連自由席都不能搭，要另付車資與特急費（或另買專用券）。Hikari、Kodama、Sakura 含在票裡，不列
+  // 函館旅遊護照：只含普通、快速，特急要另買特急券。路線資料只給車名「北斗」（2026-12-31 補站清單後才會對到）
+  pass_TRN_HKD_PASSPORT1: [{ base: "特急列車", terms: ["北斗", "函館本線特急"] }, { base: "北海道新幹線", terms: ["はやぶさ", "はやて"] }],
   pass_RAIL_JRP7: [{ base: "NOZOMI and MIZUHO", terms: ["のぞみ", "みずほ"] }],
   // 東海道新幹線整條不能搭；京都、新大阪又都在在來線的站清單上，不擋的話京都→新大阪搭新幹線會算成免費
   pass_RAIL_TAKAYAMA_HOKURIKU: [{ base: "The Tokaido Shinkansen between Kyoto – Shin-Osaka station", terms: ["東海道新幹線", "のぞみ", "ひかり", "こだま"] }],
