@@ -12,7 +12,7 @@
  * 提示「也要找只在 App 賣的票」之類，等於把我們查到的答案偷偷告訴 AI，分數會虛高。
  * prompt 只能寫所有地區都通用的話。
  */
-import { writeFileSync, mkdirSync, readFileSync } from "fs";
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { ROOT, MODEL, RUNS, PROVIDER, callAI, requireEnv, spent } from "./lib";
 import { safeFetch } from "../../lib/safe-fetch";
@@ -263,6 +263,29 @@ export const REGIONS: Record<string, { query: string; families: Family[] }> = {
 };
 
 /**
+ * 盲測題（功能規格 8.9，決定 124）：標準答案不能寫在上面的 REGIONS，因為倉庫是公開的，
+ * 改找票做法的人和 AI 會看到，考試時 AI 上網也可能搜到。所以從 scripts/private/（gitignored）讀。
+ * 檔案：scripts/private/blind-regions/<地區>.json，格式同 REGIONS 的一筆，match 寫成正規式字串（一律不分大小寫）。
+ */
+export function parsePrivateRegion(text: string): { query: string; families: Family[] } {
+  const d = JSON.parse(text);
+  if (!d.query || !Array.isArray(d.families) || !d.families.length) throw new Error("盲測題要有 query 和 families");
+  return {
+    query: d.query,
+    families: d.families.map((f: any) => {
+      // 沒寫 match 會變成「每張票都符合」，分數會虛高，所以直接擋下
+      if (!Array.isArray(f.match) || !f.match.length) throw new Error(`盲測題的系列 ${f.id} 沒寫 match`);
+      return { ...f, main: !!f.main, match: f.match.map((m: string) => new RegExp(m, "i")) };
+    }),
+  };
+}
+function privateRegion(key: string) {
+  if (!/^[a-z0-9-]+$/.test(key)) return undefined; // 地區名會變成檔名，只收英數，不讓它指到別的資料夾
+  const file = join(ROOT, "scripts/private/blind-regions", `${key}.json`);
+  return existsSync(file) ? parsePrivateRegion(readFileSync(file, "utf8")) : undefined;
+}
+
+/**
  * 所有地區通用的 prompt（見檔頭：不能提示標準答案）
  *
  * 2026-12-01 第二輪：範圍補上「來回優惠票、回數券」。第一次實跑漏掉的兩個主要系列（117 來回券、機場接駁巴士）
@@ -471,7 +494,8 @@ function familyOf(p: any, families: Family[]): Family | null {
 async function main() {
   requireEnv();
   const key = process.argv.slice(2).find(a => !a.startsWith("--")) ?? "";
-  const region = REGIONS[key];
+  const blind = REGIONS[key] ? undefined : privateRegion(key);
+  const region = REGIONS[key] ?? blind;
   if (!region) throw new Error(`用法：npm run extract:region -- <地區>，可選：${Object.keys(REGIONS).join("、")}`);
   const recheck = process.argv.find(a => a.startsWith("--recheck="))?.split("=")[1];
   const split3 = process.argv.includes("--split3");
@@ -554,6 +578,11 @@ async function main() {
     `\n\n⚠️ 系列是程式用名字先分的，「待人工判斷」那幾筆要人看：可能是我們標準答案漏的真票（要補進標準答案），也可能是範圍外或不存在的票。人看完才算最後分數。`;
   const out = [`# 給地區找票：${key}`, ``, `批次：\`.search-runs/${runName}\`　AI：${PROVIDER}　模型：${MODEL}　次數：${RUNS}`, ``, `## 總覽`, ``, ...summary, ``, verdict, ``, ...detail].join("\n");
   writeFileSync(join(dir, "報告.md"), out);
+  // 盲測題只在畫面印分數：在對話裡跑的時候，漏掉的票名一印出來，那個對話就看過答案了。明細在報告裡，算分的人才打開
+  if (blind) {
+    console.log(`\n每次找到幾個系列：${found.join("、")}（共 ${ids.length}）\n\n${verdict}\n\n盲測題，明細不印在這裡。報告：.search-runs/${runName}/報告.md`);
+    return;
+  }
   console.log("\n" + summary.join("\n") + `\n\n${verdict}\n\n報告：.search-runs/${runName}/報告.md`);
 }
 
