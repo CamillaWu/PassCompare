@@ -10,8 +10,8 @@ import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/t
 import { EndpointSelect, QUIET_FIELD } from "./endpoint-select";
 import { effectiveLodging, lastNightOf } from "@/lib/transport/legs";
 import { LodgingSearch, type PickedLodging } from "./lodging-search";
-import { useDndMonitor, useDroppable, type Active, type Over } from "@dnd-kit/core";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useDndMonitor, useDroppable, useSensor, useSensors, type Active, type Modifier, type Over } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { dropPosition, showsInsertLine } from "@/hooks/use-workspace-dnd";
 import { amountText } from "@/lib/money";
@@ -733,9 +733,10 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     const placed = legsBeforeItems(day.items, legs, ticketNames);
     // 沒選起訖點時實際用的是哪裡，直接寫出名稱（以前只寫「前一晚住宿」，看不出是哪裡）。
     // 跟 legs.ts 同一套：出發＝前一晚住宿，第一天沒有前一晚就用今晚住宿；都沒有就從第一個地點開始（決定 44）
-    const startLabel = lastNightName ? `昨晚：${lastNightName}` : lodgingName ? `今晚住宿：${lodgingName}` : "第一個地點";
+    const startLabel = lastNightName ? `昨晚：${lastNightName}` : lodgingName ? `今晚住宿：${lodgingName}` : "還沒決定（先不算去程車資）";
     // 結尾的住宿名稱就寫在選單旁邊（今晚住），選單不重複寫名稱
-    const endLabel = lodgingName ? "今晚住宿" : "最後一個地點";
+    // 都沒選時寫「還沒決定」和後果。以前寫「第一個地點」「最後一個地點」，看不懂，接在那個地點旁邊也像同一站寫了兩次（2026-12-30 Camilla）
+    const endLabel = lodgingName ? "今晚住宿" : "還沒決定（先不算回程車資）";
     const { setNodeRef, isOver } = useDroppable({
         id: `day-${day.dayIndex}`, // Droppable ID for receiving new items
         data: { dayIndex: day.dayIndex, type: 'day-lane' }
@@ -779,7 +780,11 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     );
     const endField = onSetEndpoint && (
       <EndpointSelect value={day.endAt} hubs={hubs} emptyLabel={endLabel} ariaLabel={`第 ${day.dayIndex} 天結束地`}
-        onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)} />
+        onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)}
+        onFillLodging={lodgingName || !onSetLodging ? undefined : () => {
+          // 住宿框電腦版在同一行、手機在跳出來的視窗裡，兩個都畫著，游標放到看得到的那個
+          requestAnimationFrame(() => [...document.querySelectorAll<HTMLInputElement>(`input[aria-label="第 ${day.dayIndex} 天住宿"]`)].find(e => e.offsetParent)?.focus());
+        }} />
     );
     const lodgingField = onSetLodging && (
       <>
@@ -874,7 +879,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
             <div className="relative space-y-2">
             <span aria-hidden className="absolute bottom-6 left-[14px] top-4 border-l-2 border-dashed border-slate-300" />
             {canEdit && (
-              <StopRow name={endpointName(day.startFrom) ?? lastNightName ?? lodgingName ?? "還沒選出發地"}
+              <StopRow name={endpointName(day.startFrom) ?? lastNightName ?? lodgingName ?? "還沒決定出發地"}
                 sub={`${day.startTime ?? "09:00"} 出發`} label={`改第 ${day.dayIndex} 天的出發地和時間`} onClick={() => setSheet("edit")} />
             )}
             {/* 每天開頭：從哪裡、幾點出發（2026-12-07 Camilla 選甲：照一天的時間順序，開頭寫昨晚、結尾寫今晚）。
@@ -937,7 +942,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
             )}
 
             {canEdit && (
-              <StopRow last name={endpointName(day.endAt) ?? lodgingName ?? "還沒選結束地"}
+              <StopRow last name={endpointName(day.endAt) ?? lodgingName ?? "還沒決定結束地"}
                 sub={!onSetLodging ? "" : !lodgingName ? "今晚住哪還沒填" : day.endAt ? `今晚住 ${lodgingName}` : "今晚住這裡"}
                 label={`改第 ${day.dayIndex} 天的結束地和住宿`} onClick={() => setSheet("edit")} />
             )}
@@ -1087,15 +1092,37 @@ function DayTabs({ days, startDate, scrollRoot, ticketNames }: { days: Itinerary
   );
 }
 
+/** 只能上下拖、不能拖出清單：拖過頭會把視窗撐高、標題捲走 */
+const withinList: Modifier = ({ transform, activeNodeRect: a, containerNodeRect: c }) =>
+  ({ ...transform, x: 0, y: a && c ? Math.min(Math.max(transform.y, c.top - a.top), c.bottom - a.bottom) : transform.y });
+
 /**
- * 調整天數順序的清單（乙）：每天一行、寫出那天去哪，按 ↑↓ 移一格。
- * 不用拖：排順序時最需要知道「那天去哪」，上方 tab 只寫 DAY 幾看不出來；也不靠長按這種看不出來的手勢。
- * 手機從下面跳出、桌機在中間，同一套
+ * 調整天數順序的清單（乙）：每天一行、寫出那天去哪（上方 tab 只寫 DAY 幾，看不出來）。
+ * 電腦版按住整列就能拖（2026-12-30 Camilla：天數一多，一格一格按太慢）；
+ * 手機按 ↑↓ 移一格，不靠長按這種看不出來的手勢。手機從下面跳出、桌機在中間
  */
+function DaySortRow({ id, className, children }: { id: number; className: string; children: React.ReactNode }) {
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id });
+  return (
+    <li ref={setNodeRef} {...listeners} style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`${className} select-none lg:cursor-grab lg:hover:bg-slate-50 lg:active:cursor-grabbing ${isDragging ? "relative z-10 bg-white shadow-lg" : ""}`}>
+      {/* 鍵盤操作抓這個把手：空白鍵拿起、上下鍵移動、再按空白鍵放下 */}
+      <span ref={setActivatorNodeRef} {...attributes} className="hidden text-slate-400 lg:inline-flex" aria-label={`拖曳第 ${id} 天調整順序`}><GripVertical className="h-4 w-4" /></span>
+      {children}
+    </li>
+  );
+}
+
 function DaySorter({ days, ticketNames, onMove, onClose }: { days: ItineraryDay[]; ticketNames?: Record<string, string>; onMove: (from: number, to: number) => void; onClose: () => void }) {
   // 剛移過的那天框起來，連按 ↑↓ 時眼睛跟得上
   const [moved, setMoved] = useState<number | null>(null);
   const move = (from: number, to: number) => { onMove(from, to); setMoved(to); };
+  // 自己一個拖曳範圍，不跟行程裡拖地點的那套混在一起。觸控要按久一點，才不會搶走捲動
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const summary = (d: ItineraryDay) => {
     const names = d.items.flatMap(i => i.type === "transport" ? [] : [itemName(i, ticketNames).split("　")[0]]);
     return names.length ? names.join("、") : "還沒有地點";
@@ -1107,18 +1134,23 @@ function DaySorter({ days, ticketNames, onMove, onClose }: { days: ItineraryDay[
           <p className="text-base font-semibold text-slate-900">調整天數順序</p>
           <button onClick={onClose} className="text-base font-semibold text-teal-700">完成</button>
         </div>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[withinList]}
+          onDragEnd={({ active, over }) => { if (over && active.id !== over.id) move(Number(active.id), Number(over.id)); }}>
+        <SortableContext items={days.map(d => d.dayIndex)} strategy={verticalListSortingStrategy}>
         <ul className="space-y-2">
           {days.map((d, i) => (
-            <li key={d.dayIndex} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${moved === d.dayIndex ? "border-teal-600 ring-1 ring-teal-600" : "border-slate-200"}`}>
+            <DaySortRow key={d.dayIndex} id={d.dayIndex} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${moved === d.dayIndex ? "border-teal-600 ring-1 ring-teal-600" : "border-slate-200"}`}>
               <span className="shrink-0 text-sm font-bold text-slate-900">DAY {d.dayIndex}</span>
               <span className="min-w-0 flex-1 truncate text-sm text-slate-500">{summary(d)}</span>
               <button onClick={() => move(d.dayIndex, d.dayIndex - 1)} disabled={i === 0} aria-label={`第 ${d.dayIndex} 天往前移`}
-                className="rounded-md border border-slate-200 p-1.5 text-slate-600 disabled:opacity-30"><ChevronUp className="w-4 h-4" /></button>
+                className="rounded-md lg:hidden border border-slate-200 p-1.5 text-slate-600 disabled:opacity-30"><ChevronUp className="w-4 h-4" /></button>
               <button onClick={() => move(d.dayIndex, d.dayIndex + 1)} disabled={i === days.length - 1} aria-label={`第 ${d.dayIndex} 天往後移`}
-                className="rounded-md border border-slate-200 p-1.5 text-slate-600 disabled:opacity-30"><ChevronDown className="w-4 h-4" /></button>
-            </li>
+                className="rounded-md lg:hidden border border-slate-200 p-1.5 text-slate-600 disabled:opacity-30"><ChevronDown className="w-4 h-4" /></button>
+            </DaySortRow>
           ))}
         </ul>
+        </SortableContext>
+        </DndContext>
       </div>
     </div>
   );

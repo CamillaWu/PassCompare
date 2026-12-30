@@ -8,6 +8,7 @@ import { AreaStations, SuggestionList } from "./place-pick-parts";
 
 const CUSTOM = "__custom__";
 const CURRENT = "__current__";
+const LODGING = "__lodging__";
 
 /**
  * 電腦版行程的欄位平常像文字，滑過或點了才出現框（決定 118，2026-12-30 Camilla 選乙：一排排的框太亂）。
@@ -21,13 +22,15 @@ export const QUIET_FIELD = "lg:cursor-pointer lg:border-transparent lg:bg-transp
  * 最後一項「其他地點…」才打開搜尋框，給從仙台搭新幹線進來、搭夜行巴士或渡輪這類情況。
  * 選清單存 hub id（字串），搜尋到的存地點；在別的國家的由引擎判斷不算，寫進計算前提。
  */
-export function EndpointSelect({ value, hubs, emptyLabel, ariaLabel, onChange }: {
+export function EndpointSelect({ value, hubs, emptyLabel, ariaLabel, onChange, onFillLodging }: {
   value?: DayEndpoint;
   hubs: Hub[];
   /** 沒選時的意思：前一晚住宿／今晚住宿 */
   emptyLabel: string;
   ariaLabel: string;
   onChange: (v: DayEndpoint | undefined) => void;
+  /** 這天還沒填住宿時才給：選單多一項「今晚住宿」，選了帶去填（2026-12-30 Camilla：沒填時選單裡找不到住宿） */
+  onFillLodging?: () => void;
 }) {
   const [searching, setSearching] = useState(false);
   const pick = usePlacePick(p => { onChange(p); setSearching(false); });
@@ -62,12 +65,14 @@ export function EndpointSelect({ value, hubs, emptyLabel, ariaLabel, onChange }:
             const v = e.target.value;
             if (v === CUSTOM) { setSearching(true); return; }
             if (v === CURRENT) return;
+            if (v === LODGING) { onChange(undefined); onFillLodging?.(); return; }
             onChange(v || undefined);
           }}
           className={`max-w-[14rem] rounded border border-slate-200 bg-white px-1 py-0.5 lg:max-w-full lg:text-base lg:font-medium lg:text-slate-900 lg:[field-sizing:content] ${QUIET_FIELD}`}
           aria-label={ariaLabel}
         >
           <option value="">{emptyLabel}</option>
+          {onFillLodging && <option value={LODGING}>今晚住宿（還沒填，選了去搜尋飯店）</option>}
           {custom && <option value={CURRENT}>{custom.name}</option>}
           {hubs.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
           <option value={CUSTOM}>其他地點…</option>
