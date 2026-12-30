@@ -56,6 +56,8 @@ const FIXES: Record<string, TermFix[]> = {
   // 站清單補齊之後（route-scopes.ts，2026-12-31）名古屋～新大阪、三島～靜岡會被新幹線對到，條款只含在來線，要一起擋
   pass_RAIL_FUJI_SHIZUOKA: [{ base: "Tokaido Shinkansen", terms: TOKAIDO_SHINKANSEN }, { base: "Sleeper Trains", terms: ["サンライズ"] }],
   pass_RAIL_ISE_KUMANO: [{ missing: { kind: "not_covered", note: "條款只列在來線與伊勢鐵道，新幹線不含", evidence: [{ sourceId: "ikw_page", quote: "Non-reserved seating on JR, Ise Tetsudo limited express, express, rapid, and local trains" }] }, terms: [...TOKAIDO_SHINKANSEN, "新幹線", "みずほ", "さくら"] }],
+  // 東京廣域：綠色車廂要另付費；サフィール踊り子全車都是綠色車廂，熱海、伊東算進範圍後要擋（2026-12-31）
+  pass_RAIL_TYO_JRWIDE3: [{ base: "Green Car or GranClass", terms: ["サフィール"] }],
   // ---- 關西 ----
   // 京阪的特急不用加錢，全車要買座位的只有ライナー；條款沒寫，保守算自付
   ...Object.fromEntries([["pass_TRN_KYO_KHK1", "khmap_k"], ["pass_TRN_KYO_KHK24", "khmap_k"], ["pass_TRN_KSI_KHKO1", "khmap_ko"], ["pass_TRN_KSI_KHKO24", "khmap_ko"], ["pass_TRN_KSI_KHOM1", "khosaka"]].map(([id, sourceId]) => [id, [

@@ -77,6 +77,8 @@ const FIXES: Record<string, RouteScopeFix[]> = {
   pass_TRN_KGC_FUJIHAKONE: [odakyuOdawara, hakoneCable(2), { rule: 6, was: "listed_stations", why: "條款：Entire Fujikyu Railway（大月～河口湖），就是全線" }],
   // 地方鐵道離東京、北海道的適用城市都超過 30 公里，寫「全線」會被規則 4.20 擋掉，所以換成逐站清單
   pass_RAIL_TYO_JRWIDE3: [
+    // JR 東日本：條款只寫「JR EAST Lines」，範圍在官方圖上。寫全線又沒邊界，日光、輕井澤會被規則 4.20 當成自付，照圖列出每一站
+    { rule: 0, was: "all_lines", stations: ["jre_tokyo_wide"], why: "官方路線圖（map_available-area）：越後湯澤、佐久平、那須塩原／黑磯、大津港、小淵澤、熱海、伊東以內" },
     { rule: 1, was: "all_lines", stations: "monorail_all", why: "條款：東京單軌電車" },
     { rule: 2, was: "all_lines", stations: "izukyu_all", why: "條款：Izu Kyuko Line" },
     { rule: 4, was: "all_lines", stations: "joshin_all", why: "條款：Joshin Dentetsu Line" },
