@@ -1979,6 +1979,34 @@ console.log("\nv3.39 一張門票含多個地點：門票只收一次［規則 4
   check("Prague Visitor Pass 照樣涵蓋這張票：2,700", pvp?.price_total === 2700, String(pvp?.price_total));
 }
 
+console.log("\nv3.43 門票含另一個單賣的景點：同一天只收範圍大的那張（決定 125）［規則 4.23］");
+{
+  const lis = getMockData("lisbon");
+  const day = (dayIndex: number, ...ids: string[]): ItineraryDay => ({ dayIndex, items: ids.map(id => ticket(id)) });
+  const total = (...days: ItineraryDay[]) => run(lis, days).results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total;
+  const eq = (label: string, got: number, want: number) => check(`${label}：€${want}`, got === want, String(got));
+  // 手算：佩納宮 20（含公園）、只有公園 15；古爾本基安美術館 16（含 CAM 館藏）、CAM 12
+  eq("佩納宮＋佩納公園同一天", total(day(1, "tkt_PENA", "tkt_PENA_PARK")), 20);
+  eq("先逛公園再進宮殿也一樣", total(day(1, "tkt_PENA_PARK", "tkt_PENA")), 20);
+  eq("只逛公園照收公園票", total(day(1, "tkt_PENA_PARK")), 15);
+  eq("不同天各收一張（票限當天、只能進一次）", total(day(1, "tkt_PENA"), day(2, "tkt_PENA_PARK")), 35);
+  eq("第 1 天兩個都去、第 2 天再逛公園，公園要再買", total(day(1, "tkt_PENA", "tkt_PENA_PARK"), day(2, "tkt_PENA_PARK")), 35);
+  eq("古爾本基安美術館＋CAM 同一天", total(day(1, "tkt_CAM", "tkt_GULBENKIAN")), 16);
+  const waiting = { dayIndex: 1, items: [{ ...ticket("tkt_PENA"), pending: { reason: "low_confidence" as const } }, ticket("tkt_PENA_PARK")] } as ItineraryDay;
+  eq("宮殿還在待確認、沒算進比價時，公園照收", total(waiting), 15);
+  const notes = (...ids: string[]) => run(lis, [day(1, ...ids)]).assumptions.filter(a => a.key === "shared_ticket").map(a => a.value).join("；");
+  check("計算前提寫出公園含在佩納宮門票裡", notes("tkt_PENA", "tkt_PENA_PARK").includes("「佩納公園」含在「佩納宮」門票裡"), notes("tkt_PENA", "tkt_PENA_PARK"));
+  check("CAM 只含館藏，計算前提寫明不含特展", notes("tkt_GULBENKIAN", "tkt_CAM").includes("不含特展"), notes("tkt_GULBENKIAN", "tkt_CAM"));
+  check("沒有兩個都排就不寫這條前提", notes("tkt_PENA", "tkt_MOUROS") === "");
+  // Royal Palaces €49 含佩納宮＋辛特拉宮＋公車；公園含在佩納宮裡，不該再加 15
+  const royal = run({ ...lis, passes: lis.passes.filter(p => p.name.startsWith("Royal Palaces")) }, [day(1, "tkt_PENA", "tkt_PENA_PARK", "tkt_SINTRA_PALACE")]).results.find(r => r.planId !== "baseline_pay_as_you_go");
+  check("用通票進佩納宮，公園也不另收：€49", royal?.price_total === 49, String(royal?.price_total));
+  // 編號打錯不會報錯，只會默默收兩次，所以逐張查
+  const all = REGIONS.flatMap(r => getMockData(r.key).attractions.flatMap(a => a.ticketOptions));
+  const known = new Set(all.map(t => t.id));
+  check("每張門票寫的「含哪張」都找得到，而且不是自己", all.every(t => (t.includesTickets ?? []).every(i => i.ticketId !== t.id && known.has(i.ticketId))));
+}
+
 console.log("\nv3.6 去這個地點常用哪張票（決定 40）［規則 2.11］");
 {
   const data = getMockData("hokkaido");
