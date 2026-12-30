@@ -1,6 +1,7 @@
 import { freeTicketItems, includedPlaceOf, plainName } from "../itinerary/shared-ticket";
 import { countableDays, notCountedNotes } from "../itinerary/countable";
 import { dayTimeline, minutesToHhmm } from "../itinerary/timeline";
+import { stayLookup } from "../itinerary/stay";
 import { inRange, priceOn } from "./date-price";
 import type {
   Alternatives,
@@ -79,7 +80,7 @@ const MAX_PASSES_PER_PLAN = 3;
 const MAX_PLANS_SHOWN = 4;
 /**
  * 小時票的緩衝（v3.15，決定 50，Camilla 選乙）：開卡後 N−2 小時內到的景點、出發的車段才算涵蓋。
- * 時刻是推算的（停留沒填 90 分、車程先估 30 分），實際可能比推算晚；不留緩衝會算太樂觀（規則 3）
+ * 時刻是推算的（停留照地點預設、車程先估 30 分），實際可能比推算晚；不留緩衝會算太樂觀（規則 3）
  */
 const HOURLY_BUFFER_MINUTES = 120;
 /**
@@ -90,7 +91,7 @@ const MAX_EXTRA_STARTS = 6;
 const DAY_MINUTES = 1440;
 /**
  * 有時段限制的票（v3.31，決定 67）：時段結束前這麼多分鐘以後的才不算。跟小時票的 2 小時緩衝同一個理由：
- * 時刻是推算的（停留 90 分、車程 30 分），越晚誤差越大。時段開頭不留：每天出發時間是使用者自己填的，不是推算的
+ * 時刻是推算的（停留照地點預設、車程 30 分），越晚誤差越大。時段開頭不留：每天出發時間是使用者自己填的，不是推算的
  */
 const TIME_WINDOW_BUFFER_MINUTES = 30;
 
@@ -347,6 +348,7 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
   const { currencyCode, currencySymbol } = data.locationInfo;
 
   const ticketIndex = indexTickets(data);
+  const stayOf = stayLookup(data.attractions);
   // 有路段的日子用路段算交通，「搭一趟車」不計；沒有路段的日子沿用趟數（只有算術驗收題會走到，決定 44）
   const legDays = new Set((request.legs ?? []).map(l => l.dayIndex));
   const days = buildDays(itinerary.days, itinerary.startDate, legDays, data);
@@ -369,7 +371,7 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
   const sharedTickets = new Map<string, { attraction: Attraction; places: Set<string>; days: Set<number> }>();
   for (const day of itinerary.days) {
     const date = days.find(d => d.dayIndex === day.dayIndex)?.date;
-    const timeline = dayTimeline(day);
+    const timeline = dayTimeline(day, stayOf);
     for (const item of day.items) {
       if (item.type !== "ticket") continue;
       const found = ticketIndex.get(item.refId);
@@ -687,11 +689,12 @@ function buildDays(
   const ticketCity = new Map<string, string | undefined>();
   for (const a of data.attractions) for (const t of a.ticketOptions) ticketCity.set(t.id, a.cityName);
   const start = startDate ? parseDate(startDate) : undefined;
+  const stayOf = stayLookup(data.attractions);
   return [...itineraryDays]
     .sort((a, b) => a.dayIndex - b.dayIndex)
     .map(d => ({
       dayIndex: d.dayIndex,
-      span: daySpan(d),
+      span: daySpan(d, stayOf),
       date: start ? addDays(start, d.dayIndex - 1) : undefined,
       rides: legDays.has(d.dayIndex) ? 0 : d.items.filter(i => i.type === "transport").length,
       // 當天在哪個城市：以第一個景點的城市為準（5C，給通票適用範圍與單程票價用）
@@ -873,8 +876,8 @@ function absMinute(dayIndex: number, minuteOfDay: number): number {
 }
 
 /** 這天推算的出發到結束時刻 */
-function daySpan(day: CompareRequest["itinerary"]["days"][number]): [number, number] {
-  const t = dayTimeline(day);
+function daySpan(day: CompareRequest["itinerary"]["days"][number], stayOf: ReturnType<typeof stayLookup>): [number, number] {
+  const t = dayTimeline(day, stayOf);
   return [absMinute(day.dayIndex, t.start), absMinute(day.dayIndex, t.end)];
 }
 
@@ -2294,7 +2297,7 @@ function buildAssumptions(
     {
       key: "hours_to_days",
       label: "小時制通票",
-      value: "照推算的時刻算：每天出發時間（沒填 09:00）、每個景點停留（沒填 90 分鐘）、每段車程先估 30 分鐘。開卡可以在一天中間（例如下午到才開），開卡後到第 N−2 小時前到的景點、出發的車段才算涵蓋，留 2 小時誤差",
+      value: "照推算的時刻算：每天出發時間（沒填 09:00）、每個景點停留 90 分鐘（動物園、水族館 3 小時，樂園、滑雪場 8 小時）、每段車程先估 30 分鐘。開卡可以在一天中間（例如下午到才開），開卡後到第 N−2 小時前到的景點、出發的車段才算涵蓋，留 2 小時誤差",
     },
     {
       key: "ticket_option",
@@ -2397,7 +2400,7 @@ function buildAssumptions(
     list.push({
       key: "departure",
       label: "出發時間",
-      value: "每天用你設定的出發時間（預設 9:00）查班表。有填停留時間才一路推算每段幾點出發",
+      value: "每天用你設定的出發時間（預設 9:00）查班表",
     });
   }
   if (prepared.some(p => p.quota.size > 0)) {
@@ -2424,7 +2427,7 @@ function buildAssumptions(
     list.push({
       key: "hours_of_use",
       label: "有時段的通票",
-      value: `照推算的時刻算：景點看幾點到、車看幾點上車（每天出發時間沒填是 09:00，每個景點停留沒填是 90 分鐘，車程先估 30 分鐘）。時段結束前 ${TIME_WINDOW_BUFFER_MINUTES} 分鐘以後才到的不算，留誤差。實際出門比較晚，結果會不同`
+      value: `照推算的時刻算：景點看幾點到、車看幾點上車（每天出發時間沒填是 09:00，每個景點停留 90 分鐘，動物園、水族館 3 小時，樂園、滑雪場 8 小時，車程先估 30 分鐘）。時段結束前 ${TIME_WINDOW_BUFFER_MINUTES} 分鐘以後才到的不算，留誤差。實際出門比較晚，結果會不同`
         + (prepared.some(p => p.pass.hoursOfUse?.some(h => h.weekdays))
           ? "。平日和週末時段不同的票，沒有出發日期時，照比較嚴的時段算；有日期時只看星期幾，平日剛好是國定假日也照平日的時段算" : ""),
     });

@@ -40,7 +40,6 @@ interface ItineraryBoardProps {
   onSetStartTime?: (dayIndex: number, time: string) => void;
   /** 這天自駕（決定 51）：開關與在哪取車、還車 */
   onSetDrive?: (dayIndex: number, drive: ItineraryDay["drive"]) => void;
-  onSetStayMinutes?: (dayIndex: number, instanceId: string, minutes: number) => void;
   /** 地點的提示（v3.6，決定 40）：去這裡常用某張票，給一個「加入」按鈕。沒有就不顯示 */
   placeHint?: (dayIndex: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined;
   /** 天數與複製（2026-12-01 Camilla 選 7 乙、8 甲）、加入的目標天（1 乙） */
@@ -256,13 +255,6 @@ function subscribeNarrow(cb: () => void) {
 
 const FoldContext = createContext<{ folded: (d: number) => boolean; toggle: (d: number) => void }>({ folded: () => false, toggle: () => {} });
 
-/**
- * 停留時間：小時＋分鐘兩格（2026-12-01 Camilla 選甲：原本 7 個固定選項太僵硬）。
- * 0～12 小時、分鐘每 15 分一格；兩格都是 0 代表沒填（選填，決定 14）
- */
-const STAY_HOURS = Array.from({ length: 13 }, (_, i) => i);
-const STAY_MINUTES = [0, 15, 30, 45];
-
 /** 一段路的一行摘要：最快走法的路線與時間 */
 function legSummary(leg: LegInput): string {
   if (leg.status === "pending") return "交通時間更新中…";
@@ -435,7 +427,7 @@ function dayLabel(startDate: string | undefined, dayIndex: number): string | nul
 }
 
 // 1. Sortable Item Component
-function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetStayMinutes, placeHint }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void, ticketNames?: Record<string, string>, onSetStayMinutes?: (d: number, id: string, m: number) => void, placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined }) {
+function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHint }: { item: ItineraryItem, dayIndex: number, onRemove?: (d: number, id: string) => void, ticketNames?: Record<string, string>, placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined }) {
   const hint = item.type === "place" && !item.pending ? placeHint?.(dayIndex, item) : undefined;
   const actions = useContext(DayActionsContext);
   const ia = useContext(ItemActionsContext);
@@ -480,7 +472,6 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   const [dx, setDx] = useState<number | null>(null);
   const touch = useRef<{ x: number; y: number; base: number; dir?: "h" | "v" } | null>(null);
   const shown = dx ?? (isOpen ? -SWIPE_W : 0);
-  const [staySheet, setStaySheet] = useState(false);
   // 手勢示範（2026-12-07 Camilla 選乙）：左滑和長按 ⋮⋮ 都是看不出來的手勢。
   // 第一次看到行程時，第一張卡自己滑開一半露出「複製／刪除」再收回，接著 ⋮⋮ 旁冒泡泡「按住拖曳換順序」。
   // 不用常駐文字：示範一次比讀一行字好記，示範完畫面就乾淨（手機要省空間）。
@@ -537,25 +528,6 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
       if (isOpen) { e.preventDefault(); e.stopPropagation(); swipe.setOpenId(null); }
     },
   };
-
-  const total = item.type !== "transport" ? item.stayMinutes ?? 0 : 0;
-  const h = Math.floor(total / 60);
-  // 舊資料可能不是 15 的倍數，四捨五入到最近的一格顯示
-  const m = Math.min(45, Math.round((total % 60) / 15) * 15);
-  const selectCls = "text-xs text-slate-600 bg-transparent border border-slate-200 rounded px-1 py-0.5";
-  const stay = item.type !== "transport" && onSetStayMinutes ? (
-    <span className={`inline-flex items-center gap-1 text-xs whitespace-nowrap ${total ? "text-slate-600" : "text-slate-400"}`} onPointerDown={e => e.stopPropagation()}>
-      停留
-      <select value={h} onChange={e => onSetStayMinutes(dayIndex, item.instanceId, Number(e.target.value) * 60 + m)} className={selectCls} aria-label="停留幾小時（選填）">
-        {STAY_HOURS.map(x => <option key={x} value={x}>{x}</option>)}
-      </select>
-      小時
-      <select value={m} onChange={e => onSetStayMinutes(dayIndex, item.instanceId, h * 60 + Number(e.target.value))} className={selectCls} aria-label="停留幾分鐘（選填）">
-        {STAY_MINUTES.map(x => <option key={x} value={x}>{x}</option>)}
-      </select>
-      分鐘
-    </span>
-  ) : null;
 
   return (
     <div
@@ -653,37 +625,13 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
         )}
         {/* 貼上的原文跟顯示的名稱不一樣時，寫出原文，才對得起來（v3.11 pastedText） */}
         {item.pastedText && item.type !== "custom" && <p className="text-xs text-slate-400 truncate">原文：{item.pastedText}</p>}
-        {/* 手機：停留時間只寫一行字，點了從下面跳出選單（2026-12-07 Camilla 選乙）。以前兩個下拉選單一直攤著，一個地點佔四分之一個螢幕 */}
-        {stay && (
-          <button
-            onClick={() => setStaySheet(true)}
-            onPointerDown={e => e.stopPropagation()}
-            className={`lg:hidden mt-0.5 text-xs underline decoration-dotted underline-offset-2 ${total ? "text-slate-600" : "text-slate-400"}`}
-          >
-            {total ? `停留 ${stayText(total)}` : "＋ 停留多久"}
-          </button>
-        )}
-        {staySheet && onSetStayMinutes && createPortal(
-          <StaySheet
-            name={itemName(item, ticketNames)}
-            minutes={total}
-            onPick={min => onSetStayMinutes(dayIndex, item.instanceId, min)}
-            onClose={() => setStaySheet(false)}
-          />,
-          document.body,
-        )}
         {hint && (
           <p className="text-xs text-teal-700">
             {hint.text}
             <button onClick={hint.onAdd} onPointerDown={e => e.stopPropagation()} className="ml-1 underline hover:text-teal-900">加入這張票</button>
           </p>
         )}
-        {stay && <div className="mt-1 hidden lg:block xl:hidden">{stay}</div>}
       </div>
-
-      {/* 停留時間：選填。填了才一路推算每段幾點出發。寬桌機（1280px 以上）放右邊；手機放在名稱下面，不擠壓名稱。
-          1024～1279px 放右邊會把名稱擠到只剩一兩個字寬、斷成四五行（名稱改成顯示完整後更明顯，2026-12-08），所以這段寬度改放名稱下面 */}
-      {stay && <div className="hidden xl:block">{stay}</div>}
 
       {/* 複製、刪除兩顆鍵包在一起、貼齊右邊（2026-12-08 Camilla：不要擠到名稱）：兩顆之間不留空隙。
           一律左右並排，試過窄桌機上下疊，她覺得奇怪；放不下時讓名稱換行。手機不顯示，改成往左滑才出現 */}
@@ -726,51 +674,8 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, onSetSta
   );
 }
 
-/** 「1 小時 30 分鐘」「45 分鐘」。時間一律寫完整的「分鐘」（2026-12-30 Camilla） */
-function stayText(min: number): string {
-  const h = Math.floor(min / 60), m = min % 60;
-  return [h ? `${h} 小時` : "", m ? `${m} 分鐘` : ""].filter(Boolean).join(" ");
-}
-
-/** 常用的停留時間：一點就好，不用轉兩個選單；其他長度再用下面的小時、分鐘 */
-const STAY_QUICK = [30, 60, 90, 120, 180, 240];
-
-/** 手機的停留時間選單：從畫面下面跳出來（跟「加到第幾天」同一種樣子） */
-function StaySheet({ name, minutes, onPick, onClose }: { name: string; minutes: number; onPick: (m: number) => void; onClose: () => void }) {
-  const h = Math.floor(minutes / 60);
-  const m = Math.min(45, Math.round((minutes % 60) / 15) * 15);
-  const chip = (on: boolean) => `rounded-lg border px-3 py-2 text-sm ${on ? "border-teal-600 bg-teal-50 text-teal-800 font-medium" : "border-slate-200 text-slate-700"}`;
-  return (
-    <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/30" onClick={onClose}>
-      <div className="w-full rounded-t-2xl bg-white p-4 pb-6 space-y-3" onClick={e => e.stopPropagation()}>
-        <p className="font-medium text-slate-900">「{name}」停留多久？<span className="ml-1 text-xs font-normal text-slate-400">選填，填了才推算幾點出發</span></p>
-        <div className="grid grid-cols-3 gap-2">
-          {STAY_QUICK.map(q => (
-            <button key={q} onClick={() => { onPick(q); onClose(); }} className={chip(minutes === q)}>{stayText(q)}</button>
-          ))}
-        </div>
-        <div className="flex items-center gap-1.5 text-sm text-slate-600">
-          其他
-          <select value={h} onChange={e => onPick(Number(e.target.value) * 60 + m)} className="rounded border border-slate-200 px-2 py-1" aria-label="停留幾小時">
-            {STAY_HOURS.map(x => <option key={x} value={x}>{x}</option>)}
-          </select>
-          小時
-          <select value={m} onChange={e => onPick(h * 60 + Number(e.target.value))} className="rounded border border-slate-200 px-2 py-1" aria-label="停留幾分鐘">
-            {STAY_MINUTES.map(x => <option key={x} value={x}>{x}</option>)}
-          </select>
-          分鐘
-        </div>
-        <div className="flex gap-2 pt-1">
-          {minutes > 0 && <button onClick={() => { onPick(0); onClose(); }} className="flex-1 rounded-lg py-2 text-sm text-slate-500">清除</button>}
-          <button onClick={onClose} className="flex-1 rounded-lg bg-slate-900 py-2 text-sm text-white">完成</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // 2. Droppable + Sortable Lane
-function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lastNightName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs = [], onSetEndpoint }: {
+function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lastNightName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetDrive, placeHint, hubs = [], onSetEndpoint }: {
     day: ItineraryDay,
     onRemoveItem?: (d: number, id: string) => void,
     startDate?: string,
@@ -791,7 +696,6 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     onSetLodging?: (d: number, l: PickedLodging | undefined) => void,
     onSetStartTime?: (d: number, time: string) => void,
     onSetDrive?: (d: number, drive: ItineraryDay["drive"]) => void,
-    onSetStayMinutes?: (d: number, id: string, m: number) => void,
     placeHint?: (d: number, item: ItineraryItem) => { text: string; onAdd: () => void } | undefined,
 }) {
     const placed = legsBeforeItems(day.items, legs, ticketNames);
@@ -948,7 +852,6 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                                 dayIndex={day.dayIndex} 
                                 onRemove={onRemoveItem} 
                                 ticketNames={ticketNames}
-                                onSetStayMinutes={onSetStayMinutes}
                                 placeHint={placeHint}
                             />
                             {insertAt?.dayIndex === day.dayIndex && insertAt.index === day.items.length && i === day.items.length - 1 && <InsertLine />}
@@ -1174,7 +1077,7 @@ export function UnpricedNote({ days, className = "" }: { days: ItineraryDay[]; c
   );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], legViews, onPickOption, onResetPicks, onSetLodging, onSetStartTime, onSetDrive, onSetStayMinutes, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, freeTickets, formatPrice, formatPriceIn }: ItineraryBoardProps) {
+export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], legViews, onPickOption, onResetPicks, onSetLodging, onSetStartTime, onSetDrive, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, freeTickets, formatPrice, formatPriceIn }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const scrollRoot = useRef<HTMLDivElement>(null);
   // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
@@ -1308,7 +1211,6 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
                         onSetLodging={onSetLodging}
                         onSetStartTime={onSetStartTime}
                         onSetDrive={onSetDrive}
-                        onSetStayMinutes={onSetStayMinutes}
                         placeHint={placeHint}
                     />
                 ))}

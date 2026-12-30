@@ -40,13 +40,14 @@ import { z } from "zod";
  *  - v3.37（決定 104，2026-12-30）：路段加 pick（旅客選的車）；方案加 legs（每段搭哪種車）；回應加 alternatives（最省時間、折衷、你選的）與 legSupport（每種車哪些通票能搭）
  *  - v3.38（決定 109，2026-12-30）：方案加 unpriced（哪幾段長途車票查不到票價、估了多少、超過多少改買哪張通票）
  *  - v3.40（決定 114，2026-12-30）：路段走法加 liveFare（路線服務當下的票價），方案加 liveFares（哪幾段、超過多少改買哪張通票）
+ *  - v3.41（決定 115，2026-12-30）：拿掉行程項目的 stayMinutes，停留時間由網站照地點預設（lib/itinerary/stay.ts）
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.40.0";
+export const CONTRACT_VERSION = "3.41.0";
 
 // ==========================================
 // 出處與旗標
@@ -885,9 +886,6 @@ export type SearchResults = z.infer<typeof SearchResultsSchema>;
  * 行程項目。transport（搭一趟車）v3.10 起畫面不再產生（決定 44），型別保留只因為
  * 算術驗收題的答案就是「地鐵 3 趟」，用它當輸入才對得上通用 AI 的對照結果。
  */
-/** 停留時間選填（決定 14）：決策時刻的使用者常常還沒排到每個點待多久 */
-const stayMinutes = z.number().int().positive().optional();
-
 /**
  * 待確認（v3.11，決定 45）：貼上行程時程式搜到的地點可能不對。使用者確認前不算進比價（門票與交通都不算）：
  * 位置可能搜錯，算下去的金額也是錯的，算不準就保守（CLAUDE.md 規則 3）
@@ -917,7 +915,7 @@ const itemExtras = {
 };
 
 export const ItineraryItemSchema = z.discriminatedUnion("type", [
-  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string(), /** 去的是這張門票裡的哪個地點（v3.39，includedPlaces 的 id）。沒填＝整張票 */ siteId: z.string().optional(), stayMinutes, ...itemExtras }),
+  z.object({ instanceId: z.string(), type: z.literal("ticket"), refId: z.string(), /** 去的是這張門票裡的哪個地點（v3.39，includedPlaces 的 id）。沒填＝整張票 */ siteId: z.string().optional(), ...itemExtras }),
   /** 搭一趟車。只給算術驗收題用；舊行程讀進來會被移除。那天有路段就不計 */
   z.object({ instanceId: z.string(), type: z.literal("transport"), ...itemExtras }),
   z.object({
@@ -929,7 +927,6 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
      * 自訂項目不參與通票涵蓋、每個方案都要付，少算只讓總額變低，不影響哪個方案最划算
      */
     price: z.number().nonnegative().optional(),
-    stayMinutes,
     ...itemExtras,
   }),
   /**
@@ -947,7 +944,6 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
     regionName: z.string().optional(),
     /** Google 地點 ID（v3.6）：用來對「去這裡常用哪張票」。只存 ID，Google 條款允許 */
     placeId: z.string().optional(),
-    stayMinutes,
     ...itemExtras,
   }),
 ]);
