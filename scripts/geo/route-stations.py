@@ -121,6 +121,18 @@ SPECS = {
     "aoimori_all": {"op": "青い森鉄道", "lines": ["青い森鉄道線"], "from": "目時", "to": "青森", "note": "青森鐵道 全線"},
     "igr_all": {"op": "アイジーアールいわて銀河鉄道", "lines": ["いわて銀河鉄道線"], "from": "盛岡", "to": "目時", "note": "IGR 岩手銀河鐵道 全線"},
     "sendai_airport": {"op": "仙台空港鉄道", "lines": ["仙台空港線"], "from": "名取", "to": "仙台空港", "note": "仙台機場線 全線"},
+    # 大阪周遊卡（2026-12-31）：官網只有範圍圖，圖例列出業者、線上標出兩端的站（2026 年 4 月版；關西機場版 10 月版，市區部分相同）
+    "osk_hankyu_kanzakigawa": {"op": "阪急電鉄", "lines": ["神戸線"], "from": "大阪梅田", "to": "神崎川", "note": "阪急神戶線 大阪梅田～神崎川（大阪周遊卡官方範圍圖）"},
+    "osk_hankyu_mikuni": {"op": "阪急電鉄", "lines": ["宝塚線"], "from": "大阪梅田", "to": "三国", "note": "阪急寶塚線 大阪梅田～三國（大阪周遊卡官方範圍圖）"},
+    "osk_hankyu_aikawa": {"op": "阪急電鉄", "lines": ["京都線"], "from": "十三", "to": "相川", "note": "阪急京都線 十三～相川（大阪周遊卡官方範圍圖）"},
+    "osk_hankyu_senri": {"op": "阪急電鉄", "lines": ["千里線"], "from": "天神橋筋六丁目", "to": "下新庄", "note": "阪急千里線 天神橋筋六丁目～下新庄（大阪周遊卡官方範圍圖）"},
+    "osk_hanshin_main": {"op": "阪神電気鉄道", "lines": ["本線"], "from": "大阪梅田", "to": "尼崎", "note": "阪神本線 大阪梅田～尼崎（大阪周遊卡官方範圍圖）"},
+    "osk_hanshin_namba": {"op": "阪神電気鉄道", "lines": ["阪神なんば線"], "from": "大阪難波", "to": "尼崎", "note": "阪神難波線 大阪難波～尼崎（大阪周遊卡官方範圍圖）"},
+    "osk_keihan_main": {"op": "京阪電気鉄道", "lines": ["京阪本線"], "from": "淀屋橋", "to": "千林", "note": "京阪本線 淀屋橋～千林（大阪周遊卡官方範圍圖）"},
+    "osk_kintetsu_imazato": {"op": "近畿日本鉄道", "lines": ["難波線", "大阪線"], "from": "大阪難波", "to": "今里", "note": "近鐵難波線、大阪線 大阪難波～今里（大阪周遊卡官方範圍圖）"},
+    "osk_kintetsu_yata": {"op": "近畿日本鉄道", "lines": ["南大阪線"], "from": "大阪阿部野橋", "to": "矢田", "note": "近鐵南大阪線 大阪阿部野橋～矢田（大阪周遊卡官方範圍圖）"},
+    "osk_nankai_sakai": {"op": "南海電気鉄道", "lines": ["南海本線"], "from": "難波", "to": "堺", "note": "南海本線 難波～堺（大阪周遊卡官方範圍圖）"},
+    "osk_nankai_nakamozu": {"op": "南海電気鉄道", "lines": ["南海本線", "高野線"], "from": "難波", "to": "中百舌鳥", "note": "南海高野線 難波～中百舌鳥（大阪周遊卡官方範圍圖）"},
     "saitama_omiya_museum": {"op": "埼玉新都市交通", "lines": ["伊奈線"], "from": "大宮", "to": "鉄道博物館", "note": "埼玉新都市交通 大宮～鐵道博物館"},
 }
 
@@ -138,12 +150,15 @@ AREAS = {
         "extra": ["ガーラ湯沢"],  # 在越後湯澤北邊一點，圖上有列
         "note": "JR 東日本 東京廣域範圍（JR TOKYO Wide Pass 官方路線圖）",
     },
+    # 名鐵全線一日券（2026-12-31）：條款寫「名鉄電車全線」，中部機場離名古屋超過 30 公里，寫全線會被規則 4.20 擋掉
+    "meitetsu_all": {"op": "名古屋鉄道", "whole": None, "cut": {}, "extra": [], "note": "名鐵電車 全線（名鐵一日券官網：名鉄電車全線）"},
 }
 
 def area(spec):
     stops = [s for s in st.values() if s["op"] == spec["op"]]
     def edge(line, name): return next(s["pt"] for s in stops if s["line"] == line and s["name"] == name)
     def inside(s):
+        if spec["whole"] is None: return True  # 這家公司每一條線都算
         if s["line"] in spec["whole"] or s["name"] in spec["extra"]: return True
         if s["line"] not in spec["cut"]: return False
         way, name = spec["cut"][s["line"]]; e = edge(s["line"], name)
