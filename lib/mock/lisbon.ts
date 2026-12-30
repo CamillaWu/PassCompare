@@ -113,7 +113,7 @@ export const LISBON_DATA: CityData = {
       description: "私人收藏，從古埃及到新藝術。",
       officialWebsite: "https://gulbenkian.pt/museu/en/",
       location: { lat: 38.7371, lng: -9.1545 },
-      ticketOptions: [{ id: "tkt_GULBENKIAN", name: "美術館 (成人)", price: 16, description: "含現代藝術中心（CAM）的常設館藏，不含特展。", provenance: off("Gulbenkian 官方", "https://gulbenkian.pt/en/useful-information/tickets/"), flags: [] }],
+      ticketOptions: [{ id: "tkt_GULBENKIAN", name: "美術館 (成人)", price: 16, description: "含現代藝術中心（CAM）的常設館藏，不含特展。", includesTickets: [{ ticketId: "tkt_CAM", note: "不含特展" }], provenance: off("Gulbenkian 官方", "https://gulbenkian.pt/en/useful-information/tickets/"), flags: [] }],
     },
     {
       id: "attr_LIS_007", name: "古爾本基安現代藝術中心 (CAM)", aliases: ["Centro de Arte Moderna", "CAM Gulbenkian", "Centro de Arte Moderna Gulbenkian"], cityName: "里斯本",
@@ -197,7 +197,7 @@ export const LISBON_DATA: CityData = {
       description: "紅黃兩色的山頂宮殿。要先選入宮時段。",
       officialWebsite: "https://www.parquesdesintra.pt/en/parks-monuments/park-and-national-palace-of-pena/",
       location: { lat: 38.7876, lng: -9.3906 },
-      ticketOptions: [{ id: "tkt_PENA", name: "宮殿＋公園 (成人)", price: 20, description: "2027 年價。園內接駁車另計 €5。", provenance: off("Parques de Sintra 官方購票頁", "https://bilheteira.parquesdesintra.pt/evento/parque-e-palacio-da-pena-visita-essencial/1169/en"), flags: [] }],
+      ticketOptions: [{ id: "tkt_PENA", name: "宮殿＋公園 (成人)", price: 20, description: "2027 年價。含佩納公園；園內接駁車另計 €5。", includesTickets: [{ ticketId: "tkt_PENA_PARK" }], provenance: off("Parques de Sintra 官方購票頁", "https://bilheteira.parquesdesintra.pt/evento/parque-e-palacio-da-pena-visita-essencial/1169/en"), flags: [] }],
     },
     {
       id: "attr_LIS_019", name: "佩納公園 (Parque da Pena)", aliases: ["Pena Park", "Park of Pena", "Parque da Pena"], cityName: "辛特拉",
