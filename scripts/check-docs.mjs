@@ -237,5 +237,37 @@ console.log("\n改規則的順序（規格要先改）");
   }
 }
 
+// 2026-12-31 Camilla 同意：未完成的看板卡前兩行合計 80 字以內，第二行開頭要寫誰來做；
+// 第三行可以寫細節在哪份文件（📄 文件名），寫了就要真的找得到，不然新開的串會讀錯或找不到。
+// 為什麼交給程式擋：「只留兩行」12-10 就訂了，但只寫在 skill 裡；各串一直往同一張卡加 PR 編號和分數，三週後最長的一張有 300 多字。
+// 只查「✅ 完成」以前的欄：完成欄是紀錄；再後面是文件清單，由 MetaEdit 管。
+console.log("\n看板卡片（80 字內、寫明誰做、文件找得到）");
+{
+  const MAX = 80;
+  const file = readdirSync(VAULT).find(n => n.startsWith("_🪧【Kanban】") && n.endsWith(".md"));
+  const [open, done] = file ? read(file).split(/^## ✅ 完成/m) : [];
+  if (!file) fail("找不到看板檔案（_🪧【Kanban】…）");
+  else if (done === undefined) fail("看板找不到「✅ 完成」欄，分不出哪些卡還沒完成（欄名被改了？）");
+  else {
+    // 文件名只比「比價王：」後面那段，卡片才不用寫一長串前綴
+    const walkAll = dir => readdirSync(join(VAULT, dir), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkAll(join(dir, e.name)) : [e.name]);
+    const titles = new Set(["01 產品", "02 規格", "03 驗證"].flatMap(walkAll).filter(n => n.endsWith(".md")).map(n => n.replace(/^【[^】]*】比價王[^：]*：/, "").replace(/\.md$/, "")));
+    // 一張卡＝「- [ ] 」那行加上後面縮排的行
+    const cards = [...open.matchAll(/^- \[.\] (.*(?:\n[ \t]+\S.*)*)/gm)].map(m => m[1].split("\n").map(l => l.replace(/\*\*/g, "").trim()));
+    const wrong = cards.flatMap(c => {
+      const why = [];
+      const len = [...c.slice(0, 2).join("")].length; // 用字元數算，表情符號才不會算成兩個字
+      if (len > MAX) why.push(`${len} 字，超過 ${MAX}`);
+      if (c.length < 2 || c.length > 3) why.push(`${c.length} 行，要 2 行（加文件名是 3 行）`);
+      if (c.length === 3 && !c[2].startsWith("📄 ")) why.push("第三行只能寫「📄 文件名」");
+      else if (c.length === 3 && !titles.has(c[2].slice("📄 ".length))) why.push(`找不到文件「${c[2].slice("📄 ".length)}」`);
+      if (!/^(🙋|🤖|📅)/u.test(c[1] ?? "")) why.push("第二行沒用 🙋 等你／🤖 Claude 可以做／📅 等日期 開頭");
+      return why.length ? [`「${[...c[0]].slice(0, 20).join("")}」${why.join("；")}`] : [];
+    });
+    if (wrong.length) fail(`${wrong.length} 張卡要改短（細節寫進對應文件，不要直接刪掉）：\n    ${wrong.join("\n    ")}`);
+    else ok(`${cards.length} 張未完成的卡都符合`);
+  }
+}
+
 console.log(bad ? `\n${bad} 項要修\n` : `\n文件對帳通過${waiting ? `（${waiting} 條規則的驗收題等合併）` : ""}\n`);
 process.exit(bad ? 1 : 0);
