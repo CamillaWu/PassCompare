@@ -1,6 +1,7 @@
 import type { Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { KANSAI_DAY_PASSES } from "./kansai-day-passes";
+import { withOsakaClosures } from "./osaka-amazing-closures";
 import { JAPAN_RAIL_PASS_7 } from "./extracted/japan-rail-pass-7";
 import { TAKAYAMA_HOKURIKU } from "./extracted/takayama-hokuriku";
 import { ISE_KUMANO } from "./extracted/ise-kumano";
@@ -322,7 +323,9 @@ export const KANSAI_DATA: CityData = {
   ],
   passes: [
     // 對話中的 Claude 讀官方條款（19 張，決定 66）。範圍只有地圖的規則標「沒寫清楚」，比價時不算錢
-    OSAKA_AMAZING_1, OSAKA_AMAZING_2, OSAKA_AMAZING_KIX28, KEIHAN_KYOTO_OSAKA_1DAY, KEIHAN_KYOTO_OSAKA_24H, KEIHAN_KYOTO_1DAY, KEIHAN_KYOTO_24H, KEIHAN_OSAKA_METRO_1DAY, JR_KANSAI_MINI, JR_KANSAI_WIDE, KANSAI_LITE_2, KANSAI_LITE_3, ONE_KANSAI_KYOTO, KINTETSU_RAIL_PASS_1DAY, KINTETSU_RAIL_PASS_2DAY, KINTETSU_RAIL_PASS_5DAY, KINTETSU_RAIL_PASS_5DAYPLUS, KOBE_MACHIMEGURI_AREA, KOBE_MACHIMEGURI_HANKYU,
+    // 官網設施頁有寫日期的公休，存原文時漏了，另外補（osaka-amazing-closures.ts）
+    ...[OSAKA_AMAZING_1, OSAKA_AMAZING_2, OSAKA_AMAZING_KIX28].map(withOsakaClosures),
+    KEIHAN_KYOTO_OSAKA_1DAY, KEIHAN_KYOTO_OSAKA_24H, KEIHAN_KYOTO_1DAY, KEIHAN_KYOTO_24H, KEIHAN_OSAKA_METRO_1DAY, JR_KANSAI_MINI, JR_KANSAI_WIDE, KANSAI_LITE_2, KANSAI_LITE_3, ONE_KANSAI_KYOTO, KINTETSU_RAIL_PASS_1DAY, KINTETSU_RAIL_PASS_2DAY, KINTETSU_RAIL_PASS_5DAY, KINTETSU_RAIL_PASS_5DAYPLUS, KOBE_MACHIMEGURI_AREA, KOBE_MACHIMEGURI_HANKYU,
     ...KANSAI_DAY_PASSES,
     // 大範圍 JR 通票：2026-12-09 先讀好存檔，等關西換真資料才掛進來（pipeline.ts 的說明）。
     // 這幾張同時在別的地區（北海道等）出現時，多地區比價會把兩區合成一段（lib/multi-region.ts）

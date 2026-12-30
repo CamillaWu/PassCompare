@@ -6,6 +6,7 @@
  *
  * 執行：npm run acceptance
  */
+import { OSAKA_CLOSURES } from "../lib/mock/osaka-amazing-closures";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
@@ -377,6 +378,23 @@ console.log("\n休館與限期的日期（v3.28 決定 64）［規則 4.5, 4.17�
   const cond = (r: object) => CoverageSchema.safeParse({ mode: "full", nameInTerms: "x", conditions: [{ kind: "unavailable_dates", ranges: [r], text: "t" }] }).success;
   check("格式：MM-DD 跨年（12-29～01-03）可以", cond({ start: "12-29", end: "01-03" }));
   check("格式：一邊有年份一邊沒有、有年份卻倒過來、13 月都擋下", !cond({ start: "2026-09-01", end: "01-05" }) && !cond({ start: "2027-01-05", end: "2026-09-01" }) && !cond({ start: "13-01", end: "13-02" }));
+}
+
+// 大阪周遊卡真資料：設施頁的公休日（2026-12-30 補，原本存原文時漏了）
+console.log("\n大阪周遊卡：設施公休日［規則 4.17］");
+{
+  const kansai = getMockData("kansai");
+  const castle = kansai.attractions.flatMap(a => a.ticketOptions.map(t => ({ a, t }))).find(x => x.a.name.includes("大阪城天守閣"))!.t;
+  // 加兩個那天有開的設施：周遊卡整天都用不到時引擎會拿掉它，就看不到天守閣那一行怎麼算
+  const open = kansai.attractions.filter(a => /梅田藍天大廈|通天閣/.test(a.name)).map(a => a.ticketOptions[0]);
+  const paid = (start: string) => run(kansai, [{ dayIndex: 1, items: [ticket(castle.id), ...open.map(t => ticket(t.id))] }], start).results
+    .find(r => r.components.some(c => c.id === "pass_ATT_OSA_AMAZING1"))?.components.find(c => c.id === castle.id)?.subtotal;
+  check("年底休館那天（2026-12-30）：天守閣照原價算", paid("2026-12-30") === castle.price, `實際 ${paid("2026-12-30")}`);
+  check("休館最後一天（2027-01-01，跨年）：也照原價算", paid("2027-01-01") === castle.price, `實際 ${paid("2027-01-01")}`);
+  check("開館那天（2027-01-06）：天守閣由周遊卡涵蓋", paid("2027-01-06") === 0, `實際 ${paid("2027-01-06")}`);
+  const amazing = kansai.passes.filter(p => p.id.startsWith("pass_ATT_OSA_AMAZING"));
+  check("3 種周遊卡，9 處公休日都有對到設施名", amazing.length === 3 && amazing.every(p => OSAKA_CLOSURES.every(x =>
+    p.coverage.some(c => c.nameInTerms === x.nameInTerms && c.conditions.some(k => k.kind === "unavailable_dates")))));
 }
 
 // ------------------------------------------------------------
