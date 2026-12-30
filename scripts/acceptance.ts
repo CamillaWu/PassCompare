@@ -783,6 +783,22 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
   eq("高山北陸 Pass：つるぎ 富山→金澤", thp("ＪＲ西日本", "つるぎ", toyama, kanazawaSt), 0);
   eq("高山北陸 Pass：サンダーバード 敦賀→大阪", thp("ＪＲ西日本", "サンダーバード", tsuruga, osaka), 0);
   eq("高山北陸 Pass：はるか 京都→關西機場", thp("ＪＲ西日本", "はるか", kyoto, kix), 0);
+  // 2026-12-31 第二批「算太便宜」：車名寫法用 NAVITIME 實查過（はやぶさ、やまびこ、ソニック、のぞみ（山陽））。にちりん、こまち、はやて沒有回傳，照官方車名寫
+  {
+    const hakodate: St = ["新函館北斗", 41.9047, 140.6486], aomori: St = ["新青森", 40.8276, 140.6935], tokyo: St = ["東京", 35.6812, 139.7671], omiya: St = ["大宮（埼玉県）", 35.9064, 139.6239];
+    const beppu: St = ["別府（大分県）", 33.2797, 131.5004], oita: St = ["大分", 33.2331, 131.6066], kokura: St = ["小倉（福岡県）", 33.8868, 130.8826];
+    for (const id of ["pass_RAIL_HOKKAIDO5", "pass_RAIL_HOKKAIDO7", "pass_RAIL_HOKKAIDO10"])
+      for (const line of ["はやぶさ", "はやて", "ＪＲ北海道新幹線"]) eq(`${id}：${line} 新函館北斗→新青森`, paid("hokkaido", id, "ＪＲ北海道", line, hakodate, aomori), 1000);
+    for (const line of ["はやぶさ", "こまち"]) eq(`北陸拱型 Pass：${line} 東京→大宮（要另買特急券）`, paid("tokyo", "pass_RAIL_JRW_ARCH7", "ＪＲ東日本", line, tokyo, omiya), 1000);
+    for (const line of ["やまびこ", "とき", "あさま"]) eq(`北陸拱型 Pass：${line} 東京→大宮`, paid("tokyo", "pass_RAIL_JRW_ARCH7", "ＪＲ東日本", line, tokyo, omiya), 0);
+    for (const id of ["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5"]) {
+      eq(`${id}：にちりん 別府→大分`, paid("fukuoka", id, "ＪＲ九州", "にちりん", beppu, oita), 1000);
+      for (const line of ["ソニック", "ＪＲ日豊本線（門司港-大分）"]) eq(`${id}：${line} 別府→大分`, paid("fukuoka", id, "ＪＲ九州", line, beppu, oita), 0);
+    }
+    // 小倉→博多的新幹線路線資料寫 JR 西日本，公司就對不上，不用補車名
+    for (const id of ["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5", "pass_RAIL_KYU_ALL3", "pass_RAIL_KYU_ALL5", "pass_RAIL_KYU_ALL7"])
+      for (const line of ["のぞみ（山陽）", "ひかり（山陽）", "こだま（山陽）"]) eq(`${id}：${line} 小倉→博多`, paid("fukuoka", id, "ＪＲ西日本", line, kokura, hakata), 1000);
+  }
   for (const line of ["のぞみ", "ひかり", "こだま"]) eq(`高山北陸 Pass：${line} 京都→新大阪`, thp("ＪＲ東海", line, kyoto, shinosaka), 1000);
   eq("高山北陸 Pass：名古屋→京都（條款沒有這段）", thp("ＪＲ東海", "ＪＲ東海道本線新快速", nagoyaSt, kyoto), 1000);
 
