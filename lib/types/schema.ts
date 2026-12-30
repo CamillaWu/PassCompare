@@ -48,7 +48,7 @@ import { z } from "zod";
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.42.0";
+export const CONTRACT_VERSION = "3.43.0";
 
 // ==========================================
 // 出處與旗標
@@ -669,6 +669,12 @@ export const TicketSchema = z.object({
   description: z.string().optional(),
   rawTerms: z.string().optional(),
   buyUrl: httpsUrl.optional(),
+  /**
+   * 買這張，同一天去另一張門票的景點不用再買（v3.43，決定 125）：佩納宮門票含佩納公園。
+   * 為什麼不用 includedPlaces：公園自己也單賣（€15），收進宮殿裡的話，只逛公園的人會被算成 €20。
+   * note 寫含的範圍缺了什麼（「不含特展」），畫面要看得到
+   */
+  includesTickets: z.array(z.object({ ticketId: z.string().min(1), note: z.string().optional() })).min(1).optional(),
   provenance: ProvenanceSchema,
   flags: z.array(DataFlagSchema).default([]),
 });
