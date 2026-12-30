@@ -371,6 +371,8 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
   const repeatVisits: { dayIndex: number; name: string }[] = [];
   // 一張門票含好幾個地點（v3.39，規則 4.23）：第二個地點起不再收錢。跟行程卡片寫的「不另收」同一套判斷
   const freeItems = freeTicketItems(itinerary.days, id => ticketIndex.get(id)?.attraction);
+  // 含的那一處自己也單賣（v3.43，決定 125）：少收了哪一張、為什麼，要寫進計算前提
+  const includedVisits = new Map<string, string>();
   const sharedTickets = new Map<string, { attraction: Attraction; places: Set<string>; days: Set<number> }>();
   for (const day of itinerary.days) {
     const date = days.find(d => d.dayIndex === day.dayIndex)?.date;
@@ -387,8 +389,13 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
         sharedTickets.set(item.refId, s);
       }
       const free = freeItems.get(item.instanceId);
-      if (free === "included") continue;
-      if (free === "repeat") {
+      if (free && free.ticketId !== item.refId) {
+        const owner = ticketIndex.get(free.ticketId)!.attraction;
+        includedVisits.set(`${free.ticketId}>${item.refId}`, `「${visitName}」含在「${plainName(owner.name)}」門票裡${free.note ? `（${free.note}）` : ""}，同一天去只收「${plainName(owner.name)}」一張`);
+        continue;
+      }
+      if (free?.reason === "included") continue;
+      if (free?.reason === "repeat") {
         const name = visitName;
         if (!repeatVisits.some(r => r.dayIndex === day.dayIndex && r.name === name)) repeatVisits.push({ dayIndex: day.dayIndex, name });
         continue;
@@ -530,7 +537,8 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
         label: "同一天去兩次",
         value: `第 ${r.dayIndex} 天「${r.name}」去了兩次，門票只算一次、來回的車程照算。如果第二次要另外買票，請自己加一筆自訂項目`,
       })),
-      ...sharedTicketNotes(sharedTickets, new Set(itinerary.days.flatMap(d => d.items).flatMap(i => i.type === "ticket" && freeItems.get(i.instanceId) === "included" ? [i.refId] : []))),
+      ...sharedTicketNotes(sharedTickets, new Set(itinerary.days.flatMap(d => d.items).flatMap(i => i.type === "ticket" && freeItems.get(i.instanceId)?.reason === "included" ? [i.refId] : []))),
+      ...[...includedVisits.values()].map(value => ({ key: "shared_ticket", label: "一張門票含多個地點", value })),
       ...residencyNotes(request.residency, residentPriced, currencySymbol),
       ...fareCapNotes(data, baselineEval),
       ...estimatedLegNotes(ctx.legs),

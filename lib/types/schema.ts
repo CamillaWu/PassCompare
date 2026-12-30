@@ -670,6 +670,12 @@ export const TicketSchema = z.object({
   description: z.string().optional(),
   rawTerms: z.string().optional(),
   buyUrl: httpsUrl.optional(),
+  /**
+   * 買這張，同一天去另一張門票的景點不用再買（v3.43，決定 125）：佩納宮門票含佩納公園。
+   * 為什麼不用 includedPlaces：公園自己也單賣（€15），收進宮殿裡的話，只逛公園的人會被算成 €20。
+   * note 寫含的範圍缺了什麼（「不含特展」），畫面要看得到
+   */
+  includesTickets: z.array(z.object({ ticketId: z.string().min(1), note: z.string().optional() })).min(1).optional(),
   provenance: ProvenanceSchema,
   flags: z.array(DataFlagSchema).default([]),
 });
