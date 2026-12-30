@@ -128,7 +128,7 @@ export const OKINAWA_DATA: CityData = {
     },
     {
       id: "attr_OKA_004", googlePlaceIds: ["ChIJx5aUc7Rp5TQRd7FStKxoa24"], name: "DMM Kariyushi 水族館 (DMM Kariyushi Aquarium)", aliases: ["DMM Kariyushi Aquarium", "DMMかりゆし水族館", "DMM Kariyushi水族館門票"], cityName: "那霸",
-      description: "豐見城 iias 購物中心內。依日期三種價 ¥3,100～3,500，這裡放最低價（通票省多少寧可低估）；前一天網路買 9 折。",
+      description: "豐見城 iias 購物中心內。票價依日期 ¥3,100～3,500，比價用最低價計算；前一天網路買 9 折。",
       officialWebsite: "https://kariyushi-aquarium.com/",
       location: { lat: 26.1745, lng: 127.6488 },
       ticketOptions: [{ id: "tkt_DMM_KARIYUSHI", name: "入館 (18 歲以上)", price: 3100, description: "依日期 ¥3,100～3,500。", provenance: official("DMMかりゆし水族館", "https://kariyushi-aquarium.com/fee-ticket/", CHECKED_1209), flags: [] }],

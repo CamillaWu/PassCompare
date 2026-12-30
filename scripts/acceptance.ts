@@ -38,6 +38,7 @@ import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, p
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { cleanName, enqueue, mergeRequest, nearestPack, rankQueue, regionStatuses, statusOf, QUEUE_KEY, QUEUE_MAX, type QueueEntry } from "../lib/background/queue";
 import { coldNote, coldResultText, coldTabLabel, inQueue, limitNote } from "../lib/background/labels";
+import { makerNoteIssues, moveMakerNotes } from "../lib/pass-text";
 import { NEW_REGIONS_PER_DAY } from "../lib/background/daily-limit";
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
@@ -1921,6 +1922,29 @@ console.log("\nv3.3 折扣與優惠、購買須知［規則 4.17, 5.12］");
   const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
   check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",
     !!ccPass?.purchase_info?.notes.some(n => n.text.includes("說法不同")) && ccPass.flags.includes("PURCHASE_RESTRICTED"), JSON.stringify(ccPass?.purchase_info?.notes));
+}
+
+console.log("\nv3.46 說明欄只寫給旅客看［規則 8.24］");
+{
+  const base = seoulDsp24().passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
+  const withNote = (note: string): Pass => ({ ...base, purchaseNotes: { note } });
+  const issues = (note: string) => makerNoteIssues(withNote(note)).filter(i => i.field === "purchaseNotes.note");
+  for (const bad of ["這頁沒讀，價格這裡先填大人價。", "原文沒寫能不能退。", "內容見 sc_faq。", "Tickets are valid for one single journey between the airport and the city centre only."])
+    check(`抓得到製作筆記：${bad.slice(0, 18)}`, issues(bad).length > 0);
+  for (const ok of ["官網沒寫能不能退。", "在官方網站買，出示 QR 碼入場。", "限 Top of Europe Shops、Grindelwald Terminal、Grindelwald-First 使用"])
+    check(`正常說明不誤擋：${ok.slice(0, 18)}`, issues(ok).length === 0, JSON.stringify(issues(ok)));
+  const moved = moveMakerNotes(withNote("要先預約。原文沒寫能不能退。"));
+  check("背景讀取：抓到的那句移到製作筆記，其他句留著",
+    moved.purchaseNotes?.note === "要先預約。" && moved.makerNotes?.length === 1 && moved.makerNotes[0].field === "purchaseNotes.note", JSON.stringify(moved.makerNotes));
+
+  const left: string[] = [];
+  let leaked = 0;
+  for (const r of REGIONS) for (const p of getLiveData(r.key).passes) {
+    if (p.makerNotes) leaked++;
+    for (const i of makerNoteIssues(p)) left.push(`${p.id} ${i.field}：${i.text}`);
+  }
+  check("所有地區的通票說明都沒有製作筆記", left.length === 0, `${new Set(left).size} 句，例 ${[...new Set(left)].slice(0, 60).join("\n    ")}`);
+  check("製作筆記不送到旅客的瀏覽器", leaked === 0, `${leaked} 張帶著`);
 }
 
 console.log("\nv3.4 購買管道、提醒標籤［規則 5.12, 5.13］");

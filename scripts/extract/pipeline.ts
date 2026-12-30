@@ -19,6 +19,9 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSy
 import { join } from "path";
 import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
 import { adoptUnits, checkUnits, expandLineRange, sourceTexts } from "./autocheck";
+import { applyTravelerText } from "../../lib/mock/traveler-text";
+import { makerNoteIssues } from "../../lib/pass-text";
+import { PassSchema } from "../../lib/types/schema";
 import { guardPriceChange, guardTwoReads, type GuardIssue } from "../../lib/algorithm/data-guard";
 
 /**
@@ -1382,6 +1385,12 @@ const POSITIVE = ["不用另外付錢", "不用補錢", "包含", "折扣對"], 
  *  - 只在第 2 次讀到的：上面判斷結果是「用」才加進去
  * 是非題只問一個例子，有時要改規則的某一部分（例如拿掉巴士），這種由 overrides/<票>.json 指定。
  */
+/** 說明欄還有製作筆記就不寫檔（規則 8.24）。先套已經寫好的改寫表：舊的票重新產生時，那些句子早就改過了 */
+function assertTravelerText(final: object) {
+  const issues = applyTravelerText([PassSchema.parse(final)]).flatMap(makerNoteIssues);
+  if (issues.length) throw new Error(`說明欄有 ${issues.length} 句是製作筆記，不能上線。改成旅客看得懂的話，寫進 lib/mock/traveler-text.ts：\n${issues.map(i => `  ${i.field}：${i.text}`).join("\n")}`);
+}
+
 function publish(key: string) {
   const cfg = OUTPUT[key];
   if (!cfg) { console.error(`「${key}」還沒有上線設定（pipeline.ts 的 OUTPUT）`); process.exit(1); }
@@ -1433,7 +1442,11 @@ function publish(key: string) {
     if (action === "unclear") {
       if (!inA) { log.push(`不加（只有第 2 次、沒確認）：${u.text.slice(0, 50)}`); continue; }
       target.certainty = "unclear";
-      target.certaintyNote = target.certaintyNote ?? `程式檢查或 AI 核對沒通過：${u.ai?.why ?? u.reasons.join("；")}`;
+      // 給旅客看的只說不確定；程式檢查、AI 核對的理由是給我們自己看的，記在製作筆記（決定 139）
+      if (!target.certaintyNote) {
+        target.certaintyNote = "官網沒寫清楚能不能搭，搭之前請先確認";
+        (result.makerNotes ??= []).push({ field: "transportCoverage.rules.certaintyNote", text: `程式檢查或 AI 核對沒通過：${u.ai?.why ?? u.reasons.join("；")}` });
+      }
       log.push(`標不確定：${u.text.slice(0, 50)}`);
     }
     if (action === "replace") { Object.assign(target, o.set); log.push(`修正：${u.text.slice(0, 50)} → ${JSON.stringify(o.set)}（${o.why}）`); }
@@ -1452,7 +1465,10 @@ function publish(key: string) {
     if (!ex) throw new Error(`exclusionShortNames：找不到排除「${full}」`);
     for (const short of shorts) {
       if (!ex.evidence?.some((ev: any) => ev.quote.includes(short))) throw new Error(`exclusionShortNames：「${short}」不在「${full}」的引文裡`);
-      if (!tc.exclusions.some((e: any) => e.nameInTerms === short)) tc.exclusions.push({ ...ex, nameInTerms: short, note: `${ex.note ?? full}（Google 路線名多半只寫「${short}」）` });
+      if (!tc.exclusions.some((e: any) => e.nameInTerms === short)) {
+        tc.exclusions.push({ ...ex, nameInTerms: short, note: ex.note ?? full });
+        (result.makerNotes ??= []).push({ field: "transportCoverage.exclusions", text: `「${full}」加短名「${short}」：Google 路線名多半只寫短的` });
+      }
     }
     log.push(`排除加短名：${full} → ${shorts.join("、")}`);
   }
@@ -1575,6 +1591,7 @@ function publish(key: string) {
     final.validity = cfg.variantOf.validity as typeof final.validity;
     log.push(`同系列「${TICKETS[src].name}」的規則，價格 ${cfg.variantOf.price}、效期照官網價格表（pipeline 設定，2026-12-09 Camilla 選甲：同一頁只差天數與價格，不重讀）`);
   }
+  assertTravelerText(final);
   const body = `import { PassSchema, type Pass } from "../../types/schema";
 
 /**
@@ -1685,6 +1702,7 @@ function approve(key: string) {
     // v3.7（決定 41）：記檢查方式。這條舊流程是人工勾確認清單；新流程（程式檢查＋AI 核對）寫 method: "autocheck+ai_verify"
     review: { model: reads[0].modelVersion ?? MODEL, checkedAt: new Date().toISOString(), method: "manual" as const },
   };
+  assertTravelerText(final);
   const body = `import { PassSchema, type Pass } from "../../types/schema";
 
 /**

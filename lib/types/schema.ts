@@ -43,13 +43,14 @@ import { z } from "zod";
  *  - v3.41（決定 115，2026-12-30）：拿掉行程項目的 stayMinutes，停留時間由網站照地點預設（lib/itinerary/stay.ts）
  *  - v3.42（決定 120，2026-12-30）：place 項目加選填 stayKind（待多久的級別），自己搜的地點照 Google 種類估停留時間
  *  - v3.44（決定 127，2026-12-31）：比價請求加選填 today，沒填出發日時用來排除已過期的票；有最晚日期的票沒填出發日也能列最划算
+ *  - v3.46（決定 139，2026-12-31）：通票加選填 makerNotes（製作筆記），說明欄只留給旅客看的話（v3.45 是景點當天休館那條分支）
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.44.0";
+export const CONTRACT_VERSION = "3.46.0";
 
 // ==========================================
 // 出處與旗標
@@ -558,6 +559,10 @@ export const TransportCoverageSchema = z.object({
   })).default([]),
 });
 
+/** 製作筆記的一筆（v3.46，決定 139）。field 是出自哪一欄，例 purchaseNotes.note */
+export const MakerNoteSchema = z.object({ field: z.string(), text: z.string() });
+export type MakerNote = z.infer<typeof MakerNoteSchema>;
+
 /** 購買須知。全部是「記」：引擎不拿來過濾方案，只顯示 */
 export const PurchaseNotesSchema = z.object({
   eligibility: z.union([
@@ -821,6 +826,11 @@ export const PassSchema = z.object({
   /** 沒有這個欄位代表不含交通 */
   transportCoverage: TransportCoverageSchema.optional(),
   purchaseNotes: PurchaseNotesSchema.optional(),
+  /**
+   * 製作筆記（v3.46，決定 139）：做資料的人才需要的話，例「這裡先填大人價」「官網這頁沒讀到」。整張票共用一格，field 註明原本出自哪一欄。
+   * 只記錄：引擎不讀、toSearchResults 會拿掉，不送到旅客的瀏覽器
+   */
+  makerNotes: z.array(MakerNoteSchema).optional(),
   /** 在哪些城市有效（5C）。沒填代表整個搜尋結果都有效 */
   applicableArea: z.object({
     cities: z.array(z.string()),

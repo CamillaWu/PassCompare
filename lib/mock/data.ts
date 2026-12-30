@@ -1,5 +1,5 @@
 import { CONTRACT_VERSION } from "../types/schema";
-import type { SearchResults, Provenance, TransportCoverage } from "../types/schema";
+import type { Pass, SearchResults, Provenance, TransportCoverage } from "../types/schema";
 import { KORAIL_PASS_2 } from "./extracted/korail-pass-2";
 import { KORAIL_PASS_3 } from "./extracted/korail-pass-3";
 import { KORAIL_PASS_4 } from "./extracted/korail-pass-4";
@@ -49,6 +49,8 @@ import { BUDAPEST_DATA } from "./budapest";
 import { PRAGUE_DATA } from "./prague";
 import { TOKYO_GRUTTO_ATTRACTIONS } from "./tokyo-grutto-attractions";
 import { KAWAGUCHIKO_ATTRACTIONS } from "./kawaguchiko";
+import { applyTravelerText } from "./traveler-text";
+import { moveMakerNotes, withoutMakerNotes } from "../pass-text";
 import { TOKYO_PASSES } from "./tokyo-passes";
 import { SWITZERLAND_DATA } from "./switzerland";
 
@@ -898,6 +900,9 @@ function withJapanAccess(data: CityData): CityData {
   return { ...data, attractions, ...(cities ? { cities } : {}), ...(hubs ? { hubs } : {}) };
 }
 
+/** 熱門地區照人看過的對照表改寫；背景讀取沒有人先看，抓到的製作筆記直接移走（規則 8.24） */
+const travelerPasses = (passes: Pass[], real: boolean) => real ? passes.map(moveMakerNotes) : applyTravelerText(passes);
+
 /**
  * real：冷門地區背景讀到的資料（scripts/background/read-region.ts，2026-12-16）是讀官方條款產生的真資料，不帶示範資料旗標。
  * 它們不在 REAL_DATA_REGIONS（那是程式裡寫死的熱門地區），所以由呼叫端說明
@@ -915,7 +920,8 @@ export function toSearchResults(input: CityData, real = false): SearchResults {
     cities: data.cities ?? [],
     hubs: data.hubs ?? [],
     // 名稱比對是獨立的一步：資料只寫條款原名，這裡才對到票券。
-    passes: resolveCoverageMatches(applySiteNoteText(network.passes), data.attractions),
+    // 說明欄只留給旅客看的話（決定 139）：範圍、排除那幾張表也會改說明，所以排在它們後面；製作筆記在這裡拿掉，瀏覽器收不到
+    passes: resolveCoverageMatches(travelerPasses(applySiteNoteText(network.passes), real).map(withoutMakerNotes), data.attractions),
     ...(geoAreas.length ? { geoAreas } : {}),
     meta: {
       contract_version: CONTRACT_VERSION,
