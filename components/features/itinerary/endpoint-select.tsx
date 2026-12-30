@@ -10,6 +10,12 @@ const CUSTOM = "__custom__";
 const CURRENT = "__current__";
 
 /**
+ * 電腦版行程的欄位平常像文字，滑過或點了才出現框（決定 118，2026-12-30 Camilla 選乙：一排排的框太亂）。
+ * 只在 lg 以上生效：手機的欄位在跳出來的視窗裡，要有框才看得出能填
+ */
+export const QUIET_FIELD = "lg:cursor-pointer lg:border-transparent lg:bg-transparent lg:hover:border-slate-300 lg:hover:bg-white lg:focus:border-slate-400 lg:focus:bg-white";
+
+/**
  * 每天的出發地／結束地（v3.9 決定 43，Camilla 2026-12-01 選甲）。
  * 下拉選單保留清單裡常用的機場、車站，預設照樣不用動（決定 16 的理由：輸入少）；
  * 最後一項「其他地點…」才打開搜尋框，給從仙台搭新幹線進來、搭夜行巴士或渡輪這類情況。
@@ -58,7 +64,7 @@ export function EndpointSelect({ value, hubs, emptyLabel, ariaLabel, onChange }:
             if (v === CURRENT) return;
             onChange(v || undefined);
           }}
-          className="max-w-[14rem] rounded border border-slate-200 bg-white px-1 py-0.5"
+          className={`max-w-[14rem] rounded border border-slate-200 bg-white px-1 py-0.5 lg:max-w-full lg:text-base lg:font-medium lg:text-slate-900 lg:[field-sizing:content] ${QUIET_FIELD}`}
           aria-label={ariaLabel}
         >
           <option value="">{emptyLabel}</option>

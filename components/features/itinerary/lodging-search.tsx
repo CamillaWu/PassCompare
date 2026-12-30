@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BedDouble, Loader2, MapPin, Pencil, X } from "lucide-react";
 import type { Lodging } from "@/lib/types/schema";
 import { usePlacePick } from "@/hooks/use-place-pick";
+import { QUIET_FIELD } from "./endpoint-select";
 import { AreaStations, SuggestionList } from "./place-pick-parts";
 
 /** 選定的住宿，城市由畫面照座標判斷（cityName 不在這裡算） */
@@ -52,7 +53,8 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
               onChange={e => pick.setInput(e.target.value)}
               onKeyDown={e => { if (e.key === "Escape") { setEditing(false); pick.reset(); } }}
               placeholder={inheritedName ? `沿用前一晚：${inheritedName}` : "搜尋飯店（選填）"}
-              className="w-full rounded border border-slate-200 bg-white px-2 py-1 pr-6"
+              // 還沒填時用連結的顏色：沒有框，要看得出能點
+              className={`w-full rounded border border-slate-200 bg-white px-2 py-1 pr-6 ${QUIET_FIELD} ${inheritedName ? "" : "lg:placeholder:text-teal-700"}`}
               aria-label={`第 ${dayIndex} 天住宿`}
             />
             {loading && <Loader2 className="absolute right-1.5 top-1.5 w-3.5 h-3.5 animate-spin text-slate-400" />}
