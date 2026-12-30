@@ -70,7 +70,7 @@ import { AiOutputSchema, FILE_NOTE, PROMPT_HEAD, buildPrompt, promptVersion } fr
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
 import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
-import { nameMatches, nothingScheduled, pairedCompare, passAll, wilson, type ItemResult, scoreDays, scoreOrder, type Placed } from "../lib/paste/eval-stats";
+import { maxMistakes, nameMatches, nothingScheduled, pairedCompare, passAll, wilson, type ItemResult, scoreDays, scoreOrder, type Placed } from "../lib/paste/eval-stats";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
@@ -4690,7 +4690,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     }
     const base = { model: "claude-sonnet-5-5", text: { ok: 164, total: 174 }, files: { ok: 66, total: 73 } };
     const days = { rightDay: { ok: 95, total: 100 }, brokenDays: 0 };
-    const exam = (text: number, files: number, worst = 0.93): ModelExam => ({ model: "new", label: "新模型", date: "2027-01-05", code: "x", text: { ok: text, total: 174, worstDoc: worst, ...days }, files: { ok: files, total: 73, worstDoc: 0.9, ...days }, baseline: base });
+    // 這幾題考的是「跟舊模型比」和天數，用 12-30 的舊門檻（每份九成）；2026-12-31 起的整組門檻在下一段
+    const exam = (text: number, files: number, worst = 0.93): ModelExam => ({ model: "new", label: "新模型", date: "2026-12-30", code: "x", text: { ok: text, total: 174, worstDoc: worst, ...days }, files: { ok: files, total: 73, worstDoc: 0.9, ...days }, baseline: base });
     // 手算：164／174＝94.3%，掉 2 點的界線是 92.3%＝160.6 → 161 以上直接過；掉 5 點的界線是 89.3%＝155.3；66／73＝90.4% → 65（89.0%）沒到九成
     // 決定 78：差 1～3 點只考一次不能下結論，兩個模型都重跑、合起來再判
     check("文字 163／174、截圖 66／73：過（掉 0.6 點，不用重跑）", examProblems(exam(163, 66)).length === 0, examProblems(exam(163, 66)).join());
@@ -4712,6 +4713,26 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("有一份中間切錯天：地點全對也不過", examProblems(withText({ brokenDays: 1 })).some(x => x.includes("切錯天")));
     check("新考試沒記天數的分數：不能判，不當成過", examProblems(withText({ rightDay: undefined })).some(x => x.includes("不能判")));
     check("沒有跟舊的比、又不是規則之前的：不過", examProblems({ ...exam(170, 70), baseline: undefined }).some(x => x.includes("沒有跟")));
+  }
+
+  console.log("\n地點讀對看整組、單份當底線，只用在 2026-12-31 起的考試（決定 133）［規則 1.16］");
+  {
+    // 對照 vault《門檻和樣本數怎麼決定》情況二的表：錯誤率 5% 零錯要 59 筆、最多錯 1 筆要 93 筆；1% 零錯要 299 筆
+    check("最多可以錯幾個：5% 時 58 筆證明不了、59 筆 0 個、92 筆 0 個、93 筆 1 個；1% 時 299 筆 0 個", [[58, 0.05], [59, 0.05], [92, 0.05], [93, 0.05], [298, 0.01], [299, 0.01]].map(([n, p]) => maxMistakes(n, p)).join() === "-1,0,0,1,-1,0");
+    check("現在的考卷：文字 172 個最多錯 10 個、截圖和 PDF 249 個最多錯 16 個", maxMistakes(172, 0.1) === 10 && maxMistakes(249, 0.1) === 16);
+    const ex = (text: number, files: number, low = 0.93, more: Partial<ModelExam> = {}): ModelExam => {
+      const s = { worstDoc: low, rightDay: { ok: 95, total: 100 }, brokenDays: 0 };
+      const t = { ok: text, total: 172, ...s }, f = { ok: files, total: 249, ...s };
+      return { model: "new", label: "新模型", date: "2027-01-05", code: "x", text: t, files: f, baseline: { model: "old", text: t, files: f }, ...more };
+    };
+    check("文字錯 10 個、截圖錯 16 個：過", examProblems(ex(162, 233)).length === 0, examProblems(ex(162, 233)).join());
+    check("文字錯 11 個：不過；截圖錯 17 個：不過", examProblems(ex(161, 233)).some(x => x.includes("文字錯 11 個")) && examProblems(ex(162, 232)).some(x => x.includes("截圖／PDF錯 17 個")));
+    check("單份 88%：要 Camilla 看過，寫了理由才過", examProblems(ex(169, 240, 0.88)).some(x => x.includes("要 Camilla 看過")) && examProblems(ex(169, 240, 0.88, { lowDocReviewed: "字糊掉，換誰都讀不出來" })).length === 0);
+    check("單份 80% 還能看，79% 直接沒過，寫了理由也不行", !examProblems(ex(169, 240, 0.8)).some(x => x.includes("低於八成")) && examProblems(ex(169, 240, 0.79, { lowDocReviewed: "想過" })).some(x => x.includes("低於八成")));
+    const twice = (wrong: number) => { const e = ex(169, 240); const t = { ...e.text, ok: 344 - wrong, total: 344 }; return { ...e, rounds: 2, text: t, baseline: { ...e.baseline!, text: t } }; };
+    check("考兩次合起來：上限是 10＋10＝20 個，不是拿 344 個重算的 25 個", maxMistakes(344, 0.1) > 20 && examProblems(twice(20)).length === 0 && examProblems(twice(21)).some(x => x.includes("最多只能錯 20 個")), `${maxMistakes(344, 0.1)}`);
+    // 2026-12-30 第四次：截圖和 PDF 235／249、最低那份 15／17。照新門檻整組會過，但門檻是看過分數才改的，所以要照舊記沒過
+    check("2026-12-30 第四次不重判：照舊門檻仍是沒過", examProblems(ex(169, 235, 15 / 17, { date: "2026-12-30", lowDocReviewed: "看過" })).some(x => x.includes("每份九成")));
   }
 
   console.log("\n考試怎麼看分數：誤差範圍、逐題配對、每次都對、AI 讀對字與搜尋找對分開（2026-12-23 決定 78）［規則 1.16］");

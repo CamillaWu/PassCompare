@@ -5,7 +5,8 @@
  * 網站畫面看不出來。所以換之前新舊兩個模型考同一份黃金集，考過才放進這裡；/admin 看到實際用的模型不在這裡就標紅。
  *
  * 及格線（決定 89～92，2026-12-29 Camilla 看到分數前定的；考的是盲測集 13 份）：
- *  1. 每份地點讀對 ≥ 90%（文字、截圖／PDF 都一樣）
+ *  1. 地點讀對（文字、截圖／PDF 都一樣）：整組錯的個數，要少到有 95% 把握讀對九成；單份低於 90% 要她看過，低於 80% 沒過。
+ *     （決定 133，2026-12-31，只用在 GROUP_FROM 起的考試。之前是每份 ≥ 90%：一份只有 20 個左右，會冤枉好的模型）
  *  2. 總天數只有頭尾可以多一天或少一天；中間切錯、整天搬錯就沒過（她最怕一個錯連帶整天都錯）
  *  3. 讀對的地點，放對天 ≥ 95%（相對天數）。不要求 100%：單一地點放錯，使用者拖一下就能改
  *  4. 跟現在的模型比：少 2 點以內可以換；2～5 點她看過讀錯的地點再決定；超過 5 點不換
@@ -14,12 +15,14 @@
  *
  * 分數來源：vault《【評測】比價王：貼上行程讀行程》《【評測】比價王：截圖與 PDF 匯入（F12）》的紀錄段，
  * 同一份也抄在【模型卡】第 3 節。這裡只放數字，題目與答案是私人的，不進倉庫。
- * 這個檔案不引用其他東西：/admin（瀏覽器）與驗收腳本都要能直接載入
+ * 這個檔案只引用純算式（eval-stats）：/admin（瀏覽器）與驗收腳本都要能直接載入
  */
+
+import { maxMistakes } from "./eval-stats";
 
 export interface Score { ok: number; total: number }
 export interface ExamSet extends Score {
-  /** 最差那一份的讀對率（每份都要過九成） */
+  /** 最差那一份的讀對率（低於九成要 Camilla 看過，低於八成沒過） */
   worstDoc?: number;
   /** 讀對的地點裡，放對天的（相對天數，整組合起來算） */
   rightDay?: Score;
@@ -56,11 +59,17 @@ export interface ModelExam {
    * 只准 2026-12-21 之前的（驗收題會擋），新換的模型一律要照規則考
    */
   grandfathered?: string;
+  /** 有單份低於九成（但八成以上）時，Camilla 看過錯在哪、決定可以的理由（決定 133）。沒寫就不算過 */
+  lowDocReviewed?: string;
   /** 比現在的模型少 2～5 點時，Camilla 看過讀錯的地點後決定可以換的理由（決定 92）。沒寫就不算過 */
   reviewed?: string;
 }
 
 export const PASS_RATE = 0.9;
+/** 單份低於這個就直接沒過，看過也不行（決定 133） */
+export const DOC_FLOOR = 0.8;
+/** 這天起的考試，地點讀對看整組、單份只當底線（決定 133）。門檻是看過 12-30 的分數後才改的，所以不回頭重判那幾次 */
+export const GROUP_FROM = "2026-12-31";
 /** 讀對的地點，放對天的及格線（決定 91） */
 export const DAY_RATE = 0.95;
 /** 少這麼多以內可以直接換（決定 92） */
@@ -98,7 +107,15 @@ export function examProblems(e: ModelExam): string[] {
   for (const [name, s] of [["文字", e.text], ["截圖／PDF", e.files]] as const) {
     // 舊考卷的截圖／PDF 只看合計，沒記最差那份
     const worst = Math.min(s.worstDoc ?? 1, rate(s));
-    if (worst < PASS_RATE) out.push(`${name}有一份只有 ${pct(worst)}，沒到每份九成`);
+    if (e.date < GROUP_FROM) {
+      if (worst < PASS_RATE) out.push(`${name}有一份只有 ${pct(worst)}，沒到每份九成`);
+    } else {
+      // 考兩次是同一批題重考，不是多了一倍的新題，所以用「每次的上限 × 次數」，不拿加倍的題數去算（那樣會放太寬）
+      const n = e.rounds ?? 1, allowed = maxMistakes(s.total / n, 1 - PASS_RATE) * n, wrong = s.total - s.ok;
+      if (wrong > allowed) out.push(`${name}錯 ${wrong} 個，最多只能錯 ${Math.max(0, allowed)} 個，證明不了整組有九成`);
+      if (worst < DOC_FLOOR) out.push(`${name}有一份只有 ${pct(worst)}，低於八成`);
+      else if (worst < PASS_RATE && !e.lowDocReviewed?.trim()) out.push(`${name}有一份只有 ${pct(worst)}，沒到九成，要 Camilla 看過錯在哪再決定`);
+    }
     if (!formal) continue;
     if (s.worstDoc === undefined || !s.rightDay || s.brokenDays === undefined) { out.push(`${name}沒記最差那一份、放對天、切錯天的份數，不能判`); continue; }
     if (s.brokenDays > 0) out.push(`${name}有 ${s.brokenDays} 份中間切錯天或整天搬錯`);
