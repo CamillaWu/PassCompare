@@ -4481,7 +4481,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const stay = stayLookup(italy.attractions);
     const byName = (n: string) => ticket(italy.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id);
     check("站上景點用查到的建議時間：烏菲茲 2～3 小時取 2.5 小時，萬神殿 1 小時", stay(byName("烏菲茲")) === 150 && stay(byName("萬神殿")) === 60, `${stay(byName("烏菲茲"))} ${stay(byName("萬神殿"))}`);
-    check("查不到建議時間的站上景點不硬填，照 90 分鐘", stay(byName("麥地奇禮拜堂")) === 90);
+    // 挑還沒查到的那一個當例子；哪天補到了，換另一個沒查到的
+    check("查不到建議時間的站上景點不硬填，照 90 分鐘", stay(byName("慕拉諾玻璃博物館")) === 90);
+    // 纜車要換好幾段的，90 分鐘連來回都不夠（2026-12-31 補查，官網：觀景台至少 2.5 小時、一座冰洞約 2 小時）
+    const austria = getMockData("austria");
+    const cable = ticket(austria.attractions.find(a => a.name.includes("克里彭施泰因"))!.ticketOptions[0].id);
+    check("克里彭施泰因纜車用查到的 3.5 小時，不用預設的 1.5 小時", stayLabel(cable, stayLookup(austria.attractions)) === "約 3.5 小時", stayLabel(cable, stayLookup(austria.attractions)));
     const allIds = new Set(REGIONS.flatMap(r => getLiveData(r.key).attractions.map(a => a.id)));
     const bad = Object.entries(SITE_STAY_MINUTES).filter(([id, m]) => !allIds.has(id) || m % 30 !== 0 || m < 30 || m > 480);
     check("建議時間表每一筆都對得到站上的景點，而且是 30 分鐘到 8 小時、以半小時為單位", bad.length === 0, JSON.stringify(bad));

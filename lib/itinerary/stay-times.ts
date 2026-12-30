@@ -18,6 +18,12 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_FLR_008: 120, // 聖母百花大教堂建築群
   attr_VCE_001: 120, // 總督宮
   attr_VCE_002: 60, // 聖馬可大教堂
+  attr_FLR_007: 60, // 麥地奇禮拜堂：同一頁的表格寫 1.5 小時
+  attr_ROM_004: 120, // 博格賽美術館：一場最多待 2 小時
+  attr_ROM_006: 150, // 卡比托利歐博物館：同一篇說官網建議 3 小時
+  attr_ROM_007: 60, // 卡拉卡拉浴場
+  attr_VCE_003: 120, // 雷佐尼科宮
+  attr_VCE_005: 150, // 威尼斯學院美術館
   // paris
   attr_PAR_001: 210, // 羅浮宮
   attr_PAR_002: 150, // 奧賽美術館
@@ -46,6 +52,7 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_BER_006: 60, // 博德博物館
   attr_BER_007: 60, // 佩加蒙全景館
   attr_BER_009: 120, // 自然史博物館
+  attr_BER_002: 120, // 東德博物館
   // lisbon
   attr_LIS_003: 90, // 聖若熱城堡
   attr_LIS_011: 30, // 國家先賢祠
@@ -53,9 +60,28 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_LIS_020: 60, // 辛特拉宮
   attr_LIS_021: 120, // 摩爾人城堡
   attr_LIS_022: 150, // 雷加萊拉莊園
+  attr_LIS_001: 90, // 熱羅尼莫斯修道院：教堂加迴廊
+  attr_LIS_002: 60, // 貝倫塔
+  attr_LIS_004: 120, // 里斯本海洋館：帶小孩 2.5 小時
+  attr_LIS_006: 150, // 古爾本基安美術館
+  attr_LIS_008: 60, // 發現者紀念碑：含上頂樓
+  attr_LIS_009: 60, // 國家馬車博物館
+  attr_LIS_012: 60, // 奧古斯塔街拱門
+  attr_LIS_023: 150, // 蒙塞拉特宮：花園加宮殿
+  attr_LIS_025: 150, // 克盧什宮
   // prague
   attr_PRG_001: 240, // 布拉格城堡
   attr_PRG_012: 240, // 布拉格動物園
+  attr_PRG_002: 90, // 舊市政廳與天文鐘：含地下室和塔
+  attr_PRG_003: 60, // 查理大橋舊城橋塔
+  attr_PRG_004: 60, // 火藥塔
+  attr_PRG_005: 90, // 佩特任瞭望塔
+  attr_PRG_006: 30, // 佩特任鏡子迷宮
+  attr_PRG_007: 90, // 克萊門特學院：導覽含塔
+  attr_PRG_008: 240, // 猶太博物館：好幾座會堂加墓園
+  attr_PRG_009: 90, // 羅瑞塔
+  attr_PRG_010: 90, // 羅布科維茲宮
+  attr_PRG_013: 60, // 國家博物館
   // budapest
   attr_BUD_002: 150, // 匈牙利國家美術館
   attr_BUD_003: 150, // 匈牙利國家博物館
@@ -76,17 +102,26 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_KYO_003: 60, // 金閣寺
   attr_KYO_004: 60, // 銀閣寺
   attr_KYO_005: 60, // 天龍寺
+  attr_KOB_001: 30, // 神戶港塔：只算展望樓層
+  attr_KYO_006: 30, // 京都塔：只算展望室
+  attr_KYO_007: 120, // 京都鐵道博物館
+  attr_NAR_001: 60, // 東大寺大佛殿：只算大佛殿；整座東大寺約 2 小時
   // seoul
   attr_SEL_001: 120, // 景福宮
   attr_SEL_002: 150, // 昌德宮
   attr_SEL_003: 120, // N首爾塔
   attr_SEL_006: 120, // 德壽宮
   attr_SEL_007: 120, // 昌慶宮
+  attr_SEL_005: 120, // 樂天世界塔 首爾天空
   // okinawa
   attr_OKA_001: 120, // 沖繩美麗海水族館
   attr_OKA_002: 120, // 首里城公園
   attr_OKA_003: 240, // 沖繩世界・玉泉洞
   attr_OKA_008: 120, // 琉球村
+  attr_OKA_004: 90, // DMM Kariyushi 水族館
+  attr_OKA_006: 90, // 名護鳳梨園
+  attr_OKA_009: 120, // BIOS 之丘：含遊湖船；加體驗和用餐約 3 小時
+  attr_OKA_011: 390, // JUNGLIA 沖繩：第一次去的一日行程
   // hongkong
   attr_HKG_001: 180, // 昂坪 360 纜車
   attr_HKG_002: 120, // 山頂纜車＋凌霄閣摩天台 428
@@ -97,6 +132,9 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_NGO_003: 150, // 磁浮鐵道館
   attr_NGO_005: 60, // 中部電力 MIRAI TOWER
   attr_NGO_006: 90, // 德川美術館
+  attr_NGO_004: 210, // 東山動植物園：動物園加植物園
+  attr_OKH_001: 150, // 新穗高纜車：含轉乘等候和展望台
+  attr_TKY_001: 60, // 高山陣屋
   // kumamoto
   attr_KMJ_001: 120, // 熊本城
   attr_KMJ_002: 90, // 水前寺成趣園
@@ -114,6 +152,9 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_SZG_003: 90, // 主教宮博物館群
   attr_SZG_004: 120, // 海爾布倫宮
   attr_SZG_005: 360, // 溫特山纜車
+  attr_BGD_001: 360, // 國王湖遊船：到聖巴爾多祿茂半天，續到上湖 1 天；官網只寫單程 35 分鐘、近 1 小時
+  attr_OBT_001: 210, // 達赫施泰因 克里彭施泰因纜車
+  attr_VIE_005: 150, // 阿爾貝蒂娜博物館
   // barcelona
   attr_BCN_001: 150, // 聖家堂
   attr_BCN_002: 120, // 奎爾公園
@@ -124,6 +165,9 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_BCN_007: 90, // 米羅基金會
   attr_BCN_008: 90, // 蒙特惠奇城堡
   attr_BCN_013: 90, // 聖保羅醫院
+  attr_BCN_009: 150, // CosmoCaixa 科學博物館
+  attr_BCN_010: 120, // 巴塞隆納水族館：帶小孩 2～3 小時
+  attr_BCN_011: 210, // 巴塞隆納動物園
   // amsterdam
   attr_AMS_001: 210, // 國家博物館
   attr_AMS_002: 150, // 梵谷美術館
@@ -141,4 +185,66 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_TYO_001: 90, // 東京晴空塔
   attr_TYO_002: 90, // 東京鐵塔
   attr_TYO_003: 120, // teamLab Planets TOKYO
+  attr_KGC_006: 30, // 鳴澤冰穴
+  attr_KGC_008: 90, // 西湖療癒之里根場
+  attr_KGC_009: 90, // 河口湖音樂與森林美術館
+  attr_KGC_014: 90, // 山梨縣立富士山世界遺產中心
+  attr_KGC_015: 90, // 新倉山淺間公園 忠靈塔：櫻花季 1.5～2 小時以上
+  attr_KGC_018: 60, // 忍野忍者之里
+  attr_KGC_019: 60, // 山中湖遊覽船 白鳥之湖
+  attr_KGC_020: 90, // 山中湖花之都公園 清流之里
+  attr_TYO_G008: 210, // 上野動物園
+  attr_TYO_G067: 90, // 六義園
+  attr_TYO_G078: 120, // 葛西臨海水族園
+  attr_TYO_G080: 120, // 日本科學未來館：官網建議
+  attr_TYO_G082: 150, // 井之頭自然文化園
+  attr_TYO_G089: 150, // 府中市鄉土之森博物館
+  attr_TYO_G091: 120, // 江戶東京建築園
+  attr_TYO_G095: 210, // 多摩動物公園
+  // switzerland
+  attr_CHE_001: 120, // 少女峰：版主回答；只算山上，火車另外算
+  attr_CHE_002: 150, // 格林德瓦 First：寫「至少」，纜車單程 25 分鐘
+  attr_CHE_003: 120, // 哈德昆：寫 a couple of hours
+  attr_CHE_004: 90, // 葛內拉特觀景台：只算山上，火車另外算
+  attr_CHE_005: 240, // 瑞吉山：寫「最少最少半天」
+  attr_CHE_006: 60, // 皮拉圖斯山：座標在山頂，上下山另算交通；含來回約 3～4 小時
+  attr_CHE_007: 90, // 鐵力士山：只算山上；從英格堡來回合計 3～4 小時
+  // hokkaido
+  attr_AKJ_001: 210, // 旭山動物園：想好好看動物的；只看重點 1.5～2 小時
+  attr_HKD_001: 90, // 函館山纜車
+  attr_HKD_002: 60, // 五稜郭塔：只算塔，不含公園
+  attr_NBT_001: 90, // 登別熊牧場：含搭纜車
+  attr_OTR_001: 60, // 小樽運河遊船：只算搭船
+  attr_SPK_005: 180, // 白色戀人公園：含付費區
+  attr_TOY_002: 90, // 有珠山纜車：含走到火口展望台
+  // fukuoka
+  attr_FUK_006: 30, // 別府血池地獄：只算血池地獄一處；七處全看 2.5～4 小時
+  attr_FUK_007: 60, // 小倉城：只算天守
+  // kanazawa
+  attr_KNZ_001: 90, // 兼六園
+  attr_KNZ_002: 90, // 金澤城公園 菱櫓・五十間長屋
+  attr_KNZ_049: 120, // 能登島水族館
+  attr_KNZ_050: 60, // 瑞龍寺
+  attr_KNZ_053: 60, // 白川鄉 合掌造民家園
+  attr_KNZ_054: 30, // 白川鄉 和田家
+  // london
+  attr_LON_001: 210, // 倫敦塔
+  attr_LON_002: 60, // 倫敦眼：搭一圈 30 分鐘，加排隊
+  attr_LON_003: 90, // 聖保羅大教堂
+  attr_LON_004: 240, // 溫莎城堡：網友回答，只算城堡裡面
+  attr_LON_005: 150, // 肯辛頓宮：官網建議
+  attr_LON_006: 360, // 漢普頓宮
+  attr_LON_007: 150, // 貝爾法斯特號
+  attr_LON_008: 210, // 邱園：網友回答，也有人待一整天
+  // newyork
+  attr_NYC_001: 60, // 帝國大廈：官網；只上 86 樓。連 102 樓 1.5～2 小時
+  attr_NYC_002: 90, // 洛克斐勒中心峭石之巔：含排隊
+  attr_NYC_003: 90, // Edge 觀景台：官網
+  attr_NYC_004: 90, // 一世貿觀景台：含排隊
+  attr_NYC_005: 180, // 美國自然史博物館：看重點；看完整要 4～5 小時
+  attr_NYC_006: 150, // 現代藝術博物館：看重點；看完整要 4～5 小時
+  attr_NYC_007: 150, // 惠特尼美術館
+  attr_NYC_008: 240, // 自由女神像與艾利斯島渡輪：渡輪和安檢 1 小時，兩座島各 1.5 小時
+  // macau
+  attr_MFM_006: 90, // 水舞間：一場表演，沒有中場休息
 };
