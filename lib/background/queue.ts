@@ -10,15 +10,18 @@ import { getStore, today, type Store } from "../limits";
  * 這裡只存：地區名（畫面顯示的城市名）、Google 地點 ID（條款允許長期存，讀的時候用它重查位置）、
  * 誰先要、幾個人要、最早的出發日。不存座標（Google 條款不准存），不存 IP。
  *
- * 每人每天最多觸發 5 個新地區（PRD 4.2 2026-11-25）是下一串的工作，這裡先用全站的保險上限擋：
- * 排隊最多 QUEUE_MAX 個地區、一次最多送 5 個，地區名有長度限制。
+ * 兩層上限：每人每天最多讓 5 個新地區排進來（規則 2.16，數字在 daily-limit.ts）；
+ * 全站排隊最多 QUEUE_MAX 個地區。地區名有長度限制。
  */
 
 export const QUEUE_KEY = "bg:queue";
 /** 排隊中的地區最多幾個：超過就不收新的（舊的照排）。排隊不花錢，這是擋亂送名字塞爆 Upstash */
 export const QUEUE_MAX = 200;
-/** 一次請求最多送幾個地區 */
-export const PER_REQUEST_MAX = 5;
+/**
+ * 一次請求最多處理幾個地區，多的不理。以前是 5、超過整個請求被退回，一份行程有 6 個冷門地區時連前 5 個都排不進去；
+ * 每人每天 5 個由規則 2.16 擋，這裡只防有人一次送幾千個
+ */
+export const PER_REQUEST_MAX = 20;
 /** 地區名最長幾個字（城市名，例：清邁、Kanazawa） */
 export const NAME_MAX = 40;
 
@@ -54,7 +57,8 @@ export interface QueueEntry {
 /** 畫面要的：這區現在怎樣、排第幾、預計哪天好 */
 export interface RegionStatus {
   name: string;
-  status: QueueStatus | "unavailable" | "full";
+  /** full＝隊伍滿了；limit＝這個人今天的新地區名額用完了（規則 2.16） */
+  status: QueueStatus | "unavailable" | "full" | "limit";
   /** 排第幾（1 起算）；只有 queued 有 */
   position?: number;
   doneAt?: string;
@@ -171,8 +175,12 @@ async function readAll(store: Store): Promise<Record<string, QueueEntry>> {
   return out;
 }
 
-/** 使用者查到冷門地區：記下來，回每區的狀態。Upstash 沒設定（正式網站）就回 unavailable，畫面照舊只說沒資料 */
-export async function enqueue(reqs: EnqueueInput[], now = new Date()): Promise<RegionStatus[]> {
+/**
+ * 使用者查到冷門地區：記下來，回每區的狀態。Upstash 沒設定（正式網站）就回 unavailable，畫面照舊只說沒資料。
+ * takeNew：要新開一筆排隊時才叫，用掉這個人一個名額，回 false＝今天用完了（規則 2.16）。
+ * 隊伍裡已經有的、讀好的不叫：不會多一次讀取，不該算他的
+ */
+export async function enqueue(reqs: EnqueueInput[], takeNew: () => Promise<boolean>, now = new Date()): Promise<RegionStatus[]> {
   const store = getStore();
   const names = reqs.map(r => ({ ...r, name: cleanName(r.name) })).filter((r): r is EnqueueInput => !!r.name).slice(0, PER_REQUEST_MAX);
   if (!store) return names.map(r => ({ name: r.name, status: "unavailable" }));
@@ -180,6 +188,7 @@ export async function enqueue(reqs: EnqueueInput[], now = new Date()): Promise<R
   const waiting = Object.values(all).filter(e => e.status === "queued").length;
   const write: Record<string, string> = {};
   const full = new Set<string>();
+  const limited = new Set<string>();
   const hit = new Map<string, string>();
   let added = 0;
   const geo = names.some(r => validAt(r)) ? await readGeo(store) : {};
@@ -191,6 +200,8 @@ export async function enqueue(reqs: EnqueueInput[], now = new Date()): Promise<R
     const old = all[r.name];
     if (!old && waiting + added >= QUEUE_MAX) { full.add(r.name); continue; }
     if (old && old.status !== "queued") continue;
+    // 隊伍滿的檢查在前面：沒排到就不扣名額。用完一次後面的新地區都不用再問
+    if (!old && (limited.size || !(await takeNew()))) { limited.add(r.name); continue; }
     if (!old) added++;
     all[r.name] = mergeRequest(old, r, now);
     write[r.name] = JSON.stringify(all[r.name]);
@@ -199,6 +210,7 @@ export async function enqueue(reqs: EnqueueInput[], now = new Date()): Promise<R
   const ranked = rankQueue(Object.values(all));
   return names.map(r => {
     if (hit.has(r.name)) return doneNearby(r.name, hit.get(r.name)!, all[hit.get(r.name)!]);
+    if (limited.has(r.name)) return { name: r.name, status: "limit" };
     return full.has(r.name) ? { name: r.name, status: "full" } : statusOf(all[r.name], r.name, ranked);
   });
 }

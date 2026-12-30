@@ -36,8 +36,9 @@ import { cardLabel, comparable, compareWithCheap, explain, lastDateNote, liveFar
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
-import { cleanName, mergeRequest, nearestPack, rankQueue, statusOf, type QueueEntry } from "../lib/background/queue";
-import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels";
+import { cleanName, enqueue, mergeRequest, nearestPack, rankQueue, regionStatuses, statusOf, QUEUE_KEY, QUEUE_MAX, type QueueEntry } from "../lib/background/queue";
+import { coldNote, coldResultText, coldTabLabel, inQueue, limitNote } from "../lib/background/labels";
+import { NEW_REGIONS_PER_DAY } from "../lib/background/daily-limit";
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
@@ -52,7 +53,7 @@ import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatch
 import { dedupeStations, lodgingKind, stayKindOf } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
-import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
+import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, newRegionTake, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
@@ -5767,6 +5768,45 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("排隊服務連不上：不說「已排進」，只說沒資料", !down.includes("排") && down.includes("還沒有通票資料"), down);
     check("整份冷門時比價區：不顯示最划算，說還在排隊", coldResultText(st, "廣島").title === "廣島的票還在排隊，這段先不算");
     check("讀好了：綠色、說多了幾張", coldNote(statusOf(q[4], "峴港", []), "峴港", "第 1 天", []).tone === "green" && coldTabLabel(statusOf(q[4], "峴港", [])) === "新");
+  }
+
+  console.log("\n每人每天最多排 5 個新地區（2026-11-25 Camilla 定的數字，2026-12-31 做）［規則 2.16］");
+  {
+    const store = getStore()!;
+    const req = (ip: string, cookie?: string) => new Request("https://example.com/", { headers: { "x-forwarded-for": ip, ...(cookie ? { cookie } : {}) } });
+    const go = (ip: string, names: string[], cookie?: string) => enqueue(names.map(name => ({ name })), () => newRegionTake(req(ip, cookie)));
+    const st = (rs: { status: string }[]) => rs.map(r => r.status).join();
+    const A = "198.51.100.1", B = "198.51.100.2", C = "198.51.100.3", D = "198.51.100.4";
+
+    check("上限是 Camilla 定的 5 個", NEW_REGIONS_PER_DAY === 5);
+    const seven = await go(A, ["甲市", "乙市", "丙市", "丁市", "戊市", "己市", "庚市"]);
+    check("一份行程 7 個新地區：前 5 個照行程順序排進去，後 2 個今天不排", st(seven) === "queued,queued,queued,queued,queued,limit,limit", st(seven));
+    check("今天不排的沒有偷偷寫進隊伍", (await regionStatuses(["己市", "庚市"])).every(r => r.status === "unavailable"));
+    check("同一天再打開：第 6 個還是不排，已排的照樣顯示排隊中", st(await go(A, ["己市", "甲市"])) === "limit,queued");
+    check("別人排過的地區不佔名額：B 要甲市＋5 個新的，6 個都排進去", st(await go(B, ["甲市", "辛市", "壬市", "癸市", "子市", "丑市"])) === "queued,queued,queued,queued,queued,queued");
+    check("名額用完的人，加入別人排過的地區照常", st(await go(A, ["辛市"])) === "queued");
+    process.env.ADMIN_PASSWORD = "acceptance-only-not-a-real-password";
+    check("管理者登入後不受限", st(await go(A, ["寅市"], `${ADMIN_COOKIE}=${adminToken()}`)) === "queued");
+    delete process.env.ADMIN_PASSWORD;
+
+    // 隊伍滿的時候不該扣名額：旅客什麼都沒排到
+    const now = Object.values(await store.hgetallText(QUEUE_KEY)).filter(v => JSON.parse(v).status === "queued").length;
+    const filler = Object.fromEntries(Array.from({ length: QUEUE_MAX - now }, (_, i) => [`填${i}`, JSON.stringify({ name: `填${i}`, status: "queued", firstAt: "2026-12-10T00:00:00Z", count: 1, placeIds: [] })]));
+    await store.hsetMany(QUEUE_KEY, filler);
+    const full = await go(C, ["滿1", "滿2", "滿3", "滿4", "滿5", "滿6"]);
+    await store.hsetMany(QUEUE_KEY, Object.fromEntries(Object.keys(filler).map(k => [k, JSON.stringify({ name: k, status: "done", firstAt: "2026-12-10T00:00:00Z", count: 1, placeIds: [] })])));
+    const after = await go(C, ["滿1", "滿2", "滿3", "滿4", "滿5"]);
+    check("隊伍滿了排不進去，不扣今天的名額", full.every(r => r.status === "full") && after.every(r => r.status === "queued"), `${st(full)}｜${st(after)}`);
+    check("別人已經讀好的地區也不佔名額", st(await go(D, ["填0", "卯1", "卯2", "卯3", "卯4", "卯5"])) === "done,queued,queued,queued,queued,queued");
+
+    // 瀏覽器記「送過了」就 7 天不再送：今天不排、隊伍滿、連不上的不能記，不然明天打開不會自動排
+    check("只有真的排進去的才記「送過了」", inQueue("queued") && inQueue("reading") && inQueue("done") && inQueue("failed") && !inQueue("limit") && !inQueue("full") && !inQueue("unavailable"));
+
+    const note = limitNote(["德島", "鹿兒島"], "第 8～10 天", ["東京"]).text;
+    check("說明條：兩區合成一條，說原因、明天再打開會自動排、不影響熱門地區", note === "德島、鹿兒島還沒有通票資料，今天先不排：每人每天最多排 5 個新地區。明天再打開這份行程，會自動排進去。第 8～10 天在這些地區的地點先不算進比價，不影響東京的比價。", note);
+    check("只有一區時寫地區名，不寫「這些地區」", limitNote(["德島"], "第 8 天", []).text.endsWith("第 8 天在德島的地點先不算進比價。"));
+    const lim = { name: "德島", status: "limit" as const };
+    check("分頁按鈕寫「明天再排」；整份都冷門時比價區也說明天會排", coldTabLabel(lim) === "明天再排" && coldResultText(lim, "德島").body.includes("明天再打開這份行程"));
   }
 
   console.log("\n讀好的冷門地區接進比價（草圖流程③）［規則 2.14］");
