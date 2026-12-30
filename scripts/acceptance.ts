@@ -954,6 +954,42 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
     real("kumamoto", ["pass_TRN_KMJ_TRAM1D", "pass_TRN_KMJ_WK1"], [["熊本市交通局", "熊本市電Ａ系統", ["熊本駅前", 32.7895, 130.6896], ["国府（熊本県）", 32.7919, 130.7295], 0]]);
     real("kumamoto", ["pass_RAIL_KYU_S3", "pass_RAIL_JRKYUSHU_NORTH3"], [["ＪＲ九州", "ＪＲ豊肥線", ["熊本", 32.7898, 130.6888], ["いこいの村", 32.9367, 131.0943], 0]]);
   }
+  // 2026-12-31 第五批「算太貴」：條款只寫每段兩端，中間站上下車、日文站名都對不到，整段自付。
+  // 車站取自國土數值情報；線名、車名照先前實查到的格式寫，這幾條沒有逐條用 NAVITIME 查
+  {
+    const modeOf = (op: string, line: string) => toLegOptionsNavitime([{ sections: [{ type: "move", move: "local_train", time: 10, line_name: line, transport: { company: { name: op } } }] }])[0].steps[0].mode;
+    type Ride = [op: string, line: string, a: St, b: St, want: number];
+    const real = (region: string, ids: string[], rides: Ride[]) => { for (const id of ids) for (const [op, line, a, b, want] of rides) eq(`${id}：${op} ${line} ${a[0]}→${b[0]}`, paid(region, id, op, line, a, b, modeOf(op, line)), want); };
+    const S = (key: string, name: string): St => { const s = ROUTE_STATIONS[key].stations.find(x => x.nameInTerms === name); if (!s) throw new Error(`${key} 沒有 ${name}`); return [name, s.lat, s.lng]; };
+    const HK = "阪急電鉄", KH = "京阪電気鉄道", JW = "ＪＲ西日本", KT = "近畿日本鉄道", KB = "神戸市交通局", TB = "東武鉄道", JE = "ＪＲ東日本";
+    const hk = (n: string) => S("ok3_hankyu_kyoto", n), jk = (n: string) => S("ok3_jr_osaka_kyoto", n);
+    // 大站用站中心座標，不用清單自己的座標，不然一定會過
+    const osakaSt: St = ["大阪", 34.7025, 135.4960], kyotoSt: St = ["京都", 34.9858, 135.7588];
+    real("kansai", ["pass_TRN_KSI_ONEKYOTO"], [
+      [HK, "阪急京都本線特急", ["大阪梅田（阪急線）", 34.7053, 135.4984], ["京都河原町", 35.0036, 135.7689], 0], [HK, "阪急京都本線準急", hk("高槻市"), hk("烏丸"), 0], [HK, "阪急嵐山線", hk("桂"), S("ok3_hankyu_arashiyama", "嵐山"), 0], [HK, "阪急千里線", hk("淡路"), S("ok3_hankyu_senri", "北千里"), 0],
+      [HK, "阪急神戸本線特急", ["大阪梅田（阪急線）", 34.7053, 135.4984], S("kobe_kosoku_hankyu", "神戸三宮"), 1000],
+      [KH, "京阪本線特急", S("keihan_main", "淀屋橋"), S("keihan_main", "祇園四条"), 0], [KH, "京阪宇治線", S("keihan_main", "中書島"), S("keihan_uji", "宇治"), 0], [KH, "京阪ライナー", S("keihan_main", "淀屋橋"), S("keihan_main", "出町柳"), 1000], [KH, "京阪交野線", S("keihan_main", "枚方市"), S("keihan_katano", "私市"), 1000],
+      [JW, "ＪＲ京都線新快速", osakaSt, kyotoSt, 0], [JW, "ＪＲ奈良線", kyotoSt, S("ok3_jr_kyoto_uji", "稲荷"), 0], [JW, "ＪＲ嵯峨野線", kyotoSt, S("ok3_jr_kyoto_saga", "嵯峨嵐山"), 0], [JW, "ＪＲ大阪環状線", osakaSt, S("ok3_jr_osaka_kyobashi", "京橋"), 0], [JW, "ＪＲおおさか東線", jk("新大阪"), S("ok3_jr_shinosaka_noe", "JR野江"), 0],
+      [JW, "サンダーバード", osakaSt, kyotoSt, 1000], [JW, "はるか", jk("新大阪"), kyotoSt, 1000], ["ＪＲ東海", "のぞみ（東海道）", jk("新大阪"), kyotoSt, 1000], [JW, "ＪＲ奈良線", kyotoSt, S("jrw_kameyama_namba", "奈良"), 1000], [JW, "ＪＲ大阪環状線", osakaSt, tennoji, 1000]]);
+    const kn = (n: string) => S("krp1_namba_nara", n), kk = (n: string) => S("krp1_kyoto_tsutsui", n);
+    real("kansai", ["pass_TRN_KSI_KRP1"], [
+      [KT, "近鉄奈良線快速急行", kn("大阪難波"), kn("近鉄奈良"), 0], [KT, "近鉄奈良線準急", kn("鶴橋"), kn("生駒"), 0], [KT, "近鉄京都線急行", kyotoSt, kk("大和西大寺"), 0], [KT, "近鉄京都線急行", kyotoSt, kn("近鉄奈良"), 0], [KT, "近鉄橿原線", kk("大和西大寺"), kk("西ノ京"), 0], [KT, "近鉄けいはんな線", S("krp1_nagata_ikoma", "長田"), kn("生駒"), 0],
+      [KT, "近鉄生駒ケーブル", S("krp1_ikoma_cable", "鳥居前"), S("krp1_ikoma_cable", "宝山寺"), 0],
+      [KT, "近鉄京都線特急", kyotoSt, kk("大和西大寺"), 1000], [KT, "ひのとり", kn("大阪難波"), kn("鶴橋"), 1000], [KT, "近鉄橿原線急行", kk("大和西大寺"), ["橿原神宮前", 34.4838, 135.7946], 1000], [KT, "近鉄大阪線急行", kn("鶴橋"), ["大和八木", 34.5131, 135.7920], 1000]]);
+    // 神戶：同一家公司、但條款沒寫的線（六甲 Liner、往西神中央）不能跟著免費
+    const ky = (n: string) => S("kobe_yamate", n), kg = (n: string) => S("kobe_kaigan", n), hh = (n: string) => S("kobe_kosoku_hanshin", n);
+    real("kansai", ["pass_TRN_KOB_MACHI", "pass_TRN_KOB_MACHIHK"], [
+      [KB, "神戸市営西神・山手線", ky("新神戸"), ky("三宮"), 0], [KB, "神戸市営西神・山手線", ky("県庁前"), ky("新長田"), 0], [KB, "神戸市営海岸線", kg("三宮・花時計前"), kg("ハーバーランド"), 0], [KB, "神戸市営西神・山手線", ky("三宮"), ["名谷", 34.6796, 135.0957], 1000],
+      ["阪神電気鉄道", "阪神神戸高速線", hh("元町"), hh("高速神戸"), 0], [HK, "阪急神戸高速線", S("kobe_kosoku_hankyu", "神戸三宮"), S("kobe_kosoku_hankyu", "新開地"), 0], ["阪神電気鉄道", "阪神本線特急", hh("神戸三宮"), ["大阪梅田（阪神線）", 34.7010, 135.4960], 1000],
+      ["神戸新交通", "ポートライナー", S("kobe_portliner", "三宮"), S("kobe_portliner", "神戸空港"), 0], ["神戸新交通", "ポートライナー", S("kobe_portliner", "三宮"), S("kobe_portliner_loop", "南公園"), 0], ["神戸新交通", "六甲ライナー", ["住吉（ＪＲ・六甲ライナー）", 34.7197, 135.2620], ["アイランドセンター", 34.6893, 135.2697], 1000]]);
+    real("kansai", ["pass_TRN_KOB_MACHI"], [[HK, "阪急神戸本線特急", S("kobe_kosoku_hankyu", "神戸三宮"), ["大阪梅田（阪急線）", 34.7053, 135.4984], 1000]]);
+    real("kansai", ["pass_TRN_KOB_MACHIHK"], [[HK, "阪急神戸本線特急", S("kobe_kosoku_hankyu", "神戸三宮"), ["大阪梅田（阪急線）", 34.7053, 135.4984], 0]]);
+    // JR 直通東武：直通特急涵蓋；東武自己的特急、栗橋～下今市的普通車不含
+    const kuriTobu = S("tobu_through", "栗橋"), imaichi = S("tobu_nikko", "下今市"), nikko = S("tobu_nikko", "東武日光"), kinu = S("tobu_kinugawa", "鬼怒川温泉"), kuriJr: St = S("jre_tokyo_wide", "栗橋"), sjkSt: St = ["新宿", 35.6909, 139.7003];
+    const local: Ride[] = [[TB, "東武日光線", imaichi, nikko, 0], [TB, "東武鬼怒川線", imaichi, S("tobu_kinugawa", "東武ワールドスクウェア"), 0], [TB, "けごん", imaichi, nikko, 1000], [TB, "リバティ会津", imaichi, kinu, 1000], [TB, "けごん", kuriTobu, nikko, 1000], [TB, "東武日光線区間急行", kuriTobu, imaichi, 1000]];
+    for (const [region, id] of [["tokyo", "pass_RAIL_TYO_JRWIDE3"], ["tokyo", "pass_RAIL_JRE_PASS5"], ["tokyo", "pass_RAIL_JRE_PASS10"], ["hokkaido", "pass_RAIL_JRE_SHKD"]])
+      real(region, [id], [[JE, "日光（新宿-東武日光）", sjkSt, kuriJr, 0], [TB, "日光（新宿-東武日光）", kuriTobu, nikko, 0], [TB, "きぬがわ", kuriTobu, kinu, 0], [TB, "スペーシアきぬがわ", kuriTobu, kinu, 0], ...local]);
+  }
   for (const line of ["のぞみ", "ひかり", "こだま"]) eq(`高山北陸 Pass：${line} 京都→新大阪`, thp("ＪＲ東海", line, kyoto, shinosaka), 1000);
   eq("高山北陸 Pass：名古屋→京都（條款沒有這段）", thp("ＪＲ東海", "ＪＲ東海道本線新快速", nagoyaSt, kyoto), 1000);
 

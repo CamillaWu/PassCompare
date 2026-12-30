@@ -7646,6 +7646,1364 @@ export const ROUTE_STATIONS: Record<string, { note: string; stations: { nameInTe
    }
   ]
  },
+ "ok3_hankyu_kyoto": {
+  "note": "阪急京都線 大阪梅田～京都河原町",
+  "stations": [
+   {
+    "nameInTerms": "京都河原町",
+    "lat": 35.00378,
+    "lng": 135.76868,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "烏丸",
+    "lat": 35.0037,
+    "lng": 135.76038,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大宮",
+    "lat": 35.00365,
+    "lng": 135.74957,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西院",
+    "lat": 35.00357,
+    "lng": 135.73197,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西京極",
+    "lat": 34.99249,
+    "lng": 135.71842,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "桂",
+    "lat": 34.9789,
+    "lng": 135.70325,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "洛西口",
+    "lat": 34.96362,
+    "lng": 135.70314,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東向日",
+    "lat": 34.95391,
+    "lng": 135.70466,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西向日",
+    "lat": 34.93994,
+    "lng": 135.70272,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "長岡天神",
+    "lat": 34.92488,
+    "lng": 135.69246,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西山天王山",
+    "lat": 34.91289,
+    "lng": 135.68855,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大山崎",
+    "lat": 34.89154,
+    "lng": 135.68161,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "水無瀬",
+    "lat": 34.87781,
+    "lng": 135.66777,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上牧",
+    "lat": 34.87203,
+    "lng": 135.6617,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高槻市",
+    "lat": 34.84982,
+    "lng": 135.62314,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "富田",
+    "lat": 34.83516,
+    "lng": 135.59271,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "総持寺",
+    "lat": 34.82717,
+    "lng": 135.58479,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "茨木市",
+    "lat": 34.8165,
+    "lng": 135.57568,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "南茨木",
+    "lat": 34.80219,
+    "lng": 135.56501,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "摂津市",
+    "lat": 34.78637,
+    "lng": 135.55368,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "正雀",
+    "lat": 34.77546,
+    "lng": 135.54563,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "相川",
+    "lat": 34.75758,
+    "lng": 135.53364,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上新庄",
+    "lat": 34.75007,
+    "lng": 135.53301,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "淡路",
+    "lat": 34.73938,
+    "lng": 135.51698,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "崇禅寺",
+    "lat": 34.73101,
+    "lng": 135.51017,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "南方",
+    "lat": 34.72571,
+    "lng": 135.4993,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "十三",
+    "lat": 34.72075,
+    "lng": 135.4824,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大阪梅田",
+    "lat": 34.70556,
+    "lng": 135.49821,
+    "radiusM": 300
+   }
+  ]
+ },
+ "ok3_hankyu_arashiyama": {
+  "note": "阪急嵐山線 桂～嵐山",
+  "stations": [
+   {
+    "nameInTerms": "桂",
+    "lat": 34.9789,
+    "lng": 135.70313,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上桂",
+    "lat": 34.99003,
+    "lng": 135.69621,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "松尾大社",
+    "lat": 35.00017,
+    "lng": 135.68829,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "嵐山",
+    "lat": 35.00987,
+    "lng": 135.68233,
+    "radiusM": 300
+   }
+  ]
+ },
+ "ok3_hankyu_senri": {
+  "note": "阪急千里線 天神橋筋六丁目～北千里",
+  "stations": [
+   {
+    "nameInTerms": "天神橋筋六丁目",
+    "lat": 34.70986,
+    "lng": 135.51075,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "柴島",
+    "lat": 34.72867,
+    "lng": 135.51167,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "淡路",
+    "lat": 34.73938,
+    "lng": 135.51698,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "下新庄",
+    "lat": 34.74641,
+    "lng": 135.5199,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "吹田",
+    "lat": 34.7596,
+    "lng": 135.51729,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "豊津",
+    "lat": 34.76455,
+    "lng": 135.50898,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "関大前",
+    "lat": 34.77095,
+    "lng": 135.50605,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "千里山",
+    "lat": 34.77898,
+    "lng": 135.50551,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "南千里",
+    "lat": 34.79241,
+    "lng": 135.50875,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "山田",
+    "lat": 34.80386,
+    "lng": 135.51561,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "北千里",
+    "lat": 34.8199,
+    "lng": 135.51103,
+    "radiusM": 300
+   }
+  ]
+ },
+ "ok3_jr_osaka_kyoto": {
+  "note": "JR 京都線 大阪～京都",
+  "stations": [
+   {
+    "nameInTerms": "大阪",
+    "lat": 34.70247,
+    "lng": 135.4948,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新大阪",
+    "lat": 34.73404,
+    "lng": 135.50176,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東淀川",
+    "lat": 34.73921,
+    "lng": 135.504,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "吹田",
+    "lat": 34.76322,
+    "lng": 135.52376,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "岸辺",
+    "lat": 34.77694,
+    "lng": 135.54133,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "千里丘",
+    "lat": 34.79149,
+    "lng": 135.55145,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "茨木",
+    "lat": 34.81511,
+    "lng": 135.56209,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "JR総持寺",
+    "lat": 34.82852,
+    "lng": 135.57767,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "摂津富田",
+    "lat": 34.83768,
+    "lng": 135.59333,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高槻",
+    "lat": 34.85124,
+    "lng": 135.61711,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "島本",
+    "lat": 34.88038,
+    "lng": 135.66252,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "山崎",
+    "lat": 34.89226,
+    "lng": 135.67924,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "長岡京",
+    "lat": 34.9235,
+    "lng": 135.7009,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "向日町",
+    "lat": 34.95486,
+    "lng": 135.70977,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "桂川",
+    "lat": 34.96464,
+    "lng": 135.71038,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西大路",
+    "lat": 34.98106,
+    "lng": 135.73163,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "京都",
+    "lat": 34.98568,
+    "lng": 135.75852,
+    "radiusM": 300
+   }
+  ]
+ },
+ "ok3_jr_kyoto_uji": {
+  "note": "JR 奈良線 京都～宇治",
+  "stations": [
+   {
+    "nameInTerms": "京都",
+    "lat": 34.98517,
+    "lng": 135.75932,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東福寺",
+    "lat": 34.98138,
+    "lng": 135.76972,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "稲荷",
+    "lat": 34.96674,
+    "lng": 135.77073,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "JR藤森",
+    "lat": 34.94796,
+    "lng": 135.77561,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "桃山",
+    "lat": 34.93254,
+    "lng": 135.77196,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "六地蔵",
+    "lat": 34.93288,
+    "lng": 135.79734,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "木幡",
+    "lat": 34.92481,
+    "lng": 135.79892,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "黄檗",
+    "lat": 34.9128,
+    "lng": 135.80369,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "宇治",
+    "lat": 34.89038,
+    "lng": 135.80081,
+    "radiusM": 300
+   }
+  ]
+ },
+ "ok3_jr_kyoto_saga": {
+  "note": "JR 嵯峨野線 京都～嵯峨嵐山",
+  "stations": [
+   {
+    "nameInTerms": "京都",
+    "lat": 34.98568,
+    "lng": 135.75852,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "梅小路京都西",
+    "lat": 34.98902,
+    "lng": 135.74315,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "丹波口",
+    "lat": 34.99655,
+    "lng": 135.74227,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "二条",
+    "lat": 35.01116,
+    "lng": 135.74176,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "円町",
+    "lat": 35.01814,
+    "lng": 135.73069,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "花園",
+    "lat": 35.0186,
+    "lng": 135.71789,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "太秦",
+    "lat": 35.01695,
+    "lng": 135.70063,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "嵯峨嵐山",
+    "lat": 35.01878,
+    "lng": 135.68131,
+    "radiusM": 300
+   }
+  ]
+ },
+ "ok3_jr_osaka_kyobashi": {
+  "note": "JR 大阪環狀線 大阪～京橋",
+  "stations": [
+   {
+    "nameInTerms": "大阪",
+    "lat": 34.70216,
+    "lng": 135.49588,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "天満",
+    "lat": 34.70494,
+    "lng": 135.51237,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "桜ノ宮",
+    "lat": 34.70504,
+    "lng": 135.52095,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "京橋",
+    "lat": 34.69677,
+    "lng": 135.53395,
+    "radiusM": 300
+   }
+  ]
+ },
+ "ok3_jr_shinosaka_noe": {
+  "note": "JR 大阪東線 新大阪～JR 野江",
+  "stations": [
+   {
+    "nameInTerms": "新大阪",
+    "lat": 34.73404,
+    "lng": 135.50151,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "南吹田",
+    "lat": 34.74943,
+    "lng": 135.51129,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "JR淡路",
+    "lat": 34.7408,
+    "lng": 135.51981,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "城北公園通",
+    "lat": 34.7237,
+    "lng": 135.5306,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "JR野江",
+    "lat": 34.70684,
+    "lng": 135.54139,
+    "radiusM": 300
+   }
+  ]
+ },
+ "krp1_namba_nara": {
+  "note": "近鐵 大阪難波～近鐵奈良",
+  "stations": [
+   {
+    "nameInTerms": "大阪難波",
+    "lat": 34.66705,
+    "lng": 135.4991,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近鉄日本橋",
+    "lat": 34.66683,
+    "lng": 135.50623,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大阪上本町",
+    "lat": 34.66609,
+    "lng": 135.51949,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "鶴橋",
+    "lat": 34.66522,
+    "lng": 135.53121,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "今里",
+    "lat": 34.66472,
+    "lng": 135.54991,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "布施",
+    "lat": 34.66409,
+    "lng": 135.56357,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "河内永和",
+    "lat": 34.66425,
+    "lng": 135.57314,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "河内小阪",
+    "lat": 34.66398,
+    "lng": 135.58132,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "八戸ノ里",
+    "lat": 34.66372,
+    "lng": 135.58942,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "若江岩田",
+    "lat": 34.66311,
+    "lng": 135.60836,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "河内花園",
+    "lat": 34.66273,
+    "lng": 135.61843,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東花園",
+    "lat": 34.66237,
+    "lng": 135.62679,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "瓢箪山",
+    "lat": 34.662,
+    "lng": 135.63914,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "枚岡",
+    "lat": 34.66954,
+    "lng": 135.64805,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "額田",
+    "lat": 34.6752,
+    "lng": 135.65112,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "石切",
+    "lat": 34.68477,
+    "lng": 135.65502,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "生駒",
+    "lat": 34.6931,
+    "lng": 135.69806,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東生駒",
+    "lat": 34.69182,
+    "lng": 135.70993,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "富雄",
+    "lat": 34.6942,
+    "lng": 135.73473,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "学園前",
+    "lat": 34.69701,
+    "lng": 135.74981,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "菖蒲池",
+    "lat": 34.69792,
+    "lng": 135.76128,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大和西大寺",
+    "lat": 34.69365,
+    "lng": 135.78307,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新大宮",
+    "lat": 34.68542,
+    "lng": 135.81068,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近鉄奈良",
+    "lat": 34.68397,
+    "lng": 135.82785,
+    "radiusM": 300
+   }
+  ]
+ },
+ "krp1_kyoto_tsutsui": {
+  "note": "近鐵 京都～筒井",
+  "stations": [
+   {
+    "nameInTerms": "京都",
+    "lat": 34.98462,
+    "lng": 135.75906,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東寺",
+    "lat": 34.97998,
+    "lng": 135.75259,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "十条",
+    "lat": 34.974,
+    "lng": 135.75246,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上鳥羽口",
+    "lat": 34.96502,
+    "lng": 135.75273,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "竹田",
+    "lat": 34.95599,
+    "lng": 135.75616,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "伏見",
+    "lat": 34.94602,
+    "lng": 135.76149,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近鉄丹波橋",
+    "lat": 34.93811,
+    "lng": 135.76643,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "桃山御陵前",
+    "lat": 34.93333,
+    "lng": 135.76555,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "向島",
+    "lat": 34.91473,
+    "lng": 135.76977,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "小倉",
+    "lat": 34.89301,
+    "lng": 135.78188,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "伊勢田",
+    "lat": 34.88216,
+    "lng": 135.779,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大久保",
+    "lat": 34.87463,
+    "lng": 135.77706,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "久津川",
+    "lat": 34.86495,
+    "lng": 135.77479,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "寺田",
+    "lat": 34.85327,
+    "lng": 135.77209,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "富野荘",
+    "lat": 34.84016,
+    "lng": 135.77292,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新田辺",
+    "lat": 34.82071,
+    "lng": 135.77282,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "興戸",
+    "lat": 34.80832,
+    "lng": 135.77868,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "三山木",
+    "lat": 34.79864,
+    "lng": 135.78609,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近鉄宮津",
+    "lat": 34.79162,
+    "lng": 135.78751,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "狛田",
+    "lat": 34.78044,
+    "lng": 135.78952,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新祝園",
+    "lat": 34.76032,
+    "lng": 135.79277,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "木津川台",
+    "lat": 34.74665,
+    "lng": 135.79605,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "山田川",
+    "lat": 34.73778,
+    "lng": 135.79388,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高の原",
+    "lat": 34.72371,
+    "lng": 135.79186,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "平城",
+    "lat": 34.70146,
+    "lng": 135.78465,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大和西大寺",
+    "lat": 34.69365,
+    "lng": 135.78307,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "尼ヶ辻",
+    "lat": 34.68111,
+    "lng": 135.78352,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西ノ京",
+    "lat": 34.67065,
+    "lng": 135.78317,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "九条",
+    "lat": 34.65941,
+    "lng": 135.78296,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "近鉄郡山",
+    "lat": 34.64605,
+    "lng": 135.78073,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "筒井",
+    "lat": 34.62024,
+    "lng": 135.78066,
+    "radiusM": 300
+   }
+  ]
+ },
+ "krp1_nagata_ikoma": {
+  "note": "近鐵京阪奈線 長田～生駒",
+  "stations": [
+   {
+    "nameInTerms": "長田",
+    "lat": 34.67875,
+    "lng": 135.59196,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "荒本",
+    "lat": 34.67862,
+    "lng": 135.60499,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "吉田",
+    "lat": 34.68033,
+    "lng": 135.62452,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新石切",
+    "lat": 34.6801,
+    "lng": 135.64082,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "生駒",
+    "lat": 34.6931,
+    "lng": 135.69806,
+    "radiusM": 300
+   }
+  ]
+ },
+ "krp1_ikoma_cable": {
+  "note": "近鐵生駒纜車 鳥居前～生駒山上",
+  "stations": [
+   {
+    "nameInTerms": "鳥居前",
+    "lat": 34.69206,
+    "lng": 135.69592,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "宝山寺",
+    "lat": 34.68612,
+    "lng": 135.68928,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "梅屋敷",
+    "lat": 34.68313,
+    "lng": 135.68675,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "霞ヶ丘",
+    "lat": 34.68114,
+    "lng": 135.68342,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "生駒山上",
+    "lat": 34.6795,
+    "lng": 135.68057,
+    "radiusM": 300
+   }
+  ]
+ },
+ "kobe_yamate": {
+  "note": "神戶市營地鐵西神・山手線 新神戶～新長田",
+  "stations": [
+   {
+    "nameInTerms": "新神戸",
+    "lat": 34.70468,
+    "lng": 135.19566,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "三宮",
+    "lat": 34.69389,
+    "lng": 135.19242,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "県庁前",
+    "lat": 34.69098,
+    "lng": 135.18397,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大倉山",
+    "lat": 34.6847,
+    "lng": 135.17468,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "湊川公園",
+    "lat": 34.67881,
+    "lng": 135.16663,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上沢",
+    "lat": 34.6735,
+    "lng": 135.15877,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "長田",
+    "lat": 34.6684,
+    "lng": 135.1513,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新長田",
+    "lat": 34.65832,
+    "lng": 135.14565,
+    "radiusM": 300
+   }
+  ]
+ },
+ "kobe_kaigan": {
+  "note": "神戶市營地鐵海岸線 全線",
+  "stations": [
+   {
+    "nameInTerms": "三宮・花時計前",
+    "lat": 34.69181,
+    "lng": 135.19597,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "旧居留地・大丸前",
+    "lat": 34.68949,
+    "lng": 135.1904,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "みなと元町",
+    "lat": 34.68585,
+    "lng": 135.18391,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "ハーバーランド",
+    "lat": 34.67808,
+    "lng": 135.17854,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "中央市場前",
+    "lat": 34.666,
+    "lng": 135.17588,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "和田岬",
+    "lat": 34.65793,
+    "lng": 135.17605,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "御崎公園",
+    "lat": 34.65472,
+    "lng": 135.16526,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "苅藻",
+    "lat": 34.65372,
+    "lng": 135.15667,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "駒ヶ林",
+    "lat": 34.65223,
+    "lng": 135.14949,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新長田",
+    "lat": 34.65647,
+    "lng": 135.14531,
+    "radiusM": 300
+   }
+  ]
+ },
+ "kobe_kosoku_hankyu": {
+  "note": "神戶高速線 阪急神戶三宮～新開地",
+  "stations": [
+   {
+    "nameInTerms": "神戸三宮",
+    "lat": 34.69315,
+    "lng": 135.19286,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "花隈",
+    "lat": 34.68646,
+    "lng": 135.18124,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高速神戸",
+    "lat": 34.6799,
+    "lng": 135.17547,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新開地",
+    "lat": 34.67646,
+    "lng": 135.16993,
+    "radiusM": 300
+   }
+  ]
+ },
+ "kobe_kosoku_hanshin": {
+  "note": "神戶高速線 阪神神戶三宮～西代",
+  "stations": [
+   {
+    "nameInTerms": "神戸三宮",
+    "lat": 34.69386,
+    "lng": 135.19533,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "元町",
+    "lat": 34.6889,
+    "lng": 135.18694,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西元町",
+    "lat": 34.68401,
+    "lng": 135.17967,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高速神戸",
+    "lat": 34.6799,
+    "lng": 135.17547,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新開地",
+    "lat": 34.67646,
+    "lng": 135.16993,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大開",
+    "lat": 34.67152,
+    "lng": 135.16215,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "高速長田",
+    "lat": 34.6669,
+    "lng": 135.15082,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "西代",
+    "lat": 34.6624,
+    "lng": 135.14399,
+    "radiusM": 300
+   }
+  ]
+ },
+ "kobe_portliner": {
+  "note": "Port Liner 三宮～神戶機場",
+  "stations": [
+   {
+    "nameInTerms": "三宮",
+    "lat": 34.69451,
+    "lng": 135.19529,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "貿易センター",
+    "lat": 34.68937,
+    "lng": 135.19946,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "ポートターミナル",
+    "lat": 34.68145,
+    "lng": 135.20222,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "中公園",
+    "lat": 34.6731,
+    "lng": 135.20752,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "みなとじま",
+    "lat": 34.66907,
+    "lng": 135.20999,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "市民広場",
+    "lat": 34.66491,
+    "lng": 135.21244,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "医療センター",
+    "lat": 34.65852,
+    "lng": 135.21641,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "計算科学センター",
+    "lat": 34.65481,
+    "lng": 135.22154,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "神戸空港",
+    "lat": 34.63735,
+    "lng": 135.22897,
+    "radiusM": 300
+   }
+  ]
+ },
+ "kobe_portliner_loop": {
+  "note": "Port Liner 環狀段",
+  "stations": [
+   {
+    "nameInTerms": "中公園",
+    "lat": 34.6731,
+    "lng": 135.20752,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "北埠頭",
+    "lat": 34.67356,
+    "lng": 135.21451,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "中埠頭",
+    "lat": 34.66929,
+    "lng": 135.21717,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "南公園",
+    "lat": 34.66467,
+    "lng": 135.21707,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "市民広場",
+    "lat": 34.66491,
+    "lng": 135.21244,
+    "radiusM": 300
+   }
+  ]
+ },
+ "tobu_through": {
+  "note": "東武 栗橋～下今市（只限跟 JR 直通的特急）",
+  "stations": [
+   {
+    "nameInTerms": "栗橋",
+    "lat": 36.13786,
+    "lng": 139.69403,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "下今市",
+    "lat": 36.7256,
+    "lng": 139.69277,
+    "radiusM": 300
+   }
+  ]
+ },
+ "tobu_nikko": {
+  "note": "東武日光線 下今市～東武日光",
+  "stations": [
+   {
+    "nameInTerms": "下今市",
+    "lat": 36.7256,
+    "lng": 139.69277,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "上今市",
+    "lat": 36.72801,
+    "lng": 139.68086,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東武日光",
+    "lat": 36.74812,
+    "lng": 139.61989,
+    "radiusM": 300
+   }
+  ]
+ },
+ "tobu_kinugawa": {
+  "note": "東武鬼怒川線 下今市～鬼怒川溫泉",
+  "stations": [
+   {
+    "nameInTerms": "下今市",
+    "lat": 36.7256,
+    "lng": 139.69277,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大谷向",
+    "lat": 36.73228,
+    "lng": 139.69194,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "大桑",
+    "lat": 36.7608,
+    "lng": 139.71357,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "新高徳",
+    "lat": 36.77977,
+    "lng": 139.71071,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "小佐越",
+    "lat": 36.80224,
+    "lng": 139.7065,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "東武ワールドスクウェア",
+    "lat": 36.80829,
+    "lng": 139.709,
+    "radiusM": 300
+   },
+   {
+    "nameInTerms": "鬼怒川温泉",
+    "lat": 36.82252,
+    "lng": 139.71668,
+    "radiusM": 300
+   }
+  ]
+ },
+ "nankai_kix": {
+  "note": "南海 關西機場站",
+  "stations": [
+   {
+    "nameInTerms": "関西空港",
+    "lat": 34.43588,
+    "lng": 135.24319,
+    "radiusM": 300
+   }
+  ]
+ },
  "saitama_omiya_museum": {
   "note": "埼玉新都市交通 大宮～鐵道博物館",
   "stations": [

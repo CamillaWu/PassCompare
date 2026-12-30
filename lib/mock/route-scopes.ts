@@ -63,7 +63,32 @@ const keihanCable = (rule: number): RouteScopeFix => ({ rule, was: "listed_lines
 /** 富士山靜岡 Mini：東海道、御殿場、身延三條線在沼津、富士相連，特急ふじかわ會跨兩條線，合成一片 */
 const MINI_JR: Seg[] = ["jrc_atami_toyohashi", "jrc_numazu_matsuda", "jrc_fuji_shimobe"];
 
+/** 神戶街道漫遊：神戶高速線沒有自己的車，路線資料寫的是開車的阪急、阪神，條款的「神戸高速線」對不到，另外各加一條 */
+const kobeKosoku = (operator: string, stations: Seg): RouteScopeFix => ({ rule: 2, was: "all_lines", add: true, operators: [{ nameInTerms: operator }], stations: [stations], why: "條款：神戶高速線全線（含阪急、阪神神戶三宮）" });
+const KOBE_CITY: RouteScopeFix[] = [
+  { rule: 0, was: "listed_stations", stations: "kobe_yamate", why: "條款：市營地鐵 新神戶～三宮～新長田" },
+  { rule: 1, was: "listed_lines", stations: "kobe_kaigan", why: "條款：海岸線全線；條款寫線名，路線資料的線名前面會多業者名，改看車站" },
+  // 寫全線會把同一家公司的六甲 Liner 也算成免費
+  { rule: 3, was: "all_lines", stations: ["kobe_portliner", "kobe_portliner_loop"], why: "條款：Port Liner 全線" },
+];
+/** 下今市以後普通車每一站都能搭；栗橋～下今市只能搭跟 JR 直通的特急，只列兩端，普通車擋在 exclusion-terms.ts */
+const TOBU_THROUGH: Seg[] = ["tobu_through", "tobu_nikko", "tobu_kinugawa"];
+const tobuThrough = (rule: number): RouteScopeFix => ({ rule, was: "listed_stations", stations: TOBU_THROUGH, why: "條款：下今市～東武日光、鬼怒川溫泉；栗橋～下今市只限直通特急" });
+
 const FIXES: Record<string, RouteScopeFix[]> = {
+  // 同一家的幾段合成一片：桂往嵐山、西大寺往奈良這種跨兩段的車才對得到
+  pass_TRN_KSI_ONEKYOTO: [
+    { rule: 0, was: "listed_stations", operators: [{ nameInTerms: "阪急電鉄" }], stations: ["ok3_hankyu_kyoto", "ok3_hankyu_arashiyama", "ok3_hankyu_senri"], why: "條款：阪急京都線、嵐山線、千里線" },
+    { rule: 1, was: "listed_stations", stations: ["keihan_main", "keihan_uji"], why: "條款：京阪淀屋橋～出町柳、中書島～宇治" },
+    { rule: 2, was: "listed_stations", stations: ["ok3_jr_osaka_kyoto", "ok3_jr_kyoto_uji", "ok3_jr_kyoto_saga", "ok3_jr_osaka_kyobashi", "ok3_jr_shinosaka_noe"], why: "條款：JR 五段，線名照京阪官網（大阪～京橋是環狀線）" },
+  ],
+  pass_TRN_KSI_KRP1: [{ rule: 0, was: "listed_stations", modes: ["rail", "ropeway"], stations: ["krp1_namba_nara", "krp1_kyoto_tsutsui", "krp1_nagata_ikoma", "krp1_ikoma_cable"], why: "條款：近鐵四段；鳥居前～生駒山上是纜車" }],
+  pass_TRN_KOB_MACHI: [...KOBE_CITY, kobeKosoku("阪急電鉄", "kobe_kosoku_hankyu"), kobeKosoku("阪神電気鉄道", "kobe_kosoku_hanshin")],
+  pass_TRN_KOB_MACHIHK: [...KOBE_CITY, kobeKosoku("阪神電気鉄道", "kobe_kosoku_hanshin")],
+  ...Object.fromEntries(["pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10"].map(id => [id, [
+    // 直通特急另有一條列車名的規則，這條只管下今市以後的普通車
+    { rule: 8, was: "listed_stations" as const, stations: ["tobu_nikko", "tobu_kinugawa"] as Seg[], why: "條款：東武普通車（含快速）下今市～東武日光、鬼怒川溫泉" },
+  ]])),
   pass_ATT_OSA_AMAZING1: osakaAmazing(0),
   pass_ATT_OSA_AMAZING2: osakaAmazing(0),
   pass_ATT_OSA_AMAZINGKIX: osakaAmazing(1), // 第 0 條是南海機場→難波單程
@@ -109,9 +134,10 @@ const FIXES: Record<string, RouteScopeFix[]> = {
     { rule: 2, was: "all_lines", stations: "izukyu_all", why: "條款：Izu Kyuko Line" },
     { rule: 4, was: "all_lines", stations: "joshin_all", why: "條款：Joshin Dentetsu Line" },
     { rule: 5, was: "listed_stations", stations: "saitama_omiya_museum", why: "條款：埼玉新都市交通 大宮～鐵道博物館" },
+    tobuThrough(8),
   ],
   // JR 東日本・南北海道、東北・南北海道：條款寫「某某鐵道 Line」就是那家全線（東北版寫 all … lines），路線資料給的線名不同
-  pass_RAIL_JRE_SHKD: ([[2, "monorail_all"], [3, "aoimori_all"], [4, "igr_all"], [5, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：這家鐵道全線，各家只有這一條線" })),
+  pass_RAIL_JRE_SHKD: ([[2, "monorail_all"], [3, "aoimori_all"], [4, "igr_all"], [5, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：這家鐵道全線，各家只有這一條線" } as RouteScopeFix)).concat(tobuThrough(6)),
   pass_RAIL_JRT_SHKD: ([[2, "aoimori_all"], [3, "igr_all"], [4, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：all Aoimori Railway, IGR and Sendai Airport Transit lines" })),
   // ── JR 東海的三張周遊券（2026-12-31）：條款只寫線名與起訖站（英文）。新幹線不含，擋在 exclusion-terms.ts ──
   pass_RAIL_FUJI_SHIZUOKA: [
