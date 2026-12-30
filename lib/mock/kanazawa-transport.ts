@@ -2,7 +2,7 @@ import { PassSchema, type Pass } from "../types/schema";
 import { KAGA_ONSEN_PASSPORT_BUS } from "./extracted/kaga-onsen-passport-bus";
 
 // ==========================================
-// 金澤、加賀、能登、高岡、富山的手寫通票（5 種）
+// 金澤、加賀、能登、高岡、富山的手寫通票（7 種 8 張）
 //
 // 照名古屋的分法：規則只有「哪家業者、哪條線、幾天」的票手寫，不用讀條款也不會讀錯
 // （vault《02 規格/通票清單/【清單】比價王：金澤通票清單》第 7 節）。
@@ -13,6 +13,7 @@ import { KAGA_ONSEN_PASSPORT_BUS } from "./extracted/kaga-onsen-passport-bus";
 //   【F8 金澤】萬葉線 お得なきっぷ（官網原文 2026-12-30）.html
 //   【F8 金澤】のと鉄道 運賃表（官網原文 2026-12-30）.html
 //   【F8 金澤】加賀温泉郷パスポート 利用指南轉錄（官網原文 2026-12-30）.html
+//   【F8 金澤】のりまっし金沢 電車一日券3張（官網原文 2026-12-30）.html
 // ==========================================
 
 const CHECKED = "2026-12-30T00:00:00Z";
@@ -22,6 +23,8 @@ const CHITETSU_URL = "https://www.chitetsu.co.jp/?p=84934";
 const MANYO_URL = "https://manyosen.co.jp/timetable/profit/";
 const NOTO_URL = "https://nototetsu.jp/fare/";
 const KAGA_GUIDE_URL = "https://kaga-kikou.jp/wp-content/uploads/2026/04/kaga_pass_riyou.pdf";
+
+const NORI_URL = "https://norimasshi.city.kanazawa.ishikawa.jp/main/detail.html?seq=";
 
 const prov = (source_name: string, source_url: string) => ({ source_name, source_url, fetched_at: CHECKED, is_official: true });
 const src = (id: string, name: string, url: string) => ({ id, tier: "terms" as const, name, url, fetched_at: CHECKED });
@@ -116,4 +119,46 @@ export const KAGA_ONSEN_PASSPORT = PassSchema.parse({
   rawTerms: "山代、山中、片山津等地 22 處任選 3 處，當天有效，不含巴士；¥1,000。",
 });
 
-export const KANAZAWA_HANDWRITTEN: Pass[] = [KANAZAWA_LIGHTUP_BUS, TOYAMA_TRAM_1DAY, MANYOSEN_1DAY, OKUNOTO_2DAY, KAGA_ONSEN_PASSPORT];
+// 北陸鐵道兩條電車線的一日券（2026-12-30 Camilla 選「現在補」）。北陸鐵道官網打不開，條款照市府購票頁「のりまっし金沢」。
+// 路線名列兩種寫法：NAVITIME 會在前面加公司名（同一區的能登鐵道是「のと鉄道七尾線」），路線比對要完全相同才算
+const ISHIKAWA_LINE = { nameInTerms: "石川線", aliases: ["北陸鉄道石川線", "北鉄石川線"] };
+const ASANOGAWA_LINE = { nameInTerms: "浅野川線", aliases: ["北陸鉄道浅野川線", "北鉄浅野川線"] };
+const HOKUTETSU_BUY = "只在手機買（のりまっし金沢），買後含當天 4 天內要用完。退票要在開始使用前，每張手續費 ¥250。不能搭巴士和臨時列車。";
+const hokutetsuTrain = (o: { id: string; seq: number; name: string; title: string; price: number; lines: typeof ISHIKAWA_LINE[]; quote: string; rawTerms: string; note?: string; weekendOnly?: boolean; closed?: { from: string; to: string; note: string } }) => PassSchema.parse({
+  id: o.id, name: o.name, category: "transport", price: o.price,
+  // 停用期間放在「依日期的價格」標停售：契約沒有整張票的停用日期，這樣寫引擎就不會把那幾天的方案標成最划算，也會提醒
+  ...(o.closed ? { priceByDate: [{ from: o.closed.from, to: o.closed.to, closed: true, note: o.closed.note }] } : {}),
+  validity: { type: "calendar_days", days: 1 }, startTrigger: "first_use", coverage: [],
+  ...(o.weekendOnly ? { usableOn: { weekdays: [0, 6], holidays: true } } : {}),
+  transportCoverage: {
+    // 這家公司也開巴士，所以交通方式只寫 rail
+    rules: [{ operators: [{ nameInTerms: "北陸鉄道", aliases: ["北鉄"] }], modes: ["rail"], scope: { kind: "listed_lines", lines: o.lines }, certainty: "stated",
+      evidence: [{ sourceId: "nori", quote: o.quote }] }],
+    exclusions: [],
+  },
+  purchaseNotes: { note: HOKUTETSU_BUY + (o.note ?? ""), evidence: [{ sourceId: "nori", quote: "・鉄道線以外のバス路線等ではご利用いただけません。" }] },
+  provenance: prov("のりまっし金沢（金澤市的數位交通票）", NORI_URL + o.seq),
+  sources: [src("nori", `${o.title}｜のりまっし金沢`, NORI_URL + o.seq)],
+  flags: [], groupName: "北陸鐵道電車 1 日券", applicableArea: { cities: ["金澤"] }, rawTerms: o.rawTerms,
+});
+
+export const HOKUTETSU_ALL_1DAY = hokutetsuTrain({
+  id: "pass_RAIL_KNZ_HOKUALL", seq: 3, name: "石川線＋淺野川線", title: "鉄道線全線1日フリー乗車券", price: 1100, lines: [ISHIKAWA_LINE, ASANOGAWA_LINE],
+  quote: "北陸鉄道のすべての電車（石川線・浅野川線）が、１日乗り放題になるお得な乗車券です。",
+  rawTerms: "北陸鐵道石川線（野町～鶴來）和淺野川線（北鐵金澤～內灘）當天不限次數，全年可用；大人 ¥1,100。",
+});
+export const HOKUTETSU_ISHIKAWA_WEEKEND = hokutetsuTrain({
+  id: "pass_RAIL_KNZ_HOKUISHI", seq: 4, name: "石川線（週末假日）", title: "土日祝限定1日フリーエコきっぷ　石川線", price: 600, lines: [ISHIKAWA_LINE], weekendOnly: true,
+  closed: { from: "12-31", to: "01-03", note: "新年參拜期間停用" },
+  quote: "土曜・日曜・祝日に石川線が、１日乗り放題になるお得な乗車券です。",
+  note: "12/31～1/3 不能用。當天附沿線景點折扣（只記錄不算）。",
+  rawTerms: "北陸鐵道石川線（野町～鶴來）週六日、國定假日當天不限次數，12/31～1/3 停用；大人 ¥600。",
+});
+export const HOKUTETSU_ASANOGAWA_WEEKEND = hokutetsuTrain({
+  id: "pass_RAIL_KNZ_HOKUASA", seq: 5, name: "淺野川線（週末假日）", title: "土日祝限定1日フリーエコきっぷ　浅野川線", price: 500, lines: [ASANOGAWA_LINE], weekendOnly: true,
+  quote: "土曜・日曜・祝日に浅野川線が、１日乗り放題になるお得な乗車券です。",
+  note: "當天附沿線景點折扣（只記錄不算）。",
+  rawTerms: "北陸鐵道淺野川線（北鐵金澤～內灘）週六日、國定假日當天不限次數；大人 ¥500。",
+});
+
+export const KANAZAWA_HANDWRITTEN: Pass[] = [HOKUTETSU_ALL_1DAY, HOKUTETSU_ISHIKAWA_WEEKEND, HOKUTETSU_ASANOGAWA_WEEKEND, KANAZAWA_LIGHTUP_BUS, TOYAMA_TRAM_1DAY, MANYOSEN_1DAY, OKUNOTO_2DAY, KAGA_ONSEN_PASSPORT];
