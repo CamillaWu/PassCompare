@@ -18,6 +18,7 @@ import { GOCITY_NYC_EX6 } from "./extracted/gocity-nyc-explorer-6";
 import { GOCITY_NYC_EX7 } from "./extracted/gocity-nyc-explorer-7";
 import { GOCITY_NYC_EX10 } from "./extracted/gocity-nyc-explorer-10";
 import { GOCITY_NYC_ES } from "./extracted/gocity-nyc-essentials";
+import { withNycClosures } from "./gocity-closures";
 import { NYC_CITYPASS } from "./extracted/nyc-citypass";
 import { NYC_C3 } from "./extracted/nyc-c3";
 import { NYC_C_ALL } from "./extracted/nyc-c-all";
@@ -154,8 +155,11 @@ export const NEWYORK_DATA: CityData = {
     },
   ],
   passes: [
-    GOCITY_NYC_AI1, GOCITY_NYC_AI2, GOCITY_NYC_AI3, GOCITY_NYC_AI4, GOCITY_NYC_AI5, GOCITY_NYC_AI6, GOCITY_NYC_AI7, GOCITY_NYC_AI8, GOCITY_NYC_AI9, GOCITY_NYC_AI10,
-    GOCITY_NYC_EX2, GOCITY_NYC_EX3, GOCITY_NYC_EX4, GOCITY_NYC_EX5, GOCITY_NYC_EX6, GOCITY_NYC_EX7, GOCITY_NYC_EX10,
+    // 官網有寫日期的休季與只開週末的（2026-12-31 補）
+    ...[
+      GOCITY_NYC_AI1, GOCITY_NYC_AI2, GOCITY_NYC_AI3, GOCITY_NYC_AI4, GOCITY_NYC_AI5, GOCITY_NYC_AI6, GOCITY_NYC_AI7, GOCITY_NYC_AI8, GOCITY_NYC_AI9, GOCITY_NYC_AI10,
+      GOCITY_NYC_EX2, GOCITY_NYC_EX3, GOCITY_NYC_EX4, GOCITY_NYC_EX5, GOCITY_NYC_EX6, GOCITY_NYC_EX7, GOCITY_NYC_EX10,
+    ].map(withNycClosures),
     GOCITY_NYC_ES,
     NYC_CITYPASS, NYC_C3, NYC_C_ALL,
   ],
