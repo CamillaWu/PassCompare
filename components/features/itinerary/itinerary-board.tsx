@@ -19,7 +19,7 @@ import { dropPosition, showsInsertLine } from "@/hooks/use-workspace-dnd";
 import { amountText } from "@/lib/money";
 import { legKeys } from "@/lib/recommend/leg-view";
 import { LegLine, type LegViewShown } from "@/components/features/legs/leg-choice";
-import { ticketKey, ticketNameOf, type FreeReason } from "@/lib/itinerary/shared-ticket";
+import { ticketKey, ticketNameOf, type FreeTicket } from "@/lib/itinerary/shared-ticket";
 
 interface ItineraryBoardProps {
   days: ItineraryDay[];
@@ -56,7 +56,7 @@ interface ItineraryBoardProps {
   /** 門票價格與連結（2026-12-07） */
   ticketInfo?: Record<string, TicketInfo>;
   /** 哪些門票項目不另收（v3.39） */
-  freeTickets?: Map<string, FreeReason>;
+  freeTickets?: Map<string, FreeTicket>;
   /** 金額格式：跟「台幣／當地」切換同一套 */
   formatPrice?: (n: number) => string;
   /** 照門票自己的貨幣格式化（多地區：首爾的門票在東京頁也要顯示 ₩，不是 ¥） */
@@ -66,7 +66,7 @@ interface ItineraryBoardProps {
 /** price 是門票所在地區的貨幣（currency），沒換匯過的原價 */
 export interface TicketInfo { price: number; currency?: string; mapsUrl: string; officialUrl?: string; sourceUrl?: string; /** 景點名稱，寫「含在○○門票」用 */ attraction?: string }
 /** 門票價格、連結、金額格式往下傳到每個項目 */
-const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; /** 同一張門票的第二個地點起，不另收（v3.39） */ free?: Map<string, FreeReason>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
+const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; /** 同一張門票的第二個地點起，不另收（v3.39） */ free?: Map<string, FreeTicket>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
 
 /** 項目的 Google Maps 連結：門票用景點，地點用名稱＋地點 ID */
 function useMapsUrl(item: ItineraryItem): string | undefined {
@@ -437,6 +437,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
   const actions = useContext(DayActionsContext);
   const ia = useContext(ItemActionsContext);
   const tinfo = useContext(TicketInfoContext);
+  const free = tinfo.free?.get(item.instanceId);
   const {
     attributes,
     listeners,
@@ -607,7 +608,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
           {/* 自訂項目只留價格框，不再寫「自己輸入」；門票寫出價格（2026-12-07 Camilla 同意建議） */}
           {item.type === 'transport' ? '交通（以趟數估算）'
             : item.type === 'custom' ? (ia ? <CustomPrice key={ia.money.symbol} item={item} /> : null)
-            : item.type === 'ticket' && item.siteId && tinfo.free?.get(item.instanceId) === "included" ? <span className="text-teal-700">含在{tinfo.info[item.refId]?.attraction ?? "同一張"}門票，不另收</span>
+            : item.type === 'ticket' && free?.reason === "included" && (item.siteId || free.ticketId !== item.refId) ? <span className="text-teal-700">含在{tinfo.info[free.ticketId]?.attraction ?? "同一張"}門票，不另收{free.note ? `（${free.note}）` : ""}</span>
             : item.type === 'ticket' ? <span><span className="lg:hidden">{itemName(item, ticketNames).split("　").slice(1).map(k => `${k}・`).join("")}</span>門票 {tinfo.info[item.refId] ? (tinfo.fmtIn && tinfo.info[item.refId].currency ? tinfo.fmtIn(tinfo.info[item.refId].currency!) : tinfo.fmt)(tinfo.info[item.refId].price) : ""}{item.siteId && tinfo.info[item.refId]?.attraction ? <span className="text-teal-700">・{tinfo.info[item.refId].attraction}門票</span> : null}</span>
             : item.reason === 'area' ? '區域，沒有門票'
             : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`
