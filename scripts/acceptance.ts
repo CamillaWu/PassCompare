@@ -40,7 +40,7 @@ import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { STAY_RULE_TEXT, defaultStayMinutes, stayLookup } from "../lib/itinerary/stay";
+import { STAY_RULE_TEXT, defaultStayMinutes, stayLabel, stayLookup } from "../lib/itinerary/stay";
 import { SITE_STAY_MINUTES } from "../lib/itinerary/stay-times";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
@@ -4122,6 +4122,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const louvreLike = placeToItem(italy, { name: "Museo Test XYZ", lat: 45.0, lng: 9.0, stayKind: "museum" });
     check("自己搜的美術館：行程項目記下級別，停 2 小時", louvreLike.type === "place" && louvreLike.stayKind === "museum" && stay(louvreLike) === 120, JSON.stringify(louvreLike));
     check("名稱認得出來的先看名稱；車站不看種類；舊行程沒有級別照 90 分鐘", defaultStayMinutes("某某動物園", "museum") === 180 && defaultStayMinutes("博物館站", "museum") === 90 && defaultStayMinutes("某某館") === 90);
+    // 每個地點旁顯示估了多久（決定 128，2026-12-31 Camilla 選乙）：顯示的要跟推算時刻用的同一個數字
+    check("地點旁顯示估計停留時間：烏菲茲「約 2.5 小時」、萬神殿「約 1 小時」、不滿 1 小時寫分鐘", stayLabel(byName("烏菲茲"), stay) === "約 2.5 小時" && stayLabel(byName("萬神殿"), stay) === "約 1 小時" && stayLabel(byName("萬神殿"), () => 30) === "約 30 分鐘", `${stayLabel(byName("烏菲茲"), stay)} ${stayLabel(byName("萬神殿"), stay)}`);
+    check("還沒確認的地點、搭一趟車沒算進時刻，不顯示停留時間", stayLabel({ ...louvreLike, instanceId: "x", pending: {} } as ItineraryDay["items"][number], stay) === undefined && stayLabel({ instanceId: "t", type: "transport" } as ItineraryDay["items"][number], stay) === undefined);
     check("查路線的出發時間照舊用當天出發時間，不一段一段往後推", new Set(legs.map(l => l.departureTime)).size === 1, JSON.stringify(legs.map(l => l.departureTime)));
   }
 

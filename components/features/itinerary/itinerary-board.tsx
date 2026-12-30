@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect, QUIET_FIELD } from "./endpoint-select";
 import { InfoTip } from "@/components/ui/info-tip";
-import { STAY_RULE_TEXT } from "@/lib/itinerary/stay";
+import { STAY_RULE_TEXT, stayLabel } from "@/lib/itinerary/stay";
 import { effectiveLodging, lastNightOf } from "@/lib/transport/legs";
 import { LodgingSearch, type PickedLodging } from "./lodging-search";
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useDndMonitor, useDroppable, useSensor, useSensors, type Active, type Modifier, type Over } from "@dnd-kit/core";
@@ -24,6 +24,8 @@ import { ticketKey, ticketNameOf, type FreeReason } from "@/lib/itinerary/shared
 interface ItineraryBoardProps {
   days: ItineraryDay[];
   onRemoveItem?: (dayIndex: number, instanceId: string) => void;
+  /** 每個項目估計待幾分鐘，跟推算時刻同一支（lib/itinerary/stay.ts） */
+  stayOf?: (item: ItineraryItem) => number;
   /** 選填的出發日期，有填就在每天標出日期與星期 */
   startDate?: string;
   /** 票券 id → 顯示名稱 */
@@ -66,6 +68,8 @@ interface ItineraryBoardProps {
 /** price 是門票所在地區的貨幣（currency），沒換匯過的原價 */
 export interface TicketInfo { price: number; currency?: string; mapsUrl: string; officialUrl?: string; sourceUrl?: string; /** 景點名稱，寫「含在○○門票」用 */ attraction?: string }
 /** 門票價格、連結、金額格式往下傳到每個項目 */
+/** 每個項目估計待幾分鐘（規則 3.5）。沒給就不顯示 */
+const StayContext = createContext<((item: ItineraryItem) => number) | undefined>(undefined);
 const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; /** 同一張門票的第二個地點起，不另收（v3.39） */ free?: Map<string, FreeReason>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
 
 /** 項目的 Google Maps 連結：門票用景點，地點用名稱＋地點 ID */
@@ -437,6 +441,8 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
   const actions = useContext(DayActionsContext);
   const ia = useContext(ItemActionsContext);
   const tinfo = useContext(TicketInfoContext);
+  const stayOf = useContext(StayContext);
+  const stay = stayOf && stayLabel(item, stayOf);
   const {
     attributes,
     listeners,
@@ -583,7 +589,11 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
       )}
 
       <div className="flex-1 min-w-0">
-        <ItemTitle item={item} name={itemName(item, ticketNames)} />
+        {/* 估計停留時間放在名稱右邊（決定 128，2026-12-31 Camilla 選乙）：不多佔一行，整天排成一直排，一眼看得出哪個估錯 */}
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1"><ItemTitle item={item} name={itemName(item, ticketNames)} /></div>
+          {stay && <span className="shrink-0 whitespace-nowrap pt-0.5 text-sm text-slate-500" title="網站估的停留時間">{stay}</span>}
+        </div>
         {item.pending ? (
           // 待確認（v3.11）：就地標黃，確認前不算進比價（2026-12-02 Camilla 選甲）
           <div className="text-sm text-amber-900" onPointerDown={e => e.stopPropagation()}>
@@ -783,7 +793,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     // 每天的算法一樣，只放第 1 天（2026-12-30 Camilla：原本自己一行，位置奇怪又佔空間）
     const stayTip = day.dayIndex === 1 && (
       <InfoTip label="停留時間怎麼估" align="left">
-        每個地點待多久由網站估，不用自己填：{STAY_RULE_TEXT}。只用來推算 24 小時券、限時段的票能用到哪裡；照天數算的票不受影響。
+        地點名稱右邊的「約 1.5 小時」是網站估的停留時間，不用自己填：{STAY_RULE_TEXT}。只用來推算 24 小時券、限時段的票能用到哪裡；照天數算的票不受影響。
       </InfoTip>
     );
     const timeField = onSetStartTime && (
@@ -1201,7 +1211,7 @@ export function UnpricedNote({ days, className = "" }: { days: ItineraryDay[]; c
   );
 }
 
-export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, legs = [], legViews, onPickOption, onResetPicks, onSetLodging, onSetStartTime, onSetDrive, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, freeTickets, formatPrice, formatPriceIn }: ItineraryBoardProps) {
+export function ItineraryBoard({ stayOf, days, onRemoveItem, startDate, ticketNames, legs = [], legViews, onPickOption, onResetPicks, onSetLodging, onSetStartTime, onSetDrive, placeHint, hubs, onSetEndpoint, dayActions, unscheduled = [], itemActions, currencySymbol = "", customMoney, ticketInfo = {}, freeTickets, formatPrice, formatPriceIn }: ItineraryBoardProps) {
   const lodging = effectiveLodging(days);
   const scrollRoot = useRef<HTMLDivElement>(null);
   // 前一晚的名稱，跟 legs.ts 同一套（lastNightOf）：前一天只選了結束地（車站）也算
@@ -1299,6 +1309,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
     <FoldContext.Provider value={fold}>
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
     <ItemActionsContext.Provider value={itemActions ? { ...itemActions, money: customMoney ?? { symbol: currencySymbol, ...SAME } } : undefined}>
+    <StayContext.Provider value={stayOf}>
     <TicketInfoContext.Provider value={{ info: ticketInfo, free: freeTickets, fmt: formatPrice ?? (n => `${currencySymbol}${amountText(n)}`), fmtIn: formatPriceIn }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     {/* 手機不用卡片框（2026-12-07 Camilla：桌機用框分左右兩欄；手機一次只看一個分頁，框只是佔空間、把字擠窄） */}
@@ -1349,6 +1360,7 @@ export function ItineraryBoard({ days, onRemoveItem, startDate, ticketNames, leg
       </CardContent>
     </Card>
     </TicketInfoContext.Provider>
+    </StayContext.Provider>
     </ItemActionsContext.Provider>
     </DayActionsContext.Provider>
     </FoldContext.Provider>

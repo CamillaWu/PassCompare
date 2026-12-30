@@ -33,6 +33,7 @@ import { TripTotal } from "@/components/features/comparison/trip-total";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { coldTabs, currentPrices, dayRangeText, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { stayLookup } from "@/lib/itinerary/stay";
 import { encodeShare } from "@/lib/share";
 import { formatTwd, toTwd } from "@/lib/fx";
 import { demoNotice } from "@/lib/demo-notice";
@@ -364,6 +365,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     }
     return m;
   }, [currentData, segments]);
+
+  // 地點旁顯示的估計停留時間（決定 128）：跟引擎推算時刻用同一支
+  const stayOf = useMemo(() => stayLookup([currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)), [currentData, segments]);
 
   // 同一張門票的第二個地點起寫「不另收」（v3.39）：跟引擎同一套判斷
   const freeTickets = useMemo(() => {
@@ -1378,6 +1382,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                 startDate={startDate}
                 ticketNames={ticketNames}
                 ticketInfo={ticketInfo}
+                stayOf={stayOf}
                 freeTickets={freeTickets}
                 formatPriceIn={fmtFor}
                 legs={legsByGroup.flat()}
