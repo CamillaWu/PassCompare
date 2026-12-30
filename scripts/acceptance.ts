@@ -6,6 +6,7 @@
  *
  * 執行：npm run acceptance
  */
+import { OSAKA_CLOSURES } from "../lib/mock/osaka-amazing-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
@@ -339,8 +340,8 @@ console.log("\n5A 規則：限時段免費的設施照推算到達時刻算（�
 
 // ------------------------------------------------------------
 // 休館與限期的日期（v3.28，決定 64，2026-12-10 Camilla 選乙）：以前有日期的休館只能寫 other，整年都當不涵蓋。
-// 現在行程那天落在區間內才擋，區間外照常涵蓋；沒填日期時退回 other 的做法
-console.log("\n休館與限期的日期（v3.28 決定 64）［規則 4.5, 4.17］");
+// 現在行程那天落在區間內才擋，區間外照常涵蓋；沒填日期時看一年休幾天（決定 121）
+console.log("\n休館與限期的日期（v3.28 決定 64）［規則 4.5, 4.17, 4.25］");
 {
   const base = getMockData("osaka");
   const withClosure = (conditions: Pass["coverage"][number]["conditions"]) => ({
@@ -368,8 +369,15 @@ console.log("\n休館與限期的日期（v3.28 決定 64）［規則 4.5, 4.17�
   check("休館期間外（2027-03-01）：大阪城由周遊卡涵蓋", outside.c.subtotal === 0, `實際 ${outside.c.subtotal}`);
   check("休館期間外：12/31 那一天也擋（單日區間）", castle("2027-12-31").c.subtotal === 600);
 
+  // 沒填日期［規則 4.25］：休 26 天＝先算進去並提醒；休 30 天以上＝當沒涵蓋
   const noDate = castle();
-  check("沒填日期：當沒涵蓋、標 RULE_NOT_MODELLED", noDate.c.subtotal === 600 && noDate.c.flags.includes("RULE_NOT_MODELLED"), `${noDate.c.subtotal} ${noDate.c.flags}`);
+  check("［規則 4.25］沒填日期、一年休 26 天：照涵蓋算，收據提醒休哪幾天", noDate.c.subtotal === 0 && noDate.c.details.some(x => x.includes("12/31 與 1/12～2/5 休航")) && !noDate.c.flags.includes("RULE_NOT_MODELLED"), `${noDate.c.subtotal} ${noDate.c.details}`);
+  check("［規則 4.25］填了日期、沒碰到休館：不用再提醒", !outside.c.details.some(x => x.includes("休航")), outside.c.details.join(""));
+  const undated = (start: string, end: string) => run(withClosure([{ kind: "unavailable_dates", ranges: [{ start, end }], text: "整修" }]), days)
+    .results.find(r => r.planName.includes("大阪周遊卡"))!.components.find(c => c.id === "tkt_OSACASTLE")!;
+  check("［規則 4.25］沒填日期、休 29 天（12-20～01-17，跨年）：照涵蓋算", undated("12-20", "01-17").subtotal === 0);
+  const long = undated("06-01", "06-30");
+  check("［規則 4.25］沒填日期、剛好休 30 天：當沒涵蓋、標 RULE_NOT_MODELLED", long.subtotal === 600 && long.flags.includes("RULE_NOT_MODELLED"), `${long.subtotal} ${long.flags}`);
   check("沒填日期：計算前提的「出發日期」有列出", noDate.out.assumptions.some(a => a.key === "no_start_date"));
 
   // 仿夕暮れ遊船：9、10 月只開週五六 ＝ 9/1～10/31 的週日到週四不能用。2027-10-29 是週五
@@ -380,6 +388,28 @@ console.log("\n休館與限期的日期（v3.28 決定 64）［規則 4.5, 4.17�
   const cond = (r: object) => CoverageSchema.safeParse({ mode: "full", nameInTerms: "x", conditions: [{ kind: "unavailable_dates", ranges: [r], text: "t" }] }).success;
   check("格式：MM-DD 跨年（12-29～01-03）可以", cond({ start: "12-29", end: "01-03" }));
   check("格式：一邊有年份一邊沒有、有年份卻倒過來、13 月都擋下", !cond({ start: "2026-09-01", end: "01-05" }) && !cond({ start: "2027-01-05", end: "2026-09-01" }) && !cond({ start: "13-01", end: "13-02" }));
+}
+
+// 大阪周遊卡真資料：設施頁的公休日（2026-12-30 補，原本存原文時漏了）
+console.log("\n大阪周遊卡：設施公休日［規則 4.17］");
+{
+  const kansai = getMockData("kansai");
+  const castle = kansai.attractions.flatMap(a => a.ticketOptions.map(t => ({ a, t }))).find(x => x.a.name.includes("大阪城天守閣"))!.t;
+  // 加兩個那天有開的設施：周遊卡整天都用不到時引擎會拿掉它，就看不到天守閣那一行怎麼算
+  const open = kansai.attractions.filter(a => /梅田藍天大廈|通天閣/.test(a.name)).map(a => a.ticketOptions[0]);
+  const paid = (start: string) => run(kansai, [{ dayIndex: 1, items: [ticket(castle.id), ...open.map(t => ticket(t.id))] }], start).results
+    .find(r => r.components.some(c => c.id === "pass_ATT_OSA_AMAZING1"))?.components.find(c => c.id === castle.id)?.subtotal;
+  check("年底休館那天（2026-12-30）：天守閣照原價算", paid("2026-12-30") === castle.price, `實際 ${paid("2026-12-30")}`);
+  check("休館最後一天（2027-01-01，跨年）：也照原價算", paid("2027-01-01") === castle.price, `實際 ${paid("2027-01-01")}`);
+  check("開館那天（2027-01-06）：天守閣由周遊卡涵蓋", paid("2027-01-06") === 0, `實際 ${paid("2027-01-06")}`);
+  // 沒填日期時，公休補上去不能讓周遊卡方案變貴（決定 121）：四個景點都含，只付票價。
+  // 這張票有最晚使用日，沒填日期本來就不列最省錢（決定 49），所以這裡看金額，不看推薦
+  const four = kansai.attractions.filter(x => /大阪城天守閣|梅田藍天大廈|通天閣|TOMBORI/.test(x.name)).map(x => ticket(x.ticketOptions[0].id));
+  const undated = run(kansai, [{ dayIndex: 1, items: four }]).results.find(r => r.components.some(c => c.id === "pass_ATT_OSA_AMAZING1"));
+  check("［規則 4.25］四個景點一天、沒填日期：周遊卡方案 ¥3,500 全包", four.length === 4 && undated?.price_total === 3500, `實際 ${undated?.price_total}`);
+  const amazing = kansai.passes.filter(p => p.id.startsWith("pass_ATT_OSA_AMAZING"));
+  check("3 種周遊卡，9 處公休日都有對到設施名", amazing.length === 3 && amazing.every(p => OSAKA_CLOSURES.every(x =>
+    p.coverage.some(c => c.nameInTerms === x.nameInTerms && c.conditions.some(k => k.kind === "unavailable_dates")))));
 }
 
 // ------------------------------------------------------------

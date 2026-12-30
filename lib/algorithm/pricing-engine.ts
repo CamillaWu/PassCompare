@@ -815,7 +815,8 @@ function preparePass(
         fallback = closed;
         continue;
       }
-      const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []));
+      const details = c.conditions.flatMap(k => (k.kind === "reservation_required" ? [`提醒：${k.note}`] : []))
+        .concat(closureHints(c.conditions, dateOf.get(visit.dayIndex)));
       return {
         kind: c.mode, onceOnly: c.conditions.some(k => k.kind === "once_per_pass"), details,
         group: c.mode === "quota" ? c.quotaGroup ?? "" : undefined, slot: c.mode === "quota" ? c.quotaSlot : undefined, capPrice: c.capPrice,
@@ -997,9 +998,32 @@ function daySpanOf(dayIndex: number, ctx: EvalContext): [number, number] {
   return ctx.days.find(d => d.dayIndex === dayIndex)?.span ?? [absMinute(dayIndex, 0), absMinute(dayIndex, DAY_MINUTES - 1)];
 }
 
+/** 沒填出發日時，公休加起來不到這個天數的設施照常涵蓋（規則 4.25，Camilla 選甲，2026-12-30） */
+const SHORT_CLOSURE_DAYS = 30;
+
+type UnavailableDates = Extract<Coverage["conditions"][number], { kind: "unavailable_dates" }>;
+
+/** 公休共幾天。限星期幾的也整段都算進去：寧可多算休館，落到保守那邊 */
+function closedDays(dated: UnavailableDates[]): number {
+  // MM-DD 補一個平年來算天數；end 比 start 早＝跨年，加一年
+  const day = (d: string) => Date.parse(d.length === 5 ? `2027-${d}` : d) / 86_400_000;
+  return dated.flatMap(k => k.ranges).reduce((sum, r) => {
+    const n = day(r.end) - day(r.start) + 1;
+    return sum + (n > 0 ? n : n + 365);
+  }, 0);
+}
+
+/** 沒填日期但先算進去的設施，收據要寫出休哪幾天，旅客才能自己避開 */
+function closureHints(conditions: Coverage["conditions"], date: Date | undefined): string[] {
+  if (date) return [];
+  return conditions.flatMap(k => (k.kind === "unavailable_dates" ? [`提醒：${k.text}。還沒填出發日，先當作去得了`] : []));
+}
+
 /**
  * 涵蓋的「不能用的日期」（v3.28，決定 64）。那天不能用就回不涵蓋的原因；能用或沒有這種條件回 null。
- * 沒有日期時不知道會不會碰到休館，退回 other 的做法：當沒涵蓋並標 RULE_NOT_MODELLED（規則 3：算不準就保守）。
+ * 沒有日期時不知道會不會碰到休館（規則 4.25、決定 121）：
+ *  - 一年休不到 30 天：照常涵蓋，由 closureHints 在收據提醒休哪幾天。多數旅客碰不到，整年當不能用反而害人錯過比較省的票
+ *  - 30 天以上：當沒涵蓋並標 RULE_NOT_MODELLED（算不準就保守）
  * 這個旗標掛在收據那一行，不升到方案：那個設施已經照原價算，方案的金額不會太樂觀，所以方案仍可當最划算
  *（2026-12-12 程式審查 中4，Camilla 選甲：維持算法、把說法改對）。有日期時是算得出來的規則，不標旗標
  */
@@ -1007,6 +1031,7 @@ function dateBlock(conditions: Coverage["conditions"], date: Date | undefined, p
   const dated = conditions.flatMap(k => (k.kind === "unavailable_dates" ? [k] : []));
   if (!dated.length) return null;
   if (!date) {
+    if (closedDays(dated) < SHORT_CLOSURE_DAYS) return null;
     return {
       kind: "none",
       reason: `「${passName}」${dated.map(k => k.text).join("；")}。行程沒有填日期，未計入`,
@@ -2417,8 +2442,8 @@ function buildAssumptions(
       key: "no_start_date",
       label: "出發日期",
       // 2026-12-12 程式審查 中4（Camilla 選甲）：只有「整張票限定日子」會讓方案不列最划算；
-      // 設施的休館日期只影響那個設施（照原價算，金額保守），方案照樣能當最划算。以前這句把兩件事寫成一樣，跟實際算法對不上
-      value: "沒有填，所以只限特定日子使用、有最晚使用日的票無法確認能不能用，含這種票的方案不列為最划算；設施有休館或限期日期的，那個設施先以原價計（不會多算省的錢），填了日期才照實際日子算",
+      // 設施的休館日期只影響那個設施（休得短先算進去、休得久照原價，規則 4.25），方案照樣能當最划算。以前這句把兩件事寫成一樣，跟實際算法對不上
+      value: "沒有填，所以只限特定日子使用、有最晚使用日的票無法確認能不能用，含這種票的方案不列為最划算；設施一年休不到 30 天的，先當作去得了並提醒休哪幾天，休更久的先以原價計；填了日期才照實際日子算",
     });
   }
   // 有時段、換日時間、「幾點前入場」的票（v3.31，決定 67）：寫出時刻怎麼來的，使用者才知道晚出門結果會變
