@@ -1,6 +1,8 @@
 import { attractionLink, googleMapsSearchUrl } from "@/lib/places/same-place";
 import { agencyRetailNote, dropLatinParen, originalGroupName, zhGroupName } from "@/lib/recommend/display-names";
 import { PassPerks } from "./pass-perks";
+import { PassRidesLine } from "./pass-rides";
+import type { PassRides } from "@/lib/recommend/pass-rides";
 import type { NewItineraryItem } from "@/hooks/use-itinerary";
 import { Plus, ExternalLink, MapPin, GripVertical } from "lucide-react";
 import { Attraction, Pass } from "@/lib/types/schema";
@@ -36,6 +38,8 @@ interface ResourceCardProps {
   formatPrice?: (n: number) => string;
   /** 卡片內、資訊列下面多放的東西（同一張任選票的其他景點，2026-12-08 Camilla 選乙） */
   extra?: React.ReactNode;
+  /** 只有通票用：行程的車這張能搭幾段（規則 5.19）；沒有就不出現 */
+  rides?: PassRides;
 }
 
 /** 「由 AI 讀官方條款產生（模型），經程式檢查與 AI 核對，每條規則附原文。」這一句 */
@@ -49,7 +53,7 @@ function cheapestTicket(attraction: Attraction) {
   return attraction.ticketOptions.reduce((a, b) => (b.price < a.price ? b : a));
 }
 
-export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", onAdd, draggableId, note, addLabel = "加入", formatPrice, extra }: ResourceCardProps) {
+export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", onAdd, draggableId, note, addLabel = "加入", formatPrice, extra, rides }: ResourceCardProps) {
   const isAttraction = data.kind === "attraction";
 
   const ticket = isAttraction ? cheapestTicket(data.attraction) : undefined;
@@ -184,7 +188,7 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
       )}
       </div>
       {/* 卡片左右內距是 px-3，拉回來讓分隔線貼齊卡片邊，跟系列卡同一個樣子 */}
-      {!isAttraction && <div className="-mx-3 -mb-2 mt-2 empty:hidden"><PassPerks passes={[data.pass]} currency={currency} /></div>}
+      {!isAttraction && <div className="-mx-3 -mb-2 mt-2 empty:hidden"><PassRidesLine rides={rides} /><PassPerks passes={[data.pass]} currency={currency} /></div>}
       {/* 縮排跟名稱對齊：桌機左邊有拖曳把手（w-4、-ml-1，加 gap-2） */}
       {isAttraction && extra && <div className={draggableId ? "lg:pl-5" : ""}>{extra}</div>}
     </div>
