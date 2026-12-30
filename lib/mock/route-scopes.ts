@@ -25,6 +25,8 @@ interface RouteScopeFix {
   stations?: keyof typeof ROUTE_STATIONS | (keyof typeof ROUTE_STATIONS)[];
   /** 交通方式讀漏時補上（2026-12-31）：路線資料把地鐵標 subway、登山纜車標 ropeway，條款讀成 rail 就永遠對不上 */
   modes?: TransportRule["modes"];
+  /** 條款的業者寫法對不到公司名時換掉（2026-12-31）：富士山靜岡 Mini 寫「JR Lines」，那幾段都是 JR 東海 */
+  operators?: TransportRule["operators"];
   /** 為什麼可以確定：寫給收據與審查看 */
   why: string;
 }
@@ -33,15 +35,29 @@ interface RouteScopeFix {
 const hakoneCable = (rule: number): RouteScopeFix => ({ rule, was: "all_lines", modes: ["rail", "ropeway"], why: "條款：箱根登山纜車全線；纜車在路線資料裡是 ropeway" });
 const odakyuOdawara: RouteScopeFix = { rule: 0, was: "listed_stations", stations: "odakyu_shinjuku_odawara", why: "條款：新宿～小田原來回；沒說中途能不能上下車，只算兩端" };
 
+type Seg = keyof typeof ROUTE_STATIONS;
+const KEIHAN_KYOTO: Seg[] = ["keihan_kyoto_main", "keihan_uji"];
+const KEIHAN_ALL: Seg[] = ["keihan_main", "keihan_uji", "keihan_katano"];
+const keihanCable = (rule: number): RouteScopeFix => ({ rule, was: "listed_lines", stations: "keihan_cable", why: "條款：石清水八幡宮參道纜車" });
+/** 富士山靜岡 Mini：東海道、御殿場、身延三條線在沼津、富士相連，特急ふじかわ會跨兩條線，合成一片 */
+const MINI_JR: Seg[] = ["jrc_atami_toyohashi", "jrc_numazu_matsuda", "jrc_fuji_shimobe"];
+
 const FIXES: Record<string, RouteScopeFix[]> = {
   // 京阪京都觀光一日券／24h：圖上只畫主要站，圖註寫「有效路線上每一站都能用」；兩次讀取都是本線 出町柳～石清水八幡宮
   ...Object.fromEntries(["pass_TRN_KYO_KHK1", "pass_TRN_KYO_KHK24"].map(id => [id, [
-    { rule: 0, was: "listed_stations" as const, stations: "keihan_kyoto_main" as const, why: "官方範圍圖：京阪本線出町柳～石清水八幡宮，圖註說有效路線上每一站都能用" },
+    // 本線和宇治線兩條規則都用同一片：條款寫線名（Uji Line），路線資料的線名帶車種、對不上，改看車站（2026-12-31）
+    { rule: 0, was: "listed_stations" as const, stations: KEIHAN_KYOTO, why: "官方範圍圖：京阪本線出町柳～石清水八幡宮，圖註說有效路線上每一站都能用" },
+    { rule: 1, was: "listed_lines" as const, stations: KEIHAN_KYOTO, why: "官方範圍圖：宇治線全線" },
+    keihanCable(2),
   ]])),
   // 京阪京都大阪觀光一日券／24h：本線、宇治線、交野線已是第 0 條；第 2 條原本是圖上讀得到的零星站名，實際上多出來的是中之島線
   ...Object.fromEntries(["pass_TRN_KSI_KHKO1", "pass_TRN_KSI_KHKO24"].map(id => [id, [
-    { rule: 2, was: "listed_stations" as const, stations: "keihan_nakanoshima" as const, why: "官方範圍圖：中之島線全線（天滿橋～中之島）都是有效路線" },
+    { rule: 0, was: "listed_lines" as const, stations: [...KEIHAN_ALL, "keihan_nakanoshima"] as Seg[], why: "官方範圍圖：本線、宇治線、交野線、中之島線全線（大津線不含）" },
+    keihanCable(1),
+    { rule: 2, was: "listed_stations" as const, stations: [...KEIHAN_ALL, "keihan_nakanoshima"] as Seg[], why: "官方範圍圖：中之島線全線（天滿橋～中之島）都是有效路線" },
   ]])),
+  // Osaka Metro 版的條款文字只列本線、宇治線、交野線，沒寫中之島線，先不算
+  pass_TRN_KSI_KHOM1: [{ rule: 0, was: "listed_lines", stations: KEIHAN_ALL, why: "條款：京阪本線（大津線不含）、宇治線、交野線" }, keihanCable(1)],
   // 江之島鎌倉 Freepass：條款只寫「江之島・鎌倉區的電車」，官方範圍圖小田急只畫藤澤～片瀨江之島
   pass_TRN_KMK_ENO_FJS: [{ rule: 0, was: "map_area", stations: "odakyu_fujisawa_enoshima", why: "官方範圍圖：小田急只有藤澤～片瀨江之島" }],
   pass_TRN_KMK_ENO_SJK: [{ rule: 0, was: "listed_stations", stations: "odakyu_shinjuku_enoshima", why: "條款：新宿出發來回；沒說中途能不能上下車，只算兩端" }, { rule: 1, was: "map_area", stations: "odakyu_fujisawa_enoshima", why: "官方範圍圖：小田急只有藤澤～片瀨江之島" }],
@@ -58,7 +74,34 @@ const FIXES: Record<string, RouteScopeFix[]> = {
   pass_TRN_HKN_FREE_ODW2: [hakoneCable(1)],
   pass_TRN_HKN_FREE_ODW3: [hakoneCable(1)],
   pass_TRN_HKN_KAMAKURA3: [hakoneCable(3)],
-  pass_TRN_KGC_FUJIHAKONE: [odakyuOdawara, hakoneCable(2)],
+  pass_TRN_KGC_FUJIHAKONE: [odakyuOdawara, hakoneCable(2), { rule: 6, was: "listed_stations", why: "條款：Entire Fujikyu Railway（大月～河口湖），就是全線" }],
+  // 地方鐵道離東京、北海道的適用城市都超過 30 公里，寫「全線」會被規則 4.20 擋掉，所以換成逐站清單
+  pass_RAIL_TYO_JRWIDE3: [
+    { rule: 1, was: "all_lines", stations: "monorail_all", why: "條款：東京單軌電車" },
+    { rule: 2, was: "all_lines", stations: "izukyu_all", why: "條款：Izu Kyuko Line" },
+    { rule: 4, was: "all_lines", stations: "joshin_all", why: "條款：Joshin Dentetsu Line" },
+    { rule: 5, was: "listed_stations", stations: "saitama_omiya_museum", why: "條款：埼玉新都市交通 大宮～鐵道博物館" },
+  ],
+  // JR 東日本・南北海道、東北・南北海道：條款寫「某某鐵道 Line」就是那家全線（東北版寫 all … lines），路線資料給的線名不同
+  pass_RAIL_JRE_SHKD: ([[2, "monorail_all"], [3, "aoimori_all"], [4, "igr_all"], [5, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：這家鐵道全線，各家只有這一條線" })),
+  pass_RAIL_JRT_SHKD: ([[2, "aoimori_all"], [3, "igr_all"], [4, "sendai_airport"]] as const).map(([rule, stations]) => ({ rule, was: "listed_lines" as const, stations, why: "條款：all Aoimori Railway, IGR and Sendai Airport Transit lines" })),
+  // ── JR 東海的三張周遊券（2026-12-31）：條款只寫線名與起訖站（英文）。新幹線不含，擋在 exclusion-terms.ts ──
+  pass_RAIL_FUJI_SHIZUOKA: [
+    ...[0, 1, 2].map(rule => ({ rule, was: "listed_stations" as const, stations: MINI_JR, operators: [{ nameInTerms: "JR Lines", aliases: ["JR東海"] }], why: "條款：東海道線熱海～豐橋、御殿場線沼津～松田、身延線富士～下部溫泉" })),
+    { rule: 3, was: "listed_stations", stations: "izuhakone_mishima_shuzenji", why: "條款：伊豆箱根鐵道 三島～修善寺" },
+  ],
+  pass_RAIL_ALPINE_TAKAYAMA: [
+    { rule: 0, was: "listed_stations", stations: ["jr_nagoya_inotani", "jrw_toyama_inotani"], why: "條款：名古屋～富山（經東海道線、高山線）" },
+    { rule: 1, was: "listed_stations", stations: ["jrc_nagoya_shiojiri", "jre_shiojiri_matsumoto", "jre_matsumoto_omachi"], why: "條款：信濃大町～名古屋（經大糸線、篠之井線、中央線）" },
+    // 只補得到有車站資料的電車與纜車；隧道巴士、空中纜車沒有資料，照樣當自付
+    { rule: 2, was: "listed_stations", stations: ["chitetsu_toyama_tateyama", "tateyama_cable", "kurobe_cable"], why: "條款：電鐵富山～信濃大町的立山黑部路線" },
+  ],
+  // 大阪市內只算條款列的線經過的站；環狀線、大阪站條款沒列站名，先不算
+  pass_RAIL_ISE_KUMANO: [
+    { rule: 0, was: "listed_lines", stations: ["jrc_nagoya_kameyama", "jrw_kameyama_namba", "jrc_kameyama_shingu", "jrw_shingu_wakayamashi", "jrw_tennoji_wakayama", "jrw_tennoji_kix", "jrw_otori_higashihagoromo", "jrc_taki_toba", "jrw_kizu_kyobashi", "jrw_kyuhoji_shinosaka", "ise_kawarada_tsu"],
+      why: "條款：關西、紀勢、阪和、關西機場、參宮、片町、大阪東線與伊勢鐵道，起訖站都寫明" },
+    { rule: 1, was: "listed_stations", stations: "wakayama_kishi", why: "條款：和歌山電鐵 和歌山～貴志" },
+  ],
   // 高山北陸 Pass（2026-12-31）：條款只寫起訖站與經過的線。名古屋～富山要獨立一片，不能跟京都那片合在一起：
   // 條款沒有名古屋～京都，合起來會把那段也算成免費。大阪市內的其他站（環狀線）條款沒列站名，先不算
   pass_RAIL_TAKAYAMA_HOKURIKU: [
@@ -131,6 +174,7 @@ export function applyRouteScopes(passes: Pass[]): { passes: Pass[]; problems: st
       rules[fix.rule] = {
         ...rest,
         ...(fix.modes ? { modes: fix.modes } : {}),
+        ...(fix.operators ? { operators: fix.operators } : {}),
         scope: segs.length === 0 ? { kind: "all_lines" }
           : { kind: "listed_stations", label: segs.length > 1 ? "area" : "section", stations, note: segs.map(s => s.note).join("；") },
       };

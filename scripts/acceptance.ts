@@ -799,6 +799,58 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
     for (const id of ["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5", "pass_RAIL_KYU_ALL3", "pass_RAIL_KYU_ALL5", "pass_RAIL_KYU_ALL7"])
       for (const line of ["のぞみ（山陽）", "ひかり（山陽）", "こだま（山陽）"]) eq(`${id}：${line} 小倉→博多`, paid("fukuoka", id, "ＪＲ西日本", line, kokura, hakata), 1000);
   }
+  // 2026-12-31 第三批「算太貴」：能搭的車以前算成自付。公司名、站座標照國土數值情報；線名是官方名稱，沒有用 NAVITIME 逐條查
+  {
+    type Ride = [op: string, line: string, a: St, b: St, want: number];
+    const each = (region: string, ids: string[], rides: Ride[]) => { for (const id of ids) for (const [op, line, a, b, want] of rides) eq(`${id}：${op} ${line} ${a[0]}→${b[0]}`, paid(region, id, op, line, a, b), want); };
+    const S = (key: string, name: string): St => { const s = ROUTE_STATIONS[key].stations.find(x => x.nameInTerms === name); if (!s) throw new Error(`${key} 沒有 ${name}`); return [name, s.lat, s.lng]; };
+    const K = "京阪電気鉄道";
+    const main = (n: string) => S("keihan_main", n), uji = S("keihan_uji", "宇治"), chushojima = main("中書島"), kisaichi = S("keihan_katano", "私市"), hirakata = main("枚方市");
+    const osakaSide: Ride[] = [[K, "京阪本線特急", main("淀屋橋"), main("出町柳"), 0], [K, "京阪交野線", hirakata, kisaichi, 0], [K, "京阪宇治線", chushojima, uji, 0],
+      [K, "京阪ライナー", main("淀屋橋"), main("出町柳"), 1000], [K, "京阪京津線", misasagi, hamaotsu, 1000]];
+    each("kansai", ["pass_TRN_KSI_KHKO1", "pass_TRN_KSI_KHKO24", "pass_TRN_KSI_KHOM1"], osakaSide);
+    each("kansai", ["pass_TRN_KYO_KHK1", "pass_TRN_KYO_KHK24"], [[K, "京阪宇治線", chushojima, uji, 0], [K, "京阪本線特急", main("淀屋橋"), main("出町柳"), 1000], [K, "京阪本線", main("祇園四条"), main("伏見稲荷"), 0]]);
+    const cable = (n: string) => S("keihan_cable", n);
+    for (const id of ["pass_TRN_KSI_KHKO1", "pass_TRN_KSI_KHKO24", "pass_TRN_KSI_KHOM1", "pass_TRN_KYO_KHK1", "pass_TRN_KYO_KHK24"])
+      eq(`${id}：石清水八幡宮參道纜車`, paid("kansai", id, K, "石清水八幡宮参道ケーブル", cable("ケーブル八幡宮口"), cable("ケーブル八幡宮山上"), "ropeway"), 0);
+
+    // 東京：都電、日暮里舎人ライナー的公司都是東京都交通局
+    const minowa: St = ["三ノ輪橋", 35.7321, 139.7916], oji: St = ["王子駅前", 35.7533, 139.7381], nippori: St = ["日暮里", 35.7281, 139.7710], toneri: St = ["舎人公園", 35.7966, 139.7702];
+    for (const id of ["pass_TRN_TYO_TOEI1D", "pass_TRN_TYO_TOKYOFREE"]) {
+      eq(`${id}：都電荒川線`, paid("tokyo", id, "東京都交通局", "東京さくらトラム（都電荒川線）", minowa, oji, "tram"), 0);
+      eq(`${id}：日暮里・舎人ライナー`, paid("tokyo", id, "東京都交通局", "日暮里・舎人ライナー", nippori, toneri), 0);
+    }
+    const otsuki: St = ["大月", 35.6130, 138.9427], kawaguchiko: St = ["河口湖", 35.4983, 138.7689], fujisan: St = ["富士山", 35.4836, 138.7957];
+    each("tokyo", ["pass_TRN_KGC_FUJIHAKONE"], [["富士山麓電気鉄道", "富士急行線", otsuki, kawaguchiko, 0], ["富士山麓電気鉄道", "富士急行線", fujisan, kawaguchiko, 0], ["富士山麓電気鉄道", "富士山ビュー特急", otsuki, kawaguchiko, 1000], ["小田急電鉄", "はこね", S("odakyu_shinjuku_odawara", "新宿"), S("odakyu_shinjuku_odawara", "小田原"), 1000]]);
+    const om = (n: string) => S("saitama_omiya_museum", n);
+    const hamamatsucho: St = S("monorail_all", "モノレール浜松町"), haneda: St = S("monorail_all", "羽田空港第2ターミナル"), atami = S("jrc_atami_toyohashi", "熱海");
+    const mono: Ride = ["東京モノレール", "東京モノレール", hamamatsucho, haneda, 0];
+    each("tokyo", ["pass_RAIL_TYO_JRWIDE3"], [["伊豆急行", "伊豆急行線", S("izukyu_all", "伊東"), S("izukyu_all", "伊豆急下田"), 0], ["上信電鉄", "上信線", S("joshin_all", "高崎"), S("joshin_all", "上州富岡"), 0],
+      ["東京臨海高速鉄道", "りんかい線", ["新木場", 35.6462, 139.8272], ["大崎", 35.6197, 139.7286], 0], ["埼玉新都市交通", "ニューシャトル", om("大宮"), om("鉄道博物館"), 0], mono]);
+    each("tokyo", ["pass_RAIL_JRP7", "pass_RAIL_JRE_PASS5", "pass_RAIL_JRW_ARCH7"], [mono]);
+    // 富士山靜岡 Mini：在來線與伊豆箱根，新幹線不含
+    const tk = (n: string) => S("jrc_atami_toyohashi", n), J = "ＪＲ東海";
+    each("tokyo", ["pass_RAIL_FUJI_SHIZUOKA"], [[J, "ＪＲ東海道本線（熱海-浜松）", tk("静岡"), tk("浜松"), 0], [J, "ふじかわ", tk("静岡"), S("jrc_fuji_shimobe", "身延"), 0], [J, "ＪＲ御殿場線", tk("沼津"), S("jrc_numazu_matsuda", "御殿場"), 0],
+      ["伊豆箱根鉄道", "伊豆箱根鉄道駿豆線", S("izuhakone_mishima_shuzenji", "三島"), S("izuhakone_mishima_shuzenji", "修善寺"), 0],
+      [J, "こだま（東海道）", tk("三島"), tk("静岡"), 1000], [J, "ひかり（東海道）", tk("静岡"), tk("浜松"), 1000], [J, "ＪＲ東海道本線", tk("豊橋"), nagoyaSt, 1000], ["ＪＲ東日本", "ＪＲ東海道本線", atami, tokyoSt, 1000]]);
+
+    // 伊勢熊野、阿爾卑斯高山松本
+    const shingu = S("jrc_kameyama_shingu", "新宮"), kawa = (n: string) => S("jrc_nagoya_kameyama", n), wak = (n: string) => S("wakayama_kishi", n);
+    each("kansai", ["pass_RAIL_ISE_KUMANO"], [[J, "南紀", kawa("名古屋"), shingu, 0], [J, "快速みえ", kawa("名古屋"), S("jrc_taki_toba", "伊勢市"), 0], ["伊勢鉄道", "伊勢線", S("ise_kawarada_tsu", "鈴鹿"), S("ise_kawarada_tsu", "津"), 0],
+      ["ＪＲ西日本", "くろしお", tennoji, S("jrw_shingu_wakayamashi", "白浜"), 0], ["ＪＲ西日本", "ＪＲ関西本線", S("jrw_kameyama_namba", "奈良"), tennoji, 0], ["和歌山電鐵", "貴志川線", wak("和歌山"), wak("貴志"), 0],
+      [J, "のぞみ（東海道）", nagoyaSt, shinosaka, 1000], [J, "ひかり（東海道）", nagoyaSt, shinosaka, 1000], ["ＪＲ西日本", "ＪＲ京都線新快速", kyoto, shinosaka, 1000], ["近畿日本鉄道", "近鉄名古屋線急行", nagoyaSt, S("jrc_taki_toba", "伊勢市"), 1000]]);
+    const matsumoto = S("jre_shiojiri_matsumoto", "松本"), tate = (n: string) => S("chitetsu_toyama_tateyama", n), tc = (n: string) => S("tateyama_cable", n);
+    each("nagoya", ["pass_RAIL_ALPINE_TAKAYAMA"], [[J, "ひだ", nagoyaSt, S("jrw_toyama_inotani", "富山"), 0], [J, "しなの", nagoyaSt, matsumoto, 0], ["ＪＲ東日本", "ＪＲ大糸線", matsumoto, S("jre_matsumoto_omachi", "信濃大町"), 0],
+      ["富山地方鉄道", "富山地方鉄道立山線", tate("電鉄富山"), tate("立山"), 0], [J, "のぞみ（東海道）", nagoyaSt, kyoto, 1000], ["ＪＲ東日本", "あずさ", matsumoto, tokyoSt, 1000]]);
+    eq("阿爾卑斯高山松本：立山纜車", paid("nagoya", "pass_RAIL_ALPINE_TAKAYAMA", "立山黒部貫光", "立山ケーブルカー", tc("立山"), tc("美女平"), "ropeway"), 0);
+
+    // JR 東日本・南北海道、東北・南北海道
+    const sendaiAir = S("sendai_airport", "仙台空港"), hachinohe = S("aoimori_all", "八戸"), aomoriSt = S("aoimori_all", "青森"), morioka = S("igr_all", "盛岡");
+    each("hokkaido", ["pass_RAIL_JRE_SHKD", "pass_RAIL_JRT_SHKD"], [["青い森鉄道", "青い森鉄道線", aomoriSt, hachinohe, 0], ["ＩＧＲいわて銀河鉄道", "いわて銀河鉄道線", morioka, S("igr_all", "二戸"), 0], ["仙台空港鉄道", "仙台空港アクセス線", S("sendai_airport", "名取"), sendaiAir, 0]]);
+    each("hokkaido", ["pass_RAIL_JRE_SHKD"], [mono]);
+    // 關西機場版周遊卡：只含機場→難波單程，程式分不出方向，整段照自付（刻意保守）
+    eq("大阪周遊卡關西機場版：難波→關西機場", paid("kansai", "pass_ATT_OSA_AMAZINGKIX", "南海電気鉄道", "南海空港線急行", nankaiNamba, kix), 1000);
+  }
   for (const line of ["のぞみ", "ひかり", "こだま"]) eq(`高山北陸 Pass：${line} 京都→新大阪`, thp("ＪＲ東海", line, kyoto, shinosaka), 1000);
   eq("高山北陸 Pass：名古屋→京都（條款沒有這段）", thp("ＪＲ東海", "ＪＲ東海道本線新快速", nagoyaSt, kyoto), 1000);
 

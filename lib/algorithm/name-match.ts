@@ -109,7 +109,9 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   // 東京
   "東京メトロ": ["東京メトロ", "東京地下鉄", "Tokyo Metro", "東京Metro", "東京Metro地鐵", "東京地鐵", "東京メトロ地下鉄"],
   "東京都交通局": ["東京都交通局", "都営", "都営地下鉄", "都營", "都營交通", "都營地鐵", "都營地下鐵", "東京都營地鐵", "Toei", "Toei Subway",
-    "Bureau of Transportation Tokyo Metropolitan Government", "都営バス", "都營巴士", "Toei Bus", "都電", "東京さくらトラム", "都電荒川線", "日暮里舎人ライナー"],
+    "Bureau of Transportation Tokyo Metropolitan Government", "都営バス", "都營巴士", "Toei Bus", "都電", "東京さくらトラム", "都電荒川線", "日暮里舎人ライナー",
+    // 條款把這兩條線當業者寫（都營一日券、東京 Free 車票），路線資料給的公司是東京都交通局（2026-12-31）
+    "Tokyo Sakura Tram", "Nippori-Toneri Liner"],
   "JR東日本": ["JR東日本", "東日本旅客鉄道", "JR East", "JR-EAST", "東日本旅客鐵道"],
   // 2026-12-16：SSNK 條款寫「JR-KYUSHU」，沒這筆時 JR 九州的路段一律被當成對不上業者（自付）
   "JR九州": ["JR九州", "九州旅客鉄道", "JR Kyushu", "JR-KYUSHU", "九州旅客鐵道"],
@@ -133,7 +135,16 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "京浜急行バス": ["京浜急行バス", "京急バス", "京急巴士", "京濱急行巴士", "Keikyu Bus"],
   "東京モノレール": ["東京モノレール", "Tokyo Monorail", "東京單軌電車"],
   "ゆりかもめ": ["ゆりかもめ", "Yurikamome", "百合海鷗號"],
-  "東京臨海高速鉄道": ["東京臨海高速鉄道", "りんかい線", "Rinkai Line", "臨海線"],
+  "東京臨海高速鉄道": ["東京臨海高速鉄道", "りんかい線", "Rinkai Line", "臨海線", "Tokyo Waterfront Area Rapid Transit"],
+  // JR TOKYO Wide Pass、JR 東海周遊券列的地方鐵道（2026-12-31）：條款只有英文名
+  "伊豆急行": ["伊豆急行", "伊豆急", "Izu Kyuko", "Izu Kyuko Line", "Izukyu"],
+  "上信電鉄": ["上信電鉄", "Joshin Dentetsu"],
+  "埼玉新都市交通": ["埼玉新都市交通", "ニューシャトル", "Saitama New Urban Transit"],
+  "伊豆箱根鉄道": ["伊豆箱根鉄道", "Izuhakone Railway"],
+  "伊勢鉄道": ["伊勢鉄道", "Ise Tetsudo", "Ise Railway"],
+  "和歌山電鐵": ["和歌山電鐵", "和歌山電鉄", "Wakayama Electric Railway"],
+  "富山地方鉄道": ["富山地方鉄道", "Toyama Chiho Railway"],
+  "立山黒部貫光": ["立山黒部貫光", "Alpine Route"],
   // 2026-12-16：JR EAST PASS 條款寫「Tobu Railway」，NAVITIME 回「東武鉄道」，沒這筆直通東武的特急一律對不上
   "東武鉄道": ["東武鉄道", "東武", "東武鐵道", "Tobu", "Tobu Railway"],
   // 2026-12-30 河口湖：條款寫「富士急行線」「Fujikyu Railway」，路線資料是分家後的公司名「富士山麓電気鉄道」，互不包含。
