@@ -404,6 +404,16 @@ ${PASS_RULES}
 
 ${PASS_JSON}`;
 
+/**
+ * 「先列營運商再逐家查」整套問法的全文，只用來算提示詞版本（規則 8.23）：地區和業者每次不同，填固定的假字。
+ * 之後這套多一段問法，也要加進來，不然改了那段不會提醒重考
+ */
+export const findPromptText = () => [
+  operatorListPrompt("地區", OPERATOR_KINDS),
+  operatorPassPrompt("地區", [{ name: "業者", domain: "example.com" }]),
+  ...PLATFORMS_V2.map(p => platformPassPrompt("地區", p)),
+].join("\n\n");
+
 /** 同時最多送幾個請求：每家營運商一個請求，一次全送會撞限流，花費上限的預扣也會一下子扣滿 */
 async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);

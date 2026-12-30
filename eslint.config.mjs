@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // 驗收、讀條款、車站測試編譯出來的 JS（npm run acceptance 等會產生），不是原始碼，不檢查
     ".acceptance-build/**",
+    ".prompt-check-build/**",
     ".extract-build/**",
     ".station-build/**",
   ]),
