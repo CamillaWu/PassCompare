@@ -266,8 +266,8 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
   };
   const passes = plan.components.filter(c => c.type === "pass");
 
-  // 表格的列：照總價排；全部單買固定放最後
-  const rows = [...results].filter(r => r.planId !== BASELINE_ID).sort((a, b) => a.price_total - b.price_total).concat(baseline ? [baseline] : []);
+  // 其他買法：上面已經有卡片的不重複列（2026-12-30 Camilla：下面的怎麼跟最省錢一樣？）。照總價排，全部單買放最後
+  const rows = otherPlans(results, planCards(goals));
   const layout = laneLayout(rows);
   const catOf = (id: string) => data.passes.find(p => p.id === id)?.category ?? "attraction";
   const goalOf = (r: ComparisonResult) => GOALS.filter(g => goals[g]?.planId === r.planId).map(g => GOAL_LABEL[g]);
@@ -277,17 +277,16 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
   };
 
   const tabs = <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} data={data} fmt={fmt} onPick={setGoal} partial={segment.partial} />;
-  // 其他買法：在下面的清單點一種，要回到最上面，不然變的內容又在看不到的地方（決定 113）
-  const others = otherPlans(results, planCards(goals));
+  // 手機在下面的清單點一種，要回到最上面，不然變的內容又在看不到的地方（決定 113）
   const pickOther = (id: string) => { setPicked(id); setOthersOpen(false); page.current?.scrollTo({ top: 0 }); };
-  const otherList = others.length > 0 && (
+  const otherList = rows.length > 0 && (
     <div className="rounded-xl border border-slate-200 bg-white">
       <button onClick={() => setOthersOpen(v => !v)} aria-expanded={othersOpen} className="flex w-full items-center justify-between px-4 py-3 text-base text-slate-700">
-        其他買法（{others.length} 種）{othersOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+        其他買法（{rows.length} 種）{othersOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
       </button>
       {othersOpen && (
         <div className="divide-y divide-slate-100 border-t border-slate-100">
-          {others.map(r => {
+          {rows.map(r => {
             const on = r.planId === plan.planId;
             const diff = baseline && comparable(baseline, r) ? baseline.price_total - r.price_total : 0;
             return (
@@ -498,9 +497,9 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
         <button onClick={() => setDetailOpen(v => !v)} aria-expanded={detailOpen}
           className="inline-flex items-center gap-1 text-base font-medium text-teal-700 hover:underline">
           {detailOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-          {detailOpen ? "收起其他買法與收據" : "看其他買法、收據與計算前提"}
+          {rows.length > 0 ? (detailOpen ? `收起其他買法（${rows.length} 種）與收據` : `看其他買法（${rows.length} 種）、收據與計算前提`) : detailOpen ? "收起收據" : "看收據與計算前提"}
         </button>
-        {detailOpen && <>{table}{receipt}</>}
+        {detailOpen && <>{rows.length > 0 && table}{receipt}</>}
       </div>
     );
   }

@@ -121,7 +121,9 @@ export interface PlanView { goal: GoalKey; picked: string | null }
 export function viewedPlan(goals: Goals, results: ComparisonResult[], view?: PlanView): { goal: GoalKey; picked: string | null; plan: ComparisonResult } {
   const other = view?.picked ? results.find(r => r.planId === view.picked) : undefined;
   const goal = view && goals[view.goal] ? view.goal : "cheap";
-  return { goal, picked: other ? view!.picked : null, plan: other ?? goals[goal]! };
+  // 自己換的車剛好跟某張卡一樣：內容用那張卡的，不然會寫「跟最省錢比：金額一樣」（2026-12-30 Camilla 的截圖）
+  const plan = other ?? planCards(goals).find(c => c.goals.includes(goal))?.plan ?? goals[goal]!;
+  return { goal, picked: other ? view!.picked : null, plan };
 }
 
 /** 兩個目標是不是同一個買法：同樣的票、同樣的車 */
@@ -153,12 +155,12 @@ export function planCards(goals: Goals): PlanCard[] {
   return cards;
 }
 
-/** 卡片標題：「最省錢，也最省時間、最簡單」。自己選的剛好跟某張一樣時不寫「你選的」，亮那張就夠了 */
-/** 手機「其他買法」列哪些（規則 5.1，決定 113）：上面已經有按鈕的不重複列；照總價排，全部單買放最後 */
+/** 「其他買法」列哪些（規則 5.1，決定 113）：上面已經有卡片或按鈕的不重複列；照總價排，全部單買放最後 */
 export function otherPlans(results: ComparisonResult[], cards: PlanCard[]): ComparisonResult[] {
   return results.filter(r => !cards.some(c => c.plan.planId === r.planId))
     .sort((a, b) => Number(a.planId === BASELINE_ID) - Number(b.planId === BASELINE_ID) || a.price_total - b.price_total);
 }
+/** 卡片標題：「最省錢，也最省時間、最簡單」。自己選的剛好跟某張一樣時不寫「你選的」，亮那張就夠了 */
 export function cardLabel(card: PlanCard): string {
   const [first, ...rest] = card.goals.filter(g => g !== "custom" || card.goal === "custom").map(g => GOAL_LABEL[g]);
   return rest.length ? `${first}，也${rest.join("、")}` : first;
