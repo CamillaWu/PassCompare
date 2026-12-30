@@ -39,7 +39,7 @@ import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { defaultStayMinutes } from "../lib/itinerary/stay";
+import { STAY_RULE_TEXT, defaultStayMinutes } from "../lib/itinerary/stay";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
@@ -4060,6 +4060,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     ];
     const wrong = want.flatMap(([m, names]) => names.filter(n => defaultStayMinutes(n) !== m).map(n => `${n} ${defaultStayMinutes(n)}≠${m}`));
     check("樂園、滑雪場 8 小時，動物園、水族館 3 小時，其他和車站、飯店、商店、塔 90 分鐘", wrong.length === 0, wrong.join("；"));
+    // 旅客看到的說明要跟實際用的分鐘數一樣，改了預設忘記改說明就會講錯（2026-12-30 Camilla：要告訴使用者）
+    const said = [["每個地點", defaultStayMinutes("莫札特出生地") + " 分鐘"], ["水族館", defaultStayMinutes("美麗海水族館") / 60 + " 小時"], ["滑雪場", defaultStayMinutes("比羅夫滑雪場") / 60 + " 小時"]];
+    check("給旅客看的說明，跟實際用的停留時間一樣", said.every(([who, len]) => STAY_RULE_TEXT.split("，").some(s => s.includes(who) && s.includes(len))), STAY_RULE_TEXT);
     const osaka = getMockData("kansai");
     const usj = osaka.attractions.find(a => a.name.includes("環球影城"))!;
     const at = (lat: number, lng: number, name: string) => ({ instanceId: name, type: "place" as const, name, reason: "unpriced" as const, lat, lng });

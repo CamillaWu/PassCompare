@@ -8,6 +8,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect, QUIET_FIELD } from "./endpoint-select";
+import { InfoTip } from "@/components/ui/info-tip";
+import { STAY_RULE_TEXT } from "@/lib/itinerary/stay";
 import { effectiveLodging, lastNightOf } from "@/lib/transport/legs";
 import { LodgingSearch, type PickedLodging } from "./lodging-search";
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useDndMonitor, useDroppable, useSensor, useSensors, type Active, type Modifier, type Over } from "@dnd-kit/core";
@@ -896,6 +898,17 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 <StopDot />
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{startField}{timeField}<span>出發</span></div>
               </div>
+            )}
+
+            {/* 停留時間拿掉不用填之後，要讓人知道網站自己估了（2026-12-30 Camilla，規則 3.5）。
+                只寫在第 1 天：每天都一樣，每天寫一次會讓路線變亂 */}
+            {day.dayIndex === 1 && (
+              <p className="relative flex items-center gap-1.5 pl-8 text-sm text-slate-500">
+                每個地點待多久由網站估
+                <InfoTip label="停留時間怎麼估" align="left">
+                  {STAY_RULE_TEXT}，不用自己填。只用來推算 24 小時券、限時段的票能用到哪裡；照天數算的票不受影響。
+                </InfoTip>
+              </p>
             )}
 
             {onSetDrive && day.drive && (

@@ -10,6 +10,9 @@ export const DEFAULT_STAY_MINUTES = 90;
 const FULL_DAY_MINUTES = 480;
 const HALF_DAY_MINUTES = 180;
 
+/** 給旅客看的說明：行程頁、計算前提都用這一句。直接用上面的數字組，改了預設，說明才會跟著對 */
+export const STAY_RULE_TEXT = `每個地點停留 ${DEFAULT_STAY_MINUTES} 分鐘，動物園、水族館 ${HALF_DAY_MINUTES / 60} 小時，樂園、滑雪場 ${FULL_DAY_MINUTES / 60} 小時`;
+
 /** 名稱有樂園、動物園的字，但不是去玩一整天的：車站、站牌、飯店、商店、塔、商場 */
 const NOT_THE_PLACE = /站|駅|前\s*[（(]|station|飯店|酒店|旅館|ホテル|hotel|商店|store|\bshop|塔|タワー|tower|商場|購物|\bmall\b|citywalk/i;
 /** 半天的先比：「樂天世界水族館」是水族館，LEGOLAND Discovery Centre 是商場裡的室內館，都不是整座樂園 */

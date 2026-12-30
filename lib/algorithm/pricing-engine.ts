@@ -1,7 +1,7 @@
 import { freeTicketItems, includedPlaceOf, plainName } from "../itinerary/shared-ticket";
 import { countableDays, notCountedNotes } from "../itinerary/countable";
 import { dayTimeline, minutesToHhmm } from "../itinerary/timeline";
-import { stayLookup } from "../itinerary/stay";
+import { STAY_RULE_TEXT, stayLookup } from "../itinerary/stay";
 import { inRange, priceOn } from "./date-price";
 import type {
   Alternatives,
@@ -2297,7 +2297,7 @@ function buildAssumptions(
     {
       key: "hours_to_days",
       label: "小時制通票",
-      value: "照推算的時刻算：每天出發時間（沒填 09:00）、每個景點停留 90 分鐘（動物園、水族館 3 小時，樂園、滑雪場 8 小時）、每段車程先估 30 分鐘。開卡可以在一天中間（例如下午到才開），開卡後到第 N−2 小時前到的景點、出發的車段才算涵蓋，留 2 小時誤差",
+      value: `照推算的時刻算：每天出發時間沒填是 09:00，${STAY_RULE_TEXT}，每段車程先估 30 分鐘。開卡可以在一天中間（例如下午到才開），開卡後到第 N−2 小時前到的景點、出發的車段才算涵蓋，留 2 小時誤差`,
     },
     {
       key: "ticket_option",
@@ -2427,7 +2427,7 @@ function buildAssumptions(
     list.push({
       key: "hours_of_use",
       label: "有時段的通票",
-      value: `照推算的時刻算：景點看幾點到、車看幾點上車（每天出發時間沒填是 09:00，每個景點停留 90 分鐘，動物園、水族館 3 小時，樂園、滑雪場 8 小時，車程先估 30 分鐘）。時段結束前 ${TIME_WINDOW_BUFFER_MINUTES} 分鐘以後才到的不算，留誤差。實際出門比較晚，結果會不同`
+      value: `照推算的時刻算：景點看幾點到、車看幾點上車（每天出發時間沒填是 09:00，${STAY_RULE_TEXT}，車程先估 30 分鐘）。時段結束前 ${TIME_WINDOW_BUFFER_MINUTES} 分鐘以後才到的不算，留誤差。實際出門比較晚，結果會不同`
         + (prepared.some(p => p.pass.hoursOfUse?.some(h => h.weekdays))
           ? "。平日和週末時段不同的票，沒有出發日期時，照比較嚴的時段算；有日期時只看星期幾，平日剛好是國定假日也照平日的時段算" : ""),
     });
