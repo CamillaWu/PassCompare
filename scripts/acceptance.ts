@@ -56,6 +56,7 @@ import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
+import { buildPrompt as buildTermsPrompt } from "./extract/lib";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { EXCLUSION_TERM_FIXES, applyExclusionTerms } from "../lib/mock/exclusion-terms";
@@ -2920,6 +2921,43 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("規則 8.13：條款寫一個月、換成 28 天，AI 說原文沒寫 28 天也採用", finalOf(validity(cons(28), cons(28), "Valid for one month"), "no") === "算進排名" && finalOf(validity(month, month, "3 days within 1 month"), "no") === "算進排名");
     check("規則 8.13：寫 11 個月卻讀成 28 天、寫一個月卻讀成 59 天，照樣問", finalOf(validity(cons(28), cons(28), "Valid for 11 months"), "no") !== "算進排名" && finalOf(validity(cons(59), cons(59), "Valid for one month"), "no") !== "算進排名");
     check("規則 8.13：不是月份換算的，AI 說不支持照樣問", finalOf(validity(cons(30), cons(30), "Valid for 30 days"), "no") !== "算進排名");
+  }
+
+  // 讀條款考試（6 張，決定 122、123）第一次沒過：先寫規則和這段題目，再改提示詞。
+  // AI 讀得對不對要靠考試量；這裡只守「提示詞還有這幾條」「引擎接得住照規則填的值」「範例沒有洩漏答案」
+  console.log("\nAI 讀條款時怎麼填（2026-12-31，決定 123）［規則 8.18, 8.19, 8.20, 8.21］");
+  {
+    // 用沒有官方其他頁面、focus 乾淨的假票組提示詞，看到的就是每張票共用的部分
+    const prompt = buildTermsPrompt({ name: "Test Pass", focus: "", files: [], fetched_at: "2026-12-31T00:00:00Z" });
+
+    check("規則 8.18：提示詞交代「沒說怎麼決定那一天，就省略起算方式」", /省略 startTrigger/.test(prompt));
+    const kansai = getMockData("kansai");
+    const amazing = kansai.passes.find(p => p.id === "pass_ATT_OSA_AMAZING1")!;
+    const { startTrigger: _start, ...noStart } = amazing;
+    check("規則 8.18：起算方式留空，合約照收", PassSchema.safeParse(noStart).success);
+
+    check("規則 8.19：提示詞交代清單以外的日子要擋到票最晚能用的那天", /只列出能用的日子/.test(prompt) && /最晚能用的那天/.test(prompt));
+    // 照規則填：票用到 9/30，條款只列 6/5、6/6、7/3 能用（虛構）。清單後面的 8、9 月也要照原價
+    const castle = kansai.attractions.find(a => a.name.includes("大阪城天守閣"))!.ticketOptions[0];
+    const open = kansai.attractions.filter(a => /梅田藍天大廈|通天閣/.test(a.name)).map(a => a.ticketOptions[0]);
+    const ranges = [["2026-06-05", "2027-06-04"], ["2027-06-07", "2027-07-02"], ["2027-07-04", "2027-09-30"]].map(([start, end]) => ({ start, end }));
+    const only = {
+      ...kansai, passes: kansai.passes.map(p => p.id !== amazing.id ? p : {
+        ...p, validity: { ...p.validity, lastDate: "2027-09-30" } as Pass["validity"],
+        coverage: p.coverage.map(c => c.nameInTerms === "Osaka Castle Museum" ? { ...c, conditions: [{ kind: "unavailable_dates" as const, ranges, text: "只有 6/5、6/6、7/3 能用" }] } : c),
+      }),
+    };
+    const paid = (start: string) => run(only, [{ dayIndex: 1, items: [ticket(castle.id), ...open.map(t => ticket(t.id))] }], start).results
+      .find(r => r.components.some(c => c.id === amazing.id))?.components.find(c => c.id === castle.id)?.subtotal;
+    check("規則 8.19：列出的日子由通票涵蓋", paid("2027-06-05") === 0 && paid("2027-07-03") === 0, `${paid("2027-06-05")} ${paid("2027-07-03")}`);
+    check("規則 8.19：清單月份裡沒列到的、清單前後的月份，都照原價", ["2027-06-10", "2027-08-15", "2027-09-30", "2027-05-20"].every(d => paid(d) === castle.price), ["2027-06-10", "2027-08-15", "2027-09-30", "2027-05-20"].map(paid).join());
+
+    check("規則 8.20：提示詞交代星號、註腳的條件要另寫一條、標不確定", /星號/.test(prompt) && /單獨寫一條交通規則，certainty 填 unclear/.test(prompt));
+
+    // 開發集 3 張的店名、日期、折數。盲測 3 張的內容不能寫進公開倉庫，由出考題的那一串人工比對
+    const leaks = ["Frecciarossa", "Intercity", "Trenord", "Sleeper", "Leonardo", "Malpensa", "Santa Maria", "LEGOLAND", "樂高", "周遊卡", "登山鐵道", "half price", "50% off",
+      "12/31", "1/12", "01-12", "02-05", "2027-03-31", "9、10 月", "09-01", "15:00 前"].filter(x => prompt.includes(x));
+    check("規則 8.21：提示詞的範例沒有開發集 3 張的店名、日期、折數", leaks.length === 0, leaks.join("、"));
   }
 
   console.log("\n程式審查 2026-12-12 第二批：每人每天上限、管理者登入、放行規則、防呆［規則 1.13, 6.3］");
