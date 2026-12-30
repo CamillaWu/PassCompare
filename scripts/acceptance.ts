@@ -50,6 +50,9 @@ import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
+import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
+import { finalOf } from "./extract/decide";
+import { ITEMS } from "./extract/pipeline";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
 import { EXCLUSION_TERM_FIXES, applyExclusionTerms } from "../lib/mock/exclusion-terms";
@@ -2755,6 +2758,124 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     }
   }
 
+  console.log("\n守門警告少亂叫：只有一次讀到的「不能搭」、寫法不同的同一條、效期換算（2026-12-30，F6）［規則 8.11, 8.12, 8.13, 8.14, 8.15, 8.16, 8.17］");
+  {
+    // 虛構的條款，不放真的官網原文（倉庫公開）
+    const page = "Lines 1-14 are included. Regional buses 120 as far as Northtown. Night bus N1 is not covered. Adult ticket 20 valid 1 day.";
+    const src = new Map<string, string | null>([["t", norm(page)]]);
+    const ev = (quote: string) => [{ sourceId: "t", quote }];
+    const rule = (scope: unknown, quote: string, more = {}) => ({ operators: [{ nameInTerms: "City Bus" }], modes: ["bus"], scope, certainty: "stated", evidence: ev(quote), ...more });
+    const lines = (...n: string[]) => ({ kind: "listed_lines", lines: n.map(nameInTerms => ({ nameInTerms })) });
+    const upTo = (n: number) => lines(...Array.from({ length: n }, (_, i) => String(i + 1)));
+    const read = (rules: unknown[], exclusions: unknown[] = []) => ({ price: 20, validity: { type: "calendar_days", days: 1 }, startTrigger: "first_use", coverage: [], transportCoverage: { rules, exclusions },
+      fieldEvidence: { price: ev("Adult ticket 20"), validity: ev("valid 1 day"), startTrigger: ev("Adult ticket 20") } });
+    const failedOf = (a: unknown, b: unknown, field: string) => checkUnits(a, b, src, ITEMS).filter(u => u.field === field && !u.passed);
+    const night = (quote = "Night bus N1 is not covered") => ({ nameInTerms: "Night bus N1", kind: "not_covered", evidence: ev(quote) });
+    const Q = "Lines 1-14 are included";
+
+    for (const [where, a, b] of [["第 1 次", read([], [night()]), read([])], ["第 2 次", read([]), read([], [night()])]] as const) {
+      const [x] = failedOf(a, b, "exclusions");
+      check(`規則 8.11：排除只有${where}讀到，AI 說原文支持就採用`, !!x && finalOf(x, "yes") === "算進排名");
+      check(`規則 8.11：排除只有${where}讀到，AI 說不支持、看不出來、沒核對都照樣問`, !!x && ([undefined, "no", "unclear"] as const).every(v => finalOf(x, v) !== "算進排名"));
+    }
+    const [fake] = failedOf(read([]), read([], [night("Trams are never covered on Sundays")]), "exclusions");
+    check("規則 8.11：只有第 2 次讀到、原文在官方頁找不到的排除，AI 說支持也照樣問", !!fake && finalOf(fake, "yes") !== "算進排名");
+    const [once] = failedOf(read([rule(upTo(14), Q)]), read([]), "rules");
+    check("規則 8.11：「可以搭」只有一次讀到，AI 說支持也照樣問", !!once && finalOf(once, "yes") !== "算進排名");
+
+    check("規則 8.12：「lines 1-14」和逐條列 1～14 算一致", failedOf(read([rule(lines("lines 1-14"), Q)]), read([rule(upTo(14), Q)]), "rules").length === 0);
+    check("規則 8.12：1～14 和 1～12 算不一致", failedOf(read([rule(lines("lines 1-14"), Q)]), read([rule(upTo(12), "Lines 1-14")]), "rules").length > 0);
+    const P = "Regional buses 120 as far as Northtown";
+    const station = { kind: "listed_stations", label: "section", stations: [{ nameInTerms: "Northtown" }], incomplete: true };
+    const merged = failedOf(read([rule(lines("120 as far as Northtown"), P)]), read([rule(station, P)]), "rules");
+    check("規則 8.12：同一句原文，一次寫路線一次寫車站，併成一題而且還是不確定", merged.length === 1 && finalOf(merged[0], "yes") !== "算進排名" && merged[0].reasons.some(r => r.includes("另一次寫成")), JSON.stringify(merged.map(u => u.reasons)));
+    check("規則 8.12：其中一次寫成全線，不併，兩題都問", failedOf(read([rule({ kind: "all_lines" }, P)]), read([rule(station, P)]), "rules").length === 2);
+    check("規則 8.12：不同句原文不併", failedOf(read([rule(lines("120 as far as Northtown"), P)]), read([rule(station, Q)]), "rules").length === 2);
+    const full = { ...station, incomplete: false };
+    check("規則 8.12：一次標車站清單不完整、一次標完整，算不一致", failedOf(read([rule(full, P)]), read([rule(station, P)]), "rules").some(u => u.reasons.includes("兩次讀到的不一樣")));
+
+    // 一句話列兩家業者：引文一樣不代表同一家
+    const by = (name: string, scope: unknown) => rule(scope, Q, { operators: [{ nameInTerms: name }] });
+    const zone = { kind: "map_area", note: "city zone" };
+    check("一句話列兩家業者：一次說 Redline 全線、一次說只限一區，要抓到，不能配到另一家的全線", failedOf(read([by("Bluebus", { kind: "all_lines" }), by("Redline", { kind: "all_lines" })]), read([by("Bluebus", { kind: "all_lines" }), by("Redline", zone)]), "rules").some(u => u.text.includes("Redline") && u.text.includes("全線")));
+    check("同一家業者兩次寫法不同、引同一句，照舊算一致", failedOf(read([by("市交通局", { kind: "all_lines" })]), read([by("City Subway", { kind: "all_lines" })]), "rules").length === 0);
+
+    // 規則 8.14：合寫、分開寫
+    const all = { kind: "all_lines" };
+    const joint = rule(all, Q, { operators: [{ nameInTerms: "Bluebus" }, { nameInTerms: "Redline" }], modes: ["bus", "tram"] });
+    const apart = ["Bluebus", "Redline"].flatMap(n => ["bus", "tram"].map(m => rule(all, Q, { operators: [{ nameInTerms: n }], modes: [m] })));
+    check("規則 8.14：兩家業者、兩種交通工具合寫一條，和分開寫四條算一致（順序對調也一樣）", failedOf(read([joint]), read(apart), "rules").length === 0 && failedOf(read(apart), read([joint]), "rules").length === 0);
+    check("規則 8.14：分開寫的少了一家業者的一種交通工具，照樣問", failedOf(read([joint]), read(apart.slice(1)), "rules").length > 0 && failedOf(read(apart.slice(1)), read([joint]), "rules").length > 0);
+    check("規則 8.14：路線合寫、分開寫算一致；少一條路線照樣問", failedOf(read([rule(lines("Lake A", "Lake B"), Q)]), read([rule(lines("Lake A"), Q), rule(lines("Lake B"), Q)]), "rules").length === 0
+      && failedOf(read([rule(lines("Lake A", "Lake B"), Q)]), read([rule(lines("Lake A"), Q)]), "rules").length > 0);
+    check("規則 8.14：「只有這兩條路線」和「全線」，照樣問", failedOf(read([rule(all, Q)]), read([rule(lines("Lake A", "Lake B"), Q)]), "rules").length > 0);
+    check("規則 8.14：有次數上限的不拆，照樣問", failedOf(read([{ ...joint, maxRides: 2 }]), read(apart.map(r => ({ ...r, maxRides: 2 }))), "rules").length > 0);
+
+    // 規則 8.15：「A - B」路線和車站清單
+    const stops = (...n: string[]) => ({ kind: "listed_stations", label: "section", stations: n.map(nameInTerms => ({ nameInTerms })) });
+    const [sec, st] = [rule(lines("Lakeside - Hilltop", "Hilltop - Northtown"), Q), rule(stops("Lakeside", "Hilltop", "Northtown"), Q)];
+    for (const [a, b] of [[sec, st], [st, sec]]) {
+      const us = checkUnits(read([a]), read([b]), src, ITEMS).filter(u => u.field === "rules");
+      check("規則 8.15：路線名由同一批車站組成，算一致，採用車站寫法", us.length === 1 && us[0].passed && us[0].value.scope.kind === "listed_stations");
+      const kept = (adoptUnits(read([a]), us).transportCoverage.rules as { scope: { kind: string } }[]);
+      check("規則 8.15：上線的規則只剩車站那一條，路線那條要換掉", kept.length === 1 && kept[0].scope.kind === "listed_stations");
+    }
+    check("規則 8.15：路線有自己的名字、車站不完整、車站不同批，照樣問", [
+      [rule(lines("Coast Line"), Q), st], [sec, rule({ ...stops("Lakeside", "Hilltop", "Northtown"), incomplete: true }, Q)], [sec, rule(stops("Lakeside", "Hilltop"), Q)],
+    ].every(([a, b]) => failedOf(read([a]), read([b]), "rules").length > 0));
+
+    const mixed = [rule(lines("Red Line", "Lakeside - Hilltop"), Q)], split = [rule(lines("Red Line"), Q), rule(stops("Lakeside", "Hilltop"), Q)];
+    const mixedFailed = failedOf(read(mixed), read(split), "rules");
+    check("規則 8.15：另一次把區間拆成車站，路線寫法不問、車站寫法（範圍較大）照樣問", mixedFailed.length === 1 && JSON.stringify(mixedFailed[0]).includes("listed_stations"));
+    check("規則 8.15：區間有一端對不上，路線寫法照樣問", failedOf(read(mixed), read([split[0], rule(stops("Lakeside", "Northtown"), Q)]), "rules").some(u => JSON.stringify(u).includes("listed_lines")));
+
+    // 規則 8.16：「擇一」群組比成員、不比名稱
+    const withGroups = (...g: [string, string | undefined, number?][]) => ({ ...read([]), coverage: g.map(([n, quotaGroup, quota = 1]) => ({ nameInTerms: n, mode: "quota", quota, quotaGroup, evidence: ev(Q) })) });
+    const coverFailed = (x: unknown, y: unknown) => failedOf(x, y, "coverage").length;
+    const zh = withGroups(["Boat A", "遊船"], ["Boat B", "遊船"], ["Bike A", "租車"], ["Bike B", "租車"]);
+    check("規則 8.16：群組名稱不同、成員一樣，不問", coverFailed(zh, withGroups(["Boat A", "cruise"], ["Boat B", "cruise"], ["Bike A", "bike"], ["Bike B", "bike"])) === 0);
+    check("規則 8.16：一次分兩組、一次合成一組，照樣問", coverFailed(zh, withGroups(["Boat A", "any"], ["Boat B", "any"], ["Bike A", "any"], ["Bike B", "any"])) > 0);
+    check("規則 8.16：一次有群組、一次沒有，照樣問", coverFailed(zh, withGroups(["Boat A", undefined], ["Boat B", undefined], ["Bike A", "bike"], ["Bike B", "bike"])) > 0);
+    check("規則 8.16：整張票只有一個名額池，一次沒寫組名、一次寫成一組，不問", coverFailed(withGroups(["Boat A", undefined, 5], ["Bike A", undefined, 5]), withGroups(["Boat A", "any 5", 5], ["Bike A", "any 5", 5])) === 0);
+    check("規則 8.16：名額數不同，照樣問", coverFailed(zh, withGroups(["Boat A", "cruise", 2], ["Boat B", "cruise", 2], ["Bike A", "bike"], ["Bike B", "bike"])) > 0);
+
+    // 規則 8.17：折扣一次放涵蓋、一次放優惠
+    const cut = (quote: string, value = 20) => ({ ...read([]), coverage: [{ mode: "discount", discount: { kind: "percent", value }, nameInTerms: "Toy Museum", conditions: [], evidence: ev(quote) }] });
+    const asPerk = (quote: string, value = 20, note?: string) => ({ ...read([]), perks: [{ nameInTerms: "Toy Museum", offer: { kind: "percent", value }, note, evidence: ev(quote) }] });
+    const src17 = new Map<string, string | null>([["t", norm(`${page} Toy Museum -20% Toy Museum -20% (Entry from 14h) Toy Museum 20% Discount`)]]);
+    const cov17 = (x: unknown, y: unknown) => checkUnits(x, y, src17, ITEMS).filter(u => u.field === "coverage");
+    check("規則 8.17：折數一樣、官網同一行寫明，不問而且算錢（哪一次放優惠欄都一樣）", [cov17(asPerk("Toy Museum -20%"), cut("Toy Museum -20%")), cov17(cut("Toy Museum 20% Discount"), asPerk("Toy Museum -20%", 20, "出示 City Card 打折"))].every(us => us.length === 1 && us[0].passed));
+    check("規則 8.17：官網那一行有條件，只提示：不問、也不加進算錢的折扣", cov17(asPerk("Toy Museum -20% (Entry from 14h)"), cut("Toy Museum -20% (Entry from 14h)")).length === 0);
+    check("規則 8.17：讀的人註明了條件，只提示", cov17(asPerk("Toy Museum -20%", 20, "限平日"), cut("Toy Museum -20%")).length === 0);
+    check("規則 8.17：折數不一樣、另一次完全沒有，照樣問", cov17(asPerk("Toy Museum -20%", 30), cut("Toy Museum -20%")).some(u => !u.passed) && cov17(read([]), cut("Toy Museum -20%")).some(u => !u.passed));
+    const shown = resolveCoverageMatches([{ ...DSP24_FIXTURE, coverage: [], perks: [] }].map(x => ({ ...x,
+      coverage: ["景福宮", "Nowhere Cafe"].map(nameInTerms => ({ mode: "discount" as const, discount: { kind: "percent" as const, value: 20 }, nameInTerms, conditions: [], evidence: [], ...(nameInTerms === "景福宮" ? { match: { ticketId: "t_x", method: "manual" as const } } : {}) })),
+      perks: ["景福宮", "Nowhere Cafe"].map(nameInTerms => ({ nameInTerms, offer: { kind: "percent" as const, value: 20 }, evidence: [] })) })) as unknown as Parameters<typeof resolveCoverageMatches>[0], [])[0];
+    check("規則 8.17：對得到景點的折扣算錢後，不再列在優惠提示；餐廳對不到，留在提示", shown.perks?.map(k => k.nameInTerms).join() === "Nowhere Cafe");
+    check("規則 8.17：引文在官方頁找不到，照樣問", cov17(asPerk("Moon Palace Toy Museum -20%"), { ...cut("Toy Museum -20%"), coverage: [{ mode: "discount", discount: { kind: "percent", value: 20 }, nameInTerms: "Moon Palace", conditions: [], evidence: ev("Moon Palace -20%") }] }).some(u => !u.passed));
+
+    // 規則 8.12：其中一次沒寫業者
+    const noOp = { ...rule(stops("Lakeside"), Q), operators: undefined };
+    const one = failedOf(read([noOp]), read([rule(all, Q)]), "rules");
+    check("規則 8.12：同一句原文，一次沒寫業者，併成一題、兩種讀法都列、還是不確定", one.length === 1 && one[0].reasons.some(r => r.includes("另一次寫成")) && finalOf(one[0], "yes") !== "算進排名");
+
+    // 效期：第 1 次讀到 v1、第 2 次讀到 v2，引文 quote，票名 name；回傳效期那一條
+    const validity = (v1: unknown, v2: unknown, quote: string, name?: string) => {
+      const texts = new Map<string, string | null>([["t", norm(quote + " Adult ticket 20")]]);
+      const one = (v: unknown) => { const r = read([]); return { ...r, validity: v, fieldEvidence: { ...r.fieldEvidence, validity: ev(quote) } }; };
+      return checkUnits(one(v1), one(v2), texts, ITEMS, name).find(u => u.field === "validity")!;
+    };
+    const cons = (days: number) => ({ type: "consecutive_days", days }), cal = (days: number) => ({ type: "calendar_days", days });
+    check("規則 8.13：連續 30 天和 30 個日曆日算一致", validity(cons(30), cal(30), "Valid for 30 days").passed);
+    check("規則 8.13：天數不同、或跟 30 小時比，算不一致", !validity(cons(30), cal(31), "Valid for 30 or 31 days").passed && !validity(cons(30), { type: "continuous_hours", hours: 30 }, "Valid for 30 days").passed);
+    check("規則 8.13：引文沒寫天數、票名寫了同樣天數，算有依據", validity(cons(7), cons(7), "Valid on consecutive days", "City Pass 7 days").passed);
+    check("規則 8.13：票名的天數對不上（7 對 17、5），或票名的數字不是天數，照樣問", [["City Pass 17 days", 7], ["City Pass 5 days", 7], ["City Pass 7 choice", 7], ["City Pass", 7]].every(([n, d]) => !validity(cons(d as number), cons(d as number), "Valid on consecutive days", n as string).passed));
+    const month = { type: "flexible_days", days: 3, withinDays: 28 };
+    check("規則 8.13：條款寫一個月、換成 28 天，AI 說原文沒寫 28 天也採用", finalOf(validity(cons(28), cons(28), "Valid for one month"), "no") === "算進排名" && finalOf(validity(month, month, "3 days within 1 month"), "no") === "算進排名");
+    check("規則 8.13：寫 11 個月卻讀成 28 天、寫一個月卻讀成 59 天，照樣問", finalOf(validity(cons(28), cons(28), "Valid for 11 months"), "no") !== "算進排名" && finalOf(validity(cons(59), cons(59), "Valid for one month"), "no") !== "算進排名");
+    check("規則 8.13：不是月份換算的，AI 說不支持照樣問", finalOf(validity(cons(30), cons(30), "Valid for 30 days"), "no") !== "算進排名");
+  }
+
   console.log("\n程式審查 2026-12-12 第二批：每人每天上限、管理者登入、放行規則、防呆［規則 1.13, 6.3］");
   {
     const req = (ip: string, cookie?: string) => new Request("https://example.com/", { headers: { "x-forwarded-for": ip, ...(cookie ? { cookie } : {}) } });
@@ -3655,7 +3776,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const fareOf = (transitFare: { units?: string; nanos?: number }) => toLegOptions([{ duration: "600s", travelAdvisory: { transitFare }, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: "600s", transitDetails: { transitLine: { name: "Verde", agencies: [{ name: "Metropolitano de Lisboa" }], vehicle: { type: "SUBWAY" } } } }] }] }])[0]?.fare;
     check("Google 票價的小數要讀進來：€1.90 不是 €1、€0.50 不會不見、整數照舊", fareOf({ units: "1", nanos: 900000000 }) === 1.9 && fareOf({ nanos: 500000000 }) === 0.5 && fareOf({ units: "1550" }) === 1550, String(fareOf({ units: "1", nanos: 900000000 })));
   }
-  console.log("\n金澤（含加賀、能登、高岡、富山、五箇山・白川鄉，2026-12-30 接上：通票 23 張對話讀兩次＋手寫 5 張、景點官方價）［規則 8.6］");
+  console.log("\n金澤（含加賀、能登、高岡、富山、五箇山・白川鄉，2026-12-30 接上：通票 23 張對話讀兩次＋手寫 8 張、景點官方價）［規則 8.6］");
   {
     const z = getMockData("kanazawa");
     check("金澤是日圓、NAVITIME 路線、國家 JP、不帶 MOCK_DATA", z.locationInfo.currencyCode === "JPY" && z.locationInfo.routeProvider === "navitime" && z.locationInfo.countryCode === "JP" && !z.meta.flags.includes("MOCK_DATA"));
@@ -3663,7 +3784,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("兼六園、小松機場、和倉溫泉、高岡、富山、白川鄉都歸到金澤；高山還是名古屋高山",
       [[36.5621, 136.6625], [36.4023, 136.413], [37.0747, 136.9259], [36.7412, 137.0152], [36.7013, 137.2131], [36.2614, 136.9077]].every(([lat, lng]) => findRegion({ lat, lng })?.key === "kanazawa") && findRegion({ lat: 36.141, lng: 137.251 })?.key === "nagoya");
     const own = z.passes.filter(p => /^pass_\w+_KNZ_/.test(p.id));
-    check("金澤自己的通票 28 張：23 張標 autocheck+session_read，5 張手寫", own.length === 28 && own.filter(p => p.review?.method === "autocheck+session_read").length === 23, String(own.length));
+    check("金澤自己的通票 31 張：23 張標 autocheck+session_read，8 張手寫", own.length === 31 && own.filter(p => p.review?.method === "autocheck+session_read").length === 23, String(own.length));
     const price = (k: string) => own.find(p => p.id.endsWith(`_KNZ_${k}`))?.price;
     check("價格：市內 ¥800、tabiwa ¥1,500、文化之森 ¥1,000、博物館 ¥520／830、兼六園＋1 ¥500、白川鄉 ¥4,000、Hokuriku Area Pass ¥7,000",
       [["CITY1", 800], ["TABIWA", 1500], ["BUNKA", 1000], ["MUS1", 520], ["MUS3", 830], ["KENPLUS1", 500], ["GOKASHIRA", 4000], ["HAP4", 7000]].every(([k, v]) => price(String(k)) === v));
@@ -3722,6 +3843,17 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("燈光巴士券只有週六能用：週二不會推薦", !run(only("LIGHTUP"), [{ dayIndex: 1, items: [] }], "2027-01-19", [leg("bus", "北陸鉄道", "金沢ライトアップバス", bus("金沢駅"), bus("広坂"), 300)]).results.some(r => r.components.some(c => c.type === "pass")));
     eq("IR 大聖寺～金澤 1 日券（週六）：金澤→松任→加賀溫泉 → ¥1,000", ride("IRDAI", [leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", knz, matsuto, 240), leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", matsuto, kaga, 680), leg("rail", "IRいしかわ鉄道", "IRいしかわ鉄道線", kaga, knz, 860)], "2027-01-23"), 1000);
     eq("奧能登自由券：能登鐵道涵蓋，巴士範圍官網沒列 → ¥1,000 先當自付", ride("OKUNOTO", [leg("rail", "のと鉄道", "のと鉄道七尾線", nanao, bus("穴水"), 850), leg("bus", "北鉄能登バス", "穴水輪島線", bus("穴水駅前"), bus("輪島駅前"), 1000)], "2027-01-20"), 4000);
+
+    // ── 北陸鐵道電車一日券（車資是示範數字，只驗涵蓋與日期）。2027-01-19 週二、01-23 週六、01-02 週六（石川線那張停用）──
+    const ishi = (fare: number, line = "北陸鉄道石川線") => leg("rail", "北陸鉄道", line, bus("野町"), bus("鶴来"), fare);
+    const asa = (fare: number, line = "北陸鉄道浅野川線") => leg("rail", "北陸鉄道", line, bus("北鉄金沢"), bus("内灘"), fare);
+    eq("北陸鐵道全線 1 日券（週二）：石川線、淺野川線都涵蓋，兩種路線寫法都對得到 → ¥1,100", ride("HOKUALL", [ishi(600), ishi(600, "石川線"), asa(400), asa(400, "浅野川線")], "2027-01-19"), 1100);
+    eq("北陸鐵道全線 1 日券不含巴士：同一家的周遊巴士 ¥220 另付 → ¥1,320", ride("HOKUALL", [ishi(600), ishi(600), leg("bus", "北陸鉄道", "城下まち金沢周遊バス", bus("金沢駅"), bus("橋場町"), 220)], "2027-01-19"), 1320);
+    eq("石川線週末券（週六）：石川線涵蓋，淺野川線 ¥400 另付 → ¥1,000", ride("HOKUISHI", [ishi(600), ishi(600), asa(400)], "2027-01-23"), 1000);
+    eq("淺野川線週末券（週六）：淺野川線涵蓋，石川線 ¥600 另付 → ¥1,100", ride("HOKUASA", [asa(400), asa(400), ishi(600)], "2027-01-23"), 1100);
+    check("兩張週末券平日不能用：週二不會推薦", ["HOKUISHI", "HOKUASA"].every(k => !run(only(k), [{ dayIndex: 1, items: [] }], "2027-01-19", [ishi(600), ishi(600), asa(400), asa(400)]).results.some(r => r.components.some(c => c.type === "pass"))));
+    const best = (k: string, legs: LegInput[], date: string) => run(only(k), [{ dayIndex: 1, items: [] }], date, legs).results.find(r => r.isBestValue)?.components.some(c => c.type === "pass");
+    eq("石川線週末券 12/31～1/3 停用：1/2（週六）不標最划算，1/23 才標；淺野川線那張 1/2 照常", [best("HOKUISHI", [ishi(600), ishi(600)], "2027-01-02"), best("HOKUISHI", [ishi(600), ishi(600)], "2027-01-23"), best("HOKUASA", [asa(400), asa(400)], "2027-01-02")], [false, true, true]);
 
     // ── NAVITIME 實際回傳的寫法（2026-12-30 查過）：公司名全形、JR 路線前面多「ＪＲ」、新幹線給車名、市電給系統名 ──
     const modeOf = (line: string) => toLegOptionsNavitime([{ sections: [{ type: "move", move: "local_train", time: 10, line_name: line, transport: { company: { name: "x" } } }] }])[0]?.steps[0].mode;
@@ -5017,6 +5149,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("倫敦 16 張通票（London Pass 8、Explorer 6、Uber Boat 2）、紐約 21 張", ldn.passes.filter(notIR).length === 16 && ny.passes.length === 21, `${ldn.passes.filter(notIR).length}/${ny.passes.length}`);
     const price = (id: string) => ny.passes.find(p => p.id === id)?.price;
     check("CityPASS 系列售價含每張 US$2 手續費：149→151、109→111、259→261", price("pass_ATT_NYC_CP") === 151 && price("pass_ATT_NYC_C3") === 111 && price("pass_ATT_NYC_CALL") === 261, `${price("pass_ATT_NYC_CP")}/${price("pass_ATT_NYC_C3")}/${price("pass_ATT_NYC_CALL")}`);
+    // 2026-12-30：原本每種標註都接同一句「標註期間就用不了」，「只有週末能用」變成「週末不能用」
+    const siteNotes = [...ny.passes, ...getMockData("london").passes].flatMap(p => p.coverage.flatMap(c => c.conditions.flatMap(x => x.kind === "other" ? [x.text] : [])));
+    check("Go City 標註的說明沒有寫反：Weekends only、Available until、Seasonal 不寫「標註期間就用不了」，Closed 照舊",
+      siteNotes.includes("官網標註「Weekends only」，只有週末能用") && !siteNotes.some(t => /「(Weekends only|Available until|Seasonal)/.test(t) && t.includes("標註期間")) && siteNotes.some(t => t.includes("「Closed") && t.includes("標註期間")));
     check("Go City 紐約沒有手續費：全包 1 天照官網價", ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price === 169, String(ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price));
     const lp3 = ldn.passes.find(p => p.id === "pass_ATT_LON_LP3")!;
     check("London Pass 3 天有 credits 上限 £670，每個景點有業者單買價", lp3.valueCap?.amount === 670 && lp3.coverage.every(c => typeof c.capPrice === "number"), String(lp3.valueCap?.amount));

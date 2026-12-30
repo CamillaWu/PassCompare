@@ -98,7 +98,7 @@ function main() {
           const a = { ...clone(rs[0]), __src: src }, b = { ...clone(rs[0]), __src: src };
           seed.apply(a); if (n === 2) seed.apply(b);
           s[how][1]++; s.tickets.add(key);
-          if (seed.caught(checkUnits(a, b, texts, ITEMS))) s[how][0]++;
+          if (seed.caught(checkUnits(a, b, texts, ITEMS, TICKETS[key].name))) s[how][0]++;
         }
       }
     }
