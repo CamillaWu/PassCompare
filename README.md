@@ -5,7 +5,7 @@
 
 **正式網站：** https://passcompare.vercel.app
 
-<!-- 截圖：1 月 NAVITIME 額度恢復後補上正式網站北海道 8 天範例的電腦版與手機版 -->
+<!-- 截圖：之後補上正式網站北海道 8 天範例的電腦版與手機版 -->
 <!-- ![北海道 8 天範例：比價結果](docs/images/result-desktop.png) -->
 <!-- ![手機版](docs/images/result-phone.png) -->
 
@@ -23,24 +23,36 @@
 
 ## 已上線的地區 · Live regions
 
-| 地區 | 通票 | 景點門票 | 路線與車資 |
+共 24 個地區、436 張通票、408 個景點（2026-12-31 從程式算）。同一種票的不同天數分開算；跨區的票（例如 JAPAN RAIL PASS、Interrail）每個能用的地區都列，總數只算一次。
+
+| 地區 | 通票 | 景點 | 路線與車資 |
 |---|---|---|---|
-| 北海道（札幌、函館、洞爺湖） | 8 張，AI 讀官方條款 | 官網價 | NAVITIME（日本大眾運輸） |
-| 奧地利（維也納、薩爾斯堡、哈修塔特，含德國國王湖一日遊） | 6 張，AI 讀官方條款 | 官網價，分季節 | Google Maps＋ÖBB／WESTbahn 官方票價 |
-| 釜山 | Visit Busan Pass 4 張，AI 讀官方條款 | 官網價 | Google Maps |
-| 香港 | Go City 13 張、Klook Pass 4 張、港鐵遊客一日通，共 18 張，AI 讀條款 | 官網價 | Google Maps |
-| 澳門 | Klook Pass 3 張，AI 讀條款（港幣標價，比價前換成澳門幣） | 官網價 | Google Maps |
-| 倫敦 | The London Pass 14 張，AI 讀條款（含 credits 上限）；Uber Boat 河船 2 張 | 官網價 | Google Maps＋TfL 感應卡每日／每週封頂（車站分區用 TfL 開放資料） |
-| 紐約 | Go City 18 張、CityPASS／C3／C-All 3 張（含每張 US$2 手續費），AI 讀條款 | 官網價 | Google Maps＋OMNY 首刷起 7 天封頂 |
-| 巴黎（含凡爾賽） | Paris Museum Pass 3 張、Paris City Pass Discover，AI 讀官方條款；Paris Visite 4 張、Navigo Jour 人工整理 | 官網價（非歐洲經濟區價），分季節 | Google Maps |
-| 阿姆斯特丹 | I amsterdam City Card 8 張、GVB 7 張、Amsterdam Travel Ticket／& Region 6 張，AI 讀官方條款 | 官網價（2027 價） | Google Maps |
-| 巴塞隆納 | Barcelona Card 系列 10 張、Articket、Hola Barcelona 4 張，AI 讀官方條款 | 官網價 | Google Maps |
-| 里斯本（含辛特拉、卡斯卡伊斯） | 24 小時交通票 3 張、Lisboa Card 3 張、辛特拉宮殿聯票 7 張等共 21 張，AI 讀官方條款（兩個模型各讀一次） | 官網價（辛特拉用 2027 價） | Google Maps |
+| 東京（含箱根、鎌倉、河口湖） | 33 張 | 83 個 | NAVITIME（日本大眾運輸） |
+| 關西（大阪、京都、奈良、神戶） | 35 張 | 16 個 | NAVITIME（日本大眾運輸） |
+| 北海道（札幌、函館、洞爺湖） | 12 張 | 23 個 | NAVITIME（日本大眾運輸） |
+| 福岡 | 19 張 | 12 個 | NAVITIME（日本大眾運輸） |
+| 熊本、阿蘇 | 16 張 | 3 個 | NAVITIME（日本大眾運輸） |
+| 名古屋、高山 | 15 張 | 8 個 | NAVITIME（日本大眾運輸） |
+| 金澤（含加賀、能登、高岡、富山、五箇山、白川鄉） | 36 張 | 55 個 | NAVITIME（日本大眾運輸） |
+| 沖繩 | 20 張 | 11 個 | NAVITIME（日本大眾運輸） |
+| 首爾 | 11 張 | 11 個 | Google Maps |
+| 釜山 | 8 張 | 9 個 | Google Maps |
+| 香港 | 18 張 | 6 個 | Google Maps |
+| 澳門 | 3 張 | 6 個 | Google Maps |
+| 奧地利（維也納、薩爾斯堡、哈修塔特） | 15 張 | 17 個 | Google Maps＋ÖBB／WESTbahn 官方票價 |
+| 德國（慕尼黑、新天鵝堡、柏林） | 37 張 | 21 個 | Google Maps |
+| 瑞士 | 26 張 | 7 個 | Google Maps |
+| 義大利（羅馬、佛羅倫斯、威尼斯） | 29 張 | 20 個 | Google Maps |
+| 巴黎（含凡爾賽） | 19 張 | 13 個 | Google Maps |
+| 倫敦 | 20 張 | 8 個 | Google Maps＋TfL 感應卡封頂 |
+| 阿姆斯特丹 | 30 張 | 9 個 | Google Maps |
+| 巴塞隆納 | 24 張 | 13 個 | Google Maps |
+| 里斯本（含辛特拉、卡斯卡伊斯） | 21 張 | 27 個 | Google Maps |
+| 布達佩斯 | 17 張 | 9 個 | Google Maps |
+| 布拉格 | 14 張 | 13 個 | Google Maps |
+| 紐約 | 21 張 | 8 個 | Google Maps＋OMNY 7 天封頂 |
 
-還在換成真資料的地區，畫面上會標明哪一部分還沒查證：
-
-- **首爾**：Discover Seoul Pass 3 張是 AI 讀官方條款、景點門票大多是官網價；交通卡還是人工整理
-- **東京、大阪**：景點門票是官網價；通票還是示範資料
+通票多半由 AI 讀官方條款產生、讀兩次核對；少數交通票是人工整理。門票是官網上的外國觀光客價。
 
 行程跨好幾個地區時（例如香港加澳門），每個地區各自比價；有通票同時能用在兩個地區，就合成一段、換成通票的貨幣再比。
 
@@ -50,7 +62,7 @@
  使用者貼上行程文字、截圖或 PDF
         │
         ▼
- ① AI 讀行程（Gemini）────────── 只負責把文字整理成「第幾天去哪裡」
+ ① AI 讀行程（Claude）────────── 只負責把文字整理成「第幾天去哪裡」
         │
         ▼
  ② 地點比對（Google Places）──── 對到景點、車站、飯店；對不到的標「未查價」，不亂猜
@@ -75,8 +87,8 @@
 
 | 工作 | 誰做 | 為什麼 |
 |---|---|---|
-| 讀通票條款（涵蓋範圍、效期、排除） | AI（Gemini） | 條款是非結構化的多語文件，這是 AI 擅長的 |
-| 讀使用者貼上的行程 | AI（Gemini） | 同上 |
+| 讀通票條款（涵蓋範圍、效期、排除） | AI（Claude，早期的票是 Gemini 讀的） | 條款是非結構化的多語文件，這是 AI 擅長的 |
+| 讀使用者貼上的行程 | AI（Claude，失敗時改用 Gemini） | 同上 |
 | 條款上的設施名稱對到哪個景點 | **規則**（`lib/algorithm/name-match.ts`） | 評測 F5 發現 AI 會把不同設施判成同一個（例如「綠色車廂」對「特等車廂」），所以拆成獨立一步，比對方法與結果都留下來 |
 | 比價計算 | **規則**（`lib/algorithm/pricing-engine.ts`） | 同樣的輸入一定得到同樣的結果，可以寫驗收題、可以追查每一塊錢 |
 
@@ -126,10 +138,10 @@ npm run acceptance           # 驗收題
 
 | 名稱 | 用途 |
 |---|---|
-| `GEMINI_API_KEY` | 讀行程、讀條款 |
-| `GEMINI_MODEL` | 讀行程用的模型 |
+| `GEMINI_API_KEY` | 讀行程的備用、讀條款 |
+| `GEMINI_MODEL` | 備用時讀行程的模型 |
 | `AI_PROVIDER` | 讀條款腳本用哪家 AI：`gemini`（預設）或 `claude`；只影響 `scripts/extract/`，網站本身不用 |
-| `ANTHROPIC_API_KEY`／`CLAUDE_MODEL`／`CLAUDE_EFFORT`／`CLAUDE_MAX_USD` | 讀條款改用 Claude 時的金鑰、模型（預設 Sonnet 5.5）、思考深度（預設 high）、每次執行花費上限（預設 US$2） |
+| `ANTHROPIC_API_KEY`／`CLAUDE_MODEL`／`CLAUDE_EFFORT`／`CLAUDE_MAX_USD` | `ANTHROPIC_API_KEY`：網站讀行程（沒設就改用 Gemini）、讀條款腳本。其他三個只給讀條款腳本用：模型（預設 Sonnet 5.5）、思考深度（預設 high）、每次執行花費上限（預設 US$2） |
 | `GOOGLE_MAPS_API_KEY` | 地點搜尋、路線 |
 | `RAPIDAPI` | NAVITIME（日本大眾運輸） |
 | `UPSTASH_REDIS_REST_URL`／`UPSTASH_REDIS_REST_TOKEN` | 用量計數與煞車（也接受 Vercel 的 `KV_REST_API_*`） |
@@ -160,7 +172,7 @@ npm run acceptance           # 驗收題
 我是 Camilla，產品經理。這是我學 AI 產品管理的實作專案：用 AI 協作，從問題定義做到正式上線。
 
 - **我負責**：定義問題與範圍、寫 PRD 與資料契約、做每一個產品決定（甲乙丙方案由我選）、設計驗收題與評測、決定哪些假設要先驗證、管成本
-- **AI 負責**：Claude Code 寫大部分的程式；Gemini 在產品裡讀條款與行程
+- **AI 負責**：Claude Code 寫大部分的程式；Claude 與 Gemini 在產品裡讀條款與行程
 - **我學到最多的地方**：AI 產品的關鍵不在「讓 AI 做更多」，而在劃清楚 AI 的邊界，並讓使用者看得到哪裡不確定
 
 ---
