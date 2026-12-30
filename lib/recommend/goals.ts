@@ -114,6 +114,28 @@ export function unpricedNote(r: ComparisonResult, data: SearchResults, legs: Leg
   return head + switchText(missing, switchTo, names, data, fmt);
 }
 
+const zhDate = (ymd: string) => { const [y, m, d] = ymd.split("-").map(Number); return `${y} 年 ${m} 月 ${d} 日`; };
+
+/**
+ * 沒填出發日時，方案裡的票最晚用到哪天（規則 4.26，決定 127，Camilla 選甲）。
+ * 為什麼要寫：引擎先當作在期限內出發，旅客晚於這天才去，這個買法就不成立。
+ * 只限週末的票不寫這句：那種方案不會被推薦，另有自己的警告
+ */
+export function lastDateNote(r: ComparisonResult, data: SearchResults, startDate?: string): string | undefined {
+  if (startDate) return undefined;
+  const ids = [...new Set(r.passWindows.map(w => w.passId))];
+  const limited = ids.flatMap(id => {
+    const v = data.passes.find(p => p.id === id)?.validity;
+    if (!v) return [];
+    if (v.type === "date_range") return [{ id, text: `只能在 ${zhDate(v.start)}到 ${zhDate(v.end)}之間用` }];
+    return v.lastDate ? [{ id, text: `最晚用到 ${zhDate(v.lastDate)}` }] : [];
+  });
+  if (!limited.length) return undefined;
+  // 只買一張票時上面就是票名，不用再寫一次
+  const names = limited.map(l => `${ids.length === 1 ? "這張票" : passName(data, l.id)}${l.text}`).join("；");
+  return `${names}。${limited.some(l => l.text.startsWith("只能")) ? "不在這段時間出發" : "之後才出發"}，結果會不同。`;
+}
+
 /** 正在看哪個方案：某個目標，或在比較表點了其他買法 */
 export interface PlanView { goal: GoalKey; picked: string | null }
 

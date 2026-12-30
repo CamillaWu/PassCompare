@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Maximize2, Ticket } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Maximize2, Ticket } from "lucide-react";
 import type { ComparisonResult, CompareResponse, LegInput, SearchResults } from "@/lib/types/schema";
 import { cn } from "@/lib/utils";
-import { BASELINE_ID, cardLabel, comparable, compareWithCheap, explain, GOAL_LABEL, isBaseline, liveFareNote, otherPlans, paidText, passName, pickGoals, planCards, singleText, totalText, unpricedNote, viewedPlan, type GoalKey, type PlanView } from "@/lib/recommend/goals";
+import { BASELINE_ID, cardLabel, comparable, compareWithCheap, explain, GOAL_LABEL, isBaseline, lastDateNote, liveFareNote, otherPlans, paidText, passName, pickGoals, planCards, singleText, totalText, unpricedNote, viewedPlan, type GoalKey, type PlanView } from "@/lib/recommend/goals";
 import { dailyLegKeys } from "@/lib/recommend/leg-view";
 import { LegLine, type LegViewShown } from "@/components/features/legs/leg-choice";
 import { ComparisonTable, PassPurchase } from "./comparison-table";
@@ -28,6 +28,8 @@ export interface SegmentResult {
   response: CompareResponse;
   /** 這次比價用的路段：要寫出哪幾段車票查不到票價 */
   legs: LegInput[];
+  /** 這次比價用的出發日。沒填時，有最晚使用日的票要提醒（規則 4.26） */
+  startDate?: string;
   /** 最省時間、折衷、你選的還在算 */
   partial: boolean;
 }
@@ -36,6 +38,8 @@ interface ViewProps {
   /** 正在看哪個方案。放在外面：行程欄要亮這個方案搭的車（決定 104） */
   view?: PlanView;
   onView: (v: PlanView) => void;
+  /** 在提醒旁邊直接填出發日（規則 4.26） */
+  onStartDate: (date: string) => void;
 }
 
 interface Props extends ViewProps {
@@ -49,7 +53,7 @@ interface Props extends ViewProps {
 /** 完整比較表每一列標的目標 */
 const GOALS: GoalKey[] = ["custom", "cheap", "balanced", "fast", "simple"];
 
-function goalState(segment: SegmentResult, { view, onView }: ViewProps) {
+function goalState(segment: SegmentResult, { view, onView }: Pick<ViewProps, "view" | "onView">) {
   const results = segment.response.comparisonResults;
   const goals = pickGoals(results, segment.response.alternatives);
   if (!goals) return null;
@@ -158,16 +162,37 @@ function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }:
   );
 }
 
+/** 「填出發日」按鈕：日期框透明疊在按鈕上，跟行程欄的出發日同一個做法（iPhone 的日期框是一片空白，直接放看不懂） */
+function StartDateButton({ onPick }: { onPick: (date: string) => void }) {
+  // 選好、離開日期框才送出：用鍵盤打年份時，中途的「0002 年」也會觸發 change，直接送出整塊提醒會消失、打不完
+  const [draft, setDraft] = useState("");
+  const commit = (v: string) => { if (v >= "2000-01-01") onPick(v); };
+  const typing = useRef(false);
+  return (
+    <label className="relative mt-2 mb-0.5 inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-white px-3 py-1 font-semibold text-teal-700 focus-within:ring-2 focus-within:ring-teal-600">
+      <CalendarDays className="h-4 w-4" aria-hidden />填出發日
+      <input type="date" value={draft} max="9999-12-31" aria-label="填出發日"
+        onKeyDown={() => { typing.current = true; }}
+        onChange={e => { setDraft(e.target.value); if (!typing.current) commit(e.target.value); }}
+        onBlur={() => commit(draft)}
+        onClick={e => { typing.current = false; try { e.currentTarget.showPicker?.(); } catch { /* 不給開就算了，還是可以打字 */ } }}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+    </label>
+  );
+}
+
 /** 一個買法的結論與原因 */
-function PlanSummary({ plan, data, legs, fmt, cheapest, baseline, max, all }: {
-  plan: ComparisonResult; data: SearchResults; legs: LegInput[]; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number; all: ComparisonResult[];
+function PlanSummary({ plan, segment, onStartDate, fmt, cheapest, baseline, max, all }: {
+  plan: ComparisonResult; segment: SegmentResult; onStartDate: (date: string) => void; fmt: (n: number) => string; cheapest: ComparisonResult; baseline?: ComparisonResult; max?: number; all: ComparisonResult[];
 }) {
+  const { data, legs } = segment;
   // 指定搭哪種車的方案（最省時間、折衷、你選的）：主結果的「全部單買」搭的是別種車，拿來比省多少沒有意義，改跟最省錢比
   const swapped = plan.planId.includes("@");
   const reasons = explain(plan, data, fmt, swapped ? undefined : cheapest, swapped ? [] : all);
   const diff = baseline && comparable(baseline, plan) ? baseline.price_total - plan.price_total : 0;
   const missingFare = unpricedNote(plan, data, legs, fmt);
   const liveFare = liveFareNote(plan, data, legs, fmt);
+  const lastDate = lastDateNote(plan, data, segment.startDate);
   const title = isBaseline(plan) ? "全部單買" : plan.passWindows.map(w => passName(data, w.passId)).join("＋");
   return (
     <div>
@@ -176,6 +201,12 @@ function PlanSummary({ plan, data, legs, fmt, cheapest, baseline, max, all }: {
         總共 {totalText(plan, fmt)}
         {swapped ? `，跟最省錢比：${versusCheap(plan, cheapest, fmt)}` : plan.planId !== BASELINE_ID && (diff > 0 ? `，比全部單買省 ${fmt(diff)}` : diff < 0 ? `，比全部單買貴 ${fmt(-diff)}` : "")}
       </p>
+      {lastDate && (
+        <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">
+          <p>{lastDate}</p>
+          <StartDateButton onPick={onStartDate} />
+        </div>
+      )}
       {missingFare && <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900" suppressHydrationWarning>{missingFare}</p>}
       {liveFare && <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-700" suppressHydrationWarning>{liveFare}</p>}
       {plan.uncertainSavings ? <p className="text-sm text-amber-700 mt-0.5">有些路段不確定有沒有涵蓋，可能再省{plan.unpriced ? "車票錢" : ` ${fmt(plan.uncertainSavings)}`}</p> : null}
@@ -192,7 +223,7 @@ function PlanSummary({ plan, data, legs, fmt, cheapest, baseline, max, all }: {
 }
 
 /** 右欄的精簡版 */
-export function GoalResults({ segment, fmt, showName, onExpand, view, onView }: Props) {
+export function GoalResults({ segment, fmt, showName, onExpand, view, onView, onStartDate }: Props) {
   const results = segment.response.comparisonResults;
   const state = goalState(segment, { view, onView });
   if (!state) return null;
@@ -203,7 +234,7 @@ export function GoalResults({ segment, fmt, showName, onExpand, view, onView }: 
       {showName && <h3 className="text-base font-semibold text-slate-800">{segment.days}・{segment.name}</h3>}
       <GoalTabs goals={goals} goal={goal} picked={picked} baseline={baseline} data={segment.data} fmt={fmt} onPick={setGoal} partial={segment.partial} />
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <PlanSummary plan={plan} data={segment.data} legs={segment.legs} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} />
+        <PlanSummary plan={plan} segment={segment} onStartDate={onStartDate} fmt={fmt} cheapest={goals.cheap} baseline={baseline} max={3} all={results} />
         <button onClick={onExpand} className="mt-3 inline-flex items-center gap-1 text-base font-medium text-teal-700 hover:underline">
           <Maximize2 className="w-3.5 h-3.5" />看完整比較（每天的明細、其他買法）
         </button>
@@ -233,7 +264,7 @@ function laneLayout(rows: ComparisonResult[]): { lanes: (r: ComparisonResult) =>
 }
 
 /** 整個畫面寬度的完整比較 */
-export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyNote, onClose, inline, showName, view, onView, legViews, onPickOption }: ViewProps & {
+export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyNote, onClose, inline, showName, view, onView, onStartDate, legViews, onPickOption }: ViewProps & {
   /** 每段路搭哪班車、能換成什麼（規則 5.17）；跟行程欄同一份 */
   legViews: Record<string, LegViewShown>; onPickOption: (legKey: string, option: number) => void;
   segment: SegmentResult; fmt: (n: number) => string; onClose?: () => void;
@@ -409,7 +440,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
           <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-5">
               {picked && <p className="mb-2 text-sm text-teal-700">正在看其他買法・<button className="underline" onClick={() => setPicked(null)}>回到{GOAL_LABEL[goal]}</button></p>}
-              <PlanSummary plan={plan} data={data} legs={segment.legs} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} />
+              <PlanSummary plan={plan} segment={segment} onStartDate={onStartDate} fmt={fmt} cheapest={goals.cheap} baseline={baseline} all={results} />
             </div>
             {passes.length > 0 && (
               <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">

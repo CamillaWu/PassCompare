@@ -171,8 +171,9 @@ export function applyRouteScopes(passes: Pass[]): { passes: Pass[]; problems: st
       const { certainty: _c, certaintyNote: _n, ...rest } = rules[fix.rule];
       const keys = fix.stations === undefined ? [] : Array.isArray(fix.stations) ? fix.stations : [fix.stations];
       const segs = keys.map(k => ROUTE_STATIONS[k]);
-      // 幾段共用的轉乘站（札幌、南千歲）只留一次
-      const stations = segs.flatMap(s => s.stations).filter((st, i, all) => all.findIndex(x => x.nameInTerms === st.nameInTerms) === i);
+      // 幾段共用的轉乘站（札幌、南千歲）只留一次。同名但座標不同的都留：東京站的京葉線月台離主站 400 公尺，
+      // 只留第一個的話，從東京站出發的車就對不到（2026-12-31 在瀏覽器看東京→輕井澤抓到）
+      const stations = segs.flatMap(s => s.stations).filter((st, i, all) => all.findIndex(x => x.nameInTerms === st.nameInTerms && x.lat === st.lat && x.lng === st.lng) === i);
       rules[fix.rule] = {
         ...rest,
         ...(fix.modes ? { modes: fix.modes } : {}),
