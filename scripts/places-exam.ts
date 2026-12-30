@@ -14,7 +14,7 @@
  *  - ①③ 文字搜尋只要 ID（免費，不佔網站每月的文字搜尋額度），再用 Place Details 拿名稱與座標（另一種計費，每月免費 5,000 次）
  *  - ② 含評論數的搜尋 1 次，走 places-lib 記在跟網站同一本帳
  *  - 不用 Gemini、Claude。存檔只存地點 ID（Google 條款），名稱只印在畫面上
- * 執行：npm run places-exam（要 .env.local）
+ * 執行：npm run places-exam（要 .env.local）；補考新加的景點：npm run places-exam -- --extra
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { getMockData } from "../lib/mock/data";
@@ -56,6 +56,19 @@ const GOLDEN: [string, string, string][] = [
   ["羅瑞塔教堂", "Loreta", "Pražská Loreta"],
 ];
 
+/**
+ * ① 的補考題：Camilla 2026-12-30 看過第一次結果之後才加的景點，只補考這幾個（--extra），原本的題目不重跑。
+ * 為什麼不整份重跑：看過分數再重跑，等於挑比較好的一次。她另外加的「聖維特主教座堂」跟聖維特大教堂是同一個地方，不重複算；
+ * 改掉的兩個中文寫法（老城廣場、泰恩教堂）跟 Google 回的名稱一樣，換上去會讓題目變簡單，照第一次的寫法計分
+ */
+const EXTRA: typeof GOLDEN = [
+  ["克萊門特學院", "Clementinum", "Klementinum"],
+  ["哈維爾市集", "Havel's Market", "Havelské tržiště"],
+  // 布拉格有兩座羅布科維茲宮（另一座是德國大使館），參考地點要指明城堡裡這座
+  ["洛克維茲宮", "Lobkowicz Palace", "Lobkowiczký palác Pražský hrad"],
+  ["西班牙會堂", "Spanish Synagogue", "Španělská synagoga"],
+];
+
 /** ③ 的標準答案：條款名稱 → 應該對上的景點。沒列出的＝不該對上任何景點 */
 const EXPECT: Record<string, string> = {
   "Prague Castle": "attr_PRG_001",
@@ -84,6 +97,7 @@ function checkPaper() {
 
 async function main() {
   checkPaper();
+  const extra = process.argv.includes("--extra");
   if (process.argv.includes("--paper")) {
     console.log(`① ${GOLDEN.length} 個景點 × 中英文＝${GOLDEN.length * 2} 題\n③ 條款名稱 ${terms.length} 個（該對上 ${Object.keys(EXPECT).length} 個）`);
     for (const t of terms) console.log(`  ${t} → ${attractions.find(a => a.id === EXPECT[t])?.name ?? "（不該對上）"}`);
@@ -115,7 +129,7 @@ async function main() {
   console.log("| 景點 | 參考地點（捷克文） | 中文第一筆 | 英文第一筆 |\n|---|---|---|---|");
   const search: { query: string; lang: string; refId: string; placeId: string | null; result: string }[] = [];
   const goldIds = new Set<string>();
-  for (const [zh, en, cs] of GOLDEN) {
+  for (const [zh, en, cs] of extra ? EXTRA : GOLDEN) {
     const refId = await firstId(`${cs}, Praha`, "cs");
     if (!refId) throw new Error(`${zh} 的參考地點找不到，先修考卷`);
     goldIds.add(refId);
@@ -134,6 +148,14 @@ async function main() {
   }
   const n = (r: string) => search.filter(s => s.result === r).length;
   console.log(`\n① 第一筆正確 ${n("✅")}/${search.length}；另有 ${n("？")} 筆「？」要人看（門檻 90%）`);
+
+  const save = (name: string, body: object) => {
+    mkdirSync(".places-runs", { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    writeFileSync(`.places-runs/${name}-${REGION}-${stamp}.json`, JSON.stringify(body, null, 2));
+  };
+  // 補考只考 ①，② ③ 的題目沒變，不重跑
+  if (extra) { save("exam-extra", { search }); return; }
 
   // ② 熱門前 10：排除住宿、依評論數（跟薩爾斯堡同一個量法）
   const LODGING = /lodging|hotel|inn|hostel|guest_house|bed_and_breakfast/;
@@ -170,9 +192,7 @@ async function main() {
   console.log(`\n③ 合計 ${ok(match)}（門檻 90%）；該對上的 ${ok(pos)}、不該對上的 ${ok(neg)}`);
   console.log(`Place Details ${detailCalls} 次（每月免費 5,000）`);
 
-  mkdirSync(".places-runs", { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  writeFileSync(`.places-runs/exam-${REGION}-${stamp}.json`, JSON.stringify({ search, top10: top.map(p => p.id), match }, null, 2));
+  save("exam", { search, top10: top.map(p => p.id), match });
 }
 
 main().catch(e => { console.error(String(e)); process.exit(1); });
