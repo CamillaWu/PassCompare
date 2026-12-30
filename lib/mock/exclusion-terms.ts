@@ -40,6 +40,12 @@ const FIXES: Record<string, TermFix[]> = {
   pass_RAIL_JRP7: [{ base: "NOZOMI and MIZUHO", terms: ["のぞみ", "みずほ"] }],
   // 東海道新幹線整條不能搭；京都、新大阪又都在在來線的站清單上，不擋的話京都→新大阪搭新幹線會算成免費
   pass_RAIL_TAKAYAMA_HOKURIKU: [{ base: "The Tokaido Shinkansen between Kyoto – Shin-Osaka station", terms: ["東海道新幹線", "のぞみ", "ひかり", "こだま"] }],
+  // 北海道新幹線只有はやぶさ、はやて。路線資料只給車名「はやぶさ」，2026-12-31 用 NAVITIME 查過
+  ...Object.fromEntries(["pass_RAIL_HOKKAIDO5", "pass_RAIL_HOKKAIDO7", "pass_RAIL_HOKKAIDO10"].map(id => [id, [
+    { base: "Hokkaido Shinkansen", terms: ["北海道新幹線", "はやぶさ", "はやて"] },
+  ]])),
+  // 東京～大宮只有這兩種車要另買特急券；やまびこ、とき、あさま含在票裡，不列
+  pass_RAIL_JRW_ARCH7: [{ base: "HAYABUSA", terms: ["はやぶさ"] }, { base: "KOMACHI", terms: ["こまち"] }],
   // ---- 關西 ----
   pass_RAIL_KSI_JRMINI: [{ base: "Limited Express", terms: ["特急", ...JR_WEST_TRAINS] }],
   ...Object.fromEntries(["pass_TRN_KSI_KRP1", "pass_TRN_KSI_KRP2", "pass_TRN_KSI_KRP5", "pass_TRN_KSI_KRP5P"].map(id => [id, [
@@ -70,6 +76,11 @@ const FIXES: Record<string, TermFix[]> = {
   pass_TRN_KGC_RAILBUS2: [{ base: "Highway Bus, Fujiyoshida City Community Bus (Town Sneaker), Umagaeshi Bus, and Mt.Fuji Climbing Bus", terms: ["高速バス", "タウンスニーカー", "馬返し", "富士登山バス", "富士スバルライン"] },
     // 2026-12-30 業者名補了「富士山麓電気鉄道」之後才對得到電車；特急券要另買（富士急行線官方公告：特急券は別途）
     { missing: { kind: "surcharge", note: "條款只寫不限次數搭車，特急要另買特急券", evidence: [{ sourceId: "fujikyurb", quote: "Unlimited rides for 2 days on all Fujikyuko lines and buses in the Mt. Fuji / Fuji Five Lakes area." }] }, terms: ["フジサン特急", "富士山ビュー特急", "富士回遊"] }],
+  // ---- 福岡 ----
+  // 名字比對分不出「にちりんシーガイア」（條款說可以搭），會一起當自付。寧可少算：同一段有ソニック，含在票裡，引擎會挑它
+  ...Object.fromEntries(["pass_RAIL_JRKYUSHU_NORTH3", "pass_RAIL_JRKYUSHU_NORTH5"].map(id => [id, [
+    { base: "NICHIRIN", terms: ["にちりん"] },
+  ]])),
   // ---- 熊本 ----
   pass_RAIL_KYU_S3: [
     { base: "SONIC", terms: ["ソニック"] },
