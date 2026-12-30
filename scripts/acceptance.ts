@@ -688,9 +688,9 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
   const shinagawa: St = ["品川駅", 35.6285, 139.7388], shibuya: St = ["渋谷駅", 35.6580, 139.7016], oita: St = ["大分駅", 33.2330, 131.6065], saiki: St = ["佐伯駅", 32.9720, 131.9060];
   const shinjuku: St = ["Shinjuku", 35.6912, 139.6997], machida: St = ["Machida", 35.5420, 139.4455], ueno: St = ["京成上野駅", 35.7113, 139.7735], funabashi: St = ["京成船橋駅", 35.7016, 139.9853];
   // 票價固定 1,000：只看這段算免費（0）還是自付（1,000）。票完全用不到時方案不會列出來，也是自付
-  const paid = (region: string, passId: string, op: string, line: string, a: St, b: St) => {
+  const paid = (region: string, passId: string, op: string, line: string, a: St, b: St, mode: LegInput["options"][number]["steps"][number]["mode"] = "rail") => {
     const p = (x: St) => ({ name: x[0], lat: x[1], lng: x[2] });
-    const leg: LegInput = { dayIndex: 1, fromName: a[0], toName: b[0], status: "ok", from: p(a), to: p(b), options: [{ minutes: 60, fare: 1000, steps: [{ mode: "rail", operatorName: op, lineName: line, minutes: 60, fromStop: p(a), toStop: p(b) }] }] };
+    const leg: LegInput = { dayIndex: 1, fromName: a[0], toName: b[0], status: "ok", from: p(a), to: p(b), options: [{ minutes: 60, fare: 1000, steps: [{ mode, operatorName: op, lineName: line, minutes: 60, fromStop: p(a), toStop: p(b) }] }] };
     const d = getLiveData(region);
     const r = run({ ...d, passes: d.passes.filter(x => x.id === passId) }, [{ dayIndex: 1, items: [] }], undefined, [leg]).results.find(x => x.planId === `plan_${passId}`);
     return r ? r.components.find(c => c.name.startsWith("交通路段"))?.subtotal ?? 0 : 1000;
@@ -716,11 +716,76 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
     eq(`${id}：湘南新宿ライン`, paid("tokyo", id, "JR東日本", "ＪＲ湘南新宿ライン", shinagawa, shibuya), 0);
   }
   eq("JR 南九州：ソニック", paid("kumamoto", "pass_RAIL_KYU_S3", "JR九州", "ソニック", oita, saiki), 1000);
-  // 小田急、京成的日文業者名現在還對不上條款，整家都當自付；用條款上的業者名測，業者名補好以後才不會變成多算
+  // 條款上的業者名也要照樣擋得到（路線資料的日文名在下一段考）
   eq("箱根鎌倉 Pass：浪漫特快", paid("tokyo", "pass_TRN_HKN_KAMAKURA3", "Odakyu", "特急ロマンスカー", shinjuku, machida), 1000);
   eq("箱根鎌倉 Pass：小田急普通車", paid("tokyo", "pass_TRN_HKN_KAMAKURA3", "Odakyu", "小田急小田原線", shinjuku, machida), 0);
   eq("Greater Tokyo Pass：京成 Skyliner", paid("tokyo", "pass_TRN_TYO_GREATER5D", "京成電鐵株式會社", "京成スカイライナー", ueno, funabashi), 1000);
   eq("Greater Tokyo Pass：京成本線特急", paid("tokyo", "pass_TRN_TYO_GREATER5D", "京成電鐵株式會社", "京成本線特急", ueno, funabashi), 0);
+
+  // 2026-12-31：JR Pass 條款寫 NOZOMI，路線資料寫「のぞみ」，以前東京→新大阪算成 ¥0
+  const tokyoSt: St = ["東京駅", 35.6812, 139.7671], shinosaka: St = ["新大阪駅", 34.7334, 135.5002], hakata: St = ["博多駅", 33.5897, 130.4207], kyoto: St = ["京都駅", 34.9858, 135.7588];
+  for (const region of ["tokyo", "nagoya", "kansai"]) {
+    eq(`JR Pass（${region}）：のぞみ`, paid(region, "pass_RAIL_JRP7", "ＪＲ東海", "のぞみ", tokyoSt, shinosaka), 1000);
+    eq(`JR Pass（${region}）：ひかり`, paid(region, "pass_RAIL_JRP7", "ＪＲ東海", "ひかり", tokyoSt, shinosaka), 0);
+  }
+  eq("JR Pass：みずほ", paid("kansai", "pass_RAIL_JRP7", "ＪＲ西日本", "みずほ", shinosaka, hakata), 1000);
+  eq("JR Pass：さくら", paid("kansai", "pass_RAIL_JRP7", "ＪＲ西日本", "さくら", shinosaka, hakata), 0);
+
+  // NAVITIME 實際的寫法（2026-12-31 實查 5 段）：車名後面帶「（東海道）」，同一段會同時給 Nozomi 與 Hikari。
+  // 有 JR Pass 就挑得到 Hikari，不會因為 Nozomi 最快就整段自付
+  {
+    const p = (x: St) => ({ name: x[0], lat: x[1], lng: x[2] });
+    const ride = (line: string, minutes: number) => ({ minutes, fare: 14000, steps: [{ mode: "rail" as const, operatorName: "ＪＲ東海", lineName: line, minutes, fromStop: p(tokyoSt), toStop: p(shinosaka) }] });
+    const leg: LegInput = { dayIndex: 1, fromName: "東京", toName: "新大阪", status: "ok", from: p(tokyoSt), to: p(shinosaka), options: [ride("のぞみ（東海道）", 160), ride("ひかり（東海道）", 180)] };
+    const d = getLiveData("tokyo");
+    const plan = run({ ...d, passes: d.passes.filter(x => x.id === "pass_RAIL_JRP7") }, [{ dayIndex: 1, items: [] }], undefined, [leg]).results.find(x => x.planId === "plan_pass_RAIL_JRP7");
+    check("JR Pass：Nozomi 與 Hikari 都查得到時，改搭 Hikari、只付票錢", plan?.price_total === 50000, `得到 ${plan?.price_total}`);
+    check("JR Pass：畫面寫的是 Hikari，不是 Nozomi", JSON.stringify(plan).includes("ひかり") && !JSON.stringify(plan).includes("のぞみ"));
+  }
+
+  // 反過來：公司名對不上，能搭的車被算成自付
+  const odawara: St = ["小田原駅", 35.2564, 139.1553], yumoto: St = ["箱根湯本駅", 35.2333, 139.1036], gora: St = ["強羅駅", 35.2506, 139.0478], sounzan: St = ["早雲山駅", 35.2468, 139.0407], enoshima: St = ["片瀬江ノ島駅", 35.3092, 139.4833];
+  const sjk: St = ["新宿駅", 35.6912, 139.6997], togendai: St = ["桃源台駅", 35.2387, 138.9954], asakusa: St = ["浅草駅", 35.7107, 139.7976], yokohama: St = ["横浜駅", 35.4657, 139.6223], motomachi: St = ["元町・中華街駅", 35.4425, 139.6506];
+  for (const id of ["pass_TRN_HKN_FREE_SJK2", "pass_TRN_HKN_FREE_SJK3", "pass_TRN_HKN_KAMAKURA3", "pass_TRN_KGC_FUJIHAKONE"]) {
+    eq(`${id}：小田急新宿→小田原急行`, paid("tokyo", id, "小田急電鉄", "小田急小田原線急行", sjk, odawara), 0);
+    eq(`${id}：浪漫特快はこね`, paid("tokyo", id, "小田急電鉄", "はこね", sjk, odawara), 1000);
+  }
+  for (const id of ["pass_TRN_HKN_FREE_SJK2", "pass_TRN_HKN_FREE_SJK3", "pass_TRN_HKN_FREE_ODW2", "pass_TRN_HKN_FREE_ODW3", "pass_TRN_HKN_KAMAKURA3", "pass_TRN_KGC_FUJIHAKONE"]) {
+    // 2024-04 合併前後的公司名都要認得
+    for (const op of ["箱根登山鉄道", "小田急箱根"]) eq(`${id}：登山電車（${op}）`, paid("tokyo", id, op, "箱根登山鉄道鉄道線", yumoto, gora), 0);
+    eq(`${id}：登山纜車（路線資料標 ropeway）`, paid("tokyo", id, "小田急箱根", "箱根登山ケーブルカー", gora, sounzan, "ropeway"), 0);
+    eq(`${id}：箱根空中纜車`, paid("tokyo", id, "箱根ロープウェイ", "箱根ロープウェイ", sounzan, togendai, "ropeway"), 0);
+  }
+  eq("小田原出發的箱根 Freepass：小田急", paid("tokyo", "pass_TRN_HKN_FREE_ODW2", "小田急電鉄", "小田急小田原線急行", sjk, odawara), 1000);
+  eq("箱根 Freepass：小田急中途站（條款沒說能不能上下車）", paid("tokyo", "pass_TRN_HKN_FREE_SJK2", "小田急電鉄", "小田急小田原線急行", machida, odawara), 1000);
+  eq("江之島鎌倉（新宿出發）：小田急到片瀨江之島", paid("tokyo", "pass_TRN_KMK_ENO_SJK", "小田急電鉄", "小田急江ノ島線快速急行", sjk, enoshima), 0);
+  const gtp = "pass_TRN_TYO_GREATER5D";
+  eq("Greater Tokyo Pass：京成電鉄本線", paid("tokyo", gtp, "京成電鉄", "京成本線特急", ueno, funabashi), 0);
+  eq("Greater Tokyo Pass：京成電鉄 Skyliner", paid("tokyo", gtp, "京成電鉄", "スカイライナー", ueno, funabashi), 1000);
+  eq("Greater Tokyo Pass：小田急急行", paid("tokyo", gtp, "小田急電鉄", "小田急小田原線急行", sjk, machida), 0);
+  eq("Greater Tokyo Pass：小田急浪漫特快", paid("tokyo", gtp, "小田急電鉄", "はこね", sjk, machida), 1000);
+  eq("Greater Tokyo Pass：地鐵銀座線（路線資料標 subway）", paid("tokyo", gtp, "東京メトロ", "東京メトロ銀座線", asakusa, shibuya, "subway"), 0);
+  for (const [op, line] of [["京王電鉄", "京王線特急"], ["京急電鉄", "京急本線快特"], ["相模鉄道", "相鉄本線"], ["西武鉄道", "西武新宿線急行"], ["東急電鉄", "東急東横線特急"], ["東京都交通局", "都営新宿線"], ["東武鉄道", "東武スカイツリーライン"], ["横浜市交通局", "横浜市営地下鉄ブルーライン"], ["ゆりかもめ", "ゆりかもめ"]])
+    eq(`Greater Tokyo Pass：${op}`, paid("tokyo", gtp, op, line, shibuya, sjk), 0);
+  // 實查到的寫法：東京 Metro 帶括號、機場直通車上的都營
+  eq("Greater Tokyo Pass：東京地下鉄（メトロ）", paid("tokyo", gtp, "東京地下鉄（メトロ）", "東京メトロ銀座線", ueno, asakusa, "subway"), 0);
+  eq("Greater Tokyo Pass：成田機場特急（京成）", paid("tokyo", gtp, "京成電鉄", "京成成田スカイアクセス線アクセス特急", asakusa, funabashi), 0);
+  // 這家名字併寫兩家公司，高砂～印旛日本醫大的北總站條款說不能用，分不出來就保守算自付
+  eq("Greater Tokyo Pass：北総鉄道/京成電鉄 併寫", paid("tokyo", gtp, "北総鉄道/京成電鉄(成田空港線)", "京成成田スカイアクセス線アクセス特急", asakusa, funabashi), 1000);
+  eq("Greater Tokyo Pass：港未來線", paid("tokyo", gtp, "横浜高速鉄道", "みなとみらい線", yokohama, motomachi), 0);
+  // 京急空港、羽田線也不能因此多算：JR、單軌電車、箱根登山電車不在這張票裡
+  for (const [op, line] of [["ＪＲ東日本", "ＪＲ山手線"], ["東京モノレール", "東京モノレール羽田空港線"], ["小田急箱根", "箱根登山鉄道鉄道線"]])
+    eq(`Greater Tokyo Pass：${op}`, paid("tokyo", gtp, op, line, shibuya, sjk), 1000);
+
+  const nagoyaSt: St = ["名古屋駅", 35.1709, 136.8815], takayama: St = ["高山駅", 36.1411, 137.2512], toyama: St = ["富山駅", 36.7013, 137.2133], kanazawaSt: St = ["金沢駅", 36.5780, 136.6478], tsuruga: St = ["敦賀駅", 35.6450, 136.0760];
+  const thp = (op: string, line: string, a: St, b: St) => paid("nagoya", "pass_RAIL_TAKAYAMA_HOKURIKU", op, line, a, b);
+  eq("高山北陸 Pass：ひだ 名古屋→高山", thp("ＪＲ東海", "ひだ", nagoyaSt, takayama), 0);
+  eq("高山北陸 Pass：ひだ 高山→富山", thp("ＪＲ東海", "ひだ", takayama, toyama), 0);
+  eq("高山北陸 Pass：つるぎ 富山→金澤", thp("ＪＲ西日本", "つるぎ", toyama, kanazawaSt), 0);
+  eq("高山北陸 Pass：サンダーバード 敦賀→大阪", thp("ＪＲ西日本", "サンダーバード", tsuruga, osaka), 0);
+  eq("高山北陸 Pass：はるか 京都→關西機場", thp("ＪＲ西日本", "はるか", kyoto, kix), 0);
+  for (const line of ["のぞみ", "ひかり", "こだま"]) eq(`高山北陸 Pass：${line} 京都→新大阪`, thp("ＪＲ東海", line, kyoto, shinosaka), 1000);
+  eq("高山北陸 Pass：名古屋→京都（條款沒有這段）", thp("ＪＲ東海", "ＪＲ東海道本線新快速", nagoyaSt, kyoto), 1000);
 
   const all = new Map(REGIONS.flatMap(r => getLiveData(r.key).passes).map(p => [p.id, p]));
   const lost = EXCLUSION_TERM_FIXES().filter(f => !all.get(f.passId)?.transportCoverage?.exclusions.some(e => e.nameInTerms === f.term));
@@ -3265,6 +3330,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const d = getLiveData("tokyo");
     // 2026-12-16 東京另外掛了早就讀好的大範圍 JR 通票（JR Pass、富士山靜岡 Mini），讀法不同，不算在這 28 張
     const wide = new Set(["pass_RAIL_JRP7", "pass_RAIL_FUJI_SHIZUOKA", "pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10", "pass_RAIL_JRW_ARCH7"]);
+    // 2026-12-30 河口湖纜車的 3 張官方套票是手寫的，另外驗
+    for (const id of ["pass_ATT_KGC_CRUISESET", "pass_TRN_KGC_LOOP2", "pass_TRN_KGC_RAILROPE"]) wide.add(id);
     const own = d.passes.filter(p => !wide.has(p.id));
     check("東京 28 張通票（27 張＋2026-12-30 鎌倉環境手形）都是對話讀、標 autocheck+session_read，不冒充 AI 核對", own.length === 28 && own.every(p => p.review?.method === "autocheck+session_read" && !p.rawTerms?.includes("AI 核對，")), JSON.stringify(own.filter(p => p.review?.method !== "autocheck+session_read").map(p => p.id)));
     // 售價照官網原文（2026-12-10 讀、12-11 抽樣稽核對過官網）
@@ -3315,6 +3382,39 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("鎌倉環境手形：查不到路線時，建長寺→報國寺（兩條巴士線，中間轉車）也提示可能再省；建長寺→江之島不提示", !!transfer.unsure && !outside.unsure, JSON.stringify([transfer, outside]));
       const nori = only(NORI, [hop("rail", "江ノ島電鉄", enodenKamakura, enoshima, 260), hop("bus", "江ノ電バス", eki, daibutsu, 230)]);
       check("江之電一日券：路線資料寫「江ノ島電鉄」也對得上，鎌倉→江之島涵蓋；江之電巴士不含（230 自付）", nori.paid === 230 && !nori.unsure, JSON.stringify(nori));
+    }
+    // 河口湖門票（2026-12-30）：單價是官網價，方案金額事先手算
+    {
+      const ids = ["ROPEWAY", "APPARE", "FUGAKU", "NARUSAWA", "FUJIYAMA_MUSEUM", "SWAN"].map(n => `tkt_KGC_${n}`);
+      const kgc = d.attractions.filter(a => a.id.startsWith("attr_KGC_"));
+      const tkt = (n: string) => kgc.flatMap(a => a.ticketOptions).find(t => t.id === `tkt_KGC_${n}`)?.price;
+      check("河口湖一帶 20 處門票：都是官方出處、座標都歸東京地區", kgc.length === 20 && kgc.every(a => a.ticketOptions.every(t => t.provenance.is_official) && findRegion(a.location!)?.key === "tokyo"), String(kgc.length));
+      check("河口湖官網價：纜車來回 ¥1,200、天晴 ¥1,000、富士急一日券 ¥6,000 起、風穴冰穴各 ¥350、根場 ¥500、白鳥之湖 ¥1,200", tkt("ROPEWAY") === 1200 && tkt("APPARE") === 1000 && tkt("FUJIQ") === 6000 && tkt("FUGAKU") === 350 && tkt("NARUSAWA") === 350 && tkt("NENBA") === 500 && tkt("SWAN") === 1200);
+      const mt = ["1", "2", "3"].map(n => d.passes.find(p => p.id === `pass_TRN_KGC_MTFUJI${n}`)!);
+      check("Mt.Fuji Pass 三種天數：6 處設施都對到門票，每處限 1 次", mt.every(p => JSON.stringify(p.coverage.map(c => c.match?.ticketId).sort()) === JSON.stringify([...ids].sort()) && p.coverage.every(c => c.conditions.some(k => k.kind === "once_per_pass"))), JSON.stringify(mt[0].coverage.map(c => [c.nameInTerms, c.match?.ticketId])));
+      const plan = (pid: string, days: string[][], legs?: LegInput[], date = "2027-04-06") => run({ ...d, passes: d.passes.filter(p => p.id === pid) }, days.map((items, i) => ({ dayIndex: i + 1, items: items.map(ticket) })), date, legs).results.find(r => r.planId === `plan_${pid}`);
+      const M1 = "pass_TRN_KGC_MTFUJI1", M2 = "pass_TRN_KGC_MTFUJI2", SET = "pass_ATT_KGC_CRUISESET", ROPE = "pass_TRN_KGC_RAILROPE";
+      // 1200+1000+350+350+500+1200＝4,600 < 7,500；套票 1,700＋其餘 2,400＝4,100
+      const all = run(d, [{ dayIndex: 1, items: ids.map(ticket) }], "2027-04-06").results;
+      check("6 處全去：單買 ¥4,600，纜車遊船套票 ¥4,100 最省，Mt.Fuji Pass ¥7,500 不划算", all.find(r => r.isBestValue)?.planId === `plan_${SET}` && all.find(r => r.isBestValue)?.price_total === 4100 && plan(M1, [ids])?.price_total === 7500, JSON.stringify(all.map(r => [r.planId, r.price_total, r.isBestValue])));
+      check("纜車＋遊船：套票 ¥1,700，比分開買 ¥2,200 便宜", plan(SET, [["tkt_KGC_ROPEWAY", "tkt_KGC_APPARE"]])?.price_total === 1700);
+      check("富士急樂園的 1 回券不當成一日暢玩券（同一天搭纜車）：Mt.Fuji Pass 7,500＋6,000＝13,500", plan(M1, [["tkt_KGC_ROPEWAY", "tkt_KGC_FUJIQ"]])?.price_total === 13500, String(plan(M1, [["tkt_KGC_ROPEWAY", "tkt_KGC_FUJIQ"]])?.price_total));
+      check("纜車搭兩天：2 日 Mt.Fuji Pass 只抵一次，10,200＋1,200＝11,400", plan(M2, [["tkt_KGC_ROPEWAY"], ["tkt_KGC_ROPEWAY"]])?.price_total === 11400, String(plan(M2, [["tkt_KGC_ROPEWAY"], ["tkt_KGC_ROPEWAY"]])?.price_total));
+      // 車資是假設的數字：大月→河口湖普通車 1,170，特急合計 1,570
+      const rail = (lineName: string, fare: number): LegInput => { const from = { name: "大月", lat: 35.6130, lng: 138.9427 }, to = { name: "河口湖", lat: 35.4986, lng: 138.7689 }; return { dayIndex: 1, fromName: "大月", toName: "河口湖", status: "ok", options: [{ minutes: 55, fare, steps: [{ mode: "rail", operatorName: "富士山麓電気鉄道", lineName, minutes: 55, fromStop: from, toStop: to }] }] }; };
+      const local = rail("富士急行線", 1170), express = rail("フジサン特急", 1570);
+      // 一點都沒省到的票引擎不列，所以每次都多放一段普通車
+      const paid = (pid: string, leg: LegInput) => plan(pid, [[]], [local, leg])?.components.find(c => c.name.startsWith("交通路段"))?.subtotal;
+      const railPasses = [M1, ROPE, "pass_TRN_KGC_RAILBUS2"];
+      check("富士急行線普通車：路線資料寫「富士山麓電気鉄道」，Mt.Fuji Pass、鐵路纜車套票、鐵路巴士 2 日券都涵蓋", railPasses.every(p => paid(p, local) === 0), JSON.stringify(railPasses.map(p => paid(p, local))));
+      check("富士急的特急要另買特急券：三張票都不當成免費", railPasses.every(p => paid(p, express) === 1570), JSON.stringify(railPasses.map(p => paid(p, express))));
+      // 纜車 1,200＋來回車資 2,340＝3,540 > 2,700
+      check("從大月來回加纜車：鐵路纜車套票 ¥2,700，分開買 ¥3,540", plan(ROPE, [["tkt_KGC_ROPEWAY"]], [local, { ...local }])?.price_total === 2700);
+      const bat = run(d, [{ dayIndex: 1, items: [ticket("tkt_KGC_BATCAVE")] }], "2027-02-01");
+      check("西湖蝙蝠洞 2 月休館：提醒當天不開放；4 月不提醒", !!bat.assumptions.some(a => a.key === "closed_on_day") && !run(d, [{ dayIndex: 1, items: [ticket("tkt_KGC_BATCAVE")] }], "2027-04-06").assumptions.some(a => a.key === "closed_on_day"));
+      const flower = (date: string) => run({ ...d, passes: [] }, [{ dayIndex: 1, items: [ticket("tkt_KGC_HANANOMIYAKO")] }], date).results[0].price_total;
+      check("花之都公園依季節：1 月免費、4/6 ¥360、7 月 ¥600", flower("2027-01-15") === 0 && flower("2027-04-06") === 360 && flower("2027-07-15") === 600, JSON.stringify(["2027-01-15", "2027-04-06", "2027-07-15"].map(flower)));
+      check("富士急樂園當整天，自己搜的也是；車站和飯店不算", defaultStayMinutes("富士急樂園 (Fuji-Q Highland)") === 480 && defaultStayMinutes("富士急ハイランド") === 480 && defaultStayMinutes("富士急ハイランド駅") === 90);
     }
     // 原文只寫「指定區域」的巴士、只寫「23 區內」的 JR：標不確定，引擎不算免費（CLAUDE.md 規則 3）
     const unclearOk = ["pass_TRN_KGC_MTFUJI1"].every(id => d.passes.find(p => p.id === id)!.transportCoverage!.rules.some(r => r.certainty === "unclear"));
@@ -4137,7 +4237,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const byName = (n: string) => ticket(italy.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id);
     check("站上景點用查到的建議時間：烏菲茲 2～3 小時取 2.5 小時，萬神殿 1 小時", stay(byName("烏菲茲")) === 150 && stay(byName("萬神殿")) === 60, `${stay(byName("烏菲茲"))} ${stay(byName("萬神殿"))}`);
     check("查不到建議時間的站上景點不硬填，照 90 分鐘", stay(byName("麥地奇禮拜堂")) === 90);
-    const allIds = new Set(REGIONS.flatMap(r => getMockData(r.key).attractions.map(a => a.id)));
+    const allIds = new Set(REGIONS.flatMap(r => getLiveData(r.key).attractions.map(a => a.id)));
     const bad = Object.entries(SITE_STAY_MINUTES).filter(([id, m]) => !allIds.has(id) || m % 30 !== 0 || m < 30 || m > 480);
     check("建議時間表每一筆都對得到站上的景點，而且是 30 分鐘到 8 小時、以半小時為單位", bad.length === 0, JSON.stringify(bad));
     // 自己搜的地點：看 Google 給的種類，只存級別

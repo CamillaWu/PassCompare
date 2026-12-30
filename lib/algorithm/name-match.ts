@@ -108,13 +108,24 @@ export function resolveCoverageMatches(passes: Pass[], attractions: Attraction[]
 const OPERATOR_GROUPS: Record<string, string[]> = {
   // 東京
   "東京メトロ": ["東京メトロ", "東京地下鉄", "Tokyo Metro", "東京Metro", "東京Metro地鐵", "東京地鐵", "東京メトロ地下鉄"],
-  "東京都交通局": ["東京都交通局", "都営", "都営地下鉄", "都營", "都營地鐵", "都營地下鐵", "東京都營地鐵", "Toei", "Toei Subway",
+  "東京都交通局": ["東京都交通局", "都営", "都営地下鉄", "都營", "都營交通", "都營地鐵", "都營地下鐵", "東京都營地鐵", "Toei", "Toei Subway",
     "Bureau of Transportation Tokyo Metropolitan Government", "都営バス", "都營巴士", "Toei Bus", "都電", "東京さくらトラム", "都電荒川線", "日暮里舎人ライナー"],
   "JR東日本": ["JR東日本", "東日本旅客鉄道", "JR East", "JR-EAST", "東日本旅客鐵道"],
   // 2026-12-16：SSNK 條款寫「JR-KYUSHU」，沒這筆時 JR 九州的路段一律被當成對不上業者（自付）
   "JR九州": ["JR九州", "九州旅客鉄道", "JR Kyushu", "JR-KYUSHU", "九州旅客鐵道"],
+  // 2026-12-31：箱根、江之島、Greater Tokyo 的條款寫「Odakyu」「京王電鐵株式會社」，路線資料給日文名，沒這幾組整家都算自付。
+  // 小田急箱根（2024-04 起由箱根登山鐵道、箱根空中纜車、箱根觀光船合併）是另一家公司：只含小田急電車的票不能搭，所以分開列
+  "小田急電鉄": ["小田急電鉄", "小田急", "小田急電鐵", "Odakyu", "Odakyu Line", "Odakyu Lines", "Odakyu Railway", "Odakyu Electric Railway"],
+  "小田急箱根": ["小田急箱根", "箱根登山鉄道", "箱根登山電車", "箱根登山ケーブルカー", "箱根ロープウェイ", "箱根観光船", "箱根海賊船",
+    "Hakone Tozan Train", "Hakone Tozan Railway", "Hakone Tozan Cable Car", "Hakone Ropeway", "Hakone Sightseeing Cruise"],
+  "京王電鉄": ["京王電鉄", "京王", "京王電鐵", "Keio", "Keio Corporation"],
+  "相模鉄道": ["相模鉄道", "相鉄", "相模鐵道", "相鐵", "Sotetsu", "Sagami Railway"],
+  "西武鉄道": ["西武鉄道", "西武", "西武鐵路", "西武鐵道", "Seibu", "Seibu Railway"],
+  "東急電鉄": ["東急電鉄", "東急", "東急電鐵", "Tokyu", "Tokyu Railways"],
+  "横浜高速鉄道": ["横浜高速鉄道", "横濱高速鐵路", "橫濱高速鐵道", "みなとみらい線", "Yokohama Minatomirai Railway"],
+  "横浜市交通局": ["横浜市交通局", "横浜市営地下鉄", "横濱市交通局", "橫濱市交通局", "Transportation Bureau, City of Yokohama", "Yokohama Municipal Subway"],
   "京成電鉄": ["京成電鉄", "京成電鐵", "京成", "Keisei", "Keisei Electric Railway"],
-  "京浜急行電鉄": ["京浜急行電鉄", "京急", "京急電鉄", "京濱急行", "Keikyu"],
+  "京浜急行電鉄": ["京浜急行電鉄", "京急", "京急電鉄", "京濱急行", "京濱急行電鐵", "Keikyu"],
   // 2026-12-30 鎌倉環境手形：江之電一日券條款寫「江ノ電」、路線資料寫「江ノ島電鉄」，互不包含，沒這筆一日券永遠對不上。
   // 電車跟巴士是不同公司，分兩組；京急巴士也不能併進「京急」電車那組
   "江ノ島電鉄": ["江ノ島電鉄", "江ノ電", "江之電", "江之島電鐵", "Enoden", "Enoden Line", "Enoshima Electric Railway", "Enoshima Electric Railway (Enoden)"],
@@ -125,6 +136,9 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   "東京臨海高速鉄道": ["東京臨海高速鉄道", "りんかい線", "Rinkai Line", "臨海線"],
   // 2026-12-16：JR EAST PASS 條款寫「Tobu Railway」，NAVITIME 回「東武鉄道」，沒這筆直通東武的特急一律對不上
   "東武鉄道": ["東武鉄道", "東武", "東武鐵道", "Tobu", "Tobu Railway"],
+  // 2026-12-30 河口湖：條款寫「富士急行線」「Fujikyu Railway」，路線資料是分家後的公司名「富士山麓電気鉄道」，互不包含。
+  // 只放電車，富士急巴士是另一家公司，不能併進來
+  "富士山麓電気鉄道": ["富士山麓電気鉄道", "富士急行", "富士急行線", "富士急行電車", "Fujikyu Railway", "Fujikyu Railway Line", "Fujikyuko", "Fujikyuko Line", "Fuji Sanroku Electric Railway"],
   // 關西（2026-12-11）：條款有英文、日文、中文寫法，NAVITIME 回公司正式名稱（函館市電回「函館市企業局交通部」那種）。
   // Osaka Metro 的正式名稱是「大阪市高速電気軌道」，市營巴士是「大阪シティバス」，兩家分開：只含地鐵的票不能對到巴士
   "大阪市高速電気軌道": ["大阪市高速電気軌道", "Osaka Metro", "大阪メトロ", "大阪地下鉄", "大阪市営地下鉄", "大阪地鐵", "大阪Metro"],
@@ -200,7 +214,9 @@ for (const [id, names] of Object.entries(OPERATOR_GROUPS)) for (const n of names
 /** 業者名對到對照表的哪一家；對不上回傳 undefined。結尾的「線」「全線」先去掉（「都營地鐵線」＝「都營地鐵」） */
 export function canonicalOperator(name: string): string | undefined {
   const n = normalizeName(name);
-  return operatorIndex.get(n) ?? operatorIndex.get(n.replace(/(全線|線)$/, ""));
+  // 官網常寫全名（京成電鐵株式會社、西武鐵路股份公司、Yurikamome Inc.），去掉公司種類再比，不用每家多列一種（2026-12-31）
+  const short = n.replace(/(株式會社|株式会社|股份公司|公司|inc\.?)$/, "");
+  return operatorIndex.get(n) ?? operatorIndex.get(n.replace(/(全線|線)$/, "")) ?? operatorIndex.get(short);
 }
 
 /**

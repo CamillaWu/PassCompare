@@ -21,7 +21,7 @@ export const STAY_RULE_TEXT = `熱門景點照網路上查到的建議時間，�
 const NOT_THE_PLACE = /站|駅|前\s*[（(]|station|飯店|酒店|旅館|ホテル|hotel|商店|store|\bshop|塔|タワー|tower|商場|購物|\bmall\b|citywalk/i;
 /** 半天的先比：「樂天世界水族館」是水族館，LEGOLAND Discovery Centre 是商場裡的室內館，都不是整座樂園 */
 const HALF_DAY = /動物園|動植物園|水族館|水族馆|水族園|海洋世界|marine world|legoland discovery|動物公園|\bzoo\b|aquarium|tiergarten|tierpark/i;
-const FULL_DAY = /迪士尼|ディズニー|disney|環球影城|ユニバーサル・?スタジオ|universal studios|樂天世界|lotte world|樂高樂園|legoland|海洋公園|ocean park|愛寶樂園|everland|歐洲主題樂園|europa-?park|主題樂園|遊樂園|theme park|amusement park|滑雪場|スキー場|ski resort/i;
+const FULL_DAY = /迪士尼|ディズニー|disney|環球影城|ユニバーサル・?スタジオ|universal studios|樂天世界|lotte world|樂高樂園|legoland|海洋公園|ocean park|愛寶樂園|everland|富士急樂園|富士急ハイランド|fuji-?q highland|歐洲主題樂園|europa-?park|主題樂園|遊樂園|theme park|amusement park|滑雪場|スキー場|ski resort/i;
 
 export function defaultStayMinutes(name: string | undefined, kind?: StayKind): number {
   if (!name || NOT_THE_PLACE.test(name)) return DEFAULT_STAY_MINUTES;
