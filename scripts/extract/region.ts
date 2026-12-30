@@ -2,7 +2,7 @@
  * 給地區找出有哪些票（F4 核心，第 ① 步：找票清單）
  *
  * 只給地區名，Gemini 搭 Google 搜尋列出這個地區可以用的通票，程式對照標準答案的「系列」算召回率。
- * 設計、標準答案、門檻見 vault：03 驗證/評測/【評測】比價王：給地區找出有哪些票
+ * 設計、標準答案、門檻見 vault：03 驗證/考題/【評測】比價王：給地區找出有哪些票
  *
  * 執行：npm run extract:region -- okinawa --runs=3          （要搜尋，只能付費；跑之前先報費用給 Camilla）
  *       npm run extract:region -- okinawa --runs=3 --split3 --platforms   第三輪：分三類問＋售票平台（每次 6 個請求）
