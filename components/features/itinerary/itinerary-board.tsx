@@ -3,11 +3,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp, Car, Footprints, MoreHorizontal, ChevronRight } from "lucide-react";
+import { AlertTriangle, CalendarDays, MapPin, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp, Car, Footprints, MoreHorizontal, ChevronRight } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
 import { EndpointSelect, QUIET_FIELD } from "./endpoint-select";
+import { closureOnDay, closureText, type PriceByDate } from "@/lib/algorithm/date-price";
 import { InfoTip } from "@/components/ui/info-tip";
 import { STAY_RULE_TEXT, stayLabel } from "@/lib/itinerary/stay";
 import { effectiveLodging, lastNightOf } from "@/lib/transport/legs";
@@ -66,11 +67,11 @@ interface ItineraryBoardProps {
 }
 
 /** price 是門票所在地區的貨幣（currency），沒換匯過的原價 */
-export interface TicketInfo { price: number; currency?: string; mapsUrl: string; officialUrl?: string; sourceUrl?: string; /** 景點名稱，寫「含在○○門票」用 */ attraction?: string }
+export interface TicketInfo { price: number; currency?: string; mapsUrl: string; officialUrl?: string; sourceUrl?: string; /** 景點名稱，寫「含在○○門票」用 */ attraction?: string; /** 休館日（規則 5.20） */ priceByDate?: PriceByDate }
 /** 門票價格、連結、金額格式往下傳到每個項目 */
 /** 每個項目估計待幾分鐘（規則 3.5）。沒給就不顯示 */
 const StayContext = createContext<((item: ItineraryItem) => number) | undefined>(undefined);
-const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; /** 同一張門票的第二個地點起，不另收（v3.39） */ free?: Map<string, FreeTicket>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
+const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; /** 同一張門票的第二個地點起，不另收（v3.39） */ free?: Map<string, FreeTicket>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string; /** 出發日，算那天休不休館用 */ startDate?: string }>({ info: {}, fmt: n => n.toLocaleString() });
 
 /** 項目的 Google Maps 連結：門票用景點，地點用名稱＋地點 ID */
 function useMapsUrl(item: ItineraryItem): string | undefined {
@@ -444,6 +445,10 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
   const stayOf = useContext(StayContext);
   const stay = stayOf && stayLabel(item, stayOf);
   const free = tinfo.free?.get(item.instanceId);
+  // 一張票含好幾處時（siteId），休館日記的是賣票那一處的，不套到別處
+  const startDate = tinfo.startDate;
+  const info = item.type === "ticket" && !item.siteId ? tinfo.info[item.refId] : undefined;
+  const closed = info && closureOnDay(info, startDate, dayIndex);
   const {
     attributes,
     listeners,
@@ -590,7 +595,15 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
       )}
 
       <div className="flex-1 min-w-0">
-        <ItemTitle item={item} name={itemName(item, ticketNames)} />
+        <div className="flex min-w-0 items-center gap-1.5">
+          <ItemTitle item={item} name={itemName(item, ticketNames)} />
+          {/* 那天休館只多一個三角形，點了才看說明（規則 5.20，2026-12-31 Camilla：不然會越塞越多東西） */}
+          {closed && startDate && (
+            <span className="inline-flex shrink-0" onPointerDown={e => e.stopPropagation()}>
+              <InfoTip label={closureText(closed, startDate, dayIndex)} align="left" trigger={<AlertTriangle aria-hidden className="h-4 w-4 text-amber-600" />}>{closureText(closed, startDate, dayIndex)}</InfoTip>
+            </span>
+          )}
+        </div>
         {item.pending ? (
           // 待確認（v3.11）：就地標黃，確認前不算進比價（2026-12-02 Camilla 選甲）
           <div className="text-sm text-amber-900" onPointerDown={e => e.stopPropagation()}>
@@ -1310,7 +1323,7 @@ export function ItineraryBoard({ stayOf, days, onRemoveItem, startDate, ticketNa
     <DayActionsContext.Provider value={actionsWithFold ? { ...actionsWithFold, dayCount: days.length } : undefined}>
     <ItemActionsContext.Provider value={itemActions ? { ...itemActions, money: customMoney ?? { symbol: currencySymbol, ...SAME } } : undefined}>
     <StayContext.Provider value={stayOf}>
-    <TicketInfoContext.Provider value={{ info: ticketInfo, free: freeTickets, fmt: formatPrice ?? (n => `${currencySymbol}${amountText(n)}`), fmtIn: formatPriceIn }}>
+    <TicketInfoContext.Provider value={{ info: ticketInfo, free: freeTickets, fmt: formatPrice ?? (n => `${currencySymbol}${amountText(n)}`), fmtIn: formatPriceIn, startDate: startDate || undefined }}>
     {/* 拿掉「Itinerary Plan／N 天」標題列（2026-12-02 Camilla 選丙：行程區太矮），天數移到上面 My Plan 那一列 */}
     {/* 手機不用卡片框（2026-12-07 Camilla：桌機用框分左右兩欄；手機一次只看一個分頁，框只是佔空間、把字擠窄） */}
     <Card className="lg:h-full flex flex-col gap-0 py-0 shadow-none rounded-none border-0 bg-transparent lg:rounded-xl lg:border lg:bg-white lg:border-slate-200/60">
