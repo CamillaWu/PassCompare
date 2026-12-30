@@ -188,6 +188,8 @@ export const TICKET_CLOSURES: Record<string, TicketClosure> = {
   tkt_FUS_HOHENSCHWANGAU: { closed: [...days("12-24", "12-25", "12-31", "01-01")], url: "https://www.hohenschwangau.de/", quote: "24. Dezember, 25. Dezember, 31. Dezember und 01. Januar" },
   tkt_FUS_NEUSCHWANSTEIN: { closed: [...days("12-24", "12-25", "12-31", "01-01")], url: "https://www.hohenschwangau.de/", quote: "24. Dezember, 25. Dezember, 31. Dezember und 01. Januar" },
   tkt_MUC_DEUTSCHES_MUSEUM: { closed: [...days("01-01", "05-01", "11-01", "12-24", "12-25", "12-31"), range("2027-02-09", "2027-02-09", "懺悔星期二休館"), range("2027-03-26", "2027-03-26", "耶穌受難日休館"), range("2027-11-10", "2027-11-10", "員工大會，展覽不開放")], url: "https://www.deutsches-museum.de/en/museum-island/visit/opening-hours", quote: "官網逐日列出，這裡只記日期，沒有逐字原文" },
+  tkt_SAINTE_CHAPELLE: { closed: [...days("01-01", "05-01", "12-25")], url: "https://www.sainte-chapelle.fr/en/visit/practical-information", quote: "Closed on 1 January, 1 May and 25 December." },
+  tkt_NAGOYA_CASTLE: { closed: [range("12-29", "01-01", "12/29～1/1 休園")], url: "https://www.nagoyajo.city.nagoya.jp/", quote: "12月29日～31日、1月1日（4日間）" },
 };
 
 /** 把休館日接到門票的價格表後面。門票自己已經寫的（海爾布倫宮冬季休館）放前面，照留 */
