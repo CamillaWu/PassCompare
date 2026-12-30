@@ -39,6 +39,15 @@ export interface LegView {
   choices: { option: number; goals: GoalKey[] }[];
 }
 
+/**
+ * 行程欄的短標籤（決定 130，2026-12-31 Camilla 選乙）：每段重複完整票名太搶眼，票名收進氣泡。
+ * 還要補錢的（打折票、劃位費）不能寫「已含」，不然會以為不用再付；兩種都適用，所以寫「另付」不寫「有折扣」
+ */
+export function coveredText(view: Pick<LegView, "coveredBy" | "paid">): string | undefined {
+  if (!view.coveredBy.length) return undefined;
+  return (view.paid ?? 0) > 0 ? "用通票，另付" : "通票已含";
+}
+
 /** 路段的鍵。同一天同樣的起訖可能走兩次（五稜郭 → 朝市 → 五稜郭 → 朝市），所以加第幾次 */
 export function legKeys(legs: LegInput[]): string[] {
   const seen = new Map<string, number>();

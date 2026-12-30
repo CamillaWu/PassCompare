@@ -50,3 +50,14 @@ export function stayLookup(attractions: SearchResults["attractions"]): (item: It
     return site ? defaultStayMinutes(site) : looked.get(item.refId) ?? defaultStayMinutes(names.get(item.refId));
   };
 }
+
+/**
+ * 地點名稱下面那一行最前面的「約 2.5 小時」（決定 128、131，2026-12-31 Camilla 選乙）。
+ * 為什麼要顯示：只在 ⓘ 寫規則，看不出哪個地點估錯。數字直接拿推算時刻用的那一個，畫面和計算才不會對不上。
+ * 沒算進時刻的不顯示：還沒確認的地點、搭一趟車（跟 dayTimeline、countableDays 同一套）
+ */
+export function stayLabel(item: ItineraryItem, stayOf: (item: ItineraryItem) => number): string | undefined {
+  if (item.pending || item.type === "transport") return undefined;
+  const m = stayOf(item);
+  return `約 ${m < 60 ? `${m} 分鐘` : `${m / 60} 小時`}`;
+}

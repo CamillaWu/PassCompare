@@ -31,7 +31,7 @@ import { coverageLabel, passPicks } from "../lib/recommend/pass-picks";
 import { groupPassSeries, mergeByNumbers } from "../lib/recommend/pass-series";
 import { perkList, perkOfferText } from "../lib/recommend/pass-perks";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
-import { applyPicks, buildLegViews, dailyLegKeys, legKeys, optionKey } from "../lib/recommend/leg-view";
+import { applyPicks, buildLegViews, coveredText, dailyLegKeys, legKeys, optionKey } from "../lib/recommend/leg-view";
 import { cardLabel, comparable, compareWithCheap, explain, lastDateNote, liveFareNote, otherPlans, pickGoals, planCards, totalText, unpricedNote, viewedPlan } from "../lib/recommend/goals";
 import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
@@ -41,7 +41,7 @@ import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { STAY_RULE_TEXT, defaultStayMinutes, stayLookup } from "../lib/itinerary/stay";
+import { STAY_RULE_TEXT, defaultStayMinutes, stayLabel, stayLookup } from "../lib/itinerary/stay";
 import { SITE_STAY_MINUTES } from "../lib/itinerary/stay-times";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
@@ -315,6 +315,8 @@ console.log("\n折扣算進價格（v3.22 決定 58，2026-12-09 Camilla 選乙�
   // 換車小視窗的標籤（規則 5.17）：只打折的票寫「有折扣」，不能寫「可搭」，不然會以為不用再付錢
   const s0 = tOut.legSupport[0]?.options[0];
   check("標籤：火車免費的票算可搭，半價卡只算有折扣［規則 5.17］", s0?.covered.join() === "pass_TEST_STP" && s0.discounted.join() === "pass_TEST_HFC", JSON.stringify(s0));
+  // 行程欄收短的標籤（決定 130，2026-12-31 Camilla 選乙）：還要補錢的不能寫「已含」
+  check("行程欄的短標籤：不用付錢寫「通票已含」，還要補錢寫「用通票，另付」，沒用到通票不寫［規則 5.17］", coveredText({ coveredBy: ["A"], paid: 0 }) === "通票已含" && coveredText({ coveredBy: ["A"], paid: 5 }) === "用通票，另付" && coveredText({ coveredBy: [], paid: 5 }) === undefined);
   check("路段收據寫「打折，自付」", JSON.stringify(tp("半價交通卡")).includes("打折，自付"));
 }
 
@@ -4412,6 +4414,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const louvreLike = placeToItem(italy, { name: "Museo Test XYZ", lat: 45.0, lng: 9.0, stayKind: "museum" });
     check("自己搜的美術館：行程項目記下級別，停 2 小時", louvreLike.type === "place" && louvreLike.stayKind === "museum" && stay(louvreLike) === 120, JSON.stringify(louvreLike));
     check("名稱認得出來的先看名稱；車站不看種類；舊行程沒有級別照 90 分鐘", defaultStayMinutes("某某動物園", "museum") === 180 && defaultStayMinutes("博物館站", "museum") === 90 && defaultStayMinutes("某某館") === 90);
+    // 每個地點旁顯示估了多久（決定 128，2026-12-31 Camilla 選乙）：顯示的要跟推算時刻用的同一個數字
+    check("地點旁顯示估計停留時間：烏菲茲「約 2.5 小時」、萬神殿「約 1 小時」、不滿 1 小時寫分鐘", stayLabel(byName("烏菲茲"), stay) === "約 2.5 小時" && stayLabel(byName("萬神殿"), stay) === "約 1 小時" && stayLabel(byName("萬神殿"), () => 30) === "約 30 分鐘", `${stayLabel(byName("烏菲茲"), stay)} ${stayLabel(byName("萬神殿"), stay)}`);
+    check("還沒確認的地點、搭一趟車沒算進時刻，不顯示停留時間", stayLabel({ ...louvreLike, instanceId: "x", pending: {} } as ItineraryDay["items"][number], stay) === undefined && stayLabel({ instanceId: "t", type: "transport" } as ItineraryDay["items"][number], stay) === undefined);
     check("查路線的出發時間照舊用當天出發時間，不一段一段往後推", new Set(legs.map(l => l.departureTime)).size === 1, JSON.stringify(legs.map(l => l.departureTime)));
   }
 
