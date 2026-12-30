@@ -7,6 +7,7 @@ import { noteDegraded, PLACE_SERVICE_DOWN } from "@/lib/degraded";
 import { searchNotice } from "@/lib/places/search-notice";
 import { PasteItinerary, looksLikeItinerary } from "./paste-itinerary";
 import { clipboardImages } from "@/lib/paste/files";
+import type { StayKind } from "@/lib/types/schema";
 
 interface Suggestion { placeId: string; mainText: string; secondaryText: string }
 
@@ -23,6 +24,8 @@ export interface PickedPlace {
   isArea: boolean;
   /** 餐飲、商店（Google 類型判斷，不多花錢）：不對門票（2026-12-02 Camilla） */
   foodShop?: boolean;
+  /** 待多久的級別（規則 3.5），伺服器從 Google 種類換算 */
+  stayKind?: StayKind;
 }
 
 /**
@@ -88,7 +91,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
       setMessage(`「${s.mainText}」附近還沒有通票資料，也認不出在哪個城市，沒辦法排進讀取。`);
       return;
     }
-    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region ?? null, ...(res.region ? {} : { coldName: res.coldName }), isArea: res.kind === "area", foodShop: !!res.foodShop };
+    const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region ?? null, ...(res.region ? {} : { coldName: res.coldName }), isArea: res.kind === "area", foodShop: !!res.foodShop, ...(res.stayKind ? { stayKind: res.stayKind } : {}) };
     if (onPicked) {
       // 畫面回傳一句話就顯示（例如換地區的說明），沒回傳就清空輸入框
       const note = onPicked(picked);
@@ -104,7 +107,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
     // 首頁選到城市：不加進行程，打開地區、熱門景點先列這個城市的（near 只拿來挑城市，不存）
     const go = picked.isArea
       ? new URLSearchParams({ q: res.region.key, near: `${res.lat},${res.lng}` })
-      : new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng), ...(res.foodShop ? { fs: "1" } : {}) });
+      : new URLSearchParams({ q: res.region.key, place: s.mainText, pid: s.placeId, lat: String(res.lat), lng: String(res.lng), ...(res.foodShop ? { fs: "1" } : {}), ...(res.stayKind ? { sk: res.stayKind } : {}) });
     router.push(`/search?${go}`);
   };
 

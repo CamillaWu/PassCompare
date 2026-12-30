@@ -1,12 +1,12 @@
 import { useState, useCallback } from "react";
-import { DayEndpoint, ItineraryDay, ItineraryItem, Lodging } from "@/lib/types/schema";
+import { DayEndpoint, ItineraryDay, ItineraryItem, Lodging, StayKind } from "@/lib/types/schema";
 
 /** 新增項目時要帶的資料。instanceId 由 hook 產生，所以不在這裡 */
 export type NewItineraryItem =
   | { type: "ticket"; refId: string }
   /** 價格選填（v3.11，決定 45）：沒填就不算進總額 */
   | { type: "custom"; name: string; price?: number }
-  | { type: "place"; name: string; reason: "area" | "unpriced" | "other_region"; regionName?: string; lat?: number; lng?: number; placeId?: string };
+  | { type: "place"; name: string; reason: "area" | "unpriced" | "other_region"; regionName?: string; lat?: number; lng?: number; placeId?: string; stayKind?: StayKind };
 import { arrayMove } from "@dnd-kit/sortable";
 import { toast } from "sonner";
 

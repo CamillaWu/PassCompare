@@ -3,6 +3,7 @@ import { DEGRADED_PERSON } from "@/lib/quota";
 import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
+import { stayKindOf } from "@/lib/places/place-kind";
 import { samePlace, type GooglePlace } from "@/lib/places/same-place";
 import { DEGRADED, demoPopular, isQuotaError } from "@/lib/quota";
 import { gsearchTry } from "@/lib/limits";
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
     const all = ((json.places ?? []) as RawPlace[])
       .filter(p => p.location && !(p.types ?? []).some(t => LODGING.test(t)))
       .sort((a, b) => (b.userRatingCount ?? 0) - (a.userRatingCount ?? 0))
-      .map((p): GooglePlace => ({ id: p.id, name: p.displayName?.text ?? "", lat: p.location!.latitude, lng: p.location!.longitude, primaryType: p.primaryType }));
+      .map((p): GooglePlace => ({ id: p.id, name: p.displayName?.text ?? "", lat: p.location!.latitude, lng: p.location!.longitude, primaryType: p.primaryType, stayKind: stayKindOf(p.types) }));
     const places: GooglePlace[] = [];
     for (const p of all) {
       if (places.length >= 10) break;

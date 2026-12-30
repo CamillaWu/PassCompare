@@ -41,13 +41,14 @@ import { z } from "zod";
  *  - v3.38（決定 109，2026-12-30）：方案加 unpriced（哪幾段長途車票查不到票價、估了多少、超過多少改買哪張通票）
  *  - v3.40（決定 114，2026-12-30）：路段走法加 liveFare（路線服務當下的票價），方案加 liveFares（哪幾段、超過多少改買哪張通票）
  *  - v3.41（決定 115，2026-12-30）：拿掉行程項目的 stayMinutes，停留時間由網站照地點預設（lib/itinerary/stay.ts）
+ *  - v3.42（決定 120，2026-12-30）：place 項目加選填 stayKind（待多久的級別），自己搜的地點照 Google 種類估停留時間
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.41.0";
+export const CONTRACT_VERSION = "3.42.0";
 
 // ==========================================
 // 出處與旗標
@@ -892,6 +893,10 @@ export type SearchResults = z.infer<typeof SearchResultsSchema>;
  *  - name_mismatch：AI 給的搜尋名稱與原文寫法搜到不同地方（AI 會編名稱、拼錯）
  *  - far_from_day：離當天其他地點很遠（活動名稱常搜到別處）
  */
+/** 停留時間的級別（v3.42，規則 3.5）：整天、半天、美術館博物館。各是幾分鐘寫在 lib/itinerary/stay.ts */
+export const StayKindSchema = z.enum(["full_day", "half_day", "museum"]);
+export type StayKind = z.infer<typeof StayKindSchema>;
+
 export const PendingSchema = z.object({
   reason: z.enum(["name_mismatch", "far_from_day"]),
   /** 顯示用的一句話，例「離當天其他地點約 80 公里」 */
@@ -944,6 +949,8 @@ export const ItineraryItemSchema = z.discriminatedUnion("type", [
     regionName: z.string().optional(),
     /** Google 地點 ID（v3.6）：用來對「去這裡常用哪張票」。只存 ID，Google 條款允許 */
     placeId: z.string().optional(),
+    /** 待多久的級別（v3.42，決定 120）：選地點時從 Google 種類換算。只存我們算出的級別，不存 Google 的種類 */
+    stayKind: StayKindSchema.optional(),
     ...itemExtras,
   }),
 ]);

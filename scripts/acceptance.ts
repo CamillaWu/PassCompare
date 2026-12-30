@@ -39,14 +39,15 @@ import { coldNote, coldResultText, coldTabLabel } from "../lib/background/labels
 import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/packs";
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
-import { STAY_RULE_TEXT, defaultStayMinutes } from "../lib/itinerary/stay";
+import { STAY_RULE_TEXT, defaultStayMinutes, stayLookup } from "../lib/itinerary/stay";
+import { SITE_STAY_MINUTES } from "../lib/itinerary/stay-times";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
 import { classify429, sendNavitime } from "../lib/transport/navitime-429";
 import { NAVITIME_GAP_MS, spacedQueue } from "../lib/transport/spaced-queue";
 import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatches } from "../lib/algorithm/name-match";
-import { dedupeStations, lodgingKind } from "../lib/places/place-kind";
+import { dedupeStations, lodgingKind, stayKindOf } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
@@ -2154,11 +2155,12 @@ console.log("\nE、F 站 每天的明細（2026-11-26）［規則 5.14］");
   check("最省錢：第 3 天樂天世界由 Discover Seoul Pass 涵蓋，付 0", d3.paid === 0 && d3.coveredBy === "pass_ATT_SEL_DSP24", JSON.stringify(d3));
   const wc = best.windowChoices.find(w => w.passId === "pass_ATT_SEL_DSP24");
   // v3.15（決定 50）改了答案，看過結果才改：24 小時票可以第 2 天中午到昌德宮才開，用到第 3 天早上的樂天世界
-  //（推算 11:30 開、隔天 09:30 到，在 22 小時內），比只用第 3 天多涵蓋 ₩29,000
+  //（推算 12:00 開、隔天 09:30 到，在 22 小時內），比只用第 3 天多涵蓋 ₩29,000
+  // 2026-12-30 景福宮改用查到的建議時間 2 小時（決定 120），開卡從 11:30 變 12:00，金額沒變
   // 2026-12-09 首爾門票換官網價：樂天世界 ₩62,000 → ₩67,000、N首爾塔 ₩26,000 → ₩29,000，所以涵蓋金額跟著變（昌德宮 3,000＋N首爾塔 29,000＋樂天 67,000）
-  check("為什麼用在第 2～3 天：第 2 天約 11:30 開，涵蓋 ₩99,000；次好是只用第 3 天 ₩67,000", wc?.chosen.fromDay === 2 && wc.chosen.toDay === 3 && wc.chosen.value === 99000 && wc.nextBest?.fromDay === 3 && wc.nextBest.value === 67000, JSON.stringify(wc));
+  check("為什麼用在第 2～3 天：第 2 天約 12:00 開，涵蓋 ₩99,000；次好是只用第 3 天 ₩67,000", wc?.chosen.fromDay === 2 && wc.chosen.toDay === 3 && wc.chosen.value === 99000 && wc.nextBest?.fromDay === 3 && wc.nextBest.value === 67000, JSON.stringify(wc));
   const dsp = best.components.find(c => c.id === "pass_ATT_SEL_DSP24");
-  check("收據寫出開卡時刻：第 2 天約 11:30 開始用", !!dsp?.notes?.includes("第 2 天約 11:30 開始用"), dsp?.notes);
+  check("收據寫出開卡時刻：第 2 天約 12:00 開始用", !!dsp?.notes?.includes("第 2 天約 12:00 開始用"), dsp?.notes);
   const hkd = run(getMockData("hokkaido"), [{ dayIndex: 1, items: [ticket("tkt_GORYOKAKU"), ...rides(7)] }]);
   check("函館（另一個地區）也加得起來", hkd.results.every(r => r.daily.flatMap(d => d.lines).reduce((n, l) => n + l.paid, 0) + r.passWindows.reduce((n, w) => n + getMockData("hokkaido").passes.find(p => p.id === w.passId)!.price, 0) === r.price_total));
 }
@@ -4045,9 +4047,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("一早開卡照舊：不寫開卡時刻、只寫「用在第 1 天」", !!mc && mc.notes!.includes("用在第 1 天") && !mc.notes!.includes("開始用"), mc?.notes);
     const out = trip("08:30");
     check("計算前提寫推算方法與 2 小時緩衝", out.assumptions.some(x => x.key === "hours_to_days" && x.value.includes("N−2 小時") && x.value.includes("90 分鐘")), JSON.stringify(out.assumptions.find(x => x.key === "hours_to_days")));
-    // 路段的推算出發時刻：跟引擎同一套（出發 10:00、停 90 分鐘、車程先估 30 分鐘）
+    // 路段的推算出發時刻：跟引擎同一套（出發 10:00、莫札特出生地停 90 分鐘、海爾布倫宮停 2 小時（決定 120 查到的建議時間）、車程先估 30 分鐘）
     const reqs = buildLegRequests([{ dayIndex: 1, startTime: "10:00", lodging: { name: "薩爾斯堡飯店", lat: 47.8095, lng: 13.0550 }, items: [ticket("tkt_MOZART_BIRTHPLACE"), ticket("tkt_HELLBRUNN")] }], d, "2027-05-28", new Date("2026-12-08T00:00:00Z"));
-    check("路段出發時刻：飯店 10:00、莫札特 12:00、海爾布倫宮 14:00", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 720, 840]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
+    check("路段出發時刻：飯店 10:00、莫札特 12:00、海爾布倫宮 14:30", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 720, 870]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
   }
 
   console.log("\n停留時間照地點預設，旅客不用填（決定 115，2026-12-30 Camilla 選乙）［規則 3.5］");
@@ -4061,7 +4063,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const wrong = want.flatMap(([m, names]) => names.filter(n => defaultStayMinutes(n) !== m).map(n => `${n} ${defaultStayMinutes(n)}≠${m}`));
     check("樂園、滑雪場 8 小時，動物園、水族館 3 小時，其他和車站、飯店、商店、塔 90 分鐘", wrong.length === 0, wrong.join("；"));
     // 旅客看到的說明要跟實際用的分鐘數一樣，改了預設忘記改說明就會講錯（2026-12-30 Camilla：要告訴使用者）
-    const said = [["每個地點", defaultStayMinutes("莫札特出生地") + " 分鐘"], ["水族館", defaultStayMinutes("美麗海水族館") / 60 + " 小時"], ["滑雪場", defaultStayMinutes("比羅夫滑雪場") / 60 + " 小時"]];
+    const said = [["其他地點", defaultStayMinutes("莫札特出生地") + " 分鐘"], ["水族館", defaultStayMinutes("美麗海水族館") / 60 + " 小時"], ["滑雪場", defaultStayMinutes("比羅夫滑雪場") / 60 + " 小時"], ["博物館", defaultStayMinutes("某某館", "museum") / 60 + " 小時"]];
     check("給旅客看的說明，跟實際用的停留時間一樣", said.every(([who, len]) => STAY_RULE_TEXT.split("，").some(s => s.includes(who) && s.includes(len))), STAY_RULE_TEXT);
     const osaka = getMockData("kansai");
     const usj = osaka.attractions.find(a => a.name.includes("環球影城"))!;
@@ -4070,6 +4072,26 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const day: ItineraryDay = { dayIndex: 1, items: [{ ...ticket(usj.ticketOptions[0].id), stayMinutes: 30 } as ItineraryDay["items"][number], at(34.6687, 135.5013, "道頓堀"), at(34.7055, 135.4900, "梅田")] };
     const legs = buildLegRequests([day], osaka, "2027-05-01", new Date("2026-12-30T00:00:00Z"));
     check("環球影城 09:30 到、17:30 離開，道頓堀 19:30 離開；以前填過的停留時間不採用", JSON.stringify(legs.map(l => l.departMinute)) === JSON.stringify([1050, 1170]), JSON.stringify(legs.map(l => `${l.fromName} ${l.departMinute}`)));
+    // 站上景點用查到的建議時間（決定 120，2026-12-30 Camilla 選乙）
+    const italy = getMockData("italy");
+    const stay = stayLookup(italy.attractions);
+    const byName = (n: string) => ticket(italy.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id);
+    check("站上景點用查到的建議時間：烏菲茲 2～3 小時取 2.5 小時，萬神殿 1 小時", stay(byName("烏菲茲")) === 150 && stay(byName("萬神殿")) === 60, `${stay(byName("烏菲茲"))} ${stay(byName("萬神殿"))}`);
+    check("查不到建議時間的站上景點不硬填，照 90 分鐘", stay(byName("麥地奇禮拜堂")) === 90);
+    const allIds = new Set(REGIONS.flatMap(r => getMockData(r.key).attractions.map(a => a.id)));
+    const bad = Object.entries(SITE_STAY_MINUTES).filter(([id, m]) => !allIds.has(id) || m % 30 !== 0 || m < 30 || m > 480);
+    check("建議時間表每一筆都對得到站上的景點，而且是 30 分鐘到 8 小時、以半小時為單位", bad.length === 0, JSON.stringify(bad));
+    // 自己搜的地點：看 Google 給的種類，只存級別
+    const kinds: [string | undefined, string[]][] = [
+      ["museum", ["art_gallery", "tourist_attraction"]], ["museum", ["museum", "point_of_interest"]], ["half_day", ["zoo", "museum"]],
+      ["full_day", ["amusement_park", "tourist_attraction"]], ["full_day", ["ski_resort"]],
+      [undefined, ["amusement_park", "ferris_wheel"]], [undefined, ["amusement_park", "observation_deck"]], [undefined, ["park"]], [undefined, []], [undefined, ["museum", "gift_shop", "store"]],
+    ];
+    const kindWrong = kinds.filter(([k, t]) => stayKindOf(t) !== k).map(([, t]) => t.join("+"));
+    check("Google 種類換成級別：摩天輪、觀景台帶樂園種類也不算整天，博物館商店不算博物館", kindWrong.length === 0, kindWrong.join("；"));
+    const louvreLike = placeToItem(italy, { name: "Museo Test XYZ", lat: 45.0, lng: 9.0, stayKind: "museum" });
+    check("自己搜的美術館：行程項目記下級別，停 2 小時", louvreLike.type === "place" && louvreLike.stayKind === "museum" && stay(louvreLike) === 120, JSON.stringify(louvreLike));
+    check("名稱認得出來的先看名稱；車站不看種類；舊行程沒有級別照 90 分鐘", defaultStayMinutes("某某動物園", "museum") === 180 && defaultStayMinutes("博物館站", "museum") === 90 && defaultStayMinutes("某某館") === 90);
     check("查路線的出發時間照舊用當天出發時間，不一段一段往後推", new Set(legs.map(l => l.departureTime)).size === 1, JSON.stringify(legs.map(l => l.departureTime)));
   }
 

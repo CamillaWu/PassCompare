@@ -1,4 +1,4 @@
-import type { Attraction, IncludedPlace, SearchResults } from "../types/schema";
+import type { Attraction, IncludedPlace, SearchResults, StayKind } from "../types/schema";
 import { attractionAliases, normalizeName } from "../algorithm/name-match";
 import { coverageLabel } from "../recommend/pass-picks";
 import { amountText } from "../money";
@@ -10,7 +10,7 @@ import { amountText } from "../money";
 export const NEAR_M = 300;
 export const SIMILAR = 0.5;
 
-export interface GooglePlace { id: string; name: string; lat: number; lng: number; primaryType?: string }
+export interface GooglePlace { id: string; name: string; lat: number; lng: number; primaryType?: string; /** 待多久的級別（規則 3.5），伺服器從 types 換算好 */ stayKind?: StayKind }
 
 export function distM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const r = (d: number) => (d * Math.PI) / 180;

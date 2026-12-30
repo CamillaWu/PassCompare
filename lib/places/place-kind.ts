@@ -1,3 +1,5 @@
+import type { StayKind } from "../types/schema";
+
 /**
  * 住宿搜尋框：Google 地點類型 → 住宿的 kind（資料契約 v3.8 決定 42）。
  *
@@ -38,6 +40,22 @@ const SIGHT = new Set([
 export function isFoodOrShop(types: string[] | undefined): boolean {
   const t = types ?? [];
   return t.some(x => FOOD_SHOP.test(x)) && !t.some(x => SIGHT.has(x));
+}
+
+/** Google 把摩天輪、觀景台、纜車、室內遊戲場也標成樂園（amusement_park），這些不會玩一整天 */
+const NOT_FULL_DAY = ["ferris_wheel", "observation_deck", "cable_car", "playground", "indoor_playground", "amusement_center", "video_arcade"];
+/**
+ * 自己搜的地點待多久的級別（規則 3.5 第 3 層，決定 120，2026-12-30 Camilla 問「使用者自己搜尋的景點怎麼辦」）。
+ * types 選地點時本來就會查，不多花錢。商店、車站、飯店不算：博物館商店、樂園飯店不是去參觀的
+ */
+export function stayKindOf(types: string[] | undefined): StayKind | undefined {
+  const t = new Set(types ?? []);
+  if (t.has("gift_shop") || isFoodOrShop(types) || ["hotel", "station"].includes(lodgingKind(types))) return undefined;
+  const any = (xs: string[]) => xs.some(x => t.has(x));
+  if (any(["amusement_park", "water_park", "ski_resort"]) && !any(NOT_FULL_DAY)) return "full_day";
+  if (any(["zoo", "aquarium", "wildlife_park"])) return "half_day";
+  if (any(["museum", "art_gallery", "art_museum", "history_museum"])) return "museum";
+  return undefined;
 }
 
 /**
