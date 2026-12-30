@@ -18,6 +18,23 @@ export function wilson(ok: number, total: number, z = 1.959964): Range {
   return { lo: Math.max(0, mid - half), hi: Math.min(1, mid + half) };
 }
 
+/**
+ * 抽 total 個，最多錯幾個還能說「有 95% 把握，錯誤率不超過 maxError」（決定 133）。連全對都證明不了時回 -1。
+ * 算法是二項分布：真正的錯誤率剛好等於 maxError 時，錯這麼少的機率不超過 5%，才能排除「其實只是運氣好」。
+ * 為什麼不直接看比例：抽 20 個錯 2 個剛好九成，但真正的錯誤率可能到三成
+ */
+export function maxMistakes(total: number, maxError: number): number {
+  const n = Math.floor(total);
+  let term = (1 - maxError) ** n, sum = 0, c = -1;
+  for (let k = 0; k <= n; k++) {
+    sum += term;
+    if (sum > 0.05) break;
+    c = k;
+    term = (term * (n - k) * maxError) / ((k + 1) * (1 - maxError));
+  }
+  return c;
+}
+
 /** 一個標準答案地點的結果。key＝題目＋第幾個，兩個模型用同一個 key 才配得起來 */
 export interface ItemResult {
   key: string;

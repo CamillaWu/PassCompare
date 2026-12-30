@@ -4,15 +4,15 @@
  *   npm run paste-metrics -- <結果檔>                      一次考試：精確率、召回率、AI 讀對字、Google 找對，都附 95% 範圍
  *   npm run paste-metrics -- --vs <現在的模型> <新模型>     逐題配對比較（兩個檔都有的題目才比）
  *   npm run paste-metrics -- --passk <檔1> <檔2> <檔3>     同一個模型跑好幾次，每次都對的比例
- *   npm run paste-metrics -- --formal <結果檔>…            正式考卷（--set=blind）及格沒有：每份九成、切錯天、放對天、先後順序，分三欄列
+ *   npm run paste-metrics -- --formal <結果檔>…            正式考卷（--set=blind）及格沒有：整組九成、單份底線、切錯天、放對天、先後順序，分三欄列
  *   加 --only=A,C 只看某幾題；F12 的檔案放在 file-import/ 底下，會自動用那一份標準答案
  *
  * 會印出地點名稱（私人行程），輸出只給 Camilla 看，不要貼進倉庫
  */
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
-import { nameMatches, nothingScheduled, pairedCompare, passAll, scoreDays, scoreOrder, wilson, type ItemResult, type Placed } from "../lib/paste/eval-stats";
-import { DAY_RATE, PASS_RATE } from "../lib/paste/model-exam";
+import { nameMatches, nothingScheduled, pairedCompare, passAll, scoreDays, scoreOrder, wilson, maxMistakes, type ItemResult, type Placed } from "../lib/paste/eval-stats";
+import { DAY_RATE, DOC_FLOOR, GROUP_FROM, PASS_RATE } from "../lib/paste/model-exam";
 
 type GoldenItem = { day: number; label: string; q?: string[]; scored?: boolean };
 /** realExtra：標準答案沒列、但 Camilla 看過說「是真的地點」的多讀，不算讀錯 */
@@ -76,7 +76,8 @@ function one(r: ReturnType<typeof load>) {
 }
 
 /**
- * 正式考卷及格沒有（決定 89～91）。分天算分時一個模型會有好幾個結果檔，全部一起給；同一題出現兩次就停下來，不然會重複計算
+ * 正式考卷及格沒有（決定 89～91、133）。結果檔沒有日期，這裡一律用新門檻判；2026-12-30 的四次照舊門檻記過了，不要拿來重判。
+ * 分天算分時一個模型會有好幾個結果檔，全部一起給；同一題出現兩次就停下來，不然會重複計算
  */
 function formal(paths: string[]) {
   type Meta = { id: string; golden: string; group: "text" | "files" };
@@ -111,15 +112,17 @@ function formal(paths: string[]) {
       t.ok += found.length; t.total += rows.length; t.day += d.ok; t.dayTotal += d.total; t.order += o.ok; t.orderTotal += o.total;
       t.broken += d.broken.length ? 1 : 0; t.byName += found.filter(r => r.byNameOnly).length; t.worst = Math.min(t.worst, rate);
       for (const r of rows) { const c = cols.get(r.col ?? "?") ?? { ok: 0, total: 0 }; c.total++; if (r.found) c.ok++; cols.set(r.col ?? "?", c); }
-      console.log(`  ${m.id}：讀對 ${pc(found.length, rows.length)}${rate < PASS_RATE ? " ✗ 沒到九成" : ""}，放對天 ${pc(d.ok, d.total)}，先後 ${pc(o.ok, o.total)}${d.broken.length ? `　✗ ${d.broken.join("；")}` : ""}`);
+      console.log(`  ${m.id}：讀對 ${pc(found.length, rows.length)}${rate < DOC_FLOOR ? " ✗ 低於八成" : rate < PASS_RATE ? " △ 沒到九成，要 Camilla 看" : ""}，放對天 ${pc(d.ok, d.total)}，先後 ${pc(o.ok, o.total)}${d.broken.length ? `　✗ ${d.broken.join("；")}` : ""}`);
     }
     if (!t.total) continue;
     console.log(`  三欄：${[...cols].map(([k, v]) => `${k} ${pc(v.ok, v.total)}`).join("、")}`);
     // 原文沒寫先後的（例如只在「午餐」欄寫店名）標 noOrder，不算順序
     if (t.byName) console.log(`  其中 ${t.byName} 個車站、機場或連鎖店是靠名稱對上的：AI 讀對了，但程式沒在那天的城市找到同一個地點`);
     console.log(`  合計：讀對 ${line(t.ok, t.total)}；放對天 ${pc(t.day, t.dayTotal)}；先後順序 ${pc(t.order, t.orderTotal)}（不設門檻）`);
-    const bad = [t.worst < PASS_RATE && "有一份沒到九成", t.broken > 0 && `${t.broken} 份切錯天`, t.day / t.dayTotal < DAY_RATE && "放對天沒到 95%"].filter(Boolean);
-    console.log(`  ${bad.length ? `✗ 沒過：${bad.join("、")}` : missing.length ? "目前都過，等全部考完再下結論" : "✓ 過（換模型還要跟現在的模型比，用 --vs）"}`);
+    const allowed = maxMistakes(t.total, 1 - PASS_RATE), wrong = t.total - t.ok, look = t.worst >= DOC_FLOOR && t.worst < PASS_RATE;
+    console.log(`  整組錯 ${wrong} 個，最多可以錯 ${Math.max(0, allowed)} 個（${GROUP_FROM} 起的考試用這條，之前的不重判）`);
+    const bad = [wrong > allowed && "整組錯太多", t.worst < DOC_FLOOR && "有一份低於八成", t.broken > 0 && `${t.broken} 份切錯天`, t.day / t.dayTotal < DAY_RATE && "放對天沒到 95%"].filter(Boolean);
+    console.log(`  ${bad.length ? `✗ 沒過：${bad.join("、")}` : missing.length ? "目前都過，等全部考完再下結論" : look ? "△ 有單份沒到九成，Camilla 看過錯在哪、寫下理由才算過（lowDocReviewed）" : "✓ 過（換模型還要跟現在的模型比，用 --vs）"}`);
     console.log(`  寫進考過試的清單：${JSON.stringify({ ok: t.ok, total: t.total, worstDoc: +t.worst.toFixed(4), rightDay: { ok: t.day, total: t.dayTotal }, brokenDays: t.broken })}`);
   }
 }
