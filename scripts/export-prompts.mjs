@@ -34,6 +34,7 @@ const PARTS = [
   { h: "2. 讀條款：完整清單規則（RULE_1）", file: "scripts/extract/lib.ts", at: "const RULE_1" },
   { h: "2. 讀條款：有官方其他頁面才加（MULTI_SOURCE）", file: "scripts/extract/lib.ts", at: "const MULTI_SOURCE" },
   { h: "2. 讀條款：輸出格式（FORMAT）", file: "scripts/extract/lib.ts", at: "const FORMAT" },
+  { h: "2. 讀條款：輸出前的核對（FINAL_CHECK）", file: "scripts/extract/lib.ts", at: "const FINAL_CHECK" },
   { h: "2b. 讀條款：格式不合格時丟回去重寫", file: "scripts/extract/lib.ts", at: "你的輸出不符合格式規定" },
   { h: "3. AI 核對規則", file: "scripts/extract/pipeline.ts", at: "你是票券條款的核對員" },
   { h: "4. 依是非題回答改規則", file: "scripts/extract/pipeline.ts", at: "每條規則問了旅客一個具體例子的是非題" },

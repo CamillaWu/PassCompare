@@ -2,6 +2,7 @@ import { INTERRAIL_GLOBAL } from "./interrail";
 import { PassSchema, type FareCap, type Pass, type Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { LONDON_ZONES } from "./london-zones";
+import { withLondonClosures } from "./gocity-closures";
 import { LONDON_PASS_1D } from "./extracted/london-pass-1d";
 import { LONDON_PASS_2D } from "./extracted/london-pass-2d";
 import { LONDON_PASS_3D } from "./extracted/london-pass-3d";
@@ -207,8 +208,11 @@ export const LONDON_DATA: CityData = {
     },
   ],
   passes: [
-    LONDON_PASS_1D, LONDON_PASS_2D, LONDON_PASS_3D, LONDON_PASS_4D, LONDON_PASS_5D, LONDON_PASS_6D, LONDON_PASS_7D, LONDON_PASS_10D,
-    LONDON_PASS_EXPLORER_2, LONDON_PASS_EXPLORER_3, LONDON_PASS_EXPLORER_4, LONDON_PASS_EXPLORER_5, LONDON_PASS_EXPLORER_6, LONDON_PASS_EXPLORER_7,
+    // 官網有寫日期的休館（倫敦眼 1/11～1/24 等，2026-12-31 補）
+    ...[
+      LONDON_PASS_1D, LONDON_PASS_2D, LONDON_PASS_3D, LONDON_PASS_4D, LONDON_PASS_5D, LONDON_PASS_6D, LONDON_PASS_7D, LONDON_PASS_10D,
+      LONDON_PASS_EXPLORER_2, LONDON_PASS_EXPLORER_3, LONDON_PASS_EXPLORER_4, LONDON_PASS_EXPLORER_5, LONDON_PASS_EXPLORER_6, LONDON_PASS_EXPLORER_7,
+    ].map(withLondonClosures),
     UBER_BOAT_1D, UBER_BOAT_2D,
     // 2026-12-16 Interrail 全國鐵路通票（Global）
     ...INTERRAIL_GLOBAL,

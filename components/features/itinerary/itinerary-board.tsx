@@ -19,7 +19,7 @@ import { dropPosition, showsInsertLine } from "@/hooks/use-workspace-dnd";
 import { amountText } from "@/lib/money";
 import { legKeys } from "@/lib/recommend/leg-view";
 import { LegLine, type LegViewShown } from "@/components/features/legs/leg-choice";
-import { ticketKey, ticketNameOf, type FreeReason } from "@/lib/itinerary/shared-ticket";
+import { ticketKey, ticketNameOf, type FreeTicket } from "@/lib/itinerary/shared-ticket";
 
 interface ItineraryBoardProps {
   days: ItineraryDay[];
@@ -58,7 +58,7 @@ interface ItineraryBoardProps {
   /** 門票價格與連結（2026-12-07） */
   ticketInfo?: Record<string, TicketInfo>;
   /** 哪些門票項目不另收（v3.39） */
-  freeTickets?: Map<string, FreeReason>;
+  freeTickets?: Map<string, FreeTicket>;
   /** 金額格式：跟「台幣／當地」切換同一套 */
   formatPrice?: (n: number) => string;
   /** 照門票自己的貨幣格式化（多地區：首爾的門票在東京頁也要顯示 ₩，不是 ¥） */
@@ -70,7 +70,7 @@ export interface TicketInfo { price: number; currency?: string; mapsUrl: string;
 /** 門票價格、連結、金額格式往下傳到每個項目 */
 /** 每個項目估計待幾分鐘（規則 3.5）。沒給就不顯示 */
 const StayContext = createContext<((item: ItineraryItem) => number) | undefined>(undefined);
-const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; /** 同一張門票的第二個地點起，不另收（v3.39） */ free?: Map<string, FreeReason>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
+const TicketInfoContext = createContext<{ info: Record<string, TicketInfo>; /** 同一張門票的第二個地點起，不另收（v3.39） */ free?: Map<string, FreeTicket>; fmt: (n: number) => string; fmtIn?: (currency: string) => (n: number) => string }>({ info: {}, fmt: n => n.toLocaleString() });
 
 /** 項目的 Google Maps 連結：門票用景點，地點用名稱＋地點 ID */
 function useMapsUrl(item: ItineraryItem): string | undefined {
@@ -443,6 +443,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
   const tinfo = useContext(TicketInfoContext);
   const stayOf = useContext(StayContext);
   const stay = stayOf && stayLabel(item, stayOf);
+  const free = tinfo.free?.get(item.instanceId);
   const {
     attributes,
     listeners,
@@ -589,11 +590,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
       )}
 
       <div className="flex-1 min-w-0">
-        {/* 估計停留時間放在名稱右邊（決定 128，2026-12-31 Camilla 選乙）：不多佔一行，整天排成一直排，一眼看得出哪個估錯 */}
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1"><ItemTitle item={item} name={itemName(item, ticketNames)} /></div>
-          {stay && <span className="shrink-0 whitespace-nowrap pt-0.5 text-sm text-slate-500" title="網站估的停留時間">{stay}</span>}
-        </div>
+        <ItemTitle item={item} name={itemName(item, ticketNames)} />
         {item.pending ? (
           // 待確認（v3.11）：就地標黃，確認前不算進比價（2026-12-02 Camilla 選甲）
           <div className="text-sm text-amber-900" onPointerDown={e => e.stopPropagation()}>
@@ -613,12 +610,15 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
             )}
           </div>
         ) : (
-        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+        // 不用 flex：停留時間後面接很長的票名時，要從同一行接著換行，不要整段掉到下一行
+        <p className="text-sm text-muted-foreground [&>*]:mr-2">
+          {/* 估計停留時間放第二行最前面（決定 131，2026-12-31 Camilla 選乙）：放右邊看起來亂，接在名稱後面又長短不一，這裡整天都對齊左邊 */}
+          {stay && <span className="!mr-0 whitespace-nowrap" title="網站估的停留時間">{stay}{item.type === "ticket" || (item.type === "place" && item.reason) ? "・" : "　"}</span>}
           {/* 自訂項目只留價格框，不再寫「自己輸入」；門票寫出價格（2026-12-07 Camilla 同意建議） */}
           {item.type === 'transport' ? '交通（以趟數估算）'
             : item.type === 'custom' ? (ia ? <CustomPrice key={ia.money.symbol} item={item} /> : null)
-            : item.type === 'ticket' && item.siteId && tinfo.free?.get(item.instanceId) === "included" ? <span className="text-teal-700">含在{tinfo.info[item.refId]?.attraction ?? "同一張"}門票，不另收</span>
-            : item.type === 'ticket' ? <span><span className="lg:hidden">{itemName(item, ticketNames).split("　").slice(1).map(k => `${k}・`).join("")}</span>門票 {tinfo.info[item.refId] ? (tinfo.fmtIn && tinfo.info[item.refId].currency ? tinfo.fmtIn(tinfo.info[item.refId].currency!) : tinfo.fmt)(tinfo.info[item.refId].price) : ""}{item.siteId && tinfo.info[item.refId]?.attraction ? <span className="text-teal-700">・{tinfo.info[item.refId].attraction}門票</span> : null}</span>
+            : item.type === 'ticket' && free?.reason === "included" && (item.siteId || free.ticketId !== item.refId) ? <span className="text-teal-700">含在{tinfo.info[free.ticketId]?.attraction ?? "同一張"}門票，不另收{free.note ? `（${free.note}）` : ""}</span>
+            : item.type === 'ticket' ? <span><span className="lg:hidden">{itemName(item, ticketNames).split("　").slice(1).map(k => `${k}・`).join("")}</span><span className="whitespace-nowrap">門票 {tinfo.info[item.refId] ? (tinfo.fmtIn && tinfo.info[item.refId].currency ? tinfo.fmtIn(tinfo.info[item.refId].currency!) : tinfo.fmt)(tinfo.info[item.refId].price) : ""}</span>{item.siteId && tinfo.info[item.refId]?.attraction ? <span className="text-teal-700">・{tinfo.info[item.refId].attraction}門票</span> : null}</span>
             : item.reason === 'area' ? '區域，沒有門票'
             : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`
             // 沒有門票資料的地點：以前每個都寫一整行「價格未查，不影響比價結果」，又煩又佔空間（2026-12-07 Camilla），改成小標籤，滑過看原因
@@ -793,7 +793,7 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     // 每天的算法一樣，只放第 1 天（2026-12-30 Camilla：原本自己一行，位置奇怪又佔空間）
     const stayTip = day.dayIndex === 1 && (
       <InfoTip label="停留時間怎麼估" align="left">
-        地點名稱右邊的「約 1.5 小時」是網站估的停留時間，不用自己填：{STAY_RULE_TEXT}。只用來推算 24 小時券、限時段的票能用到哪裡；照天數算的票不受影響。
+        地點名稱下面的「約 1.5 小時」是網站估的停留時間，不用自己填：{STAY_RULE_TEXT}。只用來推算 24 小時券、限時段的票能用到哪裡；照天數算的票不受影響。
       </InfoTip>
     );
     const timeField = onSetStartTime && (

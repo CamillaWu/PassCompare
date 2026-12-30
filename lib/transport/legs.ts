@@ -575,7 +575,8 @@ function navitimeMode(move: string | undefined, line: string): TransportMode {
   if (move === "shuttle_bus" || move === "local_bus" || move === "highway_bus") return "bus";
   if (move === "ferry") return "ferry";
   // 富山市電的環狀線、高岡的萬葉線不帶「市電」字樣（2026-12-30 實際查過）。環狀線要連公司名一起看，大阪環狀線是火車
-  if (/市電|路面|電車.*系統|系統$|富山地方鉄道環状線|万葉線/.test(line)) return "tram";
+  // 都電荒川線的正式名稱是「東京さくらトラム（都電荒川線）」，兩種寫法都要認（2026-12-31）
+  if (/市電|都電|さくらトラム|路面|電車.*系統|系統$|富山地方鉄道環状線|万葉線/.test(line)) return "tram";
   if (/地下鉄|市営.*線|メトロ|都営/.test(line)) return "subway";
   if (/ロープウェイ|ケーブル/.test(line)) return "ropeway";
   return "rail";

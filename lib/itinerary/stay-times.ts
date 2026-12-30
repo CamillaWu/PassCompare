@@ -134,6 +134,9 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_AMS_007: 150, // 國家海事博物館
   attr_AMS_008: 150, // ARTIS 動物園
   attr_AMS_009: 120, // 海尼根體驗館
+  // tokyo（河口湖）
+  attr_KGC_001: 60, // 富士山全景纜車：fujisan.ne.jp 寫含來回約 1 小時
+  attr_KGC_002: 30, // 天晴：官網寫一圈約 20 分鐘，加上船時間
   // tokyo
   attr_TYO_001: 90, // 東京晴空塔
   attr_TYO_002: 90, // 東京鐵塔

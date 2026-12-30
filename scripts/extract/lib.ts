@@ -110,27 +110,28 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
     {"type":"continuous_hours","hours":N}   啟用後 N 小時
     {"type":"calendar_days","days":N}       N 個日曆日（例：當天到末班車＝1）
     {"type":"consecutive_days","days":N}    啟用後連續 N 天
-    {"type":"flexible_days","days":N,"withinDays":M}  第一次使用起 M 天內任選 N 天，可以不連續（例：14 天內任選 3 天）
+    {"type":"flexible_days","days":N,"withinDays":M}  第一次使用起 M 天內任選 N 天，可以不連續（例：10 天內任選 4 天）
     {"type":"date_range","start":"YYYY-MM-DD","end":"YYYY-MM-DD"}（整段期間都能用的季節票；「啟用後 N 天」不要用這個）
-    前四種可加 "lastDate":"YYYY-MM-DD"：條款寫「最晚到某天、有效期限某天」時填（例：最初使用日起 2 個月，最晚 2027-03-31）。
+    前四種可加 "lastDate":"YYYY-MM-DD"：條款寫「最晚到某天、有效期限某天」時填（例：最初使用日起 2 個月，最晚 2027-09-30）。
     條款寫「N 個月」時，days 填連續 N 個月最短的天數：1→28、2→59、3→89、4→120、5→150、6→181、12→365,
-  "startTrigger": "first_use"（第一次使用時開始算，小時票也是這個）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）,
+  "startTrigger": "first_use"（第一次使用時開始算，小時票也是這個）| "specified_date"（買的時候指定日期）| "purchase"（購買或儲值那天）。條款沒說那一天怎麼決定就省略,
   "usableOn": 只有特定日子才能用時才填（例：只限週六、週日、國定假日），每天都能用就省略。
-    {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：年末年始 12/29～1/3 填 {"start":"12-29","end":"01-03"}）},
+    {"weekdays":[0～6，0＝週日、6＝週六], "holidays":true（國定假日也能用）, "extraDateRanges":[{"start":"MM-DD","end":"MM-DD"}]（另外能用的日期區間，例：暑假 8/1～8/20 填 {"start":"08-01","end":"08-20"}）},
   "fieldEvidence": {"price":[引文], "validity":[引文], "startTrigger":[引文], "usableOn":[引文]（有填 usableOn 才要）},
-  "coverage": [票價已經包含的設施（免費入場，或任選 N 個），以及持票買門票一律打固定折扣、沒有其他條件的設施（mode "discount"，例：登山鐵道 50% off）。有條件的折扣（限某些時段、限套餐、要另外出示東西）、送東西的不放這裡，放 perks
+  "coverage": [票價已經包含的設施（免費入場，或任選 N 個），以及持票買門票一律打固定折扣、沒有其他條件的設施（mode "discount"，例：觀景台 20% off）。有條件的折扣（限某些時段、限套餐、要另外出示東西）、送東西的不放這裡，放 perks
     {"mode":"full"|"quota"|"discount", "discount":{"kind":"percent","value":折掉幾%} 或 {"kind":"amount","value":折抵金額}（discount 才有）, "quota":N（quota 才有）, "quotaGroup":"組名"（quota 才有，而且條款把設施分組、每組各選幾個時才填，例：A 組任選 1、B 組任選 2；同組每一項的 quota 寫那組能選幾個）, "quotaSlot":"選項編號"（quota 才有，而且條款的某一個選項本身又是「幾個裡選一個」時才填，例：7 個活動任選 5 個、第 7 項是 4 處景點選 1 處，那 4 處都寫 "7"；選中其中一處佔 1 個名額）, "nameInTerms":"設施名，照抄原文",
      "conditions":[使用這個設施的限制，下列其中一種；沒有限制就省略
         {"kind":"once_per_pass"}（效期內每處限用一次）
         | {"kind":"reservation_required","note":"…"}（照做就能用、只是提醒：要先預約、到指定窗口換票、出示護照、要跟導覽團參觀；
-            以及免費的是哪一部分的說明，例如「只含觀景台，不含纜車」「不含快速通關（Magic Pass）、投幣設施」）
+            以及免費的是哪一部分的說明，例如「只含觀景台，不含纜車」「不含快速通關、投幣設施」）
         | {"kind":"time_window","until":"HH:MM"（幾點前入場才免費）,"from":"HH:MM"（幾點後才免費）,"otherwise":{"kind":"percent","value":N}|{"kind":"amount","value":N}（時段外改成打折才填）}
-            （只有某個時段入場才免費，例：「15:00 前入場免費，之後 9 折」）
+            （只有某個時段入場才免費，例：「11:00 前入場免費，之後 8 折」）
         | {"kind":"unavailable_dates","ranges":[{"start":"MM-DD 或 YYYY-MM-DD","end":"同一種寫法，含當天","weekdays":[0～6，0＝週日]（選填）}],"text":"…"}
             （有寫具體日期的休館、暫停營業、通票不能用的期間、除外期間。只寫月日＝每年都一樣，有寫年份＝只有那一次；
-            跨年寫 {"start":"12-29","end":"01-03"}。weekdays 有填＝區間內只有這幾個星期幾不能用，
-            例：「9、10 月只有週五、週六營運」＝{"start":"09-01","end":"10-31","weekdays":[0,1,2,3,4]}；
-            「12/31 與 1/12～2/5 休航」＝兩段區間 12-31～12-31、01-12～02-05）
+            跨年寫 {"start":"11-20","end":"04-10"}。weekdays 有填＝區間內只有這幾個星期幾不能用，
+            例：「11/20 與 3/1～3/15 休館」＝兩段區間 11-20～11-20、03-01～03-15；
+            「只有 5、6 月的週六、週日營運」＝{"start":"05-01","end":"06-30","weekdays":[1,2,3,4,5]} 加上 {"start":"07-01","end":"04-30"}（其他月份整段都不能用）。
+            條款列的是「可以用的日子」時，看最後的核對第 3 點）
         | {"kind":"other","text":"…"}（會讓這張票在某些日子或時段完全用不了、但寫不成上面幾種的限制，例如只限平日、「限定期間開放」這種沒寫日期的限期）。
         現場客滿就不能用、要換指定時段的票，放 reservation_required 提醒，不是 other。
         營業資訊（公休日、營業時間、最後入場時間）不是限制，不要放進 conditions], "evidence":[引文]}],
@@ -144,10 +145,10 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
              | {"kind":"map_area","note":"說明"}（條款只說「指定區間」「依路線圖」，沒列出路線或車站）,
       "certainty": "stated"（條款寫清楚）| "unclear"（有提到但沒寫清楚）| "conflicting"（不同檔案說法不同）,
       "certaintyNote": "unclear 或 conflicting 時，說明哪裡不清楚",
-      "discount": {"kind":"percent","value":折掉幾%}（條款寫搭這些車只打折、不是免費時才填，例：half price＝50、25% off＝25；免費就省略）,
+      "discount": {"kind":"percent","value":折掉幾%}（條款寫搭這些車只打折、不是免費時才填，例：30% off＝30、八折＝20；免費就省略）,
       "maxRides": 效期內這條規則最多搭幾次（條款寫「單程」填 1、「去回／來回」填 2、「限搭 N 次」填 N；沒寫次數限制就省略）,
       "evidence":[引文]}],
-    "exclusions":[{"nameInTerms":"不能搭或要補費的", "kind":"not_covered"|"surcharge", "fee":每搭一趟另付的固定金額（surcharge 才填，例：高鐵訂位費；條款寫範圍填上限，沒寫金額就省略。nameInTerms 寫車種名如 TGV、Frecciarossa，一個車種一筆）, "note":"…", "evidence":[引文]}]
+    "exclusions":[{"nameInTerms":"不能搭或要補費的", "kind":"not_covered"|"surcharge", "fee":每搭一趟另付的固定金額（surcharge 才填，例：臥鋪費、座位費；條款寫範圍填上限，沒寫金額就省略。nameInTerms 寫條款上的車種名如 KTX、ITX，一個車種一筆）, "note":"…", "evidence":[引文]}]
   },
   "perks": [出示票券才有的折扣或贈品（票價沒包含）
     {"nameInTerms":"店名或設施名，照抄原文",
@@ -185,6 +186,28 @@ const FORMAT = `只輸出一個 JSON 物件，欄位如下。條款沒寫的欄�
 // 引擎整年都當不涵蓋；只休幾天的設施也被算成整年不能用。有日期就照日期擋，沒日期的才用 other。
 const RULE_1 = `讀條款時遵守：條款列出完整清單時，沒列出的就是「不包含」，不是「沒寫」。只有「例如…等」舉例式的清單，沒列出才是「條款沒寫」。`;
 
+/**
+ * 交出去之前的核對（2026-12-31，決定 123，規則 8.18～8.20）。
+ * 為什麼放在最後、單獨一段：考試錯的三種都不是格式沒教，是 AI 讀到了卻自己補、漏寫或只做一半，
+ * 所以改成寫完再回頭對一次。例子一律虛構或用考題以外的票（規則 8.21），不然等於先給答案。
+ * 以前「只有某兩個月的週末營運」那個範例只擋那兩個月，其他月份沒擋，剛好教 AI 做錯，一起改掉
+ */
+const FINAL_CHECK = `輸出之前，回頭對一次原文，這三件事最容易錯：
+
+1. 起算方式沒寫就不要填。條款要說出那一天怎麼決定（第一次使用時、旅客選日期、購買那天），才填 startTrigger。只寫了能用多久、可以多早買、或只說有一個生效日，都不算，省略 startTrigger。不要用同類票券常見的做法推測。
+
+2. 附帶的限制不能漏。限制常寫在名稱旁的星號、註腳、括號，或另一欄的注意事項裡；看到符號就去找它的說明。每一家能搭的業者、每一條路線、每一個設施都查一次：
+   - 業者或路線要符合某個條件才能搭：單獨寫一條交通規則，certainty 填 unclear，certaintyNote 寫出條件，引文附上寫條件的那一句。不要跟沒有條件的業者寫在同一條，也不要因為不確定就整個省略
+   - 明寫不能搭的車種、區間：放 exclusions
+   - 設施的日期、時段限制：放那個設施的 conditions。同一個設施有好幾欄都寫了日期，每一欄都要收
+
+3. 條款只列出能用的日子時，清單以外的每一天都不能用。用 unavailable_dates 把能用的日子之間、之前、之後的空檔全部寫成區間：
+   - 往後要擋到這張票最晚能用的那天（條款沒寫，就擋到清單最後一天的一年後），清單沒提到的月份也要整個月擋掉
+   - 往前擋到清單第一天的一年前
+   - 要到某個時刻以後才免費、或只有打折的日子，不算能用的日子，一樣擋掉；text 寫出那幾天怎麼算
+   - 清單只寫月日時，用販售期間或最晚使用日判斷是哪一年，寫成 YYYY-MM-DD
+   例（虛構）：票最晚用到 2028-09-30，條款寫「可入場日：6 月 5～6 日、7 月 3 日」→ 2027-06-05～2028-06-04、2028-06-07～2028-07-02、2028-07-04～2028-09-30 三段。最後一段最容易漏`;
+
 const TIER = { terms: "條款", official_other: "官方其他頁面", unofficial: "非官方" } as Record<string, string>;
 
 /** 有不只一級來源時才加（PRD 4.2，2026-11-23 的兩條規則） */
@@ -203,6 +226,7 @@ export function buildPrompt(ticket: TicketConfig, fileList?: string, multiOverri
     RULE_1,
     ...(multi ? [MULTI_SOURCE] : []),
     FORMAT,
+    FINAL_CHECK,
   ].join("\n\n");
 }
 

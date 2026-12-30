@@ -46,7 +46,8 @@ import { discountedPrice, quotaPools } from "../types/schema";
  *
  * 5A 做的事：
  *  - 效期真的參與計算：每張通票挑一段最划算的連續天數，蓋不到的天照原價
- *  - 限定日（usableOn）與季節票：有出發日期就檢查；沒有就標 RULE_NOT_MODELLED，該方案不列為最划算
+ *  - 限定日（usableOn）：有出發日期就檢查；沒有就標 RULE_NOT_MODELLED，該方案不列為最划算
+ *  - 季節票、有最晚日期的票：有出發日期就檢查；沒有就照樣算、由畫面提醒，已過期的除外（規則 4.26）
  *  - 景點通票：全額涵蓋、單張額度制（挑單買最貴的 N 個）、每處限用一次
  *  - 條件式涵蓋與折扣：當作沒涵蓋、以原價計入並揭露（行程沒有幾點到，算不了）
  *  - 小時票（v3.15，決定 50）：照推算時刻算，開卡可以在一天中間，留 2 小時緩衝
@@ -221,6 +222,8 @@ interface EvalContext {
   residentPriced?: Map<string, ResidentPriced>;
   /** 使用者選的居民身分（v3.32）。比票種價格時要用同一種身分的價（低3） */
   residency?: CompareRequest["residency"];
+  /** 今天（v3.44）：沒填出發日時，用來排除已過期的票 */
+  today?: string;
   /** 每段路在不在每張票的範圍內（legReach）算過就記著：同一段會被幾千種組合問到，國界有上千個點，不能每次重算 */
   reach: Map<Pass, Map<LegInput, LegReach>>;
   /** 路段在 request.legs 的第幾個、原本的全部路段（v3.37）：指定走法時 options 變少，方案要寫回原本的編號 */
@@ -368,6 +371,8 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
   const repeatVisits: { dayIndex: number; name: string }[] = [];
   // 一張門票含好幾個地點（v3.39，規則 4.23）：第二個地點起不再收錢。跟行程卡片寫的「不另收」同一套判斷
   const freeItems = freeTicketItems(itinerary.days, id => ticketIndex.get(id)?.attraction);
+  // 含的那一處自己也單賣（v3.43，決定 125）：少收了哪一張、為什麼，要寫進計算前提
+  const includedVisits = new Map<string, string>();
   const sharedTickets = new Map<string, { attraction: Attraction; places: Set<string>; days: Set<number> }>();
   for (const day of itinerary.days) {
     const date = days.find(d => d.dayIndex === day.dayIndex)?.date;
@@ -384,8 +389,13 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
         sharedTickets.set(item.refId, s);
       }
       const free = freeItems.get(item.instanceId);
-      if (free === "included") continue;
-      if (free === "repeat") {
+      if (free && free.ticketId !== item.refId) {
+        const owner = ticketIndex.get(free.ticketId)!.attraction;
+        includedVisits.set(`${free.ticketId}>${item.refId}`, `「${visitName}」含在「${plainName(owner.name)}」門票裡${free.note ? `（${free.note}）` : ""}，同一天去只收「${plainName(owner.name)}」一張`);
+        continue;
+      }
+      if (free?.reason === "included") continue;
+      if (free?.reason === "repeat") {
         const name = visitName;
         if (!repeatVisits.some(r => r.dayIndex === day.dayIndex && r.name === name)) repeatVisits.push({ dayIndex: day.dayIndex, name });
         continue;
@@ -421,7 +431,7 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
     legIndex.set(used, i);
     return [used];
   });
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency, reach: new Map(), legIndex, originalLegs };
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency, today: request.today, reach: new Map(), legIndex, originalLegs };
   indexGeoAreas(data);
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
@@ -527,7 +537,8 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
         label: "同一天去兩次",
         value: `第 ${r.dayIndex} 天「${r.name}」去了兩次，門票只算一次、來回的車程照算。如果第二次要另外買票，請自己加一筆自訂項目`,
       })),
-      ...sharedTicketNotes(sharedTickets, new Set(itinerary.days.flatMap(d => d.items).flatMap(i => i.type === "ticket" && freeItems.get(i.instanceId) === "included" ? [i.refId] : []))),
+      ...sharedTicketNotes(sharedTickets, new Set(itinerary.days.flatMap(d => d.items).flatMap(i => i.type === "ticket" && freeItems.get(i.instanceId)?.reason === "included" ? [i.refId] : []))),
+      ...[...includedVisits.values()].map(value => ({ key: "shared_ticket", label: "一張門票含多個地點", value })),
       ...residencyNotes(request.residency, residentPriced, currencySymbol),
       ...fareCapNotes(data, baselineEval),
       ...estimatedLegNotes(ctx.legs),
@@ -722,7 +733,11 @@ function preparePass(
     : v.days;
 
   const usable = new Map<number, boolean | null>();
-  for (const day of days) usable.set(day.dayIndex, isUsableOn(pass, day.date));
+  for (const day of days) {
+    // 沒填出發日時，這一天最早可能是哪天：今天就出發（規則 4.26）
+    const earliest = !day.date && ctx.today ? addDays(new Date(`${ctx.today}T00:00:00Z`), day.dayIndex - 1) : undefined;
+    usable.set(day.dayIndex, isUsableOn(pass, day.date, earliest));
+  }
 
   const dayIndices = days.map(d => d.dayIndex);
   let windows: Window[] =
@@ -1044,18 +1059,27 @@ function dateBlock(conditions: Coverage["conditions"], date: Date | undefined, p
   return hit ? { kind: "none", reason: `「${passName}」這天不能用：${hit.text}` } : null;
 }
 
-/** 這張票在這一天能不能用。沒有日期就回 null（不知道） */
-function isUsableOn(pass: Pass, date?: Date): boolean | null {
+/**
+ * 這張票在這一天能不能用。只限週末這類票沒有日期就回 null（不知道）。
+ * 只差「最晚用到哪天」的票（決定 127，Camilla 選甲，規則 4.26）：沒有日期也照樣能用，由畫面寫最晚用到哪天。
+ * 為什麼改：以前回 null、方案不列最划算，畫面上面推薦單買 ¥7,270，下面周遊卡卻只要 ¥4,070，自相矛盾。
+ * earliest：沒填出發日時這天最早可能是哪天。連最早都超過期限＝已過期，不能用
+ */
+function isUsableOn(pass: Pass, date?: Date, earliest?: Date): boolean | null {
   const v = pass.validity;
   const last = v.type === "date_range" ? undefined : v.lastDate;
   if (!pass.usableOn && v.type !== "date_range" && !last) return true;
-  if (!date) return null;
+  if (!date) {
+    const end = v.type === "date_range" ? v.end : last;
+    if (end && earliest && toYMD(earliest) > end) return false;
+    return pass.usableOn ? null : true;
+  }
 
   if (v.type === "date_range") {
     const d = toYMD(date);
     if (d < v.start || d > v.end) return false;
   }
-  // 最晚日期（v3.14，決定 49）：超過那天不能用，跟固定日期區間同一套；沒有出發日期時上面已回 null（不列最划算）
+  // 最晚日期（v3.14，決定 49）：超過那天不能用，跟固定日期區間同一套
   if (last && toYMD(date) > last) return false;
 
   const u = pass.usableOn;
@@ -1714,7 +1738,10 @@ function coversStep(
   let discounted: number | undefined;
   for (const [ruleIndex, rule] of tc.rules.entries()) {
     if (exhausted.has(ruleIndex)) continue;
-    if (!rule.modes.includes(step.mode)) continue;
+    // 單軌和火車當同一種（2026-12-31，規則 4.15）：NAVITIME 把單軌標成火車，條款有的寫單軌、有的寫火車。
+    // 只在規則有寫業者時放寬，業者對得上才算，不會因此多算到別家
+    const sameTrack = rule.operators !== undefined && (step.mode === "monorail" || step.mode === "rail") && (rule.modes.includes("monorail") || rule.modes.includes("rail"));
+    if (!rule.modes.includes(step.mode) && !sameTrack) continue;
     if (rule.operators) {
       if (matchOperator(step.operatorName, rule.operators) === "unmatched") {
         operatorMissed = true;
@@ -2443,7 +2470,7 @@ function buildAssumptions(
       label: "出發日期",
       // 2026-12-12 程式審查 中4（Camilla 選甲）：只有「整張票限定日子」會讓方案不列最划算；
       // 設施的休館日期只影響那個設施（休得短先算進去、休得久照原價，規則 4.25），方案照樣能當最划算。以前這句把兩件事寫成一樣，跟實際算法對不上
-      value: "沒有填，所以只限特定日子使用、有最晚使用日的票無法確認能不能用，含這種票的方案不列為最划算；設施一年休不到 30 天的，先當作去得了並提醒休哪幾天，休更久的先以原價計；填了日期才照實際日子算",
+      value: "沒有填，所以只限特定日子使用的票無法確認能不能用，含這種票的方案不列為最划算；有最晚使用日的票，先當作在期限內出發（已過期的不算）；設施一年休不到 30 天的，先當作去得了並提醒休哪幾天，休更久的先以原價計；填了日期才照實際日子算",
     });
   }
   // 有時段、換日時間、「幾點前入場」的票（v3.31，決定 67）：寫出時刻怎麼來的，使用者才知道晚出門結果會變

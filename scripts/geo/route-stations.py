@@ -77,6 +77,51 @@ SPECS = {
                            "note": "西鐵太宰府線 全線"},
     "nishitetsu_amagi": {"op": "西日本鉄道", "lines": ["天神大牟田線", "甘木線"], "from": "宮の陣", "to": "甘木",
                          "note": "西鐵甘木線 全線"},
+    # 小田急來回票（2026-12-31）：條款只寫「新宿～小田原」「新宿～片瀨江之島」來回，沒說中途能不能上下車，所以只列兩端（保守）
+    "odakyu_shinjuku_odawara": {"op": "小田急電鉄", "lines": ["小田原線"], "from": "新宿", "to": "小田原", "ends_only": True,
+                                "note": "小田急 新宿～小田原（只算兩端）"},
+    "odakyu_shinjuku_enoshima": {"op": "小田急電鉄", "lines": ["小田原線", "江ノ島線"], "from": "新宿", "to": "片瀬江ノ島", "ends_only": True,
+                                 "note": "小田急 新宿～片瀨江之島（只算兩端）"},
+    # 高山北陸 Pass（2026-12-31）：條款只寫起訖站與經過的線（東海道／高山、北陸／湖西／東海道、阪和／關西空港）
+    "jr_nagoya_inotani": {"op": "東海旅客鉄道", "lines": ["東海道線", "高山線"], "from": "名古屋", "to": "猪谷", "note": "JR 東海道線＋高山線 名古屋～豬谷"},
+    "jrw_toyama_tsuruga_shinkansen": {"op": "西日本旅客鉄道", "lines": ["北陸新幹線"], "from": "富山", "to": "敦賀", "note": "北陸新幹線 富山～敦賀"},
+    "jrw_tsuruga_osaka": {"op": "西日本旅客鉄道", "lines": ["北陸線", "湖西線", "東海道線"], "from": "敦賀", "to": "大阪", "via": "堅田", "note": "JR 北陸線＋湖西線＋東海道線 敦賀～京都～大阪"},
+    "jrw_tennoji_kix": {"op": "西日本旅客鉄道", "lines": ["阪和線", "関西空港線"], "from": "天王寺", "to": "関西空港", "note": "JR 阪和線＋關西機場線 天王寺～關西機場"},
+    # 京阪（2026-12-31）：條款寫線名（Keihan Main Line、Uji Line、Katano Line），路線資料的線名是日文又帶車種，用車站判斷
+    "keihan_main": {"op": "京阪電気鉄道", "lines": ["鴨東線", "京阪本線"], "from": "出町柳", "to": "淀屋橋", "note": "京阪本線 出町柳～淀屋橋"},
+    "keihan_uji": {"op": "京阪電気鉄道", "lines": ["宇治線"], "from": "中書島", "to": "宇治", "note": "京阪宇治線 全線"},
+    "keihan_katano": {"op": "京阪電気鉄道", "lines": ["交野線"], "from": "枚方市", "to": "私市", "note": "京阪交野線 全線"},
+    "keihan_cable": {"op": "京阪電気鉄道", "lines": ["鋼索線"], "from": "ケーブル八幡宮口", "to": "ケーブル八幡宮山上", "note": "石清水八幡宮參道纜車"},
+    # JR 東海的三張周遊券（2026-12-31）：條款只寫起訖站與線名
+    "jrc_atami_toyohashi": {"op": "東海旅客鉄道", "lines": ["東海道線"], "from": "熱海", "to": "豊橋", "note": "JR 東海道線 熱海～豐橋"},
+    "jrc_numazu_matsuda": {"op": "東海旅客鉄道", "lines": ["御殿場線"], "from": "沼津", "to": "松田", "note": "JR 御殿場線 沼津～松田"},
+    "jrc_fuji_shimobe": {"op": "東海旅客鉄道", "lines": ["身延線"], "from": "富士", "to": "下部温泉", "note": "JR 身延線 富士～下部溫泉"},
+    "izuhakone_mishima_shuzenji": {"op": "伊豆箱根鉄道", "lines": ["駿豆線"], "from": "三島", "to": "修善寺", "note": "伊豆箱根鐵道 三島～修善寺"},
+    "jrc_nagoya_shiojiri": {"op": "東海旅客鉄道", "lines": ["中央線"], "from": "名古屋", "to": "塩尻", "note": "JR 中央本線 名古屋～鹽尻"},
+    "jre_shiojiri_matsumoto": {"op": "東日本旅客鉄道", "lines": ["篠ノ井線"], "from": "塩尻", "to": "松本", "note": "JR 篠之井線 鹽尻～松本"},
+    "jre_matsumoto_omachi": {"op": "東日本旅客鉄道", "lines": ["大糸線"], "from": "松本", "to": "信濃大町", "note": "JR 大糸線 松本～信濃大町"},
+    "chitetsu_toyama_tateyama": {"op": "富山地方鉄道", "lines": ["本線", "立山線"], "from": "電鉄富山", "to": "立山", "note": "富山地鐵 電鐵富山～立山"},
+    "tateyama_cable": {"op": "立山黒部貫光", "lines": ["鋼索線"], "from": "立山", "to": "美女平", "note": "立山纜車 立山～美女平"},
+    "kurobe_cable": {"op": "立山黒部貫光", "lines": ["鋼索線"], "from": "黒部湖", "to": "黒部平", "note": "黑部纜車 黑部湖～黑部平"},
+    "jrc_nagoya_kameyama": {"op": "東海旅客鉄道", "lines": ["関西線"], "from": "名古屋", "to": "亀山", "note": "JR 關西線 名古屋～龜山"},
+    "jrw_kameyama_namba": {"op": "西日本旅客鉄道", "lines": ["関西線"], "from": "亀山", "to": "JR難波", "note": "JR 關西線 龜山～JR 難波"},
+    "jrc_kameyama_shingu": {"op": "東海旅客鉄道", "lines": ["紀勢線"], "from": "亀山", "to": "新宮", "note": "JR 紀勢線 龜山～新宮"},
+    "jrw_shingu_wakayamashi": {"op": "西日本旅客鉄道", "lines": ["紀勢線"], "from": "新宮", "to": "和歌山市", "note": "JR 紀勢線 新宮～和歌山市"},
+    "jrw_tennoji_wakayama": {"op": "西日本旅客鉄道", "lines": ["阪和線"], "from": "天王寺", "to": "和歌山", "note": "JR 阪和線 天王寺～和歌山"},
+    "jrw_otori_higashihagoromo": {"op": "西日本旅客鉄道", "lines": ["阪和線"], "from": "鳳", "to": "東羽衣", "note": "JR 阪和線 鳳～東羽衣"},
+    "jrc_taki_toba": {"op": "東海旅客鉄道", "lines": ["参宮線"], "from": "多気", "to": "鳥羽", "note": "JR 參宮線 多氣～鳥羽"},
+    "jrw_kizu_kyobashi": {"op": "西日本旅客鉄道", "lines": ["片町線"], "from": "木津", "to": "京橋", "note": "JR 片町線 木津～京橋"},
+    "jrw_kyuhoji_shinosaka": {"op": "西日本旅客鉄道", "lines": ["おおさか東線"], "from": "久宝寺", "to": "新大阪", "note": "JR 大阪東線 久寶寺～新大阪"},
+    "ise_kawarada_tsu": {"op": "伊勢鉄道", "lines": ["伊勢線"], "from": "河原田", "to": "津", "note": "伊勢鐵道 河原田～津"},
+    "wakayama_kishi": {"op": "和歌山電鐵", "lines": ["貴志川線"], "from": "和歌山", "to": "貴志", "note": "和歌山電鐵 和歌山～貴志"},
+    # 離適用城市 30 公里以上的地方鐵道：寫「全線」會被規則 4.20 擋掉，要列出每一站才留得出邊界
+    "izukyu_all": {"op": "伊豆急行", "lines": ["伊豆急行線"], "from": "伊東", "to": "伊豆急下田", "note": "伊豆急行 全線"},
+    "joshin_all": {"op": "上信電鉄", "lines": ["上信線"], "from": "高崎", "to": "下仁田", "note": "上信電鐵 全線"},
+    "monorail_all": {"op": "東京モノレール", "lines": ["東京モノレール羽田線"], "from": "モノレール浜松町", "to": "羽田空港第2ターミナル", "note": "東京單軌電車 全線"},
+    "aoimori_all": {"op": "青い森鉄道", "lines": ["青い森鉄道線"], "from": "目時", "to": "青森", "note": "青森鐵道 全線"},
+    "igr_all": {"op": "アイジーアールいわて銀河鉄道", "lines": ["いわて銀河鉄道線"], "from": "盛岡", "to": "目時", "note": "IGR 岩手銀河鐵道 全線"},
+    "sendai_airport": {"op": "仙台空港鉄道", "lines": ["仙台空港線"], "from": "名取", "to": "仙台空港", "note": "仙台機場線 全線"},
+    "saitama_omiya_museum": {"op": "埼玉新都市交通", "lines": ["伊奈線"], "from": "大宮", "to": "鉄道博物館", "note": "埼玉新都市交通 大宮～鐵道博物館"},
 }
 
 def codes(name, spec):
@@ -85,6 +130,13 @@ def codes(name, spec):
     return c
 
 def path(spec):
+    # 有兩條路可走時（敦賀→京都：湖西線或繞米原），用 via 指定條款寫的那條
+    if "via" in spec:
+        a = walk({**spec, "to": spec["via"]}); b = walk({**spec, "from": spec["via"]})
+        return a + b[1:]
+    return walk(spec)
+
+def walk(spec):
     ok = lambda c: st[c]["op"] == spec["op"] and st[c]["line"] in spec["lines"]
     goal = set(codes(spec["to"], spec))
     prev = {c: None for c in codes(spec["from"], spec)}
@@ -107,6 +159,7 @@ for key, spec in SPECS.items():
         if names and names[-1] == s["name"]: continue  # 換線的轉乘站只留一次
         names.append(s["name"])
         stations.append({"nameInTerms": s["name"], "lat": round(s["pt"].y, 5), "lng": round(s["pt"].x, 5), "radiusM": RADIUS_M})
+    if spec.get("ends_only"): stations = [stations[0], stations[-1]]
     if "append" in spec:  # N02 裡敦賀站的代碼跟 JR 共用，只算在 JR 名下，HAPI-LINE 走不到最後一站，另外補上
         op, name = spec["append"]
         s = next(x for x in st.values() if x["op"] == op and x["name"] == name)
