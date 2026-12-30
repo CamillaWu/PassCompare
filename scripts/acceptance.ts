@@ -7,6 +7,7 @@
  * 執行：npm run acceptance
  */
 import { OSAKA_CLOSURES } from "../lib/mock/osaka-amazing-closures";
+import { LONDON_CLOSURES, NYC_CLOSURES } from "../lib/mock/gocity-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
@@ -5393,6 +5394,58 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("巴黎 5 月：羅浮宮＋聖禮拜堂＋凡爾賽 非居民 €91、歐洲居民 €70", parTotal() === 91 && parTotal("EEA") === 70, `${parTotal()} / ${parTotal("EEA")}`);
   }
 
+  // 倫敦、紐約 Go City：官網寫得出日期的休館（2026-12-31 補）。
+  // 倫敦眼原本只寫在備註、休館那兩週照樣算免費（太樂觀）；其他是整年都不算（太保守）
+  console.log("\n倫敦、紐約 Go City：有日期的休館［規則 4.17, 4.25］");
+  {
+    const ldn = getMockData("london"), ny = getMockData("newyork");
+    const eye = ldn.attractions.find(a => a.name.includes("倫敦眼"))!.ticketOptions[0];
+    const others = ldn.attractions.filter(a => /倫敦塔|聖保羅/.test(a.name)).map(a => ticket(a.ticketOptions[0].id));
+    // 只留一張票，免得引擎改挑別張、看不到這張怎麼算。同一天放三個景點，通票才划算、不會被拿掉
+    const eyeRow = (passId: string, start?: string) =>
+      run({ ...ldn, passes: ldn.passes.filter(p => p.id === passId) }, [{ dayIndex: 1, items: [ticket(eye.id), ...others] }], start).results
+        .find(r => r.components.some(c => c.id === passId))?.components.find(c => c.id === eye.id);
+    const paid = (start: string) => eyeRow("pass_ATT_LON_LP1", start)?.subtotal;
+    check("倫敦眼休館第一天、最後一天（2027-01-11、01-24）：照原價算", paid("2027-01-11") === eye.price && paid("2027-01-24") === eye.price, `${paid("2027-01-11")} ${paid("2027-01-24")}`);
+    check("倫敦眼休館前一天、重開那天（2027-01-10、01-25）：由 London Pass 涵蓋", paid("2027-01-10") === 0 && paid("2027-01-25") === 0, `${paid("2027-01-10")} ${paid("2027-01-25")}`);
+    const undated = eyeRow("pass_ATT_LON_LP1");
+    check("［規則 4.25］沒填日期：倫敦眼只休 14 天，先算涵蓋並提醒", undated?.subtotal === 0 && undated.details.some(x => x.includes("1/11～1/24")), `${undated?.subtotal} ${undated?.details}`);
+
+    // 其他景點網站還沒有門票，直接驗日期；借倫敦塔的票，看引擎真的照這些日期擋
+    const covered = (data: typeof ldn, passId: string, host: string, name: string, start: string) => {
+      const pass = data.passes.find(p => p.id === passId)!;
+      const cond = pass.coverage.find(c => c.nameInTerms === name)!.conditions;
+      const hostAttr = data.attractions.find(a => a.name.includes(host))!;
+      const t = hostAttr.ticketOptions[0].id;
+      const fake = { ...data, passes: [{ ...pass, price: 1, coverage: pass.coverage.map(c => c.match?.ticketId === t ? { ...c, conditions: cond } : c) }] };
+      return run(fake, [{ dayIndex: 1, items: [ticket(t), ...data.attractions.filter(a => a !== hostAttr).slice(0, 2).map(a => ticket(a.ticketOptions[0].id))] }], start).results
+        .find(r => r.components.some(c => c.id === passId))?.components.find(c => c.id === t)?.subtotal === 0;
+    };
+    const l = (name: string, start: string) => covered(ldn, "pass_ATT_LON_LP1", "倫敦塔", name, start);
+    const n = (name: string, start: string) => covered(ny, "pass_ATT_NYC_GCAI1", "帝國大廈", name, start);
+    check("皇家馬廄：2027-03-03 還沒開、03-04 能用", !l("The Royal Mews, Buckingham Palace", "2027-03-03") && l("The Royal Mews, Buckingham Palace", "2027-03-04"));
+    check("Ranger’s House：2027-04-30 還沒開、05-01 能用、08-15 休、隔年冬天也不能用",
+      !l("Wernher Collection at Ranger’s House", "2027-04-30") && l("Wernher Collection at Ranger’s House", "2027-05-01") && !l("Wernher Collection at Ranger’s House", "2027-08-15") && !l("Wernher Collection at Ranger’s House", "2027-12-01"));
+    const jason = "Jason’s Original Little Venice Canal Boat Trip";
+    check("Jason’s 運河船：只寫「4 月」，4 月整月都不算，05-01 起能用，11 月停", !l(jason, "2027-04-30") && l(jason, "2027-05-01") && !l(jason, "2027-11-01"));
+    check("倫敦聖誕燈飾行程：只有 12 月，11-30 與 01-01 不能用、12-01 能用", !l("Christmas Lights Walking Tour", "2027-11-30") && l("Christmas Lights Walking Tour", "2027-12-01") && !l("Christmas Lights Walking Tour", "2028-01-01"));
+    const piano = "Shake, Rattle & Roll Dueling Pianos Show";
+    check("雙鋼琴秀：週六、週日能用，週五、週一不能", n(piano, "2027-05-08") && n(piano, "2027-05-09") && !n(piano, "2027-05-07") && !n(piano, "2027-05-10"));
+    check("康尼島 Luna Park：2027-03-27 還沒開、03-28 能用、11 月起保守當休季", !n("Luna Park at Coney Island", "2027-03-27") && n("Luna Park at Coney Island", "2027-03-28") && !n("Luna Park at Coney Island", "2027-11-01"));
+
+    const lp = ldn.passes.filter(p => /^pass_ATT_LON_LP/.test(p.id)), gc = ny.passes.filter(p => /^pass_ATT_NYC_GC(AI|EX)/.test(p.id));
+    const allHit = (ps: Pass[], list: { nameInTerms: string }[]) => ps.every(p => list.every(x => {
+      const c = p.coverage.find(k => k.nameInTerms === x.nameInTerms);
+      return !!c && c.conditions.some(k => k.kind === "unavailable_dates") && !c.conditions.some(k => k.kind === "other");
+    }));
+    check("London Pass 14 張、Go City 紐約 17 張，每個有日期的景點都對到", lp.length === 14 && gc.length === 17 && allHit(lp, LONDON_CLOSURES) && allHit(gc, NYC_CLOSURES), `${lp.length} ${gc.length}`);
+    // 官網沒寫明日期、或兩頁說法不同的，維持不算錢，不猜
+    const vague = (ps: Pass[], name: string) => ps.every(p => p.coverage.filter(c => c.nameInTerms === name).every(c => c.conditions.some(k => k.kind === "other")));
+    check("沒寫明日期的照舊不算錢（天文台、溫布利、洋基、溫莎巴士、紐約聖誕行程）",
+      ["Royal Observatory Greenwich & Prime Meridian", "Wembley Stadium Tour", "Windsor Hop-on Hop-off Bus Tour"].every(x => vague(lp, x))
+      && ["New York Yankees Game Tickets", "Holiday Markets & Christmas Lights Walking Tour"].every(x => vague(gc, x)));
+  }
+
   console.log("\n倫敦、紐約地區資料（2026-12-11 接上網站）［規則 8.6］");
   {
     const ldn = getMockData("london"), ny = getMockData("newyork");
@@ -5401,9 +5454,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const price = (id: string) => ny.passes.find(p => p.id === id)?.price;
     check("CityPASS 系列售價含每張 US$2 手續費：149→151、109→111、259→261", price("pass_ATT_NYC_CP") === 151 && price("pass_ATT_NYC_C3") === 111 && price("pass_ATT_NYC_CALL") === 261, `${price("pass_ATT_NYC_CP")}/${price("pass_ATT_NYC_C3")}/${price("pass_ATT_NYC_CALL")}`);
     // 2026-12-30：原本每種標註都接同一句「標註期間就用不了」，「只有週末能用」變成「週末不能用」
-    const siteNotes = [...ny.passes, ...getMockData("london").passes].flatMap(p => p.coverage.flatMap(c => c.conditions.flatMap(x => x.kind === "other" ? [x.text] : [])));
+    const siteNotes = [...ny.passes, ...getMockData("london").passes].flatMap(p => p.coverage.flatMap(c => c.conditions.flatMap(x => x.kind === "other" || x.kind === "unavailable_dates" ? [x.text] : [])));
     check("Go City 標註的說明沒有寫反：Weekends only、Available until、Seasonal 不寫「標註期間就用不了」，Closed 照舊",
-      siteNotes.includes("官網標註「Weekends only」，只有週末能用") && !siteNotes.some(t => /「(Weekends only|Available until|Seasonal)/.test(t) && t.includes("標註期間")) && siteNotes.some(t => t.includes("「Closed") && t.includes("標註期間")));
+      siteNotes.some(t => t.includes("只有週六、週日有場次")) && !siteNotes.some(t => /「(Weekends only|Available until|Seasonal)/.test(t) && t.includes("標註期間")) && siteNotes.some(t => t.includes("「Closed") && t.includes("標註期間")));
     check("Go City 紐約沒有手續費：全包 1 天照官網價", ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price === 169, String(ny.passes.find(p => p.id === "pass_ATT_NYC_GCAI1")?.price));
     const lp3 = ldn.passes.find(p => p.id === "pass_ATT_LON_LP3")!;
     check("London Pass 3 天有 credits 上限 £670，每個景點有業者單買價", lp3.valueCap?.amount === 670 && lp3.coverage.every(c => typeof c.capPrice === "number"), String(lp3.valueCap?.amount));
