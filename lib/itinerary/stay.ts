@@ -1,17 +1,21 @@
-import type { ItineraryItem, SearchResults } from "../types/schema";
+import type { ItineraryItem, SearchResults, StayKind } from "../types/schema";
+import { SITE_STAY_MINUTES } from "./stay-times";
 
 /**
- * 每個地點待多久：網站照地點名稱預設，旅客不用填（規則 3.5，決定 115，2026-12-30 Camilla 選乙）。純函式。
+ * 每個地點待多久：網站估，旅客不用填（規則 3.5，決定 115、120，2026-12-30 Camilla 選乙）。純函式。
+ * 順序：① 站上景點查到的建議時間（stay-times.ts）② 名稱認得出的樂園、動物園 ③ 自己搜的地點看 Google 種類 ④ 90 分鐘。
  *
- * 為什麼看名稱、不逐張門票填：旅客自己搜的地點、新地區的門票也要適用，逐張填一定會漏。
- * 為什麼只分三級：時刻本來就是推算的，小時票另外留 2 小時緩衝，只有待很久的地點會超過緩衝、把小時票算得太划算。
+ * 為什麼還要 ②～④：旅客自己搜的地點、新地區的門票、查不到建議時間的景點也要有數字。
+ * 為什麼只分幾級：時刻本來就是推算的，小時票另外留 2 小時緩衝，只有待很久的地點會超過緩衝、把小時票算得太划算。
  */
 export const DEFAULT_STAY_MINUTES = 90;
 const FULL_DAY_MINUTES = 480;
 const HALF_DAY_MINUTES = 180;
+const MUSEUM_MINUTES = 120;
+const KIND_MINUTES: Record<StayKind, number> = { full_day: FULL_DAY_MINUTES, half_day: HALF_DAY_MINUTES, museum: MUSEUM_MINUTES };
 
 /** 給旅客看的說明：行程頁、計算前提都用這一句。直接用上面的數字組，改了預設，說明才會跟著對 */
-export const STAY_RULE_TEXT = `每個地點停留 ${DEFAULT_STAY_MINUTES} 分鐘，動物園、水族館 ${HALF_DAY_MINUTES / 60} 小時，樂園、滑雪場 ${FULL_DAY_MINUTES / 60} 小時`;
+export const STAY_RULE_TEXT = `熱門景點照網路上查到的建議時間，自己搜的美術館、博物館 ${MUSEUM_MINUTES / 60} 小時，動物園、水族館 ${HALF_DAY_MINUTES / 60} 小時，樂園、滑雪場 ${FULL_DAY_MINUTES / 60} 小時，其他地點 ${DEFAULT_STAY_MINUTES} 分鐘`;
 
 /** 名稱有樂園、動物園的字，但不是去玩一整天的：車站、站牌、飯店、商店、塔、商場 */
 const NOT_THE_PLACE = /站|駅|前\s*[（(]|station|飯店|酒店|旅館|ホテル|hotel|商店|store|\bshop|塔|タワー|tower|商場|購物|\bmall\b|citywalk/i;
@@ -19,11 +23,11 @@ const NOT_THE_PLACE = /站|駅|前\s*[（(]|station|飯店|酒店|旅館|ホテ�
 const HALF_DAY = /動物園|動植物園|水族館|水族馆|水族園|海洋世界|marine world|legoland discovery|動物公園|\bzoo\b|aquarium|tiergarten|tierpark/i;
 const FULL_DAY = /迪士尼|ディズニー|disney|環球影城|ユニバーサル・?スタジオ|universal studios|樂天世界|lotte world|樂高樂園|legoland|海洋公園|ocean park|愛寶樂園|everland|歐洲主題樂園|europa-?park|主題樂園|遊樂園|theme park|amusement park|滑雪場|スキー場|ski resort/i;
 
-export function defaultStayMinutes(name: string | undefined): number {
+export function defaultStayMinutes(name: string | undefined, kind?: StayKind): number {
   if (!name || NOT_THE_PLACE.test(name)) return DEFAULT_STAY_MINUTES;
   if (HALF_DAY.test(name)) return HALF_DAY_MINUTES;
   if (FULL_DAY.test(name)) return FULL_DAY_MINUTES;
-  return DEFAULT_STAY_MINUTES;
+  return kind ? KIND_MINUTES[kind] : DEFAULT_STAY_MINUTES;
 }
 
 /**
@@ -32,13 +36,17 @@ export function defaultStayMinutes(name: string | undefined): number {
  */
 export function stayLookup(attractions: SearchResults["attractions"]): (item: ItineraryItem) => number {
   const names = new Map<string, string>();
+  const looked = new Map<string, number>();
   for (const a of attractions) for (const t of a.ticketOptions) {
     names.set(t.id, a.name);
+    if (SITE_STAY_MINUTES[a.id]) looked.set(t.id, SITE_STAY_MINUTES[a.id]);
     for (const s of a.includedPlaces ?? []) names.set(`${t.id}#${s.id}`, s.name);
   }
   return item => {
     if (item.type === "transport") return 0;
-    if (item.type !== "ticket") return defaultStayMinutes(item.name);
-    return defaultStayMinutes((item.siteId ? names.get(`${item.refId}#${item.siteId}`) : undefined) ?? names.get(item.refId));
+    if (item.type !== "ticket") return defaultStayMinutes(item.name, item.type === "place" ? item.stayKind : undefined);
+    // 只去門票裡的某一個地點：整張票的建議時間太長，看那個地點自己的名稱
+    const site = item.siteId ? names.get(`${item.refId}#${item.siteId}`) : undefined;
+    return site ? defaultStayMinutes(site) : looked.get(item.refId) ?? defaultStayMinutes(names.get(item.refId));
   };
 }

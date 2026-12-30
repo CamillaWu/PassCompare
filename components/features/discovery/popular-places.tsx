@@ -106,7 +106,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
             const item: NewItineraryItem = a?.kind === "area"
               ? { type: "place", name: a.name, reason: "area", lat: p.lat, lng: p.lng }
               : ticket ? { type: "ticket", refId: ticket.id, ...(site ? { siteId: site.id } : {}) }
-              : { type: "place", name: p.name, reason: "unpriced", lat: p.lat, lng: p.lng, placeId: p.id };
+              : { type: "place", name: p.name, reason: "unpriced", lat: p.lat, lng: p.lng, placeId: p.id, ...(p.stayKind ? { stayKind: p.stayKind } : {}) };
             return (
               <DraggableRow key={p.id} id={`popular-${p.id}`} item={item} label={p.name}>
                 <div className="min-w-0 flex-1">

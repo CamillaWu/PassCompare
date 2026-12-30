@@ -4,7 +4,7 @@ import type { DayEndpoint, ItineraryDay, ItineraryItem, Lodging, SearchResults }
 import { placeToItem } from "../regions";
 import { nearestCity } from "../transport/legs";
 import { distM, matchAttraction, samePlace, similar, type GooglePlace } from "../places/same-place";
-import { lodgingKind } from "../places/place-kind";
+import { lodgingKind, stayKindOf } from "../places/place-kind";
 import { isQuotaError } from "../quota";
 import type { AiItem, AiOutput } from "./read";
 
@@ -162,7 +162,7 @@ const inHokkaido = (p: { lat: number; lng: number }) => {
  * 通票也會看起來比實際划算（CLAUDE.md 規則 3：算不準要保守）。這裡改成先比名稱，再用「300 公尺內而且名稱像」（matchAttraction，熱門景點同一套）
  */
 function pasteItem(data: SearchResults, hit: Hit): ItineraryItem {
-  const byName = placeToItem(data, { name: hit.name, placeId: hit.id }); // 沒給座標：只比名稱與別名
+  const byName = placeToItem(data, { name: hit.name, placeId: hit.id, stayKind: stayKindOf(hit.types) }); // 沒給座標：只比名稱與別名
   const coords = { lat: hit.lat, lng: hit.lng };
   if (byName.type === "ticket") return byName;
   if (byName.type === "place" && byName.reason === "area") return { ...coords, ...byName };

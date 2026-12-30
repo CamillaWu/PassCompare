@@ -2,7 +2,7 @@ import { getMockData } from "./mock/data";
 import { distanceKm } from "./transport/legs";
 import { attractionAliases, matchName, normalizeName } from "./algorithm/name-match";
 import { matchAttraction, matchIncludedPlace, matchAttractionByName } from "./places/same-place";
-import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
+import type { ItineraryDay, ItineraryItem, SearchResults, StayKind } from "./types/schema";
 
 /**
  * 地點 → 地區（PRD 4.2「地點怎麼對到地區」，2026-11-25 Camilla 選乙：照距離）。
@@ -44,7 +44,7 @@ function cheapestTicket(data: SearchResults, attractionId: string): string | und
  * 搜到的地點加成行程項目（UJM A 站第一步，2026-11-26）：
  * 對得到景點清單（名稱、別名，或 300 公尺內而且名稱像）就加門票（區域加成地點）；對不到加成「價格未查」的地點（v3.5，決定 39）
  */
-export function placeToItem(data: SearchResults, place: { name: string; lat?: number; lng?: number; placeId?: string; foodShop?: boolean }): ItineraryItem {
+export function placeToItem(data: SearchResults, place: { name: string; lat?: number; lng?: number; placeId?: string; foodShop?: boolean; stayKind?: StayKind }): ItineraryItem {
   const coords = place.lat !== undefined && place.lng !== undefined ? { lat: place.lat, lng: place.lng } : {};
   const pid = place.placeId ? { placeId: place.placeId } : {};
   // 餐飲、商店不對門票（2026-12-02 Camilla 選「要擋」）：「札幌電視塔禮品店」名稱包含景點名，不能變成電視塔門票
@@ -78,7 +78,7 @@ export function placeToItem(data: SearchResults, place: { name: string; lat?: nu
   const ticket = attractionId ? cheapestTicket(data, attractionId) : undefined;
   return ticket
     ? { instanceId: crypto.randomUUID(), type: "ticket", refId: ticket }
-    : { instanceId: crypto.randomUUID(), type: "place", name: place.name, reason: "unpriced", ...coords, ...pid };
+    : { instanceId: crypto.randomUUID(), type: "place", name: place.name, reason: "unpriced", ...coords, ...pid, ...(place.stayKind ? { stayKind: place.stayKind } : {}) };
 }
 
 /**

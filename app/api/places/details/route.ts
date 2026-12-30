@@ -4,7 +4,7 @@ import { recordCall } from "@/lib/track";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { findRegion } from "@/lib/regions";
-import { isFoodOrShop, lodgingKind } from "@/lib/places/place-kind";
+import { isFoodOrShop, lodgingKind, stayKindOf } from "@/lib/places/place-kind";
 import { DEGRADED, DEMO_PREFIX, demoDetails, isQuotaError } from "@/lib/quota";
 import { externalSignal, netReason, recordFailure, type FailureReason, type FailureService } from "@/lib/failure-log";
 
@@ -63,6 +63,8 @@ export async function GET(request: Request) {
     const coldName = region ? undefined : cityOf(json.addressComponents);
     return NextResponse.json({
       found: true, ...at, region: region ? { key: region.key, name: region.name } : null, kind: lodgingKind(json.types), foodShop: isFoodOrShop(json.types),
+      // 停留時間的級別（規則 3.5，決定 120）：一樣只看 types，不多花錢
+      stayKind: stayKindOf(json.types),
       ...(country ? { countryCode: country } : {}),
       ...(coldName ? { coldName } : {}),
     });
