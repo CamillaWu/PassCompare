@@ -6,6 +6,8 @@
  *
  * 執行：npm run acceptance
  */
+import { TICKET_CLOSURES } from "../lib/mock/ticket-closures";
+import { closureOnDay, closureText, priceOn } from "../lib/algorithm/date-price";
 import { OSAKA_CLOSURES } from "../lib/mock/osaka-amazing-closures";
 import { LONDON_CLOSURES, NYC_CLOSURES } from "../lib/mock/gocity-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
@@ -69,7 +71,7 @@ import { ROUTE_STATIONS } from "../lib/mock/route-stations";
 import { NETWORK_SCOPES } from "../lib/mock/network-scopes";
 import { COUNTRY_GEO_AREAS } from "../lib/mock/geo-areas-country";
 import { placeInAreas } from "../lib/algorithm/geo-area";
-import { CoverageConditionSchema } from "../lib/types/schema";
+import { CoverageConditionSchema, PriceByDateSchema } from "../lib/types/schema";
 import { AiOutputSchema, FILE_NOTE, PROMPT_HEAD, buildPrompt, promptVersion } from "../lib/paste/read";
 import { redact, MASK } from "../lib/paste/redact";
 import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
@@ -5631,6 +5633,35 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const par = getMockData("paris");
     const parTotal = (residency?: "EEA") => comparePlans({ searchResults: par, itinerary: { startDate: "2027-05-20", days: [{ dayIndex: 1, items: [ticket("tkt_LOUVRE"), ticket("tkt_SAINTE_CHAPELLE")] }, { dayIndex: 2, items: [ticket("tkt_VERSAILLES_PASSPORT")] }] }, userInfo: { language: "zh-TW" }, ...(residency ? { residency } : {}) }).results.find(r => r.planId === "baseline_pay_as_you_go")!.components.filter(c => c.type === "ticket").reduce((n, c) => n + c.subtotal, 0);
     check("巴黎 5 月：羅浮宮＋聖禮拜堂＋凡爾賽 非居民 €91、歐洲居民 €70", parTotal() === 91 && parTotal("EEA") === 70, `${parTotal()} / ${parTotal("EEA")}`);
+  }
+
+  // 景點那天休館（2026-12-31 Camilla，決定 138）：行程加三角形、比價金額照算。星期幾是查月曆寫的，不是看程式結果回填
+  console.log("\n景點那天休館：特定日期與每週固定［規則 5.20］");
+  {
+    const t = (region: string, id: string) => getLiveData(region).attractions.flatMap(a => a.ticketOptions).find(x => x.id === id)!;
+    const on = (region: string, id: string, date: string | undefined, day = 1) => closureOnDay(t(region, id), date, day);
+    check("倫敦眼 2027-01-11、01-24 休館，01-10、01-25 有開", !!on("london", "tkt_LONDON_EYE", "2027-01-11") && !!on("london", "tkt_LONDON_EYE", "2027-01-24") && !on("london", "tkt_LONDON_EYE", "2027-01-10") && !on("london", "tkt_LONDON_EYE", "2027-01-25"));
+    check("大阪城天守閣每年 12/28～1/1 休館（跨年），1/2 有開", !!on("kansai", "tkt_OSACASTLE", "2027-12-28") && !!on("kansai", "tkt_OSACASTLE", "2028-01-01") && !on("kansai", "tkt_OSACASTLE", "2028-01-02"));
+    check("景福宮週二休：2027-01-05（二）標、01-06（三）不標", !!on("seoul", "tkt_GYEONGBOK", "2027-01-05") && !on("seoul", "tkt_GYEONGBOK", "2027-01-06"));
+    check("昌德宮週一休：2027-01-04（一）標、01-05（二）不標", !!on("seoul", "tkt_CHANGDEOK", "2027-01-04") && !on("seoul", "tkt_CHANGDEOK", "2027-01-05"));
+    check("看的是去的那天：1/4（一）出發，第 2 天（二）去景福宮才標", !on("seoul", "tkt_GYEONGBOK", "2027-01-04", 1) && !!on("seoul", "tkt_GYEONGBOK", "2027-01-04", 2));
+    check("山梨寶石博物館週三休、7～8 月不休：2027-06-30（三）標、07-07（三）不標、09-01（三）標", !!on("tokyo", "tkt_KGC_GEM", "2027-06-30") && !on("tokyo", "tkt_KGC_GEM", "2027-07-07") && !!on("tokyo", "tkt_KGC_GEM", "2027-09-01"));
+    check("羅浮宮週二休、5/1 也休：2027-05-01（六）標", !!on("paris", "tkt_LOUVRE", "2027-05-01") && !!on("paris", "tkt_LOUVRE", "2027-01-05") && !on("paris", "tkt_LOUVRE", "2027-01-06"));
+    check("沒填出發日：不標", !on("seoul", "tkt_GYEONGBOK", undefined));
+    check("說明寫出那天和原因", closureText(on("seoul", "tkt_GYEONGBOK", "2027-01-05")!, "2027-01-05", 1).startsWith("1/5（二）沒開：每週二休館"), closureText(on("seoul", "tkt_GYEONGBOK", "2027-01-05")!, "2027-01-05", 1));
+    const go = (date?: string) => run(getLiveData("seoul"), [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK")] }], date);
+    const total = (o: ReturnType<typeof go>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")!.price_total;
+    check("［規則 4.5］休館那天金額照算 ₩3,000，計算前提也寫", total(go("2027-01-05")) === 3000 && go("2027-01-05").assumptions.some(a => a.key === "closed_on_day" && a.value.includes("週二")) && !go("2027-01-06").assumptions.some(a => a.key === "closed_on_day"));
+    check("只有休館、沒有季節價的門票，沒填日期不寫「依季節不同價」", !go().assumptions.some(a => a.key === "seasonal_price_no_date"));
+    const mix = { price: 10, priceByDate: [{ from: "01-01", to: "12-31", weekdays: [1], closed: true as const, note: "每週一休館" }, { from: "07-01", to: "08-31", price: 15 }] };
+    const july = priceOn(mix, new Date("2027-07-05T00:00:00Z"), "low");
+    check("休館日同時在旺季：價格用旺季 15，也回報休館（休館那筆不會蓋掉季節價）", july.price === 15 && !!july.closed, JSON.stringify(july));
+    check("weekdays 只能跟 closed 一起用", !PriceByDateSchema.safeParse([{ from: "01-01", to: "12-31", weekdays: [1], price: 5 }]).success && PriceByDateSchema.safeParse(mix.priceByDate).success);
+    const ids = new Set(REGIONS.flatMap(r => getLiveData(r.key).attractions.flatMap(a => a.ticketOptions.map(o => o.id))));
+    check("休館資料的每一筆都對得到門票，都有官方網址和原文", Object.entries(TICKET_CLOSURES).every(([id, c]) => ids.has(id) && c.url.startsWith("https://") && c.quote.length > 0), Object.keys(TICKET_CLOSURES).filter(id => !ids.has(id)).join("、"));
+    // 說明寫的星期幾要跟程式算的同一天，打錯數字旅客會被標錯天
+    const W = "日一二三四五六";
+    check("說明寫的星期幾跟資料一致", Object.values(TICKET_CLOSURES).every(c => c.closed.every(e => !e.weekdays || e.weekdays.every(w => e.note!.includes(`每週${W[w]}`)))));
   }
 
   // 倫敦、紐約 Go City：官網寫得出日期的休館（2026-12-31 補）。

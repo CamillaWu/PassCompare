@@ -363,7 +363,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       const official = attractionLink(a)?.url;
       for (const t of a.ticketOptions) {
         if (m[t.id]) continue;
-        m[t.id] = { attraction: plainName(a.name), price: t.price, currency: d.locationInfo.currencyCode, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
+        m[t.id] = { attraction: plainName(a.name), price: t.price, ...(t.priceByDate ? { priceByDate: t.priceByDate } : {}), currency: d.locationInfo.currencyCode, mapsUrl: googleMapsSearchUrl(a.name.replace(/\s*\(.*\)$/, "")), ...(official ? { officialUrl: official } : {}), ...(t.provenance ? { sourceUrl: t.provenance.source_url } : {}) };
         for (const s of a.includedPlaces ?? []) m[ticketKey({ refId: t.id, siteId: s.id })] = { ...m[t.id], mapsUrl: googleMapsSearchUrl(plainName(s.name)) };
       }
     }

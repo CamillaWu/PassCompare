@@ -42,8 +42,9 @@ import { z } from "zod";
  *  - v3.40（決定 114，2026-12-30）：路段走法加 liveFare（路線服務當下的票價），方案加 liveFares（哪幾段、超過多少改買哪張通票）
  *  - v3.41（決定 115，2026-12-30）：拿掉行程項目的 stayMinutes，停留時間由網站照地點預設（lib/itinerary/stay.ts）
  *  - v3.42（決定 120，2026-12-30）：place 項目加選填 stayKind（待多久的級別），自己搜的地點照 Google 種類估停留時間
+ *  - v3.45（決定 138，2026-12-31）：priceByDate 的休館那筆加選填 weekdays，記每週固定休館；行程標三角形，金額不變
  *  - v3.44（決定 127，2026-12-31）：比價請求加選填 today，沒填出發日時用來排除已過期的票；有最晚日期的票沒填出發日也能列最划算
- *  - v3.46（決定 139，2026-12-31）：通票加選填 makerNotes（製作筆記），說明欄只留給旅客看的話（v3.45 是景點當天休館那條分支）
+ *  - v3.46（決定 139，2026-12-31）：通票加選填 makerNotes（製作筆記），說明欄只留給旅客看的話
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
@@ -632,6 +633,7 @@ export const PurchaseChannelSchema = z.object({
  * 照清單順序，第一筆包含那天的生效；都沒有就用票本身的 price。
  * 沒填出發日期時，門票取最低、通票取最高（通票省下的錢少算，CLAUDE.md 規則 3），寫進計算前提。
  * closed 這一版只記錄、提醒，不改金額（停售期間的通票方案不能列最划算）
+ * weekdays（v3.45，決定 138）：每週固定休館，只跟 closed 一起用。0＝週日…6＝週六，跟 UnavailableRangeSchema 同一種寫法
  */
 const DateKeySchema = z.string().regex(/^(\d{4}-)?\d{2}-\d{2}$/);
 export const PriceByDateSchema = z.array(z.object({
@@ -639,9 +641,11 @@ export const PriceByDateSchema = z.array(z.object({
   to: DateKeySchema,
   price: z.number().nonnegative().optional(),
   closed: z.literal(true).optional(),
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1).optional(),
   note: z.string().optional(),
 }).refine(e => e.from.length === e.to.length, { message: "from、to 要同一種寫法（都 MM-DD 或都 YYYY-MM-DD）" })
-  .refine(e => e.price !== undefined || e.closed, { message: "要有價格或標休館／停售" }));
+  .refine(e => e.price !== undefined || e.closed, { message: "要有價格或標休館／停售" })
+  .refine(e => !e.weekdays || e.closed, { message: "weekdays 只用來記每週休館，要跟 closed 一起用" }));
 
 /**
  * 居民的身分（v3.32，決定 69）。目前只有歐洲經濟區（歐盟＋冰島、挪威、列支敦斯登）：
