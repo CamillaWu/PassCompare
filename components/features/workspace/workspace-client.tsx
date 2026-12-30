@@ -89,7 +89,7 @@ interface EngineInput {
   picks: Record<string, string>;
 }
 type Segment = EngineInput["segments"][number];
-interface Comparison { name: string; days: string; currency: string; data: SearchResults; response: CompareResponse;
+interface Comparison { /** 這次比價用的出發日，沒填就沒有 */ startDate?: string; name: string; days: string; currency: string; data: SearchResults; response: CompareResponse;
   /** 這次比價用的路段（跟引擎的編號對得上），行程欄要標每種車的票價與通票 */
   legs: LegInput[];
   /** 另外三個方案還在算 */
@@ -119,6 +119,8 @@ function prepareComparisons(input: EngineInput): { sg: Segment; request: Compare
         itinerary: { days, ...(startDate ? { startDate } : {}), ...(i === 0 && unscheduled.length ? { unscheduled } : {}) },
         legs,
         userInfo: { language: "zh-TW" },
+        // 沒填出發日時，引擎拿今天（旅遊地的日期）排除已過期的票（規則 4.26）
+        today: new Date(Date.now() + (sg.data.locationInfo.utcOffsetMinutes ?? 540) * 60000).toISOString().slice(0, 10),
         ...(residency ? { residency } : {}),
       },
     };
@@ -141,6 +143,7 @@ function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, part
       currency: sg.data.locationInfo.currencyCode,
       data: sg.data,
       legs: request.legs ?? [],
+      startDate: request.itinerary.startDate,
       partial,
       response: {
         meta: {
@@ -1472,10 +1475,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  <div key={c.name}>
                    {/* 桌機直接展開明細（2026-12-01 Camilla 選甲）；手機維持精簡版＋全螢幕完整比較 */}
                    <div className="hidden lg:block">
-                     <FullCompare inline legViews={legViews} onPickOption={pickOption} view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
+                     <FullCompare inline onStartDate={setStartDate} legViews={legViews} onPickOption={pickOption} view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} showName={comparisons.length > 1} />
                    </div>
                    <div className="lg:hidden">
                      <GoalResults
+                       onStartDate={setStartDate}
                        view={views[c.name]}
                        onView={setView(c.name)}
                        segment={c}
@@ -1545,7 +1549,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       {/* 完整比較：整個畫面寬度（UJM E 站） */}
       {expanded && (() => {
         const c = comparisons.find(x => x.name === expanded);
-        return c ? <FullCompare legViews={legViews} onPickOption={pickOption} view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
+        return c ? <FullCompare onStartDate={setStartDate} legViews={legViews} onPickOption={pickOption} view={views[c.name]} onView={setView(c.name)} segment={c} fmt={fmtFor(c.currency)} moneySwitch={moneySwitch} residencySwitch={residencyButton} moneyNote={moneyNote.replace(/^・/, "")} onClose={closeFull} /> : null;
       })()}
 
       {/* Drag Overlay - Client Only Portal */}
