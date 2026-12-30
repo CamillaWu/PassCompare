@@ -128,8 +128,9 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, f
               這個結果建立在以下前提上
             </h4>
             <ul className="space-y-1">
-              {assumptions.map(a => (
-                <li key={a.key} className="text-sm text-slate-600 flex gap-2">
+              {/* 同一種前提可能有好幾條（兩張門票各含別的景點），只用 a.key 會重複，React 可能漏畫 */}
+              {assumptions.map((a, n) => (
+                <li key={`${a.key}-${n}`} className="text-sm text-slate-600 flex gap-2">
                   <span className="text-slate-400 shrink-0 w-28">{a.label}</span>
                   <span>{a.value}</span>
                 </li>
