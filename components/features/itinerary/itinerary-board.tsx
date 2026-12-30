@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp, Car, Footprints } from "lucide-react";
+import { CalendarDays, MapPin, Ticket, Train, Trash2, GripVertical, ExternalLink, Loader2, Plus, Copy, ChevronDown, ChevronUp, Car, Footprints, MoreHorizontal, ChevronRight } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { DayEndpoint, Hub, ItineraryDay, ItineraryItem, LegInput } from "@/lib/types/schema";
@@ -81,11 +81,14 @@ function useMapsUrl(item: ItineraryItem): string | undefined {
  */
 function ItemTitle({ item, name }: { item: ItineraryItem; name: string }) {
   const maps = useMapsUrl(item);
-  if (!maps) return <p className="text-base font-medium text-slate-900 break-words">{name}</p>;
+  // 手機第一行只寫地點，票種寫到下一行的價格前面（決定 117）
+  const [place, ...kind] = name.split("　");
+  const shown = <>{place}{kind.length > 0 && <span className="max-lg:hidden">　{kind.join("　")}</span>}</>;
+  if (!maps) return <p className="text-base font-medium text-slate-900 break-words">{shown}</p>;
   return (
     <a href={maps} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟" onPointerDown={e => e.stopPropagation()}
       className="group/t flex min-w-0 items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
-      <span className="min-w-0 break-words group-hover/t:underline">{name}</span>
+      <span className="min-w-0 break-words group-hover/t:underline">{shown}</span>
       <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover/t:text-teal-700" />
     </a>
   );
@@ -98,7 +101,7 @@ function ItemLinks({ item }: { item: ItineraryItem }) {
   if (!t?.officialUrl && !t?.sourceUrl) return null;
   const cls = "inline-flex items-center gap-0.5 hover:underline";
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2 text-xs" onPointerDown={e => e.stopPropagation()}>
+    <span className="hidden flex-wrap items-center gap-x-2 text-xs lg:inline-flex" onPointerDown={e => e.stopPropagation()}>
       {t?.officialUrl && <a href={t.officialUrl} target="_blank" rel="noopener noreferrer" className={`${cls} text-sky-700`}>官網<ExternalLink className="w-2.5 h-2.5" /></a>}
       {t?.sourceUrl && <a href={t.sourceUrl} target="_blank" rel="noopener noreferrer" className={`${cls} text-slate-500`}>來源<ExternalLink className="w-2.5 h-2.5" /></a>}
     </span>
@@ -143,7 +146,7 @@ function CustomPrice({ item }: { item: Extract<ItineraryItem, { type: "custom" }
       {ia.money.symbol}
       <input value={v} onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
         inputMode="numeric" placeholder="價格（選填）" aria-label={`${item.name} 的價格（選填）`}
-        className="w-24 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-sm text-slate-700" />
+        className="w-24 max-lg:w-32 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-sm text-slate-700" />
       {item.price === undefined && <span className="text-xs text-slate-400">沒填不算進總額</span>}
     </span>
   );
@@ -328,12 +331,12 @@ function LegChoice({ leg, id, view }: { leg: LegInput; id: string; view: LegView
   const title = `${leg.fromName} → ${leg.toName}`;
   const walk = view.selected !== undefined && view.options[view.selected].walk;
   return (
-    <div className="ml-0 flex items-start gap-1.5 py-1 pl-2 text-sm md:ml-2 md:pl-0 lg:ml-6">
-      {walk ? <Footprints className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden /> : <Train className="mt-1 h-3.5 w-3.5 shrink-0 text-blue-400" aria-hidden />}
+    <div className="relative ml-0 flex items-start gap-2.5 py-1 pl-2 text-sm lg:ml-6 lg:gap-1.5 lg:pl-0">
+      {walk ? <Footprints className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-400 max-lg:bg-background" aria-hidden /> : <Train className="mt-1 h-3.5 w-3.5 shrink-0 text-blue-400 max-lg:bg-background" aria-hidden />}
       <div className="min-w-0 flex-1">
         {/* 不寫起點和終點：上下兩個項目就是（2026-12-30 Camilla：資訊太多）。給報讀軟體的還是留著 */}
         <span className="sr-only">{title}</span>
-        <LegLine id={id} title={title} view={view} fmt={fmtIn?.(view.currency) ?? fmt} onPick={onPick} />
+        <LegLine id={id} title={title} view={view} fmt={fmtIn?.(view.currency) ?? fmt} onPick={onPick} plain />
       </div>
     </div>
   );
@@ -347,31 +350,31 @@ function LegRow({ leg }: { leg: LegInput }) {
   // 開車的路段（決定 51）：沒查路線，只寫自駕、不算車資
   if (leg.drive) {
     return (
-      <div className="ml-0 pl-2 md:ml-2 lg:ml-6 md:pl-0 flex items-start gap-1.5 py-1 text-sm text-orange-700">
-        <Car className="w-3.5 h-3.5 mt-1 shrink-0" />
+      <div className="relative ml-0 pl-2 lg:ml-6 lg:pl-0 flex items-start gap-2.5 lg:gap-1.5 py-1 text-sm text-orange-700">
+        <Car className="w-3.5 h-3.5 mt-1 shrink-0 max-lg:bg-background" />
         <span><span className="hidden md:inline">{leg.fromName} → {leg.toName}　</span>自駕・不算車資</span>
       </div>
     );
   }
   const icon = leg.status === "pending"
-    ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0" />
-    : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0" />;
+    ? <Loader2 className="w-3.5 h-3.5 mt-1 animate-spin shrink-0 max-lg:bg-background" />
+    : <Train className="w-3.5 h-3.5 mt-1 text-blue-400 shrink-0 max-lg:bg-background" />;
   const unavailable = leg.status === "unavailable" || (leg.status === "ok" && leg.options.length === 0);
   return (
     <>
-      <div className="hidden md:flex ml-2 lg:ml-6 items-start gap-1.5 py-1 text-sm text-slate-500">
+      <div className="relative hidden md:flex ml-2 lg:ml-6 items-start gap-2.5 lg:gap-1.5 py-1 text-sm text-slate-500">
         {icon}
         <span><span className="text-slate-700">{leg.fromName} → {leg.toName}</span>　{legSummary(leg)}</span>
       </div>
-      <div className="md:hidden pl-2 py-0.5 text-sm text-slate-500">
+      <div className="relative md:hidden pl-2 py-0.5 text-sm text-slate-500">
         <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
-          className="flex w-full items-start gap-1.5 py-0.5 text-left" disabled={leg.status === "pending"}>
+          className="flex w-full items-start gap-2.5 py-0.5 text-left" disabled={leg.status === "pending"}>
           {icon}
           <span className="min-w-0 truncate">{legShort(leg)}</span>
           {leg.status !== "pending" && (open ? <ChevronUp className="w-3.5 h-3.5 mt-1 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 mt-1 shrink-0" />)}
         </button>
         {open && (
-          <div className="mt-0.5 mb-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-xs leading-relaxed">
+          <div className="ml-6 mt-0.5 mb-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 text-xs leading-relaxed">
             <p className="text-slate-700">{leg.fromName} → {leg.toName}</p>
             {unavailable
               ? <p>查不到大眾運輸，車資以一趟估算</p>
@@ -570,16 +573,19 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
       // 只對顏色做轉場：transition-all 會連 transform 一起轉場，跟拖曳函式庫自己的位移動畫打架，拖起來一頓一頓的。
       // 手機底色要不透明，滑開時才蓋得住後面的按鈕；touch-action: pan-y 讓左右滑交給我們、上下照樣捲動
       style={{ transform: shownWithDemo ? `translateX(${shownWithDemo}px)` : undefined, transition: dx === null ? `transform ${isDemo ? 300 : 150}ms ease-out` : undefined, touchAction: "pan-y" }}
-      className={`group relative flex items-center gap-2 lg:gap-3 p-2 rounded-lg border transition-colors
-        ${isDragging ? "bg-blue-50 border-blue-200" : item.pending ? "bg-amber-50 border-amber-300" : "bg-white border-slate-200/70 lg:bg-slate-50/50 lg:border-transparent hover:bg-white hover:border-slate-100/50 hover:shadow-sm"}`}
+      className={`group relative flex items-center gap-2.5 lg:gap-3 p-2 pl-[7px] max-lg:items-start max-lg:py-1 lg:pl-2 rounded-lg border transition-colors
+        ${isDragging ? "bg-blue-50 border-blue-200" : item.pending ? "bg-amber-50 border-amber-300" : "bg-background border-transparent lg:bg-slate-50/50 lg:hover:bg-white lg:hover:border-slate-100/50 lg:hover:shadow-sm"}`}
     >
-      {/* 拖曳把手：桌機按住就拖；手機要長按（TouchSensor 的 delay），不然一碰就搶走捲動 */}
-      <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing p-2 -m-1 lg:p-1 lg:m-0 lg:-ml-1 text-slate-300 hover:text-slate-500 transition-colors" style={{ touchAction: "manipulation" }} aria-label="按住拖曳排序">
+      {/* 手機：路線上的一站（決定 117）。底色不透明會蓋住整天那條線，所以自己再畫一段，左滑時線也跟著卡片走 */}
+      <span aria-hidden className="absolute -bottom-1 -top-1 left-[13px] border-l-2 border-dashed border-slate-300 lg:hidden" />
+      <span aria-hidden className="relative mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full bg-orange-500 lg:hidden" />
+      {/* 拖曳把手：手機放在最右邊，左邊留給路線。桌機按住就拖；手機要長按（TouchSensor 的 delay），不然一碰就搶走捲動 */}
+      <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing p-2 -m-1 max-lg:order-last lg:p-1 lg:m-0 lg:-ml-1 text-slate-300 hover:text-slate-500 transition-colors" style={{ touchAction: "manipulation" }} aria-label="按住拖曳排序">
          <GripVertical className="w-4 h-4" />
       </div>
       {demo === "bubble" && (
-        <span className="pointer-events-none absolute left-9 top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow lg:hidden">
-          <span className="absolute -left-1 top-1/2 -translate-y-1/2 border-y-4 border-r-4 border-y-transparent border-r-slate-900" />
+        <span className="pointer-events-none absolute right-10 top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow lg:hidden">
+          <span className="absolute -right-1 top-1/2 -translate-y-1/2 border-y-4 border-l-4 border-y-transparent border-l-slate-900" />
           按住 <GripVertical className="inline w-3 h-3 -mt-0.5" /> 拖曳換順序
         </span>
       )}
@@ -615,7 +621,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
           {item.type === 'transport' ? '交通（以趟數估算）'
             : item.type === 'custom' ? (ia ? <CustomPrice key={ia.money.symbol} item={item} /> : null)
             : item.type === 'ticket' && item.siteId && tinfo.free?.get(item.instanceId) === "included" ? <span className="text-teal-700">含在{tinfo.info[item.refId]?.attraction ?? "同一張"}門票，不另收</span>
-            : item.type === 'ticket' ? <span>門票 {tinfo.info[item.refId] ? (tinfo.fmtIn && tinfo.info[item.refId].currency ? tinfo.fmtIn(tinfo.info[item.refId].currency!) : tinfo.fmt)(tinfo.info[item.refId].price) : ""}{item.siteId && tinfo.info[item.refId]?.attraction ? <span className="text-teal-700">・{tinfo.info[item.refId].attraction}門票</span> : null}</span>
+            : item.type === 'ticket' ? <span><span className="lg:hidden">{itemName(item, ticketNames).split("　").slice(1).map(k => `${k}・`).join("")}</span>門票 {tinfo.info[item.refId] ? (tinfo.fmtIn && tinfo.info[item.refId].currency ? tinfo.fmtIn(tinfo.info[item.refId].currency!) : tinfo.fmt)(tinfo.info[item.refId].price) : ""}{item.siteId && tinfo.info[item.refId]?.attraction ? <span className="text-teal-700">・{tinfo.info[item.refId].attraction}門票</span> : null}</span>
             : item.reason === 'area' ? '區域，沒有門票'
             : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`
             // 沒有門票資料的地點：以前每個都寫一整行「價格未查，不影響比價結果」，又煩又佔空間（2026-12-07 Camilla），改成小標籤，滑過看原因
@@ -675,6 +681,44 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
 }
 
 // 2. Droppable + Sortable Lane
+/** 手機路線上的起點、終點（決定 117）：平常只看，整列點了才跳出來填 */
+function StopRow({ name, sub, label, last, onClick }: { name: string; sub: string; label: string; last?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-haspopup="dialog" aria-label={label}
+      className={`relative flex w-full items-start gap-2.5 py-1 pl-2 text-left lg:hidden ${last ? "bg-background" : ""}`}>
+      <span aria-hidden className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-slate-400 bg-background" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-base font-medium text-slate-900">{name}</span>
+        {sub && <span className="block text-sm text-slate-500">{sub}</span>}
+      </span>
+      <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-slate-400" />
+    </button>
+  );
+}
+
+function SheetField({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="flex items-start gap-2"><span className="w-16 shrink-0 pt-1">{label}</span><div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div></div>;
+}
+
+/** 手機從下面跳出來的視窗，跟「調整天數順序」同一種樣子 */
+function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  // 開始搜尋就撐高、不縮回去：手機鍵盤和建議清單都在下面，太矮會被蓋住；中途縮回去會點歪
+  const [tall, setTall] = useState(false);
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end bg-black/30 lg:hidden" onClick={onClose}>
+      <div onFocusCapture={e => { if (e.target instanceof HTMLInputElement && e.target.type !== "time") setTall(true); }}
+        className={`${tall ? "h-[85dvh]" : "max-h-[85dvh]"} w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl`} onClick={e => e.stopPropagation()} role="dialog" aria-label={title}>
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-base font-semibold text-slate-900">{title}</p>
+          <button type="button" onClick={onClose} className="-m-2 p-2 text-base font-semibold text-teal-700">完成</button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName, lastNightName, lodgingCity, lodgingLocated, inheritedLodging, onSetLodging, onSetStartTime, onSetDrive, placeHint, hubs = [], onSetEndpoint }: {
     day: ItineraryDay,
     onRemoveItem?: (d: number, id: string) => void,
@@ -712,6 +756,8 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
     const ia = useContext(ItemActionsContext);
     const insertAt = useContext(InsertAtContext);
     const [adding, setAdding] = useState(false);
+    // 手機從下面跳出來的：menu＝⋯ 的選單，edit＝填出發和結束
+    const [sheet, setSheet] = useState<"menu" | "edit" | null>(null);
     // 整天可以拖曳排序（2026-12-01 Camilla 選乙），抓的是天數標題左邊的把手
     // 拆開取用而不是 sortable.xxx（setNodeRef 改名 setSortRef，跟上面放下區的 setNodeRef 分開）：整包物件裡有 setNodeRef，lint（React Compiler 規則）會把整包當成 ref，
     // 在畫面上讀 transform、attributes 就報「render 時讀 ref」。拆開後每個值各自判斷，跟原本讀的是同樣的東西，行為不變
@@ -732,6 +778,39 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
         if (day.items.length && !window.confirm(`刪除第 ${day.dayIndex} 天？這天的 ${day.items.length} 個地點也會一起刪掉`)) return;
         actions.onRemoveDay(day.dayIndex);
     };
+    const canEdit = !!(onSetEndpoint || onSetStartTime || onSetLodging);
+    const endpointName = (e: DayEndpoint | undefined) => (typeof e === "string" ? hubs.find(h => h.id === e)?.name ?? e : e?.name);
+    // 起訖欄位只寫一次：電腦版攤在每天的開頭和結尾，手機放進跳出來的視窗
+    const startField = onSetEndpoint && (
+      <EndpointSelect value={day.startFrom} hubs={hubs} emptyLabel={startLabel} ariaLabel={`第 ${day.dayIndex} 天出發地`}
+        onChange={v => onSetEndpoint(day.dayIndex, "startFrom", v)} />
+    );
+    const timeField = onSetStartTime && (
+      <input type="time" value={day.startTime ?? "09:00"} onChange={e => onSetStartTime(day.dayIndex, e.target.value)}
+        className="rounded border border-slate-200 bg-white px-1 py-0.5" aria-label={`第 ${day.dayIndex} 天出發時間`} />
+    );
+    const endField = onSetEndpoint && (
+      <EndpointSelect value={day.endAt} hubs={hubs} emptyLabel={endLabel} ariaLabel={`第 ${day.dayIndex} 天結束地`}
+        onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)} />
+    );
+    const lodgingField = onSetLodging && (
+      <>
+        <LodgingSearch
+          dayIndex={day.dayIndex}
+          lodging={day.lodging}
+          // 結束地另外選了（例如車站）時，今晚不是沿用前一晚的住宿，不寫「沿用」
+          inheritedName={inheritedLodging && !day.endAt ? lodgingName : undefined}
+          onPick={l => onSetLodging(day.dayIndex, l)}
+          onClear={() => onSetLodging(day.dayIndex, undefined)}
+        />
+        {/* 「確認位置」併進住宿名稱（名稱本身連地圖） */}
+        {lodgingName && !inheritedLodging && (
+          <span className={lodgingLocated ? "text-slate-500" : "text-amber-700"}>
+            {lodgingLocated ? `📍${lodgingCity ?? "不在這個地區的城市"}` : "定位中…"}
+          </span>
+        )}
+      </>
+    );
 
     return (
         <div ref={setSortRef} id={`day-${day.dayIndex}`} data-day={day.dayIndex} style={{ transform: CSS.Translate.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }} className="space-y-2 scroll-mt-2">
@@ -756,24 +835,36 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 )}
                 {/* 提示放在日期後面：會出現、消失的字不推動日期（2026-12-07 Camilla） */}
                 {isTarget && actions?.onSelectTarget && <span className="hidden lg:inline text-xs text-orange-700">加入的地點會放這天</span>}
-                <Separator className="flex-1" />
+                <Separator className="hidden flex-1 lg:block" />
+                {/* 手機：自駕、自訂項目、刪除收進 ⋯（決定 117，2026-12-30 Camilla 選甲：要填的和要看的混在一起很亂） */}
+                <span className="flex-1 lg:hidden" />
+                {day.drive && onSetDrive && (
+                  <button onClick={() => setSheet("edit")} className="inline-flex items-center gap-0.5 rounded-md bg-orange-50 px-2 py-0.5 text-xs text-orange-700 lg:hidden">
+                    <Car className="w-3 h-3" />自駕中
+                  </button>
+                )}
+                {(onSetDrive || ia || actions) && (
+                  <button onClick={() => setSheet("menu")} aria-label={`第 ${day.dayIndex} 天的更多操作`} aria-haspopup="dialog" className="-my-1 p-1.5 text-slate-500 lg:hidden">
+                    <MoreHorizontal className="w-5 h-5" />
+                  </button>
+                )}
                 {/* 這天自駕（決定 51，2026-12-08 Camilla 選甲）：開了，開車的路段不查大眾運輸、不算車資 */}
                 {onSetDrive && (
                   <button onClick={() => onSetDrive(day.dayIndex, day.drive ? undefined : {})} aria-pressed={!!day.drive}
                     title={day.drive ? "這天有開車：開車的路段不算車資。點一下關掉" : "這天租車自駕？點一下打開，開車的路段就不算電車公車的車資"}
-                    className={`inline-flex shrink-0 items-center gap-0.5 rounded-md border px-2 py-0.5 text-xs ${day.drive ? "border-orange-300 bg-orange-50 text-orange-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900"}`}>
+                    className={`hidden shrink-0 items-center gap-0.5 rounded-md border px-2 py-0.5 text-xs lg:inline-flex ${day.drive ? "border-orange-300 bg-orange-50 text-orange-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900"}`}>
                     <Car className="w-3 h-3" />{day.drive ? "自駕中" : "自駕"}
                   </button>
                 )}
                 {ia && (
                   <button onClick={() => { setAdding(true); if (collapsed) fold.toggle(day.dayIndex); }}
-                    className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 hover:border-slate-400 hover:text-slate-900">
+                    className="hidden shrink-0 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 hover:border-slate-400 hover:text-slate-900 lg:inline-flex">
                     <Plus className="w-3 h-3" />自訂項目
                   </button>
                 )}
                 {actions && actions.dayCount > 1 && (
-                  // 一直顯示，不用滑過才出現（2026-12-07 Camilla：太隱藏，手機也沒有滑過）
-                  <button onClick={removeDay} className="text-slate-300 hover:text-red-500" aria-label={`刪除第 ${day.dayIndex} 天`} title="刪除這天">
+                  // 一直顯示，不用滑過才出現（2026-12-07 Camilla：太隱藏）。手機在 ⋯ 裡
+                  <button onClick={removeDay} className="hidden text-slate-300 hover:text-red-500 lg:inline-flex" aria-label={`刪除第 ${day.dayIndex} 天`} title="刪除這天">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
@@ -791,37 +882,24 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
                 {itemNames.length ? `${itemNames.length} 個地點：${itemNames.join("、")}` : "還沒有地點"}
               </div>
             ) : (<>
+            {/* 手機：整天一條路線，平常只看，點出發地或結束地才跳出來填（決定 117）。線畫在最底下，每一列自己蓋住不要的部分 */}
+            <div className="relative space-y-2">
+            <span aria-hidden className="absolute bottom-6 left-[14px] top-4 border-l-2 border-dashed border-slate-300 lg:hidden" />
+            {canEdit && (
+              <StopRow name={endpointName(day.startFrom) ?? lastNightName ?? lodgingName ?? "還沒選出發地"}
+                sub={`${day.startTime ?? "09:00"} 出發`} label={`改第 ${day.dayIndex} 天的出發地和時間`} onClick={() => setSheet("edit")} />
+            )}
             {/* 每天開頭：從哪裡、幾點出發（2026-12-07 Camilla 選甲：照一天的時間順序，開頭寫昨晚、結尾寫今晚）。
                 以前今晚住宿擺在開頭、旁邊寫「出發」，貼上行程時「住函館車站附近」看起來就像從函館站出發 */}
             {(onSetEndpoint || onSetStartTime) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 lg:pl-3 text-sm text-slate-600">
-                {onSetEndpoint && (
-                  <span className="inline-flex items-center gap-1">
-                    從
-                    <EndpointSelect
-                      value={day.startFrom}
-                      hubs={hubs}
-                      emptyLabel={startLabel}
-                      ariaLabel={`第 ${day.dayIndex} 天出發地`}
-                      onChange={v => onSetEndpoint(day.dayIndex, "startFrom", v)}
-                    />
-                    出發
-                  </span>
-                )}
-                {onSetStartTime && (
-                  <input
-                    type="time"
-                    value={day.startTime ?? "09:00"}
-                    onChange={e => onSetStartTime(day.dayIndex, e.target.value)}
-                    className="rounded border border-slate-200 bg-white px-1 py-0.5"
-                    aria-label={`第 ${day.dayIndex} 天出發時間`}
-                  />
-                )}
+              <div className="hidden flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600 lg:flex">
+                {onSetEndpoint && <span className="inline-flex items-center gap-1">從{startField}出發</span>}
+                {timeField}
               </div>
             )}
 
             {onSetDrive && day.drive && (
-              <DriveRow day={day} names={driveChoices} onChange={d => onSetDrive(day.dayIndex, d)} />
+              <div className="hidden lg:block"><DriveRow day={day} names={driveChoices} onChange={d => onSetDrive(day.dayIndex, d)} /></div>
             )}
 
              {/* Day Items List (Sortable Context) */}
@@ -870,47 +948,53 @@ function DayLane({ day, onRemoveItem, startDate, ticketNames, legs, lodgingName,
               </div>
             )}
 
+            {canEdit && (
+              <StopRow last name={endpointName(day.endAt) ?? lodgingName ?? "還沒選結束地"}
+                sub={!onSetLodging ? "" : !lodgingName ? "今晚住哪還沒填" : day.endAt ? `今晚住 ${lodgingName}` : "今晚住這裡"}
+                label={`改第 ${day.dayIndex} 天的結束地和住宿`} onClick={() => setSheet("edit")} />
+            )}
             {/* 每天結尾：結束於哪裡、今晚住哪裡（甲）。住宿搜尋框只放飯店；還沒訂飯店時用「結束於」選車站（Camilla 2026-12-07） */}
             {(onSetEndpoint || onSetLodging) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 lg:pl-3 text-sm text-slate-600">
-                {onSetEndpoint && (
-                  <span className="inline-flex items-center gap-1">
-                    結束於
-                    <EndpointSelect
-                      value={day.endAt}
-                      hubs={hubs}
-                      emptyLabel={endLabel}
-                      ariaLabel={`第 ${day.dayIndex} 天結束地`}
-                      onChange={v => onSetEndpoint(day.dayIndex, "endAt", v)}
-                    />
-                  </span>
-                )}
-                {onSetLodging && (
-                  // 「今晚住」跟住宿框綁在一起換行（2026-12-07 Camilla：手機上「今晚住」留在上一行、框掉到下一行，對不起來）
-                  // 手機間距跟「結束於」一樣（gap-1），兩行的框才會對齊
-                  <span className="flex min-w-0 basis-full lg:basis-auto flex-wrap items-center gap-x-1 lg:gap-x-3 gap-y-1.5">
-                    <span className="shrink-0">今晚住</span>
-                    <LodgingSearch
-                      dayIndex={day.dayIndex}
-                      lodging={day.lodging}
-                      // 結束地另外選了（例如車站）時，今晚不是沿用前一晚的住宿，不寫「沿用」
-                      inheritedName={inheritedLodging && !day.endAt ? lodgingName : undefined}
-                      onPick={l => onSetLodging(day.dayIndex, l)}
-                      onClear={() => onSetLodging(day.dayIndex, undefined)}
-                    />
-                    {/* 「確認位置」併進住宿名稱（名稱本身連地圖） */}
-                    {lodgingName && !inheritedLodging && (
-                      <>
-                        <span className={lodgingLocated ? "text-slate-500" : "text-amber-700"}>
-                          {lodgingLocated ? `📍${lodgingCity ?? "不在這個地區的城市"}` : "定位中…"}
-                        </span>
-                      </>
-                    )}
-                  </span>
-                )}
+              <div className="hidden flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 text-sm text-slate-600 lg:flex">
+                {onSetEndpoint && <span className="inline-flex items-center gap-1">結束於{endField}</span>}
+                {onSetLodging && <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5"><span className="shrink-0">今晚住</span>{lodgingField}</span>}
               </div>
             )}
+            </div>
             </>)}
+            {sheet === "menu" && (
+              <BottomSheet title={`DAY ${day.dayIndex}`} onClose={() => setSheet(null)}>
+                <div className="divide-y divide-slate-100 text-base text-slate-800">
+                  {onSetDrive && (
+                    // 打開自駕後直接接到取車、還車的欄位，不用自己再找
+                    <button className="flex w-full items-center gap-3 py-3 text-left" onClick={() => { onSetDrive(day.dayIndex, day.drive ? undefined : {}); setSheet(day.drive ? null : "edit"); }}>
+                      <Car className="h-5 w-5 text-slate-500" />{day.drive ? "取消自駕" : "這天自駕"}
+                    </button>
+                  )}
+                  {ia && (
+                    <button className="flex w-full items-center gap-3 py-3 text-left" onClick={() => { setSheet(null); setAdding(true); }}>
+                      <Plus className="h-5 w-5 text-slate-500" />加自訂項目
+                    </button>
+                  )}
+                  {actions && actions.dayCount > 1 && (
+                    <button className="flex w-full items-center gap-3 py-3 text-left text-red-600" onClick={() => { setSheet(null); removeDay(); }}>
+                      <Trash2 className="h-5 w-5" />刪除這天
+                    </button>
+                  )}
+                </div>
+              </BottomSheet>
+            )}
+            {sheet === "edit" && (
+              <BottomSheet title={`DAY ${day.dayIndex} 的出發和結束`} onClose={() => setSheet(null)}>
+                <div className="space-y-3 text-sm text-slate-600">
+                  {onSetEndpoint && <SheetField label="出發地">{startField}</SheetField>}
+                  {timeField && <SheetField label="幾點出發">{timeField}</SheetField>}
+                  {onSetDrive && day.drive && <DriveRow day={day} names={driveChoices} onChange={d => onSetDrive(day.dayIndex, d)} />}
+                  {onSetEndpoint && <SheetField label="結束於">{endField}</SheetField>}
+                  {onSetLodging && <SheetField label="今晚住">{lodgingField}</SheetField>}
+                </div>
+              </BottomSheet>
+            )}
         </div>
     );
 }
