@@ -58,6 +58,7 @@ import { matchName, matchOperator, matchStation, matchTerm, resolveCoverageMatch
 import { dedupeStations, lodgingKind, stayKindOf } from "../lib/places/place-kind";
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
+import { NO_CITY_HINT } from "../lib/paste/no-city";
 import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, newRegionTake, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
@@ -1044,6 +1045,16 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
     const op1 = getLiveData("okinawa").passes.find(p => p.id === "pass_TRN_OKA_BUSOP1")!, meg = nd.passes.find(p => p.id === "pass_TRN_NGO_MEGURU1D")!;
     check("沖繩離峰券：9:00～16:00 有填、巴士範圍確定", op1.hoursOfUse?.[0].from === "09:00" && op1.hoursOfUse[0].until === "16:00" && op1.transportCoverage!.rules.every(r => r.certainty !== "unclear"));
     check("Me-guru：週一不能用、年末年始停駛", !meg.usableOn!.weekdays!.includes(1) && !!meg.priceByDate?.some(e => e.closed && e.from === "12-29"));
+    // 週一是假日：照常行駛，改成假日後第一個平日停駛（決定 148）。以前只寫提醒，停駛那天照樣推薦
+    const oasis: St = ["オアシス21", 35.1709, 136.9097], castle: St = ["名古屋城", 35.1850, 136.8996];
+    const at = (s: St) => ({ name: s[0], lat: s[1], lng: s[2] });
+    const megRide: LegInput[] = [1, 2, 3].map(() => ({ dayIndex: 1, fromName: oasis[0], toName: castle[0], status: "ok", from: at(oasis), to: at(castle),
+      options: [{ minutes: 20, fare: 210, steps: [{ mode: "bus", operatorName: "なごや観光ルートバス", lineName: "メーグル", minutes: 20, fromStop: at(oasis), toStop: at(castle) }] }] }));
+    const megOk = (start: string) => { const g = run({ ...nd, passes: [meg] }, [{ dayIndex: 1, items: [] }], start, megRide).results.find(x => x.planId === "plan_pass_TRN_NGO_MEGURU1D"); return !!g && !g.flags.includes("RULE_NOT_MODELLED") && legCost(g) === 0; };
+    check("Me-guru：平常的週二能搭、週一不能搭", megOk("2027-01-19") && !megOk("2027-01-18"));
+    for (const [mon, off] of [["2027-01-11", "2027-01-12"], ["2027-03-22", "2027-03-23"], ["2027-05-03", "2027-05-06"], ["2027-07-19", "2027-07-20"], ["2027-09-20", "2027-09-21"], ["2027-10-11", "2027-10-12"]])
+      check(`Me-guru：${mon} 週一假日照常行駛，改成 ${off} 停駛`, megOk(mon) && !megOk(off), `${megOk(mon)} ${megOk(off)}`);
+    check("Me-guru：2027-05-04 也是假日，照常行駛", megOk("2027-05-04"));
     check("機場版周遊卡：購買須知第一句寫明已含機場→難波", getLiveData("kansai").passes.find(p => p.id === "pass_ATT_OSA_AMAZINGKIX")!.purchaseNotes!.note!.startsWith("票裡其實已含一趟南海電鐵關西機場→難波"));
   }
   for (const line of ["のぞみ", "ひかり", "こだま"]) eq(`高山北陸 Pass：${line} 京都→新大阪`, thp("ＪＲ東海", line, kyoto, shinosaka), 1000);
@@ -2945,6 +2956,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
 (async () => {
   const data = getMockData("hokkaido");
   const P: Record<string, { name: string; lat: number; lng: number; types: string[] }> = {
+    // 看不出城市的天不會搜 Google（規則 2.1），所以下面的題目每天都要寫城市
+    "Hakodate, Japan": { name: "函館市", lat: 41.7687, lng: 140.7288, types: ["locality"] },
     "函館朝市": { name: "函館朝市", lat: 41.7737, lng: 140.7266, types: ["market"] },
     "五稜郭タワー": { name: "五稜郭タワー", lat: 41.7953, lng: 140.7539, types: ["tourist_attraction"] },
     "五稜郭塔": { name: "五稜郭タワー", lat: 41.7953, lng: 140.7539, types: ["tourist_attraction"] },
@@ -2968,7 +2981,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     return s;
   };
   const ai = AiOutputSchema.parse({ undated: false, days: [
-    { day: 1, stay: "湯の川温泉", items: [
+    { day: 1, city: "Hakodate, Japan", stay: "湯の川温泉", items: [
       { text: "抵達函館機場", searchName: "函館空港", type: "transport", optional: false },
       { text: "朝市吃早餐", searchName: "函館朝市", type: "attraction", optional: false },
       { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction", optional: false },
@@ -2979,7 +2992,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       { text: "下午自由逛", searchName: null, type: "other", optional: false },
       { text: "有時間去大沼", searchName: "大沼公園", type: "attraction", optional: true },
     ] },
-    { day: 2, stay: null, items: [
+    { day: 2, city: "Hakodate, Japan", stay: null, items: [
       { text: "小樽站", searchName: "小樽駅", type: "transport", optional: false },
       { text: "一日團", searchName: null, type: "tour", optional: false },
       { text: "新千歲機場回台", searchName: "新千歳空港", type: "transport", optional: false },
@@ -3007,8 +3020,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   // 2026-12-07 Camilla：「住函館車站附近」搜到車站，不填住宿框，改成當天結束地＋隔天出發地
   {
     const st = await toItinerary(AiOutputSchema.parse({ days: [
-      { day: 1, stay: "小樽駅", items: [{ text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }] },
-      { day: 2, stay: null, items: [{ text: "金森倉庫", searchName: "金森赤レンガ倉庫", type: "attraction" }] },
+      { day: 1, city: "Hakodate, Japan", stay: "小樽駅", items: [{ text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }] },
+      { day: 2, city: "Hakodate, Japan", stay: null, items: [{ text: "金森倉庫", searchName: "金森赤レンガ倉庫", type: "attraction" }] },
     ] }), data, fake());
     const [a, b] = st.days;
     check("住宿搜到車站：不填住宿框，填當天結束地", !a.lodging && typeof a.endAt === "object" && a.endAt.name === "小樽駅" && a.endAt.kind === "station", JSON.stringify(a));
@@ -3021,13 +3034,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   if (tv?.location) {
     const near: typeof P = { ...P, "札幌市時計台": { name: "札幌市時計台", lat: tv.location.lat + 0.0012, lng: tv.location.lng - 0.002, types: ["tourist_attraction"] } };
     const s: Searcher = { calls: 0, async search(q) { const p = near[q]; return p ? { id: `id-${p.name}`, ...p } : null; } };
-    const r2 = await toItinerary(AiOutputSchema.parse({ days: [{ items: [{ text: "時計台", searchName: "札幌市時計台", type: "attraction" }, { text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, s);
+    const r2 = await toItinerary(AiOutputSchema.parse({ days: [{ city: "Hakodate, Japan", items: [{ text: "時計台", searchName: "札幌市時計台", type: "attraction" }, { text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, s);
     const first = r2.days[0].items[0];
     // 2026-12-07 起時計台有自己的門票：對到時計台，不是電視塔
     check("電視塔 300 公尺內、名稱不像的時計台：不變成電視塔門票", first.type === "ticket" && first.refId === "tkt_TOKEIDAI", JSON.stringify(first));
   } else check("示範資料有札幌電視塔（測時計台用）", false);
 
-  const undated = await toItinerary(AiOutputSchema.parse({ undated: true, days: [{ day: 1, items: [
+  const undated = await toItinerary(AiOutputSchema.parse({ undated: true, days: [{ day: 1, city: "Hakodate, Japan", items: [
     { text: "函館朝市", searchName: "函館朝市", type: "attraction" }, { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }] }] }), data, fake());
   check("沒分天：全部放進還沒排，給 3 個空的天", undated.unscheduled.length === 2 && undated.days.length === 3 && undated.days.every(d => !d.items.length) && undated.summary.days === 0);
 
@@ -3040,7 +3053,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
 
   console.log("\n「A 或 B」：第一個排進那天、算進比價，其他放還沒排（2026-12-28，決定 81）［規則 1.22］");
   // AI 讀完「五稜郭塔或大沼公園」該有的樣子：第一個 optional=false、第二個 true。AI 有沒有照做要靠評測，這裡只驗程式
-  const eitherOr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, stay: null, items: [
+  const eitherOr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Hakodate, Japan", stay: null, items: [
     { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction", optional: false },
     { text: "大沼公園", searchName: "大沼公園", type: "attraction", optional: true },
   ] }] }), data, fake());
@@ -3051,7 +3064,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   console.log("\n貼的不是行程（例如旅遊新聞），讀出的地點全部放「還沒排」（2026-12-30，決定 98）［規則 1.10］");
   {
     // 考試的判法要跟網站真的怎麼放一致，不然考過了、網站還是把新聞的地點算進金額
-    const news = await toItinerary(AiOutputSchema.parse({ undated: true, days: [{ day: 1, items: [{ text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }, { text: "函館機場", searchName: "函館空港", type: "transport" }] }] }), data, fake());
+    const news = await toItinerary(AiOutputSchema.parse({ undated: true, days: [{ day: 1, city: "Hakodate, Japan", items: [{ text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" }, { text: "函館機場", searchName: "函館空港", type: "transport" }] }] }), data, fake());
     check("網站：沒分天的地點全部放還沒排，沒有一天有東西", news.unscheduled.length > 0 && news.days.every(d => d.items.length === 0 && !d.startFrom && !d.endAt), JSON.stringify(news.days));
   }
 
@@ -3060,12 +3073,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // AI 讀完該有的樣子（AI 有沒有照做要靠評測）：這裡驗程式有沒有把讀到的車站、機場接進路線。
     // 漏掉的話那段車程不見，車資少算，所以「不放進行程」跟「沒讀到」一樣糟
     const st = await toItinerary(AiOutputSchema.parse({ days: [
-      { day: 1, items: [
+      { day: 1, city: "Hakodate, Japan", items: [
         { text: "早上飛到函館（抵達機場）", searchName: "函館空港", type: "transport" },
         { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
         { text: "玩完直接搭 JR 去小樽", searchName: "小樽駅", type: "transport" },
       ] },
-      { day: 2, items: [
+      { day: 2, city: "Hakodate, Japan", items: [
         { text: "小樽站", searchName: "小樽駅", type: "transport" },
         { text: "一日團", searchName: null, type: "tour" },
         { text: "飛到東京", searchName: null, type: "transport" },
@@ -3078,7 +3091,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("看不出是哪個機場：不猜、不放進行程，但留在總結列", st.summary.transportLines.join() === "飛到東京", st.summary.transportLines.join());
     // 決定 95：轉車站當成停靠站，一趟地鐵會拆成兩段收費，單買算太貴、通票看起來太划算
     let asked = 0;
-    const tr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+    const tr = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Hakodate, Japan", items: [
       { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
       { text: "小樽站", searchName: "小樽駅", type: "transport", transfer: true },
       { text: "函館朝市", searchName: "函館朝市", type: "attraction" },
@@ -3109,7 +3122,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       "函館山ロープウェイ": { name: "函館山ロープウェイ", lat: 41.7620, lng: 140.7135, types: ["tourist_attraction"] },
       "函館山展望台": { name: "函館山展望台", lat: 41.7590, lng: 140.7045, types: ["observation_deck"] },
     };
-    const two = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+    const two = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Hakodate, Japan", items: [
       { text: "五稜郭公園", searchName: "五稜郭公園", type: "attraction" },
       { text: "五稜郭塔", searchName: "五稜郭タワー", type: "attraction" },
       { text: "搭纜車上函館山展望台", searchName: "函館山ロープウェイ", type: "attraction" },
@@ -3121,7 +3134,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("纜車票只有一張，山頂不會再收一次", tickets.filter(t => t.includes("HAKODATEYAMA")).length === 1, tickets.join());
     // 試考時發現：AI 拆開的兩項，原文抄同一整句。拿整句去搜只會搜到一個，另一項就被標待確認、不算錢
     const line = "到五稜郭公園看五稜郭塔";
-    const shared = async (hitName: string) => (await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [
+    const shared = async (hitName: string) => (await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Hakodate, Japan", items: [
       { text: line, searchName: "五稜郭公園", type: "attraction" },
       { text: line, searchName: "五稜郭タワー", type: "attraction" },
     ] }] }), data, { calls: 0, async search(q) { const p = Q[q === line ? hitName : q]; return p ? { id: `id-${p.name}`, ...p } : null; } })).days[0].items;
@@ -3162,6 +3175,54 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     ]) check(`提示詞寫了：${name}`, PROMPT_HEAD.includes(words));
   }
 
+  console.log("\n貼上行程看不出城市：先看前後天，還是不知道就不猜，放「還沒排」（2026-12-31，決定 148）［規則 2.1］");
+  {
+    const loc = (name: string, lat: number, lng: number, types = ["locality"]) => ({ name, lat, lng, types });
+    const C: typeof P = {
+      "Vienna, Austria": loc("維也納", 48.2082, 16.3738), "Salzburg, Austria": loc("薩爾斯堡", 47.8095, 13.0550),
+      "Hakodate, Japan": loc("函館市", 41.7687, 140.7288), "Sapporo, Japan": loc("札幌市", 43.0621, 141.3544),
+      "Naschmarkt": loc("納許市場", 48.1985, 16.3634, ["market"]), "Stephansdom": loc("聖史蒂芬主教座堂", 48.2085, 16.3731, ["church"]),
+      "函館朝市": P["函館朝市"], "Flughafen": loc("維也納國際機場", 48.1103, 16.5697, ["international_airport"]),
+    };
+    type Call = { q: string; near?: { lat: number; lng: number }; anywhere?: boolean };
+    type Day = { city?: string | null; stay?: string; items: { text: string; searchName: string | null; type: string; optional?: boolean }[] };
+    const go = async (days: Day[], undated = false) => {
+      const calls: Call[] = [];
+      const s: Searcher = { calls: 0, async search(q, near, opts) { s.calls++; calls.push({ q, near, anywhere: opts?.anywhere }); const p = C[q]; return p ? { id: `id-${p.name}`, ...p } : null; } };
+      const r = await toItinerary(AiOutputSchema.parse({ undated, days: days.map((d, i) => ({ day: i + 1, ...d })) }), at => { const g = findRegion(at); return g ? getMockData(g.key) : null; }, s);
+      return { r, calls, spots: calls.filter(c => !c.anywhere) };
+    };
+    const market = { text: "中央市場", searchName: "Naschmarkt", type: "attraction" }, dom = { text: "大教堂", searchName: "Stephansdom", type: "attraction" };
+    const day = (city: string | null, ...items: Day["items"]): Day => ({ city, items });
+
+    const before = await go([day("Vienna, Austria", dom), day(null, market)]);
+    check("只有前一天看得出城市：用前一天的城市", before.r.days[1].items.length === 1 && before.spots.find(c => c.q === "Naschmarkt")?.near?.lat === 48.2082, JSON.stringify(before.spots));
+    const after = await go([day(null, market), day("Vienna, Austria", dom)]);
+    check("只有後一天看得出城市：用後一天的城市", after.r.days[0].items.length === 1 && after.spots.find(c => c.q === "Naschmarkt")?.near?.lat === 48.2082, JSON.stringify(after.spots));
+    const same = await go([day("Vienna, Austria", dom), day(null, market), day(null, market), day("Vienna, Austria", dom)]);
+    check("連兩天看不出、前後是同一個城市：兩天都用那個城市", same.r.days[1].items.length === 1 && same.r.days[2].items.length === 1 && !same.r.summary.noCity.length, JSON.stringify(same.r.summary));
+    const hkd = await go([day("Hakodate, Japan", { text: "朝市", searchName: "函館朝市", type: "attraction" }), day(null, { text: "朝市", searchName: "函館朝市", type: "attraction" }), day("Sapporo, Japan")]);
+    check("前後都在北海道（函館、札幌）：照樣整個北海道找", hkd.r.days[1].items.length === 1 && hkd.spots.every(c => !c.near || c.near.lat < 45), JSON.stringify(hkd.r.days[1]));
+
+    const between = await go([day("Vienna, Austria", dom), day(null, market), day("Salzburg, Austria", dom)]);
+    const u = between.r.unscheduled[0];
+    check("前後是不同城市：不猜，地點放還沒排，寫的是原文", !between.r.days[1].items.length && between.r.unscheduled.length === 1 && u.type === "custom" && u.name === "中央市場" && u.price === undefined, JSON.stringify(between.r.unscheduled));
+    check("不猜的地點不花 Google 搜尋", !between.calls.some(c => c.q === "Naschmarkt" || c.q === "中央市場"), JSON.stringify(between.calls));
+    check("記下是哪幾個地點，畫面才能請旅客加城市名", between.r.summary.noCity.join() === u.instanceId && between.r.summary.unscheduled === 1, JSON.stringify(between.r.summary));
+    check("不算成「沒讀懂」", between.r.summary.custom === 0, JSON.stringify(between.r.summary));
+
+    const none = await go([{ city: null, stay: "Hotel Sacher", items: [market, { ...dom, optional: true }, { text: "自由活動", searchName: null, type: "other" }, { text: "搭地鐵", searchName: null, type: "transport" }] }, day(null, { text: "去機場", searchName: "Flughafen", type: "transport" })]);
+    check("整份都看不出城市：一次 Google 都不搜，也不會跑到北海道", none.calls.length === 0 && !none.r.coldRegions.length, JSON.stringify(none.calls));
+    check("整份都看不出城市：地點和機場都在還沒排，不會不見", none.r.unscheduled.map(i => i.pastedText).join() === "中央市場,大教堂,去機場" && none.r.summary.noCity.length === 3, JSON.stringify(none.r.unscheduled));
+    check("備選照樣標備選；雜事留在那天、搭什麼車列在總結", none.r.unscheduled[1].alternative === true && none.r.days[0].items.map(i => i.pastedText).join() === "自由活動" && none.r.summary.transportLines.join() === "搭地鐵", JSON.stringify(none.r.days));
+    const lost = await go([day("Nowhere, Atlantis", market)]);
+    check("AI 寫的城市 Google 找不到：一樣當看不出城市", lost.r.summary.noCity.length === 1 && lost.calls.length === 1, JSON.stringify(lost.calls));
+    const und = await go([day(null, market)], true);
+    check("沒分天又看不出城市：放還沒排，不搜 Google", und.r.unscheduled.length === 1 && und.r.summary.noCity.length === 1 && und.calls.length === 0, JSON.stringify(und.r));
+    check("這些行程都通過契約格式檢查", [before, after, same, hkd, between, none, lost, und].every(x => x.r.days.every(d => ItineraryDaySchema.safeParse(d).success)));
+    check("畫面的話告訴旅客怎麼做", NO_CITY_HINT === "看不出在哪個城市，請加上城市名再搜尋，例如：維也納 中央市場", NO_CITY_HINT);
+  }
+
   console.log("\nGoogle 文字搜尋不能超過每月免費額度（2026-12-02 晚上 Camilla 選甲）［規則 1.13, 2.1, 2.7, 2.8, 6.1］");
   check("全站每天讀行程預設 3 次", pasteSiteLimit() === 3, String(pasteSiteLimit()));
   // 本機沒有 Upstash：用記憶體記，跟本機開發同一條路
@@ -3191,8 +3252,6 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("日本以外的城市用中文搜（名稱不會變成日文）", spot?.opts?.lang === "zh-TW", JSON.stringify(spot?.opts));
     const ep = vr.days[0].startFrom;
     check("日本以外的機場不填國碼 JP", typeof ep === "object" && ep.name === "維也納國際機場" && ep.countryCode === undefined, JSON.stringify(ep));
-    const hk = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, items: [{ text: "函館朝市", searchName: "函館朝市", type: "attraction" }] }] }), data, fake());
-    check("AI 沒寫城市照舊（北海道範圍）", hk.summary.places === 1, JSON.stringify(hk.summary));
     // 城市在北海道照舊整個北海道範圍（2026-12-16 城市附近的範圍讓 F12 掉分）
     const hc: typeof calls = [];
     const hs: Searcher = { calls: 0, async search(q, near, opts) { hc.push({ q, near, opts }); return q === "Hakodate, Japan" ? { id: "c", name: "函館市", lat: 41.77, lng: 140.73, types: ["locality"] } : null; } };
@@ -3235,11 +3294,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       { calls: 0, async search(q) { return q === "旭山動物園" ? { id: "asa", name: "旭山動物園", lat: 43.7686, lng: 142.4797, types: ["zoo"] } : q.startsWith("Asahikawa") ? { id: "c", name: "旭川市", lat: 43.77, lng: 142.36, types: ["locality"] } : null; } });
     check("北海道 30 公里外的景點（旭山動物園）：不算冷門地區", asa.coldRegions.length === 0 && asa.days[0].items[0]?.type !== "place" || (asa.days[0].items[0]?.type === "place" && asa.days[0].items[0].reason !== "other_region"), JSON.stringify(asa));
     check("不連續的天寫成「第 2、5 天」", dayRangeText([2, 5]) === "第 2、5 天");
-    const noCity = await toItinerary(AiOutputSchema.parse({ days: [{ day: 1, city: "Pai, Thailand", items: [{ text: "素帖寺", searchName: "素帖寺", type: "attraction" }] }] }), hotPack, cs);
-    check("城市搜不到：用 AI 寫的城市名當地區名", noCity.coldRegions[0]?.name === "Pai", JSON.stringify(noCity.coldRegions));
   }
   const stopped = await toItinerary(ai, data, googleSearcher(fakeKey, async () => false));
   check("讀到一半到上限：沒搜的地點變自訂項目，行程照樣讀完（不打 Google）", stopped.days.length === 2 && stopped.summary.unsearched > 0 && stopped.summary.places === 0, JSON.stringify(stopped.summary));
+  check("額度用完不會寫成「看不出在哪個城市」：原因是額度，不是旅客沒寫", stopped.summary.noCity.length === 0, JSON.stringify(stopped.summary));
   for (let n = 0; n < GSEARCH_MONTHLY.paste; n++) await gsearchTake("paste");
   const monthly = await checkPaste("tester", true);
   check("貼上行程：本月到 4,800 次就停用（管理者也停），回 monthly", !monthly.ok && monthly.which === "monthly", JSON.stringify(monthly));

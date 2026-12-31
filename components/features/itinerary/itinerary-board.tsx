@@ -1,3 +1,4 @@
+import { NO_CITY_HINT } from "@/lib/paste/no-city";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -123,6 +124,8 @@ export interface ItemActions {
   onRemoveUnscheduled: (instanceId: string) => void;
   onSetCustom: (instanceId: string, name: string, price: number | undefined) => void;
   onAddCustom: (dayIndex: number, name: string, price: number | undefined) => void;
+  /** 貼上行程時看不出城市的地點（規則 2.1）：在「還沒排」請旅客加城市名再搜尋 */
+  noCityIds?: string[];
 }
 /**
  * 自訂項目價格用哪個幣別輸入：跟「台幣／當地」切換連動（2026-12-07 Camilla）。
@@ -192,11 +195,14 @@ function UnscheduledSection({ items, dayCount, ticketNames }: { items: Itinerary
   const ia = useContext(ItemActionsContext);
   if (!items.length || !ia) return null;
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 space-y-2">
+    <div id="unscheduled" className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 space-y-2">
       <p className="text-sm font-semibold text-slate-800">還沒排 <span className="font-normal text-slate-500">（{items.length} 個，不算進比價；排到某一天才算）</span></p>
       {items.map(item => (
         <div key={item.instanceId} className="flex flex-wrap items-center gap-2 rounded-md bg-white px-2 py-1.5 text-sm">
-          <span className="min-w-0 flex-1 break-words text-slate-900">{itemName(item, ticketNames)}</span>
+          <span className="min-w-0 flex-1 break-words text-slate-900">
+            {itemName(item, ticketNames)}
+            {ia.noCityIds?.includes(item.instanceId) && <span className="block text-xs text-amber-800">{NO_CITY_HINT}</span>}
+          </span>
           {item.alternative && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">備選</span>}
           <select value="" onChange={e => { if (e.target.value) ia.onSchedule(item.instanceId, Number(e.target.value)); }}
             className="rounded border border-slate-200 bg-white px-1 py-0.5 text-sm text-primary" aria-label={`把「${itemName(item, ticketNames)}」排到第幾天`}>
