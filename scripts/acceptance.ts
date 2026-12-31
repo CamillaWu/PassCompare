@@ -46,6 +46,7 @@ import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/pack
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { STAY_RULE_TEXT, defaultStayMinutes, stayLabel, stayLookup } from "../lib/itinerary/stay";
+import { LUNCH_MINUTES, dayTimeline, minutesToHhmm } from "../lib/itinerary/timeline";
 import { SITE_STAY_MINUTES } from "../lib/itinerary/stay-times";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
@@ -4537,7 +4538,44 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("計算前提寫推算方法與 2 小時緩衝", out.assumptions.some(x => x.key === "hours_to_days" && x.value.includes("N−2 小時") && x.value.includes("90 分鐘")), JSON.stringify(out.assumptions.find(x => x.key === "hours_to_days")));
     // 路段的推算出發時刻：跟引擎同一套（出發 10:00、莫札特出生地停 90 分鐘、海爾布倫宮停 2 小時（決定 120 查到的建議時間）、車程先估 30 分鐘）
     const reqs = buildLegRequests([{ dayIndex: 1, startTime: "10:00", lodging: { name: "薩爾斯堡飯店", lat: 47.8095, lng: 13.0550 }, items: [ticket("tkt_MOZART_BIRTHPLACE"), ticket("tkt_HELLBRUNN")] }], d, "2027-05-28", new Date("2026-12-08T00:00:00Z"));
-    check("路段出發時刻：飯店 10:00、莫札特 12:00、海爾布倫宮 14:30", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 720, 870]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
+    // 2026-12-31 規則 3.6：沒寫午餐，莫札特本來 12:00 離開，多留 1 小時吃飯，後面跟著往後
+    check("路段出發時刻：飯店 10:00、莫札特 13:00、海爾布倫宮 15:30", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 780, 930]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
+  }
+
+  console.log("\n沒寫午餐的那天，中午多留 1 小時吃飯（決定 143，2026-12-31 Camilla 選甲）［規則 3.6］");
+  {
+    type It = ItineraryDay["items"][number];
+    const c = (name: string): It => ({ instanceId: name, type: "custom", name });
+    const pl = (name: string, extra: object = {}): It => ({ instanceId: name, type: "place", name, reason: "unpriced", ...extra });
+    const stayOf = stayLookup([]);
+    /** 每一站的到達時刻，寫成 09:30 這種 */
+    const arrive = (items: It[], startTime?: string) => {
+      const t = dayTimeline({ items, startTime }, stayOf);
+      return items.map(i => minutesToHhmm(t.items.get(i.instanceId)!.arrive)).join(" ");
+    };
+    const same = (name: string, got: string, want: string) => check(name, got === want, `${got}（應為 ${want}）`);
+    same("沒寫午餐：第 2 站 13:00 吃完 14:00 離開，第 3 站 14:30 到", arrive([c("A"), c("B"), c("C")]), "09:30 11:30 14:30");
+    same("只寫晚餐：午餐照樣補", arrive([c("A"), c("B"), c("晚餐")]), "09:30 11:30 14:30");
+    same("寫了午餐：不補", arrive([c("A"), c("B"), c("午餐"), c("C")]), "09:30 11:30 13:30 15:30");
+    same("貼上的原文有寫午餐：不補", arrive([c("A"), pl("黑門市場", { pastedText: "午餐：黑門市場" }), c("C")]), "09:30 11:30 13:30");
+    same("「午餐後去 B」不是午餐：照樣補", arrive([c("A"), pl("B", { pastedText: "午餐後去 B" }), c("C")]), "09:30 11:30 14:30");
+    same("中午到的是餐廳（Google 種類）：不補", arrive([c("A"), pl("一蘭", { stayKind: "meal" }), c("C")]), "09:30 11:30 13:30");
+    same("中午到的餐廳寫明是晚餐：照樣補", arrive([c("A"), pl("一蘭", { stayKind: "meal", pastedText: "晚餐：一蘭" }), c("C")]), "09:30 11:30 14:30");
+    same("一早的咖啡店不是午餐：照樣補", arrive([pl("咖啡店", { stayKind: "meal" }), c("B"), c("C")]), "09:30 11:30 14:30");
+    same("中餐廳是店的種類、不是午餐；下午才到：照樣補", arrive([c("A"), c("B"), c("C"), pl("某某中餐廳")]), "09:30 11:30 14:30 16:30");
+    same("中午在樂園：在裡面吃，不補", arrive([pl("東京迪士尼樂園"), c("B")]), "09:30 18:00");
+    same("12:00 才出發：吃過了，不補", arrive([c("A"), c("B")], "12:00"), "12:30 14:30");
+    same("11:30 出發：補", arrive([c("A"), c("B")], "11:30"), "12:00 15:00");
+    const morning = dayTimeline({ items: [c("A")] }, stayOf);
+    check("中午前就結束的一天：不補", morning.end === 11 * 60 + 30, minutesToHhmm(morning.end));
+    check("午餐不算進地點的停留時間，畫面照舊寫約 1.5 小時", stayLabel(pl("一蘭", { stayKind: "meal" }), stayOf) === "約 1.5 小時" && stayLabel(c("B"), stayOf) === "約 1.5 小時");
+    const meal: [string | undefined, string[]][] = [
+      ["meal", ["ramen_restaurant", "restaurant", "food"]], ["meal", ["cafe", "food"]], ["museum", ["museum", "cafe"]],
+      [undefined, ["convenience_store", "food", "store"]], [undefined, ["supermarket", "food_store"]], [undefined, ["hotel", "restaurant"]],
+    ];
+    const off = meal.filter(([k, t]) => stayKindOf(t) !== k).map(([, t]) => `${t.join("+")}→${stayKindOf(t)}`);
+    check("餐廳、咖啡店記成餐飲；便利商店、超市、飯店、附咖啡店的美術館不算", off.length === 0, off.join("；"));
+    check("給旅客看的說明有寫午餐多留 1 小時", STAY_RULE_TEXT.includes(`沒寫午餐的那天，中午多留 ${LUNCH_MINUTES / 60} 小時`), STAY_RULE_TEXT);
   }
 
   console.log("\n停留時間照地點預設，旅客不用填（決定 115，2026-12-30 Camilla 選乙）［規則 3.5］");
