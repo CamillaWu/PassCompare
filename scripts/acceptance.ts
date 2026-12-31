@@ -552,7 +552,7 @@ console.log("\n5B 交通：路段產生［規則 4.11］");
   check("出發時間：當地 09:00（UTC 00:00）", reqs[0]?.departureTime === "2027-10-29T00:00:00.000Z", reqs[0]?.departureTime);
 }
 
-console.log("\n5B 交通：業者比對［規則 4.15］");
+console.log("\n5B 交通：業者比對［規則 4.15.1］");
 {
   // v3.1 起氣候同行卡的地鐵看車站不看業者（決定 18），F7 量的業者名稱改用 SEOUL_METRO_OPERATORS
   const ops = [
@@ -726,7 +726,7 @@ console.log("\n貼上行程：AI 說的取車、還車位置對到行程項目�
   check("都沒寫：整天開車", JSON.stringify(driveOf({ pickUpItem: null, dropOffItem: null }, madeAt)) === "{}");
 }
 
-console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車名也要認得［規則 4.15］");
+console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車名也要認得［規則 4.15, 4.15.1, 4.15.3, 4.15.4, 4.15.5, 4.15.6, 4.15.7, 4.15.8, 4.15.10］");
 {
   // 2026-12-30 重看 117 張盲讀：條款寫 Limited Express、Keishin Line，NAVITIME 回「はるか」「京阪京津線」，
   // 比不到就當免費，¥3,000 的 JR 關西 Mini Pass 把關西機場特急也算進去
@@ -1213,7 +1213,7 @@ console.log("\n景點別名［規則 4.4］");
 
 // ------------------------------------------------------------
 // 首爾公車：條款寫發照單位（2026-11-25）。業者、路線名稱照 Google Routes 實際回傳（明洞→景福宮等 3 段）
-console.log("\n首爾公車：發照單位［規則 4.15］");
+console.log("\n首爾公車：發照單位［規則 4.15.1］");
 {
   const data = getMockData("seoul");
   const bus = (line: string, agency = "서울특별시버스운송사업조합"): LegInput => ({ dayIndex: 1, fromName: "A", toName: "B", status: "ok", options: [
@@ -1236,7 +1236,7 @@ console.log("\n首爾公車：發照單位［規則 4.15］");
 
 // ------------------------------------------------------------
 // 日本的公車沒有路線資料（PRD 4.2，2026-11-26）：兩端在通票公車範圍附近算「可能涵蓋」
-console.log("\n日本公車：查不到路線時用範圍判斷［規則 4.15］");
+console.log("\n日本公車：查不到路線時用範圍判斷［規則 4.15.9］");
 {
   const data = getMockData("hokkaido");
   const lodging = { name: "函館某飯店", lat: 41.774, lng: 140.727, cityName: "函館" };
@@ -1467,7 +1467,7 @@ console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外�
 
   // 2026-12-30：條款只寫「可以搭區域車」、沒寫「不能搭高鐵」，讀條款時沒有列排除，引擎就把 Trenitalia 每種車都當涵蓋。
   // 羅馬、佛羅倫斯、威尼斯都是適用城市，30 公里那層擋不到，€39 的票被算成能省一張 €99 的高鐵
-  console.log("\n只限區域車的票：高鐵、長途車自付［規則 4.15］");
+  console.log("\n只限區域車的票：高鐵、長途車自付［規則 4.15.3］");
   const roma: St = ["Roma Termini", 41.9010, 12.5018], firenze: St = ["Firenze S. M. Novella", 43.7765, 11.2479], venezia: St = ["Venezia S. Lucia", 45.4413, 12.3211], mestre: St = ["Venezia Mestre", 45.4826, 12.2317];
   for (const line of ["Frecciarossa 9520", "Frecciargento 8410", "Frecciabianca 8606", "Intercity 588", "Intercity Notte 774", "EuroCity 85"])
     eq(`Italia in Tour：羅馬→佛羅倫斯 ${line} 自付`, paid("italy", "pass_RAIL_ITA_IIT3", [far("Trenitalia", roma, firenze, 55, line)]), 55);
@@ -1493,7 +1493,7 @@ console.log("\nv3.36 大範圍通票的長途段：離適用城市 30 公里外�
   }
   // 2026-12-30 交通正確率測驗（歐洲 30 段）抓到：Google 的中文把國鐵寫成簡體「意大利列车」「瑞士联邦铁路」，網站認不得，
   // 有通票也全部算成自付。名稱是實際查到的；認得之後，本來不能搭的也不能跟著變免費
-  console.log("\nGoogle 給的歐洲國鐵中文名［規則 4.15］");
+  console.log("\nGoogle 給的歐洲國鐵中文名［規則 4.15.1］");
   {
     const gva: St = ["Geneva", 46.2102, 6.1424], lsn: St = ["Lausanne", 46.5168, 6.6291], zrh: St = ["Zürich Flughafen", 47.4504, 8.5624], zh: St = ["Zürich HB", 47.3779, 8.5403];
     const chur: St = ["Chur", 46.8531, 9.529], stm: St = ["St.Moritz", 46.498, 9.8464], fco: St = ["Fiumicino Aeroporto", 41.7934, 12.2521];
@@ -2145,9 +2145,10 @@ console.log("\nv3.46 說明欄只寫給旅客看［規則 8.24］");
   const base = seoulDsp24().passes.find(p => p.id === "pass_ATT_SEL_DSP24")!;
   const withNote = (note: string): Pass => ({ ...base, purchaseNotes: { note } });
   const issues = (note: string) => makerNoteIssues(withNote(note)).filter(i => i.field === "purchaseNotes.note");
-  for (const bad of ["這頁沒讀，價格這裡先填大人價。", "原文沒寫能不能退。", "內容見 sc_faq。", "Tickets are valid for one single journey between the airport and the city centre only."])
+  for (const bad of ["這頁沒讀，價格這裡先填大人價。", "原文沒寫能不能退。", "內容見 sc_faq。", "Tickets are valid for one single journey between the airport and the city centre only.",
+    "이 카드는 구매 후 환불이 되지 않습니다.", "บัตรนี้ไม่สามารถขอคืนเงินได้หลังจากซื้อแล้ว", "Билет действителен только в течение одного дня."])
     check(`抓得到製作筆記：${bad.slice(0, 18)}`, issues(bad).length > 0);
-  for (const ok of ["官網沒寫能不能退。", "在官方網站買，出示 QR 碼入場。", "限 Top of Europe Shops、Grindelwald Terminal、Grindelwald-First 使用"])
+  for (const ok of ["官網沒寫能不能退。", "在官方網站買，出示 QR 碼入場。", "限 Top of Europe Shops、Grindelwald Terminal、Grindelwald-First 使用", "在首爾站（서울역）和明洞站（명동역）的服務台領卡。"])
     check(`正常說明不誤擋：${ok.slice(0, 18)}`, issues(ok).length === 0, JSON.stringify(issues(ok)));
   const moved = moveMakerNotes(withNote("要先預約。原文沒寫能不能退。"));
   check("背景讀取：抓到的那句移到製作筆記，其他句留著",
@@ -4353,7 +4354,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("海洋館＋纜車：單買 €36.5，聯票 €34.9", base(oc) === 36.5 && pick(oc, "pass_ATT_LIS_OCTEL")?.price_total === 34.9, String(base(oc)));
     // Carris Metropolitana（郊區公車）名稱包含 Carris，但是另一家公司，24 小時票不含
     const carris = [{ nameInTerms: "CARRIS" }];
-    check("業者比對：Carris 對得到 Carris，對不到 Carris Metropolitana；反過來也是", matchOperator("Carris", carris) !== "unmatched" && matchOperator("Carris Metropolitana", carris) === "unmatched"
+    check("［規則 4.15.2］業者比對：Carris 對得到 Carris，對不到 Carris Metropolitana；反過來也是", matchOperator("Carris", carris) !== "unmatched" && matchOperator("Carris Metropolitana", carris) === "unmatched"
       && matchOperator("Carris", [{ nameInTerms: "Carris Metropolitana" }]) === "unmatched" && matchOperator("Carris Metropolitana", [{ nameInTerms: "Carris Metropolitana" }]) !== "unmatched");
     const leg = (toName: string, operatorName: string, mode: "bus" | "tram" | "subway", fare: number): LegInput => ({ dayIndex: 1, fromName: "飯店", toName, status: "ok", options: [{ minutes: 20, fare, steps: [{ mode, operatorName, lineName: "x", minutes: 15 }] }] });
     const ride = pick(run(only("pass_TRN_LIS_24CM"), [{ dayIndex: 1, lodging: { name: "飯店" }, items: [] }], "2027-05-18",

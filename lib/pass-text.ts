@@ -84,13 +84,17 @@ const MAKER_WORDS = [
 ];
 /**
  * 整段外文：看不懂的旅客等於沒有說明。站名、店名、菜名照原文是對的，所以要像「句子」才算：
- * 歐美語言看連著寫、小寫開頭的字有 5 個以上（專名多半大寫開頭）；日文看平假名（引號裡的是名稱，不看）
+ * 歐美語言看連著寫、小寫開頭的字有 5 個以上（專名多半大寫開頭）；日文看平假名（引號裡的是名稱，不看）；
+ * 其他文字（韓文、泰文、阿拉伯文……）沒有大小寫可看，就看佔整句的比例，不逐國列，新地區才不用再補。
+ * 簡體中文抓不到：跟繁體共用大部分的字，硬抓會誤擋
  */
 const isForeign = (s: string) => {
   const t = s.replace(/「[^」]*」/g, "");
   if (t.split(/[\p{Script=Han}、；／]/u).some(run => (run.match(/(?<![\p{L}\d.])\p{Ll}[\p{L}'’]*/gu)?.length ?? 0) >= 5)) return true;
   const letters = t.replace(/[\s\d\p{P}\p{S}]/gu, "");
-  return letters.length > 10 && (letters.match(/[ぁ-ん]/g)?.length ?? 0) / letters.length > 0.15;
+  if (letters.length <= 10) return false;
+  const share = (re: RegExp) => (letters.match(re)?.length ?? 0) / letters.length;
+  return share(/[ぁ-ん]/g) > 0.15 || share(/[^\p{Script=Han}\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}ー]/gu) > 0.5;
 };
 
 export const isMakerNote = (sentence: string) => MAKER_WORDS.some(w => w.test(sentence)) || isForeign(sentence);
