@@ -133,6 +133,15 @@ export const lineHash = (l: string) => createHash("sha256").update(l).digest("he
 export const urlKey = (u: string) => createHash("sha256").update(u).digest("hex").slice(0, 16);
 
 /**
+ * 規則 8.3.6：只拿到「請換瀏覽器、請開 JavaScript」的說明頁，不是票的內容。
+ * 起因：KORAIL Pass 英文頁要跑 JavaScript，伺服器拿到的是 438 字的韓文連線說明，超過「內容太少」的 300 字，
+ * 2026-12-31 被當成「新增 11 句、少了 109 句」通知。
+ * 為什麼限短頁：正常的頁尾也常寫推薦瀏覽器，內容多的頁不能因為這句就不盯
+ */
+const BROWSER_NOTICE = /권장\s?브라우저|推奨ブラウザ|推奨環境|JavaScript\s?を(有効|オン)|(enable|activate|turn on) JavaScript|JavaScript (is )?(required|disabled|turned off|not enabled)|(recommended|supported|unsupported|outdated) browsers?|browser is (not supported|out of date|outdated)|JavaScript (aktivieren|deaktiviert)|activer JavaScript|(attiva|abilita)(re)? JavaScript/i;
+export const isBrowserNotice = (text: string) => text.length < 800 && BROWSER_NOTICE.test(text);
+
+/**
  * 這頁能不能盯：文字太少（要跑 JavaScript 才有內容的網站，伺服器抓到的只有空殼）或一句跟錢有關的都沒有。
  * 為什麼要分出來：這種頁每天指紋都一樣（都是空的），不分出來會被當成「沒變」，等於默默沒在盯
  */
@@ -140,6 +149,8 @@ export function unwatchableReason(text: string, lines: string[]): string {
   const b = blockedBy(text);
   if (b) return `被防機器人系統擋（${b}）`;
   if (text.length < 300) return "內容太少，可能要跑 JavaScript 才看得到";
+  // 開頭一樣寫「內容太少」：MAC_RETRY 靠這個開頭把頁交給 Mac 的 Chrome 補抓
+  if (!lines.some(l => PRICE_RE.test(l)) && isBrowserNotice(text)) return "內容太少，只拿到瀏覽器說明頁，要跑 JavaScript 才看得到";
   if (!lines.length) return "頁面上沒有價格或票價相關的句子";
   return "";
 }
