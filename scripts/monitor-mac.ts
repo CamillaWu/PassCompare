@@ -105,7 +105,7 @@ async function main() {
   const fresh = (await latestMonitorReport(store)) ?? report;
   fresh.pages = fresh.pages.map(p => results.get(p.url) ?? p);
   for (const k of Object.keys(fresh.counts) as (keyof MonitorReport["counts"])[]) if (k !== "newsHits" && k !== "newsNotFound") fresh.counts[k] = 0;
-  for (const p of fresh.pages) fresh.counts[p.status]++;
+  for (const p of fresh.pages) fresh.counts[p.status] = (fresh.counts[p.status] ?? 0) + 1;
   await store.setText(reportKey(fresh.date), JSON.stringify(fresh), 120 * 86400);
   console.log(`補抓完成：${[...results.values()].filter(r => r.status !== "unwatchable" && r.status !== "error" && r.status !== "robots").length}／${todo.length} 頁盯得到了`);
 }

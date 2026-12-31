@@ -67,6 +67,8 @@ export function blockedBy(text: string): string {
   if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
   if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
   if (/Request unsuccessful/i.test(text)) return "防機器人系統";
+  // 羅馬 ATAC 的 CIS 頁（12-31）：Mac 的 Chrome 拿到這頁，被當成「價格不見了」通知
+  if (/made us think that you are a bot|previously detected malicious behavior/i.test(text)) return "防機器人系統";
   return "";
 }
 
@@ -98,8 +100,15 @@ const NOISE_TOKENS = [
  * 有幣別、有票名、兩位小數（4.50）、括號裡有單位（4.5 (120 min)）都不符合，寧可多問一次，不能漏掉改價
  */
 const RATING_LINE = /^[★☆⭐\s]*(?:[1-4]\.\d|5\.0)\s*(?:(?:\/|out of)\s*5(?:\.0)?)?\s*[★☆⭐\s]*\(\s*\d[\d,]*(?:\.\d)?k?\+?\s*(?:reviews?|ratings?|則評論|則評價|件|件の口コミ|件のレビュー|Bewertungen|avis|recensioni|개)?\s*\)$/i;
+/**
+ * 規則 8.3.1：cookie 同意畫面的句子和按鈕不算。起因：Berner Oberland Pass 12-31 多出 23 句，都是 cookie 設定。
+ * 按鈕只認整行一模一樣的固定說法；有寫價格的句子就算提到 cookie 也照留
+ */
+const COOKIE_BUTTON = /^(allow all|accept all|reject all|deny all|allow selection|always active|consent|only necessary|strictly necessary|save preferences|manage preferences|cookiebot|すべて(許可|受け入れる)|alle akzeptieren|alle ablehnen|tout accepter|tout refuser|accetta tutti?|rifiuta tutti?)$/i;
+const COOKIE_TEXT = /\bcookies?\b|クッキー/i;
+const isCookieLine = (l: string) => COOKIE_BUTTON.test(l) || (COOKIE_TEXT.test(l) && !PRICE_RE.test(l));
 export function stripNoise(line: string): string {
-  if (RATING_LINE.test(norm(line))) return "";
+  if (RATING_LINE.test(norm(line)) || isCookieLine(norm(line))) return "";
   let s = line;
   for (const re of NOISE_TOKENS) s = s.replace(re, " ");
   s = norm(s);
