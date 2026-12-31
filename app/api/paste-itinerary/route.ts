@@ -249,5 +249,7 @@ function mainRegion(r: PasteResult): { key: string; name: string; matched: boole
   if (best) return { key: best[0], name: best[1].name, matched: true };
   // 整份都在冷門地區（2026-12-16 Camilla 選乙）：規劃頁還是要一個熱門地區的資料包才能打開，先借北海道的；
   // 名稱用冷門地區的，規劃頁再把北海道的分頁藏起來、預設看冷門地區。以前名稱也寫北海道，使用者以為讀錯了
+  // 整份都看不出城市（規則 2.1）：不能叫「北海道」，旅客會以為網站猜了一個地方
+  if (r.summary.noCity.length && !r.summary.places) return { key: "hokkaido", name: "我的行程", matched: false };
   return { key: "hokkaido", name: r.coldRegions.map(c => c.name).join("・") || regionData("hokkaido").locationInfo.cityName, matched: false };
 }

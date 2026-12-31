@@ -78,19 +78,29 @@ export const NAGOYA_DONICHI_ECO = kotsu("pass_TRN_NGO_DONICHI", "ドニチエコ
   "週六、週日、國定假日與每月 8 日限定：名古屋市營地下鐵＋市巴士（含 Me-guru）全線一天無限搭；不含名鐵、あおなみ線、名鐵巴士、ゆとりーとライン高架區間。",
   { usableOn: { weekdays: [0, 6], holidays: true, extraDateRanges: EIGHTH }, groupName: "名古屋市交通局" });
 
+/**
+ * Me-guru 週一是假日的日子（決定 148，規則 4.15.8）。官網日文：「月曜（休日の場合は直後の平日）」＝週一照常行駛，改成假日後第一個平日停。
+ * 英文機器翻譯寫 the following day，5/3 會錯：5/4、5/5 也是假日，要到 5/6 才停。
+ * 不做假日曆，直接列日期；內閣府每年 2 月公布隔年假日，公布後補上。沒列的年份照「每週一停」算
+ */
+const MEGURU_HOLIDAY_MONDAYS: [run: string, closed: string][] = [
+  ["2027-01-11", "2027-01-12"], ["2027-03-22", "2027-03-23"], ["2027-05-03", "2027-05-06"],
+  ["2027-07-19", "2027-07-20"], ["2027-09-20", "2027-09-21"], ["2027-10-11", "2027-10-12"],
+];
 // Me-guru 1DAY：只含なごや觀光路線巴士（Me-guru）。官網另寫 Me-guru 運行日可搭 C-758 都心ループ，沒收（線名對不準時寧可少算）
 export const NAGOYA_MEGURU_1DAY = PassSchema.parse({
   id: "pass_TRN_NGO_MEGURU1D", name: "メーグル 1DAY チケット", category: "transport", price: 500,
-  // 停駛日以前只寫在說明，引擎會在週一、過年照樣推薦（2026-12-31 補）。週一是假日時改隔天停，沒有假日曆，照週一停算並留在說明
-  usableOn: { weekdays: [0, 2, 3, 4, 5, 6] },
-  priceByDate: [{ from: "12-29", to: "01-03", closed: true, note: "Me-guru 年末年始停駛" }],
+  // 停駛日以前只寫在說明，引擎會在週一、過年照樣推薦（2026-12-31 補）
+  usableOn: { weekdays: [0, 2, 3, 4, 5, 6], extraDateRanges: MEGURU_HOLIDAY_MONDAYS.map(([d]) => ({ start: d, end: d })) },
+  priceByDate: [{ from: "12-29", to: "01-03", closed: true, note: "Me-guru 年末年始停駛" },
+    ...MEGURU_HOLIDAY_MONDAYS.map(([, d]) => ({ from: d, to: d, closed: true as const, note: "週一是假日，Me-guru 改成這天停駛" }))],
   validity: { type: "calendar_days", days: 1 }, startTrigger: "first_use", coverage: [],
   transportCoverage: {
     rules: [{ operators: [MEGURU], modes: ["bus"], scope: { kind: "all_lines" }, certainty: "stated",
       evidence: [{ sourceId: "meguru", quote: "If you purchase a special One-Day Pass, you may ride just the Me~guru Bus an unlimited number of times for one day, as well as receiving discounts and other benefits at tourist facilities." }] }],
     exclusions: [],
   },
-  purchaseNotes: { note: "週一停駛（週一是假日就改隔天停），12/29～1/3 停駛。沿線觀光設施當天出示有入場折扣（只記錄不算）。交通局的一日券、ドニチエコきっぷ也能搭 Me-guru。",
+  purchaseNotes: { note: "週一停駛（週一是假日就照常行駛，改成假日後第一個平日停），12/29～1/3 停駛。沿線觀光設施當天出示有入場折扣（只記錄不算）。交通局的一日券、ドニチエコきっぷ也能搭 Me-guru。",
     evidence: [{ sourceId: "meguru", quote: "Every Monday (or the following day if Monday is a holiday), year-end and New Year's holidays(December 29th ~ January 3rd)" }] },
   purchaseChannels: [{ kind: "counter", name: "Me~guru 車內、Oasis 21 i Center、金山觀光案內所、交通局服務中心", obtain: "physical", note: "車上就能買",
     evidence: [{ sourceId: "meguru", quote: "In addition to being sold on Me~guru buses, Me~guru One-Day passes can be purchased at the stores and facilities below." }] }],

@@ -108,7 +108,8 @@ const FAR_M = 50000, NEAR_DAY_M = 30000;
 const median = xs => { const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
 /**
  * 城市當範圍（2026-12-16 Camilla 選丙，跟 lib/paste/place.ts whereOf 同一套）：AI 讀出的城市先不限範圍找到在哪，
- * 當天的地點限制在城市附近約 65 公里的方框；日本以外用中文搜。沒寫城市照舊北海道範圍
+ * 當天的地點限制在城市附近約 65 公里的方框；日本以外用中文搜。
+ * 看不出城市（沒寫，或 Google 找不到）回 undefined：網站不猜、不搜（規則 2.1，決定 148），見 citiesOf
  */
 // 城市附近約 65 公里的方框、用限制（同 place.ts；第一版偏好 50 公里 F12 掉到 65／73）
 const BOX_LAT = 1.5, BOX_LNG = 2;
@@ -119,8 +120,21 @@ async function whereOf(city) {
   const hit = await top1(city, undefined, { anywhere: true, lang });
   // 城市在北海道就照舊整個北海道（同 place.ts）
   const r = HOKKAIDO.rectangle, l = hit?.location;
-  if (!l || (l.latitude >= r.low.latitude && l.latitude <= r.high.latitude && l.longitude >= r.low.longitude && l.longitude <= r.high.longitude)) return { lang };
-  return { at: l, lang };
+  if (!l) return undefined;
+  if ((l.latitude >= r.low.latitude && l.latitude <= r.high.latitude && l.longitude >= r.low.longitude && l.longitude <= r.high.longitude)) return { lang };
+  return { at: l, lang, name: hit.displayName?.text };
+}
+/** 每天的城市，看不出來的用前後最近的那兩天補（同 lib/paste/place.ts 的 citiesOf，改一邊要改另一邊） */
+async function citiesOf(ai) {
+  const own = [];
+  for (const d of ai.days) own.push(await whereOf(d.city));
+  if (ai.undated) return own;
+  const same = (a, b) => (a.at && b.at ? a.name === b.name || distM(a.at, b.at) <= FAR_M : !a.at && !b.at);
+  return own.map((c, i) => {
+    if (c) return c;
+    const before = own.slice(0, i).reverse().find(Boolean), after = own.slice(i + 1).find(Boolean);
+    return before && after ? (same(before, after) ? before : undefined) : before ?? after;
+  });
 }
 async function searchDay(items, field, city) {
   for (const it of items) it.hit = await top1(it[field] ?? it.text, city?.at, { box: true, lang: city?.lang });
@@ -301,7 +315,12 @@ async function score(c, ai, field) {
   const g = GOLDEN[c.golden];
   const flat = ai.days.flatMap(d => d.items.map(it => ({ ...it, day: d.day }))).map((it, i) => ({ ...it, index: i }));
   // 每個 AI 項目拿 text 或 searchName 去搜
-  for (const d of new Set(flat.map(it => it.day))) await searchDay(flat.filter(it => it.day === d && PLACE_TYPES.has(it.type) && (it.type !== "transport" || it.searchName)), field, await whereOf(ai.days.find(x => x.day === d)?.city));
+  const cities = await citiesOf(ai);
+  for (const d of new Set(flat.map(it => it.day))) {
+    const city = cities[ai.days.findIndex(x => x.day === d)];
+    if (!city) { console.log(`  第 ${d} 天看不出城市：跟網站一樣不搜，這天的地點算沒對到`); continue; }
+    await searchDay(flat.filter(it => it.day === d && PLACE_TYPES.has(it.type) && (it.type !== "transport" || it.searchName)), field, city);
+  }
   const used = new Set();
   // 兩輪配對：先配「地點 ID 完全一樣」的，再配「附近而且名稱像」的。
   // 只配一輪時，「定山渓神社」跟「定山渓温泉」在 300 公尺內、名稱一半相同，神社被溫泉街先搶走（2026-12-02 第二輪）
