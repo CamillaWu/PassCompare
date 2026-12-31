@@ -64,7 +64,7 @@ export const BUDAPEST_DATA: CityData = {
   // 別名：條款原名照抄（含「‒」「–」兩種破折號，名稱比對不會把它們當成一樣），規則 4：對應在這裡做，不叫讀條款的 AI 判斷
   attractions: [
     one({
-      id: "attr_BUD_001", name: "布達城堡博物館 (Castle Museum)", isPopular: true,
+      id: "attr_BUD_001", googlePlaceIds: ["ChIJR23j6TzcQUcRqF4cE19ukl4"], name: "布達城堡博物館 (Castle Museum)", isPopular: true,
       aliases: ["Budapest History Museum ‒ Castle Museum", "Budapest History Museum – Castle Museum and the St. Stephen’s Hall", "Castle Museum", "Vármúzeum", "Budapest History Museum"],
       description: "布達佩斯歷史博物館的城堡館，在布達皇宮 E 棟。",
       officialWebsite: "https://varmuzeum.hu/",
