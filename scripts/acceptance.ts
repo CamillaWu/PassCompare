@@ -5747,6 +5747,14 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("weekdays 只能跟 closed 一起用", !PriceByDateSchema.safeParse([{ from: "01-01", to: "12-31", weekdays: [1], price: 5 }]).success && PriceByDateSchema.safeParse(mix.priceByDate).success);
     const ids = new Set(REGIONS.flatMap(r => getLiveData(r.key).attractions.flatMap(a => a.ticketOptions.map(o => o.id))));
     check("休館資料的每一筆都對得到門票，都有官方網址和原文", Object.entries(TICKET_CLOSURES).every(([id, c]) => ids.has(id) && c.url.startsWith("https://") && c.quote.length > 0), Object.keys(TICKET_CLOSURES).filter(id => !ids.has(id)).join("、"));
+    // 2026-12-31 補查的規則裡，契約沒有「第幾週」的欄位，日期是算出來的，用月曆對幾天
+    const shut = (region: string, id: string, ...dates: string[]) => dates.every(d => !!on(region, id, d));
+    const open = (region: string, id: string, ...dates: string[]) => dates.every(d => !on(region, id, d));
+    check("梵蒂岡博物館週日休、每月最後一個週日照開：2027-01-24 標、01-31 不標", shut("italy", "tkt_VATICAN_MUSEUMS", "2027-01-03", "2027-01-24", "2027-02-21") && open("italy", "tkt_VATICAN_MUSEUMS", "2027-01-31", "2027-02-28", "2027-01-25"));
+    check("波波里花園每月第一個和最後一個週一休：2027-01-04、01-25 標，01-11、01-18 不標", shut("italy", "tkt_BOBOLI", "2027-01-04", "2027-01-25") && open("italy", "tkt_BOBOLI", "2027-01-11", "2027-01-18", "2027-01-26"));
+    check("NEMO 官網列出照開的週一不標：2027-01-04 不標、01-11 標", open("amsterdam", "tkt_NEMO", "2027-01-04", "2027-01-12") && shut("amsterdam", "tkt_NEMO", "2027-01-11"));
+    check("二條城：1 月週二只有二之丸御殿不開，一般入城票不標；12/29 兩種都標", shut("kansai", "tkt_NIJO_NINOMARU", "2027-01-12", "2027-12-29") && open("kansai", "tkt_NIJO", "2027-01-12") && shut("kansai", "tkt_NIJO", "2027-12-29") && open("kansai", "tkt_NIJO_NINOMARU", "2027-03-09"));
+    check("聖保羅大教堂週日不開放參觀：2027-01-10（日）標、01-11（一）不標", shut("london", "tkt_ST_PAULS", "2027-01-10") && open("london", "tkt_ST_PAULS", "2027-01-11"));
     // 說明寫的星期幾要跟程式算的同一天，打錯數字旅客會被標錯天
     const W = "日一二三四五六";
     check("說明寫的星期幾跟資料一致", Object.values(TICKET_CLOSURES).every(c => c.closed.every(e => !e.weekdays || e.weekdays.every(w => e.note!.includes(`每週${W[w]}`)))));
