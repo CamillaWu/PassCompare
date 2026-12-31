@@ -9,6 +9,8 @@ import { PASTE_EVENTS, PASTE_GROUPS, SOURCE_LABEL, pasteMetrics, statusLabel, ty
 import { INPUT_SHIFT, QUALITY_DROP, WEEKS, driftAlerts, inputDrifts, qualityTrends, type DriftAlert, type QualityTrend } from "@/lib/paste-drift";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
 import { FEW_TABS, TABS_SINCE, columnSum, countColumns, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
+// coverage 只有純計算、不碰 node，可以直接載入
+import { passCoverage } from "@/lib/monitor/coverage";
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
 import type { AdminMonitor, Verdict } from "@/lib/monitor/verdict";
 import { wordDiff, type ChangePair, type Seg } from "@/lib/monitor/word-diff";
@@ -873,6 +875,7 @@ function PassPageMonitor({ monitor, mark, reload }: { monitor: AdminMonitor | nu
   const judged = tally.real + tally.false;
   const r = monitor.report;
   const host = hostOf;
+  const coverage = r ? passCoverage(r) : null;
   const changed = r?.pages.filter(p => p.status === "changed") ?? [];
   const newsHits = r?.news.filter(n => n.status === "new") ?? [];
   const notWatched = r?.pages.filter(p => ["unwatchable", "error", "robots", "terms", "skipped"].includes(p.status)) ?? [];
@@ -900,6 +903,17 @@ function PassPageMonitor({ monitor, mark, reload }: { monitor: AdminMonitor | nu
               ))}
             </ul>
           </details>
+          {/* 規則 8.3.5：打得開不等於盯得到。舊報告沒有記票價，不顯示 */}
+          {coverage && (
+            <details className="text-sm text-slate-600">
+              <summary className="cursor-pointer">看不到票價的 {coverage.total - coverage.seen} 張（共 {coverage.total} 張）：改價不會通知，要人工查</summary>
+              <ul className="mt-1 space-y-1 text-xs">
+                {coverage.missing.map(g => (
+                  <li key={`${g.regionName}|${g.reason}`}>{g.regionName} {g.count} 張・{g.reason}：{g.names.join("、")}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           {/* 每個網站用哪個新聞頁：程式從首頁沿連結找，找錯了看不出來（例：News 連到集團新聞稿），要人看這張表才知道 */}
           <details className="text-sm text-slate-600">
             <summary className="cursor-pointer">新聞頁 {r.news.length} 個網站：{reasonTally(r.news.map(n => ({ baseline: "有找到", same: "有找到", new: "有找到" } as Record<string, string>)[n.status] ?? n.detail))}</summary>

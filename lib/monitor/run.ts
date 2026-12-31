@@ -1,6 +1,7 @@
 import { pairChanges, type ChangePair } from "./word-diff";
 import { safeFetch, SafeFetchError } from "../safe-fetch";
 import { getStore, today, type Store } from "../limits";
+import { passesWithPrice } from "./coverage";
 import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
   decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, diffFingerprint,
@@ -54,6 +55,8 @@ export interface PageResult {
   gone?: boolean;
   /** mac＝伺服器抓不到、由 Camilla 的 Mac 用 Chrome 補抓的（12-16 她選乙） */
   via?: "mac";
+  /** 規則 8.3.5：今天拿來比對的句子裡看得到票價的票（passId）。沒有這欄＝沒抓到內容，或 12-31 以前的報告 */
+  priceSeen?: string[];
 }
 export interface NewsResult {
   host: string;
@@ -161,24 +164,31 @@ const errText = (e: unknown) => e instanceof SafeFetchError ? ({ timeout: "逾�
  */
 export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState | null } {
   const { url, passes, body, contentType, prev, date, via } = a;
-  let lines: string[];
-  let why = "";
-  let mode: "price" | "whole" | "pdf" = "price";
-  if (/pdf/i.test(contentType) || body.subarray(0, 5).toString() === "%PDF-") {
-    // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
-    lines = [`PDF:${lineHash(body.toString("base64"))}`];
-    mode = "pdf";
-  } else {
-    const text = htmlToText(decodeHtml(body, contentType));
-    lines = fingerprintLines(text);
-    why = unwatchableReason(text, lines);
-    // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
-    if (why === "頁面上沒有價格或票價相關的句子") {
-      const whole = wholePageLines(text);
-      if (whole.length >= 3) { lines = whole.map(l => `W:${l}`); why = ""; mode = "whole"; }
-    }
-  }
+  const { lines, mode, why } = readLines(body, contentType);
   if (why) return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
+  const j = compareLines({ url, passes, lines, mode, prev, date, via });
+  // 規則 8.3.5：看不看得到票價。整頁句子、PDF 模式沒有價格句可以對，記空的＝看過、沒看到
+  return { ...j, result: { ...j.result, priceSeen: mode === "price" ? passesWithPrice(lines, passes) : [] } };
+}
+
+type Mode = "price" | "whole" | "pdf";
+/** 這頁要拿哪些句子來比。why 有字＝沒在盯的原因 */
+function readLines(body: Buffer, contentType: string): { lines: string[]; mode: Mode; why: string } {
+  // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
+  if (/pdf/i.test(contentType) || body.subarray(0, 5).toString() === "%PDF-") return { lines: [`PDF:${lineHash(body.toString("base64"))}`], mode: "pdf", why: "" };
+  const text = htmlToText(decodeHtml(body, contentType));
+  const lines = fingerprintLines(text);
+  const why = unwatchableReason(text, lines);
+  // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
+  if (why === "頁面上沒有價格或票價相關的句子") {
+    const whole = wholePageLines(text);
+    if (whole.length >= 3) return { lines: whole.map(l => `W:${l}`), mode: "whole", why: "" };
+  }
+  return { lines, mode: "price", why };
+}
+
+function compareLines(a: { url: string; passes: WatchedPass[]; lines: string[]; mode: Mode; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState } {
+  const { url, passes, lines, mode, prev, date, via } = a;
   // 句子太多的頁（整頁模式）只存前 300 句的短原文，免得一頁就塞爆存放空間
   const t = mode === "pdf" ? undefined : Object.fromEntries(lines.slice(0, 300).map(l => [lineHash(l), shortText(l)]));
   const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date, v: FP_VERSION, t, m: mode };

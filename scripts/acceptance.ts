@@ -89,6 +89,7 @@ import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddres
 import { PassThrough } from "node:stream";
 import { deflateRawSync, deflateSync } from "node:zlib";
 import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey, isNoiseLine, isTicketNews, blockedBy } from "../lib/monitor/fingerprint";
+import { amountsIn, passesWithPrice, passCoverage } from "../lib/monitor/coverage";
 import { runMonitor, robotsAllows, judgePage, FP_VERSION, SPA_404, UNSTABLE, type PageState, type Fetched, type MonitorReport } from "../lib/monitor/run";
 import { monitorTargets, MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
 import { wordDiff, pairChanges } from "../lib/monitor/word-diff";
@@ -5186,7 +5187,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     delete process.env.FETCH_DAILY_SITE_LIMIT;
   }
 
-  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4］");
+  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4, 8.3.5］");
   {
     const page = (body: string) => `<html><head><script>var t=${Date.now()}</script></head><body><nav>ホーム</nav><p>本日 2026年12月16日 晴れ</p>${body}<p>${"お問い合わせ先はこちら。".repeat(40)}</p></body></html>`;
     const v1 = page("<h2>1日乗車券</h2><p>大人 1,000円</p><p>小児 500円</p>");
@@ -5332,6 +5333,25 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const spots = (k: number) => [...info.slice(0, 8), ...Array.from({ length: 12 }, (_, i) => `Attraction ${String.fromCharCode(65 + k)}${i + 1} free admission for card holders`)];
       const random = days([spots(0), spots(1), spots(2), spots(3), spots(3)]);
       check("規則 8.3.4：每次隨機列不同景點（Discover Seoul Pass 12-31 誤報）列進沒在盯；穩定下來再通知", status(random) === "baseline,pending,unwatchable,unwatchable,changed" && random[2].detail === UNSTABLE, status(random));
+    }
+    {
+      // 規則 8.3.5：看得到我們存的票價，才算有在盯
+      const amt = (l: string, want: string) => amountsIn(l).join() === want;
+      const forms: [string, string][] = [["24 hours €67", "67"], ["ROMA 24H € 8,50", "8.5"], ["Adult €8.5", "8.5"], ["7-day 50,000 yen", "50000"], ["大人 1,000円", "1000"], ["24 h 1 200 Kč", "1200"], ["Budapest 72h 19.990 Ft", "19990"], ["CHF 1'250.-", "1250"], ["2. Klasse CHF 232.00", "232"], ["2 days", ""], ["Valid for 72 hours", ""]];
+      check("規則 8.3.5：各國價格寫法都認，時數、天數不當票價", forms.every(([l, w]) => amt(l, w)), forms.filter(([l, w]) => !amt(l, w)).map(([l]) => `${l}→${amountsIn(l)}`).join("｜"));
+      const two = [{ passId: "h24", prices: [67] }, { passId: "h48", prices: [94, 85] }, { passId: "h72", prices: [115] }];
+      check("規則 8.3.5：分季節的票，任一季的價格看得到就算", passesWithPrice(["24 hours €67", "48 hours €85"], two).join() === "h24,h48");
+      const P = (id: string, price: number) => ({ region: "t", regionName: "測試", passId: id, name: id, prices: [price] });
+      const pg = (body: string[], passes: ReturnType<typeof P>[], url = "https://x.example/c") => judgePage({ url, passes, body: Buffer.from(body.map(l => `<p>${l}</p>`).join("")), contentType: "text/html", prev: null, date: "2026-12-31" }).result;
+      const info = Array.from({ length: 20 }, (_, i) => `Visitor information paragraph number ${i + 1} about the city card`);
+      const a = P("看得到", 67), b = P("兩頁有一頁看得到", 94), c = P("只有廣告價", 130.5), d = P("抓不到", 20);
+      const pages = [pg([...info, "24 hours €67", "Hotel from €130"], [a, b, c]), pg([...info, "48 hours €94"], [b], "https://x.example/d"), { url: "https://y.example/", passes: [d], status: "error" as const }];
+      const cov = passCoverage({ pages });
+      check("規則 8.3.5：一頁看得到就算有在盯；只有廣告價、抓不到的列出原因", cov?.seen === 2 && cov.total === 4 && cov.missing.length === 2 && cov.missing.some(g => g.names.join() === "只有廣告價" && g.reason.includes("看不到票價")) && cov.missing.some(g => g.names.join() === "抓不到" && g.reason === "頁面抓不到"), JSON.stringify(cov));
+      check("規則 8.3.5：舊報告沒記票價，不顯示（不假裝全部看不到）", passCoverage({ pages: [{ url: "https://y.example/", passes: [d], status: "same" }] }) === null);
+      const series = passCoverage({ pages: [{ url: "https://y.example/", passes: [{ ...d, passId: "x1", name: "2 日", groupName: "JR 甲" }, { ...d, passId: "x2", name: "3 日", groupName: "JR 甲" }, { ...d, passId: "x3", name: "2 日", groupName: "JR 乙" }], status: "same", priceSeen: [] }] });
+      check("規則 8.3.5：清單寫出票的系列，不會只看到好幾個「2 日」", series?.missing[0].count === 3 && series.missing[0].names.join() === "JR 甲（2 日、3 日）,JR 乙（2 日）", JSON.stringify(series));
+      check("規則 8.3.5：每張要盯的票都帶著我們存的票價", tg.every(t => t.passes.every(p => (p.prices?.length ?? 0) > 0)), tg.flatMap(t => t.passes).filter(p => !p.prices?.length).map(p => p.name).slice(0, 5).join("、"));
     }
     check("規則 8.3.1：cookie 同意畫面不算（Berner Oberland Pass 12-31 誤報），有價格的照留", ["About cookies on this site", "Allow all", "Always Active", "Consent"].every(isNoiseLine) && !isNoiseLine("Cookie workshop ticket €12") && !isNoiseLine("Allow all children under 6 to ride free"));
     check("規則 8.3.1：擋機器人的頁（羅馬 ATAC 12-31）標被擋，不當成價格不見了", !!blockedBy("...but your activity and behavior on this site made us think that you are a bot.\nIncident ID:"));
