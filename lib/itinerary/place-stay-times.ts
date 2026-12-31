@@ -191,4 +191,55 @@ export const PLACE_STAY_MINUTES: Record<string, number> = {
   "ChIJ-adBh3gD5TQRGFnnzG897N8": 30,
   // https://www.nomads-travel-guide.com/places/piazza-della-signoria-2/
   "ChIJNa5CIAFUKhMRbZDj-HFpvJ8": 90,
+  // https://banzokubiology.com/shinkobe-station-sightseeing-time/
+  "ChIJWapiVtGOAGARVY9nvX-kXII": 90,
+  "ChIJT6cViuCOAGARegX_ORkvbs0": 150,
+  // https://banzokubiology.com/hitsujigaoka-duration/
+  "ChIJx2WCDKMqC18RnEw-r64NwtY": 90,
+  // https://banzokubiology.com/hokkaido-jingu-guide-time-birdwatching-tips/
+  "ChIJk6jwxNwpC18RCNdmWzXijew": 60,
+  // https://banzokubiology.com/sapporo-beer-en-time-guide/
+  "ChIJ0fYsL4QpC18Ry-fF7_rGYBM": 60,
+  // https://banzokubiology.com/kurobe-dam-tour-time-guide/
+  "ChIJB7x2Jpru918RXnjJFJb9E94": 90,
+  // https://banzokubiology.com/hakodateyama-time-guide/
+  "ChIJ43_MT8vznl8RVq-6L7E6X7k": 60,
+  // https://banzokubiology.com/kushida-shrine-required-time/
+  "ChIJV2pTquqRQTURpI1FhH5siaE": 60,
+  // https://banzokubiology.com/hakata-station-time-guide/
+  "ChIJYcOBiZWRQTUR0Rl0ehe67eA": 90,
+  // https://banzokubiology.com/kumamoto-station-sightseeing-time/
+  "ChIJVVWF5hL0QDURK6OuEjMkKjw": 60,
+  // https://www.nomads-travel-guide.com/places/rialto-bridge/
+  "ChIJOzqj-sexfkcRicyOKaERIHM": 30,
+  // https://www.nomads-travel-guide.com/places/piazzale-michelangelo/
+  "ChIJQzhmQ_dTKhMRGVENguFo97Q": 90,
+  // https://www.nomads-travel-guide.com/places/salzburger-dom/
+  "ChIJuYYBl2GQdkcRHSa2IHQNv0U": 60,
+  // https://www.haniseoul.com/travels/korea/seoul-2-nights-3-days-itinerary
+  "ChIJT8H4r9qifDURmuXJ_6m6vM0": 60,
+  // https://seoulkoreaasia.com/things-to-do-in-seoul/
+  "ChIJrUQcQuuifDUR-IWAEQylVek": 30,
+  // https://holidaystoswitzerland.com/how-to-visit-gornergrat/
+  "ChIJZzoi-HU2j0cRnkCC5sgBTwU": 90,
+  // https://fullsuitcase.com/one-day-itinerary-zermatt-switzerland/
+  "ChIJ8V8PAEA0j0cRqWdo_MMxw2g": 60,
+  // https://www.headout.com/blog/5-day-amsterdam-itinerary
+  "ChIJFQ6IwMYJxkcRis8dtZlOkTk": 120,
+  // https://www.chinahighlights.com/hong-kong/attraction/po-lin-monastery.htm
+  "ChIJMU72avZYATQRcPDlSybkD00": 60,
+  // https://www.chinahighlights.com/hong-kong/attraction/temple-street-market.htm
+  "ChIJzcAL8-oABDQRpDOEry9D3bc": 120,
+  // https://thebettervacation.com/berlin/berlin-zoo/
+  "ChIJaW_IvapRqEcRfq6A6TrrOYE": 210,
+  // https://thebettervacation.com/munich/bmw-museum/
+  "ChIJa0ubVnx2nkcRiGkSeL3MxpU": 90,
+  // https://thebettervacation.com/vienna/danube-tower/
+  "ChIJO4ukqfYGbUcRS1HnY7K60Cw": 60,
+  // https://rachelsruminations.com/?p=81995
+  "ChIJwabeuxuMaDURXC4Rb21AQaE": 90,
+  // https://seoulkoreaasia.com/things-to-do-in-busan/
+  "ChIJudkrFArpaDURbbCzajeQs0c": 90,
+  "ChIJVRLdCsjtaDURcdummQTLnRk": 90,
+  "ChIJOfX1e0zpaDURWq5Hp5x4-SM": 150,
 };
