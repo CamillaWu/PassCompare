@@ -1056,6 +1056,91 @@ console.log("\n條款說不能搭、要加錢的車，路線資料寫日文車�
   check("票重讀後原本那一筆不見：不套，並記成問題", reread.problems.length === 1 && reread.passes[0].transportCoverage!.exclusions.length === 0, JSON.stringify(reread.problems));
 }
 
+console.log("\n日本以外：條款說不能搭、要加錢的車，照 Google 實際的寫法也要認得［規則 4.15.3］");
+{
+  // 車名、業者名都是 2026-12-31 用正式站實際查到的寫法（只記名稱，不存路線內容）。修之前這些全部算成免費
+  type St = [string, number, number];
+  const p = (x: St) => ({ name: x[0], lat: x[1], lng: x[2] });
+  // 票價固定 1,000：0＝免費，1,000＝自付，中間的數字＝只付訂位費
+  const pay = (region: string, passId: string, steps: LegInput["options"][number]["steps"], a: St, b: St) => {
+    const d = getLiveData(region);
+    const leg: LegInput = { dayIndex: 1, fromName: a[0], toName: b[0], status: "ok", from: p(a), to: p(b), options: [{ minutes: 60, fare: 1000, steps }] };
+    const r = run({ ...d, passes: d.passes.filter(x => x.id === passId) }, [{ dayIndex: 1, items: [] }], undefined, [leg]).results.find(x => x.planId === `plan_${passId}`);
+    return r ? r.components.find(c => c.name.startsWith("交通路段"))?.subtotal ?? 0 : 1000;
+  };
+  const ride = (region: string, passId: string, mode: LegInput["options"][number]["steps"][number]["mode"], op: string, line: string, a: St, b: St) =>
+    pay(region, passId, [{ mode, operatorName: op, lineName: line, minutes: 60, fromStop: p(a), toStop: p(b) }], a, b);
+  const eq = (label: string, got: number, want: number) => check(label, Math.abs(got - want) < 0.01, `得到 ${got}`);
+
+  // 香港：機場快綫不能搭；羅湖、落馬洲是「不能到那一站」，路線名（東鐵綫）看不出來
+  const MTR = "pass_TRN_HKG_MTRDAY", hung: St = ["紅磡", 22.3030, 114.1816], sheung: St = ["上水", 22.5011, 114.1280];
+  const lowu: St = ["羅湖", 22.5282, 114.1133], lmc: St = ["落馬洲", 22.5146, 114.0658], hkg: St = ["機場", 22.3158, 113.9366], hk: St = ["香港", 22.2849, 114.1582], tungChung: St = ["東涌", 22.2893, 113.9415];
+  eq("港鐵遊客一日通：機場快綫自付", ride("hongkong", MTR, "subway", "MTR Corporation", "機場快綫", hkg, hk), 1000);
+  eq("港鐵遊客一日通：香港→東涌（東涌綫）照樣涵蓋", ride("hongkong", MTR, "subway", "MTR Corporation", "東涌綫", hk, tungChung), 0);
+
+  console.log("\n條款說不能到的那一站［規則 4.15.12］");
+  eq("港鐵遊客一日通：紅磡→羅湖自付", ride("hongkong", MTR, "subway", "MTR Corporation", "東鐵綫", hung, lowu), 1000);
+  eq("港鐵遊客一日通：落馬洲→紅磡自付", ride("hongkong", MTR, "subway", "MTR Corporation", "東鐵綫", lmc, hung), 1000);
+  eq("港鐵遊客一日通：紅磡→上水（羅湖前一站）照樣涵蓋", ride("hongkong", MTR, "subway", "MTR Corporation", "東鐵綫", hung, sheung), 0);
+
+  console.log("\n日本以外的車名（續）［規則 4.15.3］");
+  // 威尼斯：機場巴士路線名是起訖站，沒有 AEROBUS 這個字
+  const vce: St = ["Marco Polo", 45.5033, 12.3388], roma: St = ["P.le Roma", 45.4380, 12.3185], mestre: St = ["Mestre", 45.4826, 12.2317];
+  for (const id of ["1D", "2D", "3D", "7D"]) eq(`ACTV ${id}：機場巴士自付`, ride("italy", `pass_TRN_VCE_${id}`, "bus", "Actv", "VENEZIA - Aeroporto MARCO POLO", vce, roma), 1000);
+  eq("ACTV 1D：機場→梅斯特雷自付", ride("italy", "pass_TRN_VCE_1D", "bus", "Actv", "Aeroporto MARCO POLO - Stazione MESTRE FS C1", vce, mestre), 1000);
+  eq("ACTV 1D：梅斯特雷→威尼斯市區巴士照樣涵蓋", ride("italy", "pass_TRN_VCE_1D", "bus", "Actv", "VENEZIA - Mestre Centro B1", mestre, roma), 0);
+
+  console.log("\n路線服務把車名寫錯：照起訖站改回來［規則 4.15.11］");
+  // 羅馬機場：Google 把 Leonardo Express 寫成「Regionale Veloce」，在解讀 Google 回傳時照起訖站與時間改回來
+  const fco: St = ["Fiumicino Aeroporto", 41.7934, 12.2521], termini: St = ["羅馬特米尼", 41.9010, 12.5018], ostiense: St = ["Roma Ostiense", 41.8722, 12.4849];
+  const google = (a: St, b: St, minutes: number, name = "Regionale Veloce") => {
+    const stop = (x: St) => ({ name: x[0], location: { latLng: { latitude: x[1], longitude: x[2] } } });
+    return toLegOptions([{ duration: `${minutes * 60}s`, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: `${minutes * 60}s`,
+      transitDetails: { transitLine: { name, agencies: [{ name: "意大利列车" }], vehicle: { type: "HEAVY_RAIL" } }, stopDetails: { departureStop: stop(a), arrivalStop: stop(b) } } }] }] }])[0].steps;
+  };
+  for (const [a, b] of [[fco, termini], [termini, fco]]) {
+    check(`${a[0]}→${b[0]} 直達 32 分鐘：改回 Leonardo Express`, google(a, b, 32)[0].lineName === "Leonardo Express", JSON.stringify(google(a, b, 32)));
+    for (const id of ["pass_RAIL_ITA_IIT3", "pass_RAIL_IR_IT3", "pass_RAIL_IR_GL4"]) eq(`${id}：${a[0]}→${b[0]} Leonardo Express 自付`, pay("italy", id, google(a, b, 32), a, b), 1000);
+  }
+  check("機場→Ostiense 的區域車不改名", google(fco, ostiense, 30, "Regionale")[0].lineName === "Regionale");
+  eq("Italia in Tour：機場→Ostiense 的區域車照樣涵蓋", pay("italy", "pass_RAIL_ITA_IIT3", google(fco, ostiense, 30, "Regionale"), fco, ostiense), 0);
+
+  console.log("\n市區票不含長途車［規則 4.15.4］");
+  // 慕尼黑：市區票只含 S-Bahn 與區域車，ICE 也停 Pasing
+  const pasing: St = ["Pasing", 48.1499, 11.4615], muc: St = ["München Hbf", 48.1403, 11.5600];
+  for (const id of ["pass_TRN_MUC_MVVDAY", "pass_TRN_MUC_MVVWEEK", ...[1, 2, 3, 4, 5].flatMap(n => [`pass_TRN_MUC_MC${n}`, `pass_ATT_MUC_CP${n}`])]) {
+    eq(`${id}：Pasing→慕尼黑中央車站 ICE 自付`, ride("germany", id, "rail", "DB Fernverkehr AG", "ICE 511", pasing, muc), 1000);
+    eq(`${id}：同一段 S8、RE70 照樣涵蓋`, ride("germany", id, "rail", "DB Regio AG S-Bahn München", "S8", pasing, muc) + ride("germany", id, "rail", "DB Regio AG Bayern", "RE70", pasing, muc), 0);
+  }
+
+  console.log("\n要另付訂位費的車、機場快線［規則 4.15.3］");
+  // 法國：Google 只寫起訖站，業者是「SNCF Voyageurs」就是長途車（TGV、Intercités）；區域車的業者寫「TER 某某」
+  const gdl: St = ["Paris Gare de Lyon", 48.8443, 2.3744], lyon: St = ["Lyon Part-Dieu", 45.7606, 4.8594], nord: St = ["Paris Nord", 48.8809, 2.3553], lille: St = ["Lille", 50.6365, 3.0706];
+  const est: St = ["Paris Est", 48.8768, 2.3592], str: St = ["Strasbourg", 48.5850, 7.7345], bercy: St = ["Paris Bercy", 48.8395, 2.3830], clermont: St = ["Clermont-Ferrand", 45.7787, 3.1003];
+  for (const id of ["pass_RAIL_IR_FR3", "pass_RAIL_IR_GL4"]) {
+    eq(`${id}：Paris - Lyon TGV 加訂位費 €20`, ride("paris", id, "rail", "SNCF Voyageurs", "Paris - Lyon TGV", gdl, lyon), 20);
+    eq(`${id}：車名沒寫 TGV 的 Paris - Lille 也加 €20`, ride("paris", id, "rail", "SNCF Voyageurs", "Paris - Lille", nord, lille), 20);
+    eq(`${id}：跨國 TGV（業者寫好幾家）加 €20`, ride("paris", id, "rail", "Deutsche Bahn / SNCF / Deutsche Bahn", "Paris - Stuttgart Munich", est, str), 20);
+    eq(`${id}：Intercités 巴黎→克萊蒙費朗加 €20`, ride("paris", id, "rail", "SNCF Voyageurs", "Paris - Nevers - Clermont", bercy, clermont), 20);
+  }
+
+  // 布拉格：機場快線 AE，Google 寫全名「Airport Express」
+  const prg: St = ["Letiště", 50.1068, 14.2690], hln: St = ["Praha hl.n.", 50.0830, 14.4353];
+  for (const id of ["pass_TRN_PRG_PID24", "pass_TRN_PRG_PID72"]) eq(`${id}：機場快線自付`, ride("prague", id, "bus", "Prague Integrated Transport", "Airport Express", prg, hln), 1000);
+  eq("Prague Visitor Pass：條款寫含機場快線，照樣涵蓋", ride("prague", "pass_ATT_PRG_PVP48", "bus", "Prague Integrated Transport", "Airport Express", prg, hln), 0);
+
+  // 匈牙利：Google 只寫 InterCity 的車名；荷蘭：Eurocity Direct 跟 Intercity Direct 同一條規定；瑞士：GoldenPass Express 寫代號 GPX
+  const keleti: St = ["Budapest-Keleti", 47.5003, 19.0839], debrecen: St = ["Debrecen", 47.5200, 21.6280], vac: St = ["Vác", 47.7815, 19.1350];
+  eq("Interrail 匈牙利：NYÍRSÉG（InterCity）加訂位費 €2.6", ride("budapest", "pass_RAIL_IR_HU3", "rail", "MÁV Személyszállítási Zrt.", "NYÍRSÉG/NYÍRSÉG - KRASZNA", keleti, debrecen), 2.6);
+  eq("Interrail Global：同一班匈牙利 InterCity 也是 €2.6，不是義大利的 €6.5", ride("budapest", "pass_RAIL_IR_GL4", "rail", "MÁV Személyszállítási Zrt.", "NYÍRSÉG/NYÍRSÉG - KRASZNA", keleti, debrecen), 2.6);
+  eq("Interrail 匈牙利：近郊車 S70 不加", ride("budapest", "pass_RAIL_IR_HU3", "rail", "MÁV Személyszállítási Zrt.", "S70", keleti, vac), 0);
+  const schiphol: St = ["Schiphol", 52.3094, 4.7622], rdam: St = ["Rotterdam", 51.9244, 4.4690];
+  for (const id of ["pass_RAIL_IR_BNL3", "pass_RAIL_IR_GL4"]) eq(`${id}：Eurocity Direct 加 €3`, ride("amsterdam", id, "rail", "NS International", "Brussel-Zuid <-> Lelystad Centrum ECD9500", schiphol, rdam), 3);
+  const montreux: St = ["Montreux", 46.4358, 6.9105], zweis: St = ["Zweisimmen", 46.5535, 7.3735];
+  eq("Interrail Global：GoldenPass Express（GPX）加 €24.4", ride("switzerland", "pass_RAIL_IR_GL4", "rail", "BLS股份公司", "GPX", montreux, zweis), 24.4);
+  eq("Swiss Travel Pass：GPX 沒有強制加價，照樣涵蓋", ride("switzerland", "pass_TRN_CHE_STP3", "rail", "BLS股份公司", "GPX", montreux, zweis), 0);
+}
+
 console.log("\n5C 跨城市：NAVITIME 回傳轉換［規則 4.11］");
 {
   const opts = toLegOptionsNavitime([
