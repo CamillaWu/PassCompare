@@ -1,5 +1,6 @@
 import { getStore, today } from "./limits";
 import { CLIENT_EVENTS, MAX_TAB_FIELDS, SID_RE, STEP_BITS, TIMED_STEPS, type CallService, type Step, type TabSession, type TrackSummary } from "./track-labels";
+import { OWN_PREFIX } from "./track-own";
 export * from "./track-labels";
 
 /**
@@ -50,11 +51,15 @@ async function recordTab(step: Step | "result_sample", sid: string, dev: string 
 
 /**
  * 瀏覽器送來的事件：「名稱」或「名稱|分頁編號|n或w|秒數」。名稱不在固定清單裡就整筆不記；
- * 編號格式不對就只記次數、不記分頁（舊版頁面送的沒有編號，照舊收）
+ * 編號格式不對就只記次數、不記分頁（舊版頁面送的沒有編號，照舊收）。
+ * 自己人（規則 7.11）：伺服器認出來的（own）或瀏覽器自己加了 own: 的，次數記在 own:名稱、不記分頁，
+ * 所以漏斗、每天的小漏斗、次數表都不用另外過濾
  */
-export async function recordClientEvent(raw: string): Promise<boolean> {
-  const [name, sid, dev, sec] = raw.split("|");
+export async function recordClientEvent(raw: string, own = false): Promise<boolean> {
+  const marked = raw.startsWith(OWN_PREFIX);
+  const [name, sid, dev, sec] = (marked ? raw.slice(OWN_PREFIX.length) : raw).split("|");
   if (!CLIENT_EVENTS.includes(name)) return false;
+  if (own || marked) { await bump(OWN_PREFIX + name); return true; }
   await bump(name);
   const step = name.startsWith("step:") ? (name.slice(5) as Step | "result_sample") : undefined;
   if (step && step in STEP_BITS && sid && SID_RE.test(sid)) await recordTab(step, sid, dev, Number(sec));

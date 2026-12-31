@@ -1,12 +1,15 @@
 import { LINKS, SID_RE, type LinkKind, type Step } from "./track-labels";
+import { OWN_PREFIX, browserIsOwn } from "./track-own";
 
 /**
  * 瀏覽器端送埋點（2026-12-08）。用 sendBeacon：關分頁、點外部連結離開時也送得出去。
  * 漏斗每步「同一個分頁只算一次」（sessionStorage）：重新整理、來回切分頁不會重複算，
  * 這樣「第 3 步有 5 次、第 4 步有 2 次」才讀得成「5 個人排到 3 個以上，2 個人看到結果」
  */
-function send(name: string) {
+function send(event: string) {
   try {
+    // 自己人照送、只是加記號，不是不送：伺服器才算得出排除了幾次（規則 7.11）
+    const name = browserIsOwn(window) ? OWN_PREFIX + event : event;
     const body = new Blob([name], { type: "text/plain" });
     if (!navigator.sendBeacon?.("/api/track", body)) fetch("/api/track", { method: "POST", body: name, keepalive: true }).catch(() => undefined);
   } catch { /* 埋點失敗不影響使用 */ }

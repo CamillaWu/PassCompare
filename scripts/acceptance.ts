@@ -81,6 +81,7 @@ import { driftAlerts, inputDrifts, qualityTrends } from "../lib/paste-drift";
 import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedModels, type ModelExam } from "../lib/paste/model-exam";
 import { maxMistakes, nameMatches, nothingScheduled, pairedCompare, passAll, wilson, type ItemResult, scoreDays, scoreOrder, type Placed } from "../lib/paste/eval-stats";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
+import { OWN_PREFIX, browserIsOwn, isOwnVisit, visitEnv } from "../lib/track-own";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
@@ -4913,6 +4914,33 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const perDay: Record<string, number>[] = [{ x1y2z3w4v5: 8, "x1y2z3w4v5:t:result": 30, "x1y2z3w4v5:w": 1 }, { x1y2z3w4v5: 1, "x1y2z3w4v5:w": 1 }];
     const crossed = decodeTabs(perDay);
     check("跨過半夜的分頁算同一個：昨天開首頁、今天看結果，算昨天的分頁", crossed.length === 1 && crossed[0].day === 1 && crossed[0].steps.join() === "home,result" && !crossed[0].narrow, JSON.stringify(crossed));
+  }
+
+  console.log("\n自己人不算進漏斗［規則 7.11］");
+  {
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+    const visit = (o: Partial<Parameters<typeof isOwnVisit>[0]> = {}) => isOwnVisit({ env: "production", admin: false, userAgent: iphone, ...o });
+    check("正式站的一般旅客不是自己人（連瀏覽器名稱都沒有也算旅客）", !visit() && !visit({ userAgent: "" }));
+    check("Android 手機是旅客，名稱以 bot 結尾的 Cubot 手機也是", ["Pixel 8", "CUBOT"].every(m => !visit({ userAgent: `Mozilla/5.0 (Linux; Android 14; ${m}) Chrome/130.0 Mobile Safari/537.36` })));
+    check("登入 /admin、預覽網址、本機都是自己人", visit({ admin: true }) && visit({ env: "preview" }) && visit({ env: "development" }));
+    check("自動測試、機器人、Claude 內建瀏覽器是自己人", ["HeadlessChrome/130.0", "vercel-screenshot/1.0", "Googlebot/2.1", "bingbot/2.0", "Mozilla/5.0 (Macintosh) Claude/20.10192.1 Chrome/156.0 Safari/537.36"].every(userAgent => visit({ userAgent })));
+    check("環境看 VERCEL_ENV；沒有就看 NODE_ENV，正式站的旅客不會整批消失", visitEnv("preview", "production") === "preview" && visitEnv("", "production") === "production" && visitEnv("", "development") === "development");
+
+    const mem = new Map<string, string>();
+    const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    const open = (search: string, webdriver = false) => browserIsOwn({ location: { search }, navigator: { webdriver }, localStorage });
+    check("沒做過記號的瀏覽器是旅客；被程式控制的是自己人", !open("") && open("", true));
+    check("開過 ?me=1 之後都算自己人，?me=0 取消", open("?me=1") && open("") && !open("?me=0") && !open(""));
+    const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } };
+    check("瀏覽器不給存記號時不會壞掉", !browserIsOwn({ location: { search: "" }, navigator: {}, localStorage: blocked }));
+
+    const before = await trackSummary(1);
+    const n = (t: typeof before, k: string) => t.counts[k]?.[0] ?? 0;
+    check("伺服器認出的、瀏覽器自己標的都收", await recordClientEvent("step:home|ownown0001|n|0", true) && await recordClientEvent(`${OWN_PREFIX}step:home|ownown0002|n|0`) && await recordClientEvent("link:maps", true));
+    check("標了自己人也只收清單內的名稱", !(await recordClientEvent(`${OWN_PREFIX}step:函館山`)));
+    const t = await trackSummary(1);
+    check("旅客的次數和分頁都沒變", n(t, "step:home") === n(before, "step:home") && n(t, "link:maps") === n(before, "link:maps") && t.tabs.length === before.tabs.length);
+    check("自己人另外記次數", n(t, "own:step:home") === n(before, "own:step:home") + 2 && n(t, "own:link:maps") === n(before, "own:link:maps") + 1);
   }
 
   console.log("\n使用數字存 13 個月［規則 7.7］");
