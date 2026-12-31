@@ -141,7 +141,7 @@ export const FUKUOKA_DATA: CityData = {
     // 座標 2026-12-22 核對（見檔頭）；Google 地點 ID 等 Place ID 腳本補。
     // 這幾處官網都有「福岡市等市民 65 歲以上免費／減免」，只寫進說明，price 放外國觀光客付的一般價（契約 v3.32（居民價））。
     {
-      id: "attr_FUK_008", name: "福岡市博物館 (Fukuoka City Museum)", aliases: ["Fukuoka City Museum", "福岡市博物館"], cityName: "福岡",
+      id: "attr_FUK_008", googlePlaceIds: ["ChIJB8WgHamTQTUR5SOmshzL36k"], name: "福岡市博物館 (Fukuoka City Museum)", aliases: ["Fukuoka City Museum", "福岡市博物館"], cityName: "福岡",
       description: "百道濱、福岡塔附近的市立博物館，常設展有國寶金印。",
       officialWebsite: "https://museum.city.fukuoka.jp/",
       location: { lat: 33.5880, lng: 130.3544 },
@@ -149,7 +149,7 @@ export const FUKUOKA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_FUKUOKA_CITY_MUSEUM", name: "常設展・企畫展 (成人)", price: 200, description: "特展另外收費。中學生以下免費。", provenance: official("福岡市博物館", "https://museum.city.fukuoka.jp/about/information.html", CHECKED_1216), flags: [] }],
     },
     {
-      id: "attr_FUK_009", name: "福岡亞洲美術館 (Fukuoka Asian Art Museum)", aliases: ["Fukuoka Asian Art Museum", "福岡アジア美術館", "アジ美"], cityName: "福岡",
+      id: "attr_FUK_009", googlePlaceIds: ["ChIJjQ96VeuRQTURmLx5MJq_Cmw"], name: "福岡亞洲美術館 (Fukuoka Asian Art Museum)", aliases: ["Fukuoka Asian Art Museum", "福岡アジア美術館", "アジ美"], cityName: "福岡",
       description: "川端博多 Riverain 7、8 樓的美術館，專收亞洲近現代美術。",
       officialWebsite: "https://faam.city.fukuoka.lg.jp/",
       location: { lat: 33.5946, lng: 130.4062 },
@@ -157,14 +157,14 @@ export const FUKUOKA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_FUKUOKA_ASIAN_ART", name: "亞洲藝廊 (成人)", price: 200, description: "入館免費，亞洲藝廊收費；特展另外收費。中學生以下免費。", provenance: official("福岡亞洲美術館", "https://faam.city.fukuoka.lg.jp/guidance/guide/", CHECKED_1216), flags: [] }],
     },
     {
-      id: "attr_FUK_010", name: "博多町家故鄉館 (Hakata Machiya Folk Museum)", aliases: ["Hakata Machiya Folk Museum", "博多町家ふるさと館", "博多町家"], cityName: "福岡",
+      id: "attr_FUK_010", googlePlaceIds: ["ChIJ3_jEGcCRQTURSlrd5mjn-I0"], name: "博多町家故鄉館 (Hakata Machiya Folk Museum)", aliases: ["Hakata Machiya Folk Museum", "博多町家ふるさと館", "博多町家"], cityName: "福岡",
       description: "櫛田神社對面，介紹博多老街生活與傳統工藝。",
       officialWebsite: "https://hakatamachiya.com/",
       location: { lat: 33.5935, lng: 130.4114 },
       ticketOptions: [{ id: "tkt_HAKATA_MACHIYA", name: "入館 (成人)", price: 200, description: "小學、中學生免費。", provenance: official("博多町家故鄉館", "https://hakatamachiya.com/access/", CHECKED_1216), flags: [] }],
     },
     {
-      id: "attr_FUK_011", name: "海之中道海濱公園 (Uminonakamichi Seaside Park)", aliases: ["Uminonakamichi Seaside Park", "海の中道海浜公園", "海中道海濱公園"], cityName: "福岡",
+      id: "attr_FUK_011", googlePlaceIds: ["ChIJaQp6H7KNQTURjzG7SoOP370"], name: "海之中道海濱公園 (Uminonakamichi Seaside Park)", aliases: ["Uminonakamichi Seaside Park", "海の中道海浜公園", "海中道海濱公園"], cityName: "福岡",
       description: "海之中道的國營公園，花田、動物園與遊樂設施；海洋世界在公園旁另外收費。",
       officialWebsite: "https://uminaka-park.jp/",
       location: { lat: 33.6632, lng: 130.3655 },
@@ -173,7 +173,7 @@ export const FUKUOKA_DATA: CityData = {
     },
     {
       // 館沒有自己的網域，價格以門司港懷舊公式網站（北九州市）為準；對照表上 kanmon.gr.jp 的 ¥500 一致
-      id: "attr_FUK_012", name: "關門海峽博物館 (Kanmon Straits Museum)", aliases: ["Kanmon Straits Museum", "関門海峡ミュージアム", "海峡ドラマシップ"], cityName: "北九州",
+      id: "attr_FUK_012", googlePlaceIds: ["ChIJ1aE6XYi9QzURp09eMNn_v_w"], name: "關門海峽博物館 (Kanmon Straits Museum)", aliases: ["Kanmon Straits Museum", "関門海峡ミュージアム", "海峡ドラマシップ"], cityName: "北九州",
       description: "門司港懷舊區的海峽博物館，5 樓展望甲板可看關門海峽。",
       officialWebsite: "https://mojiko-retoro9.jp/spot/kanmon_kaikyo_museum/",
       // 座標留原本的點：地理院把住所「西海岸1-3-3」放在門司港站旁 110 m，但官網寫車站步行 9 分、縣觀光網寫 10 分，對不上；

@@ -169,7 +169,7 @@ export const OKINAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_BIOS_HILL", name: "入園含湖水遊船 (國中以上)", price: 2200, description: "沖繩縣民價 ¥1,760（外國旅客不適用）。", provenance: official("ビオスの丘", "https://www.bios-hill.co.jp/price/"), flags: [] }],
     },
     {
-      id: "attr_OKA_010", name: "沖繩兒童王國 (Okinawa Zoo & Museum)", aliases: ["Okinawa Zoo & Museum", "沖縄こどもの国", "沖繩兒童王國門票"], cityName: "中部",
+      id: "attr_OKA_010", googlePlaceIds: ["ChIJDaYAgHMS5TQRC-7ZO_2U5Is"], name: "沖繩兒童王國 (Okinawa Zoo & Museum)", aliases: ["Okinawa Zoo & Museum", "沖縄こどもの国", "沖繩兒童王國門票"], cityName: "中部",
       description: "沖繩市的動物園與兒童科學館；15 歲以下免費。",
       officialWebsite: "https://www.okzm.jp/",
       location: { lat: 26.3366, lng: 127.8085 },
