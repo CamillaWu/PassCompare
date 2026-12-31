@@ -44,9 +44,25 @@ const WAKUWAKU_BUSES: TermFix = {
   terms: ["高速バス", "特急バス", "快速バス", "九州横断バス", "リムジンバス", "定期観光バス", "阿蘇火口線"],
 };
 
+/** 起訖都在東武的特急。條款只收跟 JR 直通的日光、きぬがわ、スペーシアきぬがわ。「きぬ」不能列：會一起擋到能搭的「きぬがわ」 */
+const TOBU_OWN = ["けごん", "リバティ", "スペーシアX", "東武日光線特急", "東武鬼怒川線特急"];
+/** 栗橋～下今市只能搭直通特急；站清單分不出車種，用車種擋。下今市以後的急行也會一起擋掉，寧可少算 */
+const TOBU_LOCAL = ["東武日光線急行", "東武日光線区間急行", "東武日光線快速", "東武日光線区間快速"];
+
 const FIXES: Record<string, TermFix[]> = {
+  ...Object.fromEntries(["pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10"].map(id => [id, [
+    { base: "Tobu limited express trains that both begin and end at Tobu Railway stations", terms: TOBU_OWN },
+  ]])),
+  pass_RAIL_JRE_SHKD: [{ base: "Limited express trains that depart from or terminate at TOBU RAILWAY stations", terms: [...TOBU_OWN, ...TOBU_LOCAL] }],
+  // JR 西日本、京阪的票頁：特急、ライナー要另外付費，サンライズ、銀河、はなあかり不能搭
+  pass_TRN_KSI_ONEKYOTO: [
+    { missing: { kind: "surcharge", note: "JR 特急要另買特急券，京阪ライナー要另買座位券（JR 西日本、京阪的票頁寫明）", evidence: [{ sourceId: "onekansai", quote: "ＪＲ西日本（大阪～京都、京都～宇治、京都～嵯峨嵐山、大阪～京橋、新大阪～JR野江）" }] },
+      terms: [...JR_WEST_TRAINS, "WESTEXPRESS銀河", "はなあかり", "京阪電気鉄道ライナー", "京阪ライナー"] },
+  ],
   // ---- 大範圍 ----
   // 條款：連自由席都不能搭，要另付車資與特急費（或另買專用券）。Hikari、Kodama、Sakura 含在票裡，不列
+  // 函館旅遊護照：只含普通、快速，特急要另買特急券。路線資料只給車名「北斗」（2026-12-31 補站清單後才會對到）
+  pass_TRN_HKD_PASSPORT1: [{ base: "特急列車", terms: ["北斗", "函館本線特急"] }, { base: "北海道新幹線", terms: ["はやぶさ", "はやて"] }],
   pass_RAIL_JRP7: [{ base: "NOZOMI and MIZUHO", terms: ["のぞみ", "みずほ"] }],
   // 東海道新幹線整條不能搭；京都、新大阪又都在在來線的站清單上，不擋的話京都→新大阪搭新幹線會算成免費
   pass_RAIL_TAKAYAMA_HOKURIKU: [{ base: "The Tokaido Shinkansen between Kyoto – Shin-Osaka station", terms: ["東海道新幹線", "のぞみ", "ひかり", "こだま"] }],
@@ -60,7 +76,8 @@ const FIXES: Record<string, TermFix[]> = {
   pass_RAIL_FUJI_SHIZUOKA: [{ base: "Tokaido Shinkansen", terms: TOKAIDO_SHINKANSEN }, { base: "Sleeper Trains", terms: ["サンライズ"] }],
   pass_RAIL_ISE_KUMANO: [{ missing: { kind: "not_covered", note: "條款只列在來線與伊勢鐵道，新幹線不含", evidence: [{ sourceId: "ikw_page", quote: "Non-reserved seating on JR, Ise Tetsudo limited express, express, rapid, and local trains" }] }, terms: [...TOKAIDO_SHINKANSEN, "新幹線", "みずほ", "さくら"] }],
   // 東京廣域：綠色車廂要另付費；サフィール踊り子全車都是綠色車廂，熱海、伊東算進範圍後要擋（2026-12-31）
-  pass_RAIL_TYO_JRWIDE3: [{ base: "Green Car or GranClass", terms: ["サフィール"] }],
+  pass_RAIL_TYO_JRWIDE3: [{ base: "Green Car or GranClass", terms: ["サフィール"] },
+    { base: "limited express trains that depart from or terminate at TOBU RAILWAY stations", terms: [...TOBU_OWN, ...TOBU_LOCAL] }],
   // ---- 關西 ----
   // 京阪的特急不用加錢，全車要買座位的只有ライナー；條款沒寫，保守算自付
   ...Object.fromEntries([["pass_TRN_KYO_KHK1", "khmap_k"], ["pass_TRN_KYO_KHK24", "khmap_k"], ["pass_TRN_KSI_KHKO1", "khmap_ko"], ["pass_TRN_KSI_KHKO24", "khmap_ko"], ["pass_TRN_KSI_KHOM1", "khosaka"]].map(([id, sourceId]) => [id, [

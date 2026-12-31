@@ -1736,7 +1736,10 @@ function coversStep(
   const name = displayName(pass);
   // 只打折的規則先記著，繼續找免費的（v3.22：Swiss Travel Pass 同一段可能同時符合「火車免費」與「登山鐵道 5 折」）
   let discounted: number | undefined;
-  for (const [ruleIndex, rule] of tc.rules.entries()) {
+  // 不限次數的規則先看（規則 4.15，2026-12-31）：飛驒區域自由券在自由區間內不限次數，名古屋來回只有兩趟，
+  // 照原本順序會讓高山～下呂先用掉那兩趟，回名古屋反而算自付
+  const ordered = [...tc.rules.entries()].sort(([, a], [, b]) => Number(a.maxRides !== undefined) - Number(b.maxRides !== undefined));
+  for (const [ruleIndex, rule] of ordered) {
     if (exhausted.has(ruleIndex)) continue;
     // 單軌和火車當同一種（2026-12-31，規則 4.15）：NAVITIME 把單軌標成火車，條款有的寫單軌、有的寫火車。
     // 只在規則有寫業者時放寬，業者對得上才算，不會因此多算到別家

@@ -81,6 +81,9 @@ export const NAGOYA_DONICHI_ECO = kotsu("pass_TRN_NGO_DONICHI", "ドニチエコ
 // Me-guru 1DAY：只含なごや觀光路線巴士（Me-guru）。官網另寫 Me-guru 運行日可搭 C-758 都心ループ，沒收（線名對不準時寧可少算）
 export const NAGOYA_MEGURU_1DAY = PassSchema.parse({
   id: "pass_TRN_NGO_MEGURU1D", name: "メーグル 1DAY チケット", category: "transport", price: 500,
+  // 停駛日以前只寫在說明，引擎會在週一、過年照樣推薦（2026-12-31 補）。週一是假日時改隔天停，沒有假日曆，照週一停算並留在說明
+  usableOn: { weekdays: [0, 2, 3, 4, 5, 6] },
+  priceByDate: [{ from: "12-29", to: "01-03", closed: true, note: "Me-guru 年末年始停駛" }],
   validity: { type: "calendar_days", days: 1 }, startTrigger: "first_use", coverage: [],
   transportCoverage: {
     rules: [{ operators: [MEGURU], modes: ["bus"], scope: { kind: "all_lines" }, certainty: "stated",
