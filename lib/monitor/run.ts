@@ -1,6 +1,7 @@
 import { pairChanges, type ChangePair } from "./word-diff";
 import { safeFetch, SafeFetchError } from "../safe-fetch";
 import { getStore, today, type Store } from "../limits";
+import { passesWithPrice } from "./coverage";
 import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
   decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, diffFingerprint,
@@ -32,7 +33,7 @@ const REPORT_TTL = 120 * 86400;
 /** 同一天最多跑幾次（排程一次＋管理者手動一次）。防止網址外流後被拿來一直觸發、替別人打官網 */
 const RUNS_PER_DAY = 2;
 
-export type PageStatus = "baseline" | "same" | "changed" | "unwatchable" | "error" | "robots" | "terms" | "skipped";
+export type PageStatus = "baseline" | "same" | "pending" | "changed" | "unwatchable" | "error" | "robots" | "terms" | "skipped";
 export interface PageResult {
   url: string;
   passes: WatchedPass[];
@@ -54,6 +55,8 @@ export interface PageResult {
   gone?: boolean;
   /** mac＝伺服器抓不到、由 Camilla 的 Mac 用 Chrome 補抓的（12-16 她選乙） */
   via?: "mac";
+  /** 規則 8.3.5：今天拿來比對的句子裡看得到票價的票（passId）。沒有這欄＝沒抓到內容，或 12-31 以前的報告 */
+  priceSeen?: string[];
 }
 export interface NewsResult {
   host: string;
@@ -124,7 +127,16 @@ export interface PageState {
   t?: Record<string, string>;
   /** 這次用哪種方式比（價格句／整頁句子／PDF）。換方式時少掉的舊句子不算，不然整頁都像不見了 */
   m?: "price" | "whole" | "pdf";
+  /**
+   * 規則 8.3.4：上次抓到、跟基準不一樣的那一版（只存雜湊），等下一個不同天再看到同樣的變動才通知。
+   * 基準（h）在確認前不動，不然今天的假變動會變成明天的基準，隔天恢復正常又通知一次
+   */
+  pend?: { h: string[]; date: string; m: "price" | "whole" | "pdf" };
 }
+/** 規則 8.3.4：整頁句子模式，連續兩次抓到的內容彼此差到這個比例就算「每次都不一樣」 */
+const UNSTABLE_SHARE = 0.3;
+/** 沒在盯的原因：每次打開內容都不一樣（例如 Discover Seoul Pass 景點清單每次隨機列 12 個） */
+export const UNSTABLE = "每次打開內容都不一樣，比不出有沒有變";
 /**
  * 指紋規則的版本。改了切句或拿掉雜訊的規則（例如 12-18 規則 8.3.1），舊指紋跟新算法比會整頁都像變了，
  * 所以版本不同時只默默重記基準，不通知。
@@ -152,24 +164,31 @@ const errText = (e: unknown) => e instanceof SafeFetchError ? ({ timeout: "逾�
  */
 export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState | null } {
   const { url, passes, body, contentType, prev, date, via } = a;
-  let lines: string[];
-  let why = "";
-  let mode: "price" | "whole" | "pdf" = "price";
-  if (/pdf/i.test(contentType) || body.subarray(0, 5).toString() === "%PDF-") {
-    // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
-    lines = [`PDF:${lineHash(body.toString("base64"))}`];
-    mode = "pdf";
-  } else {
-    const text = htmlToText(decodeHtml(body, contentType));
-    lines = fingerprintLines(text);
-    why = unwatchableReason(text, lines);
-    // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
-    if (why === "頁面上沒有價格或票價相關的句子") {
-      const whole = wholePageLines(text);
-      if (whole.length >= 3) { lines = whole.map(l => `W:${l}`); why = ""; mode = "whole"; }
-    }
-  }
+  const { lines, mode, why } = readLines(body, contentType);
   if (why) return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
+  const j = compareLines({ url, passes, lines, mode, prev, date, via });
+  // 規則 8.3.5：看不看得到票價。整頁句子、PDF 模式沒有價格句可以對，記空的＝看過、沒看到
+  return { ...j, result: { ...j.result, priceSeen: mode === "price" ? passesWithPrice(lines, passes) : [] } };
+}
+
+type Mode = "price" | "whole" | "pdf";
+/** 這頁要拿哪些句子來比。why 有字＝沒在盯的原因 */
+function readLines(body: Buffer, contentType: string): { lines: string[]; mode: Mode; why: string } {
+  // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
+  if (/pdf/i.test(contentType) || body.subarray(0, 5).toString() === "%PDF-") return { lines: [`PDF:${lineHash(body.toString("base64"))}`], mode: "pdf", why: "" };
+  const text = htmlToText(decodeHtml(body, contentType));
+  const lines = fingerprintLines(text);
+  const why = unwatchableReason(text, lines);
+  // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
+  if (why === "頁面上沒有價格或票價相關的句子") {
+    const whole = wholePageLines(text);
+    if (whole.length >= 3) return { lines: whole.map(l => `W:${l}`), mode: "whole", why: "" };
+  }
+  return { lines, mode: "price", why };
+}
+
+function compareLines(a: { url: string; passes: WatchedPass[]; lines: string[]; mode: Mode; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState } {
+  const { url, passes, lines, mode, prev, date, via } = a;
   // 句子太多的頁（整頁模式）只存前 300 句的短原文，免得一頁就塞爆存放空間
   const t = mode === "pdf" ? undefined : Object.fromEntries(lines.slice(0, 300).map(l => [lineHash(l), shortText(l)]));
   const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date, v: FP_VERSION, t, m: mode };
@@ -177,16 +196,41 @@ export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer;
   if (!prev) return { result: { url, passes, status: "baseline", mode, via, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` }, state };
   // 舊指紋裡現在算雜訊的行（例如規則 8.3.1 後來加的評價）先拿掉，不然新規則上線那天會全部變成「少了」
   const prevH = prev.h.filter(h => { const old = prev.t?.[h]; return old === undefined || !isNoiseLine(old); });
-  const d = diffFingerprint(prevH, lines, prev.t);
-  // 換比對方式（例如原本沒價格、比整頁句子，今天出現價格句）：舊方式的句子全都對不上，只看新增的
+  const base = new Set(prevH), cur = new Set(state.h);
   const switched = !!prev.m && prev.m !== mode;
-  if (switched) { d.removed = []; d.removedCount = 0; }
-  if (!d.addedCount && !d.removedCount) return { result: { url, passes, status: "same", mode, via }, state };
+  if (!switched && base.size === cur.size && prevH.every(h => cur.has(h))) return { result: { url, passes, status: "same", mode, via }, state };
+
+  // 規則 8.3.4：連續兩次（不同天）都看到同樣的變動才通知。沒確認前基準不動，只記下今天看到的版本
+  const wait: PageState = { ...prev, h: prevH, last: date, errs: undefined, spa: undefined, pend: { h: state.h, date, m: mode } };
+  const pending = { result: { url, passes, status: "pending" as const, mode, via, detail: "跟上次不一樣，等明天再確認" }, state: wait };
+  const pend = prev.pend;
+  if (!pend || pend.date >= date || pend.m !== mode) return pending;
+  const seen = new Set(pend.h);
+  if (mode === "whole") {
+    const both = state.h.filter(h => seen.has(h)).length;
+    const all = new Set([...state.h, ...pend.h]).size;
+    if ((all - both) / all > UNSTABLE_SHARE) return { result: { url, passes, status: "unwatchable", mode, via, detail: UNSTABLE }, state: wait };
+  }
+  // 只留兩次都有的變動：新句子兩次都在、舊句子兩次都不在。別處天天在變的廣告不會通知，也不會擋住真的改價
+  const confirmed = lines.filter(l => { const h = lineHash(l); return base.has(h) || seen.has(h); });
+  const d = diffFingerprint(prevH.filter(h => cur.has(h) || !seen.has(h)), confirmed, prev.t);
+  // 換比對方式時兩邊的句子本來就對不上：開始有價格就只列價格句，價格不見就只列不見的價格句，不列整頁句子
+  if (switched && mode === "whole") { d.added = []; d.addedCount = 0; d.ended = false; }
+  else if (switched) { d.removed = []; d.removedCount = 0; }
+  if (!d.addedCount && !d.removedCount) return pending;
+  // 確認過的併進基準；還沒確認的留在 pend，明天再看
+  if (!switched) {
+    const kept = new Set(prevH.filter(h => cur.has(h) || seen.has(h)));
+    for (const l of confirmed) kept.add(lineHash(l));
+    state.h = [...kept];
+    if (t) state.t = Object.fromEntries(state.h.flatMap(h => { const s = t[h] ?? prev.t?.[h]; return s === undefined ? [] : [[h, s]]; }));
+    if (kept.size !== cur.size || state.h.some(h => !cur.has(h))) state.pend = wait.pend;
+  }
   const pdf = mode === "pdf";
   return {
     result: {
       url, passes, status: "changed", mode, via,
-      detail: pdf ? "PDF 檔案換了" : `${switched ? (mode === "price" ? "這頁開始出現價格句子：" : "這頁的價格句子不見了，改比整頁句子：") : ""}新增 ${d.addedCount} 句、少了 ${d.removedCount} 句${mode === "whole" ? "（整頁句子）" : ""}`,
+      detail: pdf ? "PDF 檔案換了" : `${switched ? (mode === "price" ? "這頁開始出現價格句子：" : "這頁的價格句子連續兩次都不見：") : ""}新增 ${d.addedCount} 句、少了 ${d.removedCount} 句${mode === "whole" && !switched ? "（整頁句子）" : ""}`,
       added: pdf ? [] : d.added, pairs: pdf ? undefined : pairChanges(d.removed, d.added), addedCount: d.addedCount, removedCount: d.removedCount, ended: d.ended,
     },
     state,
@@ -330,10 +374,10 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
   await store.hsetMany(FP_KEY, fpOut);
   await store.hsetMany(NEWS_KEY, newsOut);
 
-  const counts = { baseline: 0, same: 0, changed: 0, unwatchable: 0, error: 0, robots: 0, terms: 0, skipped: 0, newsHits: 0, newsNotFound: 0 };
+  const counts = { baseline: 0, same: 0, pending: 0, changed: 0, unwatchable: 0, error: 0, robots: 0, terms: 0, skipped: 0, newsHits: 0, newsNotFound: 0 };
   for (const p of pages) counts[p.status]++;
   for (const n of news) { if (n.status === "new") counts.newsHits += n.items?.length ?? 0; if (n.status === "not_found") counts.newsNotFound++; }
-  const order: PageStatus[] = ["changed", "error", "unwatchable", "robots", "terms", "skipped", "baseline", "same"];
+  const order: PageStatus[] = ["changed", "pending", "error", "unwatchable", "robots", "terms", "skipped", "baseline", "same"];
   pages.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.url.localeCompare(b.url));
   news.sort((a, b) => a.host.localeCompare(b.host));
   const report: MonitorReport = { date, startedAt: new Date(t0).toISOString(), ms: Date.now() - t0, fetches, pages, news, counts };

@@ -46,7 +46,9 @@ import { bgKey, registerColdPack, resolveColdDays } from "../lib/background/pack
 import { coldTabs, dayRangeText, currentPrices, dropExpiredCoords, dropRides, missingCoords, nextCoordsSince, priceChanges, tripSummary, type SavedTrip } from "../lib/saved-trips";
 import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algorithm/data-guard";
 import { STAY_RULE_TEXT, defaultStayMinutes, stayLabel, stayLookup } from "../lib/itinerary/stay";
+import { LUNCH_MINUTES, dayTimeline, minutesToHhmm } from "../lib/itinerary/timeline";
 import { SITE_STAY_MINUTES } from "../lib/itinerary/stay-times";
+import { PLACE_STAY_MINUTES } from "../lib/itinerary/place-stay-times";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
@@ -88,8 +90,9 @@ import { clipboardImages } from "../lib/paste/files";
 import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddressError, safeFetch, SafeFetchError } from "../lib/safe-fetch";
 import { PassThrough } from "node:stream";
 import { deflateRawSync, deflateSync } from "node:zlib";
-import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey, isNoiseLine, isTicketNews } from "../lib/monitor/fingerprint";
-import { runMonitor, robotsAllows, judgePage, FP_VERSION, SPA_404, type Fetched, type MonitorReport } from "../lib/monitor/run";
+import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey, isNoiseLine, isTicketNews, blockedBy } from "../lib/monitor/fingerprint";
+import { amountsIn, passesWithPrice, passCoverage } from "../lib/monitor/coverage";
+import { runMonitor, robotsAllows, judgePage, FP_VERSION, SPA_404, UNSTABLE, type PageState, type Fetched, type MonitorReport } from "../lib/monitor/run";
 import { monitorTargets, MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
 import { wordDiff, pairChanges } from "../lib/monitor/word-diff";
 import type { Store } from "../lib/limits";
@@ -2387,6 +2390,10 @@ console.log("\n熱門景點的城市：行程裡每個城市一個分頁［規�
   check("行程是空的，列第一個城市", names([]) === ita.cities[0].cityName);
   check("剛搜的城市排最前面", names(day("羅馬"), at("威尼斯")) === "威尼斯、羅馬");
   const vienna = getMockData("austria").cities[0].center;
+  // 2026-12-31 發現：沖繩「北部」只拿「北部」兩個字去查，Google 回的 10 個全是台灣景點
+  const okinawa = getMockData("okinawa");
+  const query = (city: string) => popularCities(okinawa, "okinawa", [], okinawa.cities.find(c => c.cityName === city)!.center)[0].query;
+  check("沖繩的北部、中部查 Google 時前面加「沖繩」；那霸本來就認得出，不加", query("北部") === "沖繩北部" && query("中部") === "沖繩中部" && query("那霸") === "那霸", `${query("北部")} ${query("中部")} ${query("那霸")}`);
   check("別國的地點不算進這一區的城市", names([{ dayIndex: 1, items: [...day("佛羅倫斯")[0].items, { type: "place", instanceId: "pcv", name: "維也納", reason: "unpriced", ...vienna }] }]) === "佛羅倫斯");
 }
 
@@ -4536,7 +4543,44 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("計算前提寫推算方法與 2 小時緩衝", out.assumptions.some(x => x.key === "hours_to_days" && x.value.includes("N−2 小時") && x.value.includes("90 分鐘")), JSON.stringify(out.assumptions.find(x => x.key === "hours_to_days")));
     // 路段的推算出發時刻：跟引擎同一套（出發 10:00、莫札特出生地停 90 分鐘、海爾布倫宮停 2 小時（決定 120 查到的建議時間）、車程先估 30 分鐘）
     const reqs = buildLegRequests([{ dayIndex: 1, startTime: "10:00", lodging: { name: "薩爾斯堡飯店", lat: 47.8095, lng: 13.0550 }, items: [ticket("tkt_MOZART_BIRTHPLACE"), ticket("tkt_HELLBRUNN")] }], d, "2027-05-28", new Date("2026-12-08T00:00:00Z"));
-    check("路段出發時刻：飯店 10:00、莫札特 12:00、海爾布倫宮 14:30", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 720, 870]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
+    // 2026-12-31 規則 3.6：沒寫午餐，莫札特本來 12:00 離開，多留 1 小時吃飯，後面跟著往後
+    check("路段出發時刻：飯店 10:00、莫札特 13:00、海爾布倫宮 15:30", JSON.stringify(reqs.map(r => r.departMinute)) === JSON.stringify([600, 780, 930]), JSON.stringify(reqs.map(r => `${r.fromName}→${r.toName} ${r.departMinute}`)));
+  }
+
+  console.log("\n沒寫午餐的那天，中午多留 1 小時吃飯（決定 143，2026-12-31 Camilla 選甲）［規則 3.6］");
+  {
+    type It = ItineraryDay["items"][number];
+    const c = (name: string): It => ({ instanceId: name, type: "custom", name });
+    const pl = (name: string, extra: object = {}): It => ({ instanceId: name, type: "place", name, reason: "unpriced", ...extra });
+    const stayOf = stayLookup([]);
+    /** 每一站的到達時刻，寫成 09:30 這種 */
+    const arrive = (items: It[], startTime?: string) => {
+      const t = dayTimeline({ items, startTime }, stayOf);
+      return items.map(i => minutesToHhmm(t.items.get(i.instanceId)!.arrive)).join(" ");
+    };
+    const same = (name: string, got: string, want: string) => check(name, got === want, `${got}（應為 ${want}）`);
+    same("沒寫午餐：第 2 站 13:00 吃完 14:00 離開，第 3 站 14:30 到", arrive([c("A"), c("B"), c("C")]), "09:30 11:30 14:30");
+    same("只寫晚餐：午餐照樣補", arrive([c("A"), c("B"), c("晚餐")]), "09:30 11:30 14:30");
+    same("寫了午餐：不補", arrive([c("A"), c("B"), c("午餐"), c("C")]), "09:30 11:30 13:30 15:30");
+    same("貼上的原文有寫午餐：不補", arrive([c("A"), pl("黑門市場", { pastedText: "午餐：黑門市場" }), c("C")]), "09:30 11:30 13:30");
+    same("「午餐後去 B」不是午餐：照樣補", arrive([c("A"), pl("B", { pastedText: "午餐後去 B" }), c("C")]), "09:30 11:30 14:30");
+    same("中午到的是餐廳（Google 種類）：不補", arrive([c("A"), pl("一蘭", { stayKind: "meal" }), c("C")]), "09:30 11:30 13:30");
+    same("中午到的餐廳寫明是晚餐：照樣補", arrive([c("A"), pl("一蘭", { stayKind: "meal", pastedText: "晚餐：一蘭" }), c("C")]), "09:30 11:30 14:30");
+    same("一早的咖啡店不是午餐：照樣補", arrive([pl("咖啡店", { stayKind: "meal" }), c("B"), c("C")]), "09:30 11:30 14:30");
+    same("中餐廳是店的種類、不是午餐；下午才到：照樣補", arrive([c("A"), c("B"), c("C"), pl("某某中餐廳")]), "09:30 11:30 14:30 16:30");
+    same("中午在樂園：在裡面吃，不補", arrive([pl("東京迪士尼樂園"), c("B")]), "09:30 18:00");
+    same("12:00 才出發：吃過了，不補", arrive([c("A"), c("B")], "12:00"), "12:30 14:30");
+    same("11:30 出發：補", arrive([c("A"), c("B")], "11:30"), "12:00 15:00");
+    const morning = dayTimeline({ items: [c("A")] }, stayOf);
+    check("中午前就結束的一天：不補", morning.end === 11 * 60 + 30, minutesToHhmm(morning.end));
+    check("午餐不算進地點的停留時間，畫面照舊寫約 1.5 小時", stayLabel(pl("一蘭", { stayKind: "meal" }), stayOf) === "約 1.5 小時" && stayLabel(c("B"), stayOf) === "約 1.5 小時");
+    const meal: [string | undefined, string[]][] = [
+      ["meal", ["ramen_restaurant", "restaurant", "food"]], ["meal", ["cafe", "food"]], ["museum", ["museum", "cafe"]],
+      [undefined, ["convenience_store", "food", "store"]], [undefined, ["supermarket", "food_store"]], [undefined, ["hotel", "restaurant"]],
+    ];
+    const off = meal.filter(([k, t]) => stayKindOf(t) !== k).map(([, t]) => `${t.join("+")}→${stayKindOf(t)}`);
+    check("餐廳、咖啡店記成餐飲；便利商店、超市、飯店、附咖啡店的美術館不算", off.length === 0, off.join("；"));
+    check("給旅客看的說明有寫午餐多留 1 小時", STAY_RULE_TEXT.includes(`沒寫午餐的那天，中午多留 ${LUNCH_MINUTES / 60} 小時`), STAY_RULE_TEXT);
   }
 
   console.log("\n停留時間照地點預設，旅客不用填（決定 115，2026-12-30 Camilla 選乙）［規則 3.5］");
@@ -4564,8 +4608,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const stay = stayLookup(italy.attractions);
     const byName = (n: string) => ticket(italy.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id);
     check("站上景點用查到的建議時間：烏菲茲 2～3 小時取 2.5 小時，萬神殿 1 小時", stay(byName("烏菲茲")) === 150 && stay(byName("萬神殿")) === 60, `${stay(byName("烏菲茲"))} ${stay(byName("萬神殿"))}`);
-    // 挑還沒查到的那一個當例子；哪天補到了，換另一個沒查到的
-    check("查不到建議時間的站上景點不硬填，照 90 分鐘", stay(byName("慕拉諾玻璃博物館")) === 90);
+    // 不寫死景點名稱：每補一批就會少一個例子。抽出所有還沒查到、名稱也認不出種類的，全部都要是 90 分鐘
+    const unknown = REGIONS.flatMap(r => { const as = getLiveData(r.key).attractions; const look = stayLookup(as); return as.filter(a => !(a.id in SITE_STAY_MINUTES) && a.ticketOptions.length && defaultStayMinutes(a.name) === 90).map(a => ({ name: a.name, m: look(ticket(a.ticketOptions[0].id)) })); });
+    check("查不到建議時間的站上景點不硬填，照 90 分鐘", unknown.length > 0 && unknown.every(u => u.m === 90), JSON.stringify(unknown.filter(u => u.m !== 90)));
     // 纜車要換好幾段的，90 分鐘連來回都不夠（2026-12-31 補查，官網：觀景台至少 2.5 小時、一座冰洞約 2 小時）
     const austria = getMockData("austria");
     const cable = ticket(austria.attractions.find(a => a.name.includes("克里彭施泰因"))!.ticketOptions[0].id);
@@ -4584,6 +4629,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const louvreLike = placeToItem(italy, { name: "Museo Test XYZ", lat: 45.0, lng: 9.0, stayKind: "museum" });
     check("自己搜的美術館：行程項目記下級別，停 2 小時", louvreLike.type === "place" && louvreLike.stayKind === "museum" && stay(louvreLike) === 120, JSON.stringify(louvreLike));
     check("名稱認得出來的先看名稱；車站不看種類；舊行程沒有級別照 90 分鐘", defaultStayMinutes("某某動物園", "museum") === 180 && defaultStayMinutes("博物館站", "museum") === 90 && defaultStayMinutes("某某館") === 90);
+    // 熱門景點 10 個裡站上沒收的地點：用 Google 地點 ID 查建議時間（決定 146，2026-12-31 Camilla 要求）
+    const popularId = "ChIJ4zGFAZpYwokRGUGph3Mf37k"; // 紐約中央公園
+    const place = (x: object) => ({ type: "place", instanceId: "pp", name: "某某公園", reason: "unpriced", ...x } as ItineraryDay["items"][number]);
+    check("熱門地點用查到的建議時間：紐約中央公園 1.5～2 小時取 2 小時，名稱換語言也一樣", stay(place({ placeId: popularId })) === 120 && stay(place({ placeId: popularId, name: "Central Park" })) === 120, String(stay(place({ placeId: popularId }))));
+    check("查到的建議時間優先於名稱和 Google 種類；ID 不在表上的照舊看名稱、種類、90 分鐘", stay(place({ placeId: popularId, name: "某某動物園", stayKind: "full_day" })) === 120 && stay(place({ placeId: "ChIJ_none", name: "某某動物園" })) === 180 && stay(place({ placeId: "ChIJ_none", stayKind: "museum" })) === 120 && stay(place({ placeId: "ChIJ_none" })) === 90 && stay(place({ placeId: "constructor" })) === 90);
+    const badPlace = Object.entries(PLACE_STAY_MINUTES).filter(([id, m]) => !/^ChIJ[\w-]{23}$/.test(id) || m % 30 !== 0 || m < 30 || m > 480);
+    check("熱門地點表每一筆都是 Google 地點 ID，而且是 30 分鐘到 8 小時、以半小時為單位", badPlace.length === 0, JSON.stringify(badPlace));
     // 每個地點旁顯示估了多久（決定 128，2026-12-31 Camilla 選乙）：顯示的要跟推算時刻用的同一個數字
     check("地點旁顯示估計停留時間：烏菲茲「約 2.5 小時」、萬神殿「約 1 小時」、不滿 1 小時寫分鐘", stayLabel(byName("烏菲茲"), stay) === "約 2.5 小時" && stayLabel(byName("萬神殿"), stay) === "約 1 小時" && stayLabel(byName("萬神殿"), () => 30) === "約 30 分鐘", `${stayLabel(byName("烏菲茲"), stay)} ${stayLabel(byName("萬神殿"), stay)}`);
     check("還沒確認的地點、搭一趟車沒算進時刻，不顯示停留時間", stayLabel({ ...louvreLike, instanceId: "x", pending: {} } as ItineraryDay["items"][number], stay) === undefined && stayLabel({ instanceId: "t", type: "transport" } as ItineraryDay["items"][number], stay) === undefined);
@@ -5186,7 +5238,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     delete process.env.FETCH_DAILY_SITE_LIMIT;
   }
 
-  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3］");
+  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4, 8.3.5］");
   {
     const page = (body: string) => `<html><head><script>var t=${Date.now()}</script></head><body><nav>ホーム</nav><p>本日 2026年12月16日 晴れ</p>${body}<p>${"お問い合わせ先はこちら。".repeat(40)}</p></body></html>`;
     const v1 = page("<h2>1日乗車券</h2><p>大人 1,000円</p><p>小児 500円</p>");
@@ -5243,14 +5295,18 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const passes = [{ region: "test", passId: "p1", name: "テスト 1日乗車券" }];
     const targets = ["pass", "app", "secret/x"].map(p => ({ url: `https://a.example.jp/${p}`, host: "a.example.jp", passes }));
     const o = { store: mem, fetcher, targets, hostGapMs: 0 };
-    const r1 = await runMonitor({ ...o, now: new Date("2026-12-16T03:00:00Z") }) as MonitorReport;
+    const r1 = await runMonitor({ ...o, now: new Date("2026-12-15T03:00:00Z") }) as MonitorReport;
     const st = (r: MonitorReport, p: string) => r.pages.find(x => x.url.endsWith(p))?.status;
     check("第一天：建基準；空殼頁標沒在盯；robots 不准的不抓", st(r1, "/pass") === "baseline" && st(r1, "/app") === "unwatchable" && st(r1, "/secret/x") === "robots" && r1.news[0].status === "baseline", JSON.stringify(r1.pages.map(p => p.status)));
     site["https://a.example.jp/pass"] = v2;
     site["https://a.example.jp/news/"] += '<a href="/news/2">2027年4月1日 運賃改定のお知らせ</a><a href="/news/3">年末年始の営業時間</a>';
-    const r2 = await runMonitor({ ...o, now: new Date("2026-12-17T03:00:00Z") }) as MonitorReport;
-    const ch = r2.pages.find(x => x.url.endsWith("/pass"));
-    check("第二天改價：報告列「有變」與新句子", ch?.status === "changed" && !!ch.added?.some(l => l.includes("1,200円")), JSON.stringify(ch));
+    const r2 = await runMonitor({ ...o, now: new Date("2026-12-16T03:00:00Z") }) as MonitorReport;
+    check("規則 8.3.4：第一次看到改價先不通知，算進「等明天再確認」", st(r2, "/pass") === "pending" && r2.counts.pending === 1 && r2.counts.changed === 0, JSON.stringify(r2.counts));
+    const r2same = await runMonitor({ ...o, now: new Date("2026-12-16T05:00:00Z") }) as MonitorReport;
+    check("規則 8.3.4：同一天再跑一次不算第二次", st(r2same, "/pass") === "pending", String(st(r2same, "/pass")));
+    const r2b = await runMonitor({ ...o, now: new Date("2026-12-17T03:00:00Z") }) as MonitorReport;
+    const ch = r2b.pages.find(x => x.url.endsWith("/pass"));
+    check("規則 8.3.4：隔天還是新價格：報告列「有變」與新句子", ch?.status === "changed" && !!ch.added?.some(l => l.includes("1,200円")), JSON.stringify(ch));
     check("新聞頁新標題有「運賃改定」才列出，沒關鍵字的只算數量", r2.news[0].status === "new" && r2.news[0].items?.length === 1 && r2.news[0].otherNew === 1, JSON.stringify(r2.news[0]));
     down = true;
     const r3 = await runMonitor({ ...o, now: new Date("2026-12-18T03:00:00Z") }) as MonitorReport;
@@ -5280,7 +5336,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const html = (ss: string[], n: number) => Buffer.from([...ss, `3.9 (${n})`, `4.0 (${n + 100})`].map(x => `<p>${x}</p>`).join(""));
       const oldLines = [...spots, "3.9 (238)", "4.0 (338)"].map(l => `W:${l}`);
       const prev = { h: oldLines.map(lineHash), first: "2026-12-19", last: "2026-12-21", v: FP_VERSION, m: "whole" as const, t: Object.fromEntries(oldLines.map(l => [lineHash(l), l.slice(2)])) };
-      const go = (ss: string[]) => judgePage({ url: "https://x.example/go", passes, body: html(ss, 239), contentType: "text/html", prev, date: "2026-12-22" }).result;
+      const go = (ss: string[]) => { const a = { url: "https://x.example/go", passes, body: html(ss, 239), contentType: "text/html" }; const one = judgePage({ ...a, prev, date: "2026-12-22" }); return one.result.status === "pending" ? judgePage({ ...a, prev: one.state, date: "2026-12-23" }).result : one.result; };
       const onlyRating = go(spots), lostOne = go(spots.slice(1));
       check("規則 8.3.1：只有評論數變，不通知（舊指紋也不會變成「少了」）", onlyRating.status === "same", JSON.stringify(onlyRating));
       check("規則 8.3.1：評論數變的同一天少一個景點，只通知少掉的景點", lostOne.status === "changed" && lostOne.addedCount === 0 && lostOne.removedCount === 1 && !!lostOne.pairs?.[0].before?.startsWith("Attraction number 1 "), JSON.stringify(lostOne));
@@ -5296,13 +5352,60 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("規則 8.3.2：像的句子配成一對，配不到的單獨列", pc.length === 3 && pc[0].before === "ROMA 24H € 9,30" && pc[0].after === "ROMA 24H € 10,00" && pc.some(x => !x.before && x.after?.startsWith("Ab 1.")) && pc.some(x => x.before === "Old line about trams" && !x.after), JSON.stringify(pc));
       const page = (price: string) => Buffer.from(Array.from({ length: 12 }, (_, i) => `<p>${i + 1} day pass for Rome museums €${20 + i}</p>`).join("") + `<p>ROMA 24H 24 hours from validation €${price}</p>`);
       const d1 = judgePage({ url: "https://x.example/r", passes, body: page("9,30"), contentType: "text/html", prev: null, date: "2026-12-18" });
-      const d2 = judgePage({ url: "https://x.example/r", passes, body: page("10,00"), contentType: "text/html", prev: d1.state, date: "2026-12-19" });
+      const d2a = judgePage({ url: "https://x.example/r", passes, body: page("10,00"), contentType: "text/html", prev: d1.state, date: "2026-12-19" });
+      const d2 = judgePage({ url: "https://x.example/r", passes, body: page("10,00"), contentType: "text/html", prev: d2a.state, date: "2026-12-20" });
       check("規則 8.3.2：隔天改價，報告帶「之前 → 現在」整句", d2.result.status === "changed" && d2.result.pairs?.length === 1 && d2.result.pairs[0].before === "ROMA 24H 24 hours from validation €9,30" && d2.result.pairs[0].after === "ROMA 24H 24 hours from validation €10,00", JSON.stringify(d2.result.pairs));
       const w1 = judgePage({ url: "https://x.example/w", passes, body: Buffer.from(Array.from({ length: 10 }, (_, i) => `<p>Gültig im Tarifbereich AB Zeile ${i + 1} ohne Preis</p>`).join("")), contentType: "text/html", prev: null, date: "2026-12-18" });
-      const w2 = judgePage({ url: "https://x.example/w", passes, body: Buffer.from(Array.from({ length: 10 }, (_, i) => `<p>Gültig im Tarifbereich AB Zeile ${i + 1} ohne Preis</p>`).join("") + "<p>Ab 1. Januar 2027 kostet die 24-Stunden-Karte AB 11,00 €</p>"), contentType: "text/html", prev: w1.state, date: "2026-12-19" });
+      const w2 = judgePage({ url: "https://x.example/w", passes, body: Buffer.from(Array.from({ length: 10 }, (_, i) => `<p>Gültig im Tarifbereich AB Zeile ${i + 1} ohne Preis</p>`).join("") + "<p>Ab 1. Januar 2027 kostet die 24-Stunden-Karte AB 11,00 €</p>"), contentType: "text/html", prev: w1.state && { ...w1.state, pend: { h: ["Ab 1. Januar 2027 kostet die 24-Stunden-Karte AB 11,00 €"].map(lineHash), date: "2026-12-19", m: "price" } }, date: "2026-12-20" });
       check("規則 8.3.2：沒價格的頁出現價格句時，只列新增那句，舊的整頁句子不算「不見了」", w2.result.status === "changed" && w2.result.removedCount === 0 && w2.result.pairs?.length === 1 && !w2.result.pairs[0].before, JSON.stringify(w2.result));
       check("規則 8.3.2：舊句子只存短原文（每句最多 160 字）", Object.values(d1.state?.t ?? {}).every(v => v.length <= 161) && Object.keys(d1.state?.t ?? {}).length === 13);
     }
+    {
+      // 規則 8.3.4：連續兩次都看到才通知。days 依序一天抓一次，回每天的結果
+      const days = (bodies: string[][]) => {
+        let prev: PageState | null = null;
+        return bodies.map((ls, i) => {
+          const j = judgePage({ url: "https://x.example/twice", passes, body: Buffer.from(ls.map(l => `<p>${l}</p>`).join("")), contentType: "text/html", prev, date: `2026-12-${10 + i}` });
+          prev = j.state ?? prev;
+          return j.result;
+        });
+      };
+      const status = (rs: { status: string }[]) => rs.map(r => r.status).join();
+      const info = Array.from({ length: 20 }, (_, i) => `Visitor information paragraph number ${i + 1} about the city card`);
+      const priced = (p: string, extra: string[] = []) => [...info, `City card 24 hours €${p}`, ...extra];
+      const flip = days([priced("67"), info, priced("67"), info, priced("67")]);
+      check("規則 8.3.4：價格時有時無（阿姆斯特丹、薩爾斯堡 12-31 誤報），不通知", status(flip) === "baseline,pending,same,pending,same", status(flip));
+      const lost = days([priced("67"), info, info, info]);
+      check("規則 8.3.4：價格連續兩次不見才通知一次，只列不見的價格句，不列整頁句子", status(lost) === "baseline,pending,changed,same" && lost[2].removedCount === 1 && lost[2].addedCount === 0 && lost[2].pairs?.[0].before === "City card 24 hours €67", JSON.stringify(lost[2]));
+      const ads = days([priced("67", ["Hotel A from €94"]), priced("70", ["Hotel B from €81"]), priced("70", ["Hotel C from €77"]), priced("70", ["Hotel C from €77"])]);
+      check("規則 8.3.4：別處廣告天天換，真的改價照樣隔天通知，沒確認的廣告不列", ads[1].status === "pending" && ads[2].status === "changed" && ads[2].addedCount === 1 && !!ads[2].added?.[0].includes("€70") && !JSON.stringify(ads[2]).includes("Hotel C"), JSON.stringify(ads[2]));
+      const back = days([priced("67"), priced("70"), priced("70"), priced("67"), priced("67")]);
+      check("規則 8.3.4：通知過的變動不重複通知；價格改回來也要再確認一次", status(back) === "baseline,pending,changed,pending,changed", status(back));
+      const spots = (k: number) => [...info.slice(0, 8), ...Array.from({ length: 12 }, (_, i) => `Attraction ${String.fromCharCode(65 + k)}${i + 1} free admission for card holders`)];
+      const random = days([spots(0), spots(1), spots(2), spots(3), spots(3)]);
+      check("規則 8.3.4：每次隨機列不同景點（Discover Seoul Pass 12-31 誤報）列進沒在盯；穩定下來再通知", status(random) === "baseline,pending,unwatchable,unwatchable,changed" && random[2].detail === UNSTABLE, status(random));
+    }
+    {
+      // 規則 8.3.5：看得到我們存的票價，才算有在盯
+      const amt = (l: string, want: string) => amountsIn(l).join() === want;
+      const forms: [string, string][] = [["24 hours €67", "67"], ["ROMA 24H € 8,50", "8.5"], ["Adult €8.5", "8.5"], ["7-day 50,000 yen", "50000"], ["大人 1,000円", "1000"], ["24 h 1 200 Kč", "1200"], ["Budapest 72h 19.990 Ft", "19990"], ["CHF 1'250.-", "1250"], ["2. Klasse CHF 232.00", "232"], ["2 days", ""], ["Valid for 72 hours", ""]];
+      check("規則 8.3.5：各國價格寫法都認，時數、天數不當票價", forms.every(([l, w]) => amt(l, w)), forms.filter(([l, w]) => !amt(l, w)).map(([l]) => `${l}→${amountsIn(l)}`).join("｜"));
+      const two = [{ passId: "h24", prices: [67] }, { passId: "h48", prices: [94, 85] }, { passId: "h72", prices: [115] }];
+      check("規則 8.3.5：分季節的票，任一季的價格看得到就算", passesWithPrice(["24 hours €67", "48 hours €85"], two).join() === "h24,h48");
+      const P = (id: string, price: number) => ({ region: "t", regionName: "測試", passId: id, name: id, prices: [price] });
+      const pg = (body: string[], passes: ReturnType<typeof P>[], url = "https://x.example/c") => judgePage({ url, passes, body: Buffer.from(body.map(l => `<p>${l}</p>`).join("")), contentType: "text/html", prev: null, date: "2026-12-31" }).result;
+      const info = Array.from({ length: 20 }, (_, i) => `Visitor information paragraph number ${i + 1} about the city card`);
+      const a = P("看得到", 67), b = P("兩頁有一頁看得到", 94), c = P("只有廣告價", 130.5), d = P("抓不到", 20);
+      const pages = [pg([...info, "24 hours €67", "Hotel from €130"], [a, b, c]), pg([...info, "48 hours €94"], [b], "https://x.example/d"), { url: "https://y.example/", passes: [d], status: "error" as const }];
+      const cov = passCoverage({ pages });
+      check("規則 8.3.5：一頁看得到就算有在盯；只有廣告價、抓不到的列出原因", cov?.seen === 2 && cov.total === 4 && cov.missing.length === 2 && cov.missing.some(g => g.names.join() === "只有廣告價" && g.reason.includes("看不到票價")) && cov.missing.some(g => g.names.join() === "抓不到" && g.reason === "頁面抓不到"), JSON.stringify(cov));
+      check("規則 8.3.5：舊報告沒記票價，不顯示（不假裝全部看不到）", passCoverage({ pages: [{ url: "https://y.example/", passes: [d], status: "same" }] }) === null);
+      const series = passCoverage({ pages: [{ url: "https://y.example/", passes: [{ ...d, passId: "x1", name: "2 日", groupName: "JR 甲" }, { ...d, passId: "x2", name: "3 日", groupName: "JR 甲" }, { ...d, passId: "x3", name: "2 日", groupName: "JR 乙" }], status: "same", priceSeen: [] }] });
+      check("規則 8.3.5：清單寫出票的系列，不會只看到好幾個「2 日」", series?.missing[0].count === 3 && series.missing[0].names.join() === "JR 甲（2 日、3 日）,JR 乙（2 日）", JSON.stringify(series));
+      check("規則 8.3.5：每張要盯的票都帶著我們存的票價", tg.every(t => t.passes.every(p => (p.prices?.length ?? 0) > 0)), tg.flatMap(t => t.passes).filter(p => !p.prices?.length).map(p => p.name).slice(0, 5).join("、"));
+    }
+    check("規則 8.3.1：cookie 同意畫面不算（Berner Oberland Pass 12-31 誤報），有價格的照留", ["About cookies on this site", "Allow all", "Always Active", "Consent"].every(isNoiseLine) && !isNoiseLine("Cookie workshop ticket €12") && !isNoiseLine("Allow all children under 6 to ride free"));
+    check("規則 8.3.1：擋機器人的頁（羅馬 ATAC 12-31）標被擋，不當成價格不見了", !!blockedBy("...but your activity and behavior on this site made us think that you are a bot.\nIncident ID:"));
     check("規則 8.3.3：跟票無關的新聞不列（JR 西載貨服務改價 12-19 誤報）", !isTicketNews("「荷もっシュッ!Quick」の料金改定について") && !isTicketNews("役員人事について") && !isTicketNews("Changes to luggage delivery fees"));
     check("規則 8.3.3：講到票的照列，就算也提到行李", isTicketNews("「ジャパン・レール・パス」の価格改定について") && isTicketNews("手荷物きっぷの発売終了について") && isTicketNews("New prices for the 24-hour ticket"));
     check("Chrome 開出「找不到頁面」才算真的不見了；正常頁裡寫到 404 路公車不算", looksNotFound("<html><head><title>404 Not Found</title></head><body>x</body></html>") && looksNotFound("<title>DSP</title><body>お探しのページは見つかりませんでした</body>") && !looksNotFound(`<title>Discover Seoul Pass</title><body>${"72 hours pass ₩90,000 ".repeat(20)} 搭 404 路公車</body>`));

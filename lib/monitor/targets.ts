@@ -7,7 +7,8 @@ import { REGIONS } from "../regions";
  * 非官方來源（Klook 這類售票平台）不盯：價格常有促銷、每天變，盯了只會誤報；通票價一律照官方原價（12-11 決定）。
  */
 /** regionName 是畫面用的中文地區名（/admin 不載入整份地區資料，所以在這裡就帶上） */
-export interface WatchedPass { region: string; regionName?: string; passId: string; name: string }
+/** prices：我們存的票價（含分季價，票面貨幣），規則 8.3.5 拿來對官方頁看不看得到 */
+export interface WatchedPass { region: string; regionName?: string; passId: string; name: string; groupName?: string; prices?: number[] }
 export interface Target { url: string; host: string; passes: WatchedPass[] }
 
 const clean = (u: string) => { try { const x = new URL(u); x.hash = ""; return x.toString(); } catch { return null; } };
@@ -22,7 +23,7 @@ export function monitorTargets(): Target[] {
         if (!url) continue;
         const t = byUrl.get(url) ?? { url, host: new URL(url).hostname, passes: [] };
         // 同一張票可能在兩個地區都出現（大範圍通票），同一張只記一次
-        if (!t.passes.some(x => x.passId === p.id)) t.passes.push({ region: r.key, regionName: r.name, passId: p.id, name: p.name });
+        if (!t.passes.some(x => x.passId === p.id)) t.passes.push({ region: r.key, regionName: r.name, passId: p.id, name: p.name, groupName: p.groupName, prices: [...new Set([p.price, ...(p.priceByDate ?? []).map(x => x.price)])].filter((x): x is number => !!x) });
         byUrl.set(url, t);
       }
     }

@@ -24,6 +24,7 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_ROM_007: 60, // 卡拉卡拉浴場
   attr_VCE_003: 120, // 雷佐尼科宮
   attr_VCE_005: 150, // 威尼斯學院美術館
+  attr_VCE_004: 60, // 慕拉諾玻璃博物館：不含搭船和玻璃工坊
   // paris
   attr_PAR_001: 210, // 羅浮宮
   attr_PAR_002: 150, // 奧賽美術館
@@ -36,6 +37,8 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_PAR_011: 60, // 羅丹美術館
   attr_PAR_012: 150, // 布朗利河岸博物館
   attr_PAR_013: 120, // 艾菲爾鐵塔
+  attr_PAR_008: 60, // 聖母院塔樓：巴黎大區觀光局；只算登塔
+  attr_PAR_009: 90, // 先賢祠：上圓頂多 30 分鐘
   // germany
   attr_MUC_001: 120, // 慕尼黑王宮博物館
   attr_MUC_002: 90, // 王宮寶物館
@@ -53,6 +56,7 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_BER_007: 60, // 佩加蒙全景館
   attr_BER_009: 120, // 自然史博物館
   attr_BER_002: 120, // 東德博物館
+  attr_BER_001: 60, // 柏林電視塔：旺季沒先買票要多排 1～2 小時
   // lisbon
   attr_LIS_003: 90, // 聖若熱城堡
   attr_LIS_011: 30, // 國家先賢祠
@@ -69,6 +73,8 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_LIS_012: 60, // 奧古斯塔街拱門
   attr_LIS_023: 150, // 蒙塞拉特宮：花園加宮殿
   attr_LIS_025: 150, // 克盧什宮
+  attr_LIS_015: 60, // 卡爾莫修道院遺址
+  attr_LIS_016: 60, // 法朵博物館
   // prague
   attr_PRG_001: 240, // 布拉格城堡
   attr_PRG_012: 240, // 布拉格動物園
@@ -82,6 +88,7 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_PRG_009: 90, // 羅瑞塔
   attr_PRG_010: 90, // 羅布科維茲宮
   attr_PRG_013: 60, // 國家博物館
+  attr_PRG_011: 60, // 日什科夫電視塔
   // budapest
   attr_BUD_002: 150, // 匈牙利國家美術館
   attr_BUD_003: 150, // 匈牙利國家博物館
@@ -90,6 +97,8 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_BUD_006: 150, // 盧卡奇溫泉
   attr_BUD_008: 60, // 紀念公園
   attr_BUD_009: 120, // 恐怖之屋
+  attr_BUD_001: 150, // 布達城堡博物館
+  attr_BUD_007: 30, // 布達城堡纜車：含買票和短排隊；車程約 90 秒
   // kansai
   attr_OSA_001: 480, // 日本環球影城
   attr_OSA_002: 90, // 大阪城天守閣
@@ -106,6 +115,7 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_KYO_006: 30, // 京都塔：只算展望室
   attr_KYO_007: 120, // 京都鐵道博物館
   attr_NAR_001: 60, // 東大寺大佛殿：只算大佛殿；整座東大寺約 2 小時
+  attr_OSA_007: 30, // 道頓堀 TOMBORI 河川遊船：大阪觀光局；只算搭船
   // seoul
   attr_SEL_001: 120, // 景福宮
   attr_SEL_002: 150, // 昌德宮
@@ -113,6 +123,7 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_SEL_006: 120, // 德壽宮
   attr_SEL_007: 120, // 昌慶宮
   attr_SEL_005: 120, // 樂天世界塔 首爾天空
+  attr_SEL_004: 480, // 樂天世界：只玩重點半天
   // okinawa
   attr_OKA_001: 120, // 沖繩美麗海水族館
   attr_OKA_002: 120, // 首里城公園
@@ -138,6 +149,7 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   // kumamoto
   attr_KMJ_001: 120, // 熊本城
   attr_KMJ_002: 90, // 水前寺成趣園
+  attr_ASO_001: 60, // 阿蘇火山博物館
   // austria
   attr_VIE_001: 210, // 美泉宮
   attr_VIE_002: 60, // 霍夫堡 茜茜博物館
@@ -201,6 +213,10 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_TYO_G089: 150, // 府中市鄉土之森博物館
   attr_TYO_G091: 120, // 江戶東京建築園
   attr_TYO_G095: 210, // 多摩動物公園
+  attr_KGC_003: 480, // 富士急樂園
+  attr_KGC_005: 30, // 富岳風穴：日本觀光廳的解說文
+  attr_KGC_010: 90, // 久保田一竹美術館：網友評論
+  attr_TYO_G021: 60, // 小石川後樂園：慢慢逛 1～2 小時
   // switzerland
   attr_CHE_001: 120, // 少女峰：版主回答；只算山上，火車另外算
   attr_CHE_002: 150, // 格林德瓦 First：寫「至少」，纜車單程 25 分鐘
@@ -217,9 +233,17 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_OTR_001: 60, // 小樽運河遊船：只算搭船
   attr_SPK_005: 180, // 白色戀人公園：含付費區
   attr_TOY_002: 90, // 有珠山纜車：含走到火口展望台
+  attr_SPK_001: 90, // 藻岩山纜車：作者自己的經驗，沒排隊
+  attr_SPK_002: 60, // 札幌電視塔：展望台加買東西；用餐另計
+  attr_SPK_004: 60, // 札幌市時計台
+  attr_TOY_001: 90, // 洞爺湖汽船 中島遊覽船：不下船 50 分鐘，登中島 80 分鐘
   // fukuoka
   attr_FUK_006: 30, // 別府血池地獄：只算血池地獄一處；七處全看 2.5～4 小時
   attr_FUK_007: 60, // 小倉城：只算天守
+  attr_FUK_001: 60, // 福岡塔
+  attr_FUK_002: 150, // 海之中道海洋世界
+  attr_FUK_003: 90, // 九州國立博物館
+  attr_FUK_004: 90, // 柳川遊船：只算搭船
   // kanazawa
   attr_KNZ_001: 90, // 兼六園
   attr_KNZ_002: 90, // 金澤城公園 菱櫓・五十間長屋
@@ -227,6 +251,15 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_KNZ_050: 60, // 瑞龍寺
   attr_KNZ_053: 60, // 白川鄉 合掌造民家園
   attr_KNZ_054: 30, // 白川鄉 和田家
+  attr_KNZ_003: 90, // 金澤 21 世紀美術館：寫是館方給的估計；用一個展加免費區
+  attr_KNZ_008: 60, // 成巽閣
+  attr_KNZ_009: 60, // 武家屋敷跡 野村家
+  attr_KNZ_010: 30, // 懷華樓
+  attr_KNZ_011: 30, // 志摩
+  attr_KNZ_012: 60, // 妙立寺（忍者寺）：只能跟導覽
+  attr_KNZ_016: 60, // 安江金箔工藝館
+  attr_KNZ_030: 60, // 那谷寺：加看特別參拜區約 1 小時
+  attr_KNZ_051: 120, // 富山市玻璃美術館
   // london
   attr_LON_001: 210, // 倫敦塔
   attr_LON_002: 60, // 倫敦眼：搭一圈 30 分鐘，加排隊
@@ -247,4 +280,11 @@ export const SITE_STAY_MINUTES: Record<string, number> = {
   attr_NYC_008: 240, // 自由女神像與艾利斯島渡輪：渡輪和安檢 1 小時，兩座島各 1.5 小時
   // macau
   attr_MFM_006: 90, // 水舞間：一場表演，沒有中場休息
+  attr_MFM_001: 120, // 澳門旅遊塔觀光層：只算觀光層
+  attr_MFM_002: 120, // teamLab 超自然空間
+  attr_MFM_003: 90, // 巴黎人巴黎鐵塔觀景台
+  // busan
+  attr_PUS_001: 90, // 釜山塔
+  attr_PUS_002: 90, // 釜山 X the Sky
+  attr_PUS_005: 90, // 松島海上纜車：來回加逛山上設施
 };

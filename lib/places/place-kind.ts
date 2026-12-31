@@ -42,6 +42,8 @@ export function isFoodOrShop(types: string[] | undefined): boolean {
   return t.some(x => FOOD_SHOP.test(x)) && !t.some(x => SIGHT.has(x));
 }
 
+/** 坐下來吃一餐的種類：restaurant 也包含 japanese_restaurant 這類。meal_takeaway、bakery 多半外帶，不算 */
+const MEAL = /restaurant|^cafe$|^coffee_shop$|^food_court$/;
 /** Google 把摩天輪、觀景台、纜車、室內遊戲場也標成樂園（amusement_park），這些不會玩一整天 */
 const NOT_FULL_DAY = ["ferris_wheel", "observation_deck", "cable_car", "playground", "indoor_playground", "amusement_center", "video_arcade"];
 /**
@@ -50,6 +52,8 @@ const NOT_FULL_DAY = ["ferris_wheel", "observation_deck", "cable_car", "playgrou
  */
 export function stayKindOf(types: string[] | undefined): StayKind | undefined {
   const t = new Set(types ?? []);
+  // 餐廳、咖啡店（規則 3.6）：要先於下面的「餐飲商店不算」。便利商店、超市也帶 food，不看 food，免得去買東西被當成吃過午餐
+  if (isFoodOrShop(types) && !["hotel", "station"].includes(lodgingKind(types)) && (types ?? []).some(x => MEAL.test(x))) return "meal";
   if (t.has("gift_shop") || isFoodOrShop(types) || ["hotel", "station"].includes(lodgingKind(types))) return undefined;
   const any = (xs: string[]) => xs.some(x => t.has(x));
   if (any(["amusement_park", "water_park", "ski_resort"]) && !any(NOT_FULL_DAY)) return "full_day";
