@@ -148,13 +148,13 @@ export const TICKET_CLOSURES: Record<string, TicketClosure> = {
   tkt_TYO_G082: { closed: [weekly(1, "；遇國定假日可能改天，去之前看官網")], url: "https://www.tokyo-zoo.net/inokashira/", quote: "月曜休" },
   tkt_TYO_G095: { closed: [weekly(3, "；遇國定假日可能改天，去之前看官網")], url: "https://www.tokyo-zoo.net/tama/", quote: "水曜休" },
   tkt_TYO_G011: { closed: [range("2026-12-28", "2027-02-12", "2026/12/28～2027/2/12 休館整修"), weekly(1, HOLIDAY_SHIFT), weekly(4, HOLIDAY_SHIFT)], url: "https://www.taitogeibun.net/asakura/guidance/nyukanryo/", quote: "2026年12月28日（月）より2027年2月12日（金）まで LED化工事等に伴い休館いたします。；月・木曜日(祝休日と重なる場合は翌平日)" },
-  tkt_TYO_G012: { closed: [range("2026-12-14", "2027-01-04", "2026/12/14～2027/1/4 休館"), ...["2027-01-12", "2027-01-18", "2027-01-25"].map(x => range(x, x, "官網公告的休館日"))], url: "https://www.taitogeibun.net/shodou/", quote: "14日(月)～31日(木)（展示替え及び年末休館）；1日(金)～3日(日)(年始休館)；4日(月)・12日(火)・18日(月)・25日(月)" },
+  tkt_TYO_G012: { closed: [range("2026-12-14", "2027-01-04", "2026/12/14～2027/1/4 休館"), ...["2027-01-12", "2027-01-18", "2027-01-25"].map(x => range(x, x, "官網公告的休館日")), range("12-29", "01-03", "12/29～1/3 休館"), weekly(1, HOLIDAY_SHIFT)], url: "https://www.taitogeibun.net/shodou/riyou/", quote: "14日(月)～31日(木)（展示替え及び年末休館）；1日(金)～3日(日)(年始休館)；4日(月)・12日(火)・18日(月)・25日(月)；月曜日(祝休日と重なる場合は翌平日)；年末年始 12月29日~1月3日" },
   tkt_TYO_G014: { closed: [range("2026-12-21", "2027-01-22", "2026/12/21～2027/1/22 換展休館")], url: "https://sekido-museum.jp/", quote: "12月21日(月)から1月22日(金)は展示替えのため休館致します。" },
-  tkt_TYO_G015: { closed: [range("12-29", "01-03", "12/29～1/3 休館")], url: "https://moriogai-kinenkan.jp/", quote: "12月29日（火）～1月3日（日）は全館休館です" },
-  tkt_TYO_G017: { closed: [range("2026-12-07", "2027-01-15", "2026/12/7～2027/1/15 換展休館"), ...["2027-01-18", "2027-01-25", "2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"].map(x => range(x, x, "官網公告的休館日"))], url: "https://www.yamasa.com/musee/", quote: "7日（月）～展示替休館となります。＊2027年1月は16日（土）から；1月 18日（月）、25日（月）；2月 1日（月）、8日（月）、15日（月）、22日（月）" },
-  tkt_TYO_G019: { closed: [range("2026-12-30", "2027-01-03", "12/30～1/3 休館")], url: "https://www.nfaj.go.jp/", quote: "12/30(水)休館 12/31(木)休館 1/1(金)休館 1/2(土)休館 1/3(日)休館" },
+  tkt_TYO_G015: { closed: [range("12-29", "01-03", "12/29～1/3 休館"), range("2027-01-12", "2027-01-16", "1/12～1/16 換展休館"), range("2027-01-25", "2027-01-28", "1/25～1/28 休館"), range("2027-02-24", "2027-02-26", "2/24～2/26 休館"), range("2027-03-23", "2027-03-24", "3/23～3/24 休館")], url: "https://moriogai-kinenkan.jp/modules/contents/index.php?content_id=43", quote: "12月29日（火）～1月3日（日）は全館休館です；1月12日（火）～1月16日（土）、1月25日（月）～28日（木）、2月24日（水）～26日（金）、3月23日（火）、24日（水）" },
+  tkt_TYO_G017: { closed: [range("2026-12-07", "2027-01-15", "2026/12/7～2027/1/15 換展休館"), ...["2027-01-18", "2027-01-25", "2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"].map(x => range(x, x, "官網公告的休館日")), weekly(1, HOLIDAY_SHIFT)], url: "https://www.yamasa.com/musee/info/", quote: "7日（月）～展示替休館となります。＊2027年1月は16日（土）から；1月 18日（月）、25日（月）；2月 1日（月）、8日（月）、15日（月）、22日（月）；毎週月曜日（祝日の場合は翌日）年末年始、夏期、展示替え及び特別整理期間" },
+  tkt_TYO_G019: { closed: [range("2026-12-30", "2027-01-03", "12/30～1/3 休館"), weekly(1)], url: "https://www.nfaj.go.jp/visit/goriyou/", quote: "12/30(水)休館 12/31(木)休館 1/1(金)休館 1/2(土)休館 1/3(日)休館；月曜日、上映準備・展示替期間、年末年始" },
   tkt_TYO_G025: { closed: [range("2027-02-21", "2027-02-21", "2/21 臨時休館"), range("12-28", "01-04", "12/28～1/4 休館"), weekly(1, HOLIDAY_SHIFT)], url: "https://www.showakan.go.jp/information/", quote: "臨時休館について／令和9年2月21日（日）；月曜日（祝日または振替休日の場合開館、翌日休館）；年末年始（12月28日から1月4日）" },
-  tkt_TYO_G026: { closed: [range("2026-12-28", "2027-01-03", "12/28～1/3 休館")], url: "https://www.jsf.or.jp/", quote: "2026年12月28日(月)～2027年1月3日(日)は休館しています。" },
+  tkt_TYO_G026: { closed: [range("2026-12-28", "2027-01-03", "12/28～1/3 休館"), ...["2027-01-13", "2027-01-20", "2027-02-24", "2027-03-03", "2027-03-10", "2027-03-17"].map(x => range(x, x, "官網公告的休館日"))], url: "https://www.jsf.or.jp/guide/index.html", quote: "2026年12月28日(月)～2027年1月3日(日)は休館しています。；水曜不定休；1月 13日(水)、20日(水)；2月 24日(水)；3月 3日(水)、10日(水)、17日(水)" },
   tkt_TYO_G029: { closed: [range("2026-12-28", "2027-01-04", "12/28～1/4 休館")], url: "https://www.ochamuseum.jp/", quote: "2026年12月28日（月）～ 2027年1月4日（月）" },
   tkt_TYO_G044: { closed: [range("2026-12-27", "2027-01-04", "12/27～1/4 休館"), weekly(1, HOLIDAY_SHIFT)], url: "https://www.teien-art-museum.ne.jp/visit/", quote: "年末年始の休館（12月27日～2027年1月4日）について；毎週月曜日（祝日の場合は開館、翌日休館）、年末年始" },
   tkt_TYO_G046: { closed: [range("2026-12-28", "2027-01-04", "12/28～1/4 休館"), weekly(1, HOLIDAY_SHIFT)], url: "https://www.satosakura.jp/?page_id=22", quote: "12/28 (月) ～ 1/4 (月) までの期間は休館いたします。；月曜日（祝日/振替休日の場合は翌日・又は直後の平日）" },
@@ -279,6 +279,11 @@ export const TICKET_CLOSURES: Record<string, TicketClosure> = {
   tkt_TYO_G021: { closed: [range("12-29", "01-01", "12/29～1/1 休園")], url: "https://www.tokyo-park.or.jp/park/koishikawakorakuen/index.html", quote: "年末・年始(12月29日～翌年1月1日まで)" },
   tkt_TYO_G030: { closed: [range("12-29", "01-01", "12/29～1/1 休園")], url: "https://www.tokyo-park.or.jp/park/hama-rikyu/index.html", quote: "年末・年始 （12月29日～翌年1月1日まで）" },
   tkt_TYO_G091: { closed: [weekly(1, HOLIDAY_SHIFT)], url: "https://www.tatemonoen.jp/about/faq.php", quote: "毎週月曜日（月曜日が祝日または振替休日の場合は、その翌日）、年末年始です。" },
+  tkt_TYO_G067: { closed: [range("12-29", "01-01", "12/29～1/1 休園")], url: "https://www.tokyo-park.or.jp/park/rikugien/index.html", quote: "年末・年始 (12月29日～翌年1月1日まで)" },
+  tkt_TYO_G073: { closed: [range("12-29", "01-01", "12/29～1/1 休園")], url: "https://www.tokyo-park.or.jp/park/kiyosumi/index.html", quote: "年末・年始 (12月29日～翌年1月1日まで)" },
+  // 官網寫明 2027/1/2、1/3、1/11 照開，1/1 仍休
+  tkt_TYO_G070: { closed: [range("12-27", "01-01", "12/27～1/1 休館"), weekly(1, HOLIDAY_SHIFT)], url: "https://hokusai-museum.jp/modules/Page/pages/view/1111", quote: "毎週月曜日（月曜が祝日または振替休日の場合はその翌平日）、年末年始（12月27日～1月1日）" },
+  tkt_TYO_G074: { closed: [range("12-28", "01-01", "12/28～1/1 休館"), weekly(1, HOLIDAY_SHIFT)], url: "https://www.mot-art-museum.jp/guide/", quote: "月曜日（祝日の場合は翌平日）、展示替え期間、年末年始（12/28-1/1）" },
 };
 
 /** 把休館日接到門票的價格表後面。門票自己已經寫的（海爾布倫宮冬季休館）放前面，照留 */
