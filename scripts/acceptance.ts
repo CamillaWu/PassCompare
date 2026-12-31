@@ -5858,6 +5858,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("NEMO 官網列出照開的週一不標：2027-01-04 不標、01-11 標", open("amsterdam", "tkt_NEMO", "2027-01-04", "2027-01-12") && shut("amsterdam", "tkt_NEMO", "2027-01-11"));
     check("二條城：1 月週二只有二之丸御殿不開，一般入城票不標；12/29 兩種都標", shut("kansai", "tkt_NIJO_NINOMARU", "2027-01-12", "2027-12-29") && open("kansai", "tkt_NIJO", "2027-01-12") && shut("kansai", "tkt_NIJO", "2027-12-29") && open("kansai", "tkt_NIJO_NINOMARU", "2027-03-09"));
     check("聖保羅大教堂週日不開放參觀：2027-01-10（日）標、01-11（一）不標", shut("london", "tkt_ST_PAULS", "2027-01-10") && open("london", "tkt_ST_PAULS", "2027-01-11"));
+    check("溫莎城堡週二、週三休，1/5～1/13 整座不開：2027-01-07（四）、01-19（二）、01-20（三）標，01-14（四）、01-21（四）不標", shut("london", "tkt_WINDSOR_CASTLE", "2027-01-07", "2027-01-19", "2027-01-20") && open("london", "tkt_WINDSOR_CASTLE", "2027-01-14", "2027-01-21"));
+    check("名古屋港水族館週一休、7～9 月每天開（休館期間跨年）：2027-10-04、2027-06-28 標，07-05、09-27 不標", shut("nagoya", "tkt_NAGOYA_AQUARIUM", "2027-10-04", "2027-06-28") && open("nagoya", "tkt_NAGOYA_AQUARIUM", "2027-07-05", "2027-09-27"));
+    check("有珠山纜車 2027-01-12～03-07 整修停駛，01-11、03-08 不標", shut("hokkaido", "tkt_USUZAN", "2027-01-12", "2027-03-07") && open("hokkaido", "tkt_USUZAN", "2027-01-11", "2027-03-08"));
     // 說明寫的星期幾要跟程式算的同一天，打錯數字旅客會被標錯天
     const W = "日一二三四五六";
     check("說明寫的星期幾跟資料一致", Object.values(TICKET_CLOSURES).every(c => c.closed.every(e => !e.weekdays || e.weekdays.every(w => e.note!.includes(`每週${W[w]}`)))));
