@@ -48,6 +48,7 @@ import { coveredTicketTotal, guardPriceChange, guardTwoReads } from "../lib/algo
 import { STAY_RULE_TEXT, defaultStayMinutes, stayLabel, stayLookup } from "../lib/itinerary/stay";
 import { LUNCH_MINUTES, dayTimeline, minutesToHhmm } from "../lib/itinerary/timeline";
 import { SITE_STAY_MINUTES } from "../lib/itinerary/stay-times";
+import { PLACE_STAY_MINUTES } from "../lib/itinerary/place-stay-times";
 import { buildLegRequests, effectiveLodging, endpointNotes, lastNightOf, toLegInput, toLegOptions, toLegOptionsNavitime, WALK_ONLY_RADIUS_M } from "../lib/transport/legs";
 import { estimateFromAccess, preferSharedLine } from "../lib/transport/access";
 import { navitimePaused, pauseNavitime } from "../lib/navitime-pause";
@@ -2388,6 +2389,10 @@ console.log("\n熱門景點的城市：行程裡每個城市一個分頁［規�
   check("行程是空的，列第一個城市", names([]) === ita.cities[0].cityName);
   check("剛搜的城市排最前面", names(day("羅馬"), at("威尼斯")) === "威尼斯、羅馬");
   const vienna = getMockData("austria").cities[0].center;
+  // 2026-12-31 發現：沖繩「北部」只拿「北部」兩個字去查，Google 回的 10 個全是台灣景點
+  const okinawa = getMockData("okinawa");
+  const query = (city: string) => popularCities(okinawa, "okinawa", [], okinawa.cities.find(c => c.cityName === city)!.center)[0].query;
+  check("沖繩的北部、中部查 Google 時前面加「沖繩」；那霸本來就認得出，不加", query("北部") === "沖繩北部" && query("中部") === "沖繩中部" && query("那霸") === "那霸", `${query("北部")} ${query("中部")} ${query("那霸")}`);
   check("別國的地點不算進這一區的城市", names([{ dayIndex: 1, items: [...day("佛羅倫斯")[0].items, { type: "place", instanceId: "pcv", name: "維也納", reason: "unpriced", ...vienna }] }]) === "佛羅倫斯");
 }
 
@@ -4623,6 +4628,13 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const louvreLike = placeToItem(italy, { name: "Museo Test XYZ", lat: 45.0, lng: 9.0, stayKind: "museum" });
     check("自己搜的美術館：行程項目記下級別，停 2 小時", louvreLike.type === "place" && louvreLike.stayKind === "museum" && stay(louvreLike) === 120, JSON.stringify(louvreLike));
     check("名稱認得出來的先看名稱；車站不看種類；舊行程沒有級別照 90 分鐘", defaultStayMinutes("某某動物園", "museum") === 180 && defaultStayMinutes("博物館站", "museum") === 90 && defaultStayMinutes("某某館") === 90);
+    // 熱門景點 10 個裡站上沒收的地點：用 Google 地點 ID 查建議時間（決定 146，2026-12-31 Camilla 要求）
+    const popularId = "ChIJ4zGFAZpYwokRGUGph3Mf37k"; // 紐約中央公園
+    const place = (x: object) => ({ type: "place", instanceId: "pp", name: "某某公園", reason: "unpriced", ...x } as ItineraryDay["items"][number]);
+    check("熱門地點用查到的建議時間：紐約中央公園 1.5～2 小時取 2 小時，名稱換語言也一樣", stay(place({ placeId: popularId })) === 120 && stay(place({ placeId: popularId, name: "Central Park" })) === 120, String(stay(place({ placeId: popularId }))));
+    check("查到的建議時間優先於名稱和 Google 種類；ID 不在表上的照舊看名稱、種類、90 分鐘", stay(place({ placeId: popularId, name: "某某動物園", stayKind: "full_day" })) === 120 && stay(place({ placeId: "ChIJ_none", name: "某某動物園" })) === 180 && stay(place({ placeId: "ChIJ_none", stayKind: "museum" })) === 120 && stay(place({ placeId: "ChIJ_none" })) === 90 && stay(place({ placeId: "constructor" })) === 90);
+    const badPlace = Object.entries(PLACE_STAY_MINUTES).filter(([id, m]) => !/^ChIJ[\w-]{23}$/.test(id) || m % 30 !== 0 || m < 30 || m > 480);
+    check("熱門地點表每一筆都是 Google 地點 ID，而且是 30 分鐘到 8 小時、以半小時為單位", badPlace.length === 0, JSON.stringify(badPlace));
     // 每個地點旁顯示估了多久（決定 128，2026-12-31 Camilla 選乙）：顯示的要跟推算時刻用的同一個數字
     check("地點旁顯示估計停留時間：烏菲茲「約 2.5 小時」、萬神殿「約 1 小時」、不滿 1 小時寫分鐘", stayLabel(byName("烏菲茲"), stay) === "約 2.5 小時" && stayLabel(byName("萬神殿"), stay) === "約 1 小時" && stayLabel(byName("萬神殿"), () => 30) === "約 30 分鐘", `${stayLabel(byName("烏菲茲"), stay)} ${stayLabel(byName("萬神殿"), stay)}`);
     check("還沒確認的地點、搭一趟車沒算進時刻，不顯示停留時間", stayLabel({ ...louvreLike, instanceId: "x", pending: {} } as ItineraryDay["items"][number], stay) === undefined && stayLabel({ instanceId: "t", type: "transport" } as ItineraryDay["items"][number], stay) === undefined);

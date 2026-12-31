@@ -2,16 +2,26 @@ import type { ItineraryDay, SearchResults } from "../types/schema";
 import { distM } from "../places/same-place";
 import { findRegion, REGIONS } from "../regions";
 
-export interface PopularCity { name: string; center: { lat: number; lng: number } }
+export interface PopularCity {
+  /** 分頁上顯示的名稱 */
+  name: string;
+  /** 拿去問 Google 的名稱 */
+  query: string;
+  center: { lat: number; lng: number };
+}
+
+/** 只有方位、看不出在哪裡的城市名。單拿「北部」去查，Google 回的全是台灣景點（2026-12-31 沖繩北部） */
+const ONLY_DIRECTION = /^[東西南北中]部$/;
 
 /**
  * 熱門景點要列哪些城市（規則 5.3）：行程裡出現的城市，照地區的城市順序；使用者剛搜的城市排最前面。
  * 行程空的就列第一個城市。有中心點的用城市清單；東京、大阪示範資料沒有城市清單，用地區中心
  */
 export function popularCities(data: SearchResults, regionKey: string | undefined, itineraryDays: ItineraryDay[], focus?: { lat: number; lng: number }): PopularCity[] {
-  const list = data.cities.length
-    ? data.cities.map(c => ({ name: c.cityName, center: c.center }))
-    : (REGIONS.find(r => r.key === regionKey)?.centers.slice(0, 1) ?? []).map(center => ({ name: data.locationInfo.cityName, center }));
+  const region = data.locationInfo.cityName;
+  const list: PopularCity[] = data.cities.length
+    ? data.cities.map(c => ({ name: c.cityName, query: ONLY_DIRECTION.test(c.cityName) ? region + c.cityName : c.cityName, center: c.center }))
+    : (REGIONS.find(r => r.key === regionKey)?.centers.slice(0, 1) ?? []).map(center => ({ name: region, query: region, center }));
   const ticketCity = new Map<string, string | undefined>();
   for (const a of data.attractions) for (const t of a.ticketOptions) ticketCity.set(t.id, a.cityName);
   const used = new Set<string>();
