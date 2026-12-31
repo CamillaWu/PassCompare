@@ -478,6 +478,23 @@ function googleStop(s?: GoogleStop): LegStop | undefined {
   return { name: s.name, ...(ll?.latitude !== undefined && ll?.longitude !== undefined ? { lat: ll.latitude, lng: ll.longitude } : {}) };
 }
 
+/** 羅馬機場站與特米尼站。兩站在 1 公里內都算（Google 的站點座標會差幾百公尺） */
+const FIUMICINO = { lat: 41.7934, lng: 12.2521 }, ROMA_TERMINI = { lat: 41.9010, lng: 12.5018 };
+/** Leonardo Express 官方時間 32 分鐘；區域車繞別站、要更久 */
+const LEONARDO_MAX_MINUTES = 40;
+
+/**
+ * Google 寫錯的車名，照起訖站改回來（規則 4.15.11，2026-12-31 實查）。
+ * 羅馬機場直達特米尼的 32 分鐘班次就是 Leonardo Express，Google 卻寫「Regionale Veloce」（快速區域車）：
+ * 不改的話，條款寫明不含 Leonardo Express 的義大利通票會把這段算成免費。
+ * 在這裡改、不在引擎裡改：引擎拿到的就是對的車名，畫面顯示的也才是旅客會看到的車
+ */
+function fixLineName(line: string, mode: TransportMode, minutes: number, from?: LegStop, to?: LegStop): string {
+  const near = (s: LegStop | undefined, at: { lat: number; lng: number }) => s?.lat !== undefined && s.lng !== undefined && distanceKm({ lat: s.lat, lng: s.lng }, at) <= 1;
+  const airportLine = (near(from, FIUMICINO) && near(to, ROMA_TERMINI)) || (near(from, ROMA_TERMINI) && near(to, FIUMICINO));
+  return mode === "rail" && airportLine && minutes <= LEONARDO_MAX_MINUTES ? "Leonardo Express" : line;
+}
+
 interface RoutesApiRoute {
   duration?: string;
   travelAdvisory?: { transitFare?: { units?: string; nanos?: number } };
@@ -505,12 +522,14 @@ export function toLegOptions(routes: RoutesApiRoute[]): LegOption[] {
       .filter(s => s.travelMode === "TRANSIT" && s.transitDetails?.transitLine)
       .map(s => {
         const line = s.transitDetails!.transitLine!;
+        const mode = mapVehicle(line.vehicle?.type), minutes = Math.round(seconds(s.staticDuration) / 60);
+        const from = googleStop(s.transitDetails?.stopDetails?.departureStop), to = googleStop(s.transitDetails?.stopDetails?.arrivalStop);
         return {
-          mode: mapVehicle(line.vehicle?.type),
+          mode,
           operatorName: (line.agencies ?? []).map(a => a.name).filter(Boolean).join(" / "),
-          lineName: line.name ?? line.nameShort ?? "",
-          minutes: Math.round(seconds(s.staticDuration) / 60),
-          ...withStops(googleStop(s.transitDetails?.stopDetails?.departureStop), googleStop(s.transitDetails?.stopDetails?.arrivalStop)),
+          lineName: fixLineName(line.name ?? line.nameShort ?? "", mode, minutes, from, to),
+          minutes,
+          ...withStops(from, to),
         };
       });
     // 票價分成整數（units）與小數（nanos，十億分之一）兩欄。2026-12-30 前只讀整數，€1.90 會變成 €1、

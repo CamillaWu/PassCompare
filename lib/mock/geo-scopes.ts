@@ -73,6 +73,8 @@ const FIXES: Record<string, GeoScopeFix[]> = {
   // 2026-12-30 重讀核對：熊本縣內的人吉、八代、山都町（大和町）站「不在北部九州票範圍」官網寫得很清楚（SUNQ About 頁，存下的原文有這句），
   // 以前這裡寫「找不到出處」是錯的。維持不確定的真正原因跟 2 日票一樣：沒列哪幾家業者能搭
   pass_TRN_FUK_SUNQN3: [{ rule: 0, was: "listed_stations", areas: ["geo_jp_kyushu_north_shimonoseki"], certainty: "unclear", why: "官網只寫縣市範圍與「高速巴士、市內路線巴士」，沒列是哪幾家業者與路線能搭；熊本縣的人吉、八代、山都町站不在範圍內；部分高速巴士要預約座位" }],
+  // ---- 香港：港鐵遊客一日通不能往返羅湖、落馬洲。路線名是「東鐵綫」看不出來，要看上下車站（規則 4.15.12） ----
+  pass_TRN_HKG_MTRDAY: [{ rule: 0, was: "all_lines", areas: ["geo_hk_all"], exceptAreas: ["geo_hk_lo_wu", "geo_hk_lok_ma_chau"], certainty: "stated", note: "羅湖、落馬洲以外的港鐵全線" }],
   // ---- 德國：Bayern-Ticket。州界外條款點名的三站另外補（Sonneberg 少用，沒補） ----
   pass_RAIL_BAV_BYT: [{ rule: 0, was: "map_area", areas: ["geo_de_bayern", "geo_at_salzburg_hbf", "geo_at_kufstein", "geo_de_ulm_hbf"], certainty: "unclear", dropOperators: true, why: "條款說有幾條路線與公車不承認這張票，清單在沒存到的 PDF；長途車（ICE、IC）不能搭" }],
   // ---- 高山：官網寫「高山市內所有路線巴士」，只描市區（高山市行政區包含新穗高，太大） ----

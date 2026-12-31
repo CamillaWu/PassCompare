@@ -27,7 +27,13 @@ const WAKUWAKU = { url: "https://oneday-pass.jp/img/area1.jpg", license: "官方
 /** 濃飛巴士高山市內 2 日券：官網只寫「高山市內路線巴士（Takayama City Line）」。高山市行政區大到包含新穗高，所以只描市區（高山站到飛驒之里、櫻山八幡宮一帶） */
 const NOHI = { url: "https://www.nouhibus.co.jp/english/ticket/", license: "官網文字「all Takayama City route buses」；範圍是照高山市區描的近似值" };
 
+/** 港鐵遊客一日通：全線都能搭，只有羅湖、落馬洲兩站不能到。全線用一個包住香港的方框，再挖掉這兩站 */
+const MTR = { url: "https://www.mtr.com.hk/en/customer/tickets/day_pass_tourist.html", license: "條款寫的站名；座標是車站位置" };
+
 export const TRACED_GEO_AREAS: GeoArea[] = [
+  traced("geo_hk_all", "香港", 0, MTR, [[113.80, 22.13], [114.52, 22.13], [114.52, 22.58], [113.80, 22.58]]),
+  around("geo_hk_lo_wu", "羅湖站", 22.5282, 114.1133, MTR),
+  around("geo_hk_lok_ma_chau", "落馬洲站", 22.5146, 114.0658, MTR),
   traced("geo_jp_kumamoto_wakuwaku1", "熊本市中心（わくわく1dayパス 區間指定①）", 700, WAKUWAKU, [
     [130.716, 32.826], [130.738, 32.814], [130.744, 32.800], [130.742, 32.789], [130.748, 32.778], [130.735, 32.768], [130.715, 32.767],
     [130.700, 32.764], [130.680, 32.772], [130.672, 32.785], [130.672, 32.800], [130.680, 32.815], [130.695, 32.824],
