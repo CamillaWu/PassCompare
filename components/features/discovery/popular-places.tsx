@@ -52,7 +52,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
     for (const c of current ? [current] : []) {
       const key = keyOf(c);
       if (memo.has(key)) continue;
-      const q = new URLSearchParams({ city: c.name, lat: String(c.center.lat), lng: String(c.center.lng) });
+      const q = new URLSearchParams({ city: c.query, lat: String(c.center.lat), lng: String(c.center.lng) });
       fetch(`/api/places/popular?${q}`).then(r => r.json()).then(j => {
         noteDegraded(j);
         if (j.error && !j.places?.length) { setResults(r => ({ ...r, [key]: "error" })); return; }
