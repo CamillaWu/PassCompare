@@ -886,6 +886,8 @@ function PassPageMonitor({ monitor, mark, reload }: { monitor: AdminMonitor | nu
           <p className="text-sm text-slate-600">
             盯得到 {watched}／{r.pages.length} 頁・今天有變 <b className={changed.length ? "text-amber-700" : ""}>{changed.length}</b>
             ・新聞命中 <b className={r.counts.newsHits ? "text-amber-700" : ""}>{r.counts.newsHits}</b>・沒在盯 {notWatched.length} 頁
+            {/* 規則 8.3.4；舊報告沒有這個數字 */}
+            {r.counts.pending ? `・等明天再確認 ${r.counts.pending} 頁` : ""}
             {r.counts.baseline ? `・第一次抓 ${r.counts.baseline} 頁（建基準，明天起才比得出變化）` : ""}
           </p>
           <MonitorAlerts monitor={monitor} mark={mark} />
