@@ -829,6 +829,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // ---------- 貼上行程讀完（UJM 入口二，2026-12-02 Camilla 選甲）：上方一條總結列＋復原 ----------
   // 首頁讀完把總結放在這個分頁的 sessionStorage（不上傳），打開這份行程時讀一次
   const [paste, setPaste] = useState<PasteNote | null>(null);
+  // 看不出城市的地點（規則 2.1）。跟總結列分開記：旅客關掉總結列，「還沒排」裡的提醒還要在。舊的總結沒有這一格
+  const [noCity, setNoCity] = useState<string[]>([]);
   // ---------- 上線監控（2026-12-11 Camilla 選乙）：讀出來的行程，使用者之後改了什麼 ----------
   // 只有首頁剛讀完、同一個分頁打開的行程有編號；之後再打開、分享出去的副本都不記。
   // 只送動作名稱與次數，不送地點。理由與指標見 vault《貼上行程與截圖匯入的上線監控》
@@ -837,8 +839,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     if (!openTripId) return;
     try {
       const raw = window.sessionStorage.getItem(`paste:${openTripId}`);
+      if (!raw) return;
+      const note: PasteNote = JSON.parse(raw);
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (raw) setPaste(JSON.parse(raw));
+      setPaste(note);
+      setNoCity(note.summary.noCity ?? []);
     } catch { /* 讀不到就不顯示總結列 */ }
   }, [openTripId]);
   const closePaste = () => {
@@ -882,7 +887,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const [showTransport, setShowTransport] = useState(false);
 
   // 待確認、還沒排、自訂項目（v3.11）
+  const noCityIds = unscheduled.map(i => i.instanceId).filter(id => noCity.includes(id));
   const itemActions: ItemActions = {
+    noCityIds,
     onConfirm: id => {
       if (findItem(id)?.pending) sendPasteEvent(monId, "confirm");
       updateItem(id, i => { const { pending: _p, ...rest } = i; void _p; return rest as ItineraryItem; });
@@ -1331,7 +1338,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                </div>
              )}
              {paste && (
-               <PasteSummaryBar note={paste} pendingIds={pendingIds} unscheduledCount={unscheduled.length}
+               <PasteSummaryBar note={paste} pendingIds={pendingIds} unscheduledCount={unscheduled.length} noCityCount={noCityIds.length}
                  showTransport={showTransport} onToggleTransport={() => setShowTransport(s => !s)} onUndo={undoPaste} onClose={closePaste} />
              )}
              {/* 標題、存檔狀態、天數、出發日期併成一列（2026-12-02 Camilla 選丙），寬度不夠才換行。

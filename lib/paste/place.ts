@@ -12,7 +12,7 @@ import type { AiItem, AiOutput } from "./read";
  * 貼上行程：程式對地點（AI 說了不算，CLAUDE.md 規則 4）。做法照評測過關的版本（scripts/paste-itinerary-eval.mjs）：
  *  - 用 AI 給的搜尋名稱搜 Google，範圍是 AI 讀出的「這天在哪個城市」附近約 150 公里的方框（限制，2026-12-16 Camilla 選丙）；城市在北海道就照舊整個北海道。
  *    以前寫死北海道範圍（MVP 只做北海道；本州有同名的住吉神社、元町公園），貼維也納的行程就全部找錯。
- *    AI 沒寫城市的天照舊用北海道範圍，跟評測過關的做法一樣
+ *    看不出城市的天不猜（決定 148）：前後天看得出來就用那個城市，還是不知道就不搜，地點放「還沒排」請旅客加城市名
  *  - 帶當天範圍：當天結果座標的中位數當「當天在哪裡」，離那裡超過 50 公里的，偏好當天附近 30 公里再搜一次
  *  - 要確認（UJM 入口二，評測加的）：AI 名稱與原文寫法搜到不同地方 → name_mismatch；重搜後還是離當天很遠 → far_from_day
  * Google 的名稱與座標只放進回應、存在使用者瀏覽器的行程裡，伺服器不保存（Google 條款）
@@ -49,7 +49,7 @@ const isTransit = (h: Hit) => lodgingKind(h.types) === "station" || h.types.some
 const isAirport = (h: Hit) => h.types.some(t => t === "airport" || t === "international_airport");
 
 /**
- * near：偏好這附近（radius 公尺，預設當天範圍 30 公里）；沒給就限制在北海道。
+ * near：偏好這附近（radius 公尺，預設當天範圍 30 公里）；沒給就限制在北海道（只有城市在北海道的天會這樣搜）。
  * box：near 當中心、限制在附近約 150 公里的方框內（城市範圍）。anywhere：不限範圍（只用來找城市本身在哪）。lang：Google 回的名稱語言，日本用日文（對得到景點資料的日文名），其他國家用中文
  */
 export interface SearchOpts { radius?: number; anywhere?: boolean; lang?: string; box?: boolean }
@@ -105,9 +105,9 @@ const median = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y); retu
 interface Found { ai: AiItem; hit: Hit | null; textHit?: Hit | null; far?: number }
 
 /** 一天的項目搜成地點，帶當天範圍（照評測腳本的 searchDay） */
-async function searchDay(items: AiItem[], s: Searcher, city?: Where): Promise<{ found: Found[]; center?: { lat: number; lng: number } }> {
+async function searchDay(items: AiItem[], s: Searcher, city: Where): Promise<{ found: Found[]; center?: { lat: number; lng: number } }> {
   const found: Found[] = [];
-  for (const ai of items) found.push({ ai, hit: ai.searchName ? await s.search(ai.searchName, city?.at, { box: true, lang: city?.lang }) : null });
+  for (const ai of items) found.push({ ai, hit: ai.searchName ? await s.search(ai.searchName, city.at, { box: true, lang: city.lang }) : null });
   // 車站、機場、港口不拿來算「當天在哪裡」，也不判斷遠不遠：移動日從札幌站出發、到函館站，本來就離當天景點很遠
   // （評測版本不搜交通設施，2026-12-02 加了車站機場之後發現：只有小樽站與新千歲機場的那天，中心被算歪）
   const isSpot = (f: Found) => !(f.hit && isTransit(f.hit));
@@ -117,7 +117,7 @@ async function searchDay(items: AiItem[], s: Searcher, city?: Where): Promise<{ 
   const center = { lat: median(pts.map(p => p.lat)), lng: median(pts.map(p => p.lng)) };
   for (const f of found) {
     if (!f.ai.searchName || !isSpot(f) || (f.hit && distM(f.hit, center) <= FAR_M)) continue;
-    const again = await s.search(f.ai.searchName, center, { lang: city?.lang });
+    const again = await s.search(f.ai.searchName, center, { lang: city.lang });
     if (again) f.hit = again;
     if (f.hit && distM(f.hit, center) > FAR_M) f.far = distM(f.hit, center);
   }
@@ -128,26 +128,51 @@ async function searchDay(items: AiItem[], s: Searcher, city?: Where): Promise<{ 
  * AI 名稱與原文寫法搜到不同地方（AI 會編名稱、拼錯）→ 請使用者確認。
  * 原文寫法跟 AI 名稱一樣就不用多搜。原文搜不到不算不一樣（原文常是中文俗名，搜不到很正常）
  */
-async function checkText(f: Found, s: Searcher, center?: { lat: number; lng: number }, city?: Where) {
+async function checkText(f: Found, s: Searcher, center: { lat: number; lng: number } | undefined, city: Where) {
   if (!f.hit || !f.ai.searchName || norm(f.ai.text) === norm(f.ai.searchName)) return;
-  f.textHit = await s.search(f.ai.text, center ?? city?.at, { box: !center, lang: city?.lang });
+  f.textHit = await s.search(f.ai.text, center ?? city.at, { box: !center, lang: city.lang });
 }
 
-/** AI 讀出的城市在哪裡、用什麼語言搜 */
-interface Where { at?: { lat: number; lng: number }; lang: string; japan: boolean; name?: string }
+/** AI 讀出的城市在哪裡、用什麼語言搜。at 留空＝城市在北海道，用整個北海道的範圍 */
+interface Where { at?: { lat: number; lng: number }; lang: string; japan: boolean; name: string }
 const JAPAN = /,\s*japan\s*$/i;
 /**
- * 城市 → 搜尋範圍。找城市本身不限範圍（找到才知道在哪）；找不到就照舊北海道範圍。
+ * 城市 → 搜尋範圍。找城市本身不限範圍（找到才知道在哪）。沒寫城市、或 Google 找不到這個城市，回 undefined＝看不出城市。
  * 日本的城市用日文搜：景點資料的名稱、別名是日文，對得到門票（評測過關的做法）
  */
 async function whereOf(city: string | null | undefined, s: Searcher): Promise<Where | undefined> {
   if (!city) return undefined;
   const japan = JAPAN.test(city);
-  const hit = await s.search(city, undefined, { anywhere: true, lang: japan ? "ja" : "zh-TW" });
+  const lang = japan ? "ja" : "zh-TW";
+  const hit = await s.search(city, undefined, { anywhere: true, lang });
+  if (!hit) return undefined;
   // 城市在北海道：照舊整個北海道範圍（at 留空）。評測過關的就是這個做法；
   // 2026-12-16 試過用城市附近的範圍，F12 反而從 69 掉到 64～65／73（一日遊、城市寫成溫泉或島名時跑出範圍）
-  if (!hit || inHokkaido(hit)) return { lang: japan ? "ja" : "zh-TW", japan };
-  return { at: { lat: hit.lat, lng: hit.lng }, lang: japan ? "ja" : "zh-TW", japan, name: hit.name };
+  return { ...(inHokkaido(hit) ? {} : { at: { lat: hit.lat, lng: hit.lng } }), lang, japan, name: hit.name };
+}
+/** 同一個城市：同一個名字、中心相距不到 50 公里，或都在北海道（反正都是整個北海道找） */
+const sameCity = (a: Where, b: Where) => (a.at && b.at ? a.name === b.name || distM(a.at, b.at) <= FAR_M : !a.at && !b.at);
+
+/**
+ * 每天的城市。看不出來的天用前後最近的那兩天補（規則 2.1，決定 148）：兩邊是同一個城市、或只有一邊看得出來，就用它；
+ * 兩邊不一樣就不猜（移動日猜錯，地點會跑到另一個城市的同名店）。
+ * 為什麼不再找北海道：那是只做北海道時留下的，別國的行程會找錯地點、算錯錢
+ */
+async function citiesOf(ai: AiOutput, s: Searcher): Promise<(Where | undefined)[]> {
+  // 同一個城市只查一次
+  const asked = new Map<string, Where | undefined>();
+  const own: (Where | undefined)[] = [];
+  for (const d of ai.days) {
+    if (d.city && !asked.has(d.city)) asked.set(d.city, await whereOf(d.city, s));
+    own.push(d.city ? asked.get(d.city) : undefined);
+  }
+  // 沒分天的行程沒有「前一天、後一天」
+  if (ai.undated) return own;
+  return own.map((c, i) => {
+    if (c) return c;
+    const before = own.slice(0, i).reverse().find(x => !!x), after = own.slice(i + 1).find(x => !!x);
+    return before && after ? (sameCity(before, after) ? before : undefined) : before ?? after;
+  });
 }
 /** 札幌：北海道方框內、30 公里外的地點拿它找北海道的資料 */
 const SAPPORO = { lat: 43.0687, lng: 141.3508 };
@@ -182,12 +207,14 @@ export interface PasteSummary {
   transportLines: string[];
   /** Google 配額用完、還沒搜的項目數 */
   unsearched: number;
+  /** 看不出在哪個城市、沒去找的地點（還沒排裡的項目編號，規則 2.1）。只給畫面提醒用，不進行程契約 */
+  noCity: string[];
 }
 
 /**
  * 冷門地區（UJM B 站「地區判斷」，2026-12-16）：搜到的地點不在任何熱門地區 30 公里內、這天的城市也不在熱門地區（packAt），就歸到「這天在哪個城市」。
  * 地區單位用城市：城市通票最多；大範圍的 JR、跨國票照 PRD 4.2 走固定清單，不靠這裡判斷。
- * 城市名稱用讀行程時本來就會搜的那一次（whereOf），不多打 Google；搜不到城市才退回 AI 寫的英文城市名。
+ * 城市名稱用讀行程時本來就會搜的那一次（whereOf），不多打 Google；看不出城市的不搜，也就不會有冷門地點。
  * 之後背景讀取要讀的就是這個地區
  */
 export interface ColdRegion {
@@ -232,12 +259,12 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
   /**
    * 地點用哪個熱門地區的資料：地點本身在熱門地區 30 公里內就用那區；不在的話，看這天的城市。
    * 北海道的城市中心只有幾個，旭山動物園、美瑛、小樽都在 30 公里外，但以前整份行程都照北海道對門票、評測也是這樣過的，
-   * 所以「這天在北海道」（城市沒搜到時，看地點在不在北海道方框）照舊用北海道，不算冷門。
+   * 所以「這天在北海道」照舊用北海道，不算冷門。
    * 城市本身在熱門地區（例：城市寫東京、景點在 30 公里外的日光）也照那區對門票；城市跟地點都不在熱門地區才是冷門
    */
-  const packAt = (hit: Hit, city: Where | undefined): SearchResults | null =>
-    dataAt(hit) ?? (city?.at ? dataAt(city.at) : inHokkaido(hit) ? dataAt(SAPPORO) : null);
-  const summary: PasteSummary = { days: 0, places: 0, custom: 0, pending: 0, unscheduled: 0, transportLines: [], unsearched: 0 };
+  const packAt = (hit: Hit, city: Where): SearchResults | null =>
+    dataAt(hit) ?? (city.at ? dataAt(city.at) : inHokkaido(hit) ? dataAt(SAPPORO) : null);
+  const summary: PasteSummary = { days: 0, places: 0, custom: 0, pending: 0, unscheduled: 0, transportLines: [], unsearched: 0, noCity: [] };
   const days: ItineraryDay[] = [];
   const unscheduled: ItineraryItem[] = [];
   let quotaOut = false;
@@ -247,15 +274,24 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
     return { instanceId: id(), type: "custom", name: clip(ai.text), pastedText: clip(ai.text) };
   };
 
+  let cities: (Where | undefined)[] = [];
+  try {
+    cities = await citiesOf(ai, s);
+  } catch (e) {
+    if (!(e instanceof QuotaError)) throw e;
+    quotaOut = true;
+  }
+
   for (const [i, d] of ai.days.entries()) {
     const dayIndex = i + 1;
+    const city = cities[i];
     const toSearch = d.items.filter(it => PLACE_TYPES.has(it.type) && it.searchName && !isTransfer(it));
     let found: Found[] = [];
     let center: { lat: number; lng: number } | undefined;
-    let city: Where | undefined;
-    if (!quotaOut) {
+    // 額度用完時不知道是哪個城市，但原因是額度，照額度用完處理，不叫旅客加城市名
+    const unknownCity = !city && !quotaOut;
+    if (city && !quotaOut) {
       try {
-        city = await whereOf(d.city, s);
         ({ found, center } = await searchDay(toSearch, s, city));
         for (const f of found) await checkText(f, s, center, city);
       } catch (e) {
@@ -276,12 +312,12 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
       if (isTransfer(it)) { summary.transportLines.push(clip(`${it.text}（轉車）`)); continue; }
       const f = byItem.get(it);
       let item: ItineraryItem | null = null;
-      if (f?.hit && (it.type !== "transport" || isTransit(f.hit))) {
+      if (city && f?.hit && (it.type !== "transport" || isTransit(f.hit))) {
         const hit = f.hit;
         // 第一天開頭、最後一天結尾的機場：填進出發地／結束地（Camilla 2026-12-02），不放成景點
         if (isAirport(hit) && !ai.undated) {
-          // 國碼只在確定是日本時填（城市寫 Japan，或沒寫城市＝北海道範圍）；別的國家不猜，留空
-          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "place", ...(!city || city.japan ? { countryCode: "JP" } : {}) };
+          // 國碼只在確定是日本時填；別的國家不猜，留空
+          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "place", ...(city.japan ? { countryCode: "JP" } : {}) };
           if (i === 0 && j === 0) { startFrom = ep; continue; }
           if (i === ai.days.length - 1 && j === d.items.length - 1) { endAt = ep; continue; }
         }
@@ -291,7 +327,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
         // 路段不算（不會用日圓估清邁的車資）、引擎寫「不在這次比價的地區（清邁），價格未查，不算進比價」。不用改契約
         item = pack
           ? { ...pasteItem(pack, hit), pastedText: clip(it.text) }
-          : { instanceId: id(), type: "place", name: hit.name, reason: "other_region", regionName: addCold(cold, city, d.city, hit, dayIndex, !(it.optional || ai.undated)), lat: hit.lat, lng: hit.lng, placeId: hit.id, pastedText: clip(it.text) };
+          : { instanceId: id(), type: "place", name: hit.name, reason: "other_region", regionName: addCold(cold, city, hit, dayIndex, !(it.optional || ai.undated)), lat: hit.lat, lng: hit.lng, placeId: hit.id, pastedText: clip(it.text) };
         summary.places++;
         // 同一句拆成好幾項的（「到五稜郭公園看五稜郭塔」，規則 1.24）：整句只會搜到其中一個，搜到同一句裡的任何一個都算對上，
         // 不然另一項會被標待確認、不算進比價
@@ -311,13 +347,17 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
         // 搭什麼車、車票（AI 沒給搜尋名稱）：交通費照路段算，不放進行程，總結列列出來（貼的東西不消失）
         summary.transportLines.push(clip(it.text));
         continue;
+      } else if (unknownCity && toSearch.includes(it)) {
+        // 看不出城市就不猜（規則 2.1）：放「還沒排」，畫面請旅客加城市名再搜尋。不算「沒讀懂」，所以不走 customOf
+        item = { instanceId: id(), type: "custom", name: clip(it.text), pastedText: clip(it.text) };
+        summary.noCity.push(item.instanceId);
       } else {
         // 租車地點判斷不出來（Camilla 2026-12-02）：搜到的不是車站機場港口的交通行，跟雜事一樣放成自訂項目
         if (quotaOut && PLACE_TYPES.has(it.type) && it.searchName) summary.unsearched++;
         item = customOf(it); // 讀不懂的、雜事、一日團、搜不到的：沒有價格的自訂項目，使用者可以補價格或刪掉
       }
-      // 備選、沒分天：放進「還沒排」，不算進比價（UJM 入口二情況 ③、備選）
-      if (it.optional || ai.undated) {
+      // 備選、沒分天、看不出城市：放進「還沒排」，不算進比價（UJM 入口二情況 ③、備選；規則 2.1）
+      if (it.optional || ai.undated || summary.noCity.includes(item.instanceId)) {
         if (it.optional) item.alternative = true;
         if (item.pending) { summary.pending--; delete item.pending; } // 還沒排本來就不算，排進某天之前不用先確認
         unscheduled.push(item);
@@ -327,9 +367,9 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
 
     // 住宿：照當天範圍搜一次。只放確定是住宿、車站或區域的結果，其他（搜到別的東西）不填
     let lodging: Lodging | undefined;
-    if (d.stay && !quotaOut) {
+    if (d.stay && city && !quotaOut) {
       try {
-        const hit = await s.search(d.stay, center ?? city?.at, { box: !center, lang: city?.lang });
+        const hit = await s.search(d.stay, center ?? city.at, { box: !center, lang: city.lang });
         const kind = hit ? lodgingKind(hit.types) : undefined;
         // 城市照座標判斷最近的城市（跟住宿搜尋框同一套，workspace 的 handleSetLodging）
         const lodgingPack = hit ? packAt(hit, city) : null;
@@ -337,7 +377,7 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
         if (hit && kind === "station") {
           // 住宿寫成車站（「住函館車站附近」）：不填進住宿框，改填當天的結束地與隔天的出發地（Camilla 2026-12-07）。
           // 住宿框只放飯店；以前車站填在住宿框、又擺在每天開頭，看起來像「從函館站出發」，飯店也沒地方填
-          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "station", ...(!city || city.japan ? { countryCode: "JP" } : {}) };
+          const ep: DayEndpoint = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind: "station", ...(city.japan ? { countryCode: "JP" } : {}) };
           endAt ??= ep;
           stationNight = ep;
         } else if (hit && kind && kind !== "place") lodging = { name: hit.name, lat: hit.lat, lng: hit.lng, placeId: hit.id, kind, ...(cityName ? { cityName } : {}) };
@@ -359,13 +399,10 @@ export async function toItinerary(ai: AiOutput, data: SearchResults | ((at: { la
   return { days, unscheduled, summary, googleCalls: s.calls, coldRegions };
 }
 
-/**
- * 冷門地點歸到哪個冷門地區：這天讀出的城市（whereOf 搜到的名稱與中心）；城市沒搜到就用 AI 寫的「城市, 國家」的城市部分；
- * 都沒有就叫「其他地區」，中心用地點本身。同名的合成一個
- */
-function addCold(cold: Map<string, ColdRegion>, city: Where | undefined, aiCity: string | null | undefined, hit: Hit, dayIndex: number, scheduled: boolean): string {
-  const name = (city?.at && city.name) || aiCity?.split(",")[0].trim() || "其他地區";
-  const at = city?.at ?? { lat: hit.lat, lng: hit.lng };
+/** 冷門地點歸到哪個冷門地區：這天的城市（whereOf 搜到的名稱與中心）。同名的合成一個 */
+function addCold(cold: Map<string, ColdRegion>, city: Where, hit: Hit, dayIndex: number, scheduled: boolean): string {
+  const { name } = city;
+  const at = city.at ?? { lat: hit.lat, lng: hit.lng };
   const c = cold.get(name) ?? { name, lat: at.lat, lng: at.lng, days: [], places: 0 };
   c.places++;
   // 還沒排的（備選、沒分天）不算在哪一天
