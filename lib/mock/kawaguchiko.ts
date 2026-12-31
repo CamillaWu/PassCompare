@@ -30,7 +30,7 @@ export const KAWAGUCHIKO_ATTRACTIONS: Attraction[] = [
     ticketOptions: [{ id: "tkt_KGC_ROPEWAY", name: "來回 (大人)", price: 1200, provenance: off("富士山全景纜車官網", ROPEWAY_URL), flags: [] }],
   },
   {
-    id: "attr_KGC_002", name: "河口湖遊覽船 天晴 (Lake Kawaguchiko Cruise Appare)", cityName: "河口湖", isPopular: true,
+    id: "attr_KGC_002", googlePlaceIds: ["ChIJ4--VEiZeGWARcfjS0dFw7B0"], name: "河口湖遊覽船 天晴 (Lake Kawaguchiko Cruise Appare)", cityName: "河口湖", isPopular: true,
     aliases: ["河口湖遊覧船「天晴」", "河口湖遊覧船 天晴", "天晴號", "Appare"],
     description: "從船津碼頭出發，繞湖一圈約 20 分鐘。",
     officialWebsite: "https://www.fujigokokisen.jp/contents/appare/", location: { lat: 35.50307, lng: 138.76775 },
@@ -41,7 +41,7 @@ export const KAWAGUCHIKO_ATTRACTIONS: Attraction[] = [
     }],
   },
   {
-    id: "attr_KGC_003", name: "富士急樂園 (Fuji-Q Highland)", cityName: "河口湖", isPopular: true,
+    id: "attr_KGC_003", googlePlaceIds: ["ChIJL7jIyupgGWARMDfArSEwykc"], name: "富士急樂園 (Fuji-Q Highland)", cityName: "河口湖", isPopular: true,
     aliases: ["富士急ハイランド", "富士急高原樂園", "Fuji-Q", "FujiQ"],
     description: "入園免費，玩設施才要票。一日暢玩券依日期 ¥6,000～7,900，這裡用最低價；只玩一兩項可以買單項券，大型雲霄飛車每項 ¥2,000。",
     officialWebsite: "https://www.fujiq.jp/", location: { lat: 35.48728, lng: 138.78155 },
@@ -133,7 +133,7 @@ export const KAWAGUCHIKO_ATTRACTIONS: Attraction[] = [
     ticketOptions: [{ id: "tkt_KGC_WHC", name: "入館 (免費)", price: 0, provenance: off("山梨縣立富士山世界遺產中心官網", "https://www.fujisan-whc.jp/"), flags: [] }],
   },
   {
-    id: "attr_KGC_015", name: "新倉山淺間公園 忠靈塔 (Arakurayama Sengen Park)", cityName: "河口湖", isPopular: true,
+    id: "attr_KGC_015", googlePlaceIds: ["ChIJc6BS_UxnGWARmeeuIEnjV9o", "ChIJtStN-zpnGWARZnuIn4LJI4g", "ChIJn274Ak1nGWARwS4CcqXwdV4"], name: "新倉山淺間公園 忠靈塔 (Arakurayama Sengen Park)", cityName: "河口湖", isPopular: true,
     aliases: ["新倉山浅間公園", "新倉富士浅間神社", "忠霊塔", "Chureito Pagoda"],
     description: "五重塔和富士山同框的地方，免費。",
     officialWebsite: "https://www.yamanashi-kankou.jp/kankou/spot/p1_4919.html", location: { lat: 35.50048, lng: 138.80082 },
@@ -149,21 +149,21 @@ export const KAWAGUCHIKO_ATTRACTIONS: Attraction[] = [
     ticketOptions: [{ id: "tkt_KGC_FUJISAN_MUSEUM", name: "入館 (大人)", price: 400, provenance: off("富士山 NET（山梨縣）", "https://www.fujisan-net.jp/post_detail/2000538"), flags: [] }],
   },
   {
-    id: "attr_KGC_017", name: "忍野八海 榛之木林資料館・底拔池 (Hannoki Bayashi Museum)", cityName: "河口湖", isPopular: true,
+    id: "attr_KGC_017", googlePlaceIds: ["ChIJcdvDBYVmGWAR2sl-lylgWCQ", "ChIJy0Rz4BRnGWARTWKbMQblA2s"], name: "忍野八海 榛之木林資料館・底拔池 (Hannoki Bayashi Museum)", cityName: "河口湖", isPopular: true,
     aliases: ["榛の木林資料館", "底抜池", "忍野八海 底抜池", "Hannoki Bayashi Shiryokan"],
     description: "忍野八海的池子大多免費，只有底拔池在資料館裡面，要買票。",
     officialWebsite: "https://oshino-navi.com/archives/gallery/79", location: { lat: 35.45952, lng: 138.83181 },
     ticketOptions: [{ id: "tkt_KGC_HANNOKI", name: "入館 (大人)", price: 300, provenance: off("忍野村觀光協會", "https://oshino-navi.com/archives/gallery/79"), flags: [] }],
   },
   {
-    id: "attr_KGC_018", name: "忍野忍者之里 (Oshino Shinobi no Sato)", cityName: "河口湖",
+    id: "attr_KGC_018", googlePlaceIds: ["ChIJE3gDPr1mGWARvFc9cmUhsQk"], name: "忍野忍者之里 (Oshino Shinobi no Sato)", cityName: "河口湖",
     aliases: ["忍野 しのびの里", "忍野しのびの里", "Oshino Ninja Village", "Shinobi no Sato"],
     description: "忍者主題園區，通行手形可看忍者秀、玩園內設施。",
     officialWebsite: "https://www.oshinoninja.com/", location: { lat: 35.45895, lng: 138.81523 },
     ticketOptions: [{ id: "tkt_KGC_SHINOBI", name: "通行手形 (大人)", price: 1900, provenance: off("忍野忍者之里官網", "https://www.oshinoninja.com/guide/index.html"), flags: [] }],
   },
   {
-    id: "attr_KGC_019", name: "山中湖遊覽船 白鳥之湖 (Lake Yamanakako Cruise Swan Lake)", cityName: "河口湖", isPopular: true,
+    id: "attr_KGC_019", googlePlaceIds: ["ChIJ7XAEvFllGWARzuOFjRmwzao", "ChIJYxe0FQhlGWAR3xp8OZOEYAw", "ChIJL9iZsrplGWARX1JG4JDX3gs"], name: "山中湖遊覽船 白鳥之湖 (Lake Yamanakako Cruise Swan Lake)", cityName: "河口湖", isPopular: true,
     aliases: ["山中湖遊覧船「白鳥の湖」", "白鳥の湖", "山中湖遊覧船", "Hakucho no Mizuumi"],
     description: "旭日丘碼頭出發的天鵝造型船（2026-04-01 起的價格）。",
     officialWebsite: "https://www.yamanakako-yuransen.jp/", location: { lat: 35.40163, lng: 138.87267 },

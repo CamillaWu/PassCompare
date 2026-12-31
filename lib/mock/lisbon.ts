@@ -200,7 +200,7 @@ export const LISBON_DATA: CityData = {
       ticketOptions: [{ id: "tkt_PENA", name: "宮殿＋公園 (成人)", price: 20, description: "2027 年價。含佩納公園；園內接駁車另計 €5。", includesTickets: [{ ticketId: "tkt_PENA_PARK" }], provenance: off("Parques de Sintra 官方購票頁", "https://bilheteira.parquesdesintra.pt/evento/parque-e-palacio-da-pena-visita-essencial/1169/en"), flags: [] }],
     },
     {
-      id: "attr_LIS_019", name: "佩納公園 (Parque da Pena)", aliases: ["Pena Park", "Park of Pena", "Parque da Pena"], cityName: "辛特拉",
+      id: "attr_LIS_019", googlePlaceIds: ["ChIJOTNWa7jaHg0RfWMDMxZauYk"], name: "佩納公園 (Parque da Pena)", aliases: ["Pena Park", "Park of Pena", "Parque da Pena"], cityName: "辛特拉",
       description: "只逛公園與宮殿外觀，不進宮殿。",
       officialWebsite: "https://www.parquesdesintra.pt/en/parks-monuments/park-and-national-palace-of-pena/",
       location: { lat: 38.785, lng: -9.392 },
@@ -256,7 +256,7 @@ export const LISBON_DATA: CityData = {
       ticketOptions: [{ id: "tkt_PAULA_REGO", name: "入館 (成人)", price: 5, provenance: off("Fundação D. Luís I（Bairro dos Museus）", "https://bairrodosmuseus.cascais.pt/bilhetica"), flags: [] }],
     },
     {
-      id: "attr_LIS_027", name: "卡斯卡伊斯文化中心 (Centro Cultural de Cascais)", aliases: ["Centro Cultural de Cascais", "Cascais Cultural Center"], cityName: "卡斯卡伊斯",
+      id: "attr_LIS_027", googlePlaceIds: ["ChIJzRkNr4LGHg0RGyzyGyzGInA"], name: "卡斯卡伊斯文化中心 (Centro Cultural de Cascais)", aliases: ["Centro Cultural de Cascais", "Cascais Cultural Center"], cityName: "卡斯卡伊斯",
       description: "舊修道院改建的展覽館。",
       officialWebsite: "https://bairrodosmuseus.cascais.pt/",
       location: { lat: 38.6938, lng: -9.4215 },

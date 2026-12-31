@@ -145,13 +145,13 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_NOMURA", name: "入場 (大人)", price: 550, priceByDate: [{ from: "2027-04-01", to: "2027-12-31", price: 750, note: "2027-04-01 起調價" }], provenance: off("VISIT KANAZAWA（金澤市觀光協會）", "https://visitkanazawa.jp/tw/attractions/detail_50073.html"), flags: [] }],
     },
     {
-      id: "attr_KNZ_010", name: "懷華樓 (Kaikaro)", aliases: ["懐華樓（ひがし茶屋街）", "懐華樓", "懐華楼", "懷華樓", "Kaikaro"], cityName: "金澤", isPopular: true,
+      id: "attr_KNZ_010", googlePlaceIds: ["ChIJBb7-vHQz-F8RaVWZhAPyZl0"], name: "懷華樓 (Kaikaro)", aliases: ["懐華樓（ひがし茶屋街）", "懐華樓", "懐華楼", "懷華樓", "Kaikaro"], cityName: "金澤", isPopular: true,
       description: "東茶屋街最大的茶屋建築。",
       officialWebsite: "https://visitkanazawa.jp/tw/restaurants/detail_10039.html", location: { lat: 36.5724, lng: 136.6671 },
       ticketOptions: [{ id: "tkt_KNZ_KAIKARO", name: "入館 (大人)", price: 750, provenance: off("VISIT KANAZAWA（金澤市觀光協會）", "https://visitkanazawa.jp/tw/restaurants/detail_10039.html"), flags: [] }],
     },
     {
-      id: "attr_KNZ_011", name: "志摩 (Ochaya Shima)", aliases: ["志摩", "お茶屋 志摩", "国指定重要文化財 志摩", "Ochaya Shima"], cityName: "金澤",
+      id: "attr_KNZ_011", googlePlaceIds: ["ChIJw51tpHQz-F8R5n-nNQg9TPs"], name: "志摩 (Ochaya Shima)", aliases: ["志摩", "お茶屋 志摩", "国指定重要文化財 志摩", "Ochaya Shima"], cityName: "金澤",
       description: "東茶屋街的茶屋，國家重要文化財。",
       officialWebsite: "https://visitkanazawa.jp/tw/attractions/detail_10094.html", location: { lat: 36.5726, lng: 136.6669 },
       ticketOptions: [{ id: "tkt_KNZ_SHIMA", name: "入館 (大人)", price: 500, provenance: off("VISIT KANAZAWA（金澤市觀光協會）", "https://visitkanazawa.jp/tw/attractions/detail_10094.html"), flags: [] }],
@@ -213,7 +213,7 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_KENCHIKU", name: "入館 (大人)", price: 310, provenance: off("金澤文化振興財團", "https://www.kanazawa-museum.jp/"), flags: [] }],
     },
     {
-      id: "attr_KNZ_023", name: "金澤生活博物館 (Kanazawa Folklore Museum)", aliases: ["金沢くらしの博物館"], cityName: "金澤",
+      id: "attr_KNZ_023", googlePlaceIds: ["ChIJa_Syp3g0-F8RjDkdtAuci50"], name: "金澤生活博物館 (Kanazawa Folklore Museum)", aliases: ["金沢くらしの博物館"], cityName: "金澤",
       officialWebsite: "https://www.kanazawa-museum.jp/", location: { lat: 36.5553, lng: 136.6638 },
       ticketOptions: [{ id: "tkt_KNZ_KURASHI", name: "入館 (大人)", price: 310, provenance: off("金澤文化振興財團", "https://www.kanazawa-museum.jp/"), flags: [] }],
     },
@@ -223,7 +223,7 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_NAKAMURA", name: "入館 (大人)", price: 310, provenance: off("金澤文化振興財團", "https://www.kanazawa-museum.jp/"), flags: [] }],
     },
     {
-      id: "attr_KNZ_025", name: "金澤湯涌江戶村 (Kanazawa Yuwaku Edomura)", aliases: ["金沢湯涌江戸村"], cityName: "金澤",
+      id: "attr_KNZ_025", googlePlaceIds: ["ChIJDSWAn8I5-F8RFBV8OB9CVl8"], name: "金澤湯涌江戶村 (Kanazawa Yuwaku Edomura)", aliases: ["金沢湯涌江戸村"], cityName: "金澤",
       officialWebsite: "https://www.kanazawa-museum.jp/", location: { lat: 36.4868, lng: 136.7573 },
       ticketOptions: [{ id: "tkt_KNZ_EDOMURA", name: "入館 (大人)", price: 310, provenance: off("金澤文化振興財團", "https://www.kanazawa-museum.jp/"), flags: [] }],
     },
@@ -238,12 +238,12 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_BUNGEI", name: "入館 (大人)", price: 100, provenance: off("金澤文化振興財團", "https://www.kanazawa-museum.jp/"), flags: [] }],
     },
     {
-      id: "attr_KNZ_028", name: "金澤市老鋪記念館 (Shinise Memorial Hall)", aliases: ["金沢市老舗記念館", "老舗記念館"], cityName: "金澤",
+      id: "attr_KNZ_028", googlePlaceIds: ["ChIJ6aV3JYA0-F8ROobUspQansw"], name: "金澤市老鋪記念館 (Shinise Memorial Hall)", aliases: ["金沢市老舗記念館", "老舗記念館"], cityName: "金澤",
       officialWebsite: "https://www.kanazawa-museum.jp/", location: { lat: 36.5627, lng: 136.6503 },
       ticketOptions: [{ id: "tkt_KNZ_SHINISE", name: "入館 (大人)", price: 100, provenance: off("金澤文化振興財團", "https://www.kanazawa-museum.jp/"), flags: [] }],
     },
     {
-      id: "attr_KNZ_029", name: "金澤故鄉偉人館 (Kanazawa Furusato Ijinkan)", aliases: ["金沢ふるさと偉人館"], cityName: "金澤",
+      id: "attr_KNZ_029", googlePlaceIds: ["ChIJVdxVpng0-F8Ru5WTsrJmUfA"], name: "金澤故鄉偉人館 (Kanazawa Furusato Ijinkan)", aliases: ["金沢ふるさと偉人館"], cityName: "金澤",
       officialWebsite: "https://www.kanazawa-museum.jp/", location: { lat: 36.5592, lng: 136.6578 },
       ticketOptions: [{ id: "tkt_KNZ_IJINKAN", name: "入館 (免費)", price: 0, provenance: off("金澤文化振興財團", "https://www.kanazawa-museum.jp/"), flags: [] }],
     },
@@ -276,12 +276,12 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_KOSOYU", name: "入場 (大人)", price: 700, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
-      id: "attr_KNZ_034", name: "山代溫泉 總湯 (Yamashiro Soyu)", aliases: ["山代温泉 総湯"], cityName: "加賀",
+      id: "attr_KNZ_034", googlePlaceIds: ["ChIJzQfiXgD3-F8RB2o3cxctzPs"], name: "山代溫泉 總湯 (Yamashiro Soyu)", aliases: ["山代温泉 総湯"], cityName: "加賀",
       officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2886, lng: 136.3614 },
       ticketOptions: [{ id: "tkt_KNZ_YAMASHIRO_SOYU", name: "入場 (大人)", price: 500, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
-      id: "attr_KNZ_035", name: "山中溫泉 菊之湯 (Kikunoyu)", aliases: ["山中温泉 菊の湯", "山中温泉 総湯 菊の湯"], cityName: "加賀",
+      id: "attr_KNZ_035", googlePlaceIds: ["ChIJa5CWrfrz-F8RB2OyzHzKk4o"], name: "山中溫泉 菊之湯 (Kikunoyu)", aliases: ["山中温泉 菊の湯", "山中温泉 総湯 菊の湯"], cityName: "加賀",
       officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.2469, lng: 136.3733 },
       ticketOptions: [{ id: "tkt_KNZ_KIKUNOYU", name: "入場 (大人)", price: 500, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
@@ -296,7 +296,7 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_IROHA", name: "入場 (大人)", price: 560, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
-      id: "attr_KNZ_038", name: "石川縣九谷燒美術館 (Kutaniyaki Art Museum)", aliases: ["石川県九谷焼美術館"], cityName: "加賀",
+      id: "attr_KNZ_038", googlePlaceIds: ["ChIJtUWqNuH5-F8ROI9TCmuHhl8"], name: "石川縣九谷燒美術館 (Kutaniyaki Art Museum)", aliases: ["石川県九谷焼美術館"], cityName: "加賀",
       officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3042, lng: 136.315 },
       ticketOptions: [{ id: "tkt_KNZ_KUTANI_ART", name: "入場 (大人)", price: 560, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
@@ -326,7 +326,7 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_KAMOIKE", name: "入場 (大人)", price: 350, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
-      id: "attr_KNZ_044", name: "深田久彌山之文化館", aliases: ["深田久弥山の文化館"], cityName: "加賀",
+      id: "attr_KNZ_044", googlePlaceIds: ["ChIJI0hKccP5-F8R0lYPgLRRGTA"], name: "深田久彌山之文化館", aliases: ["深田久弥山の文化館"], cityName: "加賀",
       officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.303, lng: 136.312 },
       ticketOptions: [{ id: "tkt_KNZ_FUKADA", name: "入場 (大人)", price: 350, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
@@ -336,7 +336,7 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_TSUKIUSAGI", name: "入場 (大人)", price: 300, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
     {
-      id: "attr_KNZ_046", name: "加賀夢之湯", aliases: ["加賀ゆめのゆ"], cityName: "加賀",
+      id: "attr_KNZ_046", googlePlaceIds: ["ChIJ53HHjWxY-F8ReHRN_G94CNE"], name: "加賀夢之湯", aliases: ["加賀ゆめのゆ"], cityName: "加賀",
       officialWebsite: "https://www.kaga-canbus.jp/index.php", location: { lat: 36.3243, lng: 136.4104 },
       ticketOptions: [{ id: "tkt_KNZ_YUMENOYU", name: "入場 (大人)", price: 700, provenance: off("加賀周遊巴士 CAN BUS 官網（加賀市觀光設施一覽）", "https://www.kaga-canbus.jp/index.php"), flags: [] }],
     },
@@ -346,7 +346,7 @@ export const KANAZAWA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_KNZ_HANAYOME", name: "入館 (大人)", price: 550, provenance: off("七尾市官網", "https://www.city.nanao.lg.jp/koryu-s/shisetsu/kankokoryucenter.html"), flags: [] }],
     },
     {
-      id: "attr_KNZ_048", name: "和倉溫泉祭典會館 (Wakura Onsen Omatsuri Kaikan)", aliases: ["和倉温泉お祭り会館"], cityName: "能登",
+      id: "attr_KNZ_048", googlePlaceIds: ["ChIJpxfwXso7918RBR_lWJhzY-E"], name: "和倉溫泉祭典會館 (Wakura Onsen Omatsuri Kaikan)", aliases: ["和倉温泉お祭り会館"], cityName: "能登",
       officialWebsite: "https://www.wakura.or.jp/brochure/brochure-362-2/", location: { lat: 37.0866, lng: 136.9186 },
       ticketOptions: [{ id: "tkt_KNZ_OMATSURI", name: "入館 (大人)", price: 800, provenance: off("和倉溫泉觀光協會", "https://www.wakura.or.jp/brochure/brochure-362-2/"), flags: [] }],
     },

@@ -164,7 +164,7 @@ export const FUKUOKA_DATA: CityData = {
       ticketOptions: [{ id: "tkt_HAKATA_MACHIYA", name: "入館 (成人)", price: 200, description: "小學、中學生免費。", provenance: official("博多町家故鄉館", "https://hakatamachiya.com/access/", CHECKED_1216), flags: [] }],
     },
     {
-      id: "attr_FUK_011", name: "海之中道海濱公園 (Uminonakamichi Seaside Park)", aliases: ["Uminonakamichi Seaside Park", "海の中道海浜公園", "海中道海濱公園"], cityName: "福岡",
+      id: "attr_FUK_011", googlePlaceIds: ["ChIJaQp6H7KNQTURjzG7SoOP370"], name: "海之中道海濱公園 (Uminonakamichi Seaside Park)", aliases: ["Uminonakamichi Seaside Park", "海の中道海浜公園", "海中道海濱公園"], cityName: "福岡",
       description: "海之中道的國營公園，花田、動物園與遊樂設施；海洋世界在公園旁另外收費。",
       officialWebsite: "https://uminaka-park.jp/",
       location: { lat: 33.6632, lng: 130.3655 },
@@ -173,7 +173,7 @@ export const FUKUOKA_DATA: CityData = {
     },
     {
       // 館沒有自己的網域，價格以門司港懷舊公式網站（北九州市）為準；對照表上 kanmon.gr.jp 的 ¥500 一致
-      id: "attr_FUK_012", name: "關門海峽博物館 (Kanmon Straits Museum)", aliases: ["Kanmon Straits Museum", "関門海峡ミュージアム", "海峡ドラマシップ"], cityName: "北九州",
+      id: "attr_FUK_012", googlePlaceIds: ["ChIJ1aE6XYi9QzURp09eMNn_v_w"], name: "關門海峽博物館 (Kanmon Straits Museum)", aliases: ["Kanmon Straits Museum", "関門海峡ミュージアム", "海峡ドラマシップ"], cityName: "北九州",
       description: "門司港懷舊區的海峽博物館，5 樓展望甲板可看關門海峽。",
       officialWebsite: "https://mojiko-retoro9.jp/spot/kanmon_kaikyo_museum/",
       // 座標留原本的點：地理院把住所「西海岸1-3-3」放在門司港站旁 110 m，但官網寫車站步行 9 分、縣觀光網寫 10 分，對不上；
