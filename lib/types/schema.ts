@@ -45,13 +45,14 @@ import { z } from "zod";
  *  - v3.45（決定 138，2026-12-31）：priceByDate 的休館那筆加選填 weekdays，記每週固定休館；行程標三角形，金額不變
  *  - v3.44（決定 127，2026-12-31）：比價請求加選填 today，沒填出發日時用來排除已過期的票；有最晚日期的票沒填出發日也能列最划算
  *  - v3.46（決定 139，2026-12-31）：通票加選填 makerNotes（製作筆記），說明欄只留給旅客看的話
+ *  - v3.47（決定 143，2026-12-31）：stayKind 加 meal（餐廳、咖啡店），用來判斷那天有沒有排午餐（規則 3.6）
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.46.0";
+export const CONTRACT_VERSION = "3.47.0";
 
 // ==========================================
 // 出處與旗標
@@ -914,8 +915,8 @@ export type SearchResults = z.infer<typeof SearchResultsSchema>;
  *  - name_mismatch：AI 給的搜尋名稱與原文寫法搜到不同地方（AI 會編名稱、拼錯）
  *  - far_from_day：離當天其他地點很遠（活動名稱常搜到別處）
  */
-/** 停留時間的級別（v3.42，規則 3.5）：整天、半天、美術館博物館。各是幾分鐘寫在 lib/itinerary/stay.ts */
-export const StayKindSchema = z.enum(["full_day", "half_day", "museum"]);
+/** 停留時間的級別（v3.42，規則 3.5）：整天、半天、美術館博物館、餐飲（v3.47，規則 3.6 判斷有沒有排午餐）。各是幾分鐘寫在 lib/itinerary/stay.ts */
+export const StayKindSchema = z.enum(["full_day", "half_day", "museum", "meal"]);
 export type StayKind = z.infer<typeof StayKindSchema>;
 
 export const PendingSchema = z.object({
