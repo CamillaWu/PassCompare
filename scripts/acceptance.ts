@@ -4602,8 +4602,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const stay = stayLookup(italy.attractions);
     const byName = (n: string) => ticket(italy.attractions.find(a => a.name.includes(n))!.ticketOptions[0].id);
     check("站上景點用查到的建議時間：烏菲茲 2～3 小時取 2.5 小時，萬神殿 1 小時", stay(byName("烏菲茲")) === 150 && stay(byName("萬神殿")) === 60, `${stay(byName("烏菲茲"))} ${stay(byName("萬神殿"))}`);
-    // 挑還沒查到的那一個當例子；哪天補到了，換另一個沒查到的
-    check("查不到建議時間的站上景點不硬填，照 90 分鐘", stay(byName("慕拉諾玻璃博物館")) === 90);
+    // 不寫死景點名稱：每補一批就會少一個例子。抽出所有還沒查到、名稱也認不出種類的，全部都要是 90 分鐘
+    const unknown = REGIONS.flatMap(r => { const as = getLiveData(r.key).attractions; const look = stayLookup(as); return as.filter(a => !(a.id in SITE_STAY_MINUTES) && a.ticketOptions.length && defaultStayMinutes(a.name) === 90).map(a => ({ name: a.name, m: look(ticket(a.ticketOptions[0].id)) })); });
+    check("查不到建議時間的站上景點不硬填，照 90 分鐘", unknown.length > 0 && unknown.every(u => u.m === 90), JSON.stringify(unknown.filter(u => u.m !== 90)));
     // 纜車要換好幾段的，90 分鐘連來回都不夠（2026-12-31 補查，官網：觀景台至少 2.5 小時、一座冰洞約 2 小時）
     const austria = getMockData("austria");
     const cable = ticket(austria.attractions.find(a => a.name.includes("克里彭施泰因"))!.ticketOptions[0].id);
