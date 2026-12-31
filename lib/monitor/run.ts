@@ -4,7 +4,7 @@ import { getStore, today, type Store } from "../limits";
 import { passesWithPrice } from "./coverage";
 import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
-  decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, diffFingerprint,
+  decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, isBrowserNotice, diffFingerprint,
   extractLinks, findNewsLink, isTicketNews, ENDED_RE, wholePageLines, isNoiseLine,
 } from "./fingerprint";
 
@@ -163,12 +163,27 @@ const errText = (e: unknown) => e instanceof SafeFetchError ? ({ timeout: "逾�
  * 回傳 state＝要存的新指紋（沒在盯時是 null：保留上次的，不覆蓋）
  */
 export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState | null } {
-  const { url, passes, body, contentType, prev, date, via } = a;
+  const { url, passes, body, contentType, date, via } = a;
+  // 規則 8.3.6：以前把瀏覽器說明頁存成基準的（KORAIL 12-31），那份基準不能用，當成第一次抓
+  const prev = a.prev && isBrowserNotice(Object.values(a.prev.t ?? {}).join("\n")) ? null : a.prev;
   const { lines, mode, why } = readLines(body, contentType);
+  if (!why && via !== "mac" && mode === "whole" && prev?.m === "whole" && almostGone(prev.h, lines)) {
+    return { result: { url, passes, status: "unwatchable", detail: `內容太少，原本 ${prev.h.length} 句幾乎都不見、只剩 ${lines.length} 句，可能要跑 JavaScript 才看得到`, via }, state: null };
+  }
   if (why) return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
   const j = compareLines({ url, passes, lines, mode, prev, date, via });
   // 規則 8.3.5：看不看得到票價。整頁句子、PDF 模式沒有價格句可以對，記空的＝看過、沒看到
   return { ...j, result: { ...j.result, priceSeen: mode === "price" ? passesWithPrice(lines, passes) : [] } };
+}
+
+/**
+ * 規則 8.3.6：原本的句子九成以上不見，而且句數剩不到三分之一，多半是沒抓到內容，先交給 Mac 的 Chrome 看。
+ * 只擋伺服器這一關：Mac 開也是這樣，就照 8.3.4 走，真的改版不會被藏起來。有停售的字也不擋
+ */
+function almostGone(prevH: string[], lines: string[]): boolean {
+  if (prevH.length < 10 || lines.length * 3 >= prevH.length || lines.some(l => ENDED_RE.test(l))) return false;
+  const now = new Set(lines.map(lineHash));
+  return prevH.filter(h => now.has(h)).length <= prevH.length * 0.1;
 }
 
 type Mode = "price" | "whole" | "pdf";

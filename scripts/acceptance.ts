@@ -5238,7 +5238,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     delete process.env.FETCH_DAILY_SITE_LIMIT;
   }
 
-  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4, 8.3.5］");
+  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4, 8.3.5, 8.3.6］");
   {
     const page = (body: string) => `<html><head><script>var t=${Date.now()}</script></head><body><nav>ホーム</nav><p>本日 2026年12月16日 晴れ</p>${body}<p>${"お問い合わせ先はこちら。".repeat(40)}</p></body></html>`;
     const v1 = page("<h2>1日乗車券</h2><p>大人 1,000円</p><p>小児 500円</p>");
@@ -5403,6 +5403,26 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const series = passCoverage({ pages: [{ url: "https://y.example/", passes: [{ ...d, passId: "x1", name: "2 日", groupName: "JR 甲" }, { ...d, passId: "x2", name: "3 日", groupName: "JR 甲" }, { ...d, passId: "x3", name: "2 日", groupName: "JR 乙" }], status: "same", priceSeen: [] }] });
       check("規則 8.3.5：清單寫出票的系列，不會只看到好幾個「2 日」", series?.missing[0].count === 3 && series.missing[0].names.join() === "JR 甲（2 日、3 日）,JR 乙（2 日）", JSON.stringify(series));
       check("規則 8.3.5：每張要盯的票都帶著我們存的票價", tg.every(t => t.passes.every(p => (p.prices?.length ?? 0) > 0)), tg.flatMap(t => t.passes).filter(p => !p.prices?.length).map(p => p.name).slice(0, 5).join("、"));
+    }
+    {
+      // 規則 8.3.6：伺服器只拿到瀏覽器說明頁（KORAIL Pass 12-31）
+      const html = (ls: string[]) => Buffer.from(ls.map(l => `<p>${l}</p>`).join(""));
+      const go = (ls: string[], prev: PageState | null, date: string, via?: "mac") => judgePage({ url: "https://k.example/pass", passes: [], body: html(ls), contentType: "text/html", prev, date, via });
+      const notice = ["서비스 이용 안내", "원활한 서비스 이용을 위해 아래 내용을 확인해주시기 바랍니다.", "권장 브라우저", ...Array.from({ length: 9 }, (_, i) => `- ${i + 1}번 안내: 유선인터넷 또는 모바일 네트워크를 이용해 주시기 바랍니다.`)];
+      const real = Array.from({ length: 100 }, (_, i) => `KORAIL Pass condition number ${String.fromCharCode(97 + (i % 26))}${i} for foreign visitors`);
+      const base = go(real, null, "2026-12-30", "mac").state!;
+      const n = go(notice, base, "2026-12-31");
+      check("規則 8.3.6：只拿到瀏覽器說明頁＝沒在盯，交給 Mac，不蓋掉原本的基準", n.result.status === "unwatchable" && n.state === null && MAC_RETRY(n.result.status, n.result.detail), JSON.stringify(n.result));
+      check("規則 8.3.6：Mac 隔天抓到同樣的英文內容＝沒變", go(real, base, "2027-01-01", "mac").result.status === "same");
+      const dirty: PageState = { ...base, h: notice.map(l => lineHash(`W:${l}`)), t: Object.fromEntries(notice.map(l => [lineHash(`W:${l}`), l])) };
+      check("規則 8.3.6：基準已經被說明頁蓋掉的，重記基準，不通知整頁都是新的", go(real, dirty, "2027-01-01", "mac").result.status === "baseline");
+      const few = Array.from({ length: 12 }, (_, i) => `Completely different sentence ${i} on a page without any useful pass content`);
+      const g = go(few, base, "2026-12-31");
+      check("規則 8.3.6：沒寫推薦瀏覽器，但原本的句子幾乎都不見，也先交給 Mac", g.result.status === "unwatchable" && MAC_RETRY(g.result.status, g.result.detail), JSON.stringify(g.result));
+      const m1 = go(few, base, "2026-12-31", "mac");
+      check("規則 8.3.6：Mac 開也是這樣，照連續兩天的規則通知（真的改版不藏）", m1.result.status === "pending" && go(few, m1.state, "2027-01-01", "mac").result.status === "changed");
+      check("規則 8.3.6：短頁寫了停售，不當成沒抓到", go([...few, "This pass is no longer available"], base, "2026-12-31").result.status !== "unwatchable");
+      check("規則 8.3.6：內容正常、頁尾寫推薦瀏覽器的照樣盯", go([...real, "Recommended browser: Chrome"], null, "2026-12-31").result.status === "baseline");
     }
     check("規則 8.3.1：cookie 同意畫面不算（Berner Oberland Pass 12-31 誤報），有價格的照留", ["About cookies on this site", "Allow all", "Always Active", "Consent"].every(isNoiseLine) && !isNoiseLine("Cookie workshop ticket €12") && !isNoiseLine("Allow all children under 6 to ride free"));
     check("規則 8.3.1：擋機器人的頁（羅馬 ATAC 12-31）標被擋，不當成價格不見了", !!blockedBy("...but your activity and behavior on this site made us think that you are a bot.\nIncident ID:"));
