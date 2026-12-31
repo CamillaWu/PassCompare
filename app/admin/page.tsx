@@ -8,6 +8,7 @@ import { FEEDBACK_KINDS, type FeedbackEntry } from "@/lib/feedback-labels";
 import { PASTE_EVENTS, PASTE_GROUPS, SOURCE_LABEL, pasteMetrics, statusLabel, type PasteMetric, type PasteRunRow } from "@/lib/paste-monitor-labels";
 import { INPUT_SHIFT, QUALITY_DROP, WEEKS, driftAlerts, inputDrifts, qualityTrends, type DriftAlert, type QualityTrend } from "@/lib/paste-drift";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
+import { OWN_PREFIX, OWN_SINCE } from "@/lib/track-own";
 import { FEW_TABS, TABS_SINCE, columnSum, countColumns, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
 // coverage 只有純計算、不碰 node，可以直接載入
 import { passCoverage } from "@/lib/monitor/coverage";
@@ -401,7 +402,11 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
   );
   // 每排一次行程平均打幾次外部服務：用「加了第一個地點」當作排了一次行程（成本模型要的數字）
   const calls = Object.keys(CALLS).reduce((t, k) => t + sum(`call:${k}`), 0);
-  const trips = sum("step:first_place");
+  // 呼叫次數含自己人（真的用掉配額），分母也要把自己人排的行程加回來，不然平均會虛高（規則 7.11）
+  const trips = sum("step:first_place") + sum(`${OWN_PREFIX}step:first_place`);
+  // 用表上的欄加總（選「今天」時表上有 7 天），才跟旁邊的合計是同一段時間
+  const ownHome = cols.reduce((t, c) => t + columnSum(src.counts, `${OWN_PREFIX}step:home`, c.idx), 0);
+  const hasOld = cols.some(c => c.idx.some(i => src.days[i] < OWN_SINCE));
   return (
     <div className="space-y-6">
       {header}
@@ -446,14 +451,14 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
       {rows("每一步的次數（含沒有分頁編號的舊紀錄）", [
         ...Object.entries(STEPS).map(([k, label], i) => ({ key: `step:${k}`, label: `${i + 1}. ${label}` })),
         { key: "step:result_sample", label: "（另計）看了沒改過的範例結果" },
-      ], "同一個分頁每步只算一次")}
+      ], `同一個分頁每步只算一次。另有 ${ownHome} 次開首頁是自己人（管理者、測試、預覽網址），沒算進來${hasOld ? `。${OWN_SINCE.slice(5).replace("-", "/")} 以前分不出自己人，全部算在內` : ""}`)}
       {rows("看到結果時排了幾個、幾天", [
         ...PLACE_BUCKETS.map(b => ({ key: `places:${b}`, label: `${b} 個項目` })),
         ...DAY_BUCKETS.map(b => ({ key: `days:${b}`, label: `${b} 天` })),
       ])}
       {rows("點了哪一種連結（T1、T3）", Object.entries(LINKS).map(([k, label]) => ({ key: `link:${k}`, label })))}
       {rows("外部服務呼叫次數（成本）", Object.entries(CALLS).map(([k, label]) => ({ key: `call:${k}`, label })),
-        trips ? `這段時間平均每排一次行程打 ${(calls / trips).toFixed(1)} 次（總呼叫 ${calls} ÷ 加了第一個地點 ${trips}）` : undefined)}
+        trips ? `這段時間平均每排一次行程打 ${(calls / trips).toFixed(1)} 次（總呼叫 ${calls} ÷ 加了第一個地點 ${trips}，兩個都含自己人）` : undefined)}
     </div>
   );
 }
