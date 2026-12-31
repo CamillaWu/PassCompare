@@ -1,7 +1,7 @@
 import type { Pass } from "../types/schema";
 
 /**
- * 「不能搭」「要另付費」的路線資料寫法（2026-12-30 重看 117 張盲讀時補的）。
+ * 「不能搭」「要另付費」的路線資料寫法（2026-12-30 重看 117 張盲讀時補的；日本以外 2026-12-31 用正式站實查後補）。
  *
  * 為什麼要有：引擎看排除項目時，是拿條款原名去比路線資料的「業者＋路線名」。
  * 日本通票多半讀英文條款（Limited Express、Keishin Line），路線資料 NAVITIME 回的卻是日文車名（はるか、京阪京津線），
@@ -18,7 +18,7 @@ import type { Pass } from "../types/schema";
 interface TermFix {
   /** 條款原本那一筆排除的名稱，補的字沿用它的種類、說明與引文。條款有寫、讀的時候漏掉的，改給 missing */
   base?: string;
-  missing?: Pick<NonNullable<Pass["transportCoverage"]>["exclusions"][number], "kind" | "note" | "evidence">;
+  missing?: Pick<NonNullable<Pass["transportCoverage"]>["exclusions"][number], "kind" | "note" | "evidence" | "fee">;
   terms: string[];
 }
 
@@ -49,7 +49,39 @@ const TOBU_OWN = ["けごん", "リバティ", "スペーシアX", "東武日光
 /** 栗橋～下今市只能搭直通特急；站清單分不出車種，用車種擋。下今市以後的急行也會一起擋掉，寧可少算 */
 const TOBU_LOCAL = ["東武日光線急行", "東武日光線区間急行", "東武日光線快速", "東武日光線区間快速"];
 
+/**
+ * 法國國鐵的長途車（TGV、Intercités）。Google 的路線名多半只有起訖站（「Paris - Lille」），看不出是 TGV，
+ * 但業者看得出來：長途車寫「SNCF Voyageurs」，跨國 TGV 寫「SNCF / SNCF / Deutsche Bahn」，區域車寫「TER 某某」（2026-12-31 實查）。
+ * 「SNCF /」連斜線一起比，才不會擋到只寫 SNCF 的區域車。有的 Intercités 只建議訂位，分不出來，一律照上限 €20 算
+ */
+const SNCF_LONG_DISTANCE: TermFix = { base: "TGV INOUI", terms: ["TGV", "SNCF Voyageurs", "SNCF /"] };
+/** Google 只寫 InterCity 的車名、不寫 IC。只列實際查到、確定是 InterCity 的；沒列到的會少算一次訂位費（€2.6） */
+const HU_INTERCITY: TermFix = { base: "Intercity", terms: ["NYÍRSÉG", "TOKAJ", "BÉKÉS", "NAPFÉNY", "TÓPART"] };
+/** Eurocity Direct 跟 Intercity Direct 在條款裡是同一條（ICD/ECD），Google 寫在路線名最後：「… ECD9500」 */
+const NL_DIRECT: TermFix = { base: "Intercity Direct", terms: ["ECD"] };
+/** 慕尼黑市區票：條款只寫地鐵、電車、公車、郊區火車。ICE、IC 也停 Pasing、München Ost，兩站都在市區站表上，不擋會算成免費 */
+const MUNICH_LONG_DISTANCE: TermFix = {
+  missing: { kind: "not_covered", note: "只含市區交通與區域火車，ICE、IC 等長途車不能搭", evidence: [{ sourceId: "mp", quote: "explore the city by metro, tram, bus and suburban train" }] },
+  terms: ["DB Fernverkehr"],
+};
+const forEach = (ids: string[], fixes: TermFix[]) => Object.fromEntries(ids.map(id => [id, fixes]));
+const numbered = (prefix: string, versions: (string | number)[]) => versions.map(v => `${prefix}${v}`);
+
 const FIXES: Record<string, TermFix[]> = {
+  // ---- 日本以外（2026-12-31 用正式站查歐洲、韓國、香港的實際回傳）。首爾、釜山、維也納、布達佩斯、巴塞隆納的寫法本來就對得上，不用補 ----
+  // Google 的路線名是中文；羅湖、落馬洲不能到，是看車站不是看車名，寫在 geo-scopes.ts
+  pass_TRN_HKG_MTRDAY: [{ base: "Airport Express", terms: ["機場快綫"] }],
+  // 機場巴士的路線名是起訖站（「VENEZIA - Aeroporto MARCO POLO」），沒有 AEROBUS 這個字
+  ...forEach(numbered("pass_TRN_VCE_", ["1D", "2D", "3D", "7D"]), [{ base: "AEROBUS", terms: ["Aeroporto"] }]),
+  ...forEach(["pass_TRN_MUC_MVVDAY", "pass_TRN_MUC_MVVWEEK", ...numbered("pass_TRN_MUC_MC", [1, 2, 3, 4, 5]), ...numbered("pass_ATT_MUC_CP", [1, 2, 3, 4, 5])], [MUNICH_LONG_DISTANCE]),
+  // 布拉格遊客通票含機場快線，不在這裡
+  ...forEach(["pass_TRN_PRG_PID24", "pass_TRN_PRG_PID72"], [{ base: "Airport express AE", terms: ["Airport Express"] }]),
+  ...forEach(numbered("pass_RAIL_IR_FR", [3, 4, 5, 6, 7, 8]), [SNCF_LONG_DISTANCE]),
+  ...forEach(numbered("pass_RAIL_IR_HU", [3, 4, 5, 6, 8]), [HU_INTERCITY]),
+  ...forEach(numbered("pass_RAIL_IR_BNL", [3, 4, 5, 6, 8]), [NL_DIRECT]),
+  // GPX＝GoldenPass Express 的代號。匈牙利的 InterCity 不能沿用全歐票那筆 Intercity：那是義大利、西班牙的 €6.5，匈牙利是 €2.6
+  ...forEach(numbered("pass_RAIL_IR_GL", ["4", "5", "7", "15C"]), [SNCF_LONG_DISTANCE, NL_DIRECT, { base: "Golden Pass", terms: ["GPX"] },
+    { missing: { kind: "surcharge", fee: 2.6, note: "匈牙利 InterCity 必須訂位，二等 €1.70～2.60（照上限算）", evidence: [{ sourceId: "ir_fees", quote: "Intercity (IC)\n2nd class: €1,70 – €2,60\n1st class: €3 – €5\nReservation mandatory" }] }, terms: HU_INTERCITY.terms }]),
   ...Object.fromEntries(["pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10"].map(id => [id, [
     { base: "Tobu limited express trains that both begin and end at Tobu Railway stations", terms: TOBU_OWN },
   ]])),
