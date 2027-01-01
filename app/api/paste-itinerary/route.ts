@@ -9,7 +9,7 @@ import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/multi-region";
 import { findRegion } from "@/lib/regions";
 import { isLinkOnly } from "@/lib/paste/link";
-import { ADMIN_COOKIE, gsearchTake, checkPaste, isAdmin, pasteRemaining, personKey, recordPaste, refundPaste } from "@/lib/limits";
+import { ADMIN_COOKIE, gsearchTake, isAdmin, pasteRemaining, personKey, refundPaste, reservePaste } from "@/lib/limits";
 import { charBucket, recordPasteRun, type PasteRun, type PasteSource } from "@/lib/paste-monitor";
 import type { PasteResult } from "@/lib/paste/place";
 
@@ -85,7 +85,8 @@ export async function POST(request: Request) {
 
   const person = personKey(request.headers);
   let limit;
-  try { limit = await checkPaste(person, admin); }
+  // 先佔一次再讀（同時送很多份也不會超過上限）；AI 出錯或後面失敗再退回
+  try { limit = await reservePaste(person, admin); }
   catch { fail("store_unavailable"); return NextResponse.json({ status: "error", message: "暫時不能讀行程，請稍後再試" }); }
   if (!limit.ok) {
     logUsage({ status: `limit_${limit.which}`, chars: [...pasted].length, ...fileLog });
@@ -97,6 +98,7 @@ export async function POST(request: Request) {
   const length = [...text].length;
   // 超過不截斷，告訴使用者字數（資安第 6 條：截斷會默默少掉後面幾天）
   if (length > MAX_CHARS) {
+    await refundPaste(person, limit.day).catch(() => undefined);
     monitor("too_long", length);
     return NextResponse.json({ status: "too_long", length, max: MAX_CHARS });
   }
@@ -107,14 +109,15 @@ export async function POST(request: Request) {
   try {
     read = await readItinerary(text, files);
   } catch (e) {
-    // Gemini 出錯不算次數
+    // Gemini 出錯不算次數：把讀之前先佔的那次退回去
+    await refundPaste(person, limit.day).catch(() => undefined);
     fail("gemini_error");
     logUsage({ status: "gemini_error", chars: length, ...fileLog, error: e instanceof GeminiError ? e.message : "unknown" });
     monitor("gemini_error", length, { keyTier: keyTier(), prompt: promptVersion(files.length > 0) });
     return NextResponse.json({ status: "error", message: "讀行程的服務暫時沒有回應，這次不算次數，請稍後再試" });
   }
-  // 記次數失敗（Upstash 出錯）就當作沒記，後面也不退
-  const recordedDay = await recordPaste(person).catch(() => undefined);
+  // 次數在讀之前就佔好了（reservePaste），這裡只記是哪一天佔的，後面失敗照這天退
+  const recordedDay: string | undefined = limit.day;
   const remaining = Math.max(0, limit.remaining - 1);
   /** Gemini 讀完、後面失敗時退回這次（2026-12-07 Camilla 選甲）。回傳退回後的剩餘次數給畫面 */
   const refund = async () => {
