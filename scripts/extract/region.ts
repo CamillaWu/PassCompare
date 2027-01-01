@@ -424,8 +424,64 @@ async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): P
   return out;
 }
 
+export interface Operator { name: string; domain?: string; category?: string; [k: string]: any }
+
+const COMPANY_WORDS = /(株式会社|有限会社|合同会社|(?:一般|公益)?(?:社団法人|財団法人)|股份有限公司|有限公司|주식회사|\b(?:gmbh|co|kg|ag|ltd|limited|inc|corp|llc|plc|s\.?a|s\.?p\.?a|s\.?r\.?l)\b\.?)/g;
+// 縣市政府的括號裡寫的是「管哪個設施」，不同設施的票不一樣，不能當成同一家
+const GOVERNMENT = /([都道府県縣市区區町村]|^(stadt|land|gemeinde|city of|ville de|comune di)\b.*)$/;
+
+/** 比對用的名稱：去掉公司種類、括號裡的別名、空白和標點。整個名字都在括號裡之類的怪名字，退回原名 */
+export function operatorNameKey(name: string): string {
+  const full = (name ?? "").normalize("NFKC").toLowerCase();
+  const bare = full.replace(/\([^()]*\)/g, " ").replace(COMPANY_WORDS, " ").trim();
+  const squash = (t: string) => t.replace(/[\s\p{P}\p{S}]/gu, "");
+  return GOVERNMENT.test(bare) ? squash(full) : squash(bare) || squash(full);
+}
+
+/**
+ * 同一家只留一個（規則 8.26）：網域一樣，或去掉公司種類和括號後名稱一樣。
+ * 例外：括號裡寫的不同、官網也不同，是同一家公司的不同部門（例：鐵路公司的遊船），票不一樣，兩個都留。
+ * 為什麼不只比網域：8 類分開問，AI 每次寫的網域、公司種類不同（沖繩考試時同一家巴士佔了 3 個名額，
+ * 把 JTB 擠出 60 家）。留先出現的那個，它沒寫網域就拿後面那個的來補，逐家查時才有官網可以優先看
+ */
+export function dedupeOperators<T extends Operator>(ops: T[]): T[] {
+  const site = (o: Operator) => (o.domain ?? "").toLowerCase().replace(/^www\./, "");
+  const note = (o: Operator) => ((o.name ?? "").normalize("NFKC").match(/\([^()]*\)/g) ?? []).join("").toLowerCase();
+  // 每家記下合併過的所有寫法，後面的跟任何一個寫法對上都算
+  const groups: { kept: T; seen: T[] }[] = [];
+  const same = (a: T, b: T) => {
+    if (site(a) && site(a) === site(b)) return true;
+    if (!operatorNameKey(a.name) || operatorNameKey(a.name) !== operatorNameKey(b.name)) return false;
+    return !(site(a) && site(b) && note(a) !== note(b));
+  };
+  for (const o of ops) {
+    if (!site(o) && !operatorNameKey(o.name)) continue;
+    const g = groups.find(g => g.seen.some(x => same(x, o)));
+    if (!g) { groups.push({ kept: { ...o }, seen: [o] }); continue; }
+    g.seen.push(o);
+    if (!g.kept.domain && o.domain) g.kept.domain = o.domain;
+  }
+  return groups.map(g => g.kept);
+}
+
+/**
+ * 超過上限時怎麼挑（2026-12-16 Camilla 問「怎麼保證前 60 家有包含主要熱門的票」）：原本照清單順序切，
+ * 清單是照類別排的，會把纜車、觀光巴士、全國火車通票整類切掉。改成：第 1～4 類（鐵路、交通、機場、觀光局）先挑，
+ * 奧地利 10 個主要系列都出自這四類；第 5～8 類各類輪流挑，每類都有名額。熱門的套票另外有售票平台那步兜底。
+ * 第 1～4 類自己就超過上限時也輪流挑（2026-12-27）：全國範圍單位多，照順序切會把排最後的觀光局（城市卡）整類切掉
+ */
+export function pickOperators<T extends Operator>(ops: T[], maxOps: number): { picked: T[]; dropped: T[] } {
+  if (ops.length <= maxOps) return { picked: ops, dropped: [] };
+  const byKind = (cs: number[]) => cs.map(c => ops.filter(o => Number(o.category) === c));
+  const picked: T[] = [];
+  for (const lists of [byKind([1, 2, 3, 4]), byKind([5, 6, 7, 8])])
+    for (let r = 0; picked.length < maxOps && lists.some(l => l.length > r); r++)
+      for (const l of lists) if (l[r] && picked.length < maxOps) picked.push(l[r]);
+  return { picked, dropped: ops.filter(o => !picked.includes(o)) };
+}
+
 /** 乙的三步。一步失敗（例如超過花費上限）不整批丟掉：失敗的請求記成空回答，報告會寫出來 */
-async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[]; operators: any[]; dropped: any[] }> {
+async function operatorCalls(q: string, maxOps: number, preset?: { operators: any[]; dropped: any[] }): Promise<{ calls: any[]; operators: any[]; dropped: any[] }> {
   const ask = (text: string, maxSearches: number) => callAI([{ role: "user", parts: [{ text }] }], { search: maxSearches > 0, maxSearches })
     .catch((e: any) => ({ text: "", usage: e.usage ?? null, error: String(e.message ?? e), grounding: {} } as any));
   const parse = (t: string): any => { try { return JSON.parse(t.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { return null; } };
@@ -436,6 +492,10 @@ async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[];
     console.log("  有一題回答不是完整的 JSON，再問一次");
     return ask(text, maxSearches);
   };
+  if (preset) {
+    console.log(`  用存好的營運商名單 ${preset.operators.length} 家，不重列`);
+    return searchOperators([], preset.operators, preset.dropped);
+  }
   const kinds = OPERATOR_KINDS.split("\n");
   const firsts = await pool(kinds, 4, k => askJson(operatorListPrompt(q, k), 0));
   let operators: any[] = firsts.flatMap((r, i) => {
@@ -447,33 +507,24 @@ async function operatorCalls(q: string, maxOps: number): Promise<{ calls: any[];
   const before = operators.length;
   operators = operators.filter(o => o.issues_passes !== "no");
   console.log(`  清單 ${before} 家，去掉只賣單次票的剩 ${operators.length} 家`);
-  // 同一家可能出現在兩類（例：國鐵也賣機場快線）：用網域或名稱去重
-  const seen = new Set<string>();
-  operators = operators.filter(o => { const k = (o.domain || o.name || "").toLowerCase().replace(/^www\./, ""); if (!k || seen.has(k)) return false; seen.add(k); return true; });
-  // 超過上限時怎麼挑（2026-12-16 Camilla 問「怎麼保證前 60 家有包含主要熱門的票」）：原本照清單順序切，
-  // 清單是照類別排的，會把纜車、觀光巴士、全國火車通票整類切掉。改成：第 1～4 類（鐵路、交通、機場、觀光局）全留，
-  // 奧地利 10 個主要系列都出自這四類；第 5～8 類各類輪流挑，每類都有名額。熱門的套票另外有售票平台那步兜底。
+  const unique = dedupeOperators(operators);
+  console.log(`  同一家重複的合併後剩 ${unique.length} 家`);
   // 被切掉的寫進紀錄，報告看得到漏查了誰
-  let dropped: any[] = [];
-  if (operators.length > maxOps) {
-    const byKind = (cs: number[]) => cs.map(c => operators.filter(o => Number(o.category) === c));
-    const picked: any[] = [];
-    // 第 1～4 類自己就超過上限時也輪流挑（2026-12-27）：全國範圍單位多，照順序切會把排最後的觀光局（城市卡）整類切掉
-    for (const lists of [byKind([1, 2, 3, 4]), byKind([5, 6, 7, 8])])
-      for (let r = 0; picked.length < maxOps && lists.some(l => l.length > r); r++)
-        for (const l of lists) if (l[r] && picked.length < maxOps) picked.push(l[r]);
-    dropped = operators.filter(o => !picked.includes(o));
-    console.log(`  ⚠️ 營運商 ${operators.length} 家，只查 ${maxOps} 家（--max-operators 可調）；沒查的 ${dropped.length} 家寫在紀錄 droppedOperators`);
-    operators = picked;
-  }
+  const { picked, dropped } = pickOperators(unique, maxOps);
+  if (dropped.length) console.log(`  ⚠️ 營運商 ${unique.length} 家，只查 ${maxOps} 家（--max-operators 可調）；沒查的 ${dropped.length} 家寫在紀錄 droppedOperators`);
+  operators = picked;
   console.log(`  營運商 ${operators.length} 家：${operators.map((o: any) => `${o.name}（${o.category}）`).join("、")}`);
   // --list-only：只跑第一步，先看營運商清單齊不齊再決定要不要花錢跑完（每家一個請求）
   if (process.argv.includes("--list-only")) return { calls: firsts, operators, dropped };
-  const groups: any[][] = [];
-  for (let k = 0; k < operators.length; k += 3) groups.push(operators.slice(k, k + 3));
-  const perOp = await pool(groups, 4, g => askJson(operatorPassPrompt(q, g), 5));
-  const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => askJson(platformPassPrompt(q, pl), 5));
-  return { calls: [...firsts, ...perOp, ...plats], operators, dropped };
+  return searchOperators(firsts, operators, dropped);
+
+  async function searchOperators(firsts: any[], operators: any[], dropped: any[]) {
+    const groups: any[][] = [];
+    for (let k = 0; k < operators.length; k += 3) groups.push(operators.slice(k, k + 3));
+    const perOp = await pool(groups, 4, g => askJson(operatorPassPrompt(q, g), 5));
+    const plats = await pool(PLATFORMS_V2.filter(pl => !pl.onlyIf || pl.onlyIf.test(q)), 4, pl => askJson(platformPassPrompt(q, pl), 5));
+    return { calls: [...firsts, ...perOp, ...plats], operators, dropped };
+  }
 }
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
@@ -501,6 +552,12 @@ function familyOf(p: any, families: Family[]): Family | null {
   return families.find(f => f.match.every(re => re.test(s))) ?? null;
 }
 
+function savedList(batch: string, tag: string): { operators: any[]; dropped: any[] } {
+  const j = JSON.parse(readFileSync(join(ROOT, ".search-runs", batch, `${tag}.json`), "utf8"));
+  if (!j.operators?.length) throw new Error(`批次 ${batch} 沒有營運商名單`);
+  return { operators: j.operators, dropped: j.droppedOperators ?? [] };
+}
+
 async function main() {
   requireEnv();
   const key = process.argv.slice(2).find(a => !a.startsWith("--")) ?? "";
@@ -512,6 +569,8 @@ async function main() {
   const split = process.argv.includes("--split") && !split3;
   const withPlatforms = process.argv.includes("--platforms");
   const byOperator = process.argv.includes("--operators");
+  // --operators-from=<批次>：用 --list-only 那批看過的名單接著查。重列一次名單會不一樣，先看名單就沒意義了
+  const listFrom = process.argv.find(a => a.startsWith("--operators-from="))?.split("=")[1];
   const maxOps = Number(process.argv.find(a => a.startsWith("--max-operators="))?.split("=")[1] ?? 60);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const runName = `region-${key}${byOperator ? "-operators" : ""}${split3 ? "-split3" : split ? "-split" : ""}${withPlatforms ? "-platforms" : ""}-${stamp}`;
@@ -539,7 +598,7 @@ async function main() {
     let operators: any[] = old?.operators ?? [];
     let droppedOperators: any[] = old?.droppedOperators ?? [];
     const calls: any[] = old ? (old.calls ?? [{ text: old.raw, usage: old.usage, grounding: { webSearchQueries: old.queries, groundingChunks: [] } }])
-      : byOperator ? await operatorCalls(region.query, maxOps).then(r => { operators = r.operators; droppedOperators = r.dropped; return r.calls; })
+      : byOperator ? await operatorCalls(region.query, maxOps, listFrom ? savedList(listFrom, `${key}-${n}`) : undefined).then(r => { operators = r.operators; droppedOperators = r.dropped; return r.calls; })
       // 經過 callAI 而不是直接叫 Gemini（2026-12-16 Camilla 選：奧地利 ① 改用 Claude 跑，因為 Gemini 付費額度暫停）。
       // 預設仍是 Gemini；加 --provider=claude 才換。換了模型分數就不能直接跟沖繩、東京比，報告標題會寫出用哪家
       : await Promise.all(prompts.map(t => callAI([{ role: "user", parts: [{ text: t }] }], { search: true })));
