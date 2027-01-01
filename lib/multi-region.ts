@@ -82,6 +82,11 @@ function mergeData(list: SearchResults[]): SearchResults {
   const first = list[0];
   if (list.length === 1) return first;
   const seen = new Set<string>();
+  // 地區資訊只留第一包，其他國家另外記（v3.48 決定 167）：起訖點在這一段的任何一國都算國內，車錢才不會漏算
+  const others = new Map<string, string>();
+  for (const { locationInfo: l } of list.slice(1)) {
+    if (l.countryCode && l.countryCode !== first.locationInfo.countryCode) others.set(l.countryCode, l.countryName);
+  }
   return {
     ...first,
     meta: {
@@ -89,7 +94,8 @@ function mergeData(list: SearchResults[]): SearchResults {
       source_count: list.reduce((n, d) => n + (d.meta.source_count ?? 0), 0),
       flags: [...new Set(list.flatMap(d => d.meta.flags ?? []))],
     },
-    locationInfo: { ...first.locationInfo, cityName: list.map(d => d.locationInfo.cityName).join("・") },
+    locationInfo: { ...first.locationInfo, cityName: list.map(d => d.locationInfo.cityName).join("・"),
+      ...(others.size ? { otherCountries: [...others].map(([code, name]) => ({ code, name })) } : {}) },
     attractions: list.flatMap(d => d.attractions),
     passes: list.flatMap(d => d.passes).filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true))),
     cities: list.flatMap(d => d.cities),
