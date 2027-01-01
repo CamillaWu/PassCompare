@@ -66,6 +66,7 @@ import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
 import { buildPrompt as buildTermsPrompt } from "./extract/lib";
 import { findPromptText } from "./extract/region";
+import { checkStale, stalePrompt, verdict as pageVerdict } from "./extract/region-pages";
 import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type PromptExam } from "./prompt-exams";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
@@ -5298,6 +5299,43 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("讀行程的版本是文字版、附檔版兩份一起看", now.paste === `${promptVersion(false)}/${promptVersion(true)}`);
     for (const s of allStatus()) check(`${s.exam.name}：現在的提示詞考過，或寫了這一版先上線的原因`, s.state !== "changed", `\n      ${s.lines.join("\n      ")}`);
   }
+
+  console.log("\n自動找票：另外搜一次是不是停售了，原句對得上才算（2027-01-01 決定 161）［規則 8.32］");
+  {
+    // 假網頁：不上網就能考程式怎麼核對。內容是編的，不是考題裡的票
+    const pages: Record<string, { text: string; error?: string; finalUrl?: string }> = {
+      "https://city.example/news": { text: "Seit 1. März 2026 wird das Seepass-Ticket\n nicht mehr verkauft. Bitte nutzen Sie die Tageskarte." },
+      "https://blocked.example/a": { text: "", error: "擋自動抓取（403）" },
+      "https://go.example/r": { text: "The Lake Pass is no longer sold anywhere.", finalUrl: "https://someone.blogspot.com/lake" },
+    };
+    const opened: string[] = [];
+    const get = async (u: string) => { opened.push(u); return pages[u] ?? { text: "", error: "抓不到內容" }; };
+    const ask = (discontinued: string, ...evidence: [string, string][]) => checkStale({ discontinued, evidence: evidence.map(([url, quote]) => ({ url, quote })) }, get);
+    const q = "wird das Seepass-Ticket nicht mehr verkauft";
+    const buy = { usable: true, ended: "", nameHit: 1, kind: "其他網站" as const, status: "200" };
+    const none = { ...buy, usable: false, nameHit: 0 };
+
+    const ok = await ask("yes", ["https://city.example/news", q]);
+    check("停售公告的原句真的在網頁上（換行不算差別）：算證據", ok.verified && ok.evidence[0].verified, JSON.stringify(ok));
+    check("有證據、代理商還有購買頁：有衝突，不當成能買", pageVerdict([buy], ok.verified) === "有衝突");
+    check("有證據、找不到購買頁：可能停售", pageVerdict([none], ok.verified) === "可能停售");
+    const made = await ask("yes", ["https://city.example/news", "Das Seepass-Ticket wurde eingestellt"]);
+    check("AI 編的原句，網頁上沒有：不算證據，但記下 AI 說過停售", made.claimed && !made.verified && made.evidence[0].why === "原句對不上", JSON.stringify(made));
+    check("沒有證據、有購買頁：照舊可用（真票不會被誤藏）", pageVerdict([buy], made.verified) === "可用");
+    const blk = await ask("yes", ["https://blocked.example/a", q]);
+    check("網頁打不開：不算證據，寫出原因", !blk.verified && blk.evidence[0].why.includes("403"));
+    check("兩筆根據，第一筆打不開、第二筆對得上：算證據", (await ask("yes", ["https://blocked.example/a", q], ["https://city.example/news", q])).verified);
+    opened.length = 0;
+    const blog = await ask("yes", ["https://someone.pixnet.net/blog/1", q]);
+    check("部落格：不當證據，也不去打開", !blog.verified && opened.length === 0);
+    check("轉址後才落到部落格：也不算", !(await ask("yes", ["https://go.example/r", "The Lake Pass is no longer sold"])).verified);
+    check("原句太短（到處都對得上）：不算", !(await ask("yes", ["https://city.example/news", "nicht"])).verified);
+    check("AI 說 no 或 unclear：就算附了根據也不算停售", !(await ask("no", ["https://city.example/news", q])).verified && !(await ask("unclear", ["https://city.example/news", q])).verified);
+    check("AI 的回答壞掉（不是 JSON）：當成沒查到，不會當掉", !(await checkStale(null, get)).verified);
+    check("問法寫明別的天數、單一平台、季節都不算停售", ["別的天數", "某一家平台", "季節還沒到"].every(w => stalePrompt("甲票", "乙公司", "丙地").includes(w)));
+    check("問法沒寫到考題裡的票，不能洩題", !/wien|go ?city|wakuwaku|那霸|那覇|vienna/i.test(stalePrompt("甲票", "乙公司", "丙地")));
+  }
+
 
   console.log("\n背景讀取每張票鎖在自己的官網網域（2026-12-22）［規則 8.7］");
   {
