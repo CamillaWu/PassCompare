@@ -13,13 +13,14 @@ import { PassSchema, type Pass } from "../../types/schema";
  *   - 不加（只有第 2 次、沒確認）：業者：Wengernalp Railway (WAB)｜鐵路｜車站清單 3 站（完整）：Lauter
  *   - 不加（只有第 2 次、沒確認）：業者：The Lauterbrunnen-Mürren Rail & Cableway (BLM)｜
  *   - 起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）
- *   - 同系列「Jungfrau Travel Pass 3 days」的規則，價格 330、效期照官網價格表（pipeline 設定，2026-12-09 Camilla 選甲：同一頁只差天數與價格，不重讀）
+ *   - 售價與查詢日期：官網 2026-12-13 起的新價目（舊價 210），範圍與排除的路線跟 2026-12-09 存的原文一樣
+ *   - 同系列「Jungfrau Travel Pass 3 days」的規則，價格 355、效期照官網價格表（pipeline 設定，2026-12-09 Camilla 選甲：同一頁只差天數與價格，不重讀）
  */
 export const JUNGFRAU_TRAVEL_PASS_8: Pass = PassSchema.parse({
   "id": "pass_TRN_CHE_JTP8",
   "name": "8 天",
   "category": "transport",
-  "price": 330,
+  "price": 355,
   "validity": {
     "type": "consecutive_days",
     "days": 8
@@ -202,7 +203,7 @@ export const JUNGFRAU_TRAVEL_PASS_8: Pass = PassSchema.parse({
           ]
         },
         "certainty": "unclear",
-        "certaintyNote": "程式檢查或 AI 核對沒通過：檔案明確列出「Bernese Oberland Railway (BOB) Interlaken Ost - Lauterbrunnen Interlaken Ost - Grindelwald」。",
+        "certaintyNote": "官網沒寫清楚能不能搭，搭之前請先確認",
         "evidence": [
           {
             "sourceId": "jb_jtp",
@@ -228,7 +229,7 @@ export const JUNGFRAU_TRAVEL_PASS_8: Pass = PassSchema.parse({
           ]
         },
         "certainty": "unclear",
-        "certaintyNote": "程式檢查或 AI 核對沒通過：檔案明確列出「Wengernalp Railway (WAB) Lauterbrunnen - Kleine Scheidegg - Grindelwald」。",
+        "certaintyNote": "官網沒寫清楚能不能搭，搭之前請先確認",
         "evidence": [
           {
             "sourceId": "jb_jtp",
@@ -258,7 +259,7 @@ export const JUNGFRAU_TRAVEL_PASS_8: Pass = PassSchema.parse({
           ]
         },
         "certainty": "unclear",
-        "certaintyNote": "程式檢查或 AI 核對沒通過：檔案明確列出「The Lauterbrunnen-Mürren Rail & Cableway (BLM) Lauterbrunnen - Grütschalp Grütschalp - Winteregg - Mürren」。",
+        "certaintyNote": "官網沒寫清楚能不能搭，搭之前請先確認",
         "evidence": [
           {
             "sourceId": "jb_jtp",
@@ -408,6 +409,20 @@ export const JUNGFRAU_TRAVEL_PASS_8: Pass = PassSchema.parse({
       }
     ]
   },
+  "makerNotes": [
+    {
+      "field": "transportCoverage.rules.certaintyNote",
+      "text": "程式檢查或 AI 核對沒通過：檔案明確列出「Bernese Oberland Railway (BOB) Interlaken Ost - Lauterbrunnen Interlaken Ost - Grindelwald」。"
+    },
+    {
+      "field": "transportCoverage.rules.certaintyNote",
+      "text": "程式檢查或 AI 核對沒通過：檔案明確列出「Wengernalp Railway (WAB) Lauterbrunnen - Kleine Scheidegg - Grindelwald」。"
+    },
+    {
+      "field": "transportCoverage.rules.certaintyNote",
+      "text": "程式檢查或 AI 核對沒通過：檔案明確列出「The Lauterbrunnen-Mürren Rail & Cableway (BLM) Lauterbrunnen - Grütschalp Grütschalp - Winteregg - Mürren」。"
+    }
+  ],
   "purchaseChannels": [
     {
       "kind": "official_site",
@@ -430,7 +445,7 @@ export const JUNGFRAU_TRAVEL_PASS_8: Pass = PassSchema.parse({
   "provenance": {
     "source_name": "Jungfrau Travel Pass（少女峰鐵路官網）",
     "source_url": "https://www.jungfrau.ch/en-gb/jungfrau-travel-pass/",
-    "fetched_at": "2026-12-09T11:30:00Z",
+    "fetched_at": "2027-01-01T09:00:00Z",
     "is_official": true
   },
   "sources": [
@@ -439,7 +454,7 @@ export const JUNGFRAU_TRAVEL_PASS_8: Pass = PassSchema.parse({
       "tier": "terms",
       "name": "Jungfrau Travel Pass（少女峰鐵路官網）",
       "url": "https://www.jungfrau.ch/en-gb/jungfrau-travel-pass/",
-      "fetched_at": "2026-12-09T11:30:00Z"
+      "fetched_at": "2027-01-01T09:00:00Z"
     }
   ],
   "flags": [],
@@ -452,7 +467,7 @@ export const JUNGFRAU_TRAVEL_PASS_8: Pass = PassSchema.parse({
   "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 8 天任搭；少女峰頂要另買特價連接票。",
   "review": {
     "model": "gemini-3.8-flash",
-    "checkedAt": "2026-12-09T12:25:55.042Z",
+    "checkedAt": "2026-12-09T11:29:47.000Z",
     "method": "autocheck+ai_verify"
   }
 });

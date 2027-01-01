@@ -6,7 +6,8 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish bcn_essential_120h 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-bcn_essential_120h-2026-12-09T19-50-18；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
-
+ *   - 效期：2026-12-10 Camilla 選甲：卡片用到當年年底，2027 年價格公布才更新；2027-01-01 官網已換新價，條款照舊寫「用到當年年底」
+ *   - 售價與查詢日期：官網 2027-01-01 的原價（跟舊價一樣），其他條款跟 2026-12-09 存的原文一樣
  */
 export const BARCELONA_CARD_ESSENTIAL_120H: Pass = PassSchema.parse({
   "id": "pass_ATT_BCN_BCE120",
@@ -16,7 +17,7 @@ export const BARCELONA_CARD_ESSENTIAL_120H: Pass = PassSchema.parse({
   "validity": {
     "type": "calendar_days",
     "days": 5,
-    "lastDate": "2026-12-31"
+    "lastDate": "2027-12-31"
   },
   "startTrigger": "first_use",
   "coverage": [
@@ -1263,7 +1264,7 @@ export const BARCELONA_CARD_ESSENTIAL_120H: Pass = PassSchema.parse({
   "provenance": {
     "source_name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
     "source_url": "https://thisisbarcelona.com/tickets/barcelona-card",
-    "fetched_at": "2026-12-10T00:00:00Z",
+    "fetched_at": "2027-01-01T09:00:00Z",
     "is_official": true
   },
   "sources": [
@@ -1272,7 +1273,7 @@ export const BARCELONA_CARD_ESSENTIAL_120H: Pass = PassSchema.parse({
       "tier": "terms",
       "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
       "url": "https://thisisbarcelona.com/tickets/barcelona-card",
-      "fetched_at": "2026-12-10T00:00:00Z"
+      "fetched_at": "2027-01-01T09:00:00Z"
     }
   ],
   "flags": [],
@@ -1282,10 +1283,10 @@ export const BARCELONA_CARD_ESSENTIAL_120H: Pass = PassSchema.parse({
       "巴塞隆納"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 5 個日曆天。目前只賣到 2026-12-31。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 5 個日曆天。要在 2027-12-31 前用完。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-15T19:32:05.814Z",
+    "checkedAt": "2026-12-15T19:34:07.000Z",
     "method": "autocheck+session_read"
   }
 });
