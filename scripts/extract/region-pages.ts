@@ -55,7 +55,7 @@ type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台
   alt?: Alternative;
   /** 是哪一種官方單位的頁面，空字串是不是官方（規則 8.38）。沒有這一格＝這次沒檢查（--dry） */
   official?: Official;
-  /** 頁面上有這張票，但不是官方頁，或是其他單位的頁沒寫價格，所以不算 */
+  /** 頁面上有這張票，但不是官方頁，或看不出還在不在賣（規則 8.38），所以不算 */
   unofficial?: boolean;
   /** 從官網首頁往下找到的 */
   walked?: boolean;
@@ -375,7 +375,7 @@ export function verdict(cs: Pick<Check, "usable" | "ended" | "nameHit" | "kind" 
   if (firstEnded) return "可能停售";
   // 停售的證據不採部落格平台（2026-12-02 Camilla 選甲：部落格、論壇只當線索；程式分不出官方與新聞，只能排除部落格名單）
   if (cs.some(c => c.ended && c.nameHit >= 0.6 && c.kind !== "不採用")) return "可能停售";
-  // 只在代理商或旅遊網站看到（規則 8.38）：不能說找不到，也不能當成能買
+  // 只在代理商或旅遊網站看到，或官方頁看不出還在不在賣（規則 8.38）：不能說找不到，也不能當成能買
   if (cs.some(c => c.unofficial)) return "無法確認";
   if (cs.some(c => c.status.startsWith("擋") || c.status.startsWith("打不開"))) return "無法確認";
   return "找不到頁面";
@@ -521,7 +521,7 @@ async function findAlternative(t: { name: string; issuer: string }, region: stri
     delete c._text; delete c._links;
     c.alt = a;
     const shown = c.usable;
-    c.usable = a.role === "發行單位" ? c.usable && !refuse(c.finalUrl ?? c.url, blocked) : alternativeOk(c, blocked);
+    c.usable = a.role === "發行單位" ? officialOk(c, "issuer") && !refuse(c.finalUrl ?? c.url, blocked) : alternativeOk(c, blocked);
     c.unofficial = shown && !c.usable;
     checks.push(c);
   }

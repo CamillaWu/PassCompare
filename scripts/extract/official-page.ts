@@ -56,9 +56,13 @@ export function officialOf(url: string, finalUrl: string | undefined, listed: Li
   return role;
 }
 
-/** 通過原本檢查的頁面，能不能讓票變成「可用」。發行單位自己的頁沒價格也算（官網常把價格做成圖片），其他單位的可能是舊介紹，一定要有價格 */
-export const officialOk = (c: { usable: boolean; price: boolean; url: string; finalUrl?: string }, role: Official) =>
-  c.usable && (role === "issuer" || (!!role && c.price && !refuse(c.finalUrl ?? c.url, [])));
+/**
+ * 通過原本檢查的頁面，能不能讓票變成「可用」。其他單位的可能是舊介紹，一定要有價格。
+ * 發行單位自己的頁，價格或「販售中」要有一個（決定 171，2027-01-01 Camilla 選甲）：停售的 KANSAI THRU PASS 還留在發行單位的票券頁上，
+ * 沒有價格、也看不出還在不在賣，以前這樣就過關。有些官網沒把價格寫成文字，所以寫明販售中也算
+ */
+export const officialOk = (c: { usable: boolean; price: boolean; url: string; finalUrl?: string; ai?: { status: string; verified: { status: boolean } } }, role: Official) =>
+  c.usable && ((role === "issuer" && (c.price || (c.ai?.status === "on_sale" && c.ai.verified.status))) || (!!role && role !== "issuer" && c.price && !refuse(c.finalUrl ?? c.url, [])));
 
 /** 官網裡可能通往票券頁的連結文字。pass 要是完整的字，不然 password、passenger 都會中 */
 const TICKET_WORD = /きっぷ|切符|乗車券|フリーパス|周遊券|一日券|1日券|チケット|票券|車票|票價|套票|優惠票|승차권|이용권|티켓|패스|요금|\b(tickets?|pass(es)?|fares?|tarif\w*|titres?|billets?|bigliett[oi]|biglietteria|bilhetes?|bilheteira|entradas?|abonos?|tarjetas?|fahrkarten?|fahrscheine?|tageskarten?|kaartjes|jízdenky|jegyek|bilety)\b/i;
