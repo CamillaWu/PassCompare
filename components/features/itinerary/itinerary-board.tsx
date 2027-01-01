@@ -590,7 +590,8 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
     >
       {/* 路線上的一站（決定 117、118）。手機底色不透明會蓋住整天那條線，所以自己再畫一段，左滑時線也跟著卡片走；電腦版底色透明，看得到後面那條 */}
       <span aria-hidden className="absolute -bottom-1 -top-1 left-[13px] border-l-2 border-dashed border-slate-300 lg:hidden" />
-      <span aria-hidden className="relative mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full bg-primary" />
+      {/* 景點的圓點 10px（2027-01-02 Camilla：14px 有點大顆，調成深橘後更明顯）。左右各留 2px，中心才會跟虛線、起訖點的空心圓對齊 */}
+      <span aria-hidden className="relative mx-0.5 mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />
       {/* 拖曳把手放在最右邊，左邊留給路線。桌機按住就拖；手機要長按（TouchSensor 的 delay），不然一碰就搶走捲動 */}
       <div {...attributes} {...listeners} className="tap cursor-grab active:cursor-grabbing p-2 -m-1 order-last lg:p-1 lg:m-0 text-slate-500 hover:text-slate-700 transition-colors" style={{ touchAction: "manipulation" }} aria-label="按住拖曳排序">
          <GripVertical className="w-4 h-4" />
