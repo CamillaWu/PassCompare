@@ -34,7 +34,7 @@ import { blockedPasses, passRides } from "@/lib/recommend/pass-rides";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { coldTabs, currentPrices, dayRangeText, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
-import { swapRetiredDays, swapRetiredItems } from "@/lib/itinerary/retired-tickets";
+import { swapNoteLines, swapRetired, type SwapNote } from "@/lib/itinerary/retired-tickets";
 import { stayLookup } from "@/lib/itinerary/stay";
 import { encodeShare } from "@/lib/share";
 import { formatTwd, toTwd } from "@/lib/fx";
@@ -669,6 +669,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const [tripId] = useState(() => openTripId ?? crypto.randomUUID());
   const [loaded, setLoaded] = useState(!openTripId);
   const [previous, setPrevious] = useState<TripSnapshot | undefined>();
+  // 下架被換掉的門票（規則 7.15）：行程最上面說一次，按 ✕ 才清掉
+  const [swapNotes, setSwapNotes] = useState<SwapNote[]>([]);
   const coordsSince = useRef<string | undefined>(undefined);
   const lastDaysJson = useRef<string>("");
   const lastUpdatedAt = useRef<string>("");
@@ -744,7 +746,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     if (!trip) { setLoaded(true); return; }
     const fresh = dropExpiredCoords(trip, new Date());
     // 下架的門票先換成那個景點（規則 7.14）；在記「上次的內容」之前換，才不會被當成旅客自己改了行程
-    const days = swapRetiredDays(fresh.days), later = swapRetiredItems(fresh.unscheduled), expired = fresh.expired;
+    const { days, unscheduled: later, notes } = swapRetired(fresh.days, fresh.unscheduled), expired = fresh.expired;
+    // 上次還沒按掉的說明接著顯示；同一個景點又換一次時用新的那句
+    setSwapNotes([...(trip.swapNotes ?? []).filter(o => !notes.some(n => n.name === o.name)), ...notes]);
     coordsSince.current = expired ? undefined : trip.coordsSince;
     lastDaysJson.current = JSON.stringify([days, later]);
     lastUpdatedAt.current = trip.updatedAt;
@@ -817,6 +821,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         title: [...(onlyCold ? [] : segments.map(sg => sg.name)), ...colds.map(c => c.name)].join("・"),
         days: itineraryDays,
         ...(unscheduled.length ? { unscheduled } : {}),
+        ...(swapNotes.length ? { swapNotes } : {}),
         updatedAt: lastUpdatedAt.current || now.toISOString(),
         coordsSince: coordsSince.current,
         snapshot: { at: now.toISOString(), prices: currentPrices(segments.map(sg => sg.data), itineraryDays), segments: segs, ...(tripTwd ? { tripTwd } : {}) },
@@ -827,7 +832,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       }
     }, 600);
     return () => clearTimeout(t);
-  }, [loaded, hasAnything, itineraryDays, unscheduled, comparisons, fx, segments, tripId, primaryKey, openTripId, colds, onlyCold]);
+  }, [loaded, hasAnything, itineraryDays, unscheduled, comparisons, fx, segments, tripId, primaryKey, openTripId, colds, onlyCold, swapNotes]);
 
   // ---------- 貼上行程讀完（UJM 入口二，2026-12-02 Camilla 選甲）：上方一條總結列＋復原 ----------
   // 首頁讀完把總結放在這個分頁的 sessionStorage（不上傳），打開這份行程時讀一次
@@ -1338,6 +1343,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                  <Share2 className="mt-0.5 h-4 w-4 shrink-0" />
                  <p className="flex-1">這是別人分享給你的行程副本，已存在你的瀏覽器。你改了不會影響對方。</p>
                  <button onClick={closeSharedNote} className="tap shrink-0 text-amber-700" aria-label="關掉這個說明"><X className="h-4 w-4" /></button>
+               </div>
+             )}
+             {/* 門票下架被換掉（規則 7.15，決定 177）：金額變了要說原因，不然旅客會以為網站算錯 */}
+             {swapNotes.length > 0 && (
+               <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                 <div className="min-w-0 flex-1 space-y-1">
+                   {swapNoteLines(swapNotes).map((l, i) => <p key={i}>{l.name && <span className="font-semibold">{l.name}：</span>}{l.text}</p>)}
+                 </div>
+                 <button onClick={() => setSwapNotes([])} className="tap shrink-0 text-amber-700" aria-label="關掉換票說明"><X className="h-4 w-4" /></button>
                </div>
              )}
              {paste && (

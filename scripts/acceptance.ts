@@ -18,7 +18,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData as getLiveData, isKnownCity, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
-import { RETIRED_TICKETS, swapRetiredDays, swapRetiredItems, UNKNOWN_PLACE, type RetiredTicket } from "../lib/itinerary/retired-tickets";
+import { RETIRED_TICKETS, swapNoteLines, swapRetired, UNKNOWN_PLACE, type RetiredTicket } from "../lib/itinerary/retired-tickets";
 import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, netReason, recordFailure, reasonLabel, FAILURE_SERVICES } from "../lib/failure-log";
@@ -6004,7 +6004,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     };
     const t = (refId: string, n: number) => ({ instanceId: `r${n}`, type: "ticket" as const, refId });
     const before: ItineraryDay[] = [{ dayIndex: 1, items: [t("old_many", 1), { ...t("old_empty", 2), pastedText: "早上去" }, t("old_gone", 3), t("not_registered", 4), t(cheapest, 5)] }, { dayIndex: 2, items: [{ instanceId: "p", type: "place", name: "別的地方", reason: "unpriced" }] }];
-    const [d1, d2] = swapRetiredDays(before, table);
+    const swapped = swapRetired(before, [], table);
+    const [d1, d2] = swapped.days;
     const [a, b, c, d, e] = d1.items;
     check("景點還有別的票：換成最便宜的那張", a.type === "ticket" && a.refId === cheapest, JSON.stringify(a));
     check("景點沒有票了：留下景點名稱，不算進比價", b.type === "place" && b.reason === "unpriced" && empty.name.startsWith(b.name) && b.lat === empty.location!.lat, JSON.stringify(b));
@@ -6012,10 +6013,20 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("沒登記的認不出來：不亂猜，維持原樣", d.type === "ticket" && d.refId === "not_registered");
     check("登記了但票還在賣：不換", e.type === "ticket" && e.refId === cheapest);
     check("第幾天、順序、原文都不變，別的地點不動", d1.items.map(i => i.instanceId).join() === "r1,r2,r3,r4,r5" && b.pastedText === "早上去" && JSON.stringify(d2) === JSON.stringify(before[1]));
-    check("還沒排的也會換", swapRetiredItems([{ ...t("old_many", 9), alternative: true }], table).every(i => i.type === "ticket" && i.refId === cheapest && i.alternative === true));
+    check("還沒排的也會換", swapRetired([], [{ ...t("old_many", 9), alternative: true }], table).unscheduled.every(i => i.type === "ticket" && i.refId === cheapest && i.alternative === true));
     const plan = comparePlans({ searchResults: at, itinerary: { days: [{ dayIndex: 1, items: [t("not_registered", 1), t(cheapest, 2)] }] }, userInfo: { language: "zh-TW" } }).results[0];
     const row = plan.components.find(x => x.id === "not_registered");
     check("認不出的票：明細寫「認不出的景點」並標出來，不寫代號", row?.name === UNKNOWN_PLACE && !!row.flags?.includes("BROKEN_COVERAGE") && row.subtotal === 0, JSON.stringify(row));
+    console.log("\n換掉門票要說一次（2027-01-02 Camilla 選甲）［規則 7.15］");
+    const lines = swapNoteLines(swapped.notes);
+    const best = many.ticketOptions.find(x => x.id === cheapest)!;
+    check("換成別的票：寫景點、新票名和價格", many.name.startsWith(lines[0].name!) && lines[0].text === `原本選的票已經沒有了，改用「${best.name}」${formatMoney(best.price, "EUR")}`, JSON.stringify(lines[0]));
+    check("沒有票了：說先不算進比價", lines[1].text.includes("先不算進比價") && !lines[1].text.includes("改用"));
+    check("沒換的不寫（認不出的、票還在的）", lines.length === 3);
+    check("什麼都沒換就沒有說明", swapRetired(before, [], {}).notes.length === 0);
+    check("同一個景點排兩次、還沒排裡也有：只說一次", swapRetired([{ dayIndex: 1, items: [t("old_many", 1), t("old_many", 2)] }], [t("old_many", 3)], table).notes.length === 1);
+    const seven = swapNoteLines(Array.from({ length: 7 }, (_, i) => ({ name: `景點${i}` })));
+    check("超過 5 個：列 5 個，再寫還有幾個", seven.length === 6 && seven[5].text === "還有 2 個景點也換了" && swapNoteLines(Array.from({ length: 5 }, (_, i) => ({ name: `景點${i}` }))).length === 5);
     setRegionDataForTest("austria", undefined);
   }
 
