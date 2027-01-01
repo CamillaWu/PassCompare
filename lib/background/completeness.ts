@@ -50,6 +50,16 @@ export function incompleteReasons(x: { read: number; declared: number | null; mo
   return out;
 }
 
+/**
+ * 讀取名額輪流分給每個系列，一次一張（規則 8.31）。
+ * 為什麼不照順序：城市卡常有 6 種版本，照順序會把名額用完，交通票一張都讀不到
+ */
+export function takeTurns<T>(groups: T[][], max: number): T[] {
+  const out: T[] = [];
+  for (let i = 0; groups.some(g => i < g.length); i++) for (const g of groups) if (i < g.length && out.length < max) out.push(g[i]);
+  return out;
+}
+
 /** 分批問門票價：一題問太多，搜尋次數不夠分，後面的會草草帶過（規則 8.28） */
 export function inBatches<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));

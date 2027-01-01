@@ -13,8 +13,8 @@ import { LONDON_CLOSURES, NYC_CLOSURES } from "../lib/mock/gocity-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
-import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
-import { declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore } from "../lib/background/completeness";
+import { allowedHosts, dropOffDomainLinks, movedHost, onAllowedHost, otherSources } from "../lib/background/official-domain";
+import { declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore, takeTurns } from "../lib/background/completeness";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
@@ -5313,6 +5313,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       { kind: "counter", name: "窗口" },
     ], allowed);
     check("購買連結不在官方網域：只拿掉連結、管道名稱留著", ch.dropped === 1 && ch.channels!.length === 3 && ch.channels![1].name === "某平台" && !("url" in ch.channels![1]) && ch.channels![0].url === "https://kanazawa-bus.jp/buy");
+    // 布拉提斯拉瓦：城市卡換了官網，舊網址由官網伺服器自己轉過去（決定 159）
+    const official = (u: string) => !u.includes("klook.com");
+    check("官網自己轉到新網域：收，回新網域的名稱", movedHost("https://www.bratislavacard.com/faq/", official) === "bratislavacard.com");
+    check("轉到售票平台、或不是 https：照樣不收", movedHost("https://www.klook.com/x", official) === null && movedHost("http://bratislavacard.com/", official) === null);
   }
 
   console.log("\n背景讀取的城市卡有沒有讀齊景點（2027-01-01）［規則 8.27, 8.28］");
@@ -5329,6 +5333,21 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("盧比安納那次（寫 30、讀到 6）：擋下", incompleteReasons({ read: 6, declared: 30, moreLeft: false }).length === 1);
     check("按鈕沒按到底：數量夠也擋下；官網沒寫數量、也沒按鈕：不擋", incompleteReasons({ read: 35, declared: 30, moreLeft: true }).length === 1 && incompleteReasons({ read: 3, declared: null, moreLeft: false }).length === 0);
     check("門票價一次最多問 10 個：35 個分 4 批、一個不漏", inBatches(Array.from({ length: 35 }, (_, i) => i), 10).map(b => b.length).join() === "10,10,10,5" && inBatches([], 10).length === 0);
+  }
+
+  console.log("\n背景讀取：官網讀不到改找別的官方來源（2027-01-01）［規則 8.30］");
+  {
+    const failed = ["dpb.sk"];
+    const got = otherSources(["https://dpb.sk/en/tickets", "https://shop.dpb.sk/", "https://www.idsbk.sk/en/fares", "https://www.klook.com/x", "https://www.idsbk.sk/en/fares"], failed, u => !u.includes("klook.com"));
+    check("打不開的網站和它的子網域不再試、售票平台不收、重複的只留一個", got.join() === "https://www.idsbk.sk/en/fares", got.join());
+    check("沒找到別的：空的，不硬闖", otherSources(["https://dpb.sk/"], failed, () => true).length === 0);
+  }
+
+  console.log("\n背景讀取：名額各系列輪流拿（2027-01-01）［規則 8.31］");
+  {
+    const card = ["卡1", "卡2", "卡3", "卡4", "卡5", "卡6"], transit = ["票1", "票2", "票3"];
+    check("城市卡 6 種、交通票 3 種、名額 6 張：各拿 3 張", takeTurns([card, transit], 6).join() === "卡1,票1,卡2,票2,卡3,票3");
+    check("一邊用完，名額給另一邊；讀不到官網的系列不佔名額", takeTurns([card, ["票1"]], 4).join() === "卡1,票1,卡2,卡3" && takeTurns([[], transit], 6).length === 3 && takeTurns([], 6).length === 0);
   }
 
   console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）［規則 6.2］");
