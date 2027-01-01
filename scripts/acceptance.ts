@@ -65,7 +65,7 @@ import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
 import { buildPrompt as buildTermsPrompt } from "./extract/lib";
-import { findPromptText } from "./extract/region";
+import { dedupeOperators, findPromptText, pickOperators } from "./extract/region";
 import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type PromptExam } from "./prompt-exams";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
@@ -5345,6 +5345,28 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("找票的版本真的包含每一段問法：營運商、逐家查、售票平台", ["所有可能發行旅客票券的單位", "請用網路搜尋下面每一家的票價頁", "請搜尋售票平台「Klook」"].every(w => findPromptText().includes(w)));
     check("讀行程的版本是文字版、附檔版兩份一起看", now.paste === `${promptVersion(false)}/${promptVersion(true)}`);
     for (const s of allStatus()) check(`${s.exam.name}：現在的提示詞考過，或寫了這一版先上線的原因`, s.state !== "changed", `\n      ${s.lines.join("\n      ")}`);
+  }
+
+  console.log("\n自動找票：同一家業者只佔一個名額（2027-01-01，沖繩考試漏查 JTB）［規則 8.26］");
+  {
+    const op = (name: string, category: number, domain = "") => ({ name, category: String(category), domain });
+    const names = (ops: { name: string }[]) => ops.map(o => o.name).join("、");
+    const bus = dedupeOperators([op("北島急行バス株式会社", 3, "north.example.jp"), op("株式会社北島急行バス", 2, "north.example.co.jp"), op("北島急行バス（機場線）", 7)]);
+    check("公司種類位置不同、網域不同、多了括號說明：算同一家", bus.length === 1, names(bus));
+    const de = dedupeOperators([op("Nordtal Linien GmbH & Co KG", 2), op("Nordtal Linien", 3, "nordtal.example"), op("Nordtal Bergbahn AG", 6)]);
+    check("德文公司種類也去掉；名字不同的兩家都留", de.length === 2, names(de));
+    check("先出現的沒寫網域，用後面那個補", de[0]?.domain === "nordtal.example");
+    check("網域一樣（有沒有 www 都算）、名稱不同：算同一家", dedupeOperators([op("南島モノレール", 1, "www.mono.example"), op("みなみレール", 3, "mono.example")]).length === 1);
+    const gov = dedupeOperators([op("南島県（城跡公園）", 5), op("南島県（交通アプリ）", 3), op("南島市（博物館）", 5)]);
+    check("縣市政府括號裡是不同設施：不合併", gov.length === 3, names(gov));
+    const branch = dedupeOperators([op("Nordtal Bahn", 1, "bahn.example"), op("Nordtal Bahn (See-Schifffahrt)", 6, "schiff.example")]);
+    check("同一家公司的不同部門（括號不同、官網也不同）：兩個都留", branch.length === 2, names(branch));
+    // 重複的巴士佔掉名額，最後一批的景點被擠出上限
+    const list = [op("北島急行バス株式会社", 2), op("北島急行バス（空港）", 3), op("株式会社北島急行バス", 4), op("島水族館", 5)];
+    check("重複的合併後，原本被上限切掉的業者排得進去", !pickOperators(list, 3).picked.some(o => o.name === "島水族館") && pickOperators(dedupeOperators(list), 3).picked.some(o => o.name === "島水族館"));
+    const many = [1, 2, 3, 4, 5, 6, 7, 8].flatMap(c => [1, 2].map(i => op(`第${c}類${i}號`, c)));
+    const { picked, dropped } = pickOperators(many, 12);
+    check("超過上限：第 1～4 類全留，第 5～8 類各留一家，切掉的都有記下來", [1, 2, 3, 4].every(c => picked.filter(o => o.category === String(c)).length === 2) && [5, 6, 7, 8].every(c => picked.filter(o => o.category === String(c)).length === 1) && dropped.length === 4);
   }
 
   console.log("\n背景讀取每張票鎖在自己的官網網域（2026-12-22）［規則 8.7］");
