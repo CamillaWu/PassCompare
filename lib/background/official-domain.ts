@@ -51,6 +51,14 @@ export function otherSources(urls: string[], failed: string[], isOfficial: (url:
 }
 
 /**
+ * 給的網址失效時，可以回去找的官網首頁（規則 8.30）：擋機器人的網站不試，已經試過的首頁不再試。
+ * 奧斯陸的交通公司換了網址，AI 給的是 404，首頁卻打得開
+ */
+export function homePages(failedUrls: string[], blockedHosts: string[], max = 2): string[] {
+  return [...new Set(failedUrls.map(u => `${new URL(u).origin}/`))].filter(h => !onAllowedHost(h, blockedHosts) && !failedUrls.includes(h)).slice(0, max);
+}
+
+/**
  * 購買管道的連結不在白名單：只拿掉連結，管道名稱留著（使用者還看得到「可以在哪裡買」，只是不給點）。
  * 回傳處理後的管道與拿掉了幾個連結
  */

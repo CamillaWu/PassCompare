@@ -64,3 +64,19 @@ export function takeTurns<T>(groups: T[][], max: number): T[] {
 export function inBatches<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 }
+
+export type FamilyResult = { kind: "city_card" | "transit_pass"; name: string; urls: string[]; priced: boolean; passed: number };
+export type Pending = { name: string; urls: string[]; why: string };
+
+/**
+ * 分工：城市卡要全自動，交通票讀不到就列進待補讀，由 Claude 在對話裡補讀（規則 8.33，決定 162）。
+ * 城市卡沒讀成，整區算沒讀成：這條只放寬交通票，不能拿來讓城市卡過關。
+ * 這個城市根本沒有城市卡時，交通票至少要讀成一張，不然沒有東西可以給旅客
+ */
+export function settleRegion(families: FamilyResult[]): { ok: boolean; pending: Pending[] } {
+  const cards = families.filter(f => f.kind === "city_card");
+  const ok = (cards.length ? cards : families).some(f => f.passed > 0);
+  const pending = families.filter(f => f.passed === 0)
+    .map(f => ({ name: f.name, urls: f.urls, why: f.priced ? "讀到價格頁，但條款檢查沒過" : "官網讀不到價格" }));
+  return { ok, pending };
+}

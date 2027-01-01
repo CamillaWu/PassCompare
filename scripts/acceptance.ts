@@ -14,8 +14,8 @@ import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { hasPassPrice, hasPrice, pageProblem, priceLinks, refusedByError } from "../lib/background/page-check";
-import { allowedHosts, dropOffDomainLinks, movedHost, onAllowedHost, otherSources } from "../lib/background/official-domain";
-import { declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore, takeTurns } from "../lib/background/completeness";
+import { allowedHosts, dropOffDomainLinks, homePages, movedHost, onAllowedHost, otherSources } from "../lib/background/official-domain";
+import { declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore, settleRegion, takeTurns } from "../lib/background/completeness";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
@@ -5353,6 +5353,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("各種寫法的票價：都算", ["24 hours\n€30", "24 timer 90 kr.", "Hours\nAdult\n24\nDKK 599", "Day ticket 5.40 €", "3 päeva 12 €", "Prices 2027 (NOK) 24h 48h 72h\nAdult 610 885 1040"].every(hasPassPrice));
     check("站內的價格連結先跟：別的網站、無關的連結不跟", priceLinks('<a href="/view/prices">Buy</a><a href="/terms">Terms</a><a href="https://other.example/prices">Prices</a><a href="/p/1">Priser</a>', "https://card.example/").join() === "https://card.example/view/prices,https://card.example/p/1");
     check("403 是網站不給讀、404 是網址錯", refusedByError("擋自動抓取（403）") && refusedByError("被網站防機器人系統擋（Cloudflare），Chrome 重試 3 次還是擋") && !refusedByError("擋自動抓取（404）") && !refusedByError("抓不到內容"));
+    check("網址失效先回官網首頁：同網站只試一次，擋機器人的、首頁已經試過的不試",
+      homePages(["https://ruter.example/a", "https://ruter.example/b", "https://dpb.sk/x", "https://z.example/", "https://z.example/q"], failed).join() === "https://ruter.example/");
     check("沒找到別的：空的，不硬闖", otherSources(["https://dpb.sk/"], failed, () => true).length === 0);
   }
 
@@ -5361,6 +5363,17 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const card = ["卡1", "卡2", "卡3", "卡4", "卡5", "卡6"], transit = ["票1", "票2", "票3"];
     check("城市卡 6 種、交通票 3 種、名額 6 張：各拿 3 張", takeTurns([card, transit], 6).join() === "卡1,票1,卡2,票2,卡3,票3");
     check("一邊用完，名額給另一邊；讀不到官網的系列不佔名額", takeTurns([card, ["票1"]], 4).join() === "卡1,票1,卡2,卡3" && takeTurns([[], transit], 6).length === 3 && takeTurns([], 6).length === 0);
+  }
+
+  console.log("\n背景讀取：交通票讀不到列進待補讀（2027-01-01）［規則 8.33］");
+  {
+    const fam = (kind: "city_card" | "transit_pass", passed: number, priced: boolean) => ({ kind, name: kind, urls: ["https://x.example/"], priced, passed });
+    const a = settleRegion([fam("city_card", 2, true), fam("transit_pass", 0, false)]);
+    check("城市卡讀好、交通票讀不到：算讀好，交通票列進待補讀並寫原因", a.ok && a.pending.length === 1 && a.pending[0].name === "transit_pass" && a.pending[0].why === "官網讀不到價格");
+    check("城市卡讀不到、交通票讀好：整區算沒讀成", !settleRegion([fam("city_card", 0, true), fam("transit_pass", 3, true)]).ok);
+    check("讀到價格但檢查沒過：也列待補讀，原因分開寫", settleRegion([fam("city_card", 1, true), fam("transit_pass", 0, true)]).pending[0].why.includes("檢查沒過"));
+    check("全部讀好：沒有待補讀", settleRegion([fam("city_card", 1, true), fam("transit_pass", 1, true)]).pending.length === 0);
+    check("沒有城市卡的城市：交通票讀成一張就算；什麼都沒有不算", settleRegion([fam("transit_pass", 1, true)]).ok && !settleRegion([fam("transit_pass", 0, false)]).ok && !settleRegion([]).ok);
   }
 
   console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）［規則 6.2］");

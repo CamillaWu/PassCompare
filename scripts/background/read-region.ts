@@ -41,8 +41,8 @@ import { adoptUnits, checkUnits, norm, type Unit } from "../extract/autocheck";
 import { ITEMS } from "../extract/pipeline";
 import { fetchPage, isPublic, termsLinks } from "../extract/region-pages";
 import { expandPage } from "./expand-page";
-import { declaredCount, hasLoadMore, inBatches, incompleteReasons, takeTurns } from "../../lib/background/completeness";
-import { allowedHosts, dropOffDomainLinks, movedHost, onAllowedHost, otherSources } from "../../lib/background/official-domain";
+import { declaredCount, hasLoadMore, inBatches, incompleteReasons, settleRegion, takeTurns, type FamilyResult, type Pending } from "../../lib/background/completeness";
+import { allowedHosts, dropOffDomainLinks, homePages, movedHost, onAllowedHost, otherSources } from "../../lib/background/official-domain";
 import { hasPassPrice, pageProblem, priceLinks, refusedByError } from "../../lib/background/page-check";
 import { toSearchResults, type CityData } from "../../lib/mock/data";
 import { SearchResultsSchema, type Attraction, type Pass } from "../../lib/types/schema";
@@ -335,12 +335,29 @@ async function collectOrFindAnother(city: string, fam: Found["passes"][number], 
   if (first.ended || first.pages.some(p => hasPassPrice(p.text))) return first;
   // 讀過但沒價格的頁也不用再給一次
   for (const p of first.pages) failed.urls.add(p.url);
+  // 給的網址失效（奧斯陸 404）不代表官網沒有：先免費回首頁找「價格」連結，還是沒有才花錢搜尋
+  const fromHome: string[] = [];
+  for (const h of homePages([...failed.urls], [...failed.hosts])) {
+    const p = await cachedPage(h);
+    if (!p.html || pageProblem(p.text) || (p.finalUrl && !onAllowedHost(p.finalUrl, [hostOf(h)]))) continue;
+    fromHome.push(...priceLinks(p.html, p.finalUrl ?? h).filter(l => !failed.urls.has(l)));
+  }
+  if (fromHome.length) {
+    log.push(`${fam.name}：回官網首頁找到價格連結：${fromHome.join("、")}`);
+    const home = await collectMore(fam, first, fromHome, log, failed);
+    if (home.ended || home.pages.some(p => hasPassPrice(p.text))) return home;
+    for (const p of home.pages) failed.urls.add(p.url);
+  }
   const text = await ask(`another-${n}`, [{ text: anotherPrompt(city, fam, [...failed.hosts], [...failed.urls]) }], { json: true, search: true, maxSearches: 4 });
   let urls: string[] = [];
   try { urls = (JSON.parse(text) as { urls?: string[] }).urls ?? []; } catch { /* 格式錯當沒找到 */ }
   urls = otherSources(urls, [...failed.hosts], isOfficialUrl).filter(u => !failed.urls.has(u));
   log.push(`${fam.name}：官網讀不到價格，改找別的官方頁面：${urls.join("、") || "沒找到"}`);
-  if (!urls.length) return first;
+  return urls.length ? collectMore(fam, first, urls, log, failed) : first;
+}
+
+/** 讀另外找到的頁，跟原本讀到的條款頁接在一起 */
+async function collectMore(fam: Found["passes"][number], first: Source, urls: string[], log: string[], failed: Failed): Promise<Source> {
   const firstUrls = fam.urls;
   fam.urls = urls;
   const second = await collect(fam, log, failed);
@@ -388,7 +405,7 @@ async function readOne(fam: Found["passes"][number], variant: string | undefined
   return { ...pass, id: `pass_${TAG}_${idx}`, name: pass.name || name, category: fam.kind === "transit_pass" && pass.transportCoverage ? "transport" : pass.category };
 }
 
-async function readRegion(region: string, log: string[]): Promise<{ data: CityData; passCount: number } | { fail: string; retryDays: number | null }> {
+async function readRegion(region: string, log: string[]): Promise<{ data: CityData; passCount: number; pending: Pending[] } | { fail: string; retryDays: number | null }> {
   TAG = tagOf(region);
   // ① 找票
   const fText = await ask("find", [{ text: findPrompt(region) }], { json: true, search: true, maxSearches: 6, ...(FETCH ? { fetch: true, maxFetches: 6 } : {}) });
@@ -413,11 +430,15 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
   if (PROBE) return { fail: `只測找票和打開官網：${priced}／${fams.length} 個系列讀到寫著價格的官網頁`, retryDays: null };
   const jobs = takeTurns(groups, MAX_TICKETS);
   const passes: Pass[] = [];
+  const passed = new Map<Found["passes"][number], number>();
   for (const [i, j] of jobs.entries()) {
     const p = await readOne(j.fam, j.v, i + 1, j.src, log);
-    if (p) passes.push(p);
+    if (p) { passes.push(p); passed.set(j.fam, (passed.get(j.fam) ?? 0) + 1); }
   }
-  if (!passes.length) return { fail: "官網讀不到或條款檢查沒過", retryDays: 7 };
+  // 規則 8.33：城市卡全自動、交通票讀不到就轉對話補讀
+  const settled = settleRegion(fams.map((f, i): FamilyResult => ({ kind: f.kind, name: f.name, urls: f.urls, priced: groups[i].length > 0 && groups[i][0].src.pages.some(p => hasPassPrice(p.text)), passed: passed.get(f) ?? 0 })));
+  for (const p of settled.pending) log.push(`📝 待補讀：${p.name}（${p.why}）${p.urls.join("、")}`);
+  if (!settled.ok) return { fail: "城市卡的官網讀不到或條款檢查沒過", retryDays: 7 };
 
   // ⑤ 景點門票價：城市卡涵蓋的設施（免費入場、任選的），名稱照條款原名
   const facilityNames = [...new Set(passes.flatMap(p => (p.coverage ?? []).filter(c => c.mode !== "discount").map(c => c.nameInTerms)))].slice(0, MAX_ATTRACTIONS);
@@ -473,7 +494,7 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
     attractions,
     passes,
   };
-  return { data, passCount: passes.length };
+  return { data, passCount: passes.length, pending: settled.pending };
 }
 
 async function main() {
@@ -531,11 +552,16 @@ async function runRegion(region: string, queue?: { manual: boolean; month: strin
     if ("fail" in r) {
       if (queue) await Q.markFailed(region, r.fail, r.retryDays);
       log.push(``, `**${PROBE ? "測完" : "沒讀成"}**：${r.fail}`);
+    } else if (queue && r.pending.length) {
+      // 網站還沒有「交通票還沒讀到」的畫面：先不上，免得旅客以為城市卡最划算
+      await Q.markFailed(region, "有票待補讀", null);
+      log.push(``, `**等補讀**：通票讀好 ${r.passCount} 張，還有 ${r.pending.length} 個系列待補讀，先不上網站`);
     } else {
       const pack = SearchResultsSchema.parse(toSearchResults(r.data, true));
       if (queue) await Q.markDone(region, JSON.stringify(pack), r.passCount);
       writeFileSync(join(RUN, "pack.json"), JSON.stringify(pack, null, 2));
-      log.push(``, `**讀好了**：通票 ${r.passCount} 張、景點 ${pack.attractions.length} 個，${queue ? "已存進網站" : "試跑，沒有放上網站"}`);
+      if (r.pending.length) writeFileSync(join(RUN, "pending.json"), JSON.stringify(r.pending, null, 2));
+      log.push(``, `**讀好了**：通票 ${r.passCount} 張、景點 ${pack.attractions.length} 個${r.pending.length ? `，待補讀 ${r.pending.length} 個系列` : ""}，${queue ? "已存進網站" : "試跑，沒有放上網站"}`);
     }
   } catch (e) {
     if (e instanceof Pause) {
