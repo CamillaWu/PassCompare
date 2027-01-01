@@ -19,12 +19,16 @@ export function hasPrice(text: string): boolean {
 /** 票的天數或時數：24 hours、48t、3 päeva、day ticket…。只認通票常見的時數，免得把營業時間當天數 */
 const DURATION = /(?<!\d)(?:24|48|72|96|120|168)\s?-?\s?(?:h\b|t\b|hours?|hrs?\b|stunden|std\b|timer?|timmar|tuntia|tunnin|tundi|sat[ai]?\b|hod|godz|óra|heures|ore\b|horas|小時|時間)|(?<!\d)[1-7]\s?-?\s?(?:days?\b|tage?\b|dage?\b|dagars?\b|døgn|päivä|päeva|dana?\b|dn[íy]|napos|jours?\b|giorn|d[ií]as?\b|日|天)|day (?:ticket|pass)|tageskarte|dagsbillet|dnevna/i;
 
+/** 表格把「Hours」寫在表頭、格子裡只有 24，下一格就是價格（哥本哈根卡的價格頁） */
+const TABLE_HOURS = /\b(?:hours?|timer?|timmar|stunden|heures|horas|ore)\b[^]{0,200}?\n\s*(?:24|48|72|96|120|168)\s*\n\s*(?:(?:DKK|NOK|SEK|EUR|CHF|CZK|HUF|PLN|RON|GBP|USD|€|£|kr\.?)\s?\d|\d[\d.,]*\s?(?:DKK|NOK|SEK|EUR|CHF|CZK|HUF|PLN|RON|GBP|USD|€|£|kr\b))/i;
+
 /**
  * 有沒有「這種票」的價格：價格前後 300 字內要有天數或時數。
  * 為什麼不只看有沒有價格：哥本哈根卡的景點清單 17 萬字，裡面有展館加收 DKK 75、機台投 DKK 1，
  * 都不是卡價，卻讓程式以為售價讀到了。判錯成沒有，只是多找一次；判錯成有，正式讀時就缺售價
  */
 export function hasPassPrice(text: string): boolean {
+  if (TABLE_HOURS.test(text)) return true;
   for (const re of [PRICE_RE, MORE_PRICE, TABLE_PRICE]) {
     for (const m of text.matchAll(new RegExp(re.source, re.flags.replace("g", "") + "g"))) {
       if (DURATION.test(text.slice(Math.max(0, m.index - 300), m.index + m[0].length + 300))) return true;
