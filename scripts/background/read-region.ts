@@ -43,7 +43,7 @@ import { fetchPage, isPublic, termsLinks } from "../extract/region-pages";
 import { expandPage } from "./expand-page";
 import { declaredCount, hasLoadMore, inBatches, incompleteReasons, takeTurns } from "../../lib/background/completeness";
 import { allowedHosts, dropOffDomainLinks, movedHost, onAllowedHost, otherSources } from "../../lib/background/official-domain";
-import { hasPrice, pageProblem, refusedByError } from "../../lib/background/page-check";
+import { hasPassPrice, pageProblem, priceLinks, refusedByError } from "../../lib/background/page-check";
 import { toSearchResults, type CityData } from "../../lib/mock/data";
 import { SearchResultsSchema, type Attraction, type Pass } from "../../lib/types/schema";
 import { today, thisMonth } from "../../lib/limits";
@@ -321,6 +321,8 @@ async function collect(fam: Found["passes"][number], log: string[], failed: Fail
     const page = { id: `page_${pages.length + 1}`, url, text: p.text, moreLeft: !!p.moreLeft };
     pages.push(page);
     if (i < given) own.push(page);
+    // 官網頁自己沒寫價格：先跟站內的「價格」連結，排在條款頁前面（不花錢，規則 8.30）
+    if (i < given && p.html && !hasPassPrice(p.text)) queue.splice(given, 0, ...priceLinks(p.html, url).filter(l => !queue.includes(l) && onAllowedHost(l, allowed)));
     if (i < 3 && p.html) for (const l of termsLinks(p.html, url)) if (!queue.includes(l) && !/@@|\{\{|%7B%7B/i.test(l) && isOfficialUrl(l) && onAllowedHost(l, allowed)) queue.push(l);
   }
   return { pages, own, allowed };
@@ -330,7 +332,7 @@ async function collect(fam: Found["passes"][number], log: string[], failed: Fail
 async function collectOrFindAnother(city: string, fam: Found["passes"][number], n: number, log: string[]): Promise<Source> {
   const failed: Failed = { hosts: new Set(), urls: new Set() };
   const first = await collect(fam, log, failed);
-  if (first.ended || first.pages.some(p => hasPrice(p.text))) return first;
+  if (first.ended || first.pages.some(p => hasPassPrice(p.text))) return first;
   // 讀過但沒價格的頁也不用再給一次
   for (const p of first.pages) failed.urls.add(p.url);
   const text = await ask(`another-${n}`, [{ text: anotherPrompt(city, fam, [...failed.hosts], [...failed.urls]) }], { json: true, search: true, maxSearches: 4 });
@@ -404,8 +406,8 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
   for (const [n, fam] of fams.entries()) {
     const src = await collectOrFindAnother(cityName, fam, n + 1, log);
     const counts = src.own.map(p => declaredCount(p.text)).filter((x): x is number => x !== null);
-    log.push(`② ${fam.name}：讀到官網 ${src.pages.length} 頁${src.pages.length ? `（${src.pages.map(p => `${p.url} ${p.text.length} 字${hasPrice(p.text) ? "，有價格" : ""}`).join("、")}）` : "，不讀"}${fam.kind === "city_card" && src.pages.length ? `；官網寫的景點數：${counts.length ? Math.max(...counts) : "沒寫"}${src.own.some(p => p.moreLeft) ? "，「看更多」沒按到底" : ""}` : ""}`);
-    if (src.pages.some(p => hasPrice(p.text))) priced++;
+    log.push(`② ${fam.name}：讀到官網 ${src.pages.length} 頁${src.pages.length ? `（${src.pages.map(p => `${p.url} ${p.text.length} 字${hasPassPrice(p.text) ? "，有價格" : ""}`).join("、")}）` : "，不讀"}${fam.kind === "city_card" && src.pages.length ? `；官網寫的景點數：${counts.length ? Math.max(...counts) : "沒寫"}${src.own.some(p => p.moreLeft) ? "，「看更多」沒按到底" : ""}` : ""}`);
+    if (src.pages.some(p => hasPassPrice(p.text))) priced++;
     groups.push(src.pages.length ? (fam.variants?.length ? fam.variants : [undefined]).map(v => ({ fam, v, src })) : []);
   }
   if (PROBE) return { fail: `只測找票和打開官網：${priced}／${fams.length} 個系列讀到寫著價格的官網頁`, retryDays: null };

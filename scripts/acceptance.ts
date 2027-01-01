@@ -13,7 +13,7 @@ import { LONDON_CLOSURES, NYC_CLOSURES } from "../lib/mock/gocity-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
-import { hasPrice, pageProblem, refusedByError } from "../lib/background/page-check";
+import { hasPassPrice, hasPrice, pageProblem, priceLinks, refusedByError } from "../lib/background/page-check";
 import { allowedHosts, dropOffDomainLinks, movedHost, onAllowedHost, otherSources } from "../lib/background/official-domain";
 import { declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore, takeTurns } from "../lib/background/completeness";
 import { readFileSync } from "node:fs";
@@ -5349,6 +5349,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("長文剛好提到 Cloudflare：不當成擋頁", pageProblem("We use Cloudflare. " + "Ticket information. ".repeat(60)) === null);
     check("價格：歐元、丹麥克朗、表頭寫 NOK 格子只有數字，都認得", hasPrice("24 h €30") && hasPrice("90 kr.") && hasPrice("DKK 90") && hasPrice("Prices in NOK\nAdult\n24 hours\n595\n") && hasPrice("Prices 2027 (NOK) 24h 48h 72h\nAdult 610 885 1040"));
     check("沒有價格：景點數、時數、年份不算", !hasPrice("80 attractions\n24 hours\nsince 2016") && !hasPrice("Paid in NOK since 2016, open 24 hours"));
+    check("票價要在天數旁邊：展館加收、機台投幣不算卡價", !hasPassPrice("Special exhibition DKK 75\n" + "x".repeat(400) + "\n24 hours") && !hasPassPrice("Arcade DKK 1"));
+    check("各種寫法的票價：都算", ["24 hours\n€30", "24 timer 90 kr.", "Day ticket 5.40 €", "3 päeva 12 €", "Prices 2027 (NOK) 24h 48h 72h\nAdult 610 885 1040"].every(hasPassPrice));
+    check("站內的價格連結先跟：別的網站、無關的連結不跟", priceLinks('<a href="/view/prices">Buy</a><a href="/terms">Terms</a><a href="https://other.example/prices">Prices</a><a href="/p/1">Priser</a>', "https://card.example/").join() === "https://card.example/view/prices,https://card.example/p/1");
     check("403 是網站不給讀、404 是網址錯", refusedByError("擋自動抓取（403）") && refusedByError("被網站防機器人系統擋（Cloudflare），Chrome 重試 3 次還是擋") && !refusedByError("擋自動抓取（404）") && !refusedByError("抓不到內容"));
     check("沒找到別的：空的，不硬闖", otherSources(["https://dpb.sk/"], failed, () => true).length === 0);
   }

@@ -16,6 +16,39 @@ export function hasPrice(text: string): boolean {
   return PRICE_RE.test(text) || MORE_PRICE.test(text) || TABLE_PRICE.test(text);
 }
 
+/** 票的天數或時數：24 hours、48t、3 päeva、day ticket…。只認通票常見的時數，免得把營業時間當天數 */
+const DURATION = /(?<!\d)(?:24|48|72|96|120|168)\s?-?\s?(?:h\b|t\b|hours?|hrs?\b|stunden|std\b|timer?|timmar|tuntia|tunnin|tundi|sat[ai]?\b|hod|godz|óra|heures|ore\b|horas|小時|時間)|(?<!\d)[1-7]\s?-?\s?(?:days?\b|tage?\b|dage?\b|dagars?\b|døgn|päivä|päeva|dana?\b|dn[íy]|napos|jours?\b|giorn|d[ií]as?\b|日|天)|day (?:ticket|pass)|tageskarte|dagsbillet|dnevna/i;
+
+/**
+ * 有沒有「這種票」的價格：價格前後 300 字內要有天數或時數。
+ * 為什麼不只看有沒有價格：哥本哈根卡的景點清單 17 萬字，裡面有展館加收 DKK 75、機台投 DKK 1，
+ * 都不是卡價，卻讓程式以為售價讀到了。判錯成沒有，只是多找一次；判錯成有，正式讀時就缺售價
+ */
+export function hasPassPrice(text: string): boolean {
+  for (const re of [PRICE_RE, MORE_PRICE, TABLE_PRICE]) {
+    for (const m of text.matchAll(new RegExp(re.source, re.flags.replace("g", "") + "g"))) {
+      if (DURATION.test(text.slice(Math.max(0, m.index - 300), m.index + m[0].length + 300))) return true;
+    }
+  }
+  return false;
+}
+
+const PRICE_LINK = /\b(?:prices?|pricing|fares?|priser|preise?|tarife?|tarifs|hinnat|hinnad|cijen[ea]|cen[ay]|ceník|prezzi|precios)\b|料金|運賃|票價|價格/i;
+/** 官網頁上連到「價格」的站內連結。先免費跟著點，還是沒有才花錢搜尋 */
+export function priceLinks(html: string, base: string, max = 2): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let u: URL;
+    try { u = new URL(m[1].replace(/&amp;/g, "&"), base); } catch { continue; }
+    if (u.protocol !== "https:" || u.host !== new URL(base).host || u.href === base || /\.(pdf|jpe?g|png|zip)$/i.test(u.pathname)) continue;
+    const label = m[2].replace(/<[^>]+>/g, " ").trim();
+    if (!PRICE_LINK.test(u.pathname) && !(label.length < 40 && PRICE_LINK.test(label))) continue;
+    if (!out.includes(u.href)) out.push(u.href);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 /** 這一頁哪裡不能用；可以用回 null。擋機器人要跟網址錯分開：前者整個網站不再試，後者同網站的別頁可以試 */
 export function pageProblem(text: string): { kind: "blocked" | "missing" | "short"; why: string } | null {
   const wall = blockedBy(text);
