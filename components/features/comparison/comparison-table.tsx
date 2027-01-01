@@ -252,7 +252,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen, flat, originalOf }: { plan: Com
                   {/* 信任層：每一筆金額的來源連結與抓取時間。用詞是「抓取」不是「查證」。 */}
                   {prov && (
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
-                      <a href={prov.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-teal-700 hover:underline">
+                      <a href={prov.source_url} data-track="source" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-teal-700 hover:underline">
                         {prov.source_name}
                         <ExternalLink className="w-2.5 h-2.5" />
                       </a>
@@ -290,7 +290,7 @@ function Quote({ q }: { q: PurchaseQuote }) {
     <p className="text-xs text-slate-500 border-l-2 border-slate-300 pl-2 my-1">
       「{q.text}」
       {q.sourceName && (q.sourceUrl ? (
-        <a href={q.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
+        <a href={q.sourceUrl} data-track="source" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
           — {q.sourceName}<ExternalLink className="w-2.5 h-2.5" />
         </a>
       ) : <span className="ml-1">— {q.sourceName}</span>)}
