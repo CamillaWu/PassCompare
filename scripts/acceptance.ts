@@ -14,6 +14,7 @@ import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
+import { declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore } from "../lib/background/completeness";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
@@ -5312,6 +5313,22 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       { kind: "counter", name: "窗口" },
     ], allowed);
     check("購買連結不在官方網域：只拿掉連結、管道名稱留著", ch.dropped === 1 && ch.channels!.length === 3 && ch.channels![1].name === "某平台" && !("url" in ch.channels![1]) && ch.channels![0].url === "https://kanazawa-bus.jp/buy");
+  }
+
+  console.log("\n背景讀取的城市卡有沒有讀齊景點（2027-01-01）［規則 8.27, 8.28］");
+  {
+    // 起因：盧比安納的卡含 35 項，官網寫 30+，AI 只交 6 項，原本的檢查全過
+    check("「看更多」按鈕：各語言都認得", ["Load more", " Show all ", "Mehr anzeigen", "Voir plus", "もっと見る", "查看更多", "더보기", "Load more attractions ›"].every(isLoadMore));
+    check("會跳到別頁或無關的字：不按", ["Learn more", "Show more about us", "更多資訊", "Buy online", "Read more", ""].every(t => !isLoadMore(t)));
+    check("網頁裡有沒有按鈕：button 算、一般連結不算、藏在程式碼裡的不算",
+      hasLoadMore('<form><button type="submit" class="x">Load more</button></form>') && hasLoadMore('<div role="button"><span>もっと見る</span></div>')
+      && !hasLoadMore('<a href="/all">Show all</a>') && !hasLoadMore('<script>var a="<button>Load more</button>"</script>'));
+    check("官網寫的景點數", declaredCount("instant savings.\n30+ Attractions\nLjubljana Castle") === 30 && declaredCount("Free entry to over 60 museums and galleries") === 60 && declaredCount("約70施設") === 70 && declaredCount("超過 45 個景點") === 45);
+    check("價格、折扣、年份、沒寫：不當成景點數", declaredCount("41 € attractions") === null && declaredCount("50% off attractions") === null && declaredCount("since 2016 museums") === null && declaredCount("You can visit each included attraction once.") === null);
+    check("寫 30 個：讀到 24 個算齊，23 個不算", incompleteReasons({ read: 24, declared: 30, moreLeft: false }).length === 0 && incompleteReasons({ read: 23, declared: 30, moreLeft: false }).length === 1);
+    check("盧比安納那次（寫 30、讀到 6）：擋下", incompleteReasons({ read: 6, declared: 30, moreLeft: false }).length === 1);
+    check("按鈕沒按到底：數量夠也擋下；官網沒寫數量、也沒按鈕：不擋", incompleteReasons({ read: 35, declared: 30, moreLeft: true }).length === 1 && incompleteReasons({ read: 3, declared: null, moreLeft: false }).length === 0);
+    check("門票價一次最多問 10 個：35 個分 4 批、一個不漏", inBatches(Array.from({ length: 35 }, (_, i) => i), 10).map(b => b.length).join() === "10,10,10,5" && inBatches([], 10).length === 0);
   }
 
   console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）［規則 6.2］");

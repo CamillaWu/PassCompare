@@ -1,0 +1,56 @@
+/**
+ * 城市卡的景點有沒有讀齊（功能規格規則 8.27、8.28，2027-01-01）。
+ *
+ * 為什麼要這支：盧比安納試跑，官網寫「30+ Attractions」、實際 35 項，AI 只交 6 項，原本的檢查卻全過。
+ * 因為 checkUnits 只看「寫出來的對不對」，漏掉的東西不在答案裡，永遠檢查不到；要拿官網自己寫的數量來對。
+ * 這個檔案不引用其他東西：驗收腳本要能直接載入
+ */
+
+/**
+ * 「看更多」按鈕上的字（整個按鈕的字都要符合，不是包含）：
+ * 「更多資訊」「Show more about us」這類通常是跳到別頁的連結，按下去會離開條款頁
+ */
+const LOAD_MORE = /^(?:(?:load|show|view|see|display) (?:more|all)(?: (?:attractions|results|items|benefits|sights|museums))?|mehr (?:laden|anzeigen)|weitere (?:laden|anzeigen)|alle anzeigen|(?:afficher|voir|charger) (?:plus|tout)|(?:mostra|carica|vedi) (?:altro|altri|tutti)|(?:ver|cargar|mostrar) más|もっと(?:見る|みる)|さらに(?:表示|見る)|すべて表示|(?:載入|顯示|查看|看)更多|더 ?보기)$/i;
+
+/** 按鈕的字是不是「看更多」（去掉多餘空白和前後的箭頭、加號） */
+export function isLoadMore(label: string): boolean {
+  return LOAD_MORE.test(label.replace(/[\s\u00a0]+/g, " ").replace(/^[\s+›»▼↓…]+|[\s+›»▼↓….]+$/g, ""));
+}
+
+/** 靜態網頁裡有沒有「看更多」按鈕。只認 <button> 和 role="button"：一般連結多半是跳頁 */
+export function hasLoadMore(html: string): boolean {
+  const clean = html.replace(/<(script|style|template)[\s\S]*?<\/\1>/gi, "");
+  for (const m of clean.matchAll(/<(button|a|div|span)\b([^>]*)>([\s\S]*?)<\/\1>/gi)) {
+    if (m[1].toLowerCase() !== "button" && !/role\s*=\s*["']?button/i.test(m[2])) continue;
+    if (isLoadMore(m[3].replace(/<[^>]+>/g, " "))) return true;
+  }
+  return /<input\b[^>]*type=["']?(?:submit|button)[^>]*>/i.test(clean)
+    && [...clean.matchAll(/<input\b[^>]*value=["']([^"']+)["'][^>]*>/gi)].some(m => isLoadMore(m[1]));
+}
+
+/** 「景點」在各語言的寫法。不收 discounts、benefits：折扣店家的數量跟景點數不能比 */
+const PLACE = "(?:attractions?|museums?|sights?|sehenswürdigkeiten|attraktionen|museen|musées|sites|attrazioni|musei|atracciones|museos|施設|か所|ヶ所|カ所|個景點|處景點|個景点|景點)";
+
+/** 官網自己寫的景點數（例：30+ Attractions、over 60 museums）。好幾個數字取最大的；沒寫回 null */
+export function declaredCount(text: string): number | null {
+  // 數字和「景點」之間最多隔兩個字（30 top attractions、60 museums and…），再遠多半是在講別的事
+  const re = new RegExp(`(?<![\\d.,€$£¥])(\\d{1,3})(?![\\d.,%€$£])\\s*(?:\\+|多|以上の?)?\\s*(?:\\p{L}+\\s+){0,2}?${PLACE}(?!\\p{Script=Latin})`, "giu");
+  const ns = [...text.matchAll(re)].map(m => Number(m[1])).filter(n => n >= 5);
+  return ns.length ? Math.max(...ns) : null;
+}
+
+/** 讀到的要有官網寫的幾成才算齊。不設 100%：官網的數字常是約數，公車、導覽算不算景點也不一定 */
+export const COMPLETE_RATIO = 0.8;
+
+/** 沒讀齊的原因；齊了（或官網沒得比）回空陣列 */
+export function incompleteReasons(x: { read: number; declared: number | null; moreLeft: boolean }): string[] {
+  const out: string[] = [];
+  if (x.moreLeft) out.push("「看更多」沒按到底");
+  if (x.declared !== null && x.read < x.declared * COMPLETE_RATIO) out.push(`官網寫 ${x.declared} 個景點，只讀到 ${x.read} 個`);
+  return out;
+}
+
+/** 分批問門票價：一題問太多，搜尋次數不夠分，後面的會草草帶過（規則 8.28） */
+export function inBatches<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+}
