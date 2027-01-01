@@ -3,7 +3,9 @@ import { WorkspaceClient } from "@/components/features/workspace/workspace-clien
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Map } from "lucide-react";
-import { placeToItem, sampleItinerary } from "@/lib/regions";
+import { ticketRegions } from "@/lib/region-source";
+import { placeToItem } from "@/lib/regions";
+import { sampleItinerary } from "@/lib/sample-itinerary";
 import { StayKindSchema, type ItineraryDay, type ItineraryItem } from "@/lib/types/schema";
 
 interface SearchPageProps {
@@ -22,7 +24,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   // 伺服器端直接讀資料，不透過 HTTP 呼叫自己的 /api/search：
   // 部署到 Vercel 後沒有 localhost:3000，預覽版又有登入保護，自己呼叫自己會被擋（2026-11-25）。
-  // 瀏覽器端換城市時仍走 apiClient.search
+  // 只給打開的這一區；行程跨到別區時，瀏覽器再拿那一區（lib/region-loader.ts，2027-01-02）
   const searchData = getMockData(q);
 
   // 存在瀏覽器裡的行程（UJM H 站）：伺服器讀不到，交給前端讀；只收 uuid 格式
@@ -60,7 +62,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-white"><Map className="h-4 w-4" /></span>
           票券通卡比價王
         </Link>
-        <WorkspaceClient initialData={searchData} city={q} initialDays={trip ? undefined : initialDays} tripId={trip} isSample={!!sample && !trip} near={near} />
+        <WorkspaceClient initialData={searchData} city={q} initialDays={trip ? undefined : initialDays} tripId={trip} isSample={!!sample && !trip} near={near}
+          // 存好的行程可能跨區：給門票對地區的表（約 3 KB），瀏覽器才知道還要拿哪幾區
+          ticketRegions={trip ? ticketRegions() : undefined} />
     </main>
   );
 }
