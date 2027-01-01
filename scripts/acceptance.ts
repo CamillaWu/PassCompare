@@ -2832,6 +2832,26 @@ console.log("\n起訖點不限清單（v3.9 決定 43）［規則 4.11］");
   const noCountry = buildLegRequests([{ dayIndex: 1, startFrom: { ...seoul, countryCode: undefined }, lodging: hakodate, items: [] }], data, undefined, now);
   check("沒有國家（示範地點）：當作同一國家照常查", noCountry[0]?.fromName === "仁川國際機場");
 
+  // 跨國行程合成一段（v3.48 決定 167）：義大利＋瑞士有 Interrail Global Pass 連著，以前只認第一個國家，瑞士車站被當成國外、火車沒算
+  const fxEu = { date: "2027-01-01", twdPer: { TWD: 1, EUR: 37, CHF: 39 } };
+  const luzern = { name: "Luzern", lat: 47.0502, lng: 8.3102, kind: "station" as const, countryCode: "CH" };
+  const parisStn = { name: "Paris Gare de Lyon", lat: 48.8443, lng: 2.3744, kind: "station" as const, countryCode: "FR" };
+  const itCh = (end: typeof luzern): ItineraryDay[] => [
+    { dayIndex: 1, lodging: { name: "威尼斯飯店", lat: 45.441, lng: 12.321, cityName: "威尼斯" }, items: [ticket("tkt_ACCADEMIA_VE")] },
+    { dayIndex: 2, endAt: end, items: [ticket("tkt_PILATUS")] },
+    { dayIndex: 3, items: [ticket("tkt_RIGI")] },
+  ];
+  const legNames = (end: typeof luzern) => buildSegments(itCh(end), "italy", fxEu).flatMap(s => buildLegRequests(s.days, s.data, undefined, now)).map(r => `${r.dayIndex}:${r.fromName}→${r.toName}`);
+  const seg = buildSegments(itCh(luzern), "italy", fxEu);
+  check("義大利＋瑞士合成一段", seg.length === 1 && seg[0].regionKeys.length === 2, seg.map(s => s.name).join());
+  check("跨國合成一段：結束地選瑞士車站，當天有到 Luzern 的路段、隔天從 Luzern 出發", legNames(luzern).some(x => x.startsWith("2:") && x.endsWith("→Luzern")) && legNames(luzern).some(x => x.startsWith("3:Luzern→")), legNames(luzern).join());
+  check("跨國合成一段：瑞士車站不寫「起訖點在國外」", !run(seg[0].data, seg[0].days).assumptions.some(x => x.key === "endpoint_abroad"));
+  const segFr = buildSegments(itCh(parisStn), "italy", fxEu)[0];
+  const frNote = run(segFr.data, segFr.days).assumptions.find(x => x.key === "endpoint_abroad");
+  check("跨國合成一段：兩國以外（巴黎）照舊不算，計算前提兩個國名都寫", !legNames(parisStn).some(x => x.includes("Paris")) && !!frNote && frNote.value.includes("不在義大利、瑞士"), JSON.stringify(frNote));
+  const onlyCh = buildSegments([{ dayIndex: 1, endAt: { ...luzern, name: "Milano Centrale", countryCode: "IT" }, items: [ticket("tkt_PILATUS")] }], "switzerland", fxEu)[0];
+  check("只有瑞士的行程：米蘭車站照舊算國外", !buildLegRequests(onlyCh.days, onlyCh.data, undefined, now).some(r => r.toName.includes("Milano")));
+
   const ferry: ItineraryDay[] = [
     { dayIndex: 1, lodging: hakodate, endAt: { name: "大洗港", lat: 36.3087, lng: 140.5752, countryCode: "JP" }, items: [] },
     { dayIndex: 2, startFrom: { name: "苫小牧港", lat: 42.6406, lng: 141.6311, countryCode: "JP" }, lodging: hakodate, items: [ticket("tkt_GORYOKAKU")] },

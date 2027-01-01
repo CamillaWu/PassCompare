@@ -46,13 +46,14 @@ import { z } from "zod";
  *  - v3.44（決定 127，2026-12-31）：比價請求加選填 today，沒填出發日時用來排除已過期的票；有最晚日期的票沒填出發日也能列最划算
  *  - v3.46（決定 139，2026-12-31）：通票加選填 makerNotes（製作筆記），說明欄只留給旅客看的話
  *  - v3.47（決定 143，2026-12-31）：stayKind 加 meal（餐廳、咖啡店），用來判斷那天有沒有排午餐（規則 3.6）
+ *  - v3.48（決定 167，2027-01-01）：地區資訊加選填 otherCountries，跨國行程合成一段時每個國家都算國內
  *  （瑞士分支的 v3.22、v3.24 在 v3.33.1 之後才合進來，版本號取最大的 3.33.1，2026-12-15）
  *
  * v2 的三個原則不變：規則用型態表達、出處必填、用旗標表達不確定性。
  * （東京 F4 分支的 v3.13、v3.14 在 v3.15、v3.16 之後才合進 main，版本號取最大的 3.16.0，2026-12-09）
  * （v3.17 跨國換匯在另一條分支，這條先合的話版本號照文件取 3.18.0；之後合 v3.17 時取最大的，2026-12-09）
  */
-export const CONTRACT_VERSION = "3.47.0";
+export const CONTRACT_VERSION = "3.48.0";
 
 // ==========================================
 // 出處與旗標
@@ -165,6 +166,11 @@ export const LocationInfoSchema = z.object({
   routeProvider: z.enum(["google", "navitime"]).optional(),
   /** 地區所在國家（ISO 3166-1 二碼）。跟搜尋到的起訖點比，判斷是不是在別的國家（v3.9 決定 43） */
   countryCode: z.string().optional(),
+  /**
+   * 跨國行程合成一段時，第一個國家以外的國家（v3.48 決定 167）。由 lib/multi-region.ts 合併時寫，單一國家不寫。
+   * 為什麼：合併後地區資訊只留第一包，沒有這欄的話，義大利＋瑞士的瑞士車站會被當成國外、那段火車不算
+   */
+  otherCountries: z.array(z.object({ code: z.string(), name: z.string() })).optional(),
 });
 
 const LatLngSchema = z.object({ lat: z.number(), lng: z.number() });
