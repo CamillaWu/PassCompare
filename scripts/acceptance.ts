@@ -85,7 +85,7 @@ import { maxMistakes, nameMatches, nothingScheduled, pairedCompare, passAll, wil
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { OWN_PREFIX, browserIsOwn, isOwnVisit, visitEnv } from "../lib/track-own";
 import { linkKind } from "../lib/track-client";
-import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
+import { funnel, taskRate, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
 import { amountText, formatMoney } from "../lib/money";
@@ -5066,6 +5066,24 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check(`少於 ${FEW_TABS} 個分頁標「人太少」`, f.few && !funnel(Array.from({ length: FEW_TABS }, () => tab(0, ["home"], true))).few);
     check("跳步驟（第 3 步比第 2 步多）時離開數不會是負的", funnel([tab(0, ["home", "three_places"], true)]).rows[2].left === 0);
     check("時間寫成中文：100 秒＝1 分 40 秒、600 秒＝10 分", durationLabel(100) === "1 分 40 秒" && durationLabel(600) === "10 分" && durationLabel(undefined) === "—");
+  }
+
+  console.log("\n/admin 的任務完成率［規則 7.12］");
+  {
+    const tab = (steps: TabSession["steps"]): TabSession => ({ day: 0, steps, narrow: true, sec: {} });
+    const r = taskRate([
+      tab(["home"]),
+      tab(["home", "first_place", "three_places"]), // 排了 3 個但沒看結果：中途離開，不在分母
+      tab(["home", "first_place", "result"]), // 只排 1 個就看結果：在分母，不在分子
+      tab(["home", "first_place", "three_places", "result"]),
+      tab(["home", "first_place", "three_places", "result"]),
+      tab(["first_place", "three_places", "result"]), // 點分享連結進來
+      tab(["home", "result_sample"]), // 只看範例
+    ]);
+    check("看到結果的 3 個分頁裡，2 個排了 3 個以上 → 2／3", r.saw === 3 && r.three === 2 && Math.abs(r.rate! - 2 / 3) < 1e-9, JSON.stringify(r));
+    check("沒有人看到結果時不算比例（不是 0%）", taskRate([tab(["home"])]).rate === undefined);
+    const many = Array.from({ length: FEW_TABS }, () => tab(["home", "first_place", "three_places", "result"]));
+    check(`分母少於 ${FEW_TABS} 標「人太少」`, r.few && !taskRate(many).few && taskRate(many.slice(1)).few);
   }
 
   console.log("\n/admin 每天一條小漏斗［規則 7.9］");
