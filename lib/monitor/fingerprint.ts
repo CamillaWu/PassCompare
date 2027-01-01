@@ -70,6 +70,8 @@ export function blockedBy(text: string): string {
   // Cloudflare 的確認頁會照瀏覽器語言翻譯（Camilla 的 Mac 顯示「請稍候...」），只認英文會漏。
   // 各語言都留著 Cloudflare 這個字；頁面很短又沒有價格才算，免得正文剛好提到的被誤判（2027-01-01 赫爾辛基 HSL）
   if (text.length < 800 && /Cloudflare/i.test(text) && !PRICE_RE.test(text)) return "Cloudflare";
+  // Anubis：很多市政府、大學網站在用，也會照語言翻譯。根特觀光局的檢查頁 420 字，曾被當成內容（2027-01-01）
+  if (/\bAnubis\b|controleren je browser|making sure you(?:'|’)re not a bot|^Toegangscontrole\b/im.test(text)) return "Anubis";
   // 羅馬 ATAC 的 CIS 頁（12-31）：Mac 的 Chrome 拿到這頁，被當成「價格不見了」通知
   if (/made us think that you are a bot|previously detected malicious behavior/i.test(text)) return "防機器人系統";
   return "";

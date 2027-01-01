@@ -5344,6 +5344,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // 字是仿寫的，只留判斷會用到的特徵，不放官網原文
     const wall = "www.example.fi\n請稍候...\n正在執行安全驗證\n本網站使用安全服務防範惡意機器人。\nRay ID: 0\n效能與安全性由 Cloudflare 提供";
     check("中文版防機器人頁：不算讀到，整個網站避開", pageProblem(wall)?.kind === "blocked");
+    check("Anubis 檢查頁（荷蘭文、英文）：不算讀到", pageProblem("Toegangscontrole | Stad\n" + "We controleren je browser. ".repeat(14))?.kind === "blocked" && pageProblem("Making sure you're not a bot!\nLoading...")?.kind === "blocked");
     check("404 頁、只有標題的頁：不算讀到，但同網站的別頁可以再試", pageProblem("Zagreb\nError 404\nPage not found")?.kind === "missing" && pageProblem("City Pass")?.kind === "short");
     check("正常頁、很短但有價格的頁：算讀到", pageProblem("Ticket information. ".repeat(40)) === null && pageProblem("24 h ticket 5.40 €") === null);
     check("長文剛好提到 Cloudflare：不當成擋頁", pageProblem("We use Cloudflare. " + "Ticket information. ".repeat(60)) === null);
