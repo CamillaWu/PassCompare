@@ -20,9 +20,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const q = sample?.region ?? one(p.q);
   if (!q) redirect("/");
 
-  // 伺服器端直接讀資料，不透過 HTTP 呼叫自己的 /api/search：
+  // 伺服器端直接讀資料，不透過 HTTP 呼叫自己：
   // 部署到 Vercel 後沒有 localhost:3000，預覽版又有登入保護，自己呼叫自己會被擋（2026-11-25）。
-  // 瀏覽器端換城市時仍走 apiClient.search
+  // 舊的 /api/search 2027-01-02 拿掉：沒有任何畫面在用，卻讓任何人都能叫伺服器回整包地區資料
   const searchData = getMockData(q);
 
   // 存在瀏覽器裡的行程（UJM H 站）：伺服器讀不到，交給前端讀；只收 uuid 格式
