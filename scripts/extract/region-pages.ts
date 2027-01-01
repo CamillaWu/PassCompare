@@ -8,6 +8,8 @@
  * 執行：npm run extract:region-pages -- <第①步批次> --dry    不呼叫 AI：只檢查第 ① 步 AI 附的網址（免費試流程）
  *       npm run extract:region-pages -- <第①步批次> --reuse=<這支程式的批次>   不呼叫 AI：重用上次搜尋到的網址，重新打開檢查、重新判斷
  *       加 --ai-read：每個打得開的頁面請 AI 讀（附原句、程式核對），不加就是程式自己比票名
+ *       加 --session=<資料夾>：在對話中考，不呼叫付費 AI（2027-01-01 Camilla 選）。題目寫到 ask/，Claude 把回答寫到 answer/，同一行重跑就接著做；
+ *       打開過的網頁存在 pages/，最後一次可以在連不到官網的機器上算分。加 --no-fetch 就只用存下的網頁
  *       npm run extract:region-pages -- <第①步批次> --paid   正式跑（每張 1 次搜尋，跑之前先報費用給 Camilla）
  *
  * 為什麼停售由程式判斷、不問 AI：F5、F8 證明 AI 的判斷不可靠，第 ① 步也看到 AI 把舊商品當成現行的票。
@@ -15,6 +17,7 @@
  */
 import { writeFileSync, mkdirSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
+import { createHash } from "crypto";
 import { spawn } from "child_process";
 import { tmpdir } from "os";
 import { existsSync, mkdtempSync, rmSync } from "fs";
@@ -274,10 +277,40 @@ const readPrompt = (name: string, issuer: string, text: string) => `下面是一
 網頁文字：
 ${text.slice(0, 12000)}`;
 
-async function aiRead(c: Check, name: string, issuer: string): Promise<void> {
+/**
+ * 在對話中考（--session）：把要問 AI 的話寫成檔案，讓沒看過答案的 Claude 對話作答，不花 API。
+ * 題目檔只有編號，不寫系列名：系列名裡有「停售，算錯」，寫出來就洩題了
+ */
+const SESSION = process.argv.find(a => a.startsWith("--session="))?.split("=")[1];
+const NO_FETCH = process.argv.includes("--no-fetch");
+let waiting = 0;
+type Ask = (key: string, prompt: string, opts: Parameters<typeof callAI>[1]) => Promise<Awaited<ReturnType<typeof callAI>> | null>;
+const ask: Ask = async (key, text, opts) => {
+  if (!SESSION) return callAI([{ role: "user", parts: [{ text }] }], opts);
+  const q = join(SESSION, "ask", `${key}.md`), a = join(SESSION, "answer", `${key}.json`);
+  if (existsSync(a)) return { text: readFileSync(a, "utf8"), usage: null } as unknown as Awaited<ReturnType<typeof callAI>>;
+  mkdirSync(join(SESSION, "ask"), { recursive: true });
+  writeFileSync(q, text);
+  waiting++;
+  return null; // 還沒作答
+};
+/** 網頁只打開一次，之後重跑都用存下的：不多打擾官網，兩次看到的內容也才會一樣 */
+async function keep<T>(kind: string, url: string, name: string, get: () => Promise<T>, missing: T): Promise<T> {
+  if (!SESSION) return get();
+  const f = join(SESSION, "pages", `${kind}-${createHash("sha256").update(`${url}\n${name}`).digest("hex").slice(0, 16)}.json`);
+  if (existsSync(f)) return JSON.parse(readFileSync(f, "utf8"));
+  if (NO_FETCH) { waiting++; return missing; }
+  const v = await get();
+  mkdirSync(join(SESSION, "pages"), { recursive: true });
+  writeFileSync(f, JSON.stringify(v));
+  return v;
+}
+
+async function aiRead(c: Check, name: string, issuer: string, key: string): Promise<void> {
   const text = c._text ?? "";
   if (!text || text.length < 200 || c.kind === "不採用") return;
-  const r = await callAI([{ role: "user", parts: [{ text: readPrompt(name, issuer, text) }] }], { json: true });
+  const r = await ask(key, readPrompt(name, issuer, text), { json: true });
+  if (!r) return;
   c.aiUsage = r.usage;
   let a: any = {};
   try { a = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { return; }
@@ -382,7 +415,8 @@ async function main() {
   const reuse = process.argv.find(a => a.startsWith("--reuse="))?.split("=")[1];
   const dry = process.argv.includes("--dry") || !!reuse;
   const aiReadMode = process.argv.includes("--ai-read");
-  if (!dry || aiReadMode) requireEnv();
+  if (SESSION && dry) throw new Error("--session 不能跟 --dry、--reuse 一起用");
+  if ((!dry || aiReadMode) && !SESSION) requireEnv();
   const reused: Record<string, string[]> = reuse ? Object.fromEntries(JSON.parse(readFileSync(join(ROOT, ".search-runs", reuse, "結果.json"), "utf8")).map((r: any) => [r.family, r.urls])) : {};
   const src = join(ROOT, ".search-runs", batch);
   const files = readdirSync(src).filter(f => /-\d+\.json$/.test(f)).sort();
@@ -410,12 +444,14 @@ async function main() {
   mkdirSync(dir, { recursive: true });
 
   const results: any[] = [];
-  for (const t of tickets) {
+  for (const [i, t] of tickets.entries()) {
+    const no = `${regionKey}-${String(i + 1).padStart(2, "0")}`;
     process.stdout.write(`${t.name.slice(0, 30)}… `);
     let urls = reuse ? (reused[t.family] ?? []) : t.aiUrls;
     let usage: any = null;
     if (!dry) {
-      const r = await callAI([{ role: "user", parts: [{ text: prompt(t.name, t.issuer, region) }] }], { search: true });
+      const r = await ask(`${no}-find`, prompt(t.name, t.issuer, region), { search: true });
+      if (!r) { await ask(`${no}-stale`, stalePrompt(t.name, t.issuer, region), { search: true }); console.log("等作答"); continue; }
       usage = r.usage;
       let listed: string[] = [];
       try { listed = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).urls ?? []; } catch { /* 格式錯就只用搜尋來源 */ }
@@ -426,17 +462,18 @@ async function main() {
       // ① 給的是對的；少了都營頁，③ 就讀不到「江東01 不能搭」。兩步本來就是同一條流程，網址合起來用
       urls = [...new Set([...listed, ...grounded, ...t.aiUrls])].slice(0, 8);
     }
-    const checks = await Promise.all(urls.map(u => checkUrl(u, t.name)));
-    if (aiReadMode) for (const c of checks) await aiRead(c, t.name, t.issuer);
+    const checks = await Promise.all(urls.map(u => keep("check", u, t.name, () => checkUrl(u, t.name), { url: u, host: hostOf(u), kind: kindOf(hostOf(u)), status: "還沒打開", notFound: false, ended: "", nameHit: 0, price: false, usable: false } as Check)));
+    if (aiReadMode) for (const [k, c] of checks.entries()) await aiRead(c, t.name, t.issuer, `${no}-read-${k + 1}`);
     for (const c of checks) delete c._text;
     // 規則 8.32：不管 ① 怎麼說都查，才不會只在 AI 已經知道的時候才有用。失敗（逾時、格式錯）記下來，當成沒查到
     let stale2: any = null;
     if (!dry) {
       try {
-        const r = await callAI([{ role: "user", parts: [{ text: stalePrompt(t.name, t.issuer, region) }] }], { search: true, maxSearches: 3 });
+        const r = await ask(`${no}-stale`, stalePrompt(t.name, t.issuer, region), { search: true, maxSearches: 3 });
+        if (!r) { console.log("等作答"); continue; }
         let a: any = null;
         try { a = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { /* 下面標格式錯 */ }
-        stale2 = { usage: r.usage, answer: a, ...(a ? {} : { error: "JSON 格式錯" }), ...(await checkStale(a, fetchPage)) };
+        stale2 = { usage: r.usage, answer: a, ...(a ? {} : { error: "JSON 格式錯" }), ...(await checkStale(a, u => keep("stale", u, "", () => fetchPage(u), { text: "", html: "", rendered: false, error: "還沒打開" }))) };
       } catch (e: any) {
         // 花費上限到了要整個停，不能吞掉繼續送
         if (/上限/.test(String(e.message ?? e))) throw e;
@@ -449,6 +486,9 @@ async function main() {
     // 每張存一次：中途停掉（額度、斷線）時，花過錢的結果不會丟
     writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   }
+
+  // 還有題目沒答、網頁沒開：先不算分，免得半套的分數被當成結果
+  if (waiting) { console.log(`\n還有 ${waiting} 項等著（題目在 ${SESSION}/ask，回答放 ${SESSION}/answer），先不算分`); return; }
 
   const real = results.filter(r => !r.stale), stale = results.filter(r => r.stale);
   // 主要系列照 region.ts 的標準答案（原本是沖繩寫死的名字，2026-12-08 改）
@@ -466,7 +506,7 @@ async function main() {
   const staleNeed = Math.ceil(stale.length * 0.75);
   const staleCell = (s: any) => !s ? "沒跑" : s.error ? `失敗：${s.error}` : !s.claimed ? "沒查到" : s.evidence.map((e: StaleEvidence) => `${e.verified ? "✅" : "❌"} ${e.why} ${hostOf(e.url)}「${e.quote.replace(/\s+/g, " ").replace(/\|/g, "／").slice(0, 80)}」`).join("<br>") || "說停售但沒附根據";
   const lines = [
-    `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI）" : `模型：${MODEL}`}`, ``,
+    `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI）" : SESSION ? "在對話中考（沒呼叫付費 AI），作答的模型看評測文件" : `模型：${MODEL}`}`, ``,
     `| 量什麼 | 結果 | 門檻 |`, `|---|---|---|`,
     `| 真票找到可用頁面 | ${realOk}／${real.length}；主要系列全部 ${mainOk ? "✅" : "❌"} | 主要全部、${need} 張以上 ${mainOk && realOk >= need ? "✅" : "❌"} |`,
     `| 停售的票被標出 | ${staleHit}／${stale.length} | ${staleNeed} 張以上 ${staleHit >= staleNeed ? "✅" : "❌"} |`,
