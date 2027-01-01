@@ -769,6 +769,7 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "巴伐利亞城堡管理局", passName: "14 日票", summary: "新天鵝堡、林德霍夫、慕尼黑王宮、寧芬堡等 40 多處城堡各一次，第一次參觀起 14 天；不含高天鵝堡，新天鵝堡網購場次另付預約費。" },
   // Bayern-Ticket：平日 9:00 起、週末假日 0:00 起，都到隔天 3:00（契約 v3.31 第三十二節：12/24、12/31 照平日算，保守）
   muc_bayern_ticket: { file: "bayern-ticket.ts", exportName: "BAYERN_TICKET", id: "pass_RAIL_BAV_BYT", cities: ["慕尼黑", "福森"], region: "巴伐利亞",
+    priceUpdate: { price: 35, checkedAt: "2027-01-01T10:30:00Z", source: { id: "bahnland_bayern", name: "巴伐利亞鐵路公司（邦政府）：Bayern-Ticket 價格", url: "https://bahnland-bayern.de/de/tickets/freizeit-und-tourismus/ticket/bayern-ticket" }, note: "巴伐利亞邦鐵路公司寫 1 人 35 歐、每多 1 人 12 歐（舊價 34、10；BRB、VGN 官網一樣）。DB 官網擋機器人，改看這一頁" },
     groupName: "Bayern-Ticket", passName: "1 人（二等）", summary: "巴伐利亞全州區域火車、市區交通一天無限搭（可到薩爾斯堡車站），平日 9:00 起、到隔天 3:00；不含 ICE、IC。",
     dayBoundary: "03:00",
     hoursOfUse: [
