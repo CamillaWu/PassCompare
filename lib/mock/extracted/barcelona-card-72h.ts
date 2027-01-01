@@ -7,16 +7,18 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-bcn_card_72h-2026-12-09T19-50-18；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：（不限）｜鐵路｜車站清單 1 站（不完整）：Montjuïc funicular｜沒寫清楚：原
+ *   - 效期：2026-12-10 Camilla 選甲：卡片用到當年年底，2027 年價格公布才更新；2027-01-01 官網已換新價，條款照舊寫「用到當年年底」
+ *   - 售價與查詢日期：官網 2027-01-01 的原價（舊價 59），其他條款跟 2026-12-09 存的原文一樣
  */
 export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
   "id": "pass_ATT_BCN_BC72",
   "name": "72 小時（3 個日曆天）",
   "category": "attraction",
-  "price": 59,
+  "price": 61,
   "validity": {
     "type": "calendar_days",
     "days": 3,
-    "lastDate": "2026-12-31"
+    "lastDate": "2027-12-31"
   },
   "startTrigger": "first_use",
   "coverage": [
@@ -1365,7 +1367,7 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
   "provenance": {
     "source_name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
     "source_url": "https://thisisbarcelona.com/tickets/barcelona-card",
-    "fetched_at": "2026-12-10T00:00:00Z",
+    "fetched_at": "2027-01-01T09:00:00Z",
     "is_official": true
   },
   "sources": [
@@ -1374,7 +1376,7 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
       "tier": "terms",
       "name": "Barcelona Card（含 Essential）｜Turisme de Barcelona 官方商店",
       "url": "https://thisisbarcelona.com/tickets/barcelona-card",
-      "fetched_at": "2026-12-10T00:00:00Z"
+      "fetched_at": "2027-01-01T09:00:00Z"
     }
   ],
   "flags": [],
@@ -1384,10 +1386,10 @@ export const BARCELONA_CARD_72H: Pass = PassSchema.parse({
       "巴塞隆納"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 3 個日曆天。目前只賣到 2026-12-31。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 3 個日曆天。要在 2027-12-31 前用完。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-15T19:31:43.546Z",
+    "checkedAt": "2026-12-15T19:34:07.000Z",
     "method": "autocheck+session_read"
   }
 });

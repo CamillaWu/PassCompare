@@ -4,16 +4,17 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Bayern-Ticket（2. Klasse，1 人）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish muc_bayern_ticket 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-muc_bayern_ticket-2026-12-11T13-19-37；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-muc_bayern_ticket-2027-01-01T09-48-37；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
-
+ *   - 標不確定：業者：Eisenbahnunternehmen｜鐵路、地鐵、路面電車、巴士｜依範圍判斷（巴伐利亞全州
+ *   - 售價與查詢日期：巴伐利亞邦鐵路公司寫 1 人 35 歐、每多 1 人 12 歐（舊價 34、10；BRB、VGN 官網一樣）。DB 官網擋機器人，改看這一頁
  * 2026-12-30 補：DB Fernverkehr。條款原文的寫法跟路線資料對不上，ICE 會被說成可能再省。
  */
 export const BAYERN_TICKET: Pass = PassSchema.parse({
   "id": "pass_RAIL_BAV_BYT",
   "name": "1 人（二等）",
   "category": "transport",
-  "price": 34,
+  "price": 35,
   "validity": {
     "type": "calendar_days",
     "days": 1
@@ -160,6 +161,13 @@ export const BAYERN_TICKET: Pass = PassSchema.parse({
       "url": "https://regional.bahn.de/regionen/bayern/tickets/bayern-ticket",
       "fetched_at": "2026-12-09T00:00:00Z",
       "source_updated_at": "2026-11-01T00:00:00.000Z"
+    },
+    {
+      "id": "bahnland_bayern",
+      "name": "巴伐利亞鐵路公司（邦政府）：Bayern-Ticket 價格",
+      "url": "https://bahnland-bayern.de/de/tickets/freizeit-und-tourismus/ticket/bayern-ticket",
+      "tier": "official_other",
+      "fetched_at": "2027-01-01T10:30:00Z"
     }
   ],
   "flags": [],
@@ -201,7 +209,7 @@ export const BAYERN_TICKET: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。巴伐利亞全州區域火車、市區交通一天無限搭（可到薩爾斯堡車站），平日 9:00 起、到隔天 3:00；不含 ICE、IC。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-11T13:19:41.072Z",
+    "checkedAt": "2027-01-01T09:48:56.091Z",
     "method": "autocheck+session_read"
   }
 });

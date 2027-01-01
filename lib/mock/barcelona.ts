@@ -27,8 +27,8 @@ import { HOLA_BARCELONA_96H } from "./extracted/hola-barcelona-96h";
 // 動物園、水族館、Tibidabo、Sant Pau 用巴塞隆納觀光局官方商店（thisisbarcelona.com）的原價。每筆出處寫在 provenance。
 //
 // 已知的限制：
-//  - Barcelona Card 與 Essential 7 張「用到當年年底」，最晚 2026-12-31（Camilla 12-10 選甲）：2027 年的行程不會算這 7 張，
-//    等官網公布 2027 價再更新。Family、Hola、Articket 不受影響
+//  - Barcelona Card 與 Essential 7 張「用到當年年底」，現在最晚 2027-12-31：2028 年的行程不會算這 7 張，
+//    等官網公布 2028 價再更新（Camilla 2026-12-10 選甲；2027 價 2027-01-01 已換）。Family、Hola、Articket 不受影響
 //  - 聖家堂、奎爾公園、巴特略之家、米拉之家不在任何一張通票裡：放進來是讓使用者看得到要另外買，而且都要預約時段
 //  - 畢卡索美術館、MNAC 官網寫要預約，持卡也一樣（Articket 原文寫 MNAC 要預約）。照算，描述提醒
 //  - 時區只能填一個固定值：填夏令時間 +2（旅遊旺季），冬天 +1 查班表會差一小時（跟巴黎一樣）

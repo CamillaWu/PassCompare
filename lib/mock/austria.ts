@@ -46,11 +46,11 @@ export const AUSTRIA_DATA: CityData = {
     // 奧地利的大眾運輸 Google 查得到（跟首爾一樣），不用 NAVITIME
     routeProvider: "google",
   },
-  // 維也納單程（WienMobil 數位票 €3.00，2026-01-01 起；紙本 €3.20）。用數位價：通票也是數位版比較便宜，
+  // 維也納單程（WienMobil 數位票 €3.10，2027-01-01 起；紙本 €3.30）。用數位價：通票也是數位版比較便宜，
   // 而且單程填低一點，通票省下的錢就少算一點（保守，CLAUDE.md 規則 3）
-  singleRideFare: 3,
+  singleRideFare: 3.1,
   cities: [
-    { cityName: "維也納", center: { lat: 48.2082, lng: 16.3738 }, hub: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762 }, singleRideFare: 3 },
+    { cityName: "維也納", center: { lat: 48.2082, lng: 16.3738 }, hub: { name: "維也納中央車站", lat: 48.1852, lng: 16.3762 }, singleRideFare: 3.1 },
     // 哈修塔特鎮上沒有市內交通，單程填湖對岸火車站的渡輪單程（€4，現金）；只是預設值，實際路段照 Google 與手寫渡輪
     { cityName: "哈修塔特", center: { lat: 47.5622, lng: 13.6493 }, hub: { name: "哈修塔特火車站", lat: 47.5617, lng: 13.6614 }, singleRideFare: 4 },
     // 薩爾斯堡核心區單程（2026-01-01 起）：5 張一組每張 €2.50，跟司機買 €3.00。填 €2.50（線上／預購價，Camilla 2026-12-08 同意）。
