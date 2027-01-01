@@ -40,8 +40,11 @@ import { LONDON_PASS_EXPLORER_7 } from "./extracted/london-pass-explorer-7";
 /** 查景點官網的時間（2026-12-11，台灣晚上） */
 const CHECKED = "2026-12-11T13:30:00Z";
 
-function off(name: string, url: string): Provenance {
-  return { source_name: name, source_url: url, fetched_at: CHECKED, is_official: true };
+/** 過期季節價換新的那次（台灣 2027-01-02 凌晨） */
+const CHECKED_2027 = "2027-01-01T19:15:00Z";
+
+function off(name: string, url: string, fetched_at = CHECKED): Provenance {
+  return { source_name: name, source_url: url, fetched_at, is_official: true };
 }
 
 // ---- TfL 感應卡封頂（官網 2026-12-10 擷取，原文存 scripts/private/sources/【F8 倫敦】TfL 感應卡封頂規則與 2026 票價）----
@@ -163,7 +166,7 @@ export const LONDON_DATA: CityData = {
       description: "雷恩設計的圓頂大教堂，可以爬上圓頂。週一到週六開放參觀。",
       officialWebsite: "https://www.stpauls.co.uk/",
       location: { lat: 51.5138, lng: -0.0984 },
-      ticketOptions: [{ id: "tkt_ST_PAULS", name: "參觀票 (成人)", price: 27, priceByDate: [{ from: "2026-06-25", to: "2026-09-01", price: 24, note: "官網 2026 夏季價" }], description: "不含捐款；含捐款 £29.70。2026-06-25～09-01 是 £24。", provenance: off("St Paul's Cathedral 官網參觀票價", "https://www.stpauls.co.uk/visit"), flags: [] }],
+      ticketOptions: [{ id: "tkt_ST_PAULS", name: "參觀票 (成人)", price: 28, description: "2027-01-04 起的價格，不含捐款；含捐款 £30.80。", provenance: off("St Paul's Cathedral 官網參觀票價", "https://www.stpauls.co.uk/visit", CHECKED_2027), flags: [] }],
     },
     {
       id: "attr_LON_004", googlePlaceIds: ["ChIJm-i1NjsRdkgR5eH3xUZIL84"], name: "溫莎城堡 (Windsor Castle)", aliases: ["Windsor Castle", "溫莎城堡"], cityName: "倫敦", isPopular: true,
@@ -203,8 +206,8 @@ export const LONDON_DATA: CityData = {
       description: "世界遺產植物園，在倫敦西南。",
       officialWebsite: "https://www.kew.org/kew-gardens",
       location: { lat: 51.4787, lng: -0.2956 },
-      // 官網只列出 9～1 月的價：離峰（11～1 月）線上 £17、旺季（9～10 月）線上 £25。放離峰線上價（保守）
-      ticketOptions: [{ id: "tkt_KEW_GARDENS", name: "入園 (成人，線上離峰)", price: 17, priceByDate: [{ from: "2026-09-02", to: "2026-10-31", price: 25, note: "官網旺季線上價" }], description: "線上買、不含捐款；現場 £20（旺季 £28）。", buyUrl: "https://www.kew.org/kew-gardens/visit-kew-gardens/tickets", provenance: off("Kew Gardens 官網門票", "https://www.kew.org/kew-gardens/visit-kew-gardens/tickets"), flags: [] }],
+      // 官網（2027-01-02 查）：離峰 11～1 月線上 £17、旺季 2～10 月線上 £25，沒寫年份，所以用月-日、每年都適用
+      ticketOptions: [{ id: "tkt_KEW_GARDENS", name: "入園 (成人，線上離峰)", price: 17, priceByDate: [{ from: "02-01", to: "10-31", price: 25, note: "官網旺季線上價" }], description: "線上買、不含捐款；現場 £20（旺季 £28）。", buyUrl: "https://www.kew.org/kew-gardens/visit-kew-gardens/tickets", provenance: off("Kew Gardens 官網門票", "https://www.kew.org/kew-gardens/visit-kew-gardens/tickets", CHECKED_2027), flags: [] }],
     },
   ],
   passes: [

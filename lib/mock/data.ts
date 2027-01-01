@@ -339,6 +339,32 @@ const CLIMATE_CARD_CHANNELS = [
   },
 ];
 
+/** 氣候同行卡短期券重查官網的時間（頁面修改日 2026-12-15；台灣 2027-01-02 凌晨） */
+const CLIMATE_CARD_CHECKED = "2027-01-01T19:40:00Z";
+
+/** 短期券各天數只差價格與天數，規則完全一樣，寫成一支才不會改一張漏一張 */
+function climateCard(days: 1 | 2 | 3 | 5 | 7, price: number): Pass {
+  return {
+    id: `pass_TRN_SEL_CC${days}`,
+    name: `${days}日券`,
+    groupName: "氣候同行卡 短期券 (Climate Card)",
+    category: "transport",
+    price,
+    validity: days === 1 ? { type: "calendar_days", days: 1 } : { type: "consecutive_days", days },
+    startTrigger: "purchase",
+    coverage: [],
+    transportCoverage: SEOUL_CITY_TRANSIT,
+    perks: CLIMATE_CARD_PERKS,
+    purchaseNotes: CLIMATE_CARD_PURCHASE,
+    sources: CLIMATE_CARD_SOURCES,
+    rawTerms: `${days === 1 ? "使用當日" : `連續 ${days} 天`}首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。`,
+    // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
+    purchaseChannels: CLIMATE_CARD_CHANNELS,
+    provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651", CLIMATE_CARD_CHECKED),
+    flags: [],
+  };
+}
+
 /** 首爾景點門票查官網的時間（2026-12-09 台灣凌晨，用 Camilla Mac 上的瀏覽器）。每筆都是當天看官網價格頁查的 */
 const SEOUL_CHECKED = "2026-12-08T20:00:00Z";
 
@@ -468,63 +494,8 @@ export const SEOUL_DATA: CityData = {
     // 2026-12-16 區域型通票補缺口：KORAIL PASS（10 天內任選 2～5 天的全國鐵路票），首爾出發往釜山等地的 KTX 行程。
     // 首都圈地鐵不能搭，所以首爾市內的移動不受影響；釜山也掛同一組，首爾＋釜山的行程會合成一段比
     KORAIL_PASS_2, KORAIL_PASS_3, KORAIL_PASS_4, KORAIL_PASS_5,
-    {
-      id: "pass_TRN_SEL_CC1",
-      name: "1日券",
-      groupName: "氣候同行卡 短期券 (Climate Card)",
-      category: "transport",
-      price: 5000,
-      validity: { type: "calendar_days", days: 1 },
-      startTrigger: "purchase",
-      coverage: [],
-      transportCoverage: SEOUL_CITY_TRANSIT,
-      perks: CLIMATE_CARD_PERKS,
-      purchaseNotes: CLIMATE_CARD_PURCHASE,
-      sources: CLIMATE_CARD_SOURCES,
-      rawTerms: "使用當日首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: CLIMATE_CARD_CHANNELS,
-      provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),
-      flags: [],
-    },
-    {
-      id: "pass_TRN_SEL_CC3",
-      name: "3日券",
-      groupName: "氣候同行卡 短期券 (Climate Card)",
-      category: "transport",
-      price: 10000,
-      validity: { type: "consecutive_days", days: 3 },
-      startTrigger: "purchase",
-      coverage: [],
-      transportCoverage: SEOUL_CITY_TRANSIT,
-      perks: CLIMATE_CARD_PERKS,
-      purchaseNotes: CLIMATE_CARD_PURCHASE,
-      sources: CLIMATE_CARD_SOURCES,
-      rawTerms: "連續 3 天首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
-      // v3.4：原本的 buyUrl 多半是說明頁，不假裝是購票頁
-      purchaseChannels: CLIMATE_CARD_CHANNELS,
-      provenance: src("首爾市 官方", "https://news.seoul.go.kr/traffic/archives/510651"),
-      flags: [],
-    },
-    {
-      // 2026-11-26 補：7 日券（英文政策頁）
-      id: "pass_TRN_SEL_CC7",
-      name: "7日券",
-      groupName: "氣候同行卡 短期券 (Climate Card)",
-      category: "transport",
-      price: 20000,
-      validity: { type: "consecutive_days", days: 7 },
-      startTrigger: "purchase",
-      coverage: [],
-      transportCoverage: SEOUL_CITY_TRANSIT,
-      perks: CLIMATE_CARD_PERKS,
-      purchaseNotes: CLIMATE_CARD_PURCHASE,
-      sources: CLIMATE_CARD_SOURCES,
-      rawTerms: "連續 7 天首爾地區內的地鐵與首爾市核發的市內、社區公車不限次數搭乘（不含新盆唐線、GTX、首爾以外的地鐵、廣域與機場巴士）。另需購買實體卡。",
-      purchaseChannels: CLIMATE_CARD_CHANNELS,
-      provenance: src("首爾市 官方", "https://english.seoul.go.kr/policy/transportation/climate-card/"),
-      flags: [],
-    },
+    // 2027-01-02 重查官網：五種天數都有賣，補上原本漏掉的 2 日券、5 日券（沒有 2、5 日券時，5 天行程只能拿 7 日券 ₩20,000 來比）
+    climateCard(1, 5000), climateCard(2, 8000), climateCard(3, 10000), climateCard(5, 15000), climateCard(7, 20000),
   ],
 };
 
