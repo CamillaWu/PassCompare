@@ -6774,7 +6774,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     }
   }
 
-  console.log("\n比價加速不能改變結果（2027-01-02）");
+  console.log("\n比價加速不能改變結果（2027-01-02）［規則 4.1］");
   {
     // 加速靠兩件事：同樣的判斷記著不重算、不可能更便宜的組合提早放棄。兩件都可能算錯，用「換個方式算，答案要一樣」來抓
     for (const [region, n, per] of [["hongkong", 5, 2], ["london", 3, 1], ["budapest", 3, 2], ["amsterdam", 4, 2]] as const) {
