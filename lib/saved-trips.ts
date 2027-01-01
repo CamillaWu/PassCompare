@@ -1,3 +1,4 @@
+import { moveSplitSite, moveSplitSites } from "./itinerary/split-sites";
 import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
 
 /**
@@ -86,7 +87,11 @@ export function listTrips(): SavedTrip[] {
  * 那天改用景點之間的路段算，留著就是一張看得到、不算錢的卡片
  */
 export function dropRides(trip: SavedTrip): SavedTrip {
-  return { ...trip, days: trip.days.map(d => ({ ...d, items: d.items.filter(i => i.type !== "transport") })) };
+  return {
+    ...trip,
+    days: moveSplitSites(trip.days.map(d => ({ ...d, items: d.items.filter(i => i.type !== "transport") }))),
+    ...(trip.unscheduled ? { unscheduled: trip.unscheduled.map(moveSplitSite) } : {}),
+  };
 }
 
 export function getTrip(id: string): SavedTrip | undefined {
