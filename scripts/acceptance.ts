@@ -13,6 +13,7 @@ import { LONDON_CLOSURES, NYC_CLOSURES } from "../lib/mock/gocity-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
+import { hasPrice, pageProblem, refusedByError } from "../lib/background/page-check";
 import { allowedHosts, dropOffDomainLinks, movedHost, onAllowedHost, otherSources } from "../lib/background/official-domain";
 import { declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore, takeTurns } from "../lib/background/completeness";
 import { readFileSync } from "node:fs";
@@ -5335,11 +5336,20 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("門票價一次最多問 10 個：35 個分 4 批、一個不漏", inBatches(Array.from({ length: 35 }, (_, i) => i), 10).map(b => b.length).join() === "10,10,10,5" && inBatches([], 10).length === 0);
   }
 
-  console.log("\n背景讀取：官網讀不到改找別的官方來源（2027-01-01）［規則 8.30］");
+  console.log("\n背景讀取：官網讀不到價格改找別的官方頁面（2027-01-01）［規則 8.30］");
   {
     const failed = ["dpb.sk"];
     const got = otherSources(["https://dpb.sk/en/tickets", "https://shop.dpb.sk/", "https://www.idsbk.sk/en/fares", "https://www.klook.com/x", "https://www.idsbk.sk/en/fares"], failed, u => !u.includes("klook.com"));
     check("打不開的網站和它的子網域不再試、售票平台不收、重複的只留一個", got.join() === "https://www.idsbk.sk/en/fares", got.join());
+    // 字是仿寫的，只留判斷會用到的特徵，不放官網原文
+    const wall = "www.example.fi\n請稍候...\n正在執行安全驗證\n本網站使用安全服務防範惡意機器人。\nRay ID: 0\n效能與安全性由 Cloudflare 提供";
+    check("中文版防機器人頁：不算讀到，整個網站避開", pageProblem(wall)?.kind === "blocked");
+    check("404 頁、只有標題的頁：不算讀到，但同網站的別頁可以再試", pageProblem("Zagreb\nError 404\nPage not found")?.kind === "missing" && pageProblem("City Pass")?.kind === "short");
+    check("正常頁、很短但有價格的頁：算讀到", pageProblem("Ticket information. ".repeat(40)) === null && pageProblem("24 h ticket 5.40 €") === null);
+    check("長文剛好提到 Cloudflare：不當成擋頁", pageProblem("We use Cloudflare. " + "Ticket information. ".repeat(60)) === null);
+    check("價格：歐元、丹麥克朗、表頭寫 NOK 格子只有數字，都認得", hasPrice("24 h €30") && hasPrice("90 kr.") && hasPrice("DKK 90") && hasPrice("Prices in NOK\nAdult\n24 hours\n595\n") && hasPrice("Prices 2027 (NOK) 24h 48h 72h\nAdult 610 885 1040"));
+    check("沒有價格：景點數、時數、年份不算", !hasPrice("80 attractions\n24 hours\nsince 2016") && !hasPrice("Paid in NOK since 2016, open 24 hours"));
+    check("403 是網站不給讀、404 是網址錯", refusedByError("擋自動抓取（403）") && refusedByError("被網站防機器人系統擋（Cloudflare），Chrome 重試 3 次還是擋") && !refusedByError("擋自動抓取（404）") && !refusedByError("抓不到內容"));
     check("沒找到別的：空的，不硬闖", otherSources(["https://dpb.sk/"], failed, () => true).length === 0);
   }
 

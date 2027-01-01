@@ -43,6 +43,7 @@ import { fetchPage, isPublic, termsLinks } from "../extract/region-pages";
 import { expandPage } from "./expand-page";
 import { declaredCount, hasLoadMore, inBatches, incompleteReasons, takeTurns } from "../../lib/background/completeness";
 import { allowedHosts, dropOffDomainLinks, movedHost, onAllowedHost, otherSources } from "../../lib/background/official-domain";
+import { hasPrice, pageProblem, refusedByError } from "../../lib/background/page-check";
 import { toSearchResults, type CityData } from "../../lib/mock/data";
 import { SearchResultsSchema, type Attraction, type Pass } from "../../lib/types/schema";
 import { today, thisMonth } from "../../lib/limits";
@@ -97,7 +98,7 @@ function findPrompt(name: string): string {
 ① 官方城市卡（city card／city pass／welcome card）：由市政府、觀光局或其委託單位發行，含景點免費入場（可以也含交通）
 ② 市區大眾運輸的一日或多日乘車券（day ticket／24-hour ticket／tourist ticket）：由當地交通業者或交通聯盟發行，一般旅客能買；不要月票、通勤票、學生票
 
-每類最多 3 個系列。同一個系列只差天數、小時數或含不含交通的，列成一個系列，variants 每一項寫一種「實際買得到的組合」（例：只分時間就寫 "24 小時"、"48 小時"；同時分時間和含不含交通，就寫 "24 小時・含交通"、"24 小時・不含交通"、"48 小時・含交通"…），不要把時間和含不含交通拆成不同項。
+每類最多 3 個系列。同一個系列只差天數、小時數或含不含交通的，列成一個系列，variants 每一項寫一種「實際買得到的組合」（例：只分時間就寫 "24 小時"、"48 小時"；同時分時間和含不含交通，就寫 "24 小時・含交通"、"24 小時・不含交通"、"48 小時・含交通"…），不要把時間和含不含交通拆成不同項。每個系列最多列 6 種：先列市中心（含機場）的範圍、1～3 天的。
 urls 只放發行單位自己的網站（例：市觀光局、交通局、交通業者官網），要能看到價格、效期、涵蓋範圍或使用條款的頁面；不要放售票平台（Klook、KKday、GetYourGuide 等）、旅遊部落格、新聞。找不到官方網址的系列不要列。
 找法（照這個順序，通票多半由官方機構或主導業者整合發行，不一定上架在售票平台）：
 1. 先找當地官方觀光局／觀光協會（DMO）官網的票券、交通、「Getting around」頁，再找所在縣、州、邦或交通聯盟（Verkehrsverbund、交通局）官網的一日票與休閒票
@@ -116,14 +117,15 @@ urls 只放發行單位自己的網站（例：市觀光局、交通局、交通
  "singleFare":{"price":數字,"quote":"…","url":"https://…"}}`;
 }
 
-/** 規則 8.30：官網讀不到時，找同一張票的別的官方來源 */
-function anotherPrompt(city: string, fam: Found["passes"][number], failed: string[]): string {
+/** 規則 8.30：官網讀不到價格時，找同一張票的別的官方頁面 */
+function anotherPrompt(city: string, fam: Found["passes"][number], hosts: string[], urls: string[]): string {
   return `城市：${city}
 票：${fam.name}（發行單位：${fam.issuer}）
 
-這張票原本的官網打不開。請用搜尋找「同一張票」在別的官方單位網站上的頁面，要能看到價格、效期、涵蓋範圍或使用條款。
-- 官方單位：交通聯盟、交通局、市政府、官方觀光局、共同發行的業者
-- 不要這些打不開的網站：${failed.join("、")}
+這張票手上的官方網址讀不到價格。請用搜尋找「同一張票」寫著價格的官方頁面，最好也有效期、涵蓋範圍或使用條款。
+- 官方單位：原本的發行單位、交通聯盟、交通局、市政府、官方觀光局、共同發行的業者
+- 不要這些打不開的網站：${hosts.join("、") || "（沒有）"}
+- 不要這些已經試過的網址，同一個網站的別頁可以：${urls.join("、") || "（沒有）"}
 - 不要售票平台、旅遊部落格、新聞、百科
 - 只列你在搜尋結果看到的網址，不要自己拼；找不到就給空陣列
 
@@ -287,10 +289,12 @@ let TAG = "BG";
 const tagOf = (region: string) => `BG${createHash("sha1").update(region).digest("hex").slice(0, 6)}`;
 
 type Page = { id: string; url: string; text: string; moreLeft: boolean };
+/** 不能再試的：hosts＝網站擋機器人，整個避開；urls＝只有這個網址不行，同網站的別頁可以試 */
+type Failed = { hosts: Set<string>; urls: Set<string> };
 type Source = { pages: Page[]; own: Page[]; allowed: string[]; ended?: boolean };
 
 /** ② 抓一個系列的官網＋往下一層條款頁。同一個系列的各種天數共用，只抓一次 */
-async function collect(fam: Found["passes"][number], log: string[], failed: Set<string>): Promise<Source> {
+async function collect(fam: Found["passes"][number], log: string[], failed: Failed): Promise<Source> {
   const queue = [...new Set(fam.urls.filter(isOfficialUrl))].slice(0, 3);
   const given = queue.length;
   // 規則 8.7：這張票的白名單＝找票那步給的官方網址的網域。之後抓的頁、購買連結都只能在這裡面，
@@ -300,7 +304,9 @@ async function collect(fam: Found["passes"][number], log: string[], failed: Set<
   const own: Page[] = [];
   for (let i = 0; i < queue.length && pages.length < 6; i++) {
     const p = await cachedPage(queue[i], fam.kind === "city_card" && i < given);
-    if (!p.text) { failed.add(hostOf(queue[i])); log.push(`${fam.name}：${queue[i]} 抓不到（${p.error ?? "沒內容"}）`); continue; }
+    if (!p.text) { if (refusedByError(p.error)) failed.hosts.add(hostOf(queue[i])); else failed.urls.add(queue[i]); log.push(`${fam.name}：${queue[i]} 抓不到（${p.error ?? "沒內容"}）`); continue; }
+    const bad = pageProblem(p.text);
+    if (bad) { if (bad.kind === "blocked") failed.hosts.add(hostOf(queue[i])); else failed.urls.add(queue[i]); log.push(`${fam.name}：${queue[i]} ${bad.why}，不算讀到`); continue; }
     if (p.finalUrl && !onAllowedHost(p.finalUrl, allowed)) {
       const moved = i < given ? movedHost(p.finalUrl, isOfficialUrl) : null;
       if (!moved) { log.push(`${fam.name}：${queue[i]} 轉址到白名單外（${p.finalUrl}），不收`); continue; }
@@ -309,30 +315,39 @@ async function collect(fam: Found["passes"][number], log: string[], failed: Set<
     }
     const url = p.finalUrl ?? queue[i];
     const head = p.text.slice(0, 3000);
-    if (NOT_FOUND.test(head)) { failed.add(hostOf(queue[i])); log.push(`${fam.name}：${url} 找不到頁面`); continue; }
+    if (NOT_FOUND.test(head)) { failed.urls.add(queue[i]); log.push(`${fam.name}：${url} 找不到頁面`); continue; }
     if (ENDED.test(head)) { log.push(`${fam.name}：${url} 寫停售，整個系列不讀`); return { pages: [], own: [], allowed, ended: true }; }
     if (pages.some(q => q.text === p.text)) continue;
     const page = { id: `page_${pages.length + 1}`, url, text: p.text, moreLeft: !!p.moreLeft };
     pages.push(page);
     if (i < given) own.push(page);
-    if (i < 3 && p.html) for (const l of termsLinks(p.html, url)) if (!queue.includes(l) && isOfficialUrl(l) && onAllowedHost(l, allowed)) queue.push(l);
+    if (i < 3 && p.html) for (const l of termsLinks(p.html, url)) if (!queue.includes(l) && !/@@|\{\{|%7B%7B/i.test(l) && isOfficialUrl(l) && onAllowedHost(l, allowed)) queue.push(l);
   }
   return { pages, own, allowed };
 }
 
-/** 規則 8.30：官網全部讀不到時，再找一次同一張票的別的官方來源。只多找一次，還是讀不到就不上 */
+/** 規則 8.30：沒有一頁官網看得到價格時，再找一次同一張票的別的官方頁面。只多找一次 */
 async function collectOrFindAnother(city: string, fam: Found["passes"][number], n: number, log: string[]): Promise<Source> {
-  const failed = new Set<string>();
+  const failed: Failed = { hosts: new Set(), urls: new Set() };
   const first = await collect(fam, log, failed);
-  if (first.pages.length || first.ended) return first;
-  const text = await ask(`another-${n}`, [{ text: anotherPrompt(city, fam, [...failed]) }], { json: true, search: true, maxSearches: 4 });
+  if (first.ended || first.pages.some(p => hasPrice(p.text))) return first;
+  // 讀過但沒價格的頁也不用再給一次
+  for (const p of first.pages) failed.urls.add(p.url);
+  const text = await ask(`another-${n}`, [{ text: anotherPrompt(city, fam, [...failed.hosts], [...failed.urls]) }], { json: true, search: true, maxSearches: 4 });
   let urls: string[] = [];
   try { urls = (JSON.parse(text) as { urls?: string[] }).urls ?? []; } catch { /* 格式錯當沒找到 */ }
-  urls = otherSources(urls, [...failed], isOfficialUrl);
-  log.push(`${fam.name}：官網讀不到，改找別的官方來源：${urls.join("、") || "沒找到"}`);
+  urls = otherSources(urls, [...failed.hosts], isOfficialUrl).filter(u => !failed.urls.has(u));
+  log.push(`${fam.name}：官網讀不到價格，改找別的官方頁面：${urls.join("、") || "沒找到"}`);
   if (!urls.length) return first;
+  const firstUrls = fam.urls;
   fam.urls = urls;
-  return collect(fam, log, failed);
+  const second = await collect(fam, log, failed);
+  if (second.ended) return second;
+  // 原本讀到的條款頁還有用，接在有價格的頁後面；總共還是最多 6 頁
+  fam.urls = [...urls, ...firstUrls];
+  const pages = [...second.pages, ...first.pages.filter(p => !second.pages.some(q => q.text === p.text))].slice(0, 6);
+  pages.forEach((p, i) => { p.id = `page_${i + 1}`; });
+  return { pages, own: [...second.own, ...first.own].filter(p => pages.includes(p)), allowed: [...new Set([...second.allowed, ...first.allowed])] };
 }
 
 async function readOne(fam: Found["passes"][number], variant: string | undefined, idx: number, src: Source, log: string[]): Promise<Pass | null> {
@@ -384,14 +399,16 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
 
   // ②③④ 每個系列的每種天數各讀一張，總數有上限（每張讀兩次）
   const cityName = found.city.nameZh || region;
+  let priced = 0;
   const groups: { fam: Found["passes"][number]; v: string | undefined; src: Source }[][] = [];
   for (const [n, fam] of fams.entries()) {
     const src = await collectOrFindAnother(cityName, fam, n + 1, log);
     const counts = src.own.map(p => declaredCount(p.text)).filter((x): x is number => x !== null);
-    log.push(`② ${fam.name}：讀到官網 ${src.pages.length} 頁${src.pages.length ? `（${src.pages.map(p => `${p.url} ${p.text.length} 字`).join("、")}）` : "，不讀"}${fam.kind === "city_card" && src.pages.length ? `；官網寫的景點數：${counts.length ? Math.max(...counts) : "沒寫"}${src.own.some(p => p.moreLeft) ? "，「看更多」沒按到底" : ""}` : ""}`);
+    log.push(`② ${fam.name}：讀到官網 ${src.pages.length} 頁${src.pages.length ? `（${src.pages.map(p => `${p.url} ${p.text.length} 字${hasPrice(p.text) ? "，有價格" : ""}`).join("、")}）` : "，不讀"}${fam.kind === "city_card" && src.pages.length ? `；官網寫的景點數：${counts.length ? Math.max(...counts) : "沒寫"}${src.own.some(p => p.moreLeft) ? "，「看更多」沒按到底" : ""}` : ""}`);
+    if (src.pages.some(p => hasPrice(p.text))) priced++;
     groups.push(src.pages.length ? (fam.variants?.length ? fam.variants : [undefined]).map(v => ({ fam, v, src })) : []);
   }
-  if (PROBE) return { fail: `只測找票和打開官網：${groups.filter(g => g.length).length}／${fams.length} 個系列讀得到官網`, retryDays: null };
+  if (PROBE) return { fail: `只測找票和打開官網：${priced}／${fams.length} 個系列讀到寫著價格的官網頁`, retryDays: null };
   const jobs = takeTurns(groups, MAX_TICKETS);
   const passes: Pass[] = [];
   for (const [i, j] of jobs.entries()) {
