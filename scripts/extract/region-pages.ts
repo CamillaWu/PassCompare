@@ -111,7 +111,7 @@ export function blockedBy(text: string): string {
   if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
   if (/Request unsuccessful/i.test(text)) return "防機器人系統";
   // Wiener Linien 官網（2027-01-01）：以前不認得，把擋人頁當內容，在賣的票被寫成「找不到頁面」
-  if (/Radware Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
+  if (/Radware (Captcha )?Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
   return "";
 }
 
@@ -225,6 +225,9 @@ function oldNews(url: string, head: string): string {
   return Date.now() - newest > 365 * 864e5 ? new Date(newest).toISOString().slice(0, 10) : "";
 }
 
+/** 沒寫種類的當成網頁：有些小業者的伺服器不寫 */
+export const isReadablePage = (type?: string) => !type || /html|text\/plain/i.test(type);
+
 async function checkUrl(url: string, name: string): Promise<Check> {
   const host = hostOf(url);
   const base: Check = { url, host, kind: kindOf(host), status: "", notFound: false, ended: "", nameHit: 0, price: false, usable: false };
@@ -238,6 +241,8 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     const finalHost = hostOf(r.url);
     if (finalHost && finalHost !== base.host) { base.finalUrl = r.url; base.host = finalHost; base.kind = kindOf(finalHost); }
     if (r.status === 403 || r.status === 429 || r.status === 503) return { ...base, status: `擋自動抓取（${r.status}）` };
+    // PDF、圖片讀出來是亂碼，不能當成有內容的頁面（2027-01-01 考試有 3 頁 PDF 被當成 200 送給 AI 讀）
+    if (r.ok && !isReadablePage(r.headers["content-type"])) return { ...base, status: `不是網頁（${r.headers["content-type"]}），讀不了` };
     let raw = new TextDecoder("utf-8").decode(buf);
     let text = htmlToText(raw);
     let rendered = false;

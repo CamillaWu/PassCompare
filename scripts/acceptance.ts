@@ -67,7 +67,7 @@ import { ITEMS } from "./extract/pipeline";
 import { buildPrompt as buildTermsPrompt } from "./extract/lib";
 import { dedupeOperators, findPromptText, pickOperators } from "./extract/region";
 import { alternativeOk, alternativePrompt, blockedSites, needsAlternative, pickAlternatives } from "./extract/alternatives";
-import { blockedBy as botWall, checkStale, stalePrompt, verdict as pageVerdict } from "./extract/region-pages";
+import { blockedBy as botWall, checkStale, isReadablePage, stalePrompt, verdict as pageVerdict } from "./extract/region-pages";
 import { againPrompt, findPrompt, homesToWalk, officialOf, officialOk, readListed, siteLinks } from "./extract/official-page";
 import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type PromptExam } from "./prompt-exams";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
@@ -5483,6 +5483,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("代理商擋住程式，不算官網被擋", blockedSites([{ url: "https://www.headout.com/x", status: "擋自動抓取（403）", kind: "其他網站", usable: false }]).length === 0);
     check("AI 的回答壞掉：當成沒找到，不會當掉", [null, {}, { pages: "x", official_site: 3 }, { pages: [null] }].every(a => { const l = readListed(a); return l.site === "" && l.pages.length === 0; }));
     const q1 = findPrompt("甲票", "乙公司", "丙地"), q2 = againPrompt("甲票", "乙公司", "丙地", ["https://a.example/1"]);
+    check("PDF 讀出來是亂碼：不當成網頁；沒寫種類的照讀", !isReadablePage("application/pdf") && isReadablePage("text/html; charset=utf-8") && isReadablePage(undefined));
+    check("Radware 的驗證碼頁也認得是擋人頁", botWall("Radware Captcha Page\nWe apologize for the inconvenience...") === "Radware");
     check("問法先問官網、不要代理商，再找時告訴 AI 哪些試過", q1.includes("official_site") && [q1, q2].every(q => q.includes("代理商")) && q2.includes("https://a.example/1"));
     check("問法沒寫到考題裡的票，不能洩題", [q1, q2].every(q => !/関門|富山|korail|gvb|gulbenkian|busan|釜山/i.test(q)));
   }
