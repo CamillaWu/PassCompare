@@ -1,5 +1,5 @@
 import { REGIONS, placeToItem } from "../regions";
-import { setRegionDataForTest } from "../multi-region";
+import { setRegionData } from "../multi-region";
 import type { ItineraryDay, ItineraryItem, SearchResults } from "../types/schema";
 
 /**
@@ -17,7 +17,7 @@ export const BG_REGISTRY = "passcompare.bgpacks.v1";
 export function registerColdPack(name: string, data: SearchResults): string {
   const key = bgKey(name);
   if (!REGIONS.some(r => r.key === key)) REGIONS.push({ key, name, centers: data.cities.map(c => c.center) });
-  setRegionDataForTest(key, data);
+  setRegionData(key, data);
   return key;
 }
 

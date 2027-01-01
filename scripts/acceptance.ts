@@ -14,8 +14,8 @@ import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
 import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
 import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
@@ -23,7 +23,11 @@ import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, netReason, recordFailure, reasonLabel, FAILURE_SERVICES } from "../lib/failure-log";
 import type { Access, CompareRequest, ItineraryDay, LegInput, Pass, SearchResults } from "../lib/types/schema";
 import { AttractionSchema, CoverageSchema, ItineraryDaySchema, ManualRouteSchema, PassSchema, SearchResultsSchema, TicketSchema, quotaLabel } from "../lib/types/schema";
-import { REGIONS, findRegion, placeToItem, sampleItinerary } from "../lib/regions";
+import { REGIONS, findRegion, placeToItem } from "../lib/regions";
+import { sampleItinerary } from "../lib/sample-itinerary";
+// 引用這個檔，多地區切段才拿得到資料包（瀏覽器是一區一區下載，腳本是直接拿）
+import { ticketRegions } from "../lib/region-source";
+import { REGION_INDEX } from "../lib/region-index";
 /** Interrail 全國鐵路通票（2026-12-16）掛在每個歐洲地區：數各地區自己的票時先排除 */
 const notIR = (p: { id: string }) => !p.id.startsWith("pass_RAIL_IR_");
 const priceOfIR = (region: string, id: string) => getLiveData(region).passes.find(p => p.id === id)?.price;
@@ -35,7 +39,8 @@ import { perkList, perkOfferText } from "../lib/recommend/pass-perks";
 import { aiNoteOf, stripAiNote } from "../lib/recommend/display-names";
 import { applyPicks, buildLegViews, coveredText, dailyLegKeys, legKeys, optionKey } from "../lib/recommend/leg-view";
 import { cardLabel, comparable, compareWithCheap, explain, lastDateNote, liveFareNote, otherPlans, pickGoals, planCards, totalText, unpricedNote, viewedPlan } from "../lib/recommend/goals";
-import { buildSegments, localizePasses, originalForLine, originalText, segmentDayLabel, setRegionDataForTest } from "../lib/multi-region";
+import { buildSegments, localizePasses, originalForLine, originalText, missingRegions, segmentDayLabel, setRegionData, setRegionDataForTest, setRegionSource, setTicketIndex } from "../lib/multi-region";
+import { loadRegions } from "../lib/region-loader";
 import { addExtraRates, fxKeepMs, FX_KEEP_NO_EXTRA_MS, FX_SOURCE, loadFxRates, parseCbcRates, toTwd } from "../lib/fx";
 import { encodeShare, decodeShare, SHARE_MAX_CHARS } from "../lib/share";
 import { cleanName, enqueue, mergeRequest, nearestPack, rankQueue, regionStatuses, statusOf, QUEUE_KEY, QUEUE_MAX, type QueueEntry } from "../lib/background/queue";
@@ -6700,6 +6705,96 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("讀好了：別區的冷門地點不動", r.days[0].items[1].type === "place");
     const segs = buildSegments(r.days, "tokyo");
     check("讀好了：比價多一段，用讀好的資料包", key === bgKey("測試市") && segs.some(sg => sg.regionKeys.includes(key)), segs.map(sg => sg.name).join("、"));
+  }
+
+  console.log("\n通票資料一區一區下載（2027-01-02）［規則 6.19］");
+  {
+    // 地區名稱與座標抄了一份在 lib/region-index.ts（瀏覽器不能為了這個載入全部資料），兩邊一定要一樣
+    const wrong = REGION_INDEX.filter(r => {
+      const d = getLiveData(r.key);
+      return r.name !== d.locationInfo.cityName || JSON.stringify(r.centers) !== JSON.stringify(d.cities.map(c => c.center));
+    });
+    check("地區索引的名稱、座標跟資料包一樣", wrong.length === 0, wrong.map(r => r.key).join());
+    check("地區索引沒有重複、跟網站的地區清單同一批", new Set(REGION_INDEX.map(r => r.key)).size === REGION_INDEX.length && REGION_INDEX.every(r => REGIONS.some(x => x.key === r.key)));
+    const index = ticketRegions();
+    const lost = REGION_INDEX.flatMap(r => getLiveData(r.key).attractions.flatMap(a => a.ticketOptions.filter(t => index[t.id] !== r.key).map(t => t.id)));
+    check("每張門票都查得到在哪一區", lost.length === 0, lost.slice(0, 5).join());
+
+    // 瀏覽器會載入的檔案，一路往下引用都不能碰到全部地區的資料：碰到就會整包塞回手機
+    const reach = new Map<string, string>();
+    const visit = (file: string, from: string) => {
+      if (reach.has(file)) return;
+      reach.set(file, from);
+      const src = readFileSync(file, "utf8");
+      for (const m of src.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|new URL\(\s*["'](\.[^"']+)["']/g)) {
+        const spec = m[1] ?? m[2] ?? m[3];
+        const base = spec.startsWith("@/") ? join(process.cwd(), spec.slice(2)) : spec.startsWith(".") ? join(dirname(file), spec) : undefined;
+        const hit = base && [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find(f => /\.tsx?$/.test(f) && existsSync(f));
+        if (hit) visit(hit, file);
+      }
+    };
+    const tsFiles = ["app", "components", "hooks", "lib"].flatMap(d => readdirSync(join(process.cwd(), d), { recursive: true, encoding: "utf8" }).filter(f => /\.tsx?$/.test(f)).map(f => join(process.cwd(), d, f)));
+    for (const f of tsFiles) if (/^\s*["']use client["']/.test(readFileSync(f, "utf8"))) visit(f, "");
+    const leaked = [...reach].filter(([f]) => /lib\/(mock\/data|region-source)\.ts$/.test(f)).map(([f, from]) => `${from} → ${f}`);
+    check("手機畫面的程式沒有引用全部地區的資料", reach.size > 50 && reach.has(join(process.cwd(), "lib/algorithm/pricing-engine.ts")) && leaked.length === 0, `${reach.size} 個檔；${leaked.join("、")}`);
+
+    // 以下假裝在瀏覽器：沒有「要哪一區直接拿」的來源
+    const wien = getLiveData("austria").attractions.find(a => a.ticketOptions.length)!.ticketOptions[0].id;
+    const praha = getLiveData("prague").attractions.find(a => a.ticketOptions.length)!.ticketOptions[0].id;
+    const trip: ItineraryDay[] = [{ dayIndex: 1, items: [ticket(wien)] }, { dayIndex: 2, items: [ticket(praha)] }];
+    const realFetch = globalThis.fetch;
+    setRegionSource(undefined);
+    setRegionData("austria", getLiveData("austria"));
+    setRegionDataForTest("prague", undefined);
+    setTicketIndex(index);
+    try {
+      check("維也納＋布拉格，布拉格還沒下載：說得出缺哪一區", missingRegions(trip).join() === "prague", missingRegions(trip).join());
+      let threw = false;
+      try { buildSegments(trip, "austria"); } catch { threw = true; }
+      check("缺一區時不會默默算出少了那一區的結果", threw);
+      let calls = 0;
+      globalThis.fetch = (async () => { calls++; throw new Error("斷線"); }) as typeof fetch;
+      let failedLoad = false;
+      await loadRegions(["prague"]).catch(() => { failedLoad = true; });
+      check("下載失敗：自己重試 2 次，還是不行就告訴畫面，仍然算缺", failedLoad && calls === 3 && missingRegions(trip).join() === "prague", String(calls));
+      calls = 0;
+      globalThis.fetch = (async (url: string) => { calls++; return new Response(JSON.stringify(getLiveData(url.split("/").pop()!))); }) as typeof fetch;
+      await Promise.all([loadRegions(["prague"]), loadRegions(["prague", "austria"])]);
+      check("再試一次成功：同一區只下載一次，已經有的不下載", calls === 1 && missingRegions(trip).length === 0, String(calls));
+      const web = buildSegments(trip, "austria");
+      // 產生時間每次拿都不同，不比
+      const plain = (x: unknown) => JSON.stringify(x, (k, v) => (k === "generated_at" ? undefined : v));
+      setRegionSource(getLiveData);
+      setRegionDataForTest("prague", undefined);
+      setRegionDataForTest("austria", undefined);
+      check("下載來的資料切出來的段，跟直接拿全部資料一模一樣", plain(web) === plain(buildSegments(trip, "austria")));
+    } finally {
+      globalThis.fetch = realFetch;
+      setRegionSource(getLiveData);
+    }
+  }
+
+  console.log("\n比價加速不能改變結果（2027-01-02）");
+  {
+    // 加速靠兩件事：同樣的判斷記著不重算、不可能更便宜的組合提早放棄。兩件都可能算錯，用「換個方式算，答案要一樣」來抓
+    for (const [region, n, per] of [["hongkong", 5, 2], ["london", 3, 1], ["budapest", 3, 2], ["amsterdam", 4, 2]] as const) {
+      const data = getLiveData(region);
+      const sell = data.attractions.filter(a => a.ticketOptions.length);
+      // 每 7 個跳一個，挑得到不同價位的景點；固定挑法，每次跑都一樣
+      const days: ItineraryDay[] = Array.from({ length: n }, (_, d) => ({ dayIndex: d + 1, items: Array.from({ length: per }, (_, i) => ticket(sell[((d * per + i) * 7) % sell.length].ticketOptions[0].id)) }));
+      const all = run(data, days);
+      const name = data.locationInfo.cityName;
+      const off = all.results.filter(r => {
+        const ids = r.planId.startsWith("plan_") ? r.planId.slice(5).split("+") : [];
+        const alone = run({ ...data, passes: data.passes.filter(p => ids.includes(p.id)) }, days).results.find(x => x.planId === r.planId);
+        return !alone || Math.abs(alone.price_total - r.price_total) > 1e-6;
+      });
+      check(`${name}：每個方案只留自己那幾張票重算，總價一樣`, all.results.length > 1 && off.length === 0, off.map(r => r.planName).join("、"));
+      // 抓到過的錯：「排進連續幾天就用得上」的提示拿到別張票的結果，票的順序一換提示就不同
+      const back = run({ ...data, passes: [...data.passes].reverse() }, days);
+      const hints = (r: typeof all) => r.hints.map(h => `${h.passId}:${h.potentialSavings.toFixed(4)}`).sort().join();
+      check(`${name}：票的排列順序反過來，總價與提示一樣`, hints(all) === hints(back) && all.results[0].price_total === back.results[0].price_total, `${hints(all)} ／ ${hints(back)}`);
+    }
   }
 
   console.log(failed === 0 ? "\n全部通過\n" : `\n${failed} 項沒過\n`);
