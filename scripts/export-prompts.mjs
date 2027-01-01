@@ -54,6 +54,7 @@ const PARTS = [
   { h: "7. 給地區找票 ②：找每張票的頁面", file: "scripts/extract/region-pages.ts", at: "const prompt = (name: string, issuer: string, region" },
   { h: "8. 給地區找票 ②：讀一頁判斷是不是這張票", file: "scripts/extract/region-pages.ts", at: "const readPrompt" },
   { h: "8b. 給地區找票 ②：另外搜一次是不是停售了", file: "scripts/extract/region-pages.ts", at: "export const stalePrompt" },
+  { h: "8c. 給地區找票 ②：官網擋住時找別的官方頁", file: "scripts/extract/alternatives.ts", at: "export const alternativePrompt" },
   { h: "9. 非官方來源 ①：找官方改正公告", file: "scripts/extract/unofficial.ts", at: "最近一次「真的有改東西」" },
   { h: "10. 非官方來源 ②：蒐集部落格、論壇怎麼說", file: "scripts/extract/unofficial.ts", at: "找出「非官方」來源怎麼回答" },
   { h: "12. 讀路線圖（ROUTE_MAP_PROMPT）", file: "scripts/extract/route-maps.ts", at: "export const ROUTE_MAP_PROMPT" },

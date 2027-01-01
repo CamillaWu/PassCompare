@@ -69,6 +69,7 @@ import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
 import { buildPrompt as buildTermsPrompt } from "./extract/lib";
 import { dedupeOperators, findPromptText, pickOperators } from "./extract/region";
+import { alternativeOk, alternativePrompt, blockedSites, needsAlternative, pickAlternatives } from "./extract/alternatives";
 import { blockedBy as botWall, checkStale, stalePrompt, verdict as pageVerdict } from "./extract/region-pages";
 import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type PromptExam } from "./prompt-exams";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
@@ -5401,6 +5402,41 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("AI 的回答壞掉（不是 JSON）：當成沒查到，不會當掉", !(await checkStale(null, get)).verified);
     check("問法寫明別的天數、單一平台、季節都不算停售", ["別的天數", "某一家平台", "季節還沒到"].every(w => stalePrompt("甲票", "乙公司", "丙地").includes(w)));
     check("問法沒寫到考題裡的票，不能洩題", !/wien|go ?city|wakuwaku|那霸|那覇|vienna/i.test(stalePrompt("甲票", "乙公司", "丙地")));
+  }
+
+  console.log("\n自動找票：官網擋住程式，改找別的官方頁確認還在賣（2027-01-01 決定 165）［規則 8.37］");
+  {
+    // 網址和單位都是編的，不是考題裡的票
+    const page = (url: string, status: string, more = {}) => ({ url, status, kind: "其他網站" as const, usable: false, ended: "", nameHit: 0, price: false, ...more });
+    const wall = page("https://www.lakecard.example/en", "擋自動抓取（403）");
+    const ok = page("https://tourism.example/card", "200", { usable: true, nameHit: 1, price: true });
+    check("官網擋住、沒有能買的頁面：要找替代頁", needsAlternative([wall]));
+    check("已經有能買的頁面：不用多搜一次", !needsAlternative([wall, ok]));
+    check("官網是網址錯了（404）：不是擋，不找", !needsAlternative([page("https://a.example/", "404")]));
+    check("只有售票平台擋住：不找", !needsAlternative([{ ...page("https://www.klook.com/x", "擋自動抓取（403）"), kind: "售票平台" }, page("https://a.example/", "404")]));
+    const blocked = blockedSites([wall, page("https://r.example/go", "擋自動抓取（Radware）", { finalUrl: "https://metro.example/t" })]);
+    check("轉址後才被擋的，落點的網站也記下來", ["lakecard.example", "metro.example"].every(h => blocked.includes(h)), blocked.join());
+
+    const pick = (...pages: [string, string][]) => pickAlternatives({ pages: pages.map(([url, role]) => ({ url, who: "某單位", role })) }, blocked, ["https://seen.example/a"]);
+    const first = (url: string, role = "tourism_board") => pick([url, role]);
+    check("觀光局、政府、交通聯盟、合作單位：都打開", ["tourism_board", "government", "transport", "partner", "tourism_board（觀光局）"].every(r => first("https://visit.example/card", r).open.length === 1));
+    check("AI 說是其他、代理商，或沒寫是誰：不打開", ["other", "reseller", ""].every(r => first("https://visit.example/card", r).open.length === 0));
+    check("AI 把代理商說成官方：照樣不打開", ["https://www.klook.com/x", "https://tw.trip.com/x", "https://www.jtbusa.com/x", "https://www.headout.com/x", "https://someone.pixnet.net/x"].every(u => first(u).open.length === 0));
+    check("名字裡剛好有同樣的字、不是那個網站：不誤擋", first("https://www.notebook-city.example/trip-card").open.length === 1);
+    check("擋住程式的網站，換子網域也不開", first("https://shop.lakecard.example/buy").dropped[0]?.why.includes("擋住程式"));
+    check("條款不准程式讀取的網站：不開", ["https://www.japan.travel/en/x", "https://english.visitkorea.or.kr/x", "https://www.wienerlinien.at/x"].every(u => first(u).dropped[0]?.why.includes("條款")));
+    check("不是 https、亂寫的網址：不開", first("http://visit.example/").open.length === 0 && first("javascript:alert(1)").open.length === 0);
+    check("最多開 3 頁；重複的、開過的不再開", pick(["https://a.example/1", "government"], ["https://a.example/1", "government"], ["https://seen.example/a", "government"], ["https://a.example/2", "government"], ["https://a.example/3", "government"], ["https://a.example/4", "government"]).open.map(o => o.url.slice(-1)).join("") === "123");
+    check("AI 的回答壞掉：當成沒找到，不會當掉", [null, {}, { pages: "x" }, { pages: [null] }].every(a => pickAlternatives(a, blocked, []).open.length === 0));
+
+    check("替代頁有票名也有價格：算", alternativeOk(ok, blocked));
+    check("只有票名、沒有價格：不算", !alternativeOk({ ...ok, price: false }, blocked));
+    check("轉址後落到代理商：不算", !alternativeOk({ ...ok, finalUrl: "https://www.klook.com/x" }, blocked));
+    check("替代頁通過：可用；沒找到或沒通過：維持無法確認", pageVerdict([wall, ok]) === "可用" && pageVerdict([wall]) === "無法確認" && pageVerdict([wall, { ...ok, usable: false, price: false }]) === "無法確認");
+    check("有替代頁，但查到停售公告、或公告打不開：照樣不當成能買", pageVerdict([wall, ok], true) === "有衝突" && pageVerdict([wall, ok], false, true) === "有衝突");
+    const q = alternativePrompt("甲票", "乙公司", "丙地", blocked);
+    check("問法寫明不要代理商、不要舊版票，也告訴 AI 哪些網站打不開", ["代理商", "舊版", "lakecard.example"].every(w => q.includes(w)));
+    check("問法沒寫到考題裡的票，不能洩題", !/amsterdam|jr ?east|wien|vienna/i.test(q));
   }
 
   console.log("\n自動找票：同一家業者只佔一個名額（2027-01-01，沖繩考試漏查 JTB）［規則 8.26］");
