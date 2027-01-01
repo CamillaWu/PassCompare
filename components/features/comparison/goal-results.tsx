@@ -99,7 +99,7 @@ function PlanStrip({ goals, goal, picked, fmt, onPick, partial }: {
           <button key={g} role="tab" aria-selected={on} onClick={() => r && onPick(g)} disabled={!r}
             className={cn("flex min-w-0 touch-manipulation flex-col items-center border-b-[3px] px-1 py-2 text-center", on ? "border-teal-600 bg-teal-50 text-teal-800" : "border-transparent text-slate-600")}>
             <span className="text-xs leading-snug">{label}</span>
-            <span className={cn("text-[15px] font-semibold leading-snug", on ? "text-teal-800" : r ? "text-slate-900" : "text-slate-400")} suppressHydrationWarning>
+            <span className={cn("text-[15px] font-semibold leading-snug", on ? "text-teal-800" : r ? "text-slate-900" : "text-slate-600")} suppressHydrationWarning>
               {r ? totalText(r, fmt) : waiting ? "計算中…" : "算不準"}
             </span>
             {r?.transportMinutes !== undefined && <span className="text-xs leading-snug">{r.transportMinutes} 分鐘</span>}
@@ -137,7 +137,7 @@ function GoalTabs({ goals, goal, picked, baseline, data, fmt, onPick, partial }:
               !r && "cursor-default bg-slate-50")}>
             <span className="flex flex-wrap items-baseline gap-x-3 md:block">
               <span className="min-w-16 text-sm font-semibold text-slate-700 md:block md:text-xs md:font-normal md:text-slate-500">{label}</span>
-              <span className={cn("text-base font-semibold leading-tight md:block md:text-xl", r ? "text-slate-900" : "text-slate-400 md:text-base")} suppressHydrationWarning>
+              <span className={cn("text-base font-semibold leading-tight md:block md:text-xl", r ? "text-slate-900" : "text-slate-600 md:text-base")} suppressHydrationWarning>
                 {r ? totalText(r, fmt) : waiting ? "計算中…" : "算不準"}
               </span>
               {r?.transportMinutes !== undefined && <span className="whitespace-nowrap text-sm text-slate-600">搭車 {r.transportMinutes} 分鐘</span>}
@@ -383,7 +383,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                       {/* 一張通票一行，三張的組合也看得清楚 */}
                       <div className={cn("font-medium leading-snug", on ? "text-teal-800" : "text-slate-800")}>
                         {r.planId === BASELINE_ID ? "全部單買" : r.passWindows.map((w, i) => (
-                          <p key={w.passId} className="text-xs">{i > 0 && <span className="text-slate-400">＋</span>}{passName(data, w.passId)}</p>
+                          <p key={w.passId} className="text-xs">{i > 0 && <span className="text-slate-600">＋</span>}{passName(data, w.passId)}</p>
                         ))}
                       </div>
                       {tags.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{tags.map(t => <span key={t} className="rounded bg-teal-100 px-1.5 py-0.5 text-xs text-teal-800">{t}</span>)}</p>}
@@ -414,7 +414,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                               </div>
                             );
                           })}
-                          <div className={cn("px-3 text-xs", paid ? "text-slate-700" : "text-slate-400")} suppressHydrationWarning>
+                          <div className={cn("px-3 text-xs", paid ? "text-slate-700" : "text-slate-600")} suppressHydrationWarning>
                             {paid ? `另付 ${paidText(lines, fmt)}` : "—"}
                           </div>
                         </td>
@@ -452,7 +452,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                         <p className="text-base text-slate-800">{passName(data, c.id!)}<span className="ml-2 text-sm text-slate-500">{c.notes}</span></p>
                         {/* 換成中文名的，原名放小字：買票頁寫的是原名（2026-12-07 Camilla 選甲） */}
                         {originalGroupName(data.passes.find(p => p.id === c.id)?.groupName) && (
-                          <p className="text-xs text-slate-400">原名 {originalGroupName(data.passes.find(p => p.id === c.id)?.groupName)}</p>
+                          <p className="text-xs text-slate-600">原名 {originalGroupName(data.passes.find(p => p.id === c.id)?.groupName)}</p>
                         )}
                       </div>
                       {/* 別的貨幣標價的通票（v3.25，決定 61）：括號寫原價，跟官網對得上（2026-12-09 甲） */}
@@ -479,7 +479,7 @@ export function FullCompare({ segment, fmt, moneySwitch, residencySwitch, moneyN
                     <div className="flex items-baseline justify-between gap-3" suppressHydrationWarning>
                       <p className="shrink-0 text-base font-medium text-slate-800">第 {d.dayIndex} 天</p>
                       <p className="text-right text-base text-slate-900">{paid ? `另付 ${paidText(d.lines, fmt)}` : "不用另外付"}
-                        <span className="ml-2 inline-block text-xs text-slate-400">全部單買 {singleText(d.lines, fmt)}</span>
+                        <span className="ml-2 inline-block text-xs text-slate-600">全部單買 {singleText(d.lines, fmt)}</span>
                       </p>
                     </div>
                     <ul className="mt-1.5 space-y-1.5 text-xs">

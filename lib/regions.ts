@@ -35,7 +35,7 @@ export function findRegion(at: { lat: number; lng: number }): Region | null {
 }
 
 /** 景點最便宜的票種（跟資源卡片「加入」一樣，寫在計算前提） */
-function cheapestTicket(data: SearchResults, attractionId: string): string | undefined {
+export function cheapestTicket(data: SearchResults, attractionId: string): string | undefined {
   const a = data.attractions.find(x => x.id === attractionId);
   return a ? [...a.ticketOptions].sort((x, y) => x.price - y.price)[0]?.id : undefined;
 }

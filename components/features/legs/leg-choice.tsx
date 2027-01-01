@@ -25,7 +25,7 @@ function priceOf(o: LegOptionView, on: boolean, view: LegViewShown, fmt: (n: num
   const included = on && view.coveredBy.length > 0;
   if (o.walk) return "不用錢";
   if (included && view.paid !== undefined && o.fare !== undefined && view.paid < o.fare) {
-    return <><s className="mr-1 text-slate-400">{fmt(o.fare)}</s>{fmt(view.paid)}</>;
+    return <><s className="mr-1 text-slate-600">{fmt(o.fare)}</s>{fmt(view.paid)}</>;
   }
   if (included && view.paid !== undefined) return fmt(view.paid);
   if (o.fare === undefined) return <span className="text-xs text-slate-500">票價查不到{on && view.paid !== undefined ? `，先估 ${fmt(view.paid)}` : ""}</span>;
@@ -146,7 +146,7 @@ function SwapButton({ id, title, view, fmt, onPick }: {
           className="fixed z-50 max-h-[calc(100dvh-16px)] w-[min(24rem,calc(100vw-16px))] overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 shadow-xl">
           <div className="flex items-start justify-between gap-2">
             <p id={titleId} className="text-sm font-semibold text-slate-900">{title}</p>
-            <button type="button" onClick={() => setOpen(false)} aria-label="關閉" className="-m-1 p-1 text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>
+            <button type="button" onClick={() => setOpen(false)} aria-label="關閉" className="tap -m-1 p-1 text-slate-600 hover:text-slate-900"><X className="h-4 w-4" /></button>
           </div>
           <div role="radiogroup" aria-labelledby={titleId} className="mt-2 divide-y divide-slate-200 border-y border-slate-200">
             {view.choices.map(c => (

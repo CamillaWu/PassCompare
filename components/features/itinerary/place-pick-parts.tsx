@@ -10,7 +10,7 @@ export function SuggestionList({ suggestions, onChoose }: { suggestions: PlaceSu
     <div className="absolute z-20 mt-1 w-full min-w-[220px] rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
       {suggestions.map(s => (
         <button key={s.placeId} onClick={() => onChoose(s)} className="w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-slate-50">
-          <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
+          <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-600" />
           <span>
             <span className="block text-slate-900">{s.mainText}</span>
             {s.secondaryText && <span className="block text-xs text-slate-500">{s.secondaryText}</span>}
@@ -18,7 +18,7 @@ export function SuggestionList({ suggestions, onChoose }: { suggestions: PlaceSu
         </button>
       ))}
       {/* Google 條款：自動建議要標示 */}
-      <div className="px-3 py-1 text-right text-xs text-slate-400 border-t border-slate-100">Powered by Google</div>
+      <div className="px-3 py-1 text-right text-xs text-slate-600 border-t border-slate-100">Powered by Google</div>
     </div>
   );
 }

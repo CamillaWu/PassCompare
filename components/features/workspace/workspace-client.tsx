@@ -34,6 +34,7 @@ import { blockedPasses, passRides } from "@/lib/recommend/pass-rides";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { coldTabs, currentPrices, dayRangeText, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { swapRetiredDays, swapRetiredItems } from "@/lib/itinerary/retired-tickets";
 import { stayLookup } from "@/lib/itinerary/stay";
 import { encodeShare } from "@/lib/share";
 import { formatTwd, toTwd } from "@/lib/fx";
@@ -741,7 +742,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     const trip = getTrip(openTripId);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!trip) { setLoaded(true); return; }
-    const { days, unscheduled: later, expired } = dropExpiredCoords(trip, new Date());
+    const fresh = dropExpiredCoords(trip, new Date());
+    // 下架的門票先換成那個景點（規則 7.14）；在記「上次的內容」之前換，才不會被當成旅客自己改了行程
+    const days = swapRetiredDays(fresh.days), later = swapRetiredItems(fresh.unscheduled), expired = fresh.expired;
     coordsSince.current = expired ? undefined : trip.coordsSince;
     lastDaysJson.current = JSON.stringify([days, later]);
     lastUpdatedAt.current = trip.updatedAt;
@@ -1007,7 +1010,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       className={`flex items-center gap-1 text-base font-semibold text-slate-900 border-l-4 pl-2 hover:text-slate-600 ${border}`}>
       {sectionOpen[key] ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
       {title}
-      {!sectionOpen[key] && count !== undefined && <span className="text-sm font-normal text-slate-400">（{count}）</span>}
+      {!sectionOpen[key] && count !== undefined && <span className="text-sm font-normal text-slate-600">（{count}）</span>}
     </button>
   );
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
@@ -1155,7 +1158,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   const on = c.name === viewCold;
                   return (
                     <button key={`cold-${c.name}`} role="tab" aria-selected={on} onClick={() => setViewCold(c.name)}
-                      className={`rounded-full border border-dashed px-3 py-1 text-sm ${on ? "border-slate-500 bg-slate-100 text-slate-700" : "border-slate-300 bg-white text-slate-400 hover:bg-slate-50"}`}>
+                      className={`rounded-full border border-dashed px-3 py-1 text-sm ${on ? "border-slate-500 bg-slate-100 text-slate-700" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"}`}>
                       {c.name}<span className="ml-1.5 text-xs">{coldTabLabel(coldStatus[c.name])}</span>
                     </button>
                   );
@@ -1240,7 +1243,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                         <span className="min-w-0 break-words">{dropLatinParen(sb.attraction.name)}　<span suppressHydrationWarning>{fmtFor(viewData.locationInfo.currencyCode)(sb.ticket.price)}</span></span>
                                         <button type="button" onClick={e => { e.stopPropagation(); requestAdd({ type: "ticket", refId: sb.ticket.id }); }}
                                           onPointerDown={e => e.stopPropagation()}
-                                          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+                                          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-slate-600 hover:bg-orange-50 hover:text-primary">
                                           <Plus className="w-3 h-3" />{addLabel}
                                         </button>
                                       </li>
@@ -1334,7 +1337,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                  <Share2 className="mt-0.5 h-4 w-4 shrink-0" />
                  <p className="flex-1">這是別人分享給你的行程副本，已存在你的瀏覽器。你改了不會影響對方。</p>
-                 <button onClick={closeSharedNote} className="shrink-0 text-amber-700" aria-label="關掉這個說明"><X className="h-4 w-4" /></button>
+                 <button onClick={closeSharedNote} className="tap shrink-0 text-amber-700" aria-label="關掉這個說明"><X className="h-4 w-4" /></button>
                </div>
              )}
              {paste && (
@@ -1346,11 +1349,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className="flex items-center gap-x-2 lg:flex-wrap lg:gap-x-4 gap-y-1">
                 <h2 className="text-lg font-semibold flex shrink-0 items-center gap-1.5 lg:gap-2 whitespace-nowrap">
                   {/* 手機內頁拿掉 logo 列，回首頁改放這裡 */}
-                  <Link href="/" className="lg:hidden -ml-1 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="回首頁"><Home className="w-4 h-4" /></Link>
+                  <Link href="/" className="tap lg:hidden -ml-1 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="回首頁"><Home className="w-4 h-4" /></Link>
                   我的行程
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{itineraryDays.length} 天</span>
                   {hasAnything && (
-                    <button onClick={shareTrip} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm font-normal text-slate-600 hover:bg-slate-50" title="把這份行程變成一條連結，給旅伴或換裝置打開">
+                    <button onClick={shareTrip} className="tap inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm font-normal text-slate-600 hover:bg-slate-50" title="把這份行程變成一條連結，給旅伴或換裝置打開">
                       <Share2 className="h-3.5 w-3.5" />分享
                     </button>
                   )}
@@ -1373,7 +1376,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   <span className="shrink-0">出發日期</span>
                   <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
                     className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm" aria-label="出發日期（選填）" />
-                  <span className="shrink-0 text-xs text-slate-400">選填</span>
+                  <span className="shrink-0 text-xs text-slate-600">選填</span>
                 </label>
                 {/* 手機：做成小按鈕，真正的日期框透明疊在上面。日期框在 iPhone 是一片空白、又一定要 16px 才不會放大畫面，直接放太寬 */}
                 <label className="relative ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-sm text-teal-700 lg:hidden">
@@ -1395,7 +1398,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                      <input readOnly value={shareResult.url} onFocus={e => e.currentTarget.select()} className="mt-1 w-full rounded border border-slate-200 px-2 py-1 text-xs" aria-label="分享連結" />
                    )}
                  </div>
-                 <button onClick={() => setShareResult(null)} className="shrink-0 text-slate-400" aria-label="關掉"><X className="h-4 w-4" /></button>
+                 <button onClick={() => setShareResult(null)} className="tap shrink-0 text-slate-600" aria-label="關掉"><X className="h-4 w-4" /></button>
                </div>
              )}
          </div>
@@ -1595,7 +1598,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                          ) : (
                              // 拖曳中的預覽：顯示名稱（原本顯示「?」與內部 id，看不出拖的是什麼）
                              <div className="bg-white border p-3 rounded-lg shadow-lg flex items-center gap-3">
-                                 <GripVertical className="w-4 h-4 text-slate-400" />
+                                 <GripVertical className="w-4 h-4 text-slate-600" />
                                  <div className="font-medium text-base truncate">
                                    {activeDragType === "day" ? `DAY ${activeDragItem.dayIndex}`
                                      : activeDragType === "resource" ? activeDragItem.label
