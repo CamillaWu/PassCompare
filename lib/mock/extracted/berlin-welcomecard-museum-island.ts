@@ -4,15 +4,15 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Berlin WelcomeCard Museum Island 72 hrs（Tariff area AB）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish ber_wc_museum_island_72h 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-ber_wc_museum_island_72h-2026-12-11T13-19-37；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-ber_wc_museum_island_72h-2027-01-01T09-08-13；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
-
+ *   - 售價與查詢日期：官網 2027-01-01 的原價（舊價 62），其他條款跟 2026-12-09 存的原文一樣
  */
 export const BERLIN_WELCOMECARD_MUSEUM_ISLAND: Pass = PassSchema.parse({
   "id": "pass_ATT_BER_WCMI",
   "name": "博物館島 72 小時（AB 區）",
   "category": "attraction",
-  "price": 62,
+  "price": 67.6,
   "validity": {
     "type": "continuous_hours",
     "hours": 72
@@ -775,7 +775,7 @@ export const BERLIN_WELCOMECARD_MUSEUM_ISLAND: Pass = PassSchema.parse({
   "provenance": {
     "source_name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
     "source_url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
-    "fetched_at": "2026-12-09T00:00:00Z",
+    "fetched_at": "2027-01-01T09:00:00Z",
     "is_official": true
   },
   "sources": [
@@ -784,7 +784,7 @@ export const BERLIN_WELCOMECARD_MUSEUM_ISLAND: Pass = PassSchema.parse({
       "tier": "terms",
       "name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
       "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
-      "fetched_at": "2026-12-09T00:00:00Z"
+      "fetched_at": "2027-01-01T09:00:00Z"
     },
     {
       "id": "bz",
@@ -811,7 +811,7 @@ export const BERLIN_WELCOMECARD_MUSEUM_ISLAND: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。博物館島 6 館免費，加柏林 AB 區交通 72 小時。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-11T13:19:44.300Z",
+    "checkedAt": "2027-01-01T09:08:20.992Z",
     "method": "autocheck+session_read"
   }
 });

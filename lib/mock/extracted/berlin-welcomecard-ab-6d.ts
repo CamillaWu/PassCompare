@@ -4,15 +4,15 @@ import { PassSchema, type Pass } from "../../types/schema";
  * Berlin WelcomeCard 6 days（Tariff area AB）：AI 讀官方條款產生的合約資料
  *
  * 由 npm run extract:pipeline -- publish ber_wc_ab_6d 產生，不要手改：要更新就重跑 read → check → verify → publish。
- * 批次 .extract-runs/pipeline-ber_wc_ab_6d-2026-12-11T13-19-37；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
+ * 批次 .extract-runs/pipeline-ber_wc_ab_6d-2027-01-01T09-08-13；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
-
+ *   - 售價與查詢日期：官網 2027-01-01 的原價（舊價 58.5），其他條款跟 2026-12-09 存的原文一樣
  */
 export const BERLIN_WELCOMECARD_AB_6D: Pass = PassSchema.parse({
   "id": "pass_TRN_BER_WCAB6",
   "name": "6 天（AB 區）",
   "category": "transport",
-  "price": 58.5,
+  "price": 69.9,
   "validity": {
     "type": "calendar_days",
     "days": 6
@@ -630,7 +630,7 @@ export const BERLIN_WELCOMECARD_AB_6D: Pass = PassSchema.parse({
   "provenance": {
     "source_name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
     "source_url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
-    "fetched_at": "2026-12-09T00:00:00Z",
+    "fetched_at": "2027-01-01T09:00:00Z",
     "is_official": true
   },
   "sources": [
@@ -639,7 +639,7 @@ export const BERLIN_WELCOMECARD_AB_6D: Pass = PassSchema.parse({
       "tier": "terms",
       "name": "Berlin WelcomeCard（Classic、Museum Island）｜visitBerlin",
       "url": "https://www.berlin-welcomecard.de/en/berlin-welcomecard-visitberlin",
-      "fetched_at": "2026-12-09T00:00:00Z"
+      "fetched_at": "2027-01-01T09:00:00Z"
     },
     {
       "id": "bz",
@@ -666,7 +666,7 @@ export const BERLIN_WELCOMECARD_AB_6D: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。柏林 AB 區交通無限搭 6 天；景點只有折扣（不含門票）。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-11T13:19:43.704Z",
+    "checkedAt": "2027-01-01T09:08:20.664Z",
     "method": "autocheck+session_read"
   }
 });

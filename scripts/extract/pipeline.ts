@@ -14,7 +14,7 @@
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
 import { finalOf, isMonthRule } from "./decide";
-import { publishTolerates } from "./tolerate";
+import { publishTolerates, UNCLEAR_REASON } from "./tolerate";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
@@ -766,26 +766,32 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
       { evidence: [{ sourceId: "by", quote: "An Wochenenden, Feiertagen (inklusive Mariä Himmelfahrt) sowie am 24. und 31. Dezember von 0 bis 3 Uhr des nächsten Tages." }] },
     ] },
   ber_wc_ab_2d: { file: "berlin-welcomecard-ab-2d.ts", exportName: "BERLIN_WELCOMECARD_AB_2D", id: "pass_TRN_BER_WCAB2", cities: ["柏林"],
+    priceUpdate: { price: 29.6, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 28.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "48 小時（AB 區）", summary: "柏林 AB 區交通無限搭 48 小時；景點只有折扣（不含門票）。" },
   ber_wc_ai_2d: { file: "berlin-welcomecard-all-inclusive-2d.ts", exportName: "BERLIN_WELCOMECARD_AI_2D", id: "pass_ATT_BER_WCAI2", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "48 小時", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）48 小時。" },
   ber_wc_ab_3d: { file: "berlin-welcomecard-ab-3d.ts", exportName: "BERLIN_WELCOMECARD_AB_3D", id: "pass_TRN_BER_WCAB3", cities: ["柏林"],
+    priceUpdate: { price: 42, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 39.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "72 小時（AB 區）", summary: "柏林 AB 區交通無限搭 72 小時；景點只有折扣（不含門票）。" },
   ber_wc_ai_3d: { file: "berlin-welcomecard-all-inclusive-3d.ts", exportName: "BERLIN_WELCOMECARD_AI_3D", id: "pass_ATT_BER_WCAI3", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "72 小時", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）72 小時。" },
   ber_wc_ab_4d: { file: "berlin-welcomecard-ab-4d.ts", exportName: "BERLIN_WELCOMECARD_AB_4D", id: "pass_TRN_BER_WCAB4", cities: ["柏林"],
+    priceUpdate: { price: 52, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 49.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "4 天（AB 區）", summary: "柏林 AB 區交通無限搭 4 天；景點只有折扣（不含門票）。" },
   ber_wc_ai_4d: { file: "berlin-welcomecard-all-inclusive-4d.ts", exportName: "BERLIN_WELCOMECARD_AI_4D", id: "pass_ATT_BER_WCAI4", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "4 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）4 天。" },
   ber_wc_ab_5d: { file: "berlin-welcomecard-ab-5d.ts", exportName: "BERLIN_WELCOMECARD_AB_5D", id: "pass_TRN_BER_WCAB5", cities: ["柏林"],
+    priceUpdate: { price: 61.5, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 53.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "5 天（AB 區）", summary: "柏林 AB 區交通無限搭 5 天；景點只有折扣（不含門票）。" },
   ber_wc_ai_5d: { file: "berlin-welcomecard-all-inclusive-5d.ts", exportName: "BERLIN_WELCOMECARD_AI_5D", id: "pass_ATT_BER_WCAI5", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "5 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）5 天。" },
   ber_wc_ab_6d: { file: "berlin-welcomecard-ab-6d.ts", exportName: "BERLIN_WELCOMECARD_AB_6D", id: "pass_TRN_BER_WCAB6", cities: ["柏林"],
+    priceUpdate: { price: 69.9, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 58.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "6 天（AB 區）", summary: "柏林 AB 區交通無限搭 6 天；景點只有折扣（不含門票）。" },
   ber_wc_ai_6d: { file: "berlin-welcomecard-all-inclusive-6d.ts", exportName: "BERLIN_WELCOMECARD_AI_6D", id: "pass_ATT_BER_WCAI6", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "6 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）6 天。" },
   ber_wc_museum_island_72h: { file: "berlin-welcomecard-museum-island.ts", exportName: "BERLIN_WELCOMECARD_MUSEUM_ISLAND", id: "pass_ATT_BER_WCMI", cities: ["柏林"], category: "attraction",
+    priceUpdate: { price: 67.6, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 62），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "博物館島 72 小時（AB 區）", summary: "博物館島 6 館免費，加柏林 AB 區交通 72 小時。" },
   ber_museum_pass: { file: "museum-pass-berlin.ts", exportName: "MUSEUM_PASS_BERLIN", id: "pass_ATT_BER_MP3", cities: ["柏林"], category: "attraction",
     groupName: "Museum Pass Berlin", passName: "3 天", summary: "柏林 30 多個博物館（博物館島、文化廣場等）連續 3 天免費；不含交通，部分館要先訂時段。" },
@@ -1461,6 +1467,10 @@ function publish(key: string) {
     let action: string;
     if (o) action = o.action;
     else if (u.final === "算進排名") action = "keep";
+    // 對話讀的票：站表只列了一部分、其他檢查都過的規則原樣保留（2026-12-11 的做法）。
+    // 為什麼：有列出來的站確定能搭，引擎對沒列的站本來就只提示「可能再省」。降成不確定，重新產生時整張票的交通會突然不算錢
+    else if (sessionRead && u.field === "rules" && u.value?.certainty === "stated" && u.value?.scope?.incomplete === true
+      && u.reasons.every((r: string) => r.startsWith(UNCLEAR_REASON.incompleteStations))) action = "keep";
     else if (u.field === "rules") action = POSITIVE.includes(u.answer) ? "keep" : "unclear";
     else if (u.field === "exclusions") action = POSITIVE.includes(u.answer) ? "drop" : "keep";
     else action = u.answer === "包含" ? "keep" : "drop";

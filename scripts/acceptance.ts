@@ -3800,7 +3800,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const tower = ber.attractions.find(a => a.name.includes("電視塔"))!.ticketOptions.map(t => t.id);
     check("電視塔的 25% 只限現場票：線上票不算折扣", cards.every(p => !p.coverage.some(c => c.match?.ticketId && tower.includes(c.match.ticketId))));
     const ab2 = run({ ...ber, passes: [cards.find(p => p.id === "pass_TRN_BER_WCAB2")!] }, [{ dayIndex: 1, items: ["tkt_BER_DDR_MUSEUM", "tkt_BER_NATURKUNDE", "tkt_BER_DHM"].map(ticket) }], "2027-06-10").results.find(r => r.components.some(c => c.id === "pass_TRN_BER_WCAB2"))?.price_total;
-    check("48 小時卡去這三館：28.50＋10.43＋8.03＋5.25＝€52.21", ab2 !== undefined && Math.abs(ab2 - 52.205) < 0.02, String(ab2));
+    check("48 小時卡去這三館：29.60＋10.43＋8.03＋5.25＝€53.31", ab2 !== undefined && Math.abs(ab2 - 53.305) < 0.02, String(ab2));
     const vcc = getLiveData("austria").passes.find(p => p.id === "pass_TRN_VIE_VCC24")!;
     const hints = ["tkt_SISI", "tkt_BELVEDERE_UPPER", "tkt_KHM", "tkt_ALBERTINA", "tkt_RIESENRAD"];
     check("維也納手冊只到 2026 年底：5 處只提示、不算錢", vcc.coverage.length === 0 && hints.every(t => vcc.perks!.some(k => k.match?.ticketId === t)), JSON.stringify(vcc.perks!.map(k => [k.nameInTerms, k.match?.ticketId])));
@@ -4249,8 +4249,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const price = (id: string) => d.passes.find(p => p.id === id)?.price;
     check("City Pass 1～5 日 €55.90／76.90／91.90／104.90／113.90", [55.9, 76.9, 91.9, 104.9, 113.9].every((v, i) => price(`pass_ATT_MUC_CP${i + 1}`) === v));
     check("Munich Card 1～5 日 €16.90／24.90／29.90／34.90／40.90", [16.9, 24.9, 29.9, 34.9, 40.9].every((v, i) => price(`pass_TRN_MUC_MC${i + 1}`) === v));
-    check("WelcomeCard AB 48h～6 天 €28.50／39.50／49.50／53.50／58.50；all inclusive €99～179", [28.5, 39.5, 49.5, 53.5, 58.5].every((v, i) => price(`pass_TRN_BER_WCAB${i + 2}`) === v) && [99, 119, 139, 159, 179].every((v, i) => price(`pass_ATT_BER_WCAI${i + 2}`) === v));
-    check("博物館島 €62、Museum Pass €32、城堡 14 日票 €40、Bayern-Ticket €34", price("pass_ATT_BER_WCMI") === 62 && price("pass_ATT_BER_MP3") === 32 && price("pass_ATT_BAV_SB14") === 40 && price("pass_RAIL_BAV_BYT") === 34);
+    check("WelcomeCard AB 48h～6 天 €29.60／42／52／61.50／69.90（2027-01-01 起）；all inclusive €99～179", [29.6, 42, 52, 61.5, 69.9].every((v, i) => price(`pass_TRN_BER_WCAB${i + 2}`) === v) && [99, 119, 139, 159, 179].every((v, i) => price(`pass_ATT_BER_WCAI${i + 2}`) === v));
+    check("博物館島 €67.60、Museum Pass €32、城堡 14 日票 €40、Bayern-Ticket €34", price("pass_ATT_BER_WCMI") === 67.6 && price("pass_ATT_BER_MP3") === 32 && price("pass_ATT_BAV_SB14") === 40 && price("pass_RAIL_BAV_BYT") === 34);
     // 手寫 3 張用 2027 價（Camilla：MVV、BVG 用 2027 價）；BVG 7 日票 2026 起停售
     check("手寫：MVV 一日 €10.80、週票 €25.80、BVG 24 小時 €11.50", price("pass_TRN_MUC_MVVDAY") === 10.8 && price("pass_TRN_MUC_MVVWEEK") === 25.8 && price("pass_TRN_BER_BVG24") === 11.5);
     // 契約 v3.31 第三十二節：Bayern-Ticket 03:00 換日、平日 9:00 起；Munich City Pass 06:00 換日
@@ -4264,12 +4264,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("City Pass 對到 10 張慕尼黑門票", covered("pass_ATT_MUC_CP1").split(",").length === 10, covered("pass_ATT_MUC_CP1"));
     check("博物館島卡對到博物館島 5 館", covered("pass_ATT_BER_WCMI") === ["tkt_BER_ALTES_MUSEUM", "tkt_BER_ALTE_NATIONALGALERIE", "tkt_BER_BODE", "tkt_BER_NEUES_MUSEUM", "tkt_BER_PERGAMON_PANORAMA"].sort().join(), covered("pass_ATT_BER_WCMI"));
     // 手算：柏林一天博物館島 5 館：新 14＋舊 14＋博德 14＋舊國家美術館 16＋全景館 12 ＝ €70。
-    // Museum Pass €32 全包 → €32；博物館島卡 €62；all inclusive 48h €99 只含新、舊國家、全景 → 99＋14＋14 ＝ €127
+    // Museum Pass €32 全包 → €32；博物館島卡 €67.60；all inclusive 48h €99 只含新、舊國家、全景 → 99＋14＋14 ＝ €127
     {
       const out = run(d, [{ dayIndex: 1, items: ["tkt_BER_NEUES_MUSEUM", "tkt_BER_ALTES_MUSEUM", "tkt_BER_BODE", "tkt_BER_ALTE_NATIONALGALERIE", "tkt_BER_PERGAMON_PANORAMA"].map(ticket) }]);
       const total = (id: string) => out.results.find(r => r.components.some(c => c.id === id))?.price_total;
       check("柏林博物館島一天：單買 €70", out.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 70);
-      check("Museum Pass €32 最划算；博物館島卡 €62、all inclusive 48h €127", total("pass_ATT_BER_MP3") === 32 && out.results.find(r => r.isBestValue)?.components.some(c => c.id === "pass_ATT_BER_MP3") === true && total("pass_ATT_BER_WCMI") === 62 && total("pass_ATT_BER_WCAI2") === 127, JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
+      check("Museum Pass €32 最划算；博物館島卡 €67.60、all inclusive 48h €127", total("pass_ATT_BER_MP3") === 32 && out.results.find(r => r.isBestValue)?.components.some(c => c.id === "pass_ATT_BER_MP3") === true && total("pass_ATT_BER_WCMI") === 67.6 && total("pass_ATT_BER_WCAI2") === 127, JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
     }
     // 手算：慕尼黑第 1 天王宮 10＋寶物館 10＋寧芬堡 10＋德意志博物館 16，第 2 天新天鵝堡 21 → 單買 €67。
     // 城堡 14 日票 €40 含前三個與新天鵝堡 → 40＋16 ＝ €56；City Pass 2 日 €76.90 不含新天鵝堡 → 76.90＋21 ＝ €97.90
