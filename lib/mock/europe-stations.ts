@@ -1,7 +1,8 @@
 /**
  * 歐洲通票的逐站清單，手寫（2026-12-31，規則 4.15）。
  * 為什麼另開一個檔：route-stations.ts 是從日本國土數值情報產生的，重跑會蓋掉；這裡的車站不在那份資料裡。
- * 站名與座標：瑞士取自 transport.opendata.ch（瑞士公共運輸開放資料），巴塞隆納取自維基百科。哪些站算進來，照各票條款寫的路段。
+ * 站名與座標：瑞士取自 transport.opendata.ch（瑞士公共運輸開放資料），巴塞隆納取自維基百科，
+ * 阿姆斯特丹取自 Trainline 開放車站資料（github.com/trainline-eu/stations，ODbL 授權）。哪些站算進來，照各票條款寫的路段。
  */
 const list = (note: string, stations: [name: string, lat: number, lng: number, aliases?: string[]][]) =>
   ({ note, stations: stations.map(([nameInTerms, lat, lng, aliases]) => ({ nameInTerms, ...(aliases ? { aliases } : {}), lat, lng, radiusM: 300 })) });
@@ -21,5 +22,12 @@ export const EUROPE_STATIONS = {
   ]),
   bcn_montjuic_funicular: list("蒙特惠克纜索鐵路 Paral·lel～Parc de Montjuïc", [
     ["Paral·lel", 41.37472, 2.16861], ["Parc de Montjuïc", 41.36873, 2.16318],
+  ]),
+  // 只列站名有 Amsterdam 的：Duivendrecht、Diemen 在市界外，條款只寫「Schiphol 與 Amsterdam 之間」
+  ns_schiphol_amsterdam: list("荷蘭國鐵史基浦機場～阿姆斯特丹市內各站", [
+    ["Schiphol Airport", 52.308787, 4.761487, ["Schiphol"]], ["Amsterdam Lelylaan", 52.357886, 4.833913], ["Amsterdam Sloterdijk", 52.389025, 4.838111],
+    ["Amsterdam Centraal", 52.378638, 4.900825, ["阿姆斯特丹中央車站"]], ["Amsterdam Zuid", 52.338865, 4.871946], ["Amsterdam RAI", 52.336689, 4.890725],
+    ["Amsterdam Amstel", 52.346389, 4.917778], ["Amsterdam Muiderpoort", 52.360554, 4.931111], ["Amsterdam Science Park", 52.353167, 4.949253],
+    ["Amsterdam Bijlmer ArenA", 52.312221, 4.947141], ["Amsterdam Holendrecht", 52.298108, 4.960031],
   ]),
 };
