@@ -1148,6 +1148,54 @@ console.log("\n日本以外：條款說不能搭、要加錢的車，照 Google 
   eq("Interrail 匈牙利：近郊車 S70 不加", ride("budapest", "pass_RAIL_IR_HU3", "rail", "MÁV Személyszállítási Zrt.", "S70", keleti, vac), 0);
   const schiphol: St = ["Schiphol", 52.3094, 4.7622], rdam: St = ["Rotterdam", 51.9244, 4.4690];
   for (const id of ["pass_RAIL_IR_BNL3", "pass_RAIL_IR_GL4"]) eq(`${id}：Eurocity Direct 加 €3`, ride("amsterdam", id, "rail", "NS International", "Brussel-Zuid <-> Lelystad Centrum ECD9500", schiphol, rdam), 3);
+
+  // 荷蘭、比利時（2027-01-01 實查）：Google 寫簡體公司名，認不得就全部算自付；車名只有起訖站，看不出要補附加費
+  const NS = "荷兰铁路", SNCB = "比利时国家铁路";
+  const amsC: St = ["阿姆斯特丹中央車站", 52.3784, 4.9012], utr: St = ["Utrecht Centraal", 52.0897, 5.1091], zuid: St = ["Amsterdam Zuid", 52.3389, 4.8724], breda: St = ["Breda", 51.5955, 4.7800];
+  const almere: St = ["Almere Centrum", 52.3750, 5.2178], haarlem: St = ["Haarlem", 52.3874, 4.6383], zav: St = ["Brussels Airport - Zaventem", 50.8986, 4.4823], bxl: St = ["布魯塞爾中央車站", 50.8454, 4.3566];
+  const brugge: St = ["Brugge", 51.1965, 3.2171], antw: St = ["Antwerpen-Centraal station", 51.2172, 4.4211];
+  const train = (op: string, line: string, a: St, b: St, minutes: number) => {
+    const stop = (x: St) => ({ name: x[0], location: { latLng: { latitude: x[1], longitude: x[2] } } });
+    return toLegOptions([{ duration: `${minutes * 60}s`, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: `${minutes * 60}s`,
+      transitDetails: { transitLine: { name: line, agencies: op.split(" / ").map(name => ({ name })), vehicle: { type: "HEAVY_RAIL" } }, stopDetails: { departureStop: stop(a), arrivalStop: stop(b) } } }] }] }])[0].steps;
+  };
+  const BENELUX = ["pass_RAIL_IR_BNL3", "pass_RAIL_IR_BNL8", "pass_RAIL_IR_GL4"];
+  const rail = (id: string, op: string, line: string, a: St, b: St, minutes: number) => pay("amsterdam", id, train(op, line, a, b, minutes), a, b);
+  console.log("\n荷蘭、比利時國鐵的公司名［規則 4.15.1］");
+  for (const id of BENELUX) {
+    eq(`${id}：阿姆斯特丹→烏特勒支涵蓋`, rail(id, NS, "Enkhuizen <-> Heerlen", amsC, utr, 27), 0);
+    eq(`${id}：布魯塞爾→布魯日涵蓋`, rail(id, SNCB, "Eupen -- Ostende", bxl, brugge, 65), 0);
+    eq(`${id}：荷蘭私鐵 Arriva 沒列在條款，照樣自付`, rail(id, "Arriva", "Groningen <-> Leeuwarden", ["Groningen", 53.2104, 6.5639], ["Leeuwarden", 53.1964, 5.7948], 50), 1000);
+    eq(`${id}：歐洲之星自付，就算業者欄同時寫比利時國鐵`, rail(id, `${SNCB} / 欧洲之星国际有限公司`, "Amsterdam-Centraal <-> Paris-Nord", amsC, rdam, 43), 1000);
+  }
+  console.log("\n荷蘭 Intercity Direct、布魯塞爾機場附加費：車名沒寫，照起訖站認［規則 4.15.11］");
+  for (const id of BENELUX) {
+    for (const line of ["Breda <-> Amersfoort Schothorst", "Rotterdam Centraal <-> Groningen", "Rotterdam Centraal <-> Lelystad Centrum"]) {
+      eq(`${id}：史基浦→鹿特丹「${line}」加 €3`, rail(id, NS, line, schiphol, rdam, 26), 3);
+    }
+    eq(`${id}：鹿特丹→史基浦（反方向）加 €3`, rail(id, NS, "Breda <-> Amersfoort Schothorst", rdam, schiphol, 26), 3);
+    eq(`${id}：阿姆斯特丹 Zuid→布雷達加 €3`, rail(id, NS, "Breda <-> Amersfoort Schothorst", zuid, breda, 62), 3);
+    eq(`${id}：阿爾梅勒→鹿特丹加 €3`, rail(id, NS, "Rotterdam Centraal <-> Lelystad Centrum", almere, rdam, 57), 3);
+    eq(`${id}：路線改名也照時間認得`, rail(id, NS, "Rotterdam Centraal <-> Somewhere", schiphol, rdam, 27), 3);
+    eq(`${id}：繞海牙的慢車不加`, rail(id, NS, "Dordrecht <-> Amsterdam Centraal", schiphol, rdam, 50), 0);
+    eq(`${id}：同一班車只坐鹿特丹→布雷達不加`, rail(id, NS, "Breda <-> Amersfoort Schothorst", rdam, breda, 24), 0);
+    eq(`${id}：同一班車只坐史基浦→阿姆斯特丹 Zuid 不加`, rail(id, NS, "Breda <-> Amersfoort Schothorst", schiphol, zuid, 7), 0);
+    eq(`${id}：布魯塞爾機場→市區加 €6.4`, rail(id, SNCB, "Brussels Airport-Zaventem -- Mons", zav, bxl, 20), 6.4);
+    eq(`${id}：安特衛普→布魯塞爾機場（跨國車）加 €6.4`, rail(id, `${SNCB} / NS International / ${SNCB}`, "Rotterdam Centraal (NL) -- Bruxelles-Midi", antw, zav, 35), 6.4);
+    eq(`${id}：同一班車沒在機場下車不加`, rail(id, `${SNCB} / NS International / ${SNCB}`, "Rotterdam Centraal (NL) -- Bruxelles-Midi", antw, bxl, 55), 0);
+  }
+  console.log("\n縮寫要整個字才算［規則 4.15.3］");
+  // 站名「Zaventem」裡有「AVE」（西班牙高鐵 €10），全歐票會把比利時國內車多收 €10
+  eq("Interrail Global：往蒙斯的車，起站名含 Zaventem，布魯塞爾上車不加價", rail("pass_RAIL_IR_GL4", SNCB, "Brussels Airport-Zaventem -- Mons", bxl, ["Mons", 50.4540, 3.9424], 60), 0);
+  check("車名改回來之後，原本的起訖站還看得到", train(NS, "Breda <-> Amersfoort Schothorst", schiphol, rdam, 26)[0].lineName.includes("Breda <-> Amersfoort Schothorst"));
+  console.log("\nAmsterdam Travel Ticket 的火車：史基浦～阿姆斯特丹市內［規則 4.15.6］");
+  for (const n of [1, 2, 3]) {
+    const id = `pass_TRN_AMS_ATT${n}`;
+    eq(`${id}：史基浦→阿姆斯特丹中央車站涵蓋`, rail(id, NS, "Amsterdam Centraal <-> Hoofddorp", schiphol, amsC, 17), 0);
+    eq(`${id}：史基浦→Zuid 涵蓋`, rail(id, NS, "Rotterdam Centraal <-> Groningen", schiphol, zuid, 7), 0);
+    eq(`${id}：阿姆斯特丹→哈倫自付`, rail(id, NS, "Amsterdam Centraal <-> Vlissingen", amsC, haarlem, 15), 1000);
+  }
+
   const montreux: St = ["Montreux", 46.4358, 6.9105], zweis: St = ["Zweisimmen", 46.5535, 7.3735];
   eq("Interrail Global：GoldenPass Express（GPX）加 €24.4", ride("switzerland", "pass_RAIL_IR_GL4", "rail", "BLS股份公司", "GPX", montreux, zweis), 24.4);
   eq("Swiss Travel Pass：GPX 沒有強制加價，照樣涵蓋", ride("switzerland", "pass_TRN_CHE_STP3", "rail", "BLS股份公司", "GPX", montreux, zweis), 0);

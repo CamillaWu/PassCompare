@@ -59,6 +59,8 @@ const SNCF_LONG_DISTANCE: TermFix = { base: "TGV INOUI", terms: ["TGV", "SNCF Vo
 const HU_INTERCITY: TermFix = { base: "Intercity", terms: ["NYÍRSÉG", "TOKAJ", "BÉKÉS", "NAPFÉNY", "TÓPART"] };
 /** Eurocity Direct 跟 Intercity Direct 在條款裡是同一條（ICD/ECD），Google 寫在路線名最後：「… ECD9500」 */
 const NL_DIRECT: TermFix = { base: "Intercity Direct", terms: ["ECD"] };
+/** 歐洲之星：Google 把公司名寫成簡體。業者欄同時寫到比利時國鐵時，不擋會被當成國鐵的車（2027-01-01） */
+const EUROSTAR: TermFix = { base: "Eurostar", terms: ["欧洲之星", "歐洲之星"] };
 /** 慕尼黑市區票：條款只寫地鐵、電車、公車、郊區火車。ICE、IC 也停 Pasing、München Ost，兩站都在市區站表上，不擋會算成免費 */
 const MUNICH_LONG_DISTANCE: TermFix = {
   missing: { kind: "not_covered", note: "只含市區交通與區域火車，ICE、IC 等長途車不能搭", evidence: [{ sourceId: "mp", quote: "explore the city by metro, tram, bus and suburban train" }] },
@@ -78,9 +80,9 @@ const FIXES: Record<string, TermFix[]> = {
   ...forEach(["pass_TRN_PRG_PID24", "pass_TRN_PRG_PID72"], [{ base: "Airport express AE", terms: ["Airport Express"] }]),
   ...forEach(numbered("pass_RAIL_IR_FR", [3, 4, 5, 6, 7, 8]), [SNCF_LONG_DISTANCE]),
   ...forEach(numbered("pass_RAIL_IR_HU", [3, 4, 5, 6, 8]), [HU_INTERCITY]),
-  ...forEach(numbered("pass_RAIL_IR_BNL", [3, 4, 5, 6, 8]), [NL_DIRECT]),
+  ...forEach(numbered("pass_RAIL_IR_BNL", [3, 4, 5, 6, 8]), [NL_DIRECT, EUROSTAR]),
   // GPX＝GoldenPass Express 的代號。匈牙利的 InterCity 不能沿用全歐票那筆 Intercity：那是義大利、西班牙的 €6.5，匈牙利是 €2.6
-  ...forEach(numbered("pass_RAIL_IR_GL", ["4", "5", "7", "15C"]), [SNCF_LONG_DISTANCE, NL_DIRECT, { base: "Golden Pass", terms: ["GPX"] },
+  ...forEach(numbered("pass_RAIL_IR_GL", ["4", "5", "7", "15C"]), [SNCF_LONG_DISTANCE, NL_DIRECT, EUROSTAR, { base: "Golden Pass", terms: ["GPX"] },
     { missing: { kind: "surcharge", fee: 2.6, note: "匈牙利 InterCity 必須訂位，二等 €1.70～2.60（照上限算）", evidence: [{ sourceId: "ir_fees", quote: "Intercity (IC)\n2nd class: €1,70 – €2,60\n1st class: €3 – €5\nReservation mandatory" }] }, terms: HU_INTERCITY.terms }]),
   ...Object.fromEntries(["pass_RAIL_JRE_PASS5", "pass_RAIL_JRE_PASS10"].map(id => [id, [
     { base: "Tobu limited express trains that both begin and end at Tobu Railway stations", terms: TOBU_OWN },
