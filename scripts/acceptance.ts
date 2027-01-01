@@ -2198,6 +2198,9 @@ console.log("\nv3.3 折扣與優惠、購買須知［規則 4.17, 5.12］");
   const cc7 = data.passes.find(p => p.id === "pass_TRN_SEL_CC7");
   check("氣候同行卡 7 日券 ₩20,000、連續 7 天、有 4 個文化設施折扣",
     cc7?.price === 20000 && cc7.validity.type === "consecutive_days" && cc7.validity.days === 7 && cc7.perks?.length === 4);
+  // 2027-01-02 重查官網：1／2／3／5／7 日券五種，以前漏了 2、5 日券
+  check("氣候同行卡五種天數照官網價：1／2／3／5／7 日＝₩5,000／8,000／10,000／15,000／20,000",
+    [[1, 5000], [2, 8000], [3, 10000], [5, 15000], [7, 20000]].every(([n, won]) => data.passes.some(p => p.id === `pass_TRN_SEL_CC${n}` && p.price === won && "days" in p.validity && p.validity.days === n)));
   const ccOut = run(data, [{ dayIndex: 1, items: [ticket("tkt_GYEONGBOK"), ...rides(3)] }]);
   const ccPass = ccOut.results.find(r => r.planName.includes("1日券"))?.components.find(c => c.type === "pass");
   check("付款方式兩邊說法都寫出來，標 PURCHASE_RESTRICTED",
@@ -4192,6 +4195,23 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const read16 = d.passes.filter(notIR).filter(p => p.review?.method === "autocheck+session_read");
     check("義大利對話讀的通票 16 張都標 autocheck+session_read", read16.length === 16, String(read16.length));
     check("Roma Pass 48H €38、72H €62.90；Firenzecard €85；MUVE €50；OMNIA €149", [["_RP48", 38], ["_RP72", 62.9], ["_FC72", 85], ["_MUVE", 50], ["_OMNIA72", 149]].every(([k, pr]) => d.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(d.passes.map(p => [p.id, p.price])));
+    // 2027-01-02：MUVE、Go City 羅馬 Explorer 以前一項都對不到門票，也沒有交通，永遠不會被推薦
+    const only = (id: string) => ({ ...d, passes: d.passes.filter(p => p.id === id) });
+    const withPass = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
+    const single = (o: ReturnType<typeof run>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total;
+    const muve = "pass_ATT_VCE_MUVE";
+    // 手算：總督宮 35＋雷佐尼科宮單館 15＋玻璃博物館單館 15＝65；Museum Pass 50，省 15
+    const three = run(only(muve), [{ dayIndex: 1, items: [ticket("tkt_SAN_MARCO_MUSEUMS"), ticket("tkt_CA_REZZONICO")] }, { dayIndex: 2, items: [ticket("tkt_MUSEO_VETRO")] }], "2027-05-20");
+    check("MUVE Museum Pass：總督宮＋雷佐尼科宮＋玻璃博物館，單買 €65、買票 €50，推薦買票", single(three) === 65 && withPass(three, muve)?.price_total === 50 && withPass(three, muve)?.isBestValue === true, JSON.stringify(three.results.map(r => [r.planId, r.price_total, r.isBestValue])));
+    // 手算：35＋15＝50，跟票價一樣，不能說買票比較划算（以前雷佐尼科宮用聯票價 €20，會算成省 €5）
+    const two = run(only(muve), [{ dayIndex: 1, items: [ticket("tkt_SAN_MARCO_MUSEUMS"), ticket("tkt_CA_REZZONICO")] }], "2027-05-20");
+    check("MUVE Museum Pass：只去總督宮＋雷佐尼科宮，單買也是 €50，不推薦買票", single(two) === 50 && !withPass(two, muve)?.isBestValue, JSON.stringify(two.results.map(r => [r.planId, r.price_total, r.isBestValue])));
+    // 手算：競技場 16＋梵蒂岡 22（2027 年價）＋聖天使堡 18＝56；Explorer 選 3 €119，不划算
+    const gc = "pass_ATT_ROM_GCEX3";
+    const rome = run(only(gc), [{ dayIndex: 1, items: [ticket("tkt_COLOSSEO_24H"), ticket("tkt_VATICAN_MUSEUMS"), ticket("tkt_CASTEL_SANTANGELO")] }], "2027-05-20");
+    check("Go City 羅馬選 3：對得到門票，單買 €56 比 €119 便宜，不推薦買票", single(rome) === 56 && !withPass(rome, gc)?.isBestValue, JSON.stringify(rome.results.map(r => [r.planId, r.price_total, r.isBestValue])));
+    const gcCov = d.passes.find(p => p.id === gc)!.coverage;
+    check("Go City 羅馬：6 個景點對到門票；不含競技場的廣場方案、租腳踏車的卡拉卡拉方案不對", gcCov.filter(c => c.match?.ticketId).length === 6 && gcCov.filter(c => /^Roman Forum|^Bike rental/i.test(c.nameInTerms)).every(c => !c.match?.ticketId), JSON.stringify(gcCov.filter(c => c.match?.ticketId).map(c => c.nameInTerms)));
   }
   console.log("\n巴黎（2026-12-11 接上：通票對話讀 4 張＋手寫交通票 5 張、景點官網價）［規則 8.6］");
   {
@@ -6466,6 +6486,10 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       const a = [...ldn.attractions, ...ny.attractions].find(x => x.id === attrId)!;
       return p.coverage.some(c => c.match?.ticketId && a.ticketOptions.some(t => t.id === c.match!.ticketId));
     };
+    // 2027-01-02 換掉過期的季節價：聖保羅 2027-01-04 起 £28；邱園 2～10 月旺季 £25、11～1 月 £17（每年）
+    const entry = (id: string, date: string) => run({ ...ldn, passes: [] }, [{ dayIndex: 1, items: [ticket(id)] }], date).results[0]?.price_total;
+    check("聖保羅 2027 年 7 月 £28（不再用 2026 夏季價 £24）", entry("tkt_ST_PAULS", "2027-07-12") === 28, String(entry("tkt_ST_PAULS", "2027-07-12")));
+    check("邱園 2027-01-31 £17、02-01 £25、10-31 £25、11-01 £17", entry("tkt_KEW_GARDENS", "2027-01-31") === 17 && entry("tkt_KEW_GARDENS", "2027-02-01") === 25 && entry("tkt_KEW_GARDENS", "2027-10-31") === 25 && entry("tkt_KEW_GARDENS", "2027-11-01") === 17);
     check("名稱比對：London Pass 對到倫敦塔、聖保羅（條款寫彎引號 St Paul’s）", matched("pass_ATT_LON_LP3", "attr_LON_001") && matched("pass_ATT_LON_LP3", "attr_LON_003"));
     check("名稱比對：Go City 與 CityPASS 兩種寫法都對到峭石之巔、帝國大廈", matched("pass_ATT_NYC_GCAI3", "attr_NYC_002") && matched("pass_ATT_NYC_CP", "attr_NYC_002") && matched("pass_ATT_NYC_CP", "attr_NYC_001"));
 
