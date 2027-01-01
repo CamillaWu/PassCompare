@@ -1,3 +1,4 @@
+import { BERLIN_MUSEUM_ISLAND_DAY, MUNICH_RESIDENZ_2, MUNICH_RESIDENZ_3 } from "./joint-tickets";
 import { INTERRAIL_DE, INTERRAIL_GLOBAL } from "./interrail";
 import type { Attraction, Provenance } from "../types/schema";
 import type { CityData } from "./data";
@@ -202,7 +203,7 @@ export const GERMANY_DATA: CityData = {
       officialWebsite: "https://www.museumfuernaturkunde.berlin/", location: { lat: 52.5305, lng: 13.3792 },
     }, { id: "tkt_BER_NATURKUNDE", name: "入館 (成人)", price: 11, provenance: off("Museum für Naturkunde 官網參觀資訊", "https://www.museumfuernaturkunde.berlin/en/plan-your-visit/") }),
   ],
-  passes: [MVV_DAY, MVV_WEEK, BVG_24H,
+  passes: [MVV_DAY, MVV_WEEK, BVG_24H, MUNICH_RESIDENZ_2, MUNICH_RESIDENZ_3, BERLIN_MUSEUM_ISLAND_DAY,
     MUNICH_CITY_PASS_1, MUNICH_CITY_PASS_2, MUNICH_CITY_PASS_3, MUNICH_CITY_PASS_4, MUNICH_CITY_PASS_5,
     MUNICH_CARD_1, MUNICH_CARD_2, MUNICH_CARD_3, MUNICH_CARD_4, MUNICH_CARD_5,
     BAVARIAN_PALACES_14D, BAYERN_TICKET,

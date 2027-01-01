@@ -2462,7 +2462,7 @@ console.log("\nv3.39 一張門票含多個地點：搜到裡面的地點，對�
     ["prague", "Pinkas Synagogue", "tkt_PRG_JEWISH#pinkas"], ["prague", "西班牙猶太會堂", "tkt_PRG_JEWISH#spanish"], ["prague", "Maisel synagogue", "tkt_PRG_JEWISH#maisel"],
     ["prague", "Old Jewish Cemetery", "tkt_PRG_JEWISH#cemetery"], ["prague", "黃金巷", "tkt_PRG_CASTLE#golden_lane"], ["prague", "聖維特大教堂", "tkt_PRG_CASTLE#st_vitus"],
     ["italy", "古羅馬廣場", "tkt_COLOSSEO_24H#forum"], ["italy", "Palatine Hill", "tkt_COLOSSEO_24H#palatine"], ["italy", "Museo Correr", "tkt_SAN_MARCO_MUSEUMS#correr"],
-    ["italy", "Burano Lace Museum", "tkt_MUSEO_VETRO#burano_lace"], ["paris", "Petit Trianon", "tkt_VERSAILLES_PASSPORT#petit_trianon"], ["newyork", "Ellis Island", "tkt_STATUE_FERRY#ellis"],
+    ["italy", "Burano Lace Museum", "tkt_MERLETTO#"], ["paris", "Petit Trianon", "tkt_VERSAILLES_PASSPORT#petit_trianon"], ["newyork", "Ellis Island", "tkt_STATUE_FERRY#ellis"],
     ["nagoya", "蓬左文庫", "tkt_TOKUGAWA_ART#hosa"], ["austria", "Dommuseum", "tkt_DOMQUARTIER#cathedral_museum"],
   ];
   for (const [region, name, want] of cases) { const got = hit(getMockData(region), name); check(`${region}「${name}」→ ${want}`, got === want, got); }
@@ -4242,6 +4242,37 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const gcCov = d.passes.find(p => p.id === gc)!.coverage;
     check("Go City 羅馬：6 個景點對到門票；不含競技場的廣場方案、租腳踏車的卡拉卡拉方案不對", gcCov.filter(c => c.match?.ticketId).length === 6 && gcCov.filter(c => /^Roman Forum|^Bike rental/i.test(c.nameInTerms)).every(c => !c.match?.ticketId), JSON.stringify(gcCov.filter(c => c.match?.ticketId).map(c => c.nameInTerms)));
   }
+  console.log("\n景點聯票（2027-01-02 Camilla 選「補」）：該推薦時推薦，只去一館或隔天才去就不推薦［規則 8.6］");
+  {
+    const base = (o: ReturnType<typeof run>) => o.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total;
+    const best = (o: ReturnType<typeof run>) => o.results.find(r => r.isBestValue);
+    // days：每天去的門票。用整個地區的資料跑，聯票要跟所有大通票一起比，不是只跟單買比。答案都是手算
+    const exam = (region: string, label: string, days: string[][], single: number, passId: string | null, total: number) => {
+      const o = run(getMockData(region), days.map((ids, i) => ({ dayIndex: i + 1, items: ids.map(ticket) })), "2027-05-20");
+      const b = best(o);
+      const ok = base(o) === single && (passId ? b?.price_total === total && b.components.some(c => c.id === passId) : !b || b.price_total >= single);
+      check(`${label}：單買 €${single}，${passId ? `聯票 €${total} 最省` : "不推薦買票"}`, ok, JSON.stringify(o.results.slice(0, 4).map(r => [r.planName, r.price_total, r.isBestValue])));
+    };
+    exam("germany", "慕尼黑王宮＋寶物館同一天", [["tkt_MUC_RESIDENZ", "tkt_MUC_TREASURY"]], 20, "pass_ATT_MUC_RES2", 15);
+    exam("germany", "慕尼黑王宮、寶物館分兩天（聯票當成只有當天）", [["tkt_MUC_RESIDENZ"], ["tkt_MUC_TREASURY"]], 20, null, 20);
+    const res3 = run({ ...getMockData("germany"), passes: getMockData("germany").passes.filter(p => p.id === "pass_ATT_MUC_RES3") }, [{ dayIndex: 1, items: ["tkt_MUC_RESIDENZ", "tkt_MUC_TREASURY", "tkt_MUC_CUVILLIES"].map(ticket) }], "2027-05-20");
+    check("慕尼黑三館同一天：單買 €25，三館聯票 €20", base(res3) === 25 && best(res3)?.price_total === 20);
+    exam("germany", "柏林新博物館＋舊國家美術館同一天", [["tkt_BER_NEUES_MUSEUM", "tkt_BER_ALTE_NATIONALGALERIE"]], 30, "pass_ATT_BER_MI1", 24);
+    exam("germany", "柏林只去新博物館", [["tkt_BER_NEUES_MUSEUM"]], 14, null, 14);
+    exam("italy", "佛羅倫斯學院美術館＋隔天巴傑羅", [["tkt_ACCADEMIA_FI"], ["tkt_BARGELLO"]], 35, "pass_ATT_FLR_GAMB48", 29);
+    // 48 小時聯票 29＋麥地奇單買 11＝40，比 72 小時 41 還便宜
+    exam("italy", "佛羅倫斯三館兩天內", [["tkt_ACCADEMIA_FI", "tkt_BARGELLO"], ["tkt_MEDICI_CHAPELS"]], 46, "pass_ATT_FLR_GAMB48", 40);
+    // 第 1 天學院、第 3 天巴傑羅：超過 48 小時，72 小時那張才夠
+    exam("italy", "佛羅倫斯三館分三天", [["tkt_ACCADEMIA_FI"], ["tkt_MEDICI_CHAPELS"], ["tkt_BARGELLO"]], 46, "pass_ATT_FLR_GAMB72", 41);
+    exam("italy", "威尼斯雷佐尼科宮＋莫契尼哥宮", [["tkt_CA_REZZONICO", "tkt_MOCENIGO"]], 30, "pass_ATT_VCE_18C", 20);
+    exam("italy", "威尼斯玻璃＋蕾絲博物館", [["tkt_MUSEO_VETRO", "tkt_MERLETTO"]], 22, "pass_ATT_VCE_ISL", 20);
+    exam("italy", "威尼斯蕾絲＋托爾切洛（單買比聯票便宜）", [["tkt_MERLETTO", "tkt_TORCELLO"]], 14, null, 14);
+    exam("italy", "威尼斯總督宮＋雷佐尼科宮＋玻璃：大通票照樣贏", [["tkt_SAN_MARCO_MUSEUMS", "tkt_CA_REZZONICO"], ["tkt_MUSEO_VETRO"]], 65, "pass_ATT_VCE_MUVE", 50);
+    // 存過的行程寫「雷佐尼科宮門票裡的莫契尼哥宮」，拆開後要自動換成莫契尼哥宮自己的門票
+    const old = dropRides({ days: [{ dayIndex: 1, items: [{ ...ticket("tkt_CA_REZZONICO"), siteId: "mocenigo" }, ticket("tkt_CA_REZZONICO")] }] } as unknown as Parameters<typeof dropRides>[0]).days[0].items;
+    check("以前存的行程：莫契尼哥宮換成自己的門票，雷佐尼科宮不變", old.map(i => i.type === "ticket" ? `${i.refId}#${i.siteId ?? ""}` : "").join() === "tkt_MOCENIGO#,tkt_CA_REZZONICO#", JSON.stringify(old));
+    check("巴黎聖禮拜堂＋古監獄聯票暫停販售，不能出現", !getMockData("paris").passes.some(p => /CONCIERGERIE|古監獄/i.test(p.name)));
+  }
   console.log("\n巴黎（2026-12-11 接上：通票對話讀 4 張＋手寫交通票 5 張、景點官網價）［規則 8.6］");
   {
     const d = getMockData("paris");
@@ -4257,8 +4288,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("巴黎對話讀的通票 4 張都標 autocheck+session_read", read4.length === 4, String(read4.length));
     check("Museum Pass 2／4／6 日 €85／105／125、City Pass Discover €65、Paris Visite 1／2／3／5 日 €30.60／45.40／63.80／78、Navigo Jour €12.30",
       [["_PMP2", 85], ["_PMP4", 105], ["_PMP6", 125], ["_PCPD", 65], ["_VISITE1", 30.6], ["_VISITE2", 45.4], ["_VISITE3", 63.8], ["_VISITE5", 78], ["_NAVIGOJOUR", 12.3]].every(([k, pr]) => d.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(d.passes.map(p => [p.id, p.price])));
-    // 手算（旺季 2027-05-20）：第 1 天羅浮宮 32＋奧賽 16＋橘園 12.5＋凱旋門 22、第 2 天凡爾賽 37＋聖禮拜堂 22＝141.5；
-    // Museum Pass 2 日 85 全包（48 小時內）；City Pass Discover 只含奧賽、橘園、凱旋門 → 65＋32＋37＋22＝156
+    // 手算（旺季 2027-05-20）：第 1 天羅浮宮 32＋奧賽 16＋橘園 12.5＋凱旋門 22、第 2 天凡爾賽 37＋聖禮拜堂 23＝142.5；
+    // Museum Pass 2 日 85 全包（48 小時內）；City Pass Discover 只含奧賽、橘園、凱旋門 → 65＋32＋37＋23＝157
     const trip: ItineraryDay[] = [
       { dayIndex: 1, items: [ticket("tkt_LOUVRE"), ticket("tkt_ORSAY"), ticket("tkt_ORANGERIE"), ticket("tkt_ARC")] },
       { dayIndex: 2, items: [ticket("tkt_VERSAILLES_PASSPORT"), ticket("tkt_SAINTE_CHAPELLE")] },
@@ -4267,17 +4298,17 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const pick = (o: ReturnType<typeof run>, id: string) => o.results.find(r => r.components.some(c => c.id === id));
     const high = run(only("pass_ATT_PAR_PMP2"), trip, "2027-05-20");
     const base = high.results.find(r => r.planId === "baseline_pay_as_you_go")!;
-    check("旺季全部單買 €141.5（凡爾賽 €37、凱旋門 €22）", base.price_total === 141.5, String(base.price_total));
+    check("旺季全部單買 €142.5（凡爾賽 €37、凱旋門 €22）", base.price_total === 142.5, String(base.price_total));
     const pmp = pick(high, "pass_ATT_PAR_PMP2");
     check("Museum Pass 2 日 €85 包下 6 個景點", pmp?.price_total === 85, String(pmp?.price_total));
     const louvre = pmp?.components.find(c => c.id === "tkt_LOUVRE");
     check("羅浮宮被 Museum Pass 涵蓋時，提醒要先免費預約時段（8 處預約館的警示）", !!louvre?.details?.some(x => x.startsWith("提醒：") && x.includes("預約")), JSON.stringify(louvre?.details));
     check("不用預約的凱旋門沒有預約提醒", !(pmp?.components.find(c => c.id === "tkt_ARC")?.details ?? []).some(x => x.includes("預約")));
     const pcp = pick(run(only("pass_ATT_PAR_PCPD"), trip, "2027-05-20"), "pass_ATT_PAR_PCPD");
-    check("City Pass Discover：65＋羅浮宮 32＋凡爾賽 37＋聖禮拜堂 22＝€156", pcp?.price_total === 156, String(pcp?.price_total));
-    // 淡季（2027-01-20）：凡爾賽 €27、凱旋門 €16 → 單買 125.5
+    check("City Pass Discover：65＋羅浮宮 32＋凡爾賽 37＋聖禮拜堂 23＝€157", pcp?.price_total === 157, String(pcp?.price_total));
+    // 淡季（2027-01-20）：凡爾賽 €27、凱旋門 €16 → 單買 126.5
     const low = run(only("pass_ATT_PAR_PMP2"), trip, "2027-01-20").results.find(r => r.planId === "baseline_pay_as_you_go")!;
-    check("淡季全部單買 €125.5（凡爾賽 €27、凱旋門 €16）", low.price_total === 125.5, String(low.price_total));
+    check("淡季全部單買 €126.5（凡爾賽 €27、凱旋門 €16）", low.price_total === 126.5, String(low.price_total));
     // 交通：地鐵 2.55、RER B 去戴高樂 14、TGV 去里昂 80（不在大巴黎）
     const legs: LegInput[] = [
       { dayIndex: 1, fromName: "飯店", toName: "羅浮宮", status: "ok", options: [{ minutes: 15, fare: 2.55, steps: [{ mode: "subway", operatorName: "RATP", lineName: "Ligne 1", minutes: 10 }] }] },
@@ -4414,17 +4445,18 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("City Pass 對到 10 張慕尼黑門票", covered("pass_ATT_MUC_CP1").split(",").length === 10, covered("pass_ATT_MUC_CP1"));
     check("博物館島卡對到博物館島 5 館", covered("pass_ATT_BER_WCMI") === ["tkt_BER_ALTES_MUSEUM", "tkt_BER_ALTE_NATIONALGALERIE", "tkt_BER_BODE", "tkt_BER_NEUES_MUSEUM", "tkt_BER_PERGAMON_PANORAMA"].sort().join(), covered("pass_ATT_BER_WCMI"));
     // 手算：柏林一天博物館島 5 館：新 14＋舊 14＋博德 14＋舊國家美術館 16＋全景館 12 ＝ €70。
-    // Museum Pass €32 全包 → €32；博物館島卡 €67.60；all inclusive 48h €99 只含新、舊國家、全景 → 99＋14＋14 ＝ €127
+    // 博物館島一日票 €24 全包 → €24（2027-01-02 補上，以前最便宜的是 Museum Pass）；Museum Pass €32 全包 → €32；博物館島卡 €67.60；all inclusive 48h €99 只含新、舊國家、全景 → 99＋14＋14 ＝ €127
     {
       const out = run(d, [{ dayIndex: 1, items: ["tkt_BER_NEUES_MUSEUM", "tkt_BER_ALTES_MUSEUM", "tkt_BER_BODE", "tkt_BER_ALTE_NATIONALGALERIE", "tkt_BER_PERGAMON_PANORAMA"].map(ticket) }]);
       const total = (id: string) => out.results.find(r => r.components.some(c => c.id === id))?.price_total;
       check("柏林博物館島一天：單買 €70", out.results.find(r => r.planId === "baseline_pay_as_you_go")?.price_total === 70);
-      check("Museum Pass €32 最划算；博物館島卡 €67.60、all inclusive 48h €127", total("pass_ATT_BER_MP3") === 32 && out.results.find(r => r.isBestValue)?.components.some(c => c.id === "pass_ATT_BER_MP3") === true && total("pass_ATT_BER_WCMI") === 67.6 && total("pass_ATT_BER_WCAI2") === 127, JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
+      check("博物館島一日票 €24 最划算；Museum Pass €32、博物館島卡 €67.60、all inclusive 48h €127", total("pass_ATT_BER_MI1") === 24 && out.results.find(r => r.isBestValue)?.components.some(c => c.id === "pass_ATT_BER_MI1") === true && total("pass_ATT_BER_MP3") === 32 && total("pass_ATT_BER_WCMI") === 67.6 && total("pass_ATT_BER_WCAI2") === 127, JSON.stringify(out.results.map(r => [r.planName, r.price_total, r.isBestValue])));
     }
     // 手算：慕尼黑第 1 天王宮 10＋寶物館 10＋寧芬堡 10＋德意志博物館 16，第 2 天新天鵝堡 21 → 單買 €67。
     // 城堡 14 日票 €40 含前三個與新天鵝堡 → 40＋16 ＝ €56；City Pass 2 日 €76.90 不含新天鵝堡 → 76.90＋21 ＝ €97.90
     {
-      const out = run(d, [
+      // 王宮聯票另外考；這題只看大通票之間的排序，先拿掉，免得 City Pass 2 日被擠出清單
+      const out = run({ ...d, passes: d.passes.filter(p => !p.id.startsWith("pass_ATT_MUC_RES")) }, [
         { dayIndex: 1, items: ["tkt_MUC_RESIDENZ", "tkt_MUC_TREASURY", "tkt_MUC_NYMPHENBURG", "tkt_MUC_DEUTSCHES_MUSEUM"].map(ticket) },
         { dayIndex: 2, items: [ticket("tkt_FUS_NEUSCHWANSTEIN")] },
       ]);
@@ -6484,7 +6516,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     // 巴黎真資料：羅浮宮、凡爾賽、聖禮拜堂兩種價都放（決定 69）
     const par = getMockData("paris");
     const parTotal = (residency?: "EEA") => comparePlans({ searchResults: par, itinerary: { startDate: "2027-05-20", days: [{ dayIndex: 1, items: [ticket("tkt_LOUVRE"), ticket("tkt_SAINTE_CHAPELLE")] }, { dayIndex: 2, items: [ticket("tkt_VERSAILLES_PASSPORT")] }] }, userInfo: { language: "zh-TW" }, ...(residency ? { residency } : {}) }).results.find(r => r.planId === "baseline_pay_as_you_go")!.components.filter(c => c.type === "ticket").reduce((n, c) => n + c.subtotal, 0);
-    check("巴黎 5 月：羅浮宮＋聖禮拜堂＋凡爾賽 非居民 €91、歐洲居民 €70", parTotal() === 91 && parTotal("EEA") === 70, `${parTotal()} / ${parTotal("EEA")}`);
+    check("巴黎 5 月：羅浮宮＋聖禮拜堂＋凡爾賽 非居民 €92、歐洲居民 €70", parTotal() === 92 && parTotal("EEA") === 70, `${parTotal()} / ${parTotal("EEA")}`);
   }
 
   // 景點那天休館（2026-12-31 Camilla，決定 138）：行程加三角形、比價金額照算。星期幾是查月曆寫的，不是看程式結果回填

@@ -1,3 +1,4 @@
+import { moveSplitSite, moveSplitSites } from "./itinerary/split-sites";
 import { z } from "zod";
 import { ItineraryDaySchema, ItineraryItemSchema, type ItineraryDay, type ItineraryItem } from "./types/schema";
 
@@ -127,7 +128,9 @@ export async function decodeShare(hash: string): Promise<SharedTrip | null> {
   try {
     const json = await pipe(fromBase64Url(m[2]), new DecompressionStream("deflate-raw"), MAX_JSON_BYTES);
     const parsed = SharedTripSchema.safeParse(JSON.parse(new TextDecoder().decode(json)));
-    return parsed.success ? (parsed.data as SharedTrip) : null;
+    if (!parsed.success) return null;
+    const trip = parsed.data as SharedTrip;
+    return { ...trip, days: moveSplitSites(trip.days), ...(trip.unscheduled ? { unscheduled: trip.unscheduled.map(moveSplitSite) } : {}) };
   } catch {
     return null;
   }

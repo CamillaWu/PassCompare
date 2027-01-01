@@ -120,7 +120,7 @@ export const PARIS_DATA: CityData = {
       description: "彩繪玻璃禮拜堂。持 Museum Pass 要先預約時段。",
       officialWebsite: "https://www.sainte-chapelle.fr/",
       location: { lat: 48.8554, lng: 2.345 },
-      ticketOptions: [{ id: "tkt_SAINTE_CHAPELLE", name: "入場 (成人)", price: 22, residentPrice: { zone: "EEA", price: 16 }, description: "非歐洲經濟區 €22（歐洲經濟區 €16）。和古監獄聯票非歐洲經濟區 €30。", provenance: CMN, flags: [] }],
+      ticketOptions: [{ id: "tkt_SAINTE_CHAPELLE", name: "入場 (成人)", price: 23, residentPrice: { zone: "EEA", price: 16 }, description: "非歐洲經濟區 €23（歐洲經濟區 €16）。和古監獄的聯票（€29）暫停販售，等古監獄重新開放。", provenance: { source_name: "Sainte-Chapelle 官網參觀資訊", source_url: "https://www.sainte-chapelle.fr/en/visit/practical-information", fetched_at: "2027-01-01T20:56:00Z", is_official: true }, flags: [] }],
     },
     {
       id: "attr_PAR_007", googlePlaceIds: ["ChIJR3122B9u5kcRajG2bEZLypA"], name: "古監獄 (Conciergerie)", aliases: ["Conciergerie", "CONCIERGERIE", "巴黎古監獄"], cityName: "巴黎",
