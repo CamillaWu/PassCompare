@@ -84,6 +84,7 @@ import { MODEL_EXAMS, examProblems, isApprovedModel, promptMismatch, unapprovedM
 import { maxMistakes, nameMatches, nothingScheduled, pairedCompare, passAll, wilson, type ItemResult, scoreDays, scoreOrder, type Placed } from "../lib/paste/eval-stats";
 import { recordCall, recordClientEvent, trackSummary, placeBucket, dayBucket, CLIENT_EVENTS, decodeTabs, MAX_TAB_FIELDS, TRACK_KEEP_DAYS, type TabSession } from "../lib/track";
 import { OWN_PREFIX, browserIsOwn, isOwnVisit, visitEnv } from "../lib/track-own";
+import { linkKind } from "../lib/track-client";
 import { funnel, inRange, durationLabel, FEW_TABS, dailyFunnel, TABS_SINCE, countColumns, columnSum } from "../lib/track-funnel";
 import { PASTE_FEW, PASTE_GROUPS, charBucket, latestPasteRuns, pasteMetrics, recordPasteAction, recordPasteRun, type PasteRun, type PasteRunRow } from "../lib/paste-monitor";
 import { DEGRADED, DEGRADED_MONTHLY, DEGRADED_STORE, DEMO_PREFIX, brakeDegraded, demoDetails, demoPopular, demoSuggestions, isQuotaError } from "../lib/quota";
@@ -4950,6 +4951,16 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("同一天累加、今天在第一欄、留 30 天欄位", t.days.length === 30 && t.counts["step:result"]?.[0] === c0 + 1 && (t.counts["call:routes"]?.[0] ?? 0) >= 1, JSON.stringify(t.counts));
     check("行程大小分級：2→1-2、3→3-5、11→11+；天數 1→1、8→8+", placeBucket(2) === "1-2" && placeBucket(3) === "3-5" && placeBucket(11) === "11+" && dayBucket(1) === "1" && dayBucket(8) === "8+");
     check("每個分級都在清單裡（不會記了卻被丟掉）", [1, 3, 7, 20].every(n => CLIENT_EVENTS.includes(`places:${placeBucket(n)}`) && CLIENT_EVENTS.includes(`days:${dayBucket(n)}`)));
+  }
+
+  console.log("\n點連結認得出種類（《埋點規劃》4.3）［規則 7.5］");
+  {
+    const a = (textContent: string, href = "https://example.com/", track?: string) => linkKind({ textContent, href, dataset: track ? { track } : {} } as unknown as HTMLAnchorElement);
+    check("沒標記的照連結上的字認：來源、前往、官網", a("來源") === "source" && a("前往") === "buy" && a("官網") === "official");
+    check("Google Maps 照網址認", a("函館山", "https://www.google.com/maps/search/?api=1&query=x") === "maps");
+    check("收據的來源寫的是網站名稱，靠標記認成來源", a("Jungfrau Travel Pass（少女峰鐵路官網）", "https://www.jungfrau.ch/", "source") === "source");
+    check("標記不在清單裡就當沒標，不會送出亂的種類", a("隨便", "https://example.com/", "函館山") === undefined && a("來源", "https://example.com/", "toString") === "source");
+    check("認不出來的不記", a("回首頁") === undefined);
   }
 
   console.log("\n分頁匿名編號：同一個分頁的漏斗（2026-12-19 Camilla 選乙）［規則 7.6］");

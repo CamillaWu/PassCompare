@@ -1,6 +1,6 @@
 /**
  * 埋點的事件名稱與說明（2026-12-08 Camilla 選甲：自己記在 Upstash、/admin 看）。
- * 對應《真人測試與埋點》的 4 件事。另開這個檔案，是因為瀏覽器端（送事件、/admin 表格）也要用，
+ * 事件清單的正本是 vault《【埋點】比價王：埋點規劃》，加、改、刪要先改那份。另開這個檔案，是因為瀏覽器端（送事件、/admin 表格）也要用，
  * 不能載入 lib/track.ts 引用的 lib/limits（用到 node:crypto）。
  *
  * 只收這裡列的固定名稱：伺服器照這張表檢查，別的名稱一律丟掉，
@@ -20,7 +20,7 @@ export type Step = keyof typeof STEPS;
 export const LINKS = {
   source: "來源",
   buy: "購買管道「前往」",
-  official: "景點官網",
+  official: "官網",
   maps: "Google Maps",
 } as const;
 export type LinkKind = keyof typeof LINKS;

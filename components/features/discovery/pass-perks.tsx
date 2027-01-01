@@ -38,7 +38,7 @@ export function PassPerks({ passes, currency }: { passes: Pass[]; currency: stri
             ))}
           </ul>
           {list.moreUrl && (
-            <a href={list.moreUrl} target="_blank" rel="noopener noreferrer"
+            <a href={list.moreUrl} data-track="official" target="_blank" rel="noopener noreferrer"
               className="mt-1 inline-flex items-center gap-0.5 text-sky-700 hover:underline">
               全部 {list.total} 項到官網看<ExternalLink className="w-2.5 h-2.5" />
             </a>
