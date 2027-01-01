@@ -8,6 +8,8 @@
  * 執行：npm run extract:region-pages -- <第①步批次> --dry    不呼叫 AI：只檢查第 ① 步 AI 附的網址（免費試流程）
  *       npm run extract:region-pages -- <第①步批次> --reuse=<這支程式的批次>   不呼叫 AI：重用上次搜尋到的網址，重新打開檢查、重新判斷
  *       加 --ai-read：每個打得開的頁面請 AI 讀（附原句、程式核對），不加就是程式自己比票名
+ *       加 --session=<資料夾>：在對話中考，不呼叫付費 AI（2027-01-01 Camilla 選）。題目寫到 ask/，Claude 把回答寫到 answer/，同一行重跑就接著做；
+ *       打開過的網頁存在 pages/，最後一次可以在連不到官網的機器上算分。加 --no-fetch 就只用存下的網頁
  *       npm run extract:region-pages -- <第①步批次> --paid   正式跑（每張 1 次搜尋，跑之前先報費用給 Camilla）
  *
  * 為什麼停售由程式判斷、不問 AI：F5、F8 證明 AI 的判斷不可靠，第 ① 步也看到 AI 把舊商品當成現行的票。
@@ -15,6 +17,7 @@
  */
 import { writeFileSync, mkdirSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
+import { createHash } from "crypto";
 import { spawn } from "child_process";
 import { tmpdir } from "os";
 import { existsSync, mkdtempSync, rmSync } from "fs";
@@ -95,6 +98,8 @@ export function blockedBy(text: string): string {
   if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
   if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
   if (/Request unsuccessful/i.test(text)) return "防機器人系統";
+  // Wiener Linien 官網（2027-01-01）：以前不認得，把擋人頁當內容，在賣的票被寫成「找不到頁面」
+  if (/Radware Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
   return "";
 }
 
@@ -274,10 +279,40 @@ const readPrompt = (name: string, issuer: string, text: string) => `下面是一
 網頁文字：
 ${text.slice(0, 12000)}`;
 
-async function aiRead(c: Check, name: string, issuer: string): Promise<void> {
+/**
+ * 在對話中考（--session）：把要問 AI 的話寫成檔案，讓沒看過答案的 Claude 對話作答，不花 API。
+ * 題目檔只有編號，不寫系列名：系列名裡有「停售，算錯」，寫出來就洩題了
+ */
+const SESSION = process.argv.find(a => a.startsWith("--session="))?.split("=")[1];
+const NO_FETCH = process.argv.includes("--no-fetch");
+let waiting = 0;
+type Ask = (key: string, prompt: string, opts: Parameters<typeof callAI>[1]) => Promise<Awaited<ReturnType<typeof callAI>> | null>;
+const ask: Ask = async (key, text, opts) => {
+  if (!SESSION) return callAI([{ role: "user", parts: [{ text }] }], opts);
+  const q = join(SESSION, "ask", `${key}.md`), a = join(SESSION, "answer", `${key}.json`);
+  if (existsSync(a)) return { text: readFileSync(a, "utf8"), usage: null } as unknown as Awaited<ReturnType<typeof callAI>>;
+  mkdirSync(join(SESSION, "ask"), { recursive: true });
+  writeFileSync(q, text);
+  waiting++;
+  return null; // 還沒作答
+};
+/** 網頁只打開一次，之後重跑都用存下的：不多打擾官網，兩次看到的內容也才會一樣 */
+async function keep<T>(kind: string, url: string, name: string, get: () => Promise<T>, missing: T): Promise<T> {
+  if (!SESSION) return get();
+  const f = join(SESSION, "pages", `${kind}-${createHash("sha256").update(`${url}\n${name}`).digest("hex").slice(0, 16)}.json`);
+  if (existsSync(f)) return JSON.parse(readFileSync(f, "utf8"));
+  if (NO_FETCH) { waiting++; return missing; }
+  const v = await get();
+  mkdirSync(join(SESSION, "pages"), { recursive: true });
+  writeFileSync(f, JSON.stringify(v));
+  return v;
+}
+
+async function aiRead(c: Check, name: string, issuer: string, key: string): Promise<void> {
   const text = c._text ?? "";
   if (!text || text.length < 200 || c.kind === "不採用") return;
-  const r = await callAI([{ role: "user", parts: [{ text: readPrompt(name, issuer, text) }] }], { json: true });
+  const r = await ask(key, readPrompt(name, issuer, text), { json: true });
+  if (!r) return;
   c.aiUsage = r.usage;
   let a: any = {};
   try { a = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { return; }
@@ -312,14 +347,69 @@ type Verdict = "可用" | "有衝突" | "可能停售" | "無法確認" | "找�
  * Go City 官網 404、headout 還在賣。只看「頁面打得開、有價格」分不出來，所以兩邊說法不同時不當成能買。
  * 為什麼不直接判停售：F5、F8 的教訓是 AI 單方面的判斷不可靠，要兩步都同意才算定論；有衝突在產品上一樣不當成能買。
  * 真票被標成有衝突會被藏起來，報告另外數，看誤標多不多
+ *
+ * unreadable（決定 163，2027-01-01 Camilla 選甲）：AI 找到停售公告，但那一頁程式打不開。推薦停售的票比少推薦一張真票更傷人，
+ * 所以先不當成能買；但沒核對過，不能寫成「可能停售」，找不到購買頁時照原本的判法
  */
-function verdict(cs: Check[], firstEnded = false): Verdict {
-  if (cs.some(c => c.usable)) return firstEnded ? "有衝突" : "可用";
+export function verdict(cs: Pick<Check, "usable" | "ended" | "nameHit" | "kind" | "status">[], firstEnded = false, unreadable = false): Verdict {
+  if (cs.some(c => c.usable)) return firstEnded || unreadable ? "有衝突" : "可用";
   if (firstEnded) return "可能停售";
   // 停售的證據不採部落格平台（2026-12-02 Camilla 選甲：部落格、論壇只當線索；程式分不出官方與新聞，只能排除部落格名單）
   if (cs.some(c => c.ended && c.nameHit >= 0.6 && c.kind !== "不採用")) return "可能停售";
   if (cs.some(c => c.status.startsWith("擋") || c.status.startsWith("打不開"))) return "無法確認";
   return "找不到頁面";
+}
+
+/**
+ * 另外搜一次「是不是停售了」（規則 8.32，決定 161，2027-01-01 Camilla 選甲）。
+ * 為什麼：只找購買頁，停售的票一定會被代理商還掛著的頁面騙。奧地利 ① 的 AI 看到 KKday 的購買頁，就把停售的 Go City 標成在賣，
+ * 「① 說停售就不當成能買」那道防線因此沒作用。官網 404 也不能當證據（東京有還在賣的票也會 404），所以要找寫著停售的頁面。
+ * AI 只負責找，算不算由程式決定：原句要真的在那一頁上（跟讀條款同一招）
+ */
+export const stalePrompt = (name: string, issuer: string, region: string) => `請上網查「${name}」（發行單位：${issuer || "不明"}，地區：${region}）這張票是不是已經停售、廢止，或不再提供了。
+用當地語言和英文搜尋停售公告、票種調整的新聞、發行單位的說明。代理商還有購買頁，不代表票還在賣。
+
+只算這張票本身停售。下面這些都不算停售：
+- 同一系列別的天數或版本停售，這一張還在
+- 某一家平台不再賣，但發行單位還在賣
+- 季節還沒到、暫時賣完
+
+只輸出 JSON：
+{"discontinued": "yes（查到停售的根據）| no（沒有查到）| unclear（說法不一，看不出來）",
+ "evidence": [{"url": "寫著停售的那一頁網址", "quote": "那一頁上說停售的那句，逐字照抄、不要翻譯"}]}
+evidence 最多 3 筆，只列你在搜尋結果裡實際看到的，優先列發行單位自己的頁面；不是 yes 就給空陣列。`;
+
+export interface StaleEvidence { url: string; quote: string; verified: boolean; why: string }
+
+/**
+ * 核對 AI 附的停售根據（規則 8.32）。fetchText 傳進來，驗收題才能不上網就考。
+ * 只有「AI 說停售＋原句真的在頁面上＋不是部落格」才算；原句太短（不到 8 個字）到處都對得上，不算。
+ * unreadable：沒有一筆對得上，但有公告那頁打不開（擋機器人、PDF、連線失敗），沒辦法核對（決定 163）。
+ * 404、410 不算打不開：那一頁不存在，可能是 AI 編的網址
+ */
+export async function checkStale(answer: any, fetchText: (url: string) => Promise<{ text: string; error?: string; finalUrl?: string }>): Promise<{ claimed: boolean; verified: boolean; unreadable: boolean; evidence: StaleEvidence[] }> {
+  const claimed = /^yes/i.test(String(answer?.discontinued ?? ""));
+  const evidence: StaleEvidence[] = [];
+  let unreadable = false;
+  if (claimed) for (const e of (Array.isArray(answer.evidence) ? answer.evidence : []).slice(0, 3)) {
+    const url = String(e?.url ?? ""), quote = String(e?.quote ?? "");
+    const add = (verified: boolean, why: string) => evidence.push({ url, quote, verified, why });
+    if (normQ(quote).length < 8) { add(false, "原句太短"); continue; }
+    if (kindOf(hostOf(url)) === "不採用") { add(false, "部落格不當證據"); continue; }
+    const page = await fetchText(url);
+    // 轉址後才落到部落格的也不算
+    if (page.finalUrl && kindOf(hostOf(page.finalUrl)) === "不採用") { add(false, "部落格不當證據"); continue; }
+    const wall = blockedBy(page.text);
+    if (!page.text || wall) {
+      if (!/（4(04|10)）/.test(page.error ?? "")) unreadable = true;
+      add(false, wall ? `被網站防機器人系統擋（${wall}）` : page.error ?? "抓不到內容");
+      continue;
+    }
+    const ok = quoted(quote, page.text);
+    add(ok, ok ? "原句對得上" : "原句對不上");
+  }
+  const verified = evidence.some(e => e.verified);
+  return { claimed, verified, unreadable: unreadable && !verified, evidence };
 }
 
 // 官方繁中頁也要列（2026-12-08 Camilla 選甲）：東京フリーきっぷ「深夜巴士、座位限定巴士除外」只寫在 JR 東日本的繁中頁，
@@ -339,7 +429,8 @@ async function main() {
   const reuse = process.argv.find(a => a.startsWith("--reuse="))?.split("=")[1];
   const dry = process.argv.includes("--dry") || !!reuse;
   const aiReadMode = process.argv.includes("--ai-read");
-  if (!dry || aiReadMode) requireEnv();
+  if (SESSION && dry) throw new Error("--session 不能跟 --dry、--reuse 一起用");
+  if ((!dry || aiReadMode) && !SESSION) requireEnv();
   const reused: Record<string, string[]> = reuse ? Object.fromEntries(JSON.parse(readFileSync(join(ROOT, ".search-runs", reuse, "結果.json"), "utf8")).map((r: any) => [r.family, r.urls])) : {};
   const src = join(ROOT, ".search-runs", batch);
   const files = readdirSync(src).filter(f => /-\d+\.json$/.test(f)).sort();
@@ -355,11 +446,12 @@ async function main() {
   // --only=系列名（逗號分隔）：只重跑這幾個系列，省得 35 張全跑（2026-12-08）
   const only = process.argv.find(a => a.startsWith("--only="))?.split("=")[1]?.split(",");
   if (only) for (const f of [...picked.keys()]) if (!only.includes(f)) picked.delete(f);
-  const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[], firstEnded: flaggedEnded(r) }));
+  const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[], firstEnded: flaggedEnded(r), region: (r.region ?? "") as string }));
   // 地區從第 ① 步的批次名稱拿（region-<地區>-…）。原本寫死沖繩，東京加進來時改（2026-12-08）
   const regionKey = batch.match(/^region-([a-z]+)/)?.[1] ?? "";
-  if (!REGIONS[regionKey]) throw new Error(`看不出第 ① 步批次是哪個地區：${batch}`);
-  const region = REGIONS[regionKey].query;
+  // 用沒看過的票再考時（決定 163），一份考題混好幾個城市，地區寫在每張票上；考題放 .search-runs，不進公開倉庫
+  const conf = REGIONS[regionKey];
+  if (!conf && tickets.some(t => !t.region)) throw new Error(`看不出第 ① 步批次是哪個地區：${batch}`);
   console.log(`考題 ${tickets.length} 張（真票 ${tickets.filter(t => !t.stale).length}、停售 ${tickets.filter(t => t.stale).length}）${dry ? "，--dry 不呼叫 AI" : ""}`);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -367,12 +459,15 @@ async function main() {
   mkdirSync(dir, { recursive: true });
 
   const results: any[] = [];
-  for (const t of tickets) {
+  for (const [i, t] of tickets.entries()) {
+    const no = `${regionKey}-${String(i + 1).padStart(2, "0")}`;
+    const region = t.region || conf.query;
     process.stdout.write(`${t.name.slice(0, 30)}… `);
     let urls = reuse ? (reused[t.family] ?? []) : t.aiUrls;
     let usage: any = null;
     if (!dry) {
-      const r = await callAI([{ role: "user", parts: [{ text: prompt(t.name, t.issuer, region) }] }], { search: true });
+      const r = await ask(`${no}-find`, prompt(t.name, t.issuer, region), { search: true });
+      if (!r) { await ask(`${no}-stale`, stalePrompt(t.name, t.issuer, region), { search: true }); console.log("等作答"); continue; }
       usage = r.usage;
       let listed: string[] = [];
       try { listed = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).urls ?? []; } catch { /* 格式錯就只用搜尋來源 */ }
@@ -383,17 +478,37 @@ async function main() {
       // ① 給的是對的；少了都營頁，③ 就讀不到「江東01 不能搭」。兩步本來就是同一條流程，網址合起來用
       urls = [...new Set([...listed, ...grounded, ...t.aiUrls])].slice(0, 8);
     }
-    const checks = await Promise.all(urls.map(u => checkUrl(u, t.name)));
-    if (aiReadMode) for (const c of checks) await aiRead(c, t.name, t.issuer);
+    const checks = await Promise.all(urls.map(u => keep("check", u, t.name, () => checkUrl(u, t.name), { url: u, host: hostOf(u), kind: kindOf(hostOf(u)), status: "還沒打開", notFound: false, ended: "", nameHit: 0, price: false, usable: false } as Check)));
+    if (aiReadMode) for (const [k, c] of checks.entries()) await aiRead(c, t.name, t.issuer, `${no}-read-${k + 1}`);
     for (const c of checks) delete c._text;
-    const v = verdict(checks, t.firstEnded);
+    // 規則 8.32：不管 ① 怎麼說都查，才不會只在 AI 已經知道的時候才有用。失敗（逾時、格式錯）記下來，當成沒查到
+    let stale2: any = null;
+    if (!dry) {
+      try {
+        const r = await ask(`${no}-stale`, stalePrompt(t.name, t.issuer, region), { search: true, maxSearches: 3 });
+        if (!r) { console.log("等作答"); continue; }
+        let a: any = null;
+        try { a = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { /* 下面標格式錯 */ }
+        stale2 = { usage: r.usage, answer: a, ...(a ? {} : { error: "JSON 格式錯" }), ...(await checkStale(a, u => keep("stale", u, "", () => fetchPage(u), { text: "", html: "", rendered: false, error: "還沒打開" }))) };
+      } catch (e: any) {
+        // 花費上限到了要整個停，不能吞掉繼續送
+        if (/上限/.test(String(e.message ?? e))) throw e;
+        stale2 = { error: String(e.message ?? e).slice(0, 200), claimed: false, verified: false, unreadable: false, evidence: [] };
+      }
+    }
+    const v = verdict(checks, t.firstEnded || !!stale2?.verified, !!stale2?.unreadable);
     console.log(v);
-    results.push({ ...t, urls, usage, checks, verdict: v });
+    results.push({ ...t, urls, usage, checks, staleCheck: stale2, verdict: v });
+    // 每張存一次：中途停掉（額度、斷線）時，花過錢的結果不會丟
+    writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   }
+
+  // 還有題目沒答、網頁沒開：先不算分，免得半套的分數被當成結果
+  if (waiting) { console.log(`\n還有 ${waiting} 項等著（題目在 ${SESSION}/ask，回答放 ${SESSION}/answer），先不算分`); return; }
 
   const real = results.filter(r => !r.stale), stale = results.filter(r => r.stale);
   // 主要系列照 region.ts 的標準答案（原本是沖繩寫死的名字，2026-12-08 改）
-  const mainNames = new Set(REGIONS[regionKey].families.filter(f => f.main).map(f => f.name));
+  const mainNames = new Set((conf?.families ?? []).filter(f => f.main).map(f => f.name));
   const mainFamilies = { test: (name: string) => mainNames.has(name) };
   const realOk = real.filter(r => r.verdict === "可用").length;
   const mainOk = real.filter(r => mainFamilies.test(r.family)).every(r => r.verdict === "可用");
@@ -403,15 +518,18 @@ async function main() {
   const realWrong = real.filter(r => r.verdict === "可能停售" || r.verdict === "有衝突").length;
   const dist = (rs: any[]) => (["可用", "有衝突", "可能停售", "無法確認", "找不到頁面"] as Verdict[]).map(v => `${v} ${rs.filter(r => r.verdict === v).length}`).join("、");
   const need = Math.ceil(real.length * 0.9);
+  // 及格線是停售的標出四分之三以上；原本寫死 3 張，奧地利只有 2 題，滿分也不會過（2027-01-01 改）
+  const staleNeed = Math.ceil(stale.length * 0.75);
+  const staleCell = (s: any) => !s ? "沒跑" : s.error ? `失敗：${s.error}` : !s.claimed ? "沒查到" : s.evidence.map((e: StaleEvidence) => `${e.verified ? "✅" : "❌"} ${e.why} ${hostOf(e.url)}「${e.quote.replace(/\s+/g, " ").replace(/\|/g, "／").slice(0, 80)}」`).join("<br>") || "說停售但沒附根據";
   const lines = [
-    `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI）" : `模型：${MODEL}`}`, ``,
+    `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI）" : SESSION ? "在對話中考（沒呼叫付費 AI），作答的模型看評測文件" : `模型：${MODEL}`}`, ``,
     `| 量什麼 | 結果 | 門檻 |`, `|---|---|---|`,
-    `| 真票找到可用頁面 | ${realOk}／${real.length}；主要系列全部 ${mainOk ? "✅" : "❌"} | 主要全部、${need} 張以上 ${mainOk && realOk >= need ? "✅" : "❌"} |`,
-    `| 停售的票被標出 | ${staleHit}／${stale.length} | 3 張以上 ${staleHit >= 3 ? "✅" : "❌"} |`,
+    `| 真票找到可用頁面 | ${realOk}／${real.length}；主要系列全部 ${!mainNames.size ? "（沒設）" : mainOk ? "✅" : "❌"} | 主要全部、${need} 張以上 ${mainOk && realOk >= need ? "✅" : "❌"} |`,
+    `| 停售的票被標出 | ${staleHit}／${stale.length} | ${staleNeed} 張以上 ${staleHit >= staleNeed ? "✅" : "❌"} |`,
     `| 真票誤標成停售 | ${realWrong} | 最多 1 張 ${realWrong <= 1 ? "✅" : "❌"} |`, ``,
     `真票：${dist(real)}　停售：${dist(stale)}`, ``,
-    `| 系列 | 考的票 | 結論 | 各網址（狀態、票名命中、價格、停售字樣） |`, `|---|---|---|---|`,
-    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}${c.ai ? ` AI:${c.ai.same_ticket ? "同一張" : "不同"}/${c.ai.status}${c.ai.verified.name ? "" : "（原句對不上）"}` : ""}`).join("<br>") || "（沒有網址）"} |`),
+    `| 系列 | 考的票 | ① 說停售 | 另外搜停售（規則 8.32） | 結論 | 各網址（狀態、票名命中、價格、停售字樣） |`, `|---|---|---|---|---|---|`,
+    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | ${r.firstEnded ? "是" : "否"} | ${staleCell(r.staleCheck)} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}${c.ai ? ` AI:${c.ai.same_ticket ? "同一張" : "不同"}/${c.ai.status}${c.ai.verified.name ? "" : "（原句對不上）"}` : ""}`).join("<br>") || "（沒有網址）"} |`),
   ];
   writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   writeFileSync(join(dir, "報告.md"), lines.join("\n"));
