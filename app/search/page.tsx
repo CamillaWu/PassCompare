@@ -30,8 +30,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   // 因為行程的地區看裡面的地點，擋掉的話旅客會以為行程不見了
   if (!trip && !isKnownCity(q)) notFound();
 
-  // 伺服器端直接讀資料，不透過 HTTP 呼叫自己的 /api/search：
+  // 伺服器端直接讀資料，不透過 HTTP 呼叫自己：
   // 部署到 Vercel 後沒有 localhost:3000，預覽版又有登入保護，自己呼叫自己會被擋（2026-11-25）。
+  // 舊的 /api/search 2027-01-02 拿掉：沒有任何畫面在用，卻讓任何人都能叫伺服器回整包地區資料
   // 只給打開的這一區；行程跨到別區時，瀏覽器再拿那一區（lib/region-loader.ts，2027-01-02）
   const searchData = getMockData(q);
 

@@ -9,14 +9,14 @@ import { googleSearcher, toItinerary } from "@/lib/paste/place";
 import { regionData } from "@/lib/region-source";
 import { findRegion } from "@/lib/regions";
 import { isLinkOnly } from "@/lib/paste/link";
-import { ADMIN_COOKIE, gsearchTake, isAdmin, pasteRemaining, personKey, refundPaste, reservePaste } from "@/lib/limits";
+import { ADMIN_COOKIE, gsearchTake, isAdmin, pasteRemaining, personKey, refundPaste, reservePaste, takePasteTry } from "@/lib/limits";
 import { charBucket, recordPasteRun, type PasteRun, type PasteSource } from "@/lib/paste-monitor";
 import type { PasteResult } from "@/lib/paste/place";
 
 /**
  * 貼上行程（UJM 入口二，看板 MVP 第 2 張）。網站上唯一呼叫 AI 的地方（PRD 2.3）。
  *
- * 流程：長度、檔案檢查 → 次數檢查 → Gemini 只讀（文字、截圖、PDF 同一次送，算一次） → 記次數 → 程式搜 Google 對地點 → 回傳行程。
+ * 流程：長度、檔案檢查 → 嘗試次數（規則 1.26）→ 次數檢查 → Gemini 只讀（文字、截圖、PDF 同一次送，算一次） → 記次數 → 程式搜 Google 對地點 → 回傳行程。
  * 行程內容不記在伺服器（資安第 7 條）：log 只記字數、token 用量、費用、結果類型
  */
 
@@ -86,8 +86,15 @@ export async function POST(request: Request) {
   const person = personKey(request.headers);
   let limit;
   // 先佔一次再讀（同時送很多份也不會超過上限）；AI 出錯或後面失敗再退回
-  try { limit = await reservePaste(person, admin); }
-  catch { fail("store_unavailable"); return NextResponse.json({ status: "error", message: "暫時不能讀行程，請稍後再試" }); }
+  try {
+    // 規則 1.26：先記一次「嘗試」（失敗、退次數的也算，不退），試太多次就不交給 AI；畫面跟次數用完一樣
+    const tried = await takePasteTry(person, admin);
+    if (tried !== "ok") {
+      logUsage({ status: `limit_tries_${tried}`, chars: [...pasted].length, ...fileLog });
+      return NextResponse.json({ status: "limit", which: tried });
+    }
+    limit = await reservePaste(person, admin);
+  } catch { fail("store_unavailable"); return NextResponse.json({ status: "error", message: "暫時不能讀行程，請稍後再試" }); }
   if (!limit.ok) {
     logUsage({ status: `limit_${limit.which}`, chars: [...pasted].length, ...fileLog });
     return NextResponse.json({ status: "limit", which: limit.which });
