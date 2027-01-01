@@ -30,9 +30,10 @@
  *   npm run background:read -- --dry                    看排隊、這個月 API 花了多少（不呼叫 AI）
  *   npm run background:read -- --name=金澤             對話讀：第一次跑建批次；之後每寫好一個答案就再跑一次
  *   npm run background:read -- --name=金澤 --api --provider=claude --max-usd=6   用 API 一路跑完
+ *   加 --trial：試跑。不碰排隊、不把資料包放上網站，只在批次資料夾留 pack.json 與報告（Camilla 看過品質才決定要不要上）
  *   加 --fetch：API 找票、查價時讓 AI 也能直接讀網頁（web_fetch，比較用）
   */
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "fs";
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
 import { createHash } from "crypto";
 import { ROOT, MODEL, TICKETS, buildPrompt, callAI, requireEnv, toPass, spent, type RawJson, type Part, type CallOptions } from "../extract/lib";
@@ -59,6 +60,11 @@ const Q = require("../../lib/background/queue") as typeof import("../../lib/back
 const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const DRY = process.argv.includes("--dry");
 const FETCH = process.argv.includes("--fetch");
+/**
+ * 試跑（2027-01-01）：第一次整條用 API 跑，品質還不知道。markDone 一存，30 公里內的旅客馬上會用到這份資料，
+ * 所以試跑不連 Upstash：不排隊、不標狀態、不存資料包
+ */
+const TRIAL = process.argv.includes("--trial");
 /** 一區最多讀幾張票（每張讀兩次）。丙的範圍：城市卡＋交通票，各系列的天數版本加起來 */
 const MAX_TICKETS = Number(arg("max-tickets") ?? 6);
 /** 一區最多查幾個景點的門票價 */
@@ -173,6 +179,8 @@ function conservative(key: string, parsed: RawJson, units: Unit[], log: string[]
 const API = process.argv.includes("--api");
 /** 程式停下來等對話中的 Claude 寫答案（不是錯誤） */
 class Pause extends Error {}
+/** API 呼叫中斷（上限、斷線）：這批還能接著跑 */
+class ApiStop extends Error {}
 let RUN = "";
 
 /**
@@ -184,9 +192,18 @@ async function ask(step: string, parts: Part[], opts: CallOptions): Promise<stri
   if (existsSync(ans)) return readFileSync(ans, "utf8");
   mkdirSync(join(RUN, "answer"), { recursive: true });
   if (API) {
-    const r = await callAI([{ role: "user", parts }], opts);
-    writeFileSync(ans, r.text);
-    return r.text;
+    const before = spent();
+    try {
+      const r = await callAI([{ role: "user", parts }], opts);
+      writeFileSync(ans, r.text);
+      return r.text;
+    } catch (e) {
+      // 花費上限到了、連線斷了都不是「這區讀不成」：已經付錢的答案都存著，停下來讓同一個指令接著跑，不要寫成讀取失敗
+      throw new ApiStop((e as Error).message);
+    } finally {
+      // 每一步花多少要分開記：之後要省錢，得先知道錢花在找票、讀條款還是查價
+      appendFileSync(join(RUN, "花費.jsonl"), JSON.stringify({ step, usd: spent() - before }) + "\n");
+    }
   }
   mkdirSync(join(RUN, "ask"), { recursive: true });
   const body = parts.map(x => ("text" in x ? x.text : "（附件）")).join("\n\n");
@@ -349,6 +366,13 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
 }
 
 async function main() {
+  if (TRIAL) {
+    const name = arg("name");
+    if (!name || !API) { console.log("試跑要寫 --name=<地區> 和 --api"); return; }
+    requireEnv();
+    await runRegion(name);
+    return;
+  }
   const month = thisMonth();
   const cap = Q.monthlyCapUsd();
   const used = await Q.spentThisMonth(month);
@@ -369,39 +393,61 @@ async function main() {
     entry = (await Q.queueSnapshot()).find(e => e.name === manual) ?? null;
   }
   if (!entry) { console.log("排隊是空的，今天不讀"); return; }
-  const region = entry.name;
+  await runRegion(entry.name, { manual: !!manual, month, used });
+}
+
+/** 這批到目前每一步花多少（接著跑時，前幾次的也算進來） */
+function costLines(): { lines: string[]; total: number } {
+  const file = join(RUN, "花費.jsonl");
+  const rows = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l) as { step: string; usd: number }) : [];
+  return { lines: rows.map(x => `- ${x.step}：US$${x.usd.toFixed(3)}`), total: rows.reduce((a, x) => a + x.usd, 0) };
+}
+
+/** 讀一區。沒給 queue＝試跑，不碰 Upstash */
+async function runRegion(region: string, queue?: { manual: boolean; month: string; used: number }) {
   // 同一區沿用最近一次還沒跑完的批次（對話模式要重跑好幾次）；加 --new 重開
   const base = join(ROOT, ".search-runs", "background");
   mkdirSync(base, { recursive: true });
-  const safe = region.replace(/[\\/:*?"<>|\s]+/g, "_");
+  const safe = (queue ? "" : "試跑_") + region.replace(/[\\/:*?"<>|\s]+/g, "_");
   const prev = readdirSync(base).filter(d => d.startsWith(`${safe}-`) && !existsSync(join(base, d, "報告.md"))).sort().at(-1);
   RUN = join(base, prev && !process.argv.includes("--new") ? prev : `${safe}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`);
   mkdirSync(RUN, { recursive: true });
-  if (manual) await Q.setStatus(region, "reading");
+  if (queue?.manual) await Q.setStatus(region, "reading");
   const log: string[] = [`# 背景讀取：${region}`, ``, `${API ? `API（${MODEL}${FETCH ? "＋web_fetch" : ""}）` : "對話中的 Claude 讀（訂閱，不花 API）"}　${today()}`, ``];
   console.log(`讀「${region}」，批次 ${RUN.replace(ROOT + "/", "")}`);
   try {
     const r = await readRegion(region, log);
     if ("fail" in r) {
-      await Q.markFailed(region, r.fail, r.retryDays);
+      if (queue) await Q.markFailed(region, r.fail, r.retryDays);
       log.push(``, `**沒讀成**：${r.fail}`);
     } else {
       const pack = SearchResultsSchema.parse(toSearchResults(r.data, true));
-      await Q.markDone(region, JSON.stringify(pack), r.passCount);
+      if (queue) await Q.markDone(region, JSON.stringify(pack), r.passCount);
       writeFileSync(join(RUN, "pack.json"), JSON.stringify(pack, null, 2));
-      log.push(``, `**讀好了**：通票 ${r.passCount} 張、景點 ${pack.attractions.length} 個，已存進網站`);
+      log.push(``, `**讀好了**：通票 ${r.passCount} 張、景點 ${pack.attractions.length} 個，${queue ? "已存進網站" : "試跑，沒有放上網站"}`);
     }
   } catch (e) {
     if (e instanceof Pause) {
       console.log(`\n停在「${e.message}」：請對話中的 Claude 照 ${join(RUN, "ask", `${e.message}.md`).replace(ROOT + "/", "")} 寫答案，再跑一次同一個指令`);
       return;
     }
-    await Q.markFailed(region, "讀取時出錯", 1).catch(() => {});
+    if (e instanceof ApiStop) {
+      // 不寫報告.md：有報告的批次會被當成跑完，下次就從頭重花一次錢
+      const usd = spent();
+      if (queue && usd) await Q.addSpent(queue.month, usd);
+      // 照舊把排隊標成明天再試，不然會卡在「讀取中」
+      if (queue) await Q.markFailed(region, "讀取時出錯", 1).catch(() => {});
+      console.log(`\n中斷：${e.message}\n已經讀完的都存著（這批累計 US$${costLines().total.toFixed(2)}），同一個指令再跑一次會接著做`);
+      process.exitCode = 1;
+      return;
+    }
+    if (queue) await Q.markFailed(region, "讀取時出錯", 1).catch(() => {});
     log.push(``, `**出錯**：${(e as Error).message}`);
   }
   const usd = spent();
-  const total = usd ? await Q.addSpent(month, usd) : used;
-  log.push(``, API ? `這次 API 花 US$${usd.toFixed(2)}，這個月累計 US$${total.toFixed(2)}` : `這次沒用 API`);
+  const total = !queue ? null : usd ? await Q.addSpent(queue.month, usd) : queue.used;
+  const batch = costLines();
+  log.push(``, API ? `這次 API 花 US$${usd.toFixed(2)}，這批累計 US$${batch.total.toFixed(2)}${total === null ? "" : `，這個月累計 US$${total.toFixed(2)}`}` : `這次沒用 API`, ...batch.lines);
   writeFileSync(join(RUN, "報告.md"), log.join("\n"));
   console.log(log.join("\n"));
 }
