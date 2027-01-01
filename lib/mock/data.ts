@@ -905,6 +905,9 @@ export function toSearchResults(input: CityData, real = false): SearchResults {
   };
 }
 
+/** 網址的地區認不認得（規則 6.18）。getMockData 認不得時會給東京，網址打錯的人會以為自己本來就在看東京 */
+export const isKnownCity = (city: string) => Object.prototype.hasOwnProperty.call(MOCK_DB, city.toLowerCase().trim());
+
 export function getMockData(city: string): SearchResults {
   const normalizedCity = city.toLowerCase().trim();
   return toSearchResults(MOCK_DB[normalizedCity] || TOKYO_DATA);

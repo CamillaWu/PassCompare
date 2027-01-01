@@ -18,7 +18,7 @@ export function TripMenu({ note, onDelete }: { note: string; onDelete?: () => vo
   return (
     <div ref={box} className="relative shrink-0 lg:hidden">
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-label="更多：存檔說明、刪除行程"
-        className="rounded-md p-1 text-slate-500 hover:bg-slate-100"><MoreHorizontal className="h-5 w-5" /></button>
+        className="tap rounded-md p-1 text-slate-500 hover:bg-slate-100"><MoreHorizontal className="h-5 w-5" /></button>
       {open && (
         // 天數那一排固定時是 z-20，選單要在它上面
         <div className="absolute right-0 top-full z-30 mt-1 w-max max-w-[16rem] rounded-xl border border-slate-300 bg-white p-3 text-sm shadow-xl">

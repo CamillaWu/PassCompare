@@ -84,7 +84,7 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
 
   const priceText = formatPrice ? formatPrice(price) : `${currencySymbol}${amountText(price)}`;
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: draggableId || `resource-${isAttraction ? data.attraction.id : data.pass.id}`,
     data: {
       type: isAttraction ? "ticket" : "pass",
@@ -113,7 +113,7 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
       來源<ExternalLink className="w-2.5 h-2.5" />
     </a>
     {/* 信任層：用詞只能說「抓取」不能說「查證」 */}
-    <span className="text-slate-400" suppressHydrationWarning>
+    <span className="text-slate-600" suppressHydrationWarning>
       {new Date(provenance.fetched_at).toLocaleDateString("zh-TW", { month: "2-digit", day: "2-digit" })} 抓取
     </span>
   </>;
@@ -122,9 +122,9 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
     <div
       ref={draggableId ? setNodeRef : undefined}
       style={style}
-      {/* 不能拖的卡（通票）不掛拖曳屬性：那些屬性會把整張卡標成「停用的按鈕」，
-          讀螢幕的人會以為裡面「看 N 項折扣與優惠」不能按（2026-12-30） */
-      ...(draggableId ? { ...listeners, ...attributes } : {})}
+      {/* 整張卡只掛滑鼠、觸控的拖曳；「這是按鈕」那些屬性掛在把手上，不掛整張卡：
+          不然按鈕裡面又有「加入」「看 N 項折扣與優惠」，讀螢幕的人聽不到裡面那幾顆（2026-12-30、12-31 總體檢） */
+      ...(draggableId ? listeners : {})}
       className={`group rounded-lg border bg-white px-3 py-2 ${
         draggableId ? "lg:cursor-grab lg:active:cursor-grabbing" : ""
       } ${isDragging ? "border-orange-300 shadow-xl" : "border-slate-200 hover:border-slate-300"}`}
@@ -132,7 +132,7 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
     >
       {/* extra（展開清單）放在這一列下面、跟整張卡同寬，裡面的「加入」才跟右上角的對齊（2026-12-08 Camilla：沒對齊很難看） */}
       <div className="flex items-start justify-between gap-2">
-      {draggableId && <GripVertical className="hidden lg:block w-4 h-4 mt-1 -ml-1 shrink-0 text-slate-300 group-hover:text-slate-500" aria-hidden />}
+      {draggableId && <span ref={setActivatorNodeRef} {...attributes} aria-label={`拖曳「${title}」到某一天`} className="hidden lg:block mt-1 -ml-1 shrink-0 self-start text-slate-500 group-hover:text-slate-700"><GripVertical className="w-4 h-4" aria-hidden /></span>}
       <div className="min-w-0 flex-1">
         {isAttraction ? (
           // 標題一律連 Google Maps（用名稱查），官網另外放小字（2026-11-27 Camilla 選甲）
@@ -141,7 +141,7 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
             onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
             className="group/t inline-flex max-w-full items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
             <span className="min-w-0 break-words group-hover/t:underline">{title}</span>
-            <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover/t:text-teal-700" />
+            <MapPin className="w-3 h-3 shrink-0 text-slate-600 group-hover/t:text-teal-700" />
           </a>
         ) : (
           <div className="flex items-baseline justify-between gap-2">
@@ -149,7 +149,7 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
             <span className="shrink-0 font-semibold text-primary text-sm" suppressHydrationWarning>{priceText}</span>
           </div>
         )}
-        {!isAttraction && originalName && <p className="text-xs text-slate-400 break-words">原名 {originalName}</p>}
+        {!isAttraction && originalName && <p className="text-xs text-slate-600 break-words">原名 {originalName}</p>}
 
         {isAttraction ? (
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-700">
@@ -171,7 +171,7 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
             {description && <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>}
             {agencyRetailNote(data.pass) && <p className="text-xs text-orange-800">{agencyRetailNote(data.pass)}</p>}
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs">
-              <span className="text-slate-400">由系統判斷是否划算</span>
+              <span className="text-slate-600">由系統判斷是否划算</span>
               {provenanceLinks}
             </p>
           </>
@@ -182,7 +182,7 @@ export function ResourceCard({ data, currencySymbol = "¥", currency = "JPY", on
         <button
           onClick={e => { e.stopPropagation(); if (newItem) onAdd?.(newItem); }}
           onPointerDown={e => e.stopPropagation()}
-          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-orange-50 hover:text-primary">
           <Plus className="w-3 h-3" />{addLabel}
         </button>
       )}
