@@ -67,7 +67,8 @@ import { ITEMS } from "./extract/pipeline";
 import { buildPrompt as buildTermsPrompt } from "./extract/lib";
 import { dedupeOperators, findPromptText, pickOperators } from "./extract/region";
 import { alternativeOk, alternativePrompt, blockedSites, needsAlternative, pickAlternatives } from "./extract/alternatives";
-import { blockedBy as botWall, checkStale, stalePrompt, verdict as pageVerdict } from "./extract/region-pages";
+import { blockedBy as botWall, checkStale, isReadablePage, stalePrompt, verdict as pageVerdict } from "./extract/region-pages";
+import { againPrompt, findPrompt, homesToWalk, officialOf, officialOk, readListed, siteLinks } from "./extract/official-page";
 import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type PromptExam } from "./prompt-exams";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
@@ -5418,7 +5419,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
 
     const ok = await ask("yes", ["https://city.example/news", q]);
     check("停售公告的原句真的在網頁上（換行不算差別）：算證據", ok.verified && ok.evidence[0].verified, JSON.stringify(ok));
-    check("有證據、代理商還有購買頁：有衝突，不當成能買", pageVerdict([buy], ok.verified) === "有衝突");
+    check("有證據、還有能買的頁面：有衝突，不當成能買", pageVerdict([buy], ok.verified) === "有衝突");
     check("有證據、找不到購買頁：可能停售", pageVerdict([none], ok.verified) === "可能停售");
     const made = await ask("yes", ["https://city.example/news", "Das Seepass-Ticket wurde eingestellt"]);
     check("AI 編的原句，網頁上沒有：不算證據，但記下 AI 說過停售", made.claimed && !made.verified && made.evidence[0].why === "原句對不上", JSON.stringify(made));
@@ -5427,7 +5428,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("網頁打不開：不算證據，寫出原因", !blk.verified && blk.evidence[0].why.includes("403"));
     // 決定 163（2027-01-01）：公告那頁打不開、沒辦法核對時，先不當成能買
     const v = (r: { verified: boolean; unreadable: boolean }, page: typeof buy) => pageVerdict([page], r.verified, r.unreadable);
-    check("公告打不開、代理商還有購買頁：有衝突，先不當成能買", blk.unreadable && v(blk, buy) === "有衝突", JSON.stringify(blk));
+    check("公告打不開、還有能買的頁面：有衝突，先不當成能買", blk.unreadable && v(blk, buy) === "有衝突", JSON.stringify(blk));
     check("公告打不開、也沒有購買頁：沒核對過，不寫可能停售", v(blk, none) === "找不到頁面");
     check("頁面打得開、原句對不上：不是打不開，照舊可用", !made.unreadable && v(made, buy) === "可用");
     const gone = await ask("yes", ["https://gone.example/a", q]);
@@ -5483,6 +5484,61 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const q = alternativePrompt("甲票", "乙公司", "丙地", blocked);
     check("問法寫明不要代理商、不要舊版票，也告訴 AI 哪些網站打不開", ["代理商", "舊版", "lakecard.example"].every(w => q.includes(w)));
     check("問法沒寫到考題裡的票，不能洩題", !/amsterdam|jr ?east|wien|vienna/i.test(q));
+  }
+
+  console.log("\n自動找票：先找到官網，而且只認官方頁（2027-01-01 決定 166、171）［規則 8.38］");
+  {
+    // 網址和單位都是編的，不是考題裡的票
+    const listed = readListed({ official_site: "https://www.lakeline.example/", pages: [
+      { url: "https://tickets.lakeline.example/day", who: "湖線鐵路", role: "issuer（發行單位自己）" },
+      { url: "https://visit-lake.example/card", who: "湖區觀光局", role: "tourism_board" },
+      { url: "https://lake-guide.example/pass", who: "旅遊網站", role: "other" },
+      { url: "https://www.klook.com/lake", who: "湖區觀光局", role: "tourism_board" }] });
+    const of = (url: string, final?: string, issuer = "湖線鐵路") => officialOf(url, final, listed, issuer);
+    check("官網、官網的子網域：發行單位", of("https://www.lakeline.example/zh/pass") === "issuer" && of("https://shop.lakeline.example/x") === "issuer");
+    check("找票那步給的網址沒寫單位，跟官方頁同一個網站就算", of("https://visit-lake.example/other") === "tourism_board");
+    check("旅遊網站、AI 沒提過的網站：不算官方", of("https://lake-guide.example/pass") === "" && of("https://unknown.example/") === "");
+    check("AI 把 Klook 說成觀光局：不算", of("https://www.klook.com/lake") === "");
+    check("官網自己轉到新網域：算；轉到售票平台：不算", of("https://www.lakeline.example/p", "https://newlake.example/p") === "issuer" && of("https://www.lakeline.example/p", "https://www.klook.com/p") === "");
+    check("名字只有尾巴像官網的別家網站：不算", of("https://notlakeline.example/") === "");
+    const mixed = readListed({ official_site: "https://a.example/", pages: [{ url: "https://a.example/x", role: "seller" }] });
+    check("同一個網站，AI 一下說官網、一下說代理商：不採信", officialOf("https://a.example/x", undefined, mixed, "甲") === "");
+
+    const klook = readListed({ official_site: "https://www.klook.com/", pages: [{ url: "https://www.klook.com/activity/1", who: "Klook", role: "issuer" }] });
+    check("平台自己發行的票（發行單位是 Klook）：算官方", officialOf("https://www.klook.com/activity/1", undefined, klook, "Klook") === "issuer");
+    check("發行單位是別家，AI 卻說 Klook 是發行單位：不算", officialOf("https://www.klook.com/activity/1", undefined, klook, "湖線鐵路") === "");
+    const reseller = readListed({ official_site: "https://www.japan-rail-pass.com/", pages: [] });
+    check("代理商的網域跟票名一樣：不算", officialOf("https://www.japan-rail-pass.com/x", undefined, reseller, "JR Group（Japan Rail Pass）") === "");
+
+    const shown = { usable: true, price: false, url: "https://www.lakeline.example/p" };
+    const says = (status: string, verified: boolean) => officialOk({ ...shown, ai: { status, verified: { status: verified } } }, "issuer");
+    check("發行單位的頁：有價格就算；沒價格但寫明販售中也算", officialOk({ ...shown, price: true }, "issuer") && says("on_sale", true));
+    check("發行單位的頁沒價格、也看不出還在不在賣：不算", !officialOk(shown, "issuer") && !says("unclear", false));
+    check("AI 說販售中，但原句不在頁面上：不算", !says("on_sale", false));
+    check("觀光局的頁：有價格才算", !officialOk({ ...shown, url: "https://visit-lake.example/card" }, "tourism_board") && officialOk({ ...shown, price: true, url: "https://visit-lake.example/card" }, "tourism_board"));
+    check("條款不准程式讀取的觀光局網站：不算", !officialOk({ ...shown, price: true, url: "https://www.japan.travel/en/x" }, "tourism_board"));
+    check("不是官方、或原本的檢查就沒過：不算", !officialOk({ ...shown, price: true }, "") && !officialOk({ ...shown, usable: false }, "issuer"));
+    const agent = { usable: false, unofficial: true, ended: "", nameHit: 1, kind: "其他網站" as const, status: "200" };
+    check("只在代理商看到：無法確認，不說找不到", pageVerdict([agent]) === "無法確認");
+    check("只在代理商看到，又查到停售公告：可能停售", pageVerdict([agent], true) === "可能停售");
+    check("代理商加一頁官方頁：可用", pageVerdict([agent, { ...agent, usable: true, unofficial: false }]) === "可用");
+
+    const same = (name: string, text: string) => text.includes(name) ? 1 : 0;
+    const html = `<a href="/company">会社概要</a><a href="/otoku">お得なきっぷ</a><a href="/lake1day"><img alt="湖一日券のご案内"></a><a href="https://www.klook.com/x">湖一日券</a>
+      <a href="/login?next=ticket">ticket login</a><a href="/passenger">Passenger rights</a><a href="/otoku#top">きっぷ</a><a href="/map.pdf">きっぷ PDF</a><a href="https://shop.lakeline.example/t">Tickets</a>`;
+    const links = siteLinks(html, "https://www.lakeline.example/", "湖一日券", same);
+    check("官網首頁往下找：有票名的連結排第一（圖片的說明也看）", links[0]?.url.endsWith("/lake1day") && links[0].named, JSON.stringify(links));
+    check("票券類連結也跟；別的網站、登入、PDF、乘客權益、重複的不跟", links.map(l => l.url.replace(/.*example/, "")).sort().join() === "/lake1day,/otoku,/t", JSON.stringify(links));
+    check("從官網首頁開始找；官網擋住程式就不找", homesToWalk(listed, []).join() === "https://www.lakeline.example/" && homesToWalk(listed, ["lakeline.example"]).length === 0);
+    check("沒寫官網首頁：用發行單位那一頁的首頁；售票平台不找", homesToWalk({ ...listed, site: "" }, []).join() === "https://tickets.lakeline.example/" && homesToWalk(klook, []).length === 0);
+    check("官網沒被擋、只是沒找到：再找一次時，發行單位自己的頁也收；被擋時不收", (() => { const a = { pages: [{ url: "https://www.lakeline.example/p", who: "湖線", role: "issuer" }] }; return pickAlternatives(a, [], [], true).open.length === 1 && pickAlternatives(a, [], []).open.length === 0; })());
+    check("代理商擋住程式，不算官網被擋", blockedSites([{ url: "https://www.headout.com/x", status: "擋自動抓取（403）", kind: "其他網站", usable: false }]).length === 0);
+    check("AI 的回答壞掉：當成沒找到，不會當掉", [null, {}, { pages: "x", official_site: 3 }, { pages: [null] }].every(a => { const l = readListed(a); return l.site === "" && l.pages.length === 0; }));
+    const q1 = findPrompt("甲票", "乙公司", "丙地"), q2 = againPrompt("甲票", "乙公司", "丙地", ["https://a.example/1"]);
+    check("PDF 讀出來是亂碼：不當成網頁；沒寫種類的照讀", !isReadablePage("application/pdf") && isReadablePage("text/html; charset=utf-8") && isReadablePage(undefined));
+    check("Radware 的驗證碼頁也認得是擋人頁", botWall("Radware Captcha Page\nWe apologize for the inconvenience...") === "Radware");
+    check("問法先問官網、不要代理商，再找時告訴 AI 哪些試過", q1.includes("official_site") && [q1, q2].every(q => q.includes("代理商")) && q2.includes("https://a.example/1"));
+    check("問法沒寫到考題裡的票，不能洩題", [q1, q2].every(q => !/関門|富山|korail|gvb|gulbenkian|busan|釜山/i.test(q)));
   }
 
   console.log("\n自動找票：同一家業者只佔一個名額（2027-01-01，沖繩考試漏查 JTB）［規則 8.26］");
