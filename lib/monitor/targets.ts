@@ -9,7 +9,25 @@ import { REGIONS } from "../regions";
 /** regionName 是畫面用的中文地區名（/admin 不載入整份地區資料，所以在這裡就帶上） */
 /** prices：我們存的票價（含分季價，票面貨幣），規則 8.3.5 拿來對官方頁看不看得到 */
 export interface WatchedPass { region: string; regionName?: string; passId: string; name: string; groupName?: string; prices?: number[] }
-export interface Target { url: string; host: string; passes: WatchedPass[] }
+export interface Target { url: string; host: string; passes: WatchedPass[]; alt?: boolean }
+
+/**
+ * 規則 8.3.8：官網擋機器人的票，改盯准許程式讀的其他官方頁（2027-01-01 Camilla 同意，決定 151：不繞過，換一頁看）。
+ * 放在這裡、不放進通票的 sources：sources 是讀條款的出處，這幾頁只拿來看票價有沒有變。
+ * 加新的一頁之前要查三件事：robots.txt 准許、網站條款沒禁止程式讀取或存下內容、票價跟我們存的一樣。
+ * 查過不能用的：turismoroma.it（條款不准把內容存到任何媒介）、visitkorea.or.kr（使用內容要先取得同意）
+ */
+export const ALT_PAGES: { url: string; why: string; passIds: string[] }[] = [
+  {
+    url: "https://www.gotokyo.org/en/plan/getting-around/ic-card/index.html", why: "東京觀光局；東京 Metro、JR 東日本官網擋機器人",
+    passIds: ["pass_TRN_TYO_METRO24", "pass_TRN_TYO_COMMON1D", "pass_TRN_TYO_SUB24", "pass_TRN_TYO_SUB48", "pass_TRN_TYO_SUB72", "pass_RAIL_TYO_TOKUNAI", "pass_TRN_TYO_TOKYOFREE"],
+  },
+  { url: "https://www.jrhokkaido.co.jp/global/english/ticket/regular/index.html", why: "JR 北海道（合賣的公司）；JR 東日本官網擋機器人", passIds: ["pass_RAIL_JRE_SHKD", "pass_RAIL_JRT_SHKD"] },
+  { url: "https://www.visitparisregion.com/fr/paris-museum-pass", why: "巴黎大區觀光局；博物館通票官網擋機器人", passIds: ["pass_ATT_PAR_PMP2", "pass_ATT_PAR_PMP4", "pass_ATT_PAR_PMP6"] },
+  { url: "https://www.connexxion.nl/en/shop/tickets/amsterdam-region-travel-ticket", why: "共同發行的客運公司；GVB 官網擋機器人", passIds: ["pass_TRN_AMS_ART1", "pass_TRN_AMS_ART2", "pass_TRN_AMS_ART3"] },
+];
+const ALT_URLS = new Set(ALT_PAGES.map(a => a.url));
+export const isAltPage = (url: string) => ALT_URLS.has(url);
 
 const clean = (u: string) => { try { const x = new URL(u); x.hash = ""; return x.toString(); } catch { return null; } };
 
@@ -27,6 +45,12 @@ export function monitorTargets(): Target[] {
         byUrl.set(url, t);
       }
     }
+  }
+  const all = new Map([...byUrl.values()].flatMap(t => t.passes).map(p => [p.passId, p]));
+  for (const a of ALT_PAGES) {
+    // 已經是某張票正式來源的網址，照原本的方式比整頁，不改成只看票價
+    if (byUrl.has(a.url)) continue;
+    byUrl.set(a.url, { url: a.url, host: new URL(a.url).hostname, passes: a.passIds.flatMap(id => all.get(id) ?? []), alt: true });
   }
   return [...byUrl.values()].sort((a, b) => a.host.localeCompare(b.host) || a.url.localeCompare(b.url));
 }

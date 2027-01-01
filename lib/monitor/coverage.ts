@@ -62,6 +62,25 @@ export function barePrices(text: string, prices: number[]): { pairs: string[]; v
   return { pairs: [...pairs].sort(), values: [...values].sort((a, b) => a - b) };
 }
 
+const ANY_NUM = /\d{1,3}(?:[,.'’ ]\d{3})+(?![\d])|\d+(?:[.,]\d{1,2})?(?!\d)/g;
+
+/**
+ * 規則 8.3.8：替代頁上，我們存的每個票價各出現幾次。只留數字和次數，不留那一頁的文字。
+ * 100 以上的整頁找（頁面要有寫幣別，像年份的不算）；100 以下只認跟幣別寫在一起的，「24 小時」才不會被當成 24 元
+ */
+export function priceCounts(text: string, prices: number[]): Map<number, number> {
+  const out = new Map(prices.map(p => [p, 0]));
+  const t = text.normalize("NFKC");
+  if (!HAS_CUR.test(t)) return out;
+  const add = (n: number) => { if (out.has(n)) out.set(n, out.get(n)! + 1); };
+  for (const l of t.split("\n")) {
+    for (const m of l.matchAll(ANY_NUM)) { const n = toNumber(m[0]); if (n >= 100 && !(n >= 1900 && n <= 2100 && /^\d{4}$/.test(m[0]))) add(n); }
+    for (const n of amountsIn(l)) if (n < 100) add(n);
+  }
+  for (const pair of barePrices(t, []).pairs) for (const n of amountsIn(pair)) if (n < 100) add(n);
+  return out;
+}
+
 /** 這頁拿來比對的句子裡，看得到哪幾張票的票價。只看比對用的句子：沒拿來比的地方就算有票價，改了也不會通知 */
 export function passesWithPrice(lines: string[], passes: { passId: string; prices?: number[] }[], bare: number[] = []): string[] {
   const seen = new Set([...lines.flatMap(amountsIn), ...bare]);

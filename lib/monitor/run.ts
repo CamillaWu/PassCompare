@@ -1,8 +1,8 @@
 import { pairChanges, type ChangePair } from "./word-diff";
 import { safeFetch, SafeFetchError } from "../safe-fetch";
 import { getStore, today, type Store } from "../limits";
-import { barePrices, passesWithPrice } from "./coverage";
-import { monitorTargets, monitorHosts, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
+import { barePrices, passesWithPrice, priceCounts } from "./coverage";
+import { monitorTargets, monitorHosts, isAltPage, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
   decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, isBrowserNotice, diffFingerprint,
   extractLinks, findNewsLink, isTicketNews, ENDED_RE, wholePageLines, isNoiseLine,
@@ -164,8 +164,9 @@ const errText = (e: unknown) => e instanceof SafeFetchError ? ({ timeout: "逾�
  * PDF 比整份雜湊；網頁先比價格句子，沒有價格句子改比整頁句子；內容太少或被擋就是「沒在盯」。
  * 回傳 state＝要存的新指紋（沒在盯時是 null：保留上次的，不覆蓋）
  */
-export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState | null } {
+export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac"; alt?: boolean }): { result: PageResult; state: PageState | null } {
   const { url, passes, body, contentType, date, via } = a;
+  if (a.alt ?? isAltPage(url)) return judgeAlt(a);
   // 規則 8.3.6：以前把瀏覽器說明頁存成基準的（KORAIL 12-31），那份基準不能用，當成第一次抓
   const old = a.prev && isBrowserNotice(Object.values(a.prev.t ?? {}).join("\n")) ? null : a.prev;
   const prices = [...new Set(passes.flatMap(p => p.prices ?? []))].sort((x, y) => x - y);
@@ -179,6 +180,28 @@ export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer;
   j.state.np = prices;
   // 規則 8.3.5：看不看得到票價。PDF 沒有句子可以對，記空的＝看過、沒看到
   return { ...j, result: { ...j.result, priceSeen: mode === "pdf" ? [] : passesWithPrice(lines, passes, bare) } };
+}
+
+/**
+ * 規則 8.3.8：替代頁只數我們存的票價出現幾次。為什麼不比整頁：觀光局一頁列幾十種票，別的票改價會變成假通知；
+ * 也不存別人網站的文字。數次數是因為兩張票可能同價，一張漲了另一張還在
+ */
+function judgeAlt(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState | null } {
+  const { url, passes, body, contentType, prev, date, via } = a;
+  const prices = [...new Set(passes.flatMap(p => p.prices ?? []))].sort((x, y) => x - y);
+  const text = htmlToText(decodeHtml(body, contentType));
+  const why = unwatchableReason(text, fingerprintLines(text));
+  // 被擋、內容太少＝沒抓到，不能當成票價不見；「沒有價格句子」則是抓到了但看不到，往下比
+  if (why && why !== "頁面上沒有價格或票價相關的句子") return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
+  const n = priceCounts(text, prices);
+  if (!prev && ![...n.values()].some(Boolean)) return { result: { url, passes, status: "unwatchable", detail: "替代頁上看不到我們存的票價", via }, state: null };
+  // 我們更新了存的票價：要數的數字不一樣了，重記基準，不通知
+  const samePrices = prev?.np?.join() === prices.join();
+  const lines = prices.map(p => `票價 ${p.toLocaleString("en-US")}：出現 ${n.get(p)} 次`);
+  const j = compareLines({ url, passes, lines, mode: "price", prev: samePrices ? prev : null, date, via });
+  j.state.np = prices;
+  if (j.result.status === "changed") j.result.detail = "替代頁上的票價變了，請回官網確認";
+  return { ...j, result: { ...j.result, priceSeen: passes.filter(p => p.prices?.some(x => n.get(x))).map(p => p.passId) } };
 }
 
 /** 規則 8.3.7 的句子存成「N:」開頭。單獨的數字存成不含千分位的數值，雜湊才算得回來 */
@@ -347,7 +370,7 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
       try {
         const r = await get(t.url, lastAt);
         if (r.status >= 400) throw new Error(r.status === 404 || r.status === 410 ? `頁面不見了（${r.status}）` : r.status === 403 || r.status === 429 ? `擋自動抓取（${r.status}），不繞過` : `HTTP ${r.status}`);
-        const j = judgePage({ url: t.url, passes: t.passes, body: r.body, contentType: r.contentType, prev, date });
+        const j = judgePage({ url: t.url, passes: t.passes, body: r.body, contentType: r.contentType, prev, date, alt: t.alt ?? false });
         pages.push(j.result);
         if (j.state) fpOut[k] = JSON.stringify(j.state);
       } catch (e) {
@@ -365,6 +388,9 @@ export async function runMonitor(opts: RunOptions = {}): Promise<MonitorReport |
         else pages.push({ url: t.url, passes: t.passes, status: "error", detail: msg, errorDays: errs });
       }
     }
+
+    // 規則 8.3.8：只有替代頁的網站不看新聞頁，觀光局的新聞跟這幾張票無關
+    if (hostTargets.every(t => t.alt)) return;
 
     // 新聞頁
     if (NO_AUTOMATED[host]) { news.push({ host, passes: h.passes, status: "robots", detail: "網站條款不允許，不抓" }); return; }
