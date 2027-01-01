@@ -4253,7 +4253,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("City Pass 1～5 日 €55.90／76.90／91.90／104.90／113.90", [55.9, 76.9, 91.9, 104.9, 113.9].every((v, i) => price(`pass_ATT_MUC_CP${i + 1}`) === v));
     check("Munich Card 1～5 日 €16.90／24.90／29.90／34.90／40.90", [16.9, 24.9, 29.9, 34.9, 40.9].every((v, i) => price(`pass_TRN_MUC_MC${i + 1}`) === v));
     check("WelcomeCard AB 48h～6 天 €29.60／42／52／61.50／69.90（2027-01-01 起）；all inclusive €99～179", [29.6, 42, 52, 61.5, 69.9].every((v, i) => price(`pass_TRN_BER_WCAB${i + 2}`) === v) && [99, 119, 139, 159, 179].every((v, i) => price(`pass_ATT_BER_WCAI${i + 2}`) === v));
-    check("博物館島 €67.60、Museum Pass €32、城堡 14 日票 €40、Bayern-Ticket €34", price("pass_ATT_BER_WCMI") === 67.6 && price("pass_ATT_BER_MP3") === 32 && price("pass_ATT_BAV_SB14") === 40 && price("pass_RAIL_BAV_BYT") === 34);
+    check("博物館島 €67.60、Museum Pass €32、城堡 14 日票 €40、Bayern-Ticket €35", price("pass_ATT_BER_WCMI") === 67.6 && price("pass_ATT_BER_MP3") === 32 && price("pass_ATT_BAV_SB14") === 40 && price("pass_RAIL_BAV_BYT") === 35);
     // 手寫 3 張用 2027 價（Camilla：MVV、BVG 用 2027 價）；BVG 7 日票 2026 起停售
     check("手寫：MVV 一日 €10.80、週票 €25.80、BVG 24 小時 €11.50", price("pass_TRN_MUC_MVVDAY") === 10.8 && price("pass_TRN_MUC_MVVWEEK") === 25.8 && price("pass_TRN_BER_BVG24") === 11.5);
     // 契約 v3.31 第三十二節：Bayern-Ticket 03:00 換日、平日 9:00 起；Munich City Pass 06:00 換日
