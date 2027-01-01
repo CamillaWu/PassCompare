@@ -3802,6 +3802,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const ab2 = run({ ...ber, passes: [cards.find(p => p.id === "pass_TRN_BER_WCAB2")!] }, [{ dayIndex: 1, items: ["tkt_BER_DDR_MUSEUM", "tkt_BER_NATURKUNDE", "tkt_BER_DHM"].map(ticket) }], "2027-06-10").results.find(r => r.components.some(c => c.id === "pass_TRN_BER_WCAB2"))?.price_total;
     check("48 小時卡去這三館：29.60＋10.43＋8.03＋5.25＝€53.31", ab2 !== undefined && Math.abs(ab2 - 53.305) < 0.02, String(ab2));
     const vcc = getLiveData("austria").passes.find(p => p.id === "pass_TRN_VIE_VCC24")!;
+    const vie = (id: string) => getLiveData("austria").passes.find(p => p.id === id)!;
+    check("維也納 2027-01-01 起的新價：24 小時 €10.10、7 天 €26.10、Vienna City Card €19.90", vie("pass_TRN_VIE_24H").price === 10.1 && vie("pass_TRN_VIE_7D").price === 26.1 && vcc.price === 19.9);
+    check("新價從維也納觀光局看到的：來源加那一頁，條款頁的查詢日期不改", ["pass_TRN_VIE_24H", "pass_TRN_VIE_7D"].every(id => vie(id).sources!.some(x => x.url.includes("wien.info")) && vie(id).provenance.fetched_at.startsWith("2026-12-08")));
     const hints = ["tkt_SISI", "tkt_BELVEDERE_UPPER", "tkt_KHM", "tkt_ALBERTINA", "tkt_RIESENRAD"];
     check("維也納手冊只到 2026 年底：5 處只提示、不算錢", vcc.coverage.length === 0 && hints.every(t => vcc.perks!.some(k => k.match?.ticketId === t)), JSON.stringify(vcc.perks!.map(k => [k.nameInTerms, k.match?.ticketId])));
   }

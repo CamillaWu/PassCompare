@@ -80,7 +80,14 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 為什麼不重讀：規則都一樣，重讀只是花錢得到同一份；也不能手改 extracted/，下次 publish 會蓋回舊價。
    * 只有把今天的頁面跟存下的原文從頭對過、確定只差價格，才可以用。checkedAt 會寫成資料的查詢日期
    */
-  priceUpdate?: { price?: number; checkedAt: string; note: string };
+  priceUpdate?: {
+    price?: number; checkedAt: string; note: string;
+    /**
+     * 新價不是從條款那頁看到的（2027-01-01，維也納）：把看到價格的那頁加進來源，條款那頁的查詢日期不動。
+     * 為什麼：條款頁的網站不准程式讀，寫成「今天查過」就是假的；加進來源後，每天比對也會盯這一頁
+     */
+    source?: { id: string; name: string; url: string };
+  };
   /**
    * 條款沒寫清楚效期、由 Camilla 決定怎麼算（2026-12-09，少女峰區域票選甲：當連續 N 天）。
    * 為什麼：官網只寫「3 to 8 days」，沒寫連續或任選；連續比任選限制多，猜錯只會低估這張票，不會推薦錯。
@@ -139,12 +146,15 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     summary: "指定使用日當天：河童號札幌⇄定山溪來回各一班（要預約）、じょうてつバス全線、溫泉日歸入浴 6 家選 1 家。" },
   // 2026-12-08：奧地利通票（Camilla 選甲＝AI 讀官方條款）。維也納 48／72 小時票 2026 起停售，所以只有 24 小時和 7 天
   wien_24h: { file: "wien-24h.ts", exportName: "WIEN_24H", id: "pass_TRN_VIE_24H", cities: ["維也納"],
+    priceUpdate: { price: 10.1, checkedAt: "2027-01-01T09:40:00Z", source: { id: "wien_info_fares", name: "維也納觀光局：大眾運輸票價", url: "https://www.wien.info/en/travel-info/transport/tickets-361374" }, note: "2027-01-01 起的新價（舊價 9.7）。數位版價格取自 meinbezirk.at 兩篇報導，紙本 10.60 與 wien.info 一致；Wiener Linien 條款不准程式存內容，不從它那裡抓" },
     allLinesOperators: ["Wiener Linien"],
     groupName: "Wiener Linien", passName: "24 Stunden WIEN（數位票）", summary: "維也納核心區所有大眾運輸（含 ÖBB 市郊火車），開始後 24 小時。" },
   wien_7d: { file: "wien-7d.ts", exportName: "WIEN_7D", id: "pass_TRN_VIE_7D", cities: ["維也納"],
+    priceUpdate: { price: 26.1, checkedAt: "2027-01-01T09:40:00Z", source: { id: "wien_info_fares", name: "維也納觀光局：大眾運輸票價", url: "https://www.wien.info/en/travel-info/transport/tickets-361374" }, note: "2027-01-01 起的新價（舊價 25.2），維也納觀光局 wien.info 2027-01-01 的票價頁寫數位版 €26.10" },
     allLinesOperators: ["Wiener Linien"],
     groupName: "Wiener Linien", passName: "7 Tage WIEN（數位票）", summary: "維也納核心區所有大眾運輸，選定日起 7 天（到第 8 天 00:59）。" },
   vienna_city_card_24h: { file: "vienna-city-card-24h.ts", exportName: "VIENNA_CITY_CARD_24H", id: "pass_TRN_VIE_VCC24", cities: ["維也納"],
+    priceUpdate: { price: 19.9, checkedAt: "2027-01-01T09:40:00Z", source: { id: "wien_info_vcc", name: "維也納觀光局：Vienna City Card 價格", url: "https://www.wien.info/en/travel-info/vienna-card" }, note: "2027-01-01 起的新價（舊價 19），維也納觀光局 wien.info 寫 24h €19.90" },
     allLinesOperators: ["Wiener Linien"],
     groupName: "Vienna City Card", passName: "24h", summary: "維也納核心區大眾運輸 24 小時，加上 200 多家合作店家的出示折扣（不是免費入場）。" },
   // 薩爾斯堡卡分淡旺季價：AI 只讀旺季價（4/1–10/31），淡季價讀完後照官網價格頁手寫成依日期的價格表（契約 v3.12）
@@ -1602,8 +1612,11 @@ function publish(key: string) {
   const updated = OUTPUT[src]?.priceUpdate;
   if (updated) {
     if (updated.price) pass.price = updated.price;
-    pass.provenance = { ...pass.provenance, fetched_at: updated.checkedAt };
-    pass.sources = pass.sources?.map(x => x.url === pass.provenance.source_url ? { ...x, fetched_at: updated.checkedAt } : x);
+    if (updated.source) pass.sources = [...(pass.sources ?? []), { ...updated.source, tier: "official_other", fetched_at: updated.checkedAt }];
+    else {
+      pass.provenance = { ...pass.provenance, fetched_at: updated.checkedAt };
+      pass.sources = pass.sources?.map(x => x.url === pass.provenance.source_url ? { ...x, fetched_at: updated.checkedAt } : x);
+    }
     log.push(`售價與查詢日期：${updated.note}`);
   }
   if (cfg.fee) log.push(`售價 ${pass.price} 加手續費 ${cfg.fee.amount}（${cfg.fee.note}，pipeline 設定）`);

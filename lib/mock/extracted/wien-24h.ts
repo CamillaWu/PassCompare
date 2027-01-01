@@ -8,12 +8,13 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
  *   - 不加（只有第 2 次、沒確認）：業者：Wiener Linien｜地鐵、鐵路、巴士、路面電車｜依範圍判斷（Kernzone Wien
  *   - Wiener Linien：依路線圖（Kernzone Wien）改成全線（pipeline 設定，業者只在範圍內營運）
+ *   - 售價與查詢日期：2027-01-01 起的新價（舊價 9.7）。數位版價格取自 meinbezirk.at 兩篇報導，紙本 10.60 與 wien.info 一致；Wiener Linien 條款不准程式存內容，不從它那裡抓
  */
 export const WIEN_24H: Pass = PassSchema.parse({
   "id": "pass_TRN_VIE_24H",
   "name": "24 Stunden WIEN（數位票）",
   "category": "transport",
-  "price": 9.7,
+  "price": 10.1,
   "validity": {
     "type": "continuous_hours",
     "hours": 24
@@ -154,6 +155,13 @@ export const WIEN_24H: Pass = PassSchema.parse({
       "name": "Wiener Linien 2026 新票價（官方新聞，摘錄）",
       "url": "https://www.wienerlinien.at/web/wl-en/news/new-fare-structure-from-1-january-2026",
       "fetched_at": "2026-12-08T05:30:00Z"
+    },
+    {
+      "id": "wien_info_fares",
+      "name": "維也納觀光局：大眾運輸票價",
+      "url": "https://www.wien.info/en/travel-info/transport/tickets-361374",
+      "tier": "official_other",
+      "fetched_at": "2027-01-01T09:40:00Z"
     }
   ],
   "flags": [],
@@ -166,7 +174,7 @@ export const WIEN_24H: Pass = PassSchema.parse({
   "rawTerms": "由 AI 讀官方條款產生（gemini-3.8-flash），經程式檢查與 AI 核對，每條規則附原文。維也納核心區所有大眾運輸（含 ÖBB 市郊火車），開始後 24 小時。",
   "review": {
     "model": "gemini-3.8-flash",
-    "checkedAt": "2026-12-08T06:33:49.110Z",
+    "checkedAt": "2027-01-01T09:12:10.926Z",
     "method": "autocheck+ai_verify"
   }
 });
