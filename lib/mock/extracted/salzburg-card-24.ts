@@ -10,6 +10,10 @@ import { PassSchema, type Pass } from "../../types/schema";
  *   - 標不確定：業者：（不限）｜鐵路｜車站清單 1 站（不完整）：Acharting｜來源衝突：條款檔案 sc_in
  *   - 不加（只有第 2 次、沒確認）：業者：Obus｜巴士｜只有這些路線：lines 1-14｜寫清楚
  *   - 不加（只有第 2 次、沒確認）：業者：Postbus｜巴士｜只有這些路線：120/121 as far as Elixhausen、
+ *
+ * 2027-01-02 手動補：每處限一次（once_per_pass），比照 48 小時卡（pipeline oncePerPassTexts）。
+ * 為什麼：官網寫「one-time FREE admission」，三張卡同一條規則；原本只有 48 小時卡有，
+ * 同一景點去兩次時 24、72 小時卡會把第二次也當免費，少算錢。下次重跑 pipeline 要在設定加同一條。
  */
 export const SALZBURG_CARD_24: Pass = PassSchema.parse({
   "id": "pass_ATT_SZG_CARD24",
@@ -25,161 +29,277 @@ export const SALZBURG_CARD_24: Pass = PassSchema.parse({
     {
       "mode": "full",
       "nameInTerms": "Sound of Music Salzburg",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Sound of Music Salzburg"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Toy Museum",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Toy Museum"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Salzburg Christmas Museum",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Salzburg Christmas Museum"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Museum der Moderne Salzburg Altstadt (Rupertinum)",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Museum der Moderne Salzburg Altstadt (Rupertinum)"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Salzburg Open Air Museum [Salzburger Freilichtmuseum]",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Salzburg Open Air Museum [Salzburger Freilichtmuseum]"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Salzburg Zoo Hellbrunn",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Salzburg Zoo Hellbrunn"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Georg Trakl’s Birthplace [Georg Trakl Geburtshaus]",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Georg Trakl’s Birthplace [Georg Trakl Geburtshaus]"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Bible World",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Bible World"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Salzburg City Cruises",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Salzburg City Cruises"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Stiegl-Brauwelt - an interactive world of beer",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Stiegl-Brauwelt - an interactive world of beer"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "DomQuartier Salzburg",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "DomQuartier Salzburg"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Folklore Museum",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Folklore Museum"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Festival Halls - Guided Tours [Festspielhäuser Führungen]",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Festival Halls - Guided Tours [Festspielhäuser Führungen]"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Hellbrunn Palace & Trick Fountains",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Hellbrunn Palace & Trick Fountains"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Mönchsberg Lift",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
@@ -190,106 +310,182 @@ export const SALZBURG_CARD_24: Pass = PassSchema.parse({
     {
       "mode": "full",
       "nameInTerms": "Rainer Regimental Museum Salzburg",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Rainer Regimental Museum Salzburg"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Hohensalzburg Fortress",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Hohensalzburg Fortress"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Museum of Natural History and Technology",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Museum of Natural History and Technology"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Mozart's Birthplace",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Mozart's Birthplace"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Museum der Moderne Salzburg Mönchsberg",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Museum der Moderne Salzburg Mönchsberg"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Mozart Audio and Visual Collection",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Mozart Audio and Visual Collection"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Orangery Salzburg – Panorama | World Heritage",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Orangery Salzburg – Panorama | World Heritage"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "St. Peter's Abbey - Salzburg Archabbey",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "St. Peter's Abbey - Salzburg Archabbey"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Mozart Residence",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Mozart Residence"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Funicular to the Fortress [FestungsBahn]",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
@@ -300,29 +496,49 @@ export const SALZBURG_CARD_24: Pass = PassSchema.parse({
     {
       "mode": "full",
       "nameInTerms": "Marionette Museum",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Marionette Museum"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Fortress Museum",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",
           "quote": "Fortress Museum"
+        },
+        {
+          "sourceId": "sc_intro",
+          "quote": "one-time FREE admission to all city tourist attractions and museums"
         }
       ]
     },
     {
       "mode": "full",
       "nameInTerms": "Untersberg Cable Car",
-      "conditions": [],
+      "conditions": [
+        {
+          "kind": "once_per_pass"
+        }
+      ],
       "evidence": [
         {
           "sourceId": "sc_free",

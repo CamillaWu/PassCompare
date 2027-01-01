@@ -59,7 +59,7 @@ import { dedupeStations, lodgingKind, stayKindOf } from "../lib/places/place-kin
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { NO_CITY_HINT } from "../lib/paste/no-city";
-import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminCanTry, adminRecordMiss, adminToken, checkPaste, gsearchAllowed, newRegionTake, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
+import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminTakeTry, adminToken, checkPaste, reservePaste, gsearchAllowed, newRegionTake, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
@@ -3312,6 +3312,20 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
   check("熱門景點：本月前 950 次照常打 Google", popularOk);
   check("熱門景點：第 951 次不打 Google（改示範景點）", !(await gsearchTake("popular")) && !(await gsearchAllowed("popular")));
   check("貼上行程：還沒到上限時照常能讀", (await checkPaste("tester", false)).ok);
+  {
+    // 2027-01-02：以前先查、AI 讀完才記，同一個人同時送 30 份會 30 份都過。改成先佔再讀
+    const rs = await Promise.all(Array.from({ length: 30 }, () => reservePaste("burst", false)));
+    const won = rs.flatMap(r => (r.ok ? [r] : []));
+    check("貼上行程：同時送 30 份，只有全站上限的 3 份過，其餘回全站用完", won.length === 3 && rs.filter(r => !r.ok && r.which === "site").length === 27, JSON.stringify(rs.map(r => r.ok)));
+    const full = await checkPaste("tester", false);
+    check("貼上行程：佔滿後別人也讀不了", !full.ok && full.which === "site", JSON.stringify(full));
+    // AI 出錯不算次數：把佔的退回去，又能讀
+    for (const w of won) await refundPaste("burst", w.day);
+    check("貼上行程：AI 出錯退回後，次數回來", (await checkPaste("tester", false)).ok);
+    const one = await reservePaste("solo", false);
+    check("貼上行程：剩餘次數是讀之前的數字（全站 3 次）", one.ok && one.remaining === 3, JSON.stringify(one));
+    if (one.ok) await refundPaste("solo", one.day);
+  }
   const fakeKey = "x";
   // 2026-12-16 Camilla 選丙：AI 讀出每天的城市，用城市當搜尋範圍（以前寫死北海道，維也納的地點找成札幌的同名店）
   {
@@ -3589,9 +3603,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
 
     const h = req("203.0.113.9").headers;
     let can = true;
-    for (let n = 0; n < ADMIN_TRIES_PER_HOUR; n++) { can = (await adminCanTry(h)) && can; await adminRecordMiss(h); }
+    for (let n = 0; n < ADMIN_TRIES_PER_HOUR; n++) can = (await adminTakeTry(h)) && can;
     check("中6：管理者密碼一小時內前 10 次可以試", can);
-    check("中6：猜錯 10 次後擋住；別的 IP 不受影響", !(await adminCanTry(h)) && (await adminCanTry(req("203.0.113.10").headers)));
+    check("中6：猜錯 10 次後擋住；別的 IP 不受影響", !(await adminTakeTry(h)) && (await adminTakeTry(req("203.0.113.10").headers)));
+    // 2027-01-02：以前先讀次數、猜錯才記，同時送很多個會全部通過
+    const burst = await Promise.all(Array.from({ length: 60 }, () => adminTakeTry(req("203.0.113.11").headers)));
+    check("中6：同時送 60 次也只有 10 次會被拿去比密碼", burst.filter(Boolean).length === ADMIN_TRIES_PER_HOUR, String(burst.filter(Boolean).length));
 
     const unit = (field: string, value: unknown, reasons: string[]) => ({ field, passed: false, reasons, value: value as never });
     check("中7：讀的人標沒寫清楚的規則放行，就算還有別的檢查沒過", publishTolerates(unit("rules", { certainty: "unclear" }, [`${UNCLEAR_REASON.unclear}：只有地圖`, "引文不在官方頁裡"])));

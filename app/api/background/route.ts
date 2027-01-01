@@ -32,13 +32,18 @@ export async function POST(request: Request) {
   }
 }
 
+/** 網址上的 q 不是 JSON（被截斷、亂打）時當成沒帶，不要讓整支回 500 */
+function safeJson(text: string): unknown {
+  try { return JSON.parse(text || "[]"); } catch { return null; }
+}
+
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams;
   // q＝JSON：[{name,lat?,lng?}]，有座標就先找附近讀好的資料包；舊的 ?name= 也收
   let reqs: { name: string; lat?: number; lng?: number }[] = sp.getAll("name").map(name => ({ name }));
   const q = sp.get("q");
   if (q) {
-    const parsed = z.array(z.object({ name: z.string().min(1).max(NAME_MAX), lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional() })).safeParse(JSON.parse(q.slice(0, 5000) || "[]"));
+    const parsed = z.array(z.object({ name: z.string().min(1).max(NAME_MAX), lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional() })).safeParse(safeJson(q.slice(0, 5000)));
     if (parsed.success) reqs = parsed.data;
   }
   reqs = reqs.slice(0, PER_REQUEST_MAX);

@@ -213,20 +213,35 @@ export async function checkPaste(person: string, admin: boolean): Promise<LimitC
 }
 
 /**
- * Gemini 讀完才記一次（讀不懂也算：Gemini 已經讀過、會收錢；Gemini 出錯不算，2026-12-02 資安第 6 條）。
- * 先查再記，同一秒兩個請求可能都通過；一天多一兩次不影響費用，換來的是 Gemini 出錯不扣次數
+ * 先佔一次、再讓 AI 讀（2027-01-02 小修）。回 day＝佔到的那天，之後退次數用。
+ *
+ * 為什麼不再「先查、讀完才記」：查和記中間隔著整段 AI 讀取時間（十幾秒），
+ * 同一個人同時送很多份，每一份查到的都是「還有次數」，全部通過，全站每天 3 次的上限等於沒有。
+ * 改成先加一再比：同時來幾份都只有前幾份過，超過的馬上把剛加的退回去。
+ * 規則沒變：AI 出錯不算次數（route 會呼叫 refundPaste 退回，2026-12-02 資安第 6 條），讀不懂照算。
+ * remaining 跟 checkPaste 一樣是「這次讀之前」還能讀幾次
  */
-export async function recordPaste(person: string): Promise<string> {
-  const day = today();
+export async function reservePaste(person: string, admin: boolean): Promise<(Extract<LimitCheck, { ok: true }> & { day: string }) | Extract<LimitCheck, { ok: false }>> {
   const store = getStore();
-  if (!store) return day;
+  if (!store) return { ok: false, which: "not_configured" };
+  // 這個月的地點搜尋額度用完：管理者也停（2026-12-02 Camilla：絕對不能超過免費額度）
+  if (!(await gsearchAllowed("paste"))) return { ok: false, which: "monthly" };
+  const day = today();
   const k = keys(person, day);
-  await Promise.all([store.incr(k.person), store.incr(k.site)]);
-  return day;
+  const [mine, all] = await Promise.all([store.incr(k.person), store.incr(k.site)]);
+  const overSite = all > pasteSiteLimit();
+  const overPerson = !admin && mine > PASTE_PER_PERSON;
+  if (overSite || overPerson) {
+    await Promise.all([store.decr(k.person), store.decr(k.site)]);
+    return { ok: false, which: overSite ? "site" : "person" };
+  }
+  const siteLeft = pasteSiteLimit() - all + 1;
+  return { ok: true, admin, day, remaining: admin ? siteLeft : Math.min(PASTE_PER_PERSON - mine + 1, siteLeft) };
 }
 
 /**
  * 退回一次（2026-12-07 Camilla 選甲）：Gemini 讀完了，但後面對地點出錯或花太久，使用者什麼都沒拿到。
+ * AI 自己出錯也用這個退（次數是讀之前先佔的，見 reservePaste）。
  * 不退的話，再試一次又扣一次，等於一次都沒成功就被扣。Gemini 的錢已經花了（通常約 US$0.01），這是刻意吃下的成本。
  * day 用記次數當時的日期：跨午夜才退的話，不能退到隔天的帳上（會變成負數、多送一次）
  */
@@ -353,14 +368,17 @@ async function takeDaily(kind: string, cap: number, request: Request): Promise<b
  */
 export const ADMIN_TRIES_PER_HOUR = 10;
 const adminKey = (headers: Headers, now = new Date()) => `admin-try:${now.toISOString().slice(0, 13)}:${personKey(headers)}`;
-/** 還能不能試密碼。只讀不記：密碼對的那次不該算進去 */
-export async function adminCanTry(headers: Headers): Promise<boolean> {
+/**
+ * 試一次密碼：先記再比，回 false＝這小時試太多次（2027-01-02 小修）。
+ * 為什麼先記：以前是「先讀次數、猜錯才記」，同時送 60 個請求時每個讀到的都還沒滿，實測有 13 個被拿去比密碼。
+ * 先加一再比，同時來幾個都最多只有 10 個過
+ */
+export async function adminTakeTry(headers: Headers): Promise<boolean> {
   const store = getStore();
   if (!store) return false;
-  try { return (await store.get(adminKey(headers))) < ADMIN_TRIES_PER_HOUR; } catch { return false; }
+  try { return (await store.incr(adminKey(headers), 2 * 3600)) <= ADMIN_TRIES_PER_HOUR; } catch { return false; }
 }
-/** 猜錯記一次，兩小時後自動刪 */
-export async function adminRecordMiss(headers: Headers): Promise<void> {
-  try { await getStore()?.incr(adminKey(headers), 2 * 3600); } catch { /* 記不到就算了，下一次 adminCanTry 讀不到會直接擋 */ }
+/** 密碼對了，把剛才先記的那次還回去：密碼對的那次不該算進去 */
+export async function adminForgiveTry(headers: Headers): Promise<void> {
+  try { await getStore()?.decr(adminKey(headers)); } catch { /* 還不回去只是少一次機會，不影響登入 */ }
 }
-
