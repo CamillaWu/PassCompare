@@ -93,9 +93,9 @@ import { checkUrlShape, guardedLookup, inflateEither, isPrivateIp, PrivateAddres
 import { PassThrough } from "node:stream";
 import { deflateRawSync, deflateSync } from "node:zlib";
 import { decodeHtml, htmlToText as monitorText, fingerprintLines, diffFingerprint, lineHash, unwatchableReason, findNewsLink, wholePageLines, PRICE_RE, looksNotFound, urlKey, isNoiseLine, isTicketNews, blockedBy } from "../lib/monitor/fingerprint";
-import { barePrices, amountsIn, passesWithPrice, passCoverage } from "../lib/monitor/coverage";
+import { barePrices, amountsIn, passesWithPrice, passCoverage, priceCounts } from "../lib/monitor/coverage";
 import { runMonitor, robotsAllows, judgePage, FP_VERSION, SPA_404, UNSTABLE, type PageState, type Fetched, type MonitorReport } from "../lib/monitor/run";
-import { monitorTargets, MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
+import { monitorTargets, ALT_PAGES, MAC_RETRY, NO_AUTOMATED } from "../lib/monitor/targets";
 import { wordDiff, pairChanges } from "../lib/monitor/word-diff";
 import type { Store } from "../lib/limits";
 
@@ -5413,7 +5413,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     delete process.env.FETCH_DAILY_SITE_LIMIT;
   }
 
-  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4, 8.3.5, 8.3.6, 8.3.7］");
+  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4, 8.3.5, 8.3.6, 8.3.7, 8.3.8］");
   {
     const page = (body: string) => `<html><head><script>var t=${Date.now()}</script></head><body><nav>ホーム</nav><p>本日 2026年12月16日 晴れ</p>${body}<p>${"お問い合わせ先はこちら。".repeat(40)}</p></body></html>`;
     const v1 = page("<h2>1日乗車券</h2><p>大人 1,000円</p><p>小児 500円</p>");
@@ -5603,6 +5603,25 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("規則 8.3.7：規則上線那天，舊基準默默補上這些數字，不通知", day(t1, ps, before, 2).result.status === "same", JSON.stringify(day(t1, ps, before, 2).result));
       const y1 = day(["3 days", "15,000", "yen"], [P("k", 15000)], null, 1), y2 = day(["3 days", "16,000", "yen"], [P("k", 15000)], y1.state, 2), y3 = day(["3 days", "16,000", "yen"], [P("k", 15000)], y2.state, 3);
       check("規則 8.3.7：拆成兩格的票價改了，新舊價都列得出來", y1.result.priceSeen?.join() === "k" && y3.result.status === "changed" && y3.result.added?.includes("16,000 yen") === true && JSON.stringify(y3.result.pairs).includes("15,000"), JSON.stringify(y3.result));
+    }
+    {
+      // 規則 8.3.8：官網擋機器人，改盯替代頁（2027-01-01 決定 151）
+      const info = Array.from({ length: 20 }, (_, i) => `Visitor information paragraph number ${i + 1} about getting around`);
+      const P = (id: string, price: number) => ({ region: "t", regionName: "測試", passId: id, name: id, prices: [price] });
+      const ps = [P("metro24", 700), P("toei", 700), P("sub72", 2000), P("region1", 25)];
+      const go = (ls: string[], prev: PageState | null, d: number, passes = ps) => judgePage({ url: "https://alt.example/t", passes, body: Buffer.from([...info, ...ls].map(l => `<p>${l}</p>`).join("")), contentType: "text/html", prev, date: `2027-01-0${d}`, alt: true });
+      const page = (metro: string, other: string) => [`Metro 24-hour: ${metro} yen`, "Toei One-Day: 700 yen", "Subway 72-hour", "2,000", "Region 1 day: € 25.00", `Hakone Freepass: ${other} yen`, "25 stations"];
+      const c = priceCounts(page("700", "7,100").join("\n"), [700, 2000, 25]);
+      check("規則 8.3.8：數得出同價的兩張票；25 站不當 25 歐元", c.get(700) === 2 && c.get(2000) === 1 && c.get(25) === 1, JSON.stringify([...c]));
+      const d1 = go(page("700", "7,100"), null, 1);
+      check("規則 8.3.8：看得到票價就算有在盯，而且不存那一頁的文字", d1.result.status === "baseline" && d1.result.priceSeen?.length === 4 && !JSON.stringify(d1.state).includes("Hakone"), JSON.stringify(d1));
+      check("規則 8.3.8：別的票改價不通知", go(page("700", "7,500"), d1.state, 2).result.status === "same");
+      const d2 = go(page("800", "7,100"), d1.state, 2), d3 = go(page("800", "7,100"), d2.state, 3);
+      check("規則 8.3.8：同價的兩張票只漲一張，也連續兩天看到就通知", d2.result.status === "pending" && d3.result.status === "changed" && JSON.stringify(d3.result.pairs).includes("700：出現 2 次"), JSON.stringify(d3.result));
+      check("規則 8.3.8：我們更新票價後重記一次，不通知", go(page("800", "7,100"), d3.state, 4, [P("metro24", 800), ...ps.slice(1)]).result.status === "baseline");
+      check("規則 8.3.8：第一次就看不到票價，算沒在盯", go(["Ticket: 999 yen"], null, 1).result.status === "unwatchable");
+      const alts = ALT_PAGES.map(a => ({ a, t: tg.find(t => t.url === a.url) }));
+      check("規則 8.3.8：替代頁都對得到網站上的票（票號改了要跟著改）", alts.every(({ a, t }) => t?.alt && t.passes.length === a.passIds.length), alts.filter(({ a, t }) => t?.passes.length !== a.passIds.length).map(x => x.a.url).join());
     }
     {
       // 規則 8.3.6：伺服器只拿到瀏覽器說明頁（KORAIL Pass 12-31）
