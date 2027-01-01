@@ -13,7 +13,7 @@ import { LONDON_CLOSURES, NYC_CLOSURES } from "../lib/mock/gocity-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
-import { hasPassPrice, hasPrice, imagePrices, pageProblem, priceLinks, refusedByError } from "../lib/background/page-check";
+import { pageFile, hasPassPrice, hasPrice, imagePrices, pageProblem, priceLinks, refusedByError } from "../lib/background/page-check";
 import { datedPrices, newPriceLinks, notValidToday, priceExcerpt, toAskAgain, validityLine } from "../lib/background/price-check";
 import { allowedHosts, dropOffDomainLinks, homePages, movedHost, onAllowedHost, otherSources } from "../lib/background/official-domain";
 import { declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore, settleRegion, takeTurns } from "../lib/background/completeness";
@@ -5497,6 +5497,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const base = "https://museum.example/duererhaus/eintrittspreise/";
     const link = `<a href="/duererhaus/eintrittspreise/neue-eintrittspreise" class="btn">Neue Eintrittspreise ab 1. Januar 2027</a>`;
     check("舊價頁放了「新票價」連結：找得到", newPriceLinks(link, base)[0] === "https://museum.example/duererhaus/eintrittspreise/neue-eintrittspreise");
+    const long = "https://museum.example/memorium-nuernberger-prozesse/besucherinformation/eintrittspreise-und-tickets";
+    check("網址很長、只有最後一段不同：存成不同檔，新價頁不會讀到舊價頁", pageFile(long) !== pageFile(`${long}/neue-eintrittspreise`) && pageFile(long) === pageFile(long));
     check("一般的「票價」連結、別的網站的連結都不算", newPriceLinks(`<a href="/preise">Eintrittspreise</a><a href="https://shop.example/x">Neue Preise</a>`, base).length === 0);
     check("新價四天後才生效：今天不收，生效當天就收", notValidToday("Erwachsene : 7 € (ab 5.1.2027)", "2027-01-01") !== null && notValidToday("Erwachsene : 7 € (ab 5.1.2027)", "2027-01-05") === null);
     check("舊價已經到期：不收；最後一天還收", notValidToday("Adults €6 (until 31 December 2026)", "2027-01-01") !== null && notValidToday("Adults €6 (until 31 December 2026)", "2026-12-31") === null);

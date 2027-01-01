@@ -3,6 +3,7 @@
  * 起因：5 城測試時，赫爾辛基交通局的防機器人頁（中文版 202 字）、札格雷布的 404 頁都被當成讀到，
  * 程式就不會再去找別的官方頁面。純文字規則，不用 AI，驗收腳本可以直接測
  */
+import { createHash } from "crypto";
 import { blockedBy, htmlToText, looksNotFound, PRICE_RE } from "../monitor/fingerprint";
 
 /** 少於這個字數又沒有價格，多半只有標題或外框（哥本哈根英文頁只有 40 字） */
@@ -75,3 +76,9 @@ export function pageProblem(text: string): { kind: "blocked" | "missing" | "shor
 
 /** 抓取失敗的原因是不是「網站不給程式讀」。404 這種網址錯的不算 */
 export const refusedByError = (error = ""): boolean => /防機器人|擋自動抓取（(?:401|403|429|503)）/.test(error);
+
+/**
+ * 抓回來的頁存成哪個檔名：整個網址的雜湊。以前取網址編碼的前 120 字，只分得出前 90 字，
+ * 紐倫堡的舊價頁和它下一層的新票價頁存成同一個檔，打開新價頁拿到的是舊價（2027-01-01）
+ */
+export const pageFile = (url: string): string => `${createHash("sha256").update(url).digest("hex")}.json`;

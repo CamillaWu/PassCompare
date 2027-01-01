@@ -43,7 +43,7 @@ import { fetchPage, isPublic, termsLinks } from "../extract/region-pages";
 import { expandPage } from "./expand-page";
 import { declaredCount, hasLoadMore, inBatches, incompleteReasons, settleRegion, takeTurns, type FamilyResult, type Pending } from "../../lib/background/completeness";
 import { allowedHosts, dropOffDomainLinks, homePages, movedHost, onAllowedHost, otherSources } from "../../lib/background/official-domain";
-import { hasPassPrice, imagePrices, pageProblem, priceLinks, refusedByError } from "../../lib/background/page-check";
+import { hasPassPrice, imagePrices, pageFile, pageProblem, priceLinks, refusedByError } from "../../lib/background/page-check";
 import { datedPrices, newPriceLinks, notValidToday, priceExcerpt, toAskAgain, validityLine } from "../../lib/background/price-check";
 import { toSearchResults, type CityData } from "../../lib/mock/data";
 import { SearchResultsSchema, type Attraction, type Pass } from "../../lib/types/schema";
@@ -282,7 +282,7 @@ async function askRead(step: string, key: string, parts: Part[]): Promise<RawJso
 async function cachedPage(url: string, open = false): Promise<{ text: string; html: string; error?: string; finalUrl?: string; moreLeft?: boolean }> {
   const dir = join(RUN, "pages");
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${Buffer.from(url).toString("base64url").slice(0, 120)}.json`);
+  const file = join(dir, pageFile(url));
   if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"));
   const p = await fetchPage(url);
   // 規則 8.27：清單收在「看更多」後面的，按到底再讀。展開失敗就留原本的內容，標還有沒讀到的
