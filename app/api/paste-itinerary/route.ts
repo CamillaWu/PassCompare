@@ -6,7 +6,7 @@ import { MAX_CHARS, GeminiError, promptVersion, readItinerary, usd } from "@/lib
 import { redact, redactText } from "@/lib/paste/redact";
 import { DOC_MAX_CHARS, MAX_FILES, MAX_FILE_BYTES, base64Bytes, looksLike } from "@/lib/paste/files";
 import { googleSearcher, toItinerary } from "@/lib/paste/place";
-import { regionData } from "@/lib/multi-region";
+import { regionData } from "@/lib/region-source";
 import { findRegion } from "@/lib/regions";
 import { isLinkOnly } from "@/lib/paste/link";
 import { ADMIN_COOKIE, gsearchTake, isAdmin, pasteRemaining, personKey, refundPaste, reservePaste, takePasteTry } from "@/lib/limits";
