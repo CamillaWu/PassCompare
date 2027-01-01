@@ -3,12 +3,12 @@
  * 起因：5 城測試時，赫爾辛基交通局的防機器人頁（中文版 202 字）、札格雷布的 404 頁都被當成讀到，
  * 程式就不會再去找別的官方頁面。純文字規則，不用 AI，驗收腳本可以直接測
  */
-import { blockedBy, looksNotFound, PRICE_RE } from "../monitor/fingerprint";
+import { blockedBy, htmlToText, looksNotFound, PRICE_RE } from "../monitor/fingerprint";
 
 /** 少於這個字數又沒有價格，多半只有標題或外框（哥本哈根英文頁只有 40 字） */
 const MIN_CHARS = 300;
 /** PRICE_RE 沒有的幣別寫法：北歐 kr、各國代碼。代碼要大寫，免得把一般單字當幣別 */
-const MORE_PRICE = /\d[\d\s.,]*\s?(?:kr\b|DKK\b|NOK\b|SEK\b|PLN\b|zł|RON\b|lei\b|RSD\b|BGN\b)|\b(?:kr\.?|DKK|NOK|SEK|PLN|RON|RSD|BGN)\s?\d/;
+const MORE_PRICE = /\d[\d\s.,]*\s?(?:kr\b|euros?\b|euroa\b|DKK\b|NOK\b|SEK\b|PLN\b|zł|RON\b|lei\b|RSD\b|BGN\b)|\b(?:kr\.?|DKK|NOK|SEK|PLN|RON|RSD|BGN)\s?\d/;
 /** 表格把幣別寫在表頭、格子裡只有數字（奧斯陸卡：NOK … Adult 610 885 1040）：幣別後面 200 字內有單獨一行的數字，或不是年份的三、四位數 */
 const TABLE_PRICE = /\b(?:NOK|DKK|SEK|EUR|CHF|CZK|HUF|PLN|RON|GBP|USD)\b[^]{0,200}?(?:\n\s*\d{1,4}(?:[.,]\d{1,2})?\s*(?:\n|$)|(?<![\d.,])(?!(?:19|20)\d\d\b)[1-9]\d{2,3}(?![\d.,]))/;
 
@@ -35,6 +35,17 @@ export function hasPassPrice(text: string): boolean {
     }
   }
   return false;
+}
+
+/**
+ * 寫在圖片替代文字（alt）裡的價格。有些官網把票價做成橫幅圖片，成人價只在 alt 裡；
+ * 轉文字時圖片會整個消失，只剩別處的兒童價或舊禮券面額，會讀到錯的價（2027-01-01 紐倫堡）。
+ * 只收有價格的，其他圖片說明多半是裝飾
+ */
+export function imagePrices(html: string): string[] {
+  const clean = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|noscript|template)[\s\S]*?<\/\1>/gi, "");
+  const alts = [...clean.matchAll(/<img\b[^>]*?\balt=(?:"([^"]*)"|'([^']*)')/gi)].map(m => htmlToText(m[1] ?? m[2] ?? "").replace(/\s+/g, " ").trim());
+  return [...new Set(alts)].filter(a => hasPrice(a));
 }
 
 const PRICE_LINK = /\b(?:prices?|pricing|fares?|priser|preise?|tarife?|tarifs|hinnat|hinnad|cijen[ea]|cen[ay]|ceník|prezzi|precios)\b|料金|運賃|票價|價格/i;

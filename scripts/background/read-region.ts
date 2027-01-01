@@ -43,7 +43,7 @@ import { fetchPage, isPublic, termsLinks } from "../extract/region-pages";
 import { expandPage } from "./expand-page";
 import { declaredCount, hasLoadMore, inBatches, incompleteReasons, settleRegion, takeTurns, type FamilyResult, type Pending } from "../../lib/background/completeness";
 import { allowedHosts, dropOffDomainLinks, homePages, movedHost, onAllowedHost, otherSources } from "../../lib/background/official-domain";
-import { hasPassPrice, pageProblem, priceLinks, refusedByError } from "../../lib/background/page-check";
+import { hasPassPrice, imagePrices, pageProblem, priceLinks, refusedByError } from "../../lib/background/page-check";
 import { toSearchResults, type CityData } from "../../lib/mock/data";
 import { SearchResultsSchema, type Attraction, type Pass } from "../../lib/types/schema";
 import { today, thisMonth } from "../../lib/limits";
@@ -276,6 +276,9 @@ async function cachedPage(url: string, open = false): Promise<{ text: string; ht
     console.log(`  ${url}：用 Chrome 打開，「看更多」按了 ${x?.clicks ?? 0} 次，${p.text.length} 字變 ${text.length || p.text.length} 字${moreLeft ? "，沒按到底" : ""}`);
     if (x && text.length > p.text.length) { p.text = text; p.html = x.html; }
   }
+  // 規則 8.30：票價做成圖片的，把圖片說明接在文字後面，讀條款和核對原句都看得到
+  const pictured = p.text ? imagePrices(p.html).filter(a => !p.text.includes(a)) : [];
+  if (pictured.length) p.text += `\n${pictured.join("\n")}`;
   const out = { text: p.text, html: p.html, ...(moreLeft ? { moreLeft } : {}), ...(p.error ? { error: p.error } : {}), ...(p.finalUrl ? { finalUrl: p.finalUrl } : {}) };
   writeFileSync(file, JSON.stringify(out));
   return out;
