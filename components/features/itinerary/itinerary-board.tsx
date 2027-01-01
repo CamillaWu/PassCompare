@@ -641,7 +641,7 @@ function SortableItineraryItem({ item, dayIndex, onRemove, ticketNames, placeHin
             : item.type === 'custom' ? (ia ? <CustomPrice key={ia.money.symbol} item={item} /> : null)
             : item.type === 'ticket' && free?.reason === "included" && (item.siteId || free.ticketId !== item.refId) ? <span className="text-teal-700">含在{tinfo.info[free.ticketId]?.attraction ?? "同一張"}門票，不另收{free.note ? `（${free.note}）` : ""}</span>
             // 認不出是哪張票（規則 7.14）：沒有價格可寫，跟沒有門票資料的地點一樣標「未查價」
-            : item.type === 'ticket' && !tinfo.info[item.refId] ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500" title="認不出是哪個景點的門票，不算進比價">未查價</span>
+            : item.type === 'ticket' && !ticketNameOf(item, ticketNames) ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500" title="認不出是哪個景點的門票，不算進比價">未查價</span>
             : item.type === 'ticket' ? <span><span className="lg:hidden">{itemName(item, ticketNames).split("　").slice(1).map(k => `${k}・`).join("")}</span><span className="whitespace-nowrap">門票 {tinfo.info[item.refId] ? (tinfo.fmtIn && tinfo.info[item.refId].currency ? tinfo.fmtIn(tinfo.info[item.refId].currency!) : tinfo.fmt)(tinfo.info[item.refId].price) : ""}</span>{item.siteId && tinfo.info[item.refId]?.attraction ? <span className="text-teal-700">・{tinfo.info[item.refId].attraction}門票</span> : null}</span>
             : item.reason === 'area' ? '區域，沒有門票'
             : item.reason === 'other_region' ? `不在這次比價的地區${item.regionName ? `（${item.regionName}）` : ''}，不算進比價`

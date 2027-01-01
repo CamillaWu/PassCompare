@@ -1,6 +1,6 @@
 import { includedPlaceOf, plainName } from "./shared-ticket";
 import { cheapestTicket } from "../regions";
-import { regionData } from "../multi-region";
+import { hasRegionData, regionData } from "../multi-region";
 import { formatMoney } from "../money";
 import type { ItineraryDay, ItineraryItem } from "../types/schema";
 
@@ -25,13 +25,17 @@ export const RETIRED_TICKETS: Record<string, RetiredTicket> = {
 /** 查不到又沒登記時寫的名稱（連結被改壞、冷門地區資料重讀過）：旅客看不懂系統代號，所以不顯示 id */
 export const UNKNOWN_PLACE = "認不出的景點";
 
+/** 下架的門票在哪個地區：跟還在賣的票一起給瀏覽器，它才知道要先下載哪一區（lib/region-source.ts） */
+export const retiredRegions = (table = RETIRED_TICKETS): Record<string, string> => Object.fromEntries(Object.entries(table).map(([id, r]) => [id, r.region]));
+
 /** 換掉的一個景點（規則 7.15）。沒有 ticket＝一張票都沒有了，只留景點名稱 */
 export interface SwapNote { name: string; ticket?: { name: string; price: number; currency: string } }
 
 function swap(item: ItineraryItem, table: Record<string, RetiredTicket>, notes: SwapNote[]): ItineraryItem {
   if (item.type !== "ticket") return item;
   const old = Object.prototype.hasOwnProperty.call(table, item.refId) ? table[item.refId] : undefined;
-  if (!old) return item;
+  // 那一區的資料包還沒下載（瀏覽器一區一區拿，規則 6.19）：先不換，下載好會再叫一次
+  if (!old || !hasRegionData(old.region)) return item;
   const data = regionData(old.region);
   const a = old.attractionId ? data.attractions.find(x => x.id === old.attractionId) : undefined;
   // 登記了但票還在（例如重新上架）：照原本的

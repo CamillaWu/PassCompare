@@ -348,10 +348,21 @@ export type StationMatch =
  * 座標不分語言，所以兩邊都有座標時**只看距離**：就算名稱剛好對得上，距離太遠也不算
  * （同名不同站，例如不同城市的「中央」站）。對到好幾站時取最近的。
  */
-export function matchStation(
-  stop: { name: string; lat?: number; lng?: number },
-  stations: StationTerm[]
-): StationMatch {
+export function matchStation(stop: Stop, stations: StationTerm[]): StationMatch {
+  // 同一站對同一份清單，答案一定一樣，記著不重算（2027-01-02）：德國全國鐵路票的清單有上百站，
+  // 一次比價會問到同一題幾萬次。清單不用了（換地區、算完），WeakMap 會自己清掉
+  let known = stationMatches.get(stations);
+  if (!known) { known = new Map(); stationMatches.set(stations, known); }
+  const key = `${stop.lat},${stop.lng},${stop.name}`;
+  let hit = known.get(key);
+  if (!hit) { hit = findStation(stop, stations); known.set(key, hit); }
+  return hit;
+}
+
+type Stop = { name: string; lat?: number; lng?: number };
+const stationMatches = new WeakMap<StationTerm[], Map<string, StationMatch>>();
+
+function findStation(stop: Stop, stations: StationTerm[]): StationMatch {
   const hasStopCoord = stop.lat !== undefined && stop.lng !== undefined;
   let best: { station: string; distanceM: number } | undefined;
   for (const st of stations) {

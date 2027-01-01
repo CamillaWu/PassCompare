@@ -47,7 +47,7 @@ const EXAMPLES = [
  */
 export function PlaceSearch({ onPicked, compact = false }: {
   /** 規劃畫面用（C 站 C1）：選定後交給畫面處理；沒給就是首頁，直接打開那個地區 */
-  onPicked?: (place: PickedPlace) => string | void;
+  onPicked?: (place: PickedPlace) => string | void | Promise<string | void>;
   compact?: boolean;
 } = {}) {
   const router = useRouter();
@@ -94,7 +94,10 @@ export function PlaceSearch({ onPicked, compact = false }: {
     const picked: PickedPlace = { name: s.mainText, placeId: s.placeId, lat: res.lat, lng: res.lng, region: res.region ?? null, ...(res.region ? {} : { coldName: res.coldName }), isArea: res.kind === "area", foodShop: !!res.foodShop, ...(res.stayKind ? { stayKind: res.stayKind } : {}) };
     if (onPicked) {
       // 畫面回傳一句話就顯示（例如換地區的說明），沒回傳就清空輸入框
-      const note = onPicked(picked);
+      // 別區的地點要先下載那一區的資料包，等的時候沿用搜尋中的轉圈
+      setLoading(true);
+      const note = await onPicked(picked);
+      setLoading(false);
       if (note) setMessage(note); else setInput("");
       return;
     }
