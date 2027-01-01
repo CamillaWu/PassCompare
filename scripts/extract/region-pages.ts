@@ -98,6 +98,8 @@ export function blockedBy(text: string): string {
   if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
   if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
   if (/Request unsuccessful/i.test(text)) return "防機器人系統";
+  // Wiener Linien 官網（2027-01-01）：以前不認得，把擋人頁當內容，在賣的票被寫成「找不到頁面」
+  if (/Radware Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
   return "";
 }
 
@@ -345,9 +347,12 @@ type Verdict = "可用" | "有衝突" | "可能停售" | "無法確認" | "找�
  * Go City 官網 404、headout 還在賣。只看「頁面打得開、有價格」分不出來，所以兩邊說法不同時不當成能買。
  * 為什麼不直接判停售：F5、F8 的教訓是 AI 單方面的判斷不可靠，要兩步都同意才算定論；有衝突在產品上一樣不當成能買。
  * 真票被標成有衝突會被藏起來，報告另外數，看誤標多不多
+ *
+ * unreadable（決定 163，2027-01-01 Camilla 選甲）：AI 找到停售公告，但那一頁程式打不開。推薦停售的票比少推薦一張真票更傷人，
+ * 所以先不當成能買；但沒核對過，不能寫成「可能停售」，找不到購買頁時照原本的判法
  */
-export function verdict(cs: Pick<Check, "usable" | "ended" | "nameHit" | "kind" | "status">[], firstEnded = false): Verdict {
-  if (cs.some(c => c.usable)) return firstEnded ? "有衝突" : "可用";
+export function verdict(cs: Pick<Check, "usable" | "ended" | "nameHit" | "kind" | "status">[], firstEnded = false, unreadable = false): Verdict {
+  if (cs.some(c => c.usable)) return firstEnded || unreadable ? "有衝突" : "可用";
   if (firstEnded) return "可能停售";
   // 停售的證據不採部落格平台（2026-12-02 Camilla 選甲：部落格、論壇只當線索；程式分不出官方與新聞，只能排除部落格名單）
   if (cs.some(c => c.ended && c.nameHit >= 0.6 && c.kind !== "不採用")) return "可能停售";
@@ -378,11 +383,14 @@ export interface StaleEvidence { url: string; quote: string; verified: boolean; 
 
 /**
  * 核對 AI 附的停售根據（規則 8.32）。fetchText 傳進來，驗收題才能不上網就考。
- * 只有「AI 說停售＋原句真的在頁面上＋不是部落格」才算；原句太短（不到 8 個字）到處都對得上，不算
+ * 只有「AI 說停售＋原句真的在頁面上＋不是部落格」才算；原句太短（不到 8 個字）到處都對得上，不算。
+ * unreadable：沒有一筆對得上，但有公告那頁打不開（擋機器人、PDF、連線失敗），沒辦法核對（決定 163）。
+ * 404、410 不算打不開：那一頁不存在，可能是 AI 編的網址
  */
-export async function checkStale(answer: any, fetchText: (url: string) => Promise<{ text: string; error?: string; finalUrl?: string }>): Promise<{ claimed: boolean; verified: boolean; evidence: StaleEvidence[] }> {
+export async function checkStale(answer: any, fetchText: (url: string) => Promise<{ text: string; error?: string; finalUrl?: string }>): Promise<{ claimed: boolean; verified: boolean; unreadable: boolean; evidence: StaleEvidence[] }> {
   const claimed = /^yes/i.test(String(answer?.discontinued ?? ""));
   const evidence: StaleEvidence[] = [];
+  let unreadable = false;
   if (claimed) for (const e of (Array.isArray(answer.evidence) ? answer.evidence : []).slice(0, 3)) {
     const url = String(e?.url ?? ""), quote = String(e?.quote ?? "");
     const add = (verified: boolean, why: string) => evidence.push({ url, quote, verified, why });
@@ -391,11 +399,17 @@ export async function checkStale(answer: any, fetchText: (url: string) => Promis
     const page = await fetchText(url);
     // 轉址後才落到部落格的也不算
     if (page.finalUrl && kindOf(hostOf(page.finalUrl)) === "不採用") { add(false, "部落格不當證據"); continue; }
-    if (!page.text) { add(false, page.error ?? "抓不到內容"); continue; }
+    const wall = blockedBy(page.text);
+    if (!page.text || wall) {
+      if (!/（4(04|10)）/.test(page.error ?? "")) unreadable = true;
+      add(false, wall ? `被網站防機器人系統擋（${wall}）` : page.error ?? "抓不到內容");
+      continue;
+    }
     const ok = quoted(quote, page.text);
     add(ok, ok ? "原句對得上" : "原句對不上");
   }
-  return { claimed, verified: evidence.some(e => e.verified), evidence };
+  const verified = evidence.some(e => e.verified);
+  return { claimed, verified, unreadable: unreadable && !verified, evidence };
 }
 
 // 官方繁中頁也要列（2026-12-08 Camilla 選甲）：東京フリーきっぷ「深夜巴士、座位限定巴士除外」只寫在 JR 東日本的繁中頁，
@@ -477,10 +491,10 @@ async function main() {
       } catch (e: any) {
         // 花費上限到了要整個停，不能吞掉繼續送
         if (/上限/.test(String(e.message ?? e))) throw e;
-        stale2 = { error: String(e.message ?? e).slice(0, 200), claimed: false, verified: false, evidence: [] };
+        stale2 = { error: String(e.message ?? e).slice(0, 200), claimed: false, verified: false, unreadable: false, evidence: [] };
       }
     }
-    const v = verdict(checks, t.firstEnded || !!stale2?.verified);
+    const v = verdict(checks, t.firstEnded || !!stale2?.verified, !!stale2?.unreadable);
     console.log(v);
     results.push({ ...t, urls, usage, checks, staleCheck: stale2, verdict: v });
     // 每張存一次：中途停掉（額度、斷線）時，花過錢的結果不會丟

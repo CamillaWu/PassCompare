@@ -93,6 +93,8 @@ const JUNGFRAU: RouteScopeFix[] = [
 const bcnFunicular = (rule: number): RouteScopeFix => ({ rule, was: "listed_stations", stations: "bcn_montjuic_funicular", modes: ["rail", "ropeway"], why: "條款：含 Montjuïc Funicular；這條線只有兩站" });
 
 const FIXES: Record<string, RouteScopeFix[]> = {
+  // 條款只寫「Schiphol 與 Amsterdam 之間的 NS 火車」，讀成英文站名；Google 的中央車站給中文名，對不到就算自付（2027-01-01）
+  ...Object.fromEntries([1, 2, 3].map(n => [`pass_TRN_AMS_ATT${n}`, [{ rule: 1, was: "listed_stations" as const, stations: "ns_schiphol_amsterdam" as Seg, why: "條款：Schiphol 與 Amsterdam 之間的 NS 火車" }]])),
   // 同一家的幾段合成一片：桂往嵐山、西大寺往奈良這種跨兩段的車才對得到
   pass_TRN_KSI_ONEKYOTO: [
     { rule: 0, was: "listed_stations", operators: [{ nameInTerms: "阪急電鉄" }], stations: ["ok3_hankyu_kyoto", "ok3_hankyu_arashiyama", "ok3_hankyu_senri"], why: "條款：阪急京都線、嵐山線、千里線" },

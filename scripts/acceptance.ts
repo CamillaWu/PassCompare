@@ -65,8 +65,8 @@ import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
 import { ITEMS } from "./extract/pipeline";
 import { buildPrompt as buildTermsPrompt } from "./extract/lib";
-import { findPromptText } from "./extract/region";
-import { checkStale, stalePrompt, verdict as pageVerdict } from "./extract/region-pages";
+import { dedupeOperators, findPromptText, pickOperators } from "./extract/region";
+import { blockedBy as botWall, checkStale, stalePrompt, verdict as pageVerdict } from "./extract/region-pages";
 import { PROMPT_EXAMS, allStatus, promptStatus, promptsNow, scoreDiff, type PromptExam } from "./prompt-exams";
 import { GEO_FIX_RULES } from "../lib/mock/geo-scopes";
 import { ROUTE_FIX_RULES } from "../lib/mock/route-scopes";
@@ -1149,6 +1149,54 @@ console.log("\n日本以外：條款說不能搭、要加錢的車，照 Google 
   eq("Interrail 匈牙利：近郊車 S70 不加", ride("budapest", "pass_RAIL_IR_HU3", "rail", "MÁV Személyszállítási Zrt.", "S70", keleti, vac), 0);
   const schiphol: St = ["Schiphol", 52.3094, 4.7622], rdam: St = ["Rotterdam", 51.9244, 4.4690];
   for (const id of ["pass_RAIL_IR_BNL3", "pass_RAIL_IR_GL4"]) eq(`${id}：Eurocity Direct 加 €3`, ride("amsterdam", id, "rail", "NS International", "Brussel-Zuid <-> Lelystad Centrum ECD9500", schiphol, rdam), 3);
+
+  // 荷蘭、比利時（2027-01-01 實查）：Google 寫簡體公司名，認不得就全部算自付；車名只有起訖站，看不出要補附加費
+  const NS = "荷兰铁路", SNCB = "比利时国家铁路";
+  const amsC: St = ["阿姆斯特丹中央車站", 52.3784, 4.9012], utr: St = ["Utrecht Centraal", 52.0897, 5.1091], zuid: St = ["Amsterdam Zuid", 52.3389, 4.8724], breda: St = ["Breda", 51.5955, 4.7800];
+  const almere: St = ["Almere Centrum", 52.3750, 5.2178], haarlem: St = ["Haarlem", 52.3874, 4.6383], zav: St = ["Brussels Airport - Zaventem", 50.8986, 4.4823], bxl: St = ["布魯塞爾中央車站", 50.8454, 4.3566];
+  const brugge: St = ["Brugge", 51.1965, 3.2171], antw: St = ["Antwerpen-Centraal station", 51.2172, 4.4211];
+  const train = (op: string, line: string, a: St, b: St, minutes: number) => {
+    const stop = (x: St) => ({ name: x[0], location: { latLng: { latitude: x[1], longitude: x[2] } } });
+    return toLegOptions([{ duration: `${minutes * 60}s`, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: `${minutes * 60}s`,
+      transitDetails: { transitLine: { name: line, agencies: op.split(" / ").map(name => ({ name })), vehicle: { type: "HEAVY_RAIL" } }, stopDetails: { departureStop: stop(a), arrivalStop: stop(b) } } }] }] }])[0].steps;
+  };
+  const BENELUX = ["pass_RAIL_IR_BNL3", "pass_RAIL_IR_BNL8", "pass_RAIL_IR_GL4"];
+  const rail = (id: string, op: string, line: string, a: St, b: St, minutes: number) => pay("amsterdam", id, train(op, line, a, b, minutes), a, b);
+  console.log("\n荷蘭、比利時國鐵的公司名［規則 4.15.1］");
+  for (const id of BENELUX) {
+    eq(`${id}：阿姆斯特丹→烏特勒支涵蓋`, rail(id, NS, "Enkhuizen <-> Heerlen", amsC, utr, 27), 0);
+    eq(`${id}：布魯塞爾→布魯日涵蓋`, rail(id, SNCB, "Eupen -- Ostende", bxl, brugge, 65), 0);
+    eq(`${id}：荷蘭私鐵 Arriva 沒列在條款，照樣自付`, rail(id, "Arriva", "Groningen <-> Leeuwarden", ["Groningen", 53.2104, 6.5639], ["Leeuwarden", 53.1964, 5.7948], 50), 1000);
+    eq(`${id}：歐洲之星自付，就算業者欄同時寫比利時國鐵`, rail(id, `${SNCB} / 欧洲之星国际有限公司`, "Amsterdam-Centraal <-> Paris-Nord", amsC, rdam, 43), 1000);
+  }
+  console.log("\n荷蘭 Intercity Direct、布魯塞爾機場附加費：車名沒寫，照起訖站認［規則 4.15.11］");
+  for (const id of BENELUX) {
+    for (const line of ["Breda <-> Amersfoort Schothorst", "Rotterdam Centraal <-> Groningen", "Rotterdam Centraal <-> Lelystad Centrum"]) {
+      eq(`${id}：史基浦→鹿特丹「${line}」加 €3`, rail(id, NS, line, schiphol, rdam, 26), 3);
+    }
+    eq(`${id}：鹿特丹→史基浦（反方向）加 €3`, rail(id, NS, "Breda <-> Amersfoort Schothorst", rdam, schiphol, 26), 3);
+    eq(`${id}：阿姆斯特丹 Zuid→布雷達加 €3`, rail(id, NS, "Breda <-> Amersfoort Schothorst", zuid, breda, 62), 3);
+    eq(`${id}：阿爾梅勒→鹿特丹加 €3`, rail(id, NS, "Rotterdam Centraal <-> Lelystad Centrum", almere, rdam, 57), 3);
+    eq(`${id}：路線改名也照時間認得`, rail(id, NS, "Rotterdam Centraal <-> Somewhere", schiphol, rdam, 27), 3);
+    eq(`${id}：繞海牙的慢車不加`, rail(id, NS, "Dordrecht <-> Amsterdam Centraal", schiphol, rdam, 50), 0);
+    eq(`${id}：同一班車只坐鹿特丹→布雷達不加`, rail(id, NS, "Breda <-> Amersfoort Schothorst", rdam, breda, 24), 0);
+    eq(`${id}：同一班車只坐史基浦→阿姆斯特丹 Zuid 不加`, rail(id, NS, "Breda <-> Amersfoort Schothorst", schiphol, zuid, 7), 0);
+    eq(`${id}：布魯塞爾機場→市區加 €6.4`, rail(id, SNCB, "Brussels Airport-Zaventem -- Mons", zav, bxl, 20), 6.4);
+    eq(`${id}：安特衛普→布魯塞爾機場（跨國車）加 €6.4`, rail(id, `${SNCB} / NS International / ${SNCB}`, "Rotterdam Centraal (NL) -- Bruxelles-Midi", antw, zav, 35), 6.4);
+    eq(`${id}：同一班車沒在機場下車不加`, rail(id, `${SNCB} / NS International / ${SNCB}`, "Rotterdam Centraal (NL) -- Bruxelles-Midi", antw, bxl, 55), 0);
+  }
+  console.log("\n縮寫要整個字才算［規則 4.15.3］");
+  // 站名「Zaventem」裡有「AVE」（西班牙高鐵 €10），全歐票會把比利時國內車多收 €10
+  eq("Interrail Global：往蒙斯的車，起站名含 Zaventem，布魯塞爾上車不加價", rail("pass_RAIL_IR_GL4", SNCB, "Brussels Airport-Zaventem -- Mons", bxl, ["Mons", 50.4540, 3.9424], 60), 0);
+  check("車名改回來之後，原本的起訖站還看得到", train(NS, "Breda <-> Amersfoort Schothorst", schiphol, rdam, 26)[0].lineName.includes("Breda <-> Amersfoort Schothorst"));
+  console.log("\nAmsterdam Travel Ticket 的火車：史基浦～阿姆斯特丹市內［規則 4.15.6］");
+  for (const n of [1, 2, 3]) {
+    const id = `pass_TRN_AMS_ATT${n}`;
+    eq(`${id}：史基浦→阿姆斯特丹中央車站涵蓋`, rail(id, NS, "Amsterdam Centraal <-> Hoofddorp", schiphol, amsC, 17), 0);
+    eq(`${id}：史基浦→Zuid 涵蓋`, rail(id, NS, "Rotterdam Centraal <-> Groningen", schiphol, zuid, 7), 0);
+    eq(`${id}：阿姆斯特丹→哈倫自付`, rail(id, NS, "Amsterdam Centraal <-> Vlissingen", amsC, haarlem, 15), 1000);
+  }
+
   const montreux: St = ["Montreux", 46.4358, 6.9105], zweis: St = ["Zweisimmen", 46.5535, 7.3735];
   eq("Interrail Global：GoldenPass Express（GPX）加 €24.4", ride("switzerland", "pass_RAIL_IR_GL4", "rail", "BLS股份公司", "GPX", montreux, zweis), 24.4);
   eq("Swiss Travel Pass：GPX 沒有強制加價，照樣涵蓋", ride("switzerland", "pass_TRN_CHE_STP3", "rail", "BLS股份公司", "GPX", montreux, zweis), 0);
@@ -5306,6 +5354,9 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const pages: Record<string, { text: string; error?: string; finalUrl?: string }> = {
       "https://city.example/news": { text: "Seit 1. März 2026 wird das Seepass-Ticket\n nicht mehr verkauft. Bitte nutzen Sie die Tageskarte." },
       "https://blocked.example/a": { text: "", error: "擋自動抓取（403）" },
+      "https://gone.example/a": { text: "", error: "擋自動抓取（404）" },
+      "https://pdf.example/a": { text: "", error: "不是網頁（application/pdf）" },
+      "https://wall.example/a": { text: "Radware Page\nVerifying your browser before proceeding..." },
       "https://go.example/r": { text: "The Lake Pass is no longer sold anywhere.", finalUrl: "https://someone.blogspot.com/lake" },
     };
     const opened: string[] = [];
@@ -5324,6 +5375,19 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("沒有證據、有購買頁：照舊可用（真票不會被誤藏）", pageVerdict([buy], made.verified) === "可用");
     const blk = await ask("yes", ["https://blocked.example/a", q]);
     check("網頁打不開：不算證據，寫出原因", !blk.verified && blk.evidence[0].why.includes("403"));
+    // 決定 163（2027-01-01）：公告那頁打不開、沒辦法核對時，先不當成能買
+    const v = (r: { verified: boolean; unreadable: boolean }, page: typeof buy) => pageVerdict([page], r.verified, r.unreadable);
+    check("公告打不開、代理商還有購買頁：有衝突，先不當成能買", blk.unreadable && v(blk, buy) === "有衝突", JSON.stringify(blk));
+    check("公告打不開、也沒有購買頁：沒核對過，不寫可能停售", v(blk, none) === "找不到頁面");
+    check("頁面打得開、原句對不上：不是打不開，照舊可用", !made.unreadable && v(made, buy) === "可用");
+    const gone = await ask("yes", ["https://gone.example/a", q]);
+    check("公告那頁是 404：可能是 AI 編的網址，照舊可用", !gone.unreadable && v(gone, buy) === "可用", JSON.stringify(gone));
+    const pdf = await ask("yes", ["https://pdf.example/a", q]);
+    check("公告是 PDF，程式讀不了：也算打不開", pdf.unreadable && v(pdf, buy) === "有衝突");
+    const wall = await ask("yes", ["https://wall.example/a", q]);
+    check("存下來的是防機器人的擋人頁：算打不開，不是原句對不上", wall.unreadable && wall.evidence[0].why.includes("Radware"), JSON.stringify(wall));
+    check("擋人頁認得出 Radware；一般短頁不會誤認", botWall(pages["https://wall.example/a"].text) === "Radware" && botWall(pages["https://city.example/news"].text) === "");
+    check("AI 說 no：附的網頁打不開也不影響", v(await ask("no", ["https://blocked.example/a", q]), buy) === "可用");
     check("兩筆根據，第一筆打不開、第二筆對得上：算證據", (await ask("yes", ["https://blocked.example/a", q], ["https://city.example/news", q])).verified);
     opened.length = 0;
     const blog = await ask("yes", ["https://someone.pixnet.net/blog/1", q]);
@@ -5336,6 +5400,27 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("問法沒寫到考題裡的票，不能洩題", !/wien|go ?city|wakuwaku|那霸|那覇|vienna/i.test(stalePrompt("甲票", "乙公司", "丙地")));
   }
 
+  console.log("\n自動找票：同一家業者只佔一個名額（2027-01-01，沖繩考試漏查 JTB）［規則 8.26］");
+  {
+    const op = (name: string, category: number, domain = "") => ({ name, category: String(category), domain });
+    const names = (ops: { name: string }[]) => ops.map(o => o.name).join("、");
+    const bus = dedupeOperators([op("北島急行バス株式会社", 3, "north.example.jp"), op("株式会社北島急行バス", 2, "north.example.co.jp"), op("北島急行バス（機場線）", 7)]);
+    check("公司種類位置不同、網域不同、多了括號說明：算同一家", bus.length === 1, names(bus));
+    const de = dedupeOperators([op("Nordtal Linien GmbH & Co KG", 2), op("Nordtal Linien", 3, "nordtal.example"), op("Nordtal Bergbahn AG", 6)]);
+    check("德文公司種類也去掉；名字不同的兩家都留", de.length === 2, names(de));
+    check("先出現的沒寫網域，用後面那個補", de[0]?.domain === "nordtal.example");
+    check("網域一樣（有沒有 www 都算）、名稱不同：算同一家", dedupeOperators([op("南島モノレール", 1, "www.mono.example"), op("みなみレール", 3, "mono.example")]).length === 1);
+    const gov = dedupeOperators([op("南島県（城跡公園）", 5), op("南島県（交通アプリ）", 3), op("南島市（博物館）", 5)]);
+    check("縣市政府括號裡是不同設施：不合併", gov.length === 3, names(gov));
+    const branch = dedupeOperators([op("Nordtal Bahn", 1, "bahn.example"), op("Nordtal Bahn (See-Schifffahrt)", 6, "schiff.example")]);
+    check("同一家公司的不同部門（括號不同、官網也不同）：兩個都留", branch.length === 2, names(branch));
+    // 重複的巴士佔掉名額，最後一批的景點被擠出上限
+    const list = [op("北島急行バス株式会社", 2), op("北島急行バス（空港）", 3), op("株式会社北島急行バス", 4), op("島水族館", 5)];
+    check("重複的合併後，原本被上限切掉的業者排得進去", !pickOperators(list, 3).picked.some(o => o.name === "島水族館") && pickOperators(dedupeOperators(list), 3).picked.some(o => o.name === "島水族館"));
+    const many = [1, 2, 3, 4, 5, 6, 7, 8].flatMap(c => [1, 2].map(i => op(`第${c}類${i}號`, c)));
+    const { picked, dropped } = pickOperators(many, 12);
+    check("超過上限：第 1～4 類全留，第 5～8 類各留一家，切掉的都有記下來", [1, 2, 3, 4].every(c => picked.filter(o => o.category === String(c)).length === 2) && [5, 6, 7, 8].every(c => picked.filter(o => o.category === String(c)).length === 1) && dropped.length === 4);
+  }
 
   console.log("\n背景讀取每張票鎖在自己的官網網域（2026-12-22）［規則 8.7］");
   {

@@ -1705,6 +1705,17 @@ function coversStepCached(
 }
 
 /**
+ * 排除的車名有沒有出現在路線資料裡（規則 4.15.3）。一般用「包含」；四個字母以內的縮寫前後不能再接英文字母（2027-01-01）：
+ * 布魯塞爾機場站「Zaventem」裡面就有西班牙高鐵「AVE」，用包含比會多收 €10。
+ * 縮寫要看原本的空白（「Lyon TGV」），所以另外給沒去掉空白的 words
+ */
+function inTrainName(term: string, text: string, words: string): boolean {
+  const t = term.trim();
+  if (!/^[a-z]{1,4}$/i.test(t)) return text.includes(normalizeName(term));
+  return new RegExp(`(?<![a-z])${t.toLowerCase()}(?![a-z])`).test(words);
+}
+
+/**
  * 一段搭車有沒有被這張票的交通涵蓋（v3.1，決定 17～20；v3.3 加「不確定」）。
  *
  * 先看排除項目，再逐條規則看：交通方式、業者（規則有寫才看）、範圍。
@@ -1725,9 +1736,14 @@ function coversStep(
   const tc = pass.transportCoverage!;
   const text = normalizeName(`${step.operatorName}${step.lineName}`);
   // 排除項目：不能搭、或要補費但沒寫多少錢 → 不涵蓋；要補費而且有金額（v3.34 訂位費）→ 照規則判斷，涵蓋的話另付這筆
-  const hits = tc.exclusions.filter(e => text.includes(normalizeName(e.nameInTerms)));
+  const words = `${step.operatorName} ${step.lineName}`.normalize("NFKC").toLowerCase();
+  const hits = tc.exclusions.filter(e => inTrainName(e.nameInTerms, text, words));
   if (hits.some(e => e.kind === "not_covered" || e.fee === undefined)) return { state: "no" };
-  const fee = hits.length > 0 ? Math.max(...hits.map(e => e.fee!)) : undefined;
+  // 車名互相包含時用完整的那個（規則 4.15.3，2027-01-01）：全歐票同時列西班牙 Intercity €6.5、荷蘭 Intercity Direct €3，
+  // 荷蘭那班兩個都比得到，取最高會多收。只用在算金額，「不能搭」上面已經先擋掉
+  const names = hits.map(e => normalizeName(e.nameInTerms));
+  const exact = hits.filter((_, i) => !names.some(n => n !== names[i] && n.includes(names[i])));
+  const fee = exact.length > 0 ? Math.max(...exact.map(e => e.fee!)) : undefined;
 
   let operatorMatched = false;
   let operatorMissed = false;

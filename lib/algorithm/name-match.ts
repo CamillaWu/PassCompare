@@ -194,8 +194,9 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   // 歐洲（2026-12-16 Interrail）：條款寫縮寫或英文名，路線資料常回當地正式名稱或子公司名。
   // 兩個字的縮寫（NS、DB、ČD）不直接當條款名比：業者比對用「包含」，「ns」會包含在 Transport for London 裡
   "Deutsche Bahn": ["Deutsche Bahn", "DB", "DB Fernverkehr", "DB Regio", "DB Regio AG", "S-Bahn Berlin", "S-Bahn München", "S-Bahn Hamburg", "德國鐵路", "德鐵"],
-  "Nederlandse Spoorwegen": ["Nederlandse Spoorwegen", "NS", "NS International", "荷蘭國鐵"],
-  "SNCB/NMBS": ["SNCB/NMBS", "SNCB", "NMBS", "SNCB / NMBS", "比利時國鐵"],
+  // 荷蘭、比利時的簡體名是 2027-01-01 實際查到的。認得之後，要補附加費的車靠 lib/transport/legs.ts 的 fixLineName 認出來
+  "Nederlandse Spoorwegen": ["Nederlandse Spoorwegen", "NS", "NS International", "荷蘭國鐵", "荷兰铁路", "荷蘭鐵路"],
+  "SNCB/NMBS": ["SNCB/NMBS", "SNCB", "NMBS", "SNCB / NMBS", "比利時國鐵", "比利时国家铁路", "比利時國家鐵路"],
   "CFL": ["CFL", "Société Nationale des Chemins de Fer Luxembourgeois", "盧森堡國鐵"],
   "České dráhy": ["České dráhy", "ČD", "Ceske drahy", "Czech Railways", "捷克國鐵"],
   "MÁV": ["MÁV", "MÁV-START", "MAV-START", "MÁV-HÉV", "Hungarian State Railways", "匈牙利國鐵"],
