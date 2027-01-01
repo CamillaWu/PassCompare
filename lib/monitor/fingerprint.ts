@@ -67,6 +67,8 @@ export function blockedBy(text: string): string {
   if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
   if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
   if (/Request unsuccessful/i.test(text)) return "防機器人系統";
+  // Wiener Linien 官網（2027-01-01）：以前不認得，把擋人頁當內容，在賣的票被寫成「找不到頁面」
+  if (/Radware Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
   // Cloudflare 的確認頁會照瀏覽器語言翻譯（Camilla 的 Mac 顯示「請稍候...」），只認英文會漏。
   // 各語言都留著 Cloudflare 這個字；頁面很短又沒有價格才算，免得正文剛好提到的被誤判（2027-01-01 赫爾辛基 HSL）
   if (text.length < 800 && /Cloudflare/i.test(text) && !PRICE_RE.test(text)) return "Cloudflare";
