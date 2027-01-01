@@ -465,12 +465,12 @@ export function dedupeOperators<T extends Operator>(ops: T[]): T[] {
 }
 
 /**
- * 超過上限時怎麼挑（規則 8.29）：分三批，前一批挑完才輪下一批，同一批裡各類輪流。
- * 照清單順序切會把排後面的整類切掉（2026-12-16 Camilla 問「怎麼保證前 60 家有包含主要熱門的票」）。
- * 第 7 類（觀光巴士，旅行社多半也歸在這）排在觀光協會前面：沖繩 30 個觀光協會先佔名額，JTB 輪不到；
- * 這類通常不到 10 家，提前不會擠掉太多。不用 8 類平均輪流：奧地利會丟掉主要的 Innsbruck Card（觀光局發行）
+ * 超過上限時怎麼挑（2026-12-16 Camilla 問「怎麼保證前 60 家有包含主要熱門的票」）：分兩批，同一批裡各類輪流。
+ * 照清單順序切會把排後面的整類切掉。第 1～4 類（鐵路、交通、機場、觀光局）先挑，奧地利 10 個主要系列都出自這四類；
+ * 第 5～8 類每類都有名額。熱門的套票另外有售票平台那步兜底。
+ * 2027-01-01 試過把觀光巴士、旅行社那類提前（為了 JTB），考完發現 JTB 的票是查景點單位時找到的，所以改回來（決定 160）
  */
-const PICK_ORDER = [[1, 2, 3, 7], [4], [5, 6, 8]];
+const PICK_ORDER = [[1, 2, 3, 4], [5, 6, 7, 8]];
 export function pickOperators<T extends Operator>(ops: T[], maxOps: number): { picked: T[]; dropped: T[] } {
   if (ops.length <= maxOps) return { picked: ops, dropped: [] };
   const byKind = (cs: number[]) => cs.map(c => ops.filter(o => Number(o.category) === c));

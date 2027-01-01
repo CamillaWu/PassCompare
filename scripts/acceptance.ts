@@ -5313,23 +5313,12 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("縣市政府括號裡是不同設施：不合併", gov.length === 3, names(gov));
     const branch = dedupeOperators([op("Nordtal Bahn", 1, "bahn.example"), op("Nordtal Bahn (See-Schifffahrt)", 6, "schiff.example")]);
     check("同一家公司的不同部門（括號不同、官網也不同）：兩個都留", branch.length === 2, names(branch));
-    // 重複的巴士佔掉名額，最後一批的景點被擠出上限（用第 5 類：第 7 類照規則 8.29 先挑，考不到這件事）
+    // 重複的巴士佔掉名額，最後一批的景點被擠出上限
     const list = [op("北島急行バス株式会社", 2), op("北島急行バス（空港）", 3), op("株式会社北島急行バス", 4), op("島水族館", 5)];
     check("重複的合併後，原本被上限切掉的業者排得進去", !pickOperators(list, 3).picked.some(o => o.name === "島水族館") && pickOperators(dedupeOperators(list), 3).picked.some(o => o.name === "島水族館"));
-  }
-
-  console.log("\n自動找票：超過上限時先查交通公司和觀光巴士，再查觀光協會（2027-01-01）［規則 8.29］");
-  {
-    const make = (counts: number[]) => counts.flatMap((n, i) => Array.from({ length: n }, (_, k) => ({ name: `第${i + 1}類${k + 1}號`, category: String(i + 1), domain: "" })));
-    const count = (ops: { category: string }[]) => [1, 2, 3, 4, 5, 6, 7, 8].map(c => ops.filter(o => o.category === String(c)).length).join(",");
-    // 沖繩第 2 次名單的各類家數：觀光協會 30 家，旅行社在第 7 類第 4 家
-    const oki = pickOperators(make([2, 13, 3, 30, 19, 12, 8, 13]), 60);
-    check("觀光協會很多：觀光巴士、旅行社那類照樣全部查到", count(oki.picked) === "2,13,3,30,2,1,8,1", count(oki.picked));
-    check("沒查的都有記下來，跟有查的加起來不多不少", oki.picked.length === 60 && oki.dropped.length === 40 && !oki.dropped.some(o => oki.picked.includes(o)));
-    const big = pickOperators(make([5, 5, 5, 40, 5, 5, 5, 5]), 30);
-    check("觀光協會自己就超過剩下的名額：交通公司和觀光巴士全留，景點那批沒得查", count(big.picked) === "5,5,5,10,0,0,5,0", count(big.picked));
-    const few = make([1, 1, 1, 1, 1, 1, 1, 1]);
-    check("沒超過上限：全部都查", pickOperators(few, 60).picked.length === 8 && pickOperators(few, 60).dropped.length === 0);
+    const many = [1, 2, 3, 4, 5, 6, 7, 8].flatMap(c => [1, 2].map(i => op(`第${c}類${i}號`, c)));
+    const { picked, dropped } = pickOperators(many, 12);
+    check("超過上限：第 1～4 類全留，第 5～8 類各留一家，切掉的都有記下來", [1, 2, 3, 4].every(c => picked.filter(o => o.category === String(c)).length === 2) && [5, 6, 7, 8].every(c => picked.filter(o => o.category === String(c)).length === 1) && dropped.length === 4);
   }
 
   console.log("\n背景讀取每張票鎖在自己的官網網域（2026-12-22）［規則 8.7］");
