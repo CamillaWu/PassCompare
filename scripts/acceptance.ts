@@ -64,7 +64,7 @@ import { dedupeStations, lodgingKind, stayKindOf } from "../lib/places/place-kin
 import { searchNotice } from "../lib/places/search-notice";
 import { toItinerary, QuotaError, googleSearcher, driveOf, type Searcher } from "../lib/paste/place";
 import { NO_CITY_HINT } from "../lib/paste/no-city";
-import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, adminTakeTry, adminToken, checkPaste, reservePaste, gsearchAllowed, newRegionTake, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
+import { getStore, today, ADMIN_COOKIE, ADMIN_TRIES_PER_HOUR, GSEARCH_MONTHLY, PERSON_DAILY, PASTE_TRIES_PER_PERSON, TRACK_PER_SOURCE_DAILY, pasteTrySiteLimit, takePasteTry, trackTake, adminTakeTry, adminToken, checkPaste, reservePaste, gsearchAllowed, newRegionTake, gsearchTake, gsearchTry, GOOGLE_MONTHLY, googleTry, googleUsed, pasteSiteLimit, personTake, refundPaste } from "../lib/limits";
 import { publishTolerates, UNCLEAR_REASON } from "./extract/tolerate";
 import { adoptUnits, checkUnits, norm } from "./extract/autocheck";
 import { finalOf } from "./extract/decide";
@@ -3654,6 +3654,29 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     }
   }
 
+  console.log("\n讀行程試了幾次另外有上限，失敗的也算（2027-01-02 Camilla 決定，決定 172）［規則 1.26］");
+  {
+    check("全站每天的嘗試次數是讀取上限的 5 倍（預設 15 次）；每人每天 20 次", pasteTrySiteLimit() === 15 && PASTE_TRIES_PER_PERSON === 20, String(pasteTrySiteLimit()));
+    // 30 個不同的人同時各試一次：嘗試不退，所以不管後面讀成功或失敗，一天最多 15 次會交給 AI
+    const site = await Promise.all(Array.from({ length: 30 }, (_, i) => takePasteTry(`try-site-${i}`, false)));
+    check("同時 30 個人各試一次：只有 15 次能交給 AI，其餘回全站用完", site.filter(r => r === "ok").length === 15 && site.filter(r => r === "site").length === 15, JSON.stringify(site));
+    check("全站用完後，管理者也不能再試（不受每人上限，但算進全站）", (await takePasteTry("try-admin", true)) === "site");
+    // 把全站上限調高，單看每人上限
+    process.env.PASTE_DAILY_SITE_LIMIT = "100";
+    const mine = await Promise.all(Array.from({ length: 40 }, () => takePasteTry("try-one", false)));
+    check("同一個人同時試 40 次：只有 20 次過，其餘回每人用完", mine.filter(r => r === "ok").length === 20 && mine.filter(r => r === "person").length === 20, JSON.stringify(mine));
+    check("別人不受影響", (await takePasteTry("try-two", false)) === "ok");
+    let admin = true;
+    for (let n = 0; n < 25; n++) admin = (await takePasteTry("try-admin", true)) === "ok" && admin;
+    check("管理者試超過 20 次照樣能讀", admin);
+    // 一個人超過的部分不佔全站：把全站調成剛好等於目前用掉的量，那個人再試 50 次，別人還是能試
+    const usedSite = (await getStore()!.get(`paste:try:${today()}:all`));
+    process.env.PASTE_DAILY_SITE_LIMIT = String(Math.ceil((usedSite + 1) / 5));
+    for (let n = 0; n < 50; n++) await takePasteTry("try-one", false);
+    check("一個人超過之後一直送，不會把全站的量用完、害別人不能讀", (await takePasteTry("try-three", false)) === "ok");
+    delete process.env.PASTE_DAILY_SITE_LIMIT;
+  }
+
   console.log("\n記帳的 Upstash 連不上：一樣不打 Google，但原因要說對（2026-12-07 失敗對照表缺口四）［規則 1.14, 6.9］");
   // 指到一個連不上的位址，模擬 Upstash 掛掉
   process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:9";
@@ -5016,6 +5039,16 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("每個分級都在清單裡（不會記了卻被丟掉）", [1, 3, 7, 20].every(n => CLIENT_EVENTS.includes(`places:${placeBucket(n)}`) && CLIENT_EVENTS.includes(`days:${dayBucket(n)}`)));
   }
 
+  console.log("\n埋點入口同一個來源一天最多收 2,000 筆（2027-01-02 Camilla 決定，決定 172）［規則 7.13］");
+  {
+    const burst = await Promise.all(Array.from({ length: TRACK_PER_SOURCE_DAILY + 300 }, () => trackTake("track-flood")));
+    check("同一個來源同時送 2,300 筆：只收 2,000 筆", burst.filter(Boolean).length === TRACK_PER_SOURCE_DAILY, String(burst.filter(Boolean).length));
+    const before = await getStore()!.get(`track:${today()}:track-flood`);
+    check("超過之後再送也不收", !(await trackTake("track-flood")));
+    check("已經超過的來源記在伺服器自己的記憶體，再來不用問記帳（不花 Upstash 指令數）", (await getStore()!.get(`track:${today()}:track-flood`)) === before);
+    check("別的來源照常收", await trackTake("track-normal"));
+  }
+
   console.log("\n點連結認得出種類（《埋點規劃》4.3）［規則 7.5］");
   {
     const a = (textContent: string, href = "https://example.com/", track?: string) => linkKind({ textContent, href, dataset: track ? { track } : {} } as unknown as HTMLAnchorElement);
@@ -5720,7 +5753,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     const kind = (u: string, o = {}) => safeFetch(u, { countToSiteLimit: false, timeoutMs: 3000, ...o }).then(() => "抓到了", (e: unknown) => e instanceof SafeFetchError ? e.kind : String(e));
     // 網域名稱看起來正常、DNS 卻指到內部（或先給公開 IP、連線時才換成 127.0.0.1）：要靠連線當下查 IP 擋。
     // 用 localhost 測連線時用的查詢：每台電腦都查得到 127.0.0.1，不用連網路
-    const lk = await new Promise<unknown>(res => (guardedLookup as any)("localhost", {}, (e: unknown) => res(e)));
+    const lk = await new Promise<unknown>(res => (guardedLookup as unknown as (host: string, options: object, cb: (e: unknown) => void) => void)("localhost", {}, (e: unknown) => res(e)));
     check("連線當下查到內部 IP 就不連（擋 DNS 換位址的手法）", lk instanceof PrivateAddressError, String(lk));
     process.env.FETCH_DAILY_SITE_LIMIT = "0";
     const k2 = await kind("https://example.com/", { countToSiteLimit: true });

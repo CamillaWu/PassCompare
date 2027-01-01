@@ -258,6 +258,63 @@ export async function pasteRemaining(person: string, admin: boolean): Promise<nu
   return c.ok ? c.remaining : c.which === "not_configured" ? null : 0;
 }
 
+// ---------- 讀行程「試了幾次」（規則 1.26，2027-01-02 Camilla 決定，決定 172） ----------
+
+/**
+ * 每人每天最多試幾次、全站每天是讀取上限的幾倍。成功、失敗、退回次數的都算一次。
+ *
+ * 為什麼另外數：失敗不扣次數（規則 1.14）是對旅客公平，但每試一次都已經用過 AI。
+ * 只數成功的話，一直失敗的請求（例如地點多到對不完、被退回）可以不停地用 AI。
+ * 數字：每人 20 次＝每天能讀 10 份（規則 1.13）再留一倍給重試；全站 5 倍＝一天最多用這麼多次 AI，跟著全站上限變，不另外設環境變數
+ */
+export const PASTE_TRIES_PER_PERSON = 20;
+export const PASTE_TRIES_SITE_FACTOR = 5;
+export const pasteTrySiteLimit = () => pasteSiteLimit() * PASTE_TRIES_SITE_FACTOR;
+
+/**
+ * 交給 AI 之前記一次嘗試。回 "ok" 才能往下；"person"／"site" 跟次數用完走同一種畫面（明天恢復）。
+ * 先加一再比（同時送很多份也只有前幾份過），而且不退：失敗也要算才有意義。
+ * 管理者不受每人上限、照算全站（跟規則 1.13 一樣）。沒設記帳的情況留給 reservePaste 去回
+ */
+export async function takePasteTry(person: string, admin: boolean): Promise<"ok" | "person" | "site"> {
+  const store = getStore();
+  if (!store) return "ok";
+  const day = today();
+  const siteKey = `paste:try:${day}:all`;
+  const [mine, all] = await Promise.all([store.incr(`paste:try:${day}:p:${person}`, 2 * 86400), store.incr(siteKey, 2 * 86400)]);
+  if (!admin && mine > PASTE_TRIES_PER_PERSON) {
+    // 自己超過的不佔全站的量：不然一個人一直送，就能把全站今天的嘗試次數用完、害別人不能讀
+    await store.decr(siteKey).catch(() => undefined);
+    return "person";
+  }
+  return all > pasteTrySiteLimit() ? "site" : "ok";
+}
+
+// ---------- 埋點入口每個來源每天幾筆（規則 7.13，決定 172） ----------
+
+/**
+ * 同一個來源一天最多收幾筆事件。一個分頁走完流程約 10～30 筆，2,000 筆留給共用同一個網路出口的很多人。
+ * 為什麼要有：事件跟次數上限存在同一個 Upstash，入口沒有上限時，大量假事件會讓數字失真、也排擠次數上限要用的量
+ */
+export const TRACK_PER_SOURCE_DAILY = 2000;
+/**
+ * 今天已經超過的來源記在這台伺服器的記憶體裡：之後再來就不用問 Upstash，擋人不花指令數。
+ * 鍵每天換（personKey 含日期），舊的留著沒用，超過 5,000 個就整個清掉重記
+ */
+const trackOver = new Set<string>();
+/** 回 false＝這個來源今天送太多了，這筆不記。who 是 personKey 的結果（只有雜湊）。記帳連不上就放行：反正那時也記不進去 */
+export async function trackTake(who: string): Promise<boolean> {
+  if (trackOver.has(who)) return false;
+  const store = getStore();
+  if (!store) return true;
+  try {
+    if ((await store.incr(`track:${today()}:${who}`, 2 * 86400)) <= TRACK_PER_SOURCE_DAILY) return true;
+  } catch { return true; }
+  if (trackOver.size >= 5000) trackOver.clear();
+  trackOver.add(who);
+  return false;
+}
+
 // ---------- Google 文字搜尋的每月免費額度（2026-12-02 晚上 Camilla 選甲：配額 160＋程式每月記帳） ----------
 /**
  * 主控台的每日配額把兩種計費合在一起算，只靠配額保證不了不超過免費額度：

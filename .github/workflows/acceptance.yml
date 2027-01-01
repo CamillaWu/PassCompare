@@ -1,4 +1,4 @@
-# 每次 push、每個 PR 自動跑型別檢查與驗收題。
+# 每次 push、每個 PR 自動跑型別檢查、驗收題、程式寫法檢查與 API 整合測試。
 #
 # 為什麼要有：合併前要跑 tsc 與驗收題（CLAUDE.md 規則 5），但以前全靠人記得在 Mac 跑；
 # 多串平行改程式時，很容易有人漏跑就合進 main。CI 讓 GitHub 每次都替我們跑，PR 頁面直接看紅綠燈。
@@ -55,6 +55,17 @@ jobs:
             echo "::notice::私人驗收題不在 git，這裡略過；合併前仍要在 Mac 跑一次 npm run acceptance"
           fi
           npm run acceptance
+
+      # 2027-01-02 加：以前 lint 沒人跑，錯累積到十幾個才發現。只擋錯誤（--quiet），警告不擋
+      - name: 程式寫法檢查（npm run lint）
+        run: npm run lint
+
+      # 2027-01-02 加：驗收題直接呼叫函式，測不到「API 把函式接起來的順序」（次數先查後記的洞就在那裡）。
+      # 這裡把正式版伺服器開起來、真的同時送請求。對外連線全部攔下，不用金鑰、不花錢（scripts/api-test/）
+      - name: API 整合測試（npm run build、npm run api-test）
+        run: |
+          npm run build
+          npm run api-test
 
       # 改了提示詞沒重考，在 PR 頁面跳提醒並列出上次分數（規則 1.20、8.23）。只比對版本，不叫 AI、不花錢。
       # always()：驗收題就是因為沒重考而紅的時候，更要看得到這段寫了怎麼重考
