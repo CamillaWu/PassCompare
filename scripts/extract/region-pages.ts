@@ -446,11 +446,12 @@ async function main() {
   // --only=系列名（逗號分隔）：只重跑這幾個系列，省得 35 張全跑（2026-12-08）
   const only = process.argv.find(a => a.startsWith("--only="))?.split("=")[1]?.split(",");
   if (only) for (const f of [...picked.keys()]) if (!only.includes(f)) picked.delete(f);
-  const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[], firstEnded: flaggedEnded(r) }));
+  const tickets = [...picked.entries()].map(([family, r]) => ({ family, stale: /算錯/.test(family), name: r.name as string, issuer: r.issuer as string, aiUrls: (r.urls ?? []) as string[], firstEnded: flaggedEnded(r), region: (r.region ?? "") as string }));
   // 地區從第 ① 步的批次名稱拿（region-<地區>-…）。原本寫死沖繩，東京加進來時改（2026-12-08）
   const regionKey = batch.match(/^region-([a-z]+)/)?.[1] ?? "";
-  if (!REGIONS[regionKey]) throw new Error(`看不出第 ① 步批次是哪個地區：${batch}`);
-  const region = REGIONS[regionKey].query;
+  // 用沒看過的票再考時（決定 163），一份考題混好幾個城市，地區寫在每張票上；考題放 .search-runs，不進公開倉庫
+  const conf = REGIONS[regionKey];
+  if (!conf && tickets.some(t => !t.region)) throw new Error(`看不出第 ① 步批次是哪個地區：${batch}`);
   console.log(`考題 ${tickets.length} 張（真票 ${tickets.filter(t => !t.stale).length}、停售 ${tickets.filter(t => t.stale).length}）${dry ? "，--dry 不呼叫 AI" : ""}`);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -460,6 +461,7 @@ async function main() {
   const results: any[] = [];
   for (const [i, t] of tickets.entries()) {
     const no = `${regionKey}-${String(i + 1).padStart(2, "0")}`;
+    const region = t.region || conf.query;
     process.stdout.write(`${t.name.slice(0, 30)}… `);
     let urls = reuse ? (reused[t.family] ?? []) : t.aiUrls;
     let usage: any = null;
@@ -506,7 +508,7 @@ async function main() {
 
   const real = results.filter(r => !r.stale), stale = results.filter(r => r.stale);
   // 主要系列照 region.ts 的標準答案（原本是沖繩寫死的名字，2026-12-08 改）
-  const mainNames = new Set(REGIONS[regionKey].families.filter(f => f.main).map(f => f.name));
+  const mainNames = new Set((conf?.families ?? []).filter(f => f.main).map(f => f.name));
   const mainFamilies = { test: (name: string) => mainNames.has(name) };
   const realOk = real.filter(r => r.verdict === "可用").length;
   const mainOk = real.filter(r => mainFamilies.test(r.family)).every(r => r.verdict === "可用");
@@ -522,7 +524,7 @@ async function main() {
   const lines = [
     `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI）" : SESSION ? "在對話中考（沒呼叫付費 AI），作答的模型看評測文件" : `模型：${MODEL}`}`, ``,
     `| 量什麼 | 結果 | 門檻 |`, `|---|---|---|`,
-    `| 真票找到可用頁面 | ${realOk}／${real.length}；主要系列全部 ${mainOk ? "✅" : "❌"} | 主要全部、${need} 張以上 ${mainOk && realOk >= need ? "✅" : "❌"} |`,
+    `| 真票找到可用頁面 | ${realOk}／${real.length}；主要系列全部 ${!mainNames.size ? "（沒設）" : mainOk ? "✅" : "❌"} | 主要全部、${need} 張以上 ${mainOk && realOk >= need ? "✅" : "❌"} |`,
     `| 停售的票被標出 | ${staleHit}／${stale.length} | ${staleNeed} 張以上 ${staleHit >= staleNeed ? "✅" : "❌"} |`,
     `| 真票誤標成停售 | ${realWrong} | 最多 1 張 ${realWrong <= 1 ? "✅" : "❌"} |`, ``,
     `真票：${dist(real)}　停售：${dist(stale)}`, ``,
