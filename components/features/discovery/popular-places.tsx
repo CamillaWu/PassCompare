@@ -78,17 +78,17 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <button onClick={() => setAllOpen(v => !v)} aria-expanded={allOpen}
-          className="flex items-center gap-1 text-base font-semibold text-slate-900 border-l-4 border-orange-500 pl-2 hover:text-slate-600">
+          className="flex items-center gap-1 text-base font-semibold text-slate-900 border-l-4 border-primary pl-2 hover:text-slate-600">
           {allOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}熱門景點
         </button>
-        <span className="text-xs text-slate-400">來源：Google Maps</span>
+        <span className="text-xs text-slate-600">來源：Google Maps</span>
       </div>
       {allOpen && rows.length > 1 && (
         // 底線樣式，跟上面「地區」的膠囊按鈕分得出上下層；放不下就換行，不藏在右邊
         <div className="flex flex-wrap gap-x-5 border-b border-slate-300/70" role="tablist" aria-label="熱門景點的城市">
           {rows.map(r => (
             <button key={r.city} role="tab" aria-selected={r.city === current?.name} onClick={() => setTab(r.city)}
-              className={`-mb-px border-b-2 px-1 py-1.5 text-base ${r.city === current?.name ? "border-orange-500 font-semibold text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+              className={`-mb-px border-b-2 px-1 py-1.5 text-base ${r.city === current?.name ? "border-primary font-semibold text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
               {r.city}
             </button>
           ))}
@@ -114,7 +114,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                   <a href={googleMapsUrl(p)} target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
                     className="group inline-flex max-w-full items-center gap-1 text-base font-medium text-slate-900 hover:text-teal-700">
                     <span className="min-w-0 break-words group-hover:underline">{p.name}</span>
-                    <MapPin className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-teal-700" />
+                    <MapPin className="w-3 h-3 shrink-0 text-slate-600 group-hover:text-teal-700" />
                   </a>
                   {a?.kind === "area" ? (
                     <p className="text-xs text-slate-500">區域，沒有門票</p>
@@ -136,7 +136,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
                     </>
                   )}
                 </div>
-                <button onClick={() => onAdd(item)} className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+                <button onClick={() => onAdd(item)} className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-orange-50 hover:text-primary">
                   <Plus className="w-3 h-3" />{addLabel}
                 </button>
               </DraggableRow>
@@ -153,7 +153,7 @@ export function PopularPlaces({ data, regionKey, itineraryDays, onAdd, onMatched
  * 只剩「用通票可以省錢」能拖（2026-12-01 Camilla 發現）。手機沒有拖曳，靠「加入」選天數
  */
 function DraggableRow({ id, item, label, children }: { id: string; item: NewItineraryItem; label: string; children: React.ReactNode }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id,
     data: { type: "ticket", newItem: item, label },
   });
@@ -161,10 +161,11 @@ function DraggableRow({ id, item, label, children }: { id: string; item: NewItin
     <div
       ref={setNodeRef}
       {...listeners}
-      {...attributes}
       className={`group flex items-start justify-between gap-2 rounded-lg border bg-white px-3 py-2 lg:cursor-grab lg:active:cursor-grabbing ${isDragging ? "border-orange-300 opacity-40" : "border-slate-200 hover:border-slate-300"}`}
     >
-      <GripVertical className="hidden lg:block w-4 h-4 mt-1 -ml-1 shrink-0 text-slate-300 group-hover:text-slate-500" aria-hidden />
+      {/* 鍵盤用的拖曳把手。拖曳屬性會把掛上的東西標成「按鈕」，掛在整張卡上就變成按鈕裡面又有「加入」按鈕，
+          讀螢幕的人聽不到裡面那顆（2026-12-31 總體檢）；滑鼠照樣按住整張卡就能拖 */}
+      <span ref={setActivatorNodeRef} {...attributes} aria-label={`拖曳「${label}」到某一天`} className="hidden lg:block mt-1 -ml-1 shrink-0 self-start text-slate-500 group-hover:text-slate-700"><GripVertical className="w-4 h-4" aria-hidden /></span>
       {children}
     </div>
   );

@@ -1,3 +1,4 @@
+import type { SwapNote } from "./itinerary/retired-tickets";
 import type { ItineraryDay, ItineraryItem, SearchResults } from "./types/schema";
 
 /**
@@ -39,6 +40,8 @@ export interface SavedTrip {
    * 同一條連結再點一次就打開這份，不再多存一份（最多只存 5 份，重複的會擠掉別的行程）
    */
   sharedKey?: string;
+  /** 下架被換掉的門票，旅客還沒按掉說明（規則 7.15）。換好的行程存回去後就看不出換過，所以要另外記，重新整理才不會不見 */
+  swapNotes?: SwapNote[];
 }
 
 /**

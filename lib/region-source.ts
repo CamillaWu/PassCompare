@@ -1,6 +1,7 @@
 import { getMockData } from "./mock/data";
 import { regionData, setRegionSource } from "./multi-region";
 import { REGIONS } from "./regions";
+import { retiredRegions } from "./itinerary/retired-tickets";
 import { REGION_INDEX } from "./region-index";
 
 /**
@@ -16,7 +17,7 @@ export { regionData };
 /** 每張門票在哪個地區（門票 id → 地區代號）。打開存好的行程時給瀏覽器，它才知道要先拿哪幾區的資料包 */
 let index: Record<string, string> | undefined;
 export function ticketRegions(): Record<string, string> {
-  return (index ??= Object.fromEntries(REGION_INDEX.flatMap(r => regionData(r.key).attractions.flatMap(a => a.ticketOptions.map(t => [t.id, r.key] as const)))));
+  return (index ??= { ...retiredRegions(), ...Object.fromEntries(REGION_INDEX.flatMap(r => regionData(r.key).attractions.flatMap(a => a.ticketOptions.map(t => [t.id, r.key] as const)))) });
 }
 
 /** 是不是熱門地區的代號（網址帶進來的要先檢查：getMockData 遇到不認得的會回東京） */

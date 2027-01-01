@@ -177,7 +177,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
   return (
     <div className="w-full max-w-xl mx-auto text-left">
       <div ref={boxRef} className="relative">
-        <Search className={`absolute top-1/2 -translate-y-1/2 text-slate-400 ${compact ? "left-3 w-4 h-4" : "left-4 w-5 h-5"}`} />
+        <Search className={`absolute top-1/2 -translate-y-1/2 text-slate-600 ${compact ? "left-3 w-4 h-4" : "left-4 w-5 h-5"}`} />
         <input
           value={input}
           onChange={e => {
@@ -206,7 +206,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
             ? "w-full h-10 pl-10 pr-10 rounded-lg border border-slate-200 bg-white text-sm focus:outline-none focus:border-primary"
             : "w-full h-14 pl-12 pr-12 rounded-2xl border-2 border-slate-200 bg-white text-lg shadow-sm focus:outline-none focus:border-primary"}
         />
-        {loading && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-slate-400" />}
+        {loading && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-slate-600" />}
         {suggestions.length > 0 && (
           <div className="absolute z-10 mt-2 w-full rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden">
             {suggestions.map((s, i) => (
@@ -218,7 +218,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
                 onMouseEnter={() => setActive(i)}
                 className={`w-full flex items-start gap-2 px-4 py-2.5 text-left ${i === active ? "bg-orange-50" : ""}`}
               >
-                <MapPin className="w-4 h-4 mt-1 shrink-0 text-slate-400" />
+                <MapPin className="w-4 h-4 mt-1 shrink-0 text-slate-600" />
                 <span>
                   <span className="block text-slate-900">{s.mainText}</span>
                   {s.secondaryText && <span className="block text-xs text-slate-500">{s.secondaryText}</span>}
@@ -226,7 +226,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
               </button>
             ))}
             {/* Google 條款：自動建議要標示 */}
-            <div className="flex justify-between px-4 py-1.5 text-xs text-slate-400 border-t border-slate-100">
+            <div className="flex justify-between px-4 py-1.5 text-xs text-slate-600 border-t border-slate-100">
               <span>↑↓ 換一筆，Enter 選定</span>
               <span>Powered by Google</span>
             </div>
@@ -237,7 +237,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
       {message && <p className="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{message}</p>}
 
       {!onPicked && (
-        <button onClick={() => { setPasteText(input); setSuggestions([]); }} className="mt-3 text-sm text-primary font-medium hover:underline">
+        <button onClick={() => { setPasteText(input); setSuggestions([]); }} className="tap mt-3 text-sm text-primary font-medium hover:underline">
           已經有行程？貼上文字或上傳檔案 →
         </button>
       )}
@@ -248,7 +248,7 @@ export function PlaceSearch({ onPicked, compact = false }: {
           <button
             key={e.label}
             onClick={() => router.push(`/search?${new URLSearchParams({ q: e.region, place: e.place })}`)}
-            className="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-700 hover:border-primary hover:text-primary"
+            className="tap-sm rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-700 hover:border-primary hover:text-primary"
           >
             {e.label}
           </button>

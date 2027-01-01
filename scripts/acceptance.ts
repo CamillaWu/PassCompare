@@ -14,10 +14,11 @@ import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
 import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
-import { getMockData as getLiveData, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
+import { getMockData as getLiveData, isKnownCity, SEOUL_METRO_OPERATORS } from "../lib/mock/data";
+import { RETIRED_TICKETS, swapNoteLines, retiredRegions, swapRetired, UNKNOWN_PLACE, type RetiredTicket } from "../lib/itinerary/retired-tickets";
 import { DEMO_FIXTURES } from "./fixtures/demo-tokyo-osaka";
 import { demoNotice } from "../lib/demo-notice";
 import { failureSummary, netReason, recordFailure, reasonLabel, FAILURE_SERVICES } from "../lib/failure-log";
@@ -6045,6 +6046,79 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       && (await decodeShare("1." + "A".repeat(SHARE_MAX_CHARS))) === null);
   }
 
+  console.log("\n下架的門票換成那個景點（2027-01-02 Camilla：用景點取代）［規則 7.14］");
+  {
+    // 拿奧地利的真資料，假裝有兩張票下架：一個景點還有別的票、一個景點一張都沒有了
+    const at = getLiveData("austria");
+    const many = at.attractions.find(a => a.ticketOptions.length > 1)!;
+    const cheapest = [...many.ticketOptions].sort((x, y) => x.price - y.price)[0].id;
+    const empty = at.attractions.find(a => a.ticketOptions.length === 1 && a.location && a.id !== many.id)!;
+    setRegionDataForTest("austria", { ...at, attractions: at.attractions.map(a => a.id === empty.id ? { ...a, ticketOptions: [] } : a) });
+    const table: Record<string, RetiredTicket> = {
+      old_many: { region: "austria", attractionId: many.id, name: many.name },
+      old_empty: { region: "austria", attractionId: empty.id, name: empty.name },
+      old_gone: { region: "austria", name: "已經關門的博物館" },
+      [cheapest]: { region: "austria", attractionId: many.id, name: many.name },
+    };
+    const t = (refId: string, n: number) => ({ instanceId: `r${n}`, type: "ticket" as const, refId });
+    const before: ItineraryDay[] = [{ dayIndex: 1, items: [t("old_many", 1), { ...t("old_empty", 2), pastedText: "早上去" }, t("old_gone", 3), t("not_registered", 4), t(cheapest, 5)] }, { dayIndex: 2, items: [{ instanceId: "p", type: "place", name: "別的地方", reason: "unpriced" }] }];
+    const swapped = swapRetired(before, [], table);
+    const [d1, d2] = swapped.days;
+    const [a, b, c, d, e] = d1.items;
+    check("景點還有別的票：換成最便宜的那張", a.type === "ticket" && a.refId === cheapest, JSON.stringify(a));
+    check("景點沒有票了：留下景點名稱，不算進比價", b.type === "place" && b.reason === "unpriced" && empty.name.startsWith(b.name) && b.lat === empty.location!.lat, JSON.stringify(b));
+    check("整個景點都拿掉了：用登記的名稱", c.type === "place" && c.name === "已經關門的博物館");
+    check("沒登記的認不出來：不亂猜，維持原樣", d.type === "ticket" && d.refId === "not_registered");
+    check("登記了但票還在賣：不換", e.type === "ticket" && e.refId === cheapest);
+    check("第幾天、順序、原文都不變，別的地點不動", d1.items.map(i => i.instanceId).join() === "r1,r2,r3,r4,r5" && b.pastedText === "早上去" && JSON.stringify(d2) === JSON.stringify(before[1]));
+    check("下架的票也查得到在哪一區，瀏覽器才知道要先下載哪一區", retiredRegions(table).old_many === "austria" && readFileSync(join(process.cwd(), "lib/region-source.ts"), "utf8").includes("...retiredRegions()"));
+    check("還沒排的也會換", swapRetired([], [{ ...t("old_many", 9), alternative: true }], table).unscheduled.every(i => i.type === "ticket" && i.refId === cheapest && i.alternative === true));
+    const plan = comparePlans({ searchResults: at, itinerary: { days: [{ dayIndex: 1, items: [t("not_registered", 1), t(cheapest, 2)] }] }, userInfo: { language: "zh-TW" } }).results[0];
+    const row = plan.components.find(x => x.id === "not_registered");
+    check("認不出的票：明細寫「認不出的景點」並標出來，不寫代號", row?.name === UNKNOWN_PLACE && !!row.flags?.includes("BROKEN_COVERAGE") && row.subtotal === 0, JSON.stringify(row));
+    console.log("\n換掉門票要說一次（2027-01-02 Camilla 選甲）［規則 7.15］");
+    const lines = swapNoteLines(swapped.notes);
+    const best = many.ticketOptions.find(x => x.id === cheapest)!;
+    check("換成別的票：寫景點、新票名和價格", many.name.startsWith(lines[0].name!) && lines[0].text === `原本選的票已經沒有了，改用「${best.name}」${formatMoney(best.price, "EUR")}`, JSON.stringify(lines[0]));
+    check("沒有票了：說先不算進比價", lines[1].text.includes("先不算進比價") && !lines[1].text.includes("改用"));
+    check("沒換的不寫（認不出的、票還在的）", lines.length === 3);
+    check("什麼都沒換就沒有說明", swapRetired(before, [], {}).notes.length === 0);
+    check("同一個景點排兩次、還沒排裡也有：只說一次", swapRetired([{ dayIndex: 1, items: [t("old_many", 1), t("old_many", 2)] }], [t("old_many", 3)], table).notes.length === 1);
+    const seven = swapNoteLines(Array.from({ length: 7 }, (_, i) => ({ name: `景點${i}` })));
+    check("超過 5 個：列 5 個，再寫還有幾個", seven.length === 6 && seven[5].text === "還有 2 個景點也換了" && swapNoteLines(Array.from({ length: 5 }, (_, i) => ({ name: `景點${i}` }))).length === 5);
+    setRegionDataForTest("austria", undefined);
+  }
+
+  console.log("\n拿掉門票要登記景點（2027-01-02，決定 173）［規則 8.39］");
+  {
+    // 名單＝出現過的每一張門票是哪個景點的。新票這裡自動加進去；票不見了就要有人登記，不然旅客存的行程認不出景點
+    const file = join(process.cwd(), "scripts/ticket-attractions.json");
+    const known = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
+    const now = new Map<string, string>();
+    for (const r of REGIONS.filter(r => !r.key.startsWith("bg:"))) for (const a of getLiveData(r.key).attractions) for (const k of a.ticketOptions) now.set(k.id, `${r.key}｜${a.id}｜${a.name}`);
+    const lost = (list: Record<string, string>, have: Map<string, string>, table: Record<string, RetiredTicket>) => Object.keys(list).filter(id => !have.has(id) && !Object.prototype.hasOwnProperty.call(table, id));
+    const missing = lost(known, now, RETIRED_TICKETS);
+    check("不見的門票都登記過原本是哪個景點", missing.length === 0, `在 lib/itinerary/retired-tickets.ts 補：${missing.map(id => `${id}（${known[id]}）`).join("、")}`);
+    check("登記的景點編號真的存在，名稱有寫", Object.values(RETIRED_TICKETS).every(r => !!r.name && (!r.attractionId || getLiveData(r.region).attractions.some(a => a.id === r.attractionId))));
+    const one = [...now.keys()][0];
+    check("故意拿掉一張：抓得到；登記了就過", lost({ [one]: "x" }, new Map(), {}).length === 1 && lost({ [one]: "x" }, new Map(), { [one]: { region: "austria", name: "x" } }).length === 0);
+    const fresh = [...now].filter(([id]) => !Object.prototype.hasOwnProperty.call(known, id));
+    if (fresh.length) {
+      // 照編號排、一行一張：多條分支同時加票時，合併比較不會撞在一起
+      writeFileSync(file, JSON.stringify(Object.fromEntries([...Object.entries(known), ...fresh].sort(([x], [y]) => (x < y ? -1 : 1))), null, 1) + "\n");
+      console.log(`  （新加 ${fresh.length} 張門票，已寫進 scripts/ticket-attractions.json，請一起 commit）`);
+    }
+  }
+
+  console.log("\n網址打錯（2027-01-02，決定 175）［規則 6.18］");
+  {
+    check("每個地區的代號、舊的中文連結都認得", REGIONS.filter(r => !r.key.startsWith("bg:")).every(r => isKnownCity(r.key)) && ["大阪", "奧地利", " Tokyo "].every(isKnownCity));
+    check("打錯的地區不認得，不會變成東京", ["zzzz", "austira", "", "constructor", "__proto__"].every(q => !isKnownCity(q)));
+    const page = readFileSync(join(process.cwd(), "app/search/page.tsx"), "utf8");
+    check("規劃頁：地區不認得就顯示找不到；有存好的行程照常打開", page.includes("if (!trip && !isKnownCity(q)) notFound();"));
+    const nf = readFileSync(join(process.cwd(), "app/not-found.tsx"), "utf8");
+    check("找不到的頁面是中文，有回首頁", nf.includes("找不到這個頁面") && nf.includes('href="/"'));
+  }
 
   // ------------------------------------------------------------
   console.log("\n只貼網址：不讀，請改貼文字或上傳（2026-12-29 Camilla 決定拿掉貼網址匯入）［規則 1.11］");

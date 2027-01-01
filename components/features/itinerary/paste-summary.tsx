@@ -63,7 +63,7 @@ export function PasteSummaryBar({ note, pendingIds, unscheduledCount, noCityCoun
           </button>
         )}
         <button onClick={onUndo} className="shrink-0 underline" title="刪掉這份行程，回首頁，原文放回輸入框">復原</button>
-        <button onClick={onClose} className="shrink-0 opacity-60 hover:opacity-100" aria-label="關閉總結"><X className="w-4 h-4" /></button>
+        <button onClick={onClose} className="tap shrink-0 opacity-60 hover:opacity-100" aria-label="關閉總結"><X className="w-4 h-4" /></button>
       </div>
       {open && showTransport && s.transportLines.length > 0 && (
         <ul className="mt-2 list-disc pl-5 text-xs opacity-80">

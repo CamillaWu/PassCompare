@@ -39,7 +39,7 @@ export function RecentTrips() {
           <span className="shrink-0 inline-flex items-center gap-0.5 text-xs text-teal-700">繼續<ArrowRight className="w-3 h-3" /></span>
         </Link>
       ))}
-      <p className="text-xs text-slate-400">只存在這個瀏覽器，最多 5 份</p>
+      <p className="text-xs text-slate-600">只存在這個瀏覽器，最多 5 份</p>
     </div>
   );
 }

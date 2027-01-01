@@ -2104,9 +2104,9 @@ function buildResult(a: BuildArgs): ComparisonResult {
   }
   components.push(...groups.values());
 
-  // 查不到的票：資料壞了，標出來而不是默默當成 0 元
+  // 查不到的票：資料壞了，標出來而不是默默當成 0 元。名稱跟行程欄寫的一樣（規則 7.14，lib/itinerary/retired-tickets.ts 的 UNKNOWN_PLACE）
   for (const refId of a.brokenTickets) {
-    components.push({ id: refId, type: "ticket", name: "未知票券", qty: 1, subtotal: 0, details: [], flags: ["BROKEN_COVERAGE"] });
+    components.push({ id: refId, type: "ticket", name: "認不出的景點", qty: 1, subtotal: 0, details: [], flags: ["BROKEN_COVERAGE"] });
   }
 
   // 沒有門票的地點（v3.5，決定 39）：不收錢，每個方案都一樣，列出來讓使用者知道有算到
