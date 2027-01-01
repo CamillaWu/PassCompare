@@ -24,6 +24,8 @@ import { existsSync, mkdtempSync, rmSync } from "fs";
 import { ROOT, MODEL, callAI, requireEnv, htmlToText } from "./lib";
 import { REGIONS, flaggedEnded } from "./region";
 import { safeFetch, isPublicUrl, SafeFetchError } from "../../lib/safe-fetch";
+import { robotsAllows } from "../../lib/monitor/run";
+import { alternativeOk, alternativePrompt, blockedSites, needsAlternative, pickAlternatives, type Alternative } from "./alternatives";
 
 export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 /**
@@ -47,7 +49,9 @@ const ENDED = /販売(を)?終了|販売(を)?停止|販売中止|受付(を)?�
 const PRICE = /[¥￥]\s?\d|\d[\d,]*\s?円|NT\$\s?\d|HK\$\s?\d|US\$\s?\d|\d[\d,]*\s?(日圓|日元)|€\s?\d|\d[\d.,]*\s?(€|EUR\b|歐元)/;
 
 type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean; rendered?: boolean; oldNews?: string; noPrice?: boolean;
-  ai?: { same_ticket: boolean; name_quote: string; price_quote: string; status: string; status_quote: string; verified: { name: boolean; price: boolean; status: boolean } }; aiUsage?: any; _text?: string };
+  ai?: { same_ticket: boolean; name_quote: string; price_quote: string; status: string; status_quote: string; verified: { name: boolean; price: boolean; status: boolean } }; aiUsage?: any; _text?: string;
+  /** 官網擋住時另外找的官方頁（規則 8.37） */
+  alt?: Alternative };
 
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const kindOf = (h: string): Check["kind"] => PLATFORM_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "售票平台" : BLOG_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "不採用" : "其他網站";
@@ -228,14 +232,15 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     if (r.status === 403 || r.status === 429 || r.status === 503) return { ...base, status: `擋自動抓取（${r.status}）` };
     let text = htmlToText(new TextDecoder("utf-8").decode(buf));
     let rendered = false;
-    // 被防機器人系統擋的頁面不是內容（2026-12-08）：等 30 秒換 Chrome 再試一次，還是擋就標「擋自動抓取」，不當成頁面不存在
+    // 被防機器人系統擋的頁面不是內容（2026-12-08），標「擋自動抓取」，不當成頁面不存在。
+    // 2027-01-01 起不再等 30 秒換 Chrome 重試（規則 8.37，決定 165）：網站不想被程式讀，改找別的官方頁
     let blocked = blockedBy(text);
-    if (blocked) { text = ""; await new Promise(res => setTimeout(res, BLOCK_WAIT_MS)); }
+    if (blocked) return { ...base, status: `擋自動抓取（${blocked}）` };
     // 交給 Chrome 前再擋一次：Chrome 自己連線，safeFetch 管不到
-    if ((r.ok || blocked) && (text.length < 1500 || nameScore(name, text) < 0.3) && await isPublic(r.url || url)) {
+    if (r.ok && (text.length < 1500 || nameScore(name, text) < 0.3) && await isPublic(r.url || url)) {
       await paceHost(r.url || url);
       const html = await renderWithChrome(r.url || url);
-      if (html) { const t2 = htmlToText(html); if (blockedBy(t2)) { /* 還是被擋 */ } else if (t2.length > text.length) { text = t2; rendered = true; blocked = ""; } }
+      if (html) { const t2 = htmlToText(html); blocked = blockedBy(t2); if (!blocked && t2.length > text.length) { text = t2; rendered = true; } }
     }
     if (blocked) return { ...base, status: `擋自動抓取（${blocked}）` };
     const head = text.slice(0, 4000);
@@ -424,6 +429,53 @@ async function resolveRedirect(uri: string): Promise<string> {
   try { const r = await safeFetch(uri, { followRedirects: false, headers: { "User-Agent": UA }, countToSiteLimit: false }); return r.headers["location"] ?? uri; } catch { return uri; }
 }
 
+/** robots.txt 准不准打開這一頁。抓不到（404、連不上）照慣例當成沒有限制；那個網站擋住程式就不開 */
+async function robotsOk(url: string): Promise<boolean> {
+  try {
+    const u = new URL(url);
+    await paceHost(url);
+    const r = await safeFetch(`${u.origin}/robots.txt`, { headers: { "User-Agent": UA }, timeoutMs: 15000, countToSiteLimit: false });
+    if ([401, 403, 429, 503].includes(r.status)) return false;
+    const body = r.text();
+    return !r.ok || /<html/i.test(body.slice(0, 500)) || robotsAllows(body, u.pathname + u.search);
+  } catch { return true; }
+}
+
+/**
+ * 規則 8.37：官網擋住程式、又沒有別的頁面能確認時，另外找一次別的官方頁。找到的接在 checks 後面，結論照舊由 verdict 判斷。
+ * 每張票只找一次。回傳 null 是不用找
+ */
+async function findAlternative(t: { name: string; issuer: string }, region: string, no: string, checks: Check[], aiReadMode: boolean, pending: boolean) {
+  // 在對話中考時，前面的頁還沒開完或讀完，就還不知道需不需要找
+  if (pending) return needsAlternative(checks) ? { waiting: true } : null;
+  if (!needsAlternative(checks)) return null;
+  const blocked = blockedSites(checks);
+  const before = waiting;
+  let answer: any = null, usage: any = null;
+  try {
+    const r = await ask(`${no}-alt`, alternativePrompt(t.name, t.issuer, region, blocked), { search: true, maxSearches: 4 });
+    if (!r) return { waiting: true };
+    usage = r.usage;
+    try { answer = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { /* 格式錯當成沒找到 */ }
+  } catch (e: any) {
+    // 花費上限到了要整個停；其他失敗當成沒找到，維持「無法確認」
+    if (/上限/.test(String(e.message ?? e))) throw e;
+    return { blocked, error: String(e.message ?? e).slice(0, 200), dropped: [] };
+  }
+  const { open, dropped } = pickAlternatives(answer, blocked, checks.map(c => c.url));
+  for (const [k, a] of open.entries()) {
+    const empty = { url: a.url, host: hostOf(a.url), kind: kindOf(hostOf(a.url)), status: "還沒打開", notFound: false, ended: "", nameHit: 0, price: false, usable: false } as Check;
+    // 鍵加上「替代」：存下的檔要跟一般的檢查分開，robots.txt 的結果也一起存
+    const c = await keep("alt", a.url, t.name, async () => await robotsOk(a.url) ? checkUrl(a.url, t.name) : { ...empty, status: "robots.txt 不准，不打開" }, empty);
+    if (aiReadMode) await aiRead(c, t.name, t.issuer, `${no}-alt-read-${k + 1}`);
+    delete c._text;
+    c.alt = a;
+    c.usable = alternativeOk(c, blocked);
+    checks.push(c);
+  }
+  return waiting > before ? { waiting: true } : { blocked, usage, dropped };
+}
+
 async function main() {
   const batch = process.argv.slice(2).find(a => !a.startsWith("--")) ?? "";
   const reuse = process.argv.find(a => a.startsWith("--reuse="))?.split("=")[1];
@@ -462,6 +514,7 @@ async function main() {
   for (const [i, t] of tickets.entries()) {
     const no = `${regionKey}-${String(i + 1).padStart(2, "0")}`;
     const region = t.region || conf.query;
+    const waitingBefore = waiting; // 只看這張票自己還有沒有等著的，別張沒答完不影響它
     process.stdout.write(`${t.name.slice(0, 30)}… `);
     let urls = reuse ? (reused[t.family] ?? []) : t.aiUrls;
     let usage: any = null;
@@ -489,16 +542,18 @@ async function main() {
         if (!r) { console.log("等作答"); continue; }
         let a: any = null;
         try { a = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { /* 下面標格式錯 */ }
-        stale2 = { usage: r.usage, answer: a, ...(a ? {} : { error: "JSON 格式錯" }), ...(await checkStale(a, u => keep("stale", u, "", () => fetchPage(u), { text: "", html: "", rendered: false, error: "還沒打開" }))) };
+        stale2 = { usage: r.usage, answer: a, ...(a ? {} : { error: "JSON 格式錯" }), ...(await checkStale(a, u => keep("stale", u, "", () => fetchPage(u, { retryBlocked: false }), { text: "", html: "", rendered: false, error: "還沒打開" }))) };
       } catch (e: any) {
         // 花費上限到了要整個停，不能吞掉繼續送
         if (/上限/.test(String(e.message ?? e))) throw e;
         stale2 = { error: String(e.message ?? e).slice(0, 200), claimed: false, verified: false, unreadable: false, evidence: [] };
       }
     }
+    const alt = dry ? null : await findAlternative(t, region, no, checks, aiReadMode, waiting > waitingBefore);
+    if (alt?.waiting) { console.log("等作答"); continue; }
     const v = verdict(checks, t.firstEnded || !!stale2?.verified, !!stale2?.unreadable);
     console.log(v);
-    results.push({ ...t, urls, usage, checks, staleCheck: stale2, verdict: v });
+    results.push({ ...t, urls, usage, checks, staleCheck: stale2, alternative: alt, verdict: v });
     // 每張存一次：中途停掉（額度、斷線）時，花過錢的結果不會丟
     writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   }
@@ -529,7 +584,7 @@ async function main() {
     `| 真票誤標成停售 | ${realWrong} | 最多 1 張 ${realWrong <= 1 ? "✅" : "❌"} |`, ``,
     `真票：${dist(real)}　停售：${dist(stale)}`, ``,
     `| 系列 | 考的票 | ① 說停售 | 另外搜停售（規則 8.32） | 結論 | 各網址（狀態、票名命中、價格、停售字樣） |`, `|---|---|---|---|---|---|`,
-    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | ${r.firstEnded ? "是" : "否"} | ${staleCell(r.staleCheck)} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}${c.ai ? ` AI:${c.ai.same_ticket ? "同一張" : "不同"}/${c.ai.status}${c.ai.verified.name ? "" : "（原句對不上）"}` : ""}`).join("<br>") || "（沒有網址）"} |`),
+    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | ${r.firstEnded ? "是" : "否"} | ${staleCell(r.staleCheck)} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.alt ? `替代頁（官網擋住，靠${c.alt.role}「${c.alt.who.replace(/\|/g, "／")}」）` : c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}${c.ai ? ` AI:${c.ai.same_ticket ? "同一張" : "不同"}/${c.ai.status}${c.ai.verified.name ? "" : "（原句對不上）"}` : ""}`).join("<br>") || "（沒有網址）"} |`),
   ];
   writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   writeFileSync(join(dir, "報告.md"), lines.join("\n"));
@@ -545,8 +600,8 @@ const hostKey = (u: string) => { try { return new URL(u).hostname; } catch { ret
 
 /** 抓頁面：跟 ② 同一套（擋內部位址、帶瀏覽器 UA 與語言、字太少就用 Chrome 執行 JS 後再讀）。html 留著找條款連結。
  * 2026-12-08（Camilla 選甲）：認得防機器人擋頁，同網站放慢，被擋就等 30 秒、60 秒用 Chrome 重試；還是擋就回 blocked，
- * 呼叫端在報告標明被擋頁。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
-export async function fetchPage(url: string): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string; finalUrl?: string }> {
+ * 呼叫端在報告標明被擋頁。retryBlocked: false 是確認票還在不在賣時用的：被擋就停，不重試（規則 8.37）。為什麼：擋頁不是條款，當成條款讀會漏掉排除規則＝太樂觀（都營巴士 江東01） */
+export async function fetchPage(url: string, { retryBlocked = true } = {}): Promise<{ text: string; html: string; rendered: boolean; error?: string; blocked?: string; finalUrl?: string }> {
   if (!(await isPublic(url))) return { text: "", html: "", rendered: false, error: "內部位址，不抓" };
   let html = "";
   let blocked = "";
@@ -564,6 +619,7 @@ export async function fetchPage(url: string): Promise<{ text: string; html: stri
       blocked = blockedBy(htmlToText(html));
       if (!r.ok && !blocked) return { text: "", html: "", rendered: false, error: `擋自動抓取（${r.status}）` };
       if (blocked) { html = ""; blockedHosts.add(hostKey(url)); }
+      if (blocked && !retryBlocked) return { text: "", html: "", rendered: false, error: `被網站防機器人系統擋（${blocked}）`, blocked };
     } catch { /* 連不上就試 Chrome */ }
   }
   const text = html ? htmlToText(html) : "";
@@ -578,13 +634,13 @@ export async function fetchPage(url: string): Promise<{ text: string; html: stri
     const h2 = await renderWithChrome(url);
     const t2 = h2 ? htmlToText(h2) : "";
     lastBlocked = blockedBy(t2);
-    if (lastBlocked) { blockedHosts.add(hostKey(url)); console.log(`  ${url} 被 ${lastBlocked} 擋（Chrome 第 ${n + 1} 次）`); continue; }
+    if (lastBlocked) { blockedHosts.add(hostKey(url)); console.log(`  ${url} 被 ${lastBlocked} 擋（Chrome 第 ${n + 1} 次）`); if (!retryBlocked) break; continue; }
     if (t2.length > best.text.length) best = { text: t2, html: h2 };
     if (best.text.length >= 1500) break;
   }
   if (best.text.length > text.length) return { text: best.text, html: best.html, rendered: true };
   blocked = lastBlocked || blocked;
-  if (blocked) return { text: "", html: "", rendered: false, error: `被網站防機器人系統擋（${blocked}），Chrome 重試 3 次還是擋`, blocked };
+  if (blocked) return { text: "", html: "", rendered: false, error: `被網站防機器人系統擋（${blocked}）${retryBlocked ? "，Chrome 重試 3 次還是擋" : ""}`, blocked };
   return { text, html, rendered: false, error: text ? undefined : "抓不到內容" };
 }
 
