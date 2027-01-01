@@ -235,8 +235,11 @@ async function askRead(step: string, key: string, parts: Part[]): Promise<RawJso
   return null;
 }
 
-/** 抓官網：存進批次資料夾，重跑時不再抓（對話模式會重跑好幾次） */
-async function cachedPage(url: string): Promise<{ text: string; html: string; error?: string; finalUrl?: string; moreLeft?: boolean }> {
+/**
+ * 抓官網：存進批次資料夾，重跑時不再抓（對話模式會重跑好幾次）。
+ * open＝一定用 Chrome 打開再讀（城市卡自己的官網頁）：清單可能是打開後才載入的，直接抓只拿到「Loading…」，字數夠多就看不出來
+ */
+async function cachedPage(url: string, open = false): Promise<{ text: string; html: string; error?: string; finalUrl?: string; moreLeft?: boolean }> {
   const dir = join(RUN, "pages");
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${Buffer.from(url).toString("base64url").slice(0, 120)}.json`);
@@ -244,11 +247,12 @@ async function cachedPage(url: string): Promise<{ text: string; html: string; er
   const p = await fetchPage(url);
   // 規則 8.27：清單收在「看更多」後面的，按到底再讀。展開失敗就留原本的內容，標還有沒讀到的
   let moreLeft = false;
-  if (p.html && hasLoadMore(p.html)) {
+  const button = hasLoadMore(p.html);
+  if (p.html && (open || button)) {
     const x = (await isPublic(url)) ? await expandPage(p.finalUrl ?? url) : null;
-    moreLeft = x ? x.moreLeft : true;
+    moreLeft = x ? x.moreLeft : button;
     const text = x ? htmlToText(x.html) : "";
-    console.log(`  ${url}：「看更多」按了 ${x?.clicks ?? 0} 次，${p.text.length} 字變 ${text.length || p.text.length} 字${moreLeft ? "，沒按到底" : ""}`);
+    console.log(`  ${url}：用 Chrome 打開，「看更多」按了 ${x?.clicks ?? 0} 次，${p.text.length} 字變 ${text.length || p.text.length} 字${moreLeft ? "，沒按到底" : ""}`);
     if (x && text.length > p.text.length) { p.text = text; p.html = x.html; }
   }
   const out = { text: p.text, html: p.html, ...(moreLeft ? { moreLeft } : {}), ...(p.error ? { error: p.error } : {}), ...(p.finalUrl ? { finalUrl: p.finalUrl } : {}) };
@@ -273,7 +277,7 @@ async function readOne(fam: Found["passes"][number], variant: string | undefined
   const allowed = allowedHosts(queue);
   const pages: { id: string; url: string; text: string; moreLeft: boolean }[] = [];
   for (let i = 0; i < queue.length && pages.length < 6; i++) {
-    const p = await cachedPage(queue[i]);
+    const p = await cachedPage(queue[i], fam.kind === "city_card" && i < fam.urls.length);
     if (!p.text) { log.push(`${name}：${queue[i]} 抓不到（${p.error ?? "沒內容"}）`); continue; }
     if (p.finalUrl && !onAllowedHost(p.finalUrl, allowed)) { log.push(`${name}：${queue[i]} 轉址到白名單外（${p.finalUrl}），不收`); continue; }
     const head = p.text.slice(0, 3000);
