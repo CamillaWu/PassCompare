@@ -9,7 +9,7 @@ import { PASTE_EVENTS, PASTE_GROUPS, SOURCE_LABEL, pasteMetrics, statusLabel, ty
 import { INPUT_SHIFT, QUALITY_DROP, WEEKS, driftAlerts, inputDrifts, qualityTrends, type DriftAlert, type QualityTrend } from "@/lib/paste-drift";
 import { CALLS, DAY_BUCKETS, LINKS, PLACE_BUCKETS, STEPS, type TrackSummary } from "@/lib/track-labels";
 import { OWN_PREFIX, OWN_SINCE } from "@/lib/track-own";
-import { FEW_TABS, TABS_SINCE, columnSum, countColumns, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow } from "@/lib/track-funnel";
+import { FEW_TABS, TABS_SINCE, columnSum, countColumns, dailyFunnel, durationLabel, funnel, inRange, type FunnelRow, taskRate, TASK_RATE_GOAL } from "@/lib/track-funnel";
 // coverage 只有純計算、不碰 node，可以直接載入
 import { passCoverage } from "@/lib/monitor/coverage";
 // 只拿型別：lib/monitor 用到 node:crypto，不能真的載入到瀏覽器
@@ -412,6 +412,7 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
       {header}
       <section className="space-y-2">
         <h2 className="text-base font-semibold text-slate-900">漏斗：同一個分頁走到第幾步（V2）</h2>
+        {all.base > 0 && <TaskRateCard tabs={tabs} />}
         {all.base === 0 ? <p className="text-sm text-slate-600">這段時間還沒有帶分頁編號的紀錄（2026-12-19 起才有）</p> : <>
           {worst && worstPrev && (worst.left ?? 0) > 0 && (
             <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
@@ -459,6 +460,28 @@ function TrackTables({ track }: { track: TrackSummary | null | undefined }) {
       {rows("點了哪一種連結（T1、T3）", Object.entries(LINKS).map(([k, label]) => ({ key: `link:${k}`, label })))}
       {rows("外部服務呼叫次數（成本）", Object.entries(CALLS).map(([k, label]) => ({ key: `call:${k}`, label })),
         trips ? `這段時間平均每排一次行程打 ${(calls / trips).toFixed(1)} 次（總呼叫 ${calls} ÷ 加了第一個地點 ${trips}，兩個都含自己人）` : undefined)}
+    </div>
+  );
+}
+
+/**
+ * 任務完成率的大數字（規則 7.12，2027-01-01 Camilla 選乙，看過甲（漏斗下面一行）丙（每天的漏斗多一欄））。
+ * 放漏斗最上面：打開就看到有沒有過門檻。看全部裝置、不跟著切換鈕變，跟下面那句「最多人離開的一步」一致。
+ * 一定要寫「中途離開的人不算」：分母是看到結果的人，沒寫會以為數字高就代表沒有人離開
+ */
+function TaskRateCard({ tabs }: { tabs: TrackSummary["tabs"] }) {
+  const r = taskRate(tabs);
+  const goal = `${Math.round(TASK_RATE_GOAL * 100)}%`;
+  const ok = r.rate !== undefined && r.rate >= TASK_RATE_GOAL;
+  const [tag, color] = r.few ? ["人太少，只當參考", "bg-slate-100 text-slate-600"] : ok ? [`有過 ${goal}`, "bg-green-100 text-green-800"] : [`沒到 ${goal}`, "bg-amber-100 text-amber-800"];
+  return (
+    <div className="flex items-center gap-4 rounded-lg border border-slate-200 bg-white px-4 py-3">
+      {/* 無條件捨去：69.6% 四捨五入會寫成 70%，旁邊卻標「沒到 70%」 */}
+      <span className="text-3xl font-bold tabular-nums text-slate-900">{r.rate === undefined ? "—" : `${Math.floor(r.rate * 100 + 1e-9)}%`}</span>
+      <div className="min-w-0 text-sm">
+        <p className="flex flex-wrap items-center gap-2"><b className="text-slate-900">任務完成率（V2）</b>{r.saw > 0 && <span className={`rounded-full px-2 py-0.5 text-xs ${color}`}>{tag}</span>}</p>
+        <p className="text-slate-500">{r.saw > 0 ? `${r.saw} 個看到結果的分頁裡，${r.three} 個排了 3 個以上。中途離開的人不算在內，看下面漏斗` : "還沒有人看到結果"}</p>
+      </div>
     </div>
   );
 }

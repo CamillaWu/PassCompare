@@ -52,10 +52,15 @@ export function trackStep(step: Step | "result_sample", extra: string[] = []) {
 }
 
 /**
- * 從被點的連結認出是哪一種。看連結上的字與網址，不另外在每個連結上加標記：
- * 連結散在十幾個元件裡，用字認比較不會漏；認不出來的（例如麵包屑、回首頁）就不記
+ * 從被點的連結認出是哪一種。先看標記（data-track），沒有標記才看連結上的字與網址：
+ * 連結散在十幾個元件裡，大多用字認就不會漏；但比價收據的來源寫的是網站名稱（例如「Jungfrau Travel Pass（少女峰鐵路官網）」），
+ * 用字認不出來，T1、T3「會不會去點來源」因此少算最重要的地方（2027-01-01 對照程式發現）。
+ * 認不出來的（例如麵包屑、回首頁）就不記
  */
 export function linkKind(a: HTMLAnchorElement): LinkKind | undefined {
+  const mark = a.dataset.track;
+  // 標記寫錯（不在清單裡）就當沒標，不送出亂的種類
+  if (mark && Object.keys(LINKS).includes(mark)) return mark as LinkKind;
   const text = (a.textContent ?? "").trim();
   if (text.startsWith("來源")) return "source";
   if (text.startsWith("前往")) return "buy";
