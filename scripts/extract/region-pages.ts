@@ -25,7 +25,8 @@ import { ROOT, MODEL, callAI, requireEnv, htmlToText } from "./lib";
 import { REGIONS, flaggedEnded } from "./region";
 import { safeFetch, isPublicUrl, SafeFetchError } from "../../lib/safe-fetch";
 import { robotsAllows } from "../../lib/monitor/run";
-import { alternativeOk, alternativePrompt, blockedSites, needsAlternative, pickAlternatives, type Alternative } from "./alternatives";
+import { alternativeOk, alternativePrompt, blockedSites, needsAlternative, OFFICIAL_ROLES, pickAlternatives, refuse, type Alternative } from "./alternatives";
+import { againPrompt, findPrompt, homesToWalk, officialOf, officialOk, readListed, siteLinks, WALK, type Listed, type Official, type SiteLink } from "./official-page";
 
 export const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 /**
@@ -51,7 +52,14 @@ const PRICE = /[¥￥]\s?\d|\d[\d,]*\s?円|NT\$\s?\d|HK\$\s?\d|US\$\s?\d|\d[\d,]
 type Check = { url: string; finalUrl?: string; host: string; kind: "售票平台" | "不採用" | "其他網站"; status: string; notFound: boolean; ended: string; nameHit: number; price: boolean; usable: boolean; rendered?: boolean; oldNews?: string; noPrice?: boolean;
   ai?: { same_ticket: boolean; name_quote: string; price_quote: string; status: string; status_quote: string; verified: { name: boolean; price: boolean; status: boolean } }; aiUsage?: any; _text?: string;
   /** 官網擋住時另外找的官方頁（規則 8.37） */
-  alt?: Alternative };
+  alt?: Alternative;
+  /** 是哪一種官方單位的頁面，空字串是不是官方（規則 8.38）。沒有這一格＝這次沒檢查（--dry） */
+  official?: Official;
+  /** 頁面上有這張票，但不是官方頁，或是其他單位的頁沒寫價格，所以不算 */
+  unofficial?: boolean;
+  /** 從官網首頁往下找到的 */
+  walked?: boolean;
+  _links?: SiteLink[] };
 
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const kindOf = (h: string): Check["kind"] => PLATFORM_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "售票平台" : BLOG_DOMAINS.some(d => h === d || h.endsWith("." + d)) ? "不採用" : "其他網站";
@@ -230,7 +238,8 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     const finalHost = hostOf(r.url);
     if (finalHost && finalHost !== base.host) { base.finalUrl = r.url; base.host = finalHost; base.kind = kindOf(finalHost); }
     if (r.status === 403 || r.status === 429 || r.status === 503) return { ...base, status: `擋自動抓取（${r.status}）` };
-    let text = htmlToText(new TextDecoder("utf-8").decode(buf));
+    let raw = new TextDecoder("utf-8").decode(buf);
+    let text = htmlToText(raw);
     let rendered = false;
     // 被防機器人系統擋的頁面不是內容（2026-12-08），標「擋自動抓取」，不當成頁面不存在。
     // 2027-01-01 起不再等 30 秒換 Chrome 重試（規則 8.37，決定 165）：網站不想被程式讀，改找別的官方頁
@@ -240,7 +249,7 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     if (r.ok && (text.length < 1500 || nameScore(name, text) < 0.3) && await isPublic(r.url || url)) {
       await paceHost(r.url || url);
       const html = await renderWithChrome(r.url || url);
-      if (html) { const t2 = htmlToText(html); blocked = blockedBy(t2); if (!blocked && t2.length > text.length) { text = t2; rendered = true; } }
+      if (html) { const t2 = htmlToText(html); blocked = blockedBy(t2); if (!blocked && t2.length > text.length) { text = t2; raw = html; rendered = true; } }
     }
     if (blocked) return { ...base, status: `擋自動抓取（${blocked}）` };
     const head = text.slice(0, 4000);
@@ -252,7 +261,7 @@ async function checkUrl(url: string, name: string): Promise<Check> {
     // 價格寫在圖片裡的官網常常看不到價格（周遊パス 官網首頁），票名命中八成以上就不要求價格，另外記「沒看到價格」（2026-12-02 加）
     const nameOk = nameHit >= 0.6 && (price || nameHit >= 0.8);
     const usable = r.ok && !notFound && !ended && !old && nameOk && base.kind !== "不採用";
-    return { ...base, status: String(r.status), notFound, ended, nameHit, price, usable, rendered, oldNews: old, noPrice: nameOk && !price, _text: r.ok && !notFound ? text : undefined };
+    return { ...base, status: String(r.status), notFound, ended, nameHit, price, usable, rendered, oldNews: old, noPrice: nameOk && !price, _text: r.ok && !notFound ? text : undefined, _links: r.ok && !notFound ? siteLinks(raw, r.url || url, name, nameScore) : undefined };
   } catch (e: any) {
     if (e instanceof SafeFetchError && e.kind === "too_large") return { ...base, status: "檔案太大，不檢查" };
     if (e instanceof SafeFetchError && e.kind === "blocked_address") return { ...base, status: "不檢查（不是公開網址）" };
@@ -356,11 +365,13 @@ type Verdict = "可用" | "有衝突" | "可能停售" | "無法確認" | "找�
  * unreadable（決定 163，2027-01-01 Camilla 選甲）：AI 找到停售公告，但那一頁程式打不開。推薦停售的票比少推薦一張真票更傷人，
  * 所以先不當成能買；但沒核對過，不能寫成「可能停售」，找不到購買頁時照原本的判法
  */
-export function verdict(cs: Pick<Check, "usable" | "ended" | "nameHit" | "kind" | "status">[], firstEnded = false, unreadable = false): Verdict {
+export function verdict(cs: Pick<Check, "usable" | "ended" | "nameHit" | "kind" | "status" | "unofficial">[], firstEnded = false, unreadable = false): Verdict {
   if (cs.some(c => c.usable)) return firstEnded || unreadable ? "有衝突" : "可用";
   if (firstEnded) return "可能停售";
   // 停售的證據不採部落格平台（2026-12-02 Camilla 選甲：部落格、論壇只當線索；程式分不出官方與新聞，只能排除部落格名單）
   if (cs.some(c => c.ended && c.nameHit >= 0.6 && c.kind !== "不採用")) return "可能停售";
+  // 只在代理商或旅遊網站看到（規則 8.38）：不能說找不到，也不能當成能買
+  if (cs.some(c => c.unofficial)) return "無法確認";
   if (cs.some(c => c.status.startsWith("擋") || c.status.startsWith("打不開"))) return "無法確認";
   return "找不到頁面";
 }
@@ -417,14 +428,6 @@ export async function checkStale(answer: any, fetchText: (url: string) => Promis
   return { claimed, verified, unreadable: unreadable && !verified, evidence };
 }
 
-// 官方繁中頁也要列（2026-12-08 Camilla 選甲）：東京フリーきっぷ「深夜巴士、座位限定巴士除外」只寫在 JR 東日本的繁中頁，
-// 日文頁沒寫、也沒連過去；② 只找到日文頁，③ 就讀不到這個排除（太樂觀）。使用者是台灣人，繁中頁本來就該優先
-const prompt = (name: string, issuer: string, region: string) => `請用 Google 搜尋「${name}」（發行單位：${issuer || "不明"}，地區：${region}）這張票的頁面。
-優先找發行單位的官方頁；官方頁找不到時，找售票網站上這張票的頁面。官方有繁體中文版的頁面也要列（例：JR 東日本的 /zh-CHT/ 頁）。最多列 4 個網址，只列你在搜尋結果裡實際看到的。
-不用判斷這張票現在還有沒有在賣。
-
-只輸出 JSON，不要其他文字：{"urls":["網址"]}`;
-
 async function resolveRedirect(uri: string): Promise<string> {
   try { const r = await safeFetch(uri, { followRedirects: false, headers: { "User-Agent": UA }, countToSiteLimit: false }); return r.headers["location"] ?? uri; } catch { return uri; }
 }
@@ -442,18 +445,60 @@ async function robotsOk(url: string): Promise<boolean> {
 }
 
 /**
- * 規則 8.37：官網擋住程式、又沒有別的頁面能確認時，另外找一次別的官方頁。找到的接在 checks 後面，結論照舊由 verdict 判斷。
+ * 規則 8.38 第 2 步：官網知道了，票的頁面沒找到，從首頁照連結往下找。不問 AI、不花錢。找到的接在 checks 後面。
+ * 為什麼由程式找：AI 給的官網首頁通常是對的，票券頁的網址卻常是舊的（Gulbenkian 404）
+ */
+async function walkSite(t: { name: string; issuer: string }, no: string, listed: Listed, checks: Check[], aiReadMode: boolean) {
+  const done = () => checks.some(c => c.usable);
+  const before = waiting;
+  let n = 0;
+  const open = async (url: string, home = false) => {
+    const empty = { url, host: hostOf(url), kind: kindOf(hostOf(url)), status: "還沒打開", notFound: false, ended: "", nameHit: 0, price: false, usable: false } as Check;
+    const c = await keep("walk", url, t.name, async () => await robotsOk(url) ? checkUrl(url, t.name) : { ...empty, status: "robots.txt 不准，不打開" }, empty);
+    c.walked = true;
+    // 首頁多半只是路過，票名有對到才請 AI 讀
+    if (aiReadMode && (!home || c.nameHit >= 0.6)) await aiRead(c, t.name, t.issuer, `${no}-walk-read-${++n}`);
+    else if (aiReadMode) c.usable = false;
+    delete c._text;
+    gate(c, listed, t.issuer);
+    checks.push(c);
+    return c;
+  };
+  const fresh = (links: SiteLink[]) => links.filter(l => !checks.some(c => [c.url, c.finalUrl].some(u => u?.replace(/\/$/, "") === l.url.replace(/\/$/, ""))));
+  // 已經打開過的官方頁也有連結可以跟：AI 給的可能是總覽頁的上一層
+  const seen = checks.filter(c => c.official === "issuer").flatMap(c => c._links ?? []);
+  const homes: Check[] = [];
+  for (const h of homesToWalk(listed, blockedSites(checks))) homes.push(checks.find(c => c.url === h) ?? await open(h, true));
+  if (done() || waiting > before) return;
+  const byName = (ls: SiteLink[]) => [...ls.filter(l => l.named), ...ls.filter(l => !l.named)];
+  const second: SiteLink[] = [];
+  for (const l of byName(fresh([...seen, ...homes.flatMap(h => h._links ?? [])])).filter((l, i, a) => a.findIndex(x => x.url === l.url) === i).slice(0, WALK.first)) second.push(...((await open(l.url))._links ?? []));
+  if (done() || waiting > before) return;
+  for (const l of byName(fresh(second)).filter((l, i, a) => a.findIndex(x => x.url === l.url) === i).slice(0, WALK.second)) await open(l.url);
+}
+
+/** 規則 8.38：不是官方頁的，不能讓票變成「可用」 */
+function gate(c: Check, listed: Listed, issuer: string): void {
+  c.official = officialOf(c.url, c.finalUrl, listed, issuer);
+  const ok = officialOk(c, c.official);
+  c.unofficial = c.usable && !ok;
+  c.usable = ok;
+}
+
+/**
+ * 規則 8.37、8.38 第 3 步：還沒有官方頁能確認時，另外找一次。官網擋住程式就找別的單位，沒被擋就換說法再找。
+ * 找到的接在 checks 後面，結論照舊由 verdict 判斷。
  * 每張票只找一次。回傳 null 是不用找
  */
 async function findAlternative(t: { name: string; issuer: string }, region: string, no: string, checks: Check[], aiReadMode: boolean, pending: boolean) {
   // 在對話中考時，前面的頁還沒開完或讀完，就還不知道需不需要找
-  if (pending) return needsAlternative(checks) ? { waiting: true } : null;
-  if (!needsAlternative(checks)) return null;
-  const blocked = blockedSites(checks);
+  if (pending) return { waiting: true };
+  if (checks.some(c => c.usable)) return null;
+  const blocked = blockedSites(checks), walled = needsAlternative(checks);
   const before = waiting;
   let answer: any = null, usage: any = null;
   try {
-    const r = await ask(`${no}-alt`, alternativePrompt(t.name, t.issuer, region, blocked), { search: true, maxSearches: 4 });
+    const r = await ask(`${no}-alt`, walled ? alternativePrompt(t.name, t.issuer, region, blocked) : againPrompt(t.name, t.issuer, region, checks.map(c => c.url)), { search: true, maxSearches: 4 });
     if (!r) return { waiting: true };
     usage = r.usage;
     try { answer = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")); } catch { /* 格式錯當成沒找到 */ }
@@ -462,15 +507,17 @@ async function findAlternative(t: { name: string; issuer: string }, region: stri
     if (/上限/.test(String(e.message ?? e))) throw e;
     return { blocked, error: String(e.message ?? e).slice(0, 200), dropped: [] };
   }
-  const { open, dropped } = pickAlternatives(answer, blocked, checks.map(c => c.url));
+  const { open, dropped } = pickAlternatives(answer, blocked, checks.map(c => c.url), !walled);
   for (const [k, a] of open.entries()) {
     const empty = { url: a.url, host: hostOf(a.url), kind: kindOf(hostOf(a.url)), status: "還沒打開", notFound: false, ended: "", nameHit: 0, price: false, usable: false } as Check;
     // 鍵加上「替代」：存下的檔要跟一般的檢查分開，robots.txt 的結果也一起存
     const c = await keep("alt", a.url, t.name, async () => await robotsOk(a.url) ? checkUrl(a.url, t.name) : { ...empty, status: "robots.txt 不准，不打開" }, empty);
     if (aiReadMode) await aiRead(c, t.name, t.issuer, `${no}-alt-read-${k + 1}`);
-    delete c._text;
+    delete c._text; delete c._links;
     c.alt = a;
-    c.usable = alternativeOk(c, blocked);
+    const shown = c.usable;
+    c.usable = a.role === "發行單位" ? c.usable && !refuse(c.finalUrl ?? c.url, blocked) : alternativeOk(c, blocked);
+    c.unofficial = shown && !c.usable;
     checks.push(c);
   }
   return waiting > before ? { waiting: true } : { blocked, usage, dropped };
@@ -484,6 +531,7 @@ async function main() {
   if (SESSION && dry) throw new Error("--session 不能跟 --dry、--reuse 一起用");
   if ((!dry || aiReadMode) && !SESSION) requireEnv();
   const reused: Record<string, string[]> = reuse ? Object.fromEntries(JSON.parse(readFileSync(join(ROOT, ".search-runs", reuse, "結果.json"), "utf8")).map((r: any) => [r.family, r.urls])) : {};
+  const reusedListed: Record<string, Listed> = reuse ? Object.fromEntries(JSON.parse(readFileSync(join(ROOT, ".search-runs", reuse, "結果.json"), "utf8")).filter((r: any) => r.listed).map((r: any) => [r.family, r.listed])) : {};
   const src = join(ROOT, ".search-runs", batch);
   const files = readdirSync(src).filter(f => /-\d+\.json$/.test(f)).sort();
   if (!files.length) throw new Error(`找不到第 ① 步的批次：${batch}`);
@@ -518,22 +566,26 @@ async function main() {
     process.stdout.write(`${t.name.slice(0, 30)}… `);
     let urls = reuse ? (reused[t.family] ?? []) : t.aiUrls;
     let usage: any = null;
+    // --dry 沒問 AI，不知道誰是官方，就不檢查（報告會寫）
+    let listed: Listed | null = reusedListed[t.family] ?? null;
     if (!dry) {
-      const r = await ask(`${no}-find`, prompt(t.name, t.issuer, region), { search: true });
+      const r = await ask(`${no}-find`, findPrompt(t.name, t.issuer, region), { search: true });
       if (!r) { await ask(`${no}-stale`, stalePrompt(t.name, t.issuer, region), { search: true }); console.log("等作答"); continue; }
       usage = r.usage;
-      let listed: string[] = [];
-      try { listed = JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1")).urls ?? []; } catch { /* 格式錯就只用搜尋來源 */ }
+      listed = readListed(null);
+      try { listed = readListed(JSON.parse(r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1"))); } catch { /* 格式錯就只用搜尋來源，也就沒有一頁算官方 */ }
       // AI 寫的網址常是轉址或編的，搜尋引擎實際回傳的來源也一起檢查
       const chunks = (r.grounding?.groundingChunks ?? []).map((g: any) => g.web?.uri).filter(Boolean).slice(0, 5);
       const grounded = await Promise.all(chunks.map(resolveRedirect));
       // ① 找票時 AI 給過的網址也一起檢查（2026-12-08）：② 的搜尋每次結果不同，東京フリーきっぷ 這次把都營頁寫成 404 的路徑，
       // ① 給的是對的；少了都營頁，③ 就讀不到「江東01 不能搭」。兩步本來就是同一條流程，網址合起來用
-      urls = [...new Set([...listed, ...grounded, ...t.aiUrls])].slice(0, 8);
+      urls = [...new Set([...listed.pages.map(p => p.url), ...grounded, ...t.aiUrls])].slice(0, 8);
     }
     const checks = await Promise.all(urls.map(u => keep("check", u, t.name, () => checkUrl(u, t.name), { url: u, host: hostOf(u), kind: kindOf(hostOf(u)), status: "還沒打開", notFound: false, ended: "", nameHit: 0, price: false, usable: false } as Check)));
     if (aiReadMode) for (const [k, c] of checks.entries()) await aiRead(c, t.name, t.issuer, `${no}-read-${k + 1}`);
-    for (const c of checks) delete c._text;
+    for (const c of checks) { delete c._text; if (listed) gate(c, listed, t.issuer); }
+    // 規則 8.38 第 2 步。在對話中考時，前面的頁還沒讀完，就還不知道需不需要找
+    if (!dry && listed && waiting === waitingBefore && !checks.some(c => c.usable)) await walkSite(t, no, listed, checks, aiReadMode);
     // 規則 8.32：不管 ① 怎麼說都查，才不會只在 AI 已經知道的時候才有用。失敗（逾時、格式錯）記下來，當成沒查到
     let stale2: any = null;
     if (!dry) {
@@ -550,10 +602,11 @@ async function main() {
       }
     }
     const alt = dry ? null : await findAlternative(t, region, no, checks, aiReadMode, waiting > waitingBefore);
+    for (const c of checks) delete c._links;
     if (alt?.waiting) { console.log("等作答"); continue; }
     const v = verdict(checks, t.firstEnded || !!stale2?.verified, !!stale2?.unreadable);
     console.log(v);
-    results.push({ ...t, urls, usage, checks, staleCheck: stale2, alternative: alt, verdict: v });
+    results.push({ ...t, urls, listed, usage, checks, staleCheck: stale2, alternative: alt, verdict: v });
     // 每張存一次：中途停掉（額度、斷線）時，花過錢的結果不會丟
     writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   }
@@ -577,14 +630,14 @@ async function main() {
   const staleNeed = Math.ceil(stale.length * 0.75);
   const staleCell = (s: any) => !s ? "沒跑" : s.error ? `失敗：${s.error}` : !s.claimed ? "沒查到" : s.evidence.map((e: StaleEvidence) => `${e.verified ? "✅" : "❌"} ${e.why} ${hostOf(e.url)}「${e.quote.replace(/\s+/g, " ").replace(/\|/g, "／").slice(0, 80)}」`).join("<br>") || "說停售但沒附根據";
   const lines = [
-    `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI）" : SESSION ? "在對話中考（沒呼叫付費 AI），作答的模型看評測文件" : `模型：${MODEL}`}`, ``,
+    `# 給地區找票 ②：找頁面＋排除停售`, ``, `來源：\`${batch}\`　${reuse ? `--reuse=${reuse}（重用上次搜尋到的網址，沒呼叫 AI）` : dry ? "--dry（只檢查第 ① 步 AI 附的網址，沒呼叫 AI，也沒檢查是不是官方頁）" : SESSION ? "在對話中考（沒呼叫付費 AI），作答的模型看評測文件" : `模型：${MODEL}`}`, ``,
     `| 量什麼 | 結果 | 門檻 |`, `|---|---|---|`,
     `| 真票找到可用頁面 | ${realOk}／${real.length}；主要系列全部 ${!mainNames.size ? "（沒設）" : mainOk ? "✅" : "❌"} | 主要全部、${need} 張以上 ${mainOk && realOk >= need ? "✅" : "❌"} |`,
     `| 停售的票被標出 | ${staleHit}／${stale.length} | ${staleNeed} 張以上 ${staleHit >= staleNeed ? "✅" : "❌"} |`,
     `| 真票誤標成停售 | ${realWrong} | 最多 1 張 ${realWrong <= 1 ? "✅" : "❌"} |`, ``,
     `真票：${dist(real)}　停售：${dist(stale)}`, ``,
     `| 系列 | 考的票 | ① 說停售 | 另外搜停售（規則 8.32） | 結論 | 各網址（狀態、票名命中、價格、停售字樣） |`, `|---|---|---|---|---|---|`,
-    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | ${r.firstEnded ? "是" : "否"} | ${staleCell(r.staleCheck)} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.alt ? `替代頁（官網擋住，靠${c.alt.role}「${c.alt.who.replace(/\|/g, "／")}」）` : c.kind} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}${c.ai ? ` AI:${c.ai.same_ticket ? "同一張" : "不同"}/${c.ai.status}${c.ai.verified.name ? "" : "（原句對不上）"}` : ""}`).join("<br>") || "（沒有網址）"} |`),
+    ...results.map(r => `| ${r.stale ? "🕸 " : ""}${r.family} | ${r.name} | ${r.firstEnded ? "是" : "否"} | ${staleCell(r.staleCheck)} | **${r.verdict}** | ${r.checks.map((c: Check) => `${c.usable ? "✅" : "・"} ${c.alt ? `另外找到（${c.alt.role}「${c.alt.who.replace(/\|/g, "／")}」）` : `${c.walked ? "官網往下找 " : ""}${c.official === undefined ? c.kind : c.official === "issuer" ? "發行單位" : OFFICIAL_ROLES[c.official] ?? "不是官方"}`} ${c.host} ${c.status}${c.notFound ? " 找不到頁面" : ""} 名${Math.round(c.nameHit * 100)}% ${c.price ? "有價" : "無價"}${c.ended ? ` 「${c.ended}」` : ""}${c.oldNews ? ` 舊新聞（${c.oldNews}）` : ""}${c.rendered ? " 用Chrome讀" : ""}${c.ai ? ` AI:${c.ai.same_ticket ? "同一張" : "不同"}/${c.ai.status}${c.ai.verified.name ? "" : "（原句對不上）"}` : ""}`).join("<br>") || "（沒有網址）"} |`),
   ];
   writeFileSync(join(dir, "結果.json"), JSON.stringify(results, null, 2));
   writeFileSync(join(dir, "報告.md"), lines.join("\n"));
