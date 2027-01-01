@@ -465,16 +465,17 @@ export function dedupeOperators<T extends Operator>(ops: T[]): T[] {
 }
 
 /**
- * 超過上限時怎麼挑（2026-12-16 Camilla 問「怎麼保證前 60 家有包含主要熱門的票」）：原本照清單順序切，
- * 清單是照類別排的，會把纜車、觀光巴士、全國火車通票整類切掉。改成：第 1～4 類（鐵路、交通、機場、觀光局）先挑，
- * 奧地利 10 個主要系列都出自這四類；第 5～8 類各類輪流挑，每類都有名額。熱門的套票另外有售票平台那步兜底。
- * 第 1～4 類自己就超過上限時也輪流挑（2026-12-27）：全國範圍單位多，照順序切會把排最後的觀光局（城市卡）整類切掉
+ * 超過上限時怎麼挑（規則 8.29）：分三批，前一批挑完才輪下一批，同一批裡各類輪流。
+ * 照清單順序切會把排後面的整類切掉（2026-12-16 Camilla 問「怎麼保證前 60 家有包含主要熱門的票」）。
+ * 第 7 類（觀光巴士，旅行社多半也歸在這）排在觀光協會前面：沖繩 30 個觀光協會先佔名額，JTB 輪不到；
+ * 這類通常不到 10 家，提前不會擠掉太多。不用 8 類平均輪流：奧地利會丟掉主要的 Innsbruck Card（觀光局發行）
  */
+const PICK_ORDER = [[1, 2, 3, 7], [4], [5, 6, 8]];
 export function pickOperators<T extends Operator>(ops: T[], maxOps: number): { picked: T[]; dropped: T[] } {
   if (ops.length <= maxOps) return { picked: ops, dropped: [] };
   const byKind = (cs: number[]) => cs.map(c => ops.filter(o => Number(o.category) === c));
   const picked: T[] = [];
-  for (const lists of [byKind([1, 2, 3, 4]), byKind([5, 6, 7, 8])])
+  for (const lists of PICK_ORDER.map(byKind))
     for (let r = 0; picked.length < maxOps && lists.some(l => l.length > r); r++)
       for (const l of lists) if (l[r] && picked.length < maxOps) picked.push(l[r]);
   return { picked, dropped: ops.filter(o => !picked.includes(o)) };
