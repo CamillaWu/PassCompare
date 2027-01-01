@@ -2182,6 +2182,15 @@ console.log("\nv3.46 說明欄只寫給旅客看［規則 8.24］");
   check("製作筆記不送到旅客的瀏覽器", leaked === 0, `${leaked} 張帶著`);
 }
 
+// Camilla 批 20 段須知時卡住的就是這三種（決定 154）。寫得好不好懂要靠人抽看，這裡只守「提示詞還有交代」
+console.log("\n購買須知要看得懂、知道怎麼做：提示詞要交代三件事［規則 8.25］");
+{
+  const prompt = buildTermsPrompt({ name: "Test Pass", focus: "", files: [], fetched_at: "2026-12-31T00:00:00Z" });
+  check("行話、代號要用中文說明拿來做什麼，檔案沒寫不能猜", /行話、代號後面用中文說明拿來做什麼，檔案有寫才說明，不要猜/.test(prompt));
+  check("沒講定的事要寫清楚哪裡沒講定，再告訴旅客怎麼做", /檔案沒講定：寫清楚是哪裡沒講定，再告訴旅客怎麼做/.test(prompt));
+  check("不同買法、不同身分的期限分開寫", /不同買法、不同身分的，分開寫/.test(prompt));
+}
+
 console.log("\nv3.4 購買管道、提醒標籤［規則 5.12, 5.13］");
 {
   const data = seoulDsp24();
