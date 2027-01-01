@@ -35,9 +35,55 @@ export function amountsIn(line: string): number[] {
   return [...out];
 }
 
+const NUM_ONLY = /^\d{1,3}(?:[,.'’ ]\d{3})+(?:[.,]\d{1,2})?(?:[.,]?[-–—]+)?$|^\d+(?:[.,]\d{1,2})?(?:[.,]?[-–—]+)?$/;
+const CUR_ONLY = new RegExp(`^[（(]?(?:${CUR})[)）]?$`, "i");
+const HAS_CUR = new RegExp(CUR, "i");
+
+/**
+ * 規則 8.3.7：數字自己一行的票價（2027-01-01 Camilla 選「讓程式看懂更多官網票價」）。
+ * 為什麼：表格把「15,000」和「yen」放在兩格（JR 九州、JR 西日本、近鐵），或幣別只寫在表頭（瑞士通票 Price in CHF），
+ * 一行一行看就認不出是票價，改價不會通知。
+ *  - pairs：數字的上一行或下一行只有幣別，合成一句
+ *  - values：數字剛好是我們存的票價。只認 100 以上、頁面上有寫幣別的：小數字（3 天、24 小時）太容易碰巧一樣；
+ *    1900～2100 沒有千分位的當年份，不認
+ */
+export function barePrices(text: string, prices: number[]): { pairs: string[]; values: number[] } {
+  if (!HAS_CUR.test(text)) return { pairs: [], values: [] };
+  const ls = text.normalize("NFKC").split("\n").map(l => l.trim());
+  const want = new Set(prices.filter(p => p >= 100));
+  const pairs = new Set<string>(), values = new Set<number>();
+  ls.forEach((l, i) => {
+    if (!NUM_ONLY.test(l)) return;
+    const unit = [ls[i + 1], ls[i - 1]].find(x => x && CUR_ONLY.test(x));
+    if (unit) { pairs.add(`${l} ${unit.replace(/[()（）]/g, "")}`); return; }
+    const n = toNumber(l.replace(/[.,]?[-–—]+$/, ""));
+    if (want.has(n) && !(n >= 1900 && n <= 2100 && /^\d{4}$/.test(l))) values.add(n);
+  });
+  return { pairs: [...pairs].sort(), values: [...values].sort((a, b) => a - b) };
+}
+
+const ANY_NUM = /\d{1,3}(?:[,.'’ ]\d{3})+(?![\d])|\d+(?:[.,]\d{1,2})?(?!\d)/g;
+
+/**
+ * 規則 8.3.8：替代頁上，我們存的每個票價各出現幾次。只留數字和次數，不留那一頁的文字。
+ * 100 以上的整頁找（頁面要有寫幣別，像年份的不算）；100 以下只認跟幣別寫在一起的，「24 小時」才不會被當成 24 元
+ */
+export function priceCounts(text: string, prices: number[]): Map<number, number> {
+  const out = new Map(prices.map(p => [p, 0]));
+  const t = text.normalize("NFKC");
+  if (!HAS_CUR.test(t)) return out;
+  const add = (n: number) => { if (out.has(n)) out.set(n, out.get(n)! + 1); };
+  for (const l of t.split("\n")) {
+    for (const m of l.matchAll(ANY_NUM)) { const n = toNumber(m[0]); if (n >= 100 && !(n >= 1900 && n <= 2100 && /^\d{4}$/.test(m[0]))) add(n); }
+    for (const n of amountsIn(l)) if (n < 100) add(n);
+  }
+  for (const pair of barePrices(t, []).pairs) for (const n of amountsIn(pair)) if (n < 100) add(n);
+  return out;
+}
+
 /** 這頁拿來比對的句子裡，看得到哪幾張票的票價。只看比對用的句子：沒拿來比的地方就算有票價，改了也不會通知 */
-export function passesWithPrice(lines: string[], passes: { passId: string; prices?: number[] }[]): string[] {
-  const seen = new Set(lines.flatMap(amountsIn));
+export function passesWithPrice(lines: string[], passes: { passId: string; prices?: number[] }[], bare: number[] = []): string[] {
+  const seen = new Set([...lines.flatMap(amountsIn), ...bare]);
   return passes.filter(p => p.prices?.some(x => seen.has(x))).map(p => p.passId);
 }
 

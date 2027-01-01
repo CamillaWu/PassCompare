@@ -14,7 +14,7 @@
  *   npm run extract:pipeline -- approve hakodate   讀確認清單的勾選，組成通票，寫進 lib/mock/extracted/
  */
 import { finalOf, isMonthRule } from "./decide";
-import { publishTolerates } from "./tolerate";
+import { publishTolerates, UNCLEAR_REASON } from "./tolerate";
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { ROOT, VAULT, MODEL, TICKETS, readTicket, requireEnv, toPass, fileParts, callAI, checkChannelUrls } from "./lib";
@@ -43,6 +43,9 @@ const GOCITY_HK_CAP_PRICES: Record<string, number> = {
 // The London Pass 景點的單買成人價（londonpass.com 景點頁「gate price」，2026-12-10 存的原文），扣 credits 上限用（契約 v3.20 capPrice）。
 // 官網：進場時扣「the standard gate price of the attraction」，所以用業者標的單買價，不用本站門票價
 const LONDON_PASS_CAP_PRICES: Record<string, number> = {"The London Eye":39,"Tower of London":38,"St Paul’s Cathedral":27,"Tower Bridge":18,"Windsor Castle":36,"The View from The Shard":32,"City Cruises 24 Hour Thames River Pass":24.95,"2-Day Big Bus Hop-On Hop-Off Tour":55.99,"Westminster Abbey":32,"Moco Museum London – Ticket with Exclusive Gift Bag":36.95,"The Christmas Markets Tour with Festive Bites":59,"Madame Tussauds London":39,"English Breakfast at Bill's Soho":17.78,"Kensington Palace":16,"See Over 30 Top London Sights with Fun Local Guide":47,"Bath Christmas Market Day Trip":79,"Afternoon Tea at Huffkins Oxford Street":32.5,"Stonehenge Half Day Tour":59,"Changing of the Guard Walking Tour":14,"Up at The O2":54,"London Cable Car: Soar Over the Thames":13.5,"Christmas Lights Bike Tour":44.95,"HMS Belfast":26.8,"Bites & Drinks at Burger & Lobster Restaurant Oxford Circus":25,"Frameless – Immersive Art Experience":31.07,"Traditional English Scone Making and Tea Workshop":35,"F1® DRIVE - London":35,"2.5 GB Mobile Data":6.51,"Arsenal Stadium Tour":32,"The Fun Tour: Sightseeing with Live Theatre, Comedy & Music":49,"Christmas Lights Walking Tour":14,"Steak & Ale Pie with Beer at a Waterside Pub - The Moby Dick":20,"Cutty Sark":22,"A Gin Tasting Journey Through Maritime Greenwich":26,"Classic Afternoon Sweet Treats at Bill’s Greenwich":8.43,"Jack The Ripper Walking Tour":14,"Fuller’s Brewery Tour & Beer Tasting":28,"London Zoo":38.6,"Pick & Cheese Conveyor Belt Cheese Experience in Camden":29,"Hampton Court Palace":35,"Timeless British Sweets & Tea at Henry's Kitchen (Hampton Court)":11,"The Chimney Lift at Battersea Power Station":21.5,"Household Cavalry Museum":11,"The Chocolate Cocktail Club":11,"Soho Comedy Factory":14,"Chelsea FC Stadium & Museum Tour":34,"Fish and Chips Lunch at The Seashell of Lisson Grove, Marylebone":25,"Sipsmith Gin Distillery Tour and Tutored Tasting":25,"Bicester Village Shopping Express Coach":45,"London Transport Museum":27,"Museum of Illusions London":29,"Tottenham Hotspur Stadium tour":32.3,"Royal Albert Hall Tour":19,"Royal Botanic Gardens, Kew":17,"The Paddington Bear(™) Experience":34,"Shakespeare's Globe Theatre Tour":28,"Wembley Stadium Tour":28,"British Museum Express Tour with English-Speaking Guide":18,"London Craft Beer Tour of the Bermondsey Beer Mile":14,"Street Art Walking Tour of London":14,"The Dilly Health Club Day Pass - Swimming Pool, Gym and Steam Room Usage":26,"Churchill & World War 2 Walking Tour":14,"Blenheim Palace Day Trip with Admission":69,"Brick Lane Indian Curry at The Standard Restaurant":25,"Afternoon tea at Clarence Brasserie & Tea Room (Windsor)":20,"Twist Museum London":24.5,"Activate Oxford Street":32.45,"Flip Out Canary Wharf 2-Hour Experience":16.95,"American History in London Walking Tour":14,"Natural History Museum souvenir guidebook":6,"Harry Potter Walking Tour":17,"Imperial War Museum London with Souvenir Guidebook":6,"The Painted Hall at the Old Royal Naval College Greenwich":19,"Lunch at Hard Rock Cafe London (Old Park Lane)":27.56,"London Bicycle Tour":49.95,"Crazy Golf – Swingers West End":12,"Wicked The Musical":45,"London Food Tour of Soho & Covent Garden":14,"Notting Hill and Kensington Garden Walk with Royal Cream Tea":59,"Historic Pub Tour of London":14,"The Postal Museum":20.5,"The Monument to the Great Fire of London":7,"The Guards Museum":11,"West End Unlocked: Shortcuts, Secrets and Sweet Treats":59,"Royal Museums Greenwich - Complimentary Souvenir Guide":6,"The Courtauld Gallery":12,"Camden Walking Tour":14,"Apsley House":10.79,"The Dare Skywalk":40.8,"Wellington Arch":6.88,"Florence Nightingale Museum":12,"Beatles Walking Tour of Marylebone & Abbey Road":17,"London Bicycle Hire":8,"LEGOLAND® Windsor Resort":45,"QUEENS Skate Dine Bowl":16.75,"Ramses and the Pharaohs' Gold: The Exhibition":32.05,"Solve a Mystery: the Murder at Trafalgar Square":34,"Highlights of Royal London Bike Tour":42,"Secrets of London Bike Tour: Thames, Tower Bridge & Market":45,"Golden Hinde":6,"Cartoon Museum":12,"Chessington World of Adventures Resort":34,"Museum of Brands":14,"Solve A Mystery: the Murder at Buckingham Palace":34,"Watch a 3D Movie in IMAX Cinema, Science Museum":14,"Royal Pavilion, Brighton":21.5,"Brighton Museum & Art Gallery":10.5,"The Kia Oval Tour":22,"London Stadium Tour":27,"Guildhall Art Gallery - Complimentary Guidebook":9.95,"The Royal Mews, Buckingham Palace":18,"Royal Observatory Greenwich & Prime Meridian":24,"Jason’s Original Little Venice Canal Boat Trip":19,"Wernher Collection at Ranger’s House":12.32,"Windsor Hop-on Hop-off Bus Tour":20};
+/** Barcelona Card 與 Essential 7 張共用的效期決定 */
+const BCN_2027 = "2026-12-10 Camilla 選甲：卡片用到當年年底，2027 年價格公布才更新；2027-01-01 官網已換新價，條款照舊寫「用到當年年底」";
+
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
   /** 通票賣的貨幣，跟地區貨幣不同才填（v3.25，決定 61）：例 Klook Pass 澳門用港幣標價，澳門地區是澳門幣 */
   currency?: string;
@@ -72,6 +75,19 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
    * 每張重讀只是花錢得到一樣的規則。價格與效期照官網價格表手抄（原文存 vault 3 Resources/PDFs/【F8 瑞士】*）
    */
   variantOf?: { key: string; price: number; validity: { type: string; days: number; withinDays?: number } };
+  /**
+   * 官網只改了價格、條款一字沒變（2027-01-01 加，Camilla 選「先修兩種過期票價」）。
+   * 為什麼不重讀：規則都一樣，重讀只是花錢得到同一份；也不能手改 extracted/，下次 publish 會蓋回舊價。
+   * 只有把今天的頁面跟存下的原文從頭對過、確定只差價格，才可以用。checkedAt 會寫成資料的查詢日期
+   */
+  priceUpdate?: {
+    price?: number; checkedAt: string; note: string;
+    /**
+     * 新價不是從條款那頁看到的（2027-01-01，維也納）：把看到價格的那頁加進來源，條款那頁的查詢日期不動。
+     * 為什麼：條款頁的網站不准程式讀，寫成「今天查過」就是假的；加進來源後，每天比對也會盯這一頁
+     */
+    source?: { id: string; name: string; url: string };
+  };
   /**
    * 條款沒寫清楚效期、由 Camilla 決定怎麼算（2026-12-09，少女峰區域票選甲：當連續 N 天）。
    * 為什麼：官網只寫「3 to 8 days」，沒寫連續或任選；連續比任選限制多，猜錯只會低估這張票，不會推薦錯。
@@ -130,12 +146,15 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     summary: "指定使用日當天：河童號札幌⇄定山溪來回各一班（要預約）、じょうてつバス全線、溫泉日歸入浴 6 家選 1 家。" },
   // 2026-12-08：奧地利通票（Camilla 選甲＝AI 讀官方條款）。維也納 48／72 小時票 2026 起停售，所以只有 24 小時和 7 天
   wien_24h: { file: "wien-24h.ts", exportName: "WIEN_24H", id: "pass_TRN_VIE_24H", cities: ["維也納"],
+    priceUpdate: { price: 10.1, checkedAt: "2027-01-01T09:40:00Z", source: { id: "wien_info_fares", name: "維也納觀光局：大眾運輸票價", url: "https://www.wien.info/en/travel-info/transport/tickets-361374" }, note: "2027-01-01 起的新價（舊價 9.7）。數位版價格取自 meinbezirk.at 兩篇報導，紙本 10.60 與 wien.info 一致；Wiener Linien 條款不准程式存內容，不從它那裡抓" },
     allLinesOperators: ["Wiener Linien"],
     groupName: "Wiener Linien", passName: "24 Stunden WIEN（數位票）", summary: "維也納核心區所有大眾運輸（含 ÖBB 市郊火車），開始後 24 小時。" },
   wien_7d: { file: "wien-7d.ts", exportName: "WIEN_7D", id: "pass_TRN_VIE_7D", cities: ["維也納"],
+    priceUpdate: { price: 26.1, checkedAt: "2027-01-01T09:40:00Z", source: { id: "wien_info_fares", name: "維也納觀光局：大眾運輸票價", url: "https://www.wien.info/en/travel-info/transport/tickets-361374" }, note: "2027-01-01 起的新價（舊價 25.2），維也納觀光局 wien.info 2027-01-01 的票價頁寫數位版 €26.10" },
     allLinesOperators: ["Wiener Linien"],
     groupName: "Wiener Linien", passName: "7 Tage WIEN（數位票）", summary: "維也納核心區所有大眾運輸，選定日起 7 天（到第 8 天 00:59）。" },
   vienna_city_card_24h: { file: "vienna-city-card-24h.ts", exportName: "VIENNA_CITY_CARD_24H", id: "pass_TRN_VIE_VCC24", cities: ["維也納"],
+    priceUpdate: { price: 19.9, checkedAt: "2027-01-01T09:40:00Z", source: { id: "wien_info_vcc", name: "維也納觀光局：Vienna City Card 價格", url: "https://www.wien.info/en/travel-info/vienna-card" }, note: "2027-01-01 起的新價（舊價 19），維也納觀光局 wien.info 寫 24h €19.90" },
     allLinesOperators: ["Wiener Linien"],
     groupName: "Vienna City Card", passName: "24h", summary: "維也納核心區大眾運輸 24 小時，加上 200 多家合作店家的出示折扣（不是免費入場）。" },
   // 薩爾斯堡卡分淡旺季價：AI 只讀旺季價（4/1–10/31），淡季價讀完後照官網價格頁手寫成依日期的價格表（契約 v3.12）
@@ -411,24 +430,41 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   kz_toyama_tram_bus: { file: "toyama-tram-bus-1day.ts", exportName: "TOYAMA_TRAM_BUS_1DAY", id: "pass_TRN_KNZ_TOYTB1", cities: ["富山"], category: "transport",
     groupName: "富山市電 1 日券", passName: "市電＋巴士", summary: "富山市電、富山港線、地鐵電鐵富山～南富山當天不限次數；路線巴士的範圍只有地圖（不算錢）。" },
   bcn_card_48h: { file: "barcelona-card-48h.ts", exportName: "BARCELONA_CARD_48H", id: "pass_ATT_BCN_BC48", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
-    groupName: "Barcelona Card（含交通）", passName: "48 小時（2 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 2 個日曆天。目前只賣到 2026-12-31。" },
+    priceUpdate: { price: 41, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 39），其他條款跟 2026-12-09 存的原文一樣" },
+    validityDecided: { value: { type: "calendar_days", days: 2, lastDate: "2027-12-31" }, note: BCN_2027 },
+    groupName: "Barcelona Card（含交通）", passName: "48 小時（2 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 2 個日曆天。要在 2027-12-31 前用完。" },
   bcn_card_72h: { file: "barcelona-card-72h.ts", exportName: "BARCELONA_CARD_72H", id: "pass_ATT_BCN_BC72", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
-    groupName: "Barcelona Card（含交通）", passName: "72 小時（3 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 3 個日曆天。目前只賣到 2026-12-31。" },
+    priceUpdate: { price: 61, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 59），其他條款跟 2026-12-09 存的原文一樣" },
+    validityDecided: { value: { type: "calendar_days", days: 3, lastDate: "2027-12-31" }, note: BCN_2027 },
+    groupName: "Barcelona Card（含交通）", passName: "72 小時（3 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 3 個日曆天。要在 2027-12-31 前用完。" },
   bcn_card_96h: { file: "barcelona-card-96h.ts", exportName: "BARCELONA_CARD_96H", id: "pass_ATT_BCN_BC96", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
-    groupName: "Barcelona Card（含交通）", passName: "96 小時（4 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 4 個日曆天。目前只賣到 2026-12-31。" },
+    priceUpdate: { price: 71, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 69），其他條款跟 2026-12-09 存的原文一樣" },
+    validityDecided: { value: { type: "calendar_days", days: 4, lastDate: "2027-12-31" }, note: BCN_2027 },
+    groupName: "Barcelona Card（含交通）", passName: "96 小時（4 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 4 個日曆天。要在 2027-12-31 前用完。" },
   bcn_card_120h: { file: "barcelona-card-120h.ts", exportName: "BARCELONA_CARD_120H", id: "pass_ATT_BCN_BC120", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
-    groupName: "Barcelona Card（含交通）", passName: "120 小時（5 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 5 個日曆天。目前只賣到 2026-12-31。" },
+    priceUpdate: { price: 81, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 79），其他條款跟 2026-12-09 存的原文一樣" },
+    validityDecided: { value: { type: "calendar_days", days: 5, lastDate: "2027-12-31" }, note: BCN_2027 },
+    groupName: "Barcelona Card（含交通）", passName: "120 小時（5 個日曆天）", summary: "25 處博物館、景點各免費一次（聖家堂、奎爾公園不含），TMB 地鐵公車、電車不限次數，連續 5 個日曆天。要在 2027-12-31 前用完。" },
   bcn_essential_72h: { file: "barcelona-card-essential-72h.ts", exportName: "BARCELONA_CARD_ESSENTIAL_72H", id: "pass_ATT_BCN_BCE72", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
-    groupName: "Barcelona Card Essential（不含交通）", passName: "72 小時（3 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 3 個日曆天。目前只賣到 2026-12-31。" },
+    priceUpdate: { price: 32, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 29），其他條款跟 2026-12-09 存的原文一樣" },
+    validityDecided: { value: { type: "calendar_days", days: 3, lastDate: "2027-12-31" }, note: BCN_2027 },
+    groupName: "Barcelona Card Essential（不含交通）", passName: "72 小時（3 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 3 個日曆天。要在 2027-12-31 前用完。" },
   bcn_essential_96h: { file: "barcelona-card-essential-96h.ts", exportName: "BARCELONA_CARD_ESSENTIAL_96H", id: "pass_ATT_BCN_BCE96", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
-    groupName: "Barcelona Card Essential（不含交通）", passName: "96 小時（4 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 4 個日曆天。目前只賣到 2026-12-31。" },
+    priceUpdate: { price: 35, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（跟舊價一樣），其他條款跟 2026-12-09 存的原文一樣" },
+    validityDecided: { value: { type: "calendar_days", days: 4, lastDate: "2027-12-31" }, note: BCN_2027 },
+    groupName: "Barcelona Card Essential（不含交通）", passName: "96 小時（4 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 4 個日曆天。要在 2027-12-31 前用完。" },
   bcn_essential_120h: { file: "barcelona-card-essential-120h.ts", exportName: "BARCELONA_CARD_ESSENTIAL_120H", id: "pass_ATT_BCN_BCE120", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
-    groupName: "Barcelona Card Essential（不含交通）", passName: "120 小時（5 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 5 個日曆天。目前只賣到 2026-12-31。" },
+    priceUpdate: { price: 45, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（跟舊價一樣），其他條款跟 2026-12-09 存的原文一樣" },
+    validityDecided: { value: { type: "calendar_days", days: 5, lastDate: "2027-12-31" }, note: BCN_2027 },
+    groupName: "Barcelona Card Essential（不含交通）", passName: "120 小時（5 個日曆天）", summary: "同 Barcelona Card 的 25 處博物館、景點各免費一次，不含交通，連續 5 個日曆天。要在 2027-12-31 前用完。" },
   bcn_family_72h: { file: "barcelona-card-family-72h.ts", exportName: "BARCELONA_CARD_FAMILY_72H", id: "pass_ATT_BCN_BCF72", cities: ["巴塞隆納"], category: "attraction",
+    priceUpdate: { price: 114, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 112），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Barcelona Card Family（大人）", passName: "72 小時", summary: "動物園、Tibidabo 遊樂園等 13 處親子景點，交通範圍原文沒寫清楚（不算錢），啟用起 72 小時。" },
   bcn_family_96h: { file: "barcelona-card-family-96h.ts", exportName: "BARCELONA_CARD_FAMILY_96H", id: "pass_ATT_BCN_BCF96", cities: ["巴塞隆納"], category: "attraction",
+    priceUpdate: { price: 124, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 122），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Barcelona Card Family（大人）", passName: "96 小時", summary: "動物園、Tibidabo 遊樂園等 13 處親子景點，交通範圍原文沒寫清楚（不算錢），啟用起 96 小時。" },
   bcn_family_120h: { file: "barcelona-card-family-120h.ts", exportName: "BARCELONA_CARD_FAMILY_120H", id: "pass_ATT_BCN_BCF120", cities: ["巴塞隆納"], category: "attraction",
+    priceUpdate: { price: 142, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（跟舊價一樣），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Barcelona Card Family（大人）", passName: "120 小時", summary: "動物園、Tibidabo 遊樂園等 13 處親子景點，交通範圍原文沒寫清楚（不算錢），啟用起 120 小時。" },
   bcn_articket: { file: "articket-barcelona.ts", exportName: "ARTICKET_BARCELONA", id: "pass_ATT_BCN_ARTICKET", cities: ["巴塞隆納"], category: "attraction", humanConfirmed: ["validity"],
     groupName: "Articket Barcelona", passName: "6 館", summary: "畢卡索美術館、米羅基金會、MNAC 等 6 館各一次，一年內有效；不含交通。" },
@@ -585,18 +621,20 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   swiss_half_fare: { file: "swiss-half-fare-card.ts", exportName: "SWISS_HALF_FARE_CARD", id: "pass_TRN_CHE_HFC", cities: ["蘇黎世", "琉森", "因特拉肯", "策馬特"], category: "transport",
     groupName: "Swiss Half Fare Card", passName: "1 個月", summary: "本身不包任何東西：1 個月內火車、公車、船與多數登山鐵道半價。限瑞士以外的居民。" },
   jtp_3: { file: "jungfrau-travel-pass-3.ts", exportName: "JUNGFRAU_TRAVEL_PASS_3", id: "pass_TRN_CHE_JTP3", cities: ["因特拉肯"], category: "transport",
+    // 新價目 2026-12-13～2027-11-11；4～8 天的價格在下面各自的 variantOf
+    priceUpdate: { price: 220, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2026-12-13 起的新價目（舊價 210），範圍與排除的路線跟 2026-12-09 存的原文一樣" },
     validityDecided: { value: { type: "consecutive_days", days: 3 }, note: "官網沒寫連續或任選，2026-12-09 Camilla 選甲：當連續 3 天（保守）" },
     groupName: "Jungfrau Travel Pass", passName: "3 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 3 天任搭；少女峰頂要另買特價連接票。" },
   jtp_4: { file: "jungfrau-travel-pass-4.ts", exportName: "JUNGFRAU_TRAVEL_PASS_4", id: "pass_TRN_CHE_JTP4", cities: ["因特拉肯"], category: "transport",
-    groupName: "Jungfrau Travel Pass", passName: "4 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 4 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 235, validity: { type: "consecutive_days", days: 4 } } },
+    groupName: "Jungfrau Travel Pass", passName: "4 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 4 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 255, validity: { type: "consecutive_days", days: 4 } } },
   jtp_5: { file: "jungfrau-travel-pass-5.ts", exportName: "JUNGFRAU_TRAVEL_PASS_5", id: "pass_TRN_CHE_JTP5", cities: ["因特拉肯"], category: "transport",
-    groupName: "Jungfrau Travel Pass", passName: "5 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 5 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 270, validity: { type: "consecutive_days", days: 5 } } },
+    groupName: "Jungfrau Travel Pass", passName: "5 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 5 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 280, validity: { type: "consecutive_days", days: 5 } } },
   jtp_6: { file: "jungfrau-travel-pass-6.ts", exportName: "JUNGFRAU_TRAVEL_PASS_6", id: "pass_TRN_CHE_JTP6", cities: ["因特拉肯"], category: "transport",
-    groupName: "Jungfrau Travel Pass", passName: "6 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 6 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 290, validity: { type: "consecutive_days", days: 6 } } },
+    groupName: "Jungfrau Travel Pass", passName: "6 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 6 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 305, validity: { type: "consecutive_days", days: 6 } } },
   jtp_7: { file: "jungfrau-travel-pass-7.ts", exportName: "JUNGFRAU_TRAVEL_PASS_7", id: "pass_TRN_CHE_JTP7", cities: ["因特拉肯"], category: "transport",
-    groupName: "Jungfrau Travel Pass", passName: "7 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 7 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 310, validity: { type: "consecutive_days", days: 7 } } },
+    groupName: "Jungfrau Travel Pass", passName: "7 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 7 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 330, validity: { type: "consecutive_days", days: 7 } } },
   jtp_8: { file: "jungfrau-travel-pass-8.ts", exportName: "JUNGFRAU_TRAVEL_PASS_8", id: "pass_TRN_CHE_JTP8", cities: ["因特拉肯"], category: "transport",
-    groupName: "Jungfrau Travel Pass", passName: "8 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 8 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 330, validity: { type: "consecutive_days", days: 8 } } },
+    groupName: "Jungfrau Travel Pass", passName: "8 天", summary: "少女峰地區火車、First、Harder Kulm、Schynige Platte、圖恩湖與布里恩茨湖船連續 8 天任搭；少女峰頂要另買特價連接票。", variantOf: { key: "jtp_3", price: 355, validity: { type: "consecutive_days", days: 8 } } },
   bop_3: { file: "berner-oberland-pass-3.ts", exportName: "BERNER_OBERLAND_PASS_3", id: "pass_TRN_CHE_BOP3", cities: ["因特拉肯", "琉森"], category: "transport",
     groupName: "Berner Oberland Pass", passName: "3 天", summary: "伯恩高地火車、公車、湖船與 25 處以上登山鐵道連續 3 天任搭；First、Harder Kulm 半價，少女峰鐵道只有特價（沒寫折多少，不算）。",
     // 官網價格頁寫「Prices are valid until December 31, 2026」，AI 讀成效期，2027 行程 BOP 就不出現。
@@ -731,6 +769,7 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
     groupName: "巴伐利亞城堡管理局", passName: "14 日票", summary: "新天鵝堡、林德霍夫、慕尼黑王宮、寧芬堡等 40 多處城堡各一次，第一次參觀起 14 天；不含高天鵝堡，新天鵝堡網購場次另付預約費。" },
   // Bayern-Ticket：平日 9:00 起、週末假日 0:00 起，都到隔天 3:00（契約 v3.31 第三十二節：12/24、12/31 照平日算，保守）
   muc_bayern_ticket: { file: "bayern-ticket.ts", exportName: "BAYERN_TICKET", id: "pass_RAIL_BAV_BYT", cities: ["慕尼黑", "福森"], region: "巴伐利亞",
+    priceUpdate: { price: 35, checkedAt: "2027-01-01T10:30:00Z", source: { id: "bahnland_bayern", name: "巴伐利亞鐵路公司（邦政府）：Bayern-Ticket 價格", url: "https://bahnland-bayern.de/de/tickets/freizeit-und-tourismus/ticket/bayern-ticket" }, note: "巴伐利亞邦鐵路公司寫 1 人 35 歐、每多 1 人 12 歐（舊價 34、10；BRB、VGN 官網一樣）。DB 官網擋機器人，改看這一頁" },
     groupName: "Bayern-Ticket", passName: "1 人（二等）", summary: "巴伐利亞全州區域火車、市區交通一天無限搭（可到薩爾斯堡車站），平日 9:00 起、到隔天 3:00；不含 ICE、IC。",
     dayBoundary: "03:00",
     hoursOfUse: [
@@ -738,26 +777,32 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
       { evidence: [{ sourceId: "by", quote: "An Wochenenden, Feiertagen (inklusive Mariä Himmelfahrt) sowie am 24. und 31. Dezember von 0 bis 3 Uhr des nächsten Tages." }] },
     ] },
   ber_wc_ab_2d: { file: "berlin-welcomecard-ab-2d.ts", exportName: "BERLIN_WELCOMECARD_AB_2D", id: "pass_TRN_BER_WCAB2", cities: ["柏林"],
+    priceUpdate: { price: 29.6, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 28.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "48 小時（AB 區）", summary: "柏林 AB 區交通無限搭 48 小時；景點只有折扣（不含門票）。" },
   ber_wc_ai_2d: { file: "berlin-welcomecard-all-inclusive-2d.ts", exportName: "BERLIN_WELCOMECARD_AI_2D", id: "pass_ATT_BER_WCAI2", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "48 小時", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）48 小時。" },
   ber_wc_ab_3d: { file: "berlin-welcomecard-ab-3d.ts", exportName: "BERLIN_WELCOMECARD_AB_3D", id: "pass_TRN_BER_WCAB3", cities: ["柏林"],
+    priceUpdate: { price: 42, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 39.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "72 小時（AB 區）", summary: "柏林 AB 區交通無限搭 72 小時；景點只有折扣（不含門票）。" },
   ber_wc_ai_3d: { file: "berlin-welcomecard-all-inclusive-3d.ts", exportName: "BERLIN_WELCOMECARD_AI_3D", id: "pass_ATT_BER_WCAI3", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "72 小時", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）72 小時。" },
   ber_wc_ab_4d: { file: "berlin-welcomecard-ab-4d.ts", exportName: "BERLIN_WELCOMECARD_AB_4D", id: "pass_TRN_BER_WCAB4", cities: ["柏林"],
+    priceUpdate: { price: 52, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 49.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "4 天（AB 區）", summary: "柏林 AB 區交通無限搭 4 天；景點只有折扣（不含門票）。" },
   ber_wc_ai_4d: { file: "berlin-welcomecard-all-inclusive-4d.ts", exportName: "BERLIN_WELCOMECARD_AI_4D", id: "pass_ATT_BER_WCAI4", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "4 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）4 天。" },
   ber_wc_ab_5d: { file: "berlin-welcomecard-ab-5d.ts", exportName: "BERLIN_WELCOMECARD_AB_5D", id: "pass_TRN_BER_WCAB5", cities: ["柏林"],
+    priceUpdate: { price: 61.5, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 53.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "5 天（AB 區）", summary: "柏林 AB 區交通無限搭 5 天；景點只有折扣（不含門票）。" },
   ber_wc_ai_5d: { file: "berlin-welcomecard-all-inclusive-5d.ts", exportName: "BERLIN_WELCOMECARD_AI_5D", id: "pass_ATT_BER_WCAI5", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "5 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）5 天。" },
   ber_wc_ab_6d: { file: "berlin-welcomecard-ab-6d.ts", exportName: "BERLIN_WELCOMECARD_AB_6D", id: "pass_TRN_BER_WCAB6", cities: ["柏林"],
+    priceUpdate: { price: 69.9, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 58.5），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "6 天（AB 區）", summary: "柏林 AB 區交通無限搭 6 天；景點只有折扣（不含門票）。" },
   ber_wc_ai_6d: { file: "berlin-welcomecard-all-inclusive-6d.ts", exportName: "BERLIN_WELCOMECARD_AI_6D", id: "pass_ATT_BER_WCAI6", cities: ["柏林"], category: "attraction",
     groupName: "Berlin WelcomeCard all inclusive", passName: "6 天", summary: "柏林 26 個景點免費（電視塔、DDR 博物館、新博物館等），加 ABC 區交通（含 BER 機場、波茨坦）6 天。" },
   ber_wc_museum_island_72h: { file: "berlin-welcomecard-museum-island.ts", exportName: "BERLIN_WELCOMECARD_MUSEUM_ISLAND", id: "pass_ATT_BER_WCMI", cities: ["柏林"], category: "attraction",
+    priceUpdate: { price: 67.6, checkedAt: "2027-01-01T09:00:00Z", note: "官網 2027-01-01 的原價（舊價 62），其他條款跟 2026-12-09 存的原文一樣" },
     groupName: "Berlin WelcomeCard", passName: "博物館島 72 小時（AB 區）", summary: "博物館島 6 館免費，加柏林 AB 區交通 72 小時。" },
   ber_museum_pass: { file: "museum-pass-berlin.ts", exportName: "MUSEUM_PASS_BERLIN", id: "pass_ATT_BER_MP3", cities: ["柏林"], category: "attraction",
     groupName: "Museum Pass Berlin", passName: "3 天", summary: "柏林 30 多個博物館（博物館島、文化廣場等）連續 3 天免費；不含交通，部分館要先訂時段。" },
@@ -1433,6 +1478,10 @@ function publish(key: string) {
     let action: string;
     if (o) action = o.action;
     else if (u.final === "算進排名") action = "keep";
+    // 對話讀的票：站表只列了一部分、其他檢查都過的規則原樣保留（2026-12-11 的做法）。
+    // 為什麼：有列出來的站確定能搭，引擎對沒列的站本來就只提示「可能再省」。降成不確定，重新產生時整張票的交通會突然不算錢
+    else if (sessionRead && u.field === "rules" && u.value?.certainty === "stated" && u.value?.scope?.incomplete === true
+      && u.reasons.every((r: string) => r.startsWith(UNCLEAR_REASON.incompleteStations))) action = "keep";
     else if (u.field === "rules") action = POSITIVE.includes(u.answer) ? "keep" : "unclear";
     else if (u.field === "exclusions") action = POSITIVE.includes(u.answer) ? "drop" : "keep";
     else action = u.answer === "包含" ? "keep" : "drop";
@@ -1560,6 +1609,17 @@ function publish(key: string) {
 
   const { pass, error } = toPass(src, result);
   if (!pass) throw new Error(`組出來的通票格式不合格：${error}`);
+  // 官網只改價格：換成新價，查詢日期也換成重新對過的那天（同系列的變體跟代表那張同一頁，日期一起換）
+  const updated = OUTPUT[src]?.priceUpdate;
+  if (updated) {
+    if (updated.price) pass.price = updated.price;
+    if (updated.source) pass.sources = [...(pass.sources ?? []), { ...updated.source, tier: "official_other", fetched_at: updated.checkedAt }];
+    else {
+      pass.provenance = { ...pass.provenance, fetched_at: updated.checkedAt };
+      pass.sources = pass.sources?.map(x => x.url === pass.provenance.source_url ? { ...x, fetched_at: updated.checkedAt } : x);
+    }
+    log.push(`售價與查詢日期：${updated.note}`);
+  }
   if (cfg.fee) log.push(`售價 ${pass.price} 加手續費 ${cfg.fee.amount}（${cfg.fee.note}，pipeline 設定）`);
   const final = {
     ...pass, id: cfg.id, ...(cfg.category ? { category: cfg.category } : {}),

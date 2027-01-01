@@ -184,7 +184,7 @@ export interface FingerprintDiff {
 
 /** 句子存成短原文的長度上限：卡片對照用，只存價格句這類短句，不存整頁（倉庫公開＋原文版權） */
 export const SHORT_TEXT = 160;
-export const shortText = (l: string) => { const s = l.replace(/^W:/, ""); return s.length > SHORT_TEXT ? s.slice(0, SHORT_TEXT) + "…" : s; };
+export const shortText = (l: string) => { const s = l.replace(/^[WN]:/, ""); return s.length > SHORT_TEXT ? s.slice(0, SHORT_TEXT) + "…" : s; };
 
 export function diffFingerprint(prev: string[], lines: string[], prevText: Record<string, string> = {}): FingerprintDiff {
   const before = new Set(prev);

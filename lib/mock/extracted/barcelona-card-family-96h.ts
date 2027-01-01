@@ -8,12 +8,13 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 標不確定：業者：Renfe Rodalies｜鐵路｜依範圍判斷（近郊火車；Family 頁沒寫區域，Barce
  *   - 標不確定：業者：（不限）｜鐵路｜車站清單 1 站（不完整）：Montjuïc funicular｜沒寫清楚：原
+ *   - 售價與查詢日期：官網 2027-01-01 的原價（舊價 122），其他條款跟 2026-12-09 存的原文一樣
  */
 export const BARCELONA_CARD_FAMILY_96H: Pass = PassSchema.parse({
   "id": "pass_ATT_BCN_BCF96",
   "name": "96 小時",
   "category": "attraction",
-  "price": 122,
+  "price": 124,
   "validity": {
     "type": "continuous_hours",
     "hours": 96
@@ -478,7 +479,7 @@ export const BARCELONA_CARD_FAMILY_96H: Pass = PassSchema.parse({
   "provenance": {
     "source_name": "Barcelona Card Family｜Turisme de Barcelona 官方商店",
     "source_url": "https://thisisbarcelona.com/tickets/barcelona-card-family",
-    "fetched_at": "2026-12-10T00:00:00Z",
+    "fetched_at": "2027-01-01T09:00:00Z",
     "is_official": true
   },
   "sources": [
@@ -487,7 +488,7 @@ export const BARCELONA_CARD_FAMILY_96H: Pass = PassSchema.parse({
       "tier": "terms",
       "name": "Barcelona Card Family｜Turisme de Barcelona 官方商店",
       "url": "https://thisisbarcelona.com/tickets/barcelona-card-family",
-      "fetched_at": "2026-12-10T00:00:00Z"
+      "fetched_at": "2027-01-01T09:00:00Z"
     },
     {
       "id": "bc",
@@ -507,7 +508,7 @@ export const BARCELONA_CARD_FAMILY_96H: Pass = PassSchema.parse({
   "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。動物園、Tibidabo 遊樂園等 13 處親子景點，交通範圍原文沒寫清楚（不算錢），啟用起 96 小時。",
   "review": {
     "model": "claude-session/sonnet-5.5",
-    "checkedAt": "2026-12-15T19:32:14.274Z",
+    "checkedAt": "2026-12-15T19:34:07.000Z",
     "method": "autocheck+session_read"
   }
 });
