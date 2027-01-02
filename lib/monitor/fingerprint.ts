@@ -146,10 +146,11 @@ const COOKIE_BUTTON = /^(allow all|accept all|reject all|deny all|allow selectio
 const COOKIE_TEXT = /\bcookies?\b|クッキー/i;
 const isCookieLine = (l: string) => COOKIE_BUTTON.test(l) || (COOKIE_TEXT.test(l) && !PRICE_RE.test(l));
 /**
- * 規則 8.3.1：整行是樣式碼的不算，例如「border: 1px solid #000;」「tr th, tr td {」（2027-01-02 Berner Oberland Pass 誤報）。
+ * 規則 8.3.1：整行是樣式碼的不算，例如「border: 1px solid #000;」「tr th, tr td {」（2027-01-02 翡冷翠卡誤報）。
+ * 結尾也認「…」：翡冷翠卡的景點摘要本身混進樣式碼，又被官網截短成「border: 1px solid…」（Camilla 2027-01-02 截圖）。
  * 只認常見的樣式屬性名，有寫價格的一律照留：寧可多問一次，不能漏掉改價
  */
-const CSS_LINE = /^(?:(?:--[\w-]+|-(?:webkit|moz|ms)-[\w-]+|(?:border|margin|padding|background|font|text|line|letter|flex|grid|align|justify|overflow|transition|animation|box|list|max|min|white|word|z)(?:-[a-z-]+)?|color|width|height|display|position|top|left|right|bottom|float|clear|opacity|cursor|content|transform|visibility|vertical-align|gap|fill|stroke)\s*:\s*[^;]+;|.*\{)$/;
+const CSS_LINE = /^(?:(?:--[\w-]+|-(?:webkit|moz|ms)-[\w-]+|(?:border|margin|padding|background|font|text|line|letter|flex|grid|align|justify|overflow|transition|animation|box|list|max|min|white|word|z)(?:-[a-z-]+)?|color|width|height|display|position|top|left|right|bottom|float|clear|opacity|cursor|content|transform|visibility|vertical-align|gap|fill|stroke)\s*:\s*[^;]+(?:;|…|\.\.\.)|.*\{)$/;
 const isCssLine = (l: string) => CSS_LINE.test(l) && !PRICE_RE.test(l);
 /** 規則 8.3.1：標籤的殘渣，例如「0}" aria-label="Reset">Savings」。用來認出 2027-01-02 以前存下、混到程式碼的基準 */
 export const isTagScrap = (l: string) => /[\w:@-]=["']|["']\s*\/?>/.test(l);
@@ -231,7 +232,14 @@ export interface FingerprintDiff {
 
 /** 句子存成短原文的長度上限：卡片對照用，只存價格句這類短句，不存整頁（倉庫公開＋原文版權） */
 export const SHORT_TEXT = 160;
-export const shortText = (l: string) => { const s = l.replace(/^[WN]:/, ""); return s.length > SHORT_TEXT ? s.slice(0, SHORT_TEXT) + "…" : s; };
+export const shortText = (l: string, max = SHORT_TEXT) => { const s = l.replace(/^[WN]:/, ""); return s.length > max ? s.slice(0, max) + "…" : s; };
+/**
+ * 句子很多的頁：前 300 句存 160 字，後面的存 60 字，最多 2,000 句。
+ * 為什麼後面的也要存：以前只存前 300 句，後面少一句時卡片只寫「沒存到原文」，沒辦法判斷（Interrail，Camilla 2027-01-02 回報）。
+ * 60 字夠認出是哪一句，又不會塞爆存放空間
+ */
+export const textsOf = (lines: string[]): Record<string, string> =>
+  Object.fromEntries(lines.slice(0, 2000).map((l, i) => [lineHash(l), shortText(l, i < 300 ? SHORT_TEXT : 60)]));
 
 export function diffFingerprint(prev: string[], lines: string[], prevText: Record<string, string> = {}): FingerprintDiff {
   const before = new Set(prev);
@@ -239,7 +247,7 @@ export function diffFingerprint(prev: string[], lines: string[], prevText: Recor
   const addedAll = [...now].filter(([h]) => !before.has(h)).map(([, l]) => l);
   const removedH = prev.filter(h => !now.has(h));
   return {
-    added: addedAll.slice(0, 5).map(shortText),
+    added: addedAll.slice(0, 5).map(l => shortText(l)),
     addedCount: addedAll.length,
     removedCount: removedH.length,
     removed: removedH.map(h => prevText[h]).filter((t): t is string => !!t).slice(0, 5),

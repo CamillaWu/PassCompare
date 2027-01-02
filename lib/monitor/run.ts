@@ -4,7 +4,7 @@ import { getStore, today, type Store } from "../limits";
 import { barePrices, passesWithPrice, priceCounts } from "./coverage";
 import { monitorTargets, monitorHosts, isAltPage, adHeading, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
-  decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, isBrowserNotice, diffFingerprint,
+  decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, textsOf, urlKey, unwatchableReason, isBrowserNotice, diffFingerprint,
   extractLinks, findNewsLink, isTicketNews, ENDED_RE, wholePageLines, isNoiseLine, isTagScrap,
 } from "./fingerprint";
 
@@ -274,13 +274,13 @@ function readLines(body: Buffer, contentType: string, prices: number[], heading?
 
 function compareLines(a: { url: string; passes: WatchedPass[]; lines: string[]; mode: Mode; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState } {
   const { url, passes, lines, mode, prev, date, via } = a;
-  // 句子太多的頁（整頁模式）只存前 300 句的短原文，免得一頁就塞爆存放空間
-  const t = mode === "pdf" ? undefined : Object.fromEntries(lines.slice(0, 300).map(l => [lineHash(l), shortText(l)]));
+  const t = mode === "pdf" ? undefined : textsOf(lines);
   const state: PageState = { h: lines.map(lineHash), first: prev?.first ?? date, last: date, v: FP_VERSION, t, m: mode };
   if (prev && (prev.v ?? 1) !== FP_VERSION) return { result: { url, passes, status: "same", mode, via, detail: "比對規則更新，重記基準" }, state: { ...state, spa: prev.spa } };
   if (!prev) return { result: { url, passes, status: "baseline", mode, via, detail: `第一次抓，記下 ${lines.length} 句當基準${mode === "whole" ? "（這頁沒有價格，比整頁句子）" : ""}` }, state };
+  // 我們存的時候截短的（結尾「…」）看不到後半句，不能拿來判斷是不是雜訊，照留。
   // 舊指紋裡現在算雜訊的行（例如規則 8.3.1 後來加的評價）先拿掉，不然新規則上線那天會全部變成「少了」
-  const prevH = prev.h.filter(h => { const old = prev.t?.[h]; return old === undefined || !isNoiseLine(old); });
+  const prevH = prev.h.filter(h => { const old = prev.t?.[h]; return old === undefined || old.endsWith("…") || !isNoiseLine(old); });
   const base = new Set(prevH), cur = new Set(state.h);
   const switched = !!prev.m && prev.m !== mode;
   if (!switched && base.size === cur.size && prevH.every(h => cur.has(h))) return { result: { url, passes, status: "same", mode, via }, state };
