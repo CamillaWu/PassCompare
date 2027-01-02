@@ -4562,8 +4562,8 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     check("貝倫塔、里斯本機場、佩納宮、卡斯卡伊斯都歸到里斯本",
       [{ lat: 38.6916, lng: -9.216 }, { lat: 38.7742, lng: -9.1342 }, { lat: 38.7876, lng: -9.3906 }, { lat: 38.697, lng: -9.4215 }].every(p => findRegion(p)?.key === "lisbon"));
     check("21 張通票都標 autocheck+session_read", l.passes.length === 21 && l.passes.every(p => p.review?.method === "autocheck+session_read"), String(l.passes.length));
-    check("24 小時票 €7.55／10.80／11.85、Lisboa Card €31／51／62、Royal Heritage €49、Pena Trail €45（2027 年價）",
-      [["_24CM", 7.55], ["_24CMT", 10.8], ["_24CMCP", 11.85], ["_LC24", 31], ["_LC48", 51], ["_LC72", 62], ["_FSRH", 49], ["_PTRAIL", 45]].every(([k, pr]) => l.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(l.passes.map(p => [p.id, p.price])));
+    check("24 小時票 €7.55／10.80／11.85、Lisboa Card €31／51／62、Royal Heritage €49、Pena Trail €45、Bairro dos Museus €15、MobiCascais €2（2027 年價）",
+      [["_24CM", 7.55], ["_24CMT", 10.8], ["_24CMCP", 11.85], ["_LC24", 31], ["_LC48", 51], ["_LC72", 62], ["_FSRH", 49], ["_PTRAIL", 45], ["_BAIRRO", 15], ["_MOBICASCAIS", 2]].every(([k, pr]) => l.passes.some(p => p.id.endsWith(String(k)) && p.price === pr)), JSON.stringify(l.passes.map(p => [p.id, p.price])));
     // 同一處在 Lisboa Card 清單、Feel Sintra、觀光局組合票的英文寫法都不同，三種都要對得到
     const terms: [string, string][] = [["Jerónimos Monastery", "tkt_JERONIMOS"], ["Saint George Castle", "tkt_SAO_JORGE"], ["Pena National Palace and Park", "tkt_PENA"], ["National Palace of Pena", "tkt_PENA"], ["Pena Park", "tkt_PENA_PARK"],
       ["Interpretive Center of the History of Codfish", "tkt_BACALHAU"], ["Interpretative Centre of the History of Cod", "tkt_BACALHAU"], ["History of Cod Fish Visitor Centre", "tkt_BACALHAU"],

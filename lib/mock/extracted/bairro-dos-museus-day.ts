@@ -7,12 +7,13 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-lis_bairro_museus_day-2026-12-29T21-00-00；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）
+ *   - 售價與查詢日期：館方 2026-01-15 與市府 2026-02-23 公告都寫 24 小時 15 歐、72 小時 25 歐，360.cascais.pt 也寫 15 歐；票價頁的 7.5 歐連到 2019 年價目，是舊價
  */
 export const BAIRRO_DOS_MUSEUS_DAY: Pass = PassSchema.parse({
   "id": "pass_ATT_LIS_BAIRRO",
   "name": "1 日",
   "category": "attraction",
-  "price": 7.5,
+  "price": 15,
   "validity": {
     "type": "calendar_days",
     "days": 1
@@ -124,6 +125,13 @@ export const BAIRRO_DOS_MUSEUS_DAY: Pass = PassSchema.parse({
       "name": "Bilhética｜Bairro dos Museus",
       "url": "https://bairrodosmuseus.cascais.pt/bilhetica",
       "fetched_at": "2026-12-29T19:30:00Z"
+    },
+    {
+      "id": "bm_news26",
+      "name": "Bairro dos Museus：2026-01 展覽公告（通票價格）",
+      "url": "https://bairrodosmuseus.cascais.pt/noticias/centro-cultural-de-cascais-comeca-2026-com-tres-exposicoes-de-artistas-portugueses",
+      "tier": "official_other",
+      "fetched_at": "2027-01-02T10:00:00Z"
     }
   ],
   "flags": [],
