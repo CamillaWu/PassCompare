@@ -6032,7 +6032,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("規則 8.3.1：撇號、少一個引號、文字裡的大於小於，都不會吃掉內容", odd.every(([h, w]) => monitorText(h) === w), odd.map(([h]) => monitorText(h)).join("｜"));
       const t0 = Date.now(); monitorText('<a x="'.repeat(20000)); monitorText("<a =".repeat(20000));
       check("規則 8.3.1：標籤壞掉的大頁也很快讀完", Date.now() - t0 < 2000, `${Date.now() - t0} ms`);
-      check("規則 8.3.1：整行樣式碼不算，有價格或一般文字的照留", ["border: 1px solid #000;", "tr th, tr td {", "@media (max-width: 600px) {", "--main-color: #fff;"].every(isNoiseLine) && ["Price: 20 EUR;", "Color: red line tickets are valid", "width: €5;"].every(l => !isNoiseLine(l)));
+      check("規則 8.3.1：整行樣式碼不算，有價格或一般文字的照留", ["border: 1px solid #000;", "tr th, tr td {", "@media (max-width: 600px) {", "--main-color: #fff;", "border: 1px solid…", "border: 1px solid...", "color: #464feb;", "text-decoration: none;"].every(isNoiseLine) && ["Price: 20 EUR;", "Color: red line tickets are valid", "width: €5;", "The extensive museum complex of Santa Maria Novella includes the church, a large 14th-cent…"].every(l => !isNoiseLine(l)));
       const body = (x: string) => Buffer.from(Array.from({ length: 20 }, (_, i) => `<p>Pass condition number ${i} for museums and trams in the city</p>`).join("") + x);
       const go = (x: string, prev: PageState | null, d: number) => judgePage({ url: "https://c.example/p", passes: [], body: body(x), contentType: "text/html", prev, date: `2027-01-0${d}` });
       const clean = go(btn, null, 1).state!;

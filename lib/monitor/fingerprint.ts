@@ -146,10 +146,11 @@ const COOKIE_BUTTON = /^(allow all|accept all|reject all|deny all|allow selectio
 const COOKIE_TEXT = /\bcookies?\b|クッキー/i;
 const isCookieLine = (l: string) => COOKIE_BUTTON.test(l) || (COOKIE_TEXT.test(l) && !PRICE_RE.test(l));
 /**
- * 規則 8.3.1：整行是樣式碼的不算，例如「border: 1px solid #000;」「tr th, tr td {」（2027-01-02 Berner Oberland Pass 誤報）。
+ * 規則 8.3.1：整行是樣式碼的不算，例如「border: 1px solid #000;」「tr th, tr td {」（2027-01-02 翡冷翠卡誤報）。
+ * 結尾也認「…」：翡冷翠卡的景點摘要本身混進樣式碼，又被官網截短成「border: 1px solid…」（Camilla 2027-01-02 截圖）。
  * 只認常見的樣式屬性名，有寫價格的一律照留：寧可多問一次，不能漏掉改價
  */
-const CSS_LINE = /^(?:(?:--[\w-]+|-(?:webkit|moz|ms)-[\w-]+|(?:border|margin|padding|background|font|text|line|letter|flex|grid|align|justify|overflow|transition|animation|box|list|max|min|white|word|z)(?:-[a-z-]+)?|color|width|height|display|position|top|left|right|bottom|float|clear|opacity|cursor|content|transform|visibility|vertical-align|gap|fill|stroke)\s*:\s*[^;]+;|.*\{)$/;
+const CSS_LINE = /^(?:(?:--[\w-]+|-(?:webkit|moz|ms)-[\w-]+|(?:border|margin|padding|background|font|text|line|letter|flex|grid|align|justify|overflow|transition|animation|box|list|max|min|white|word|z)(?:-[a-z-]+)?|color|width|height|display|position|top|left|right|bottom|float|clear|opacity|cursor|content|transform|visibility|vertical-align|gap|fill|stroke)\s*:\s*[^;]+(?:;|…|\.\.\.)|.*\{)$/;
 const isCssLine = (l: string) => CSS_LINE.test(l) && !PRICE_RE.test(l);
 /** 規則 8.3.1：標籤的殘渣，例如「0}" aria-label="Reset">Savings」。用來認出 2027-01-02 以前存下、混到程式碼的基準 */
 export const isTagScrap = (l: string) => /[\w:@-]=["']|["']\s*\/?>/.test(l);
