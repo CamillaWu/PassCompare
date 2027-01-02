@@ -43,7 +43,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
     <div className="min-w-[180px] flex-1 basis-0 lg:flex-auto lg:basis-auto lg:min-w-[200px] space-y-1.5">
       <div className="flex items-center gap-2">
         {/* 手機不放床圖示（2026-12-07 Camilla）：拿掉後住宿框跟上一行「結束於」的選單左邊對齊 */}
-        <BedDouble className="hidden lg:block w-3.5 h-3.5 text-slate-400 shrink-0" />
+        <BedDouble className="hidden lg:block w-3.5 h-3.5 text-slate-600 shrink-0" />
         {showBox ? (
           // min-w-0：手機輸入框字級 16px 後，框本身的最小寬度變大，會把「今晚住」擠到上一行
           <div className="relative min-w-0 flex-1">
@@ -57,7 +57,7 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
               className={`w-full rounded border border-slate-200 bg-white px-2 py-1 pr-6 ${QUIET_FIELD} ${inheritedName ? "" : "lg:placeholder:text-teal-700"}`}
               aria-label={`第 ${dayIndex} 天住宿`}
             />
-            {loading && <Loader2 className="absolute right-1.5 top-1.5 w-3.5 h-3.5 animate-spin text-slate-400" />}
+            {loading && <Loader2 className="absolute right-1.5 top-1.5 w-3.5 h-3.5 animate-spin text-slate-600" />}
             <SuggestionList suggestions={suggestions} onChoose={pick.choose} />
           </div>
         ) : (
@@ -67,23 +67,23 @@ export function LodgingSearch({ dayIndex, lodging, inheritedName, onPick, onClea
               target="_blank" rel="noopener noreferrer" title="在 Google Maps 開啟"
               className="group/l inline-flex items-center gap-1 text-slate-800 hover:text-teal-700">
               <span className="group-hover/l:underline">{own}</span>
-              <MapPin className="w-3 h-3 text-slate-400 group-hover/l:text-teal-700" />
+              <MapPin className="w-3 h-3 text-slate-600 group-hover/l:text-teal-700" />
             </a>
             {lodging?.kind && (
               <span className={`rounded px-1.5 py-0.5 text-xs ${lodging.kind === "area" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
                 {KIND_LABEL[lodging.kind]}
               </span>
             )}
-            <button onClick={() => setEditing(true)} className="text-slate-400 hover:text-slate-700" aria-label={`換第 ${dayIndex} 天住宿`} title="換住宿">
+            <button onClick={() => setEditing(true)} className="text-slate-600 hover:text-slate-900" aria-label={`換第 ${dayIndex} 天住宿`} title="換住宿">
               <Pencil className="w-3 h-3" />
             </button>
-            <button onClick={onClear} className="text-slate-400 hover:text-slate-700" aria-label={`清除第 ${dayIndex} 天住宿`} title="清除">
+            <button onClick={onClear} className="text-slate-600 hover:text-slate-900" aria-label={`清除第 ${dayIndex} 天住宿`} title="清除">
               <X className="w-3 h-3" />
             </button>
           </div>
         )}
         {editing && own && (
-          <button onClick={() => { setEditing(false); pick.reset(); }} className="text-slate-400 hover:text-slate-700 text-xs">取消</button>
+          <button onClick={() => { setEditing(false); pick.reset(); }} className="text-slate-600 hover:text-slate-900 text-xs">取消</button>
         )}
       </div>
 

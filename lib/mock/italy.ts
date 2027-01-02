@@ -1,5 +1,5 @@
 import { INTERRAIL_IT, INTERRAIL_GLOBAL } from "./interrail";
-import type { Provenance } from "../types/schema";
+import type { Pass, Provenance } from "../types/schema";
 import type { CityData } from "./data";
 import { ACTV_1D } from "./extracted/actv-1d";
 import { ACTV_2D } from "./extracted/actv-2d";
@@ -17,6 +17,7 @@ import { GOCITY_ROME_EXPLORER_4 } from "./extracted/gocity-rome-explorer-4";
 import { GOCITY_ROME_EXPLORER_5 } from "./extracted/gocity-rome-explorer-5";
 import { GOCITY_ROME_EXPLORER_6 } from "./extracted/gocity-rome-explorer-6";
 import { GOCITY_ROME_EXPLORER_7 } from "./extracted/gocity-rome-explorer-7";
+import { FLORENCE_GAMB_48H, FLORENCE_GAMB_72H, VENICE_18C, VENICE_ISLANDS } from "./joint-tickets";
 import { ATAC_24H, ATAC_48H, ATAC_72H, ATAC_CIS } from "./italy-atac";
 
 // ==========================================
@@ -40,8 +41,45 @@ function off(name: string, url: string, fetched_at = CHECKED): Provenance {
   return { source_name: name, source_url: url, fetched_at, is_official: true };
 }
 
+/** 威尼斯單館票、MUVE 聯票重查的時間（台灣 2027-01-02 凌晨） */
+const CHECKED_MUVE = "2027-01-01T19:20:00Z";
+
+/** 補聯票時重查的門票（台灣 2027-01-02 清晨） */
+const CHECKED_JOINT = "2027-01-01T20:58:00Z";
+
 /** Trenitalia 官方購票網站查的全價（2026-12-09 查當天班次，起價＝Base 全價） */
 const TRENITALIA = off("Trenitalia 官方購票網站（2026-12-09 查當天班次，Base 全價）", "https://www.trenitalia.com/en.html");
+
+/**
+ * 條款的寫法跟門票名稱差太多，自動比對（要完全相同）對不到，由人看過官網後指定（2027-01-02）。
+ * 為什麼不加進景點別名：別名也拿來認行程裡的地名，「莫契尼哥宮」「蕾絲博物館」會從聯票裡的那個地點變成整張聯票的景點。
+ */
+const MANUAL_MATCH: Record<string, string> = {
+  // ---- MUVE Museum Pass ----
+  // 總督宮、柯雷爾沒有單賣，都對到聖馬可廣場那張聯票；其他館各有單館票，各對各的
+  "Doge’s Palace": "tkt_SAN_MARCO_MUSEUMS",
+  "combined itinerary of Museo Correr, Museo Archeologico Nazionale, Monumental Rooms of the Biblioteca Nazionale Marciana": "tkt_SAN_MARCO_MUSEUMS",
+  "Ca’ Rezzonico – Museum of 18th Century Venice": "tkt_CA_REZZONICO",
+  "Museum of Palazzo Mocenigo": "tkt_MOCENIGO",
+  "Carlo Goldoni’s House": "tkt_GOLDONI",
+  "Glass Museum, Murano": "tkt_MUSEO_VETRO",
+  "Lace Museum, Burano": "tkt_MERLETTO",
+  "Torcello Museum": "tkt_TORCELLO",
+  // ---- Go City 羅馬 Explorer ----
+  // 賣的是「門票＋語音導覽或專人帶入場」。對到一般門票，導覽的價值不算進省下的錢（保守，CLAUDE.md 規則 3）。
+  // 「Roman Forum and Palatine Hill Experience」不含競技場、卡拉卡拉是「租腳踏車」方案，都不等於那張門票，不對
+  "Colosseum, Roman Forum and Palatine Hill with audio tour and multimedia video": "tkt_COLOSSEO_24H",
+  "Vatican Museums and Sistine Chapel - reserved entry": "tkt_VATICAN_MUSEUMS",
+  "Castel Sant'Angelo hosted entrance & skip the line ticket with audio guide": "tkt_CASTEL_SANTANGELO",
+  "Pantheon: Reserved Entrance with Audioguide": "tkt_PANTHEON",
+  "Borghese Gallery with Audioguide": "tkt_BORGHESE",
+  "Capitoline Museum & Audio Guide of the City of Rome": "tkt_CAPITOLINI",
+};
+
+const withManualMatch = (pass: Pass): Pass => ({
+  ...pass,
+  coverage: pass.coverage.map(c => c.match || !MANUAL_MATCH[c.nameInTerms] ? c : { ...c, match: { ticketId: MANUAL_MATCH[c.nameInTerms], method: "manual" as const } }),
+});
 
 export const ITALY_DATA: CityData = {
   locationInfo: {
@@ -185,7 +223,7 @@ export const ITALY_DATA: CityData = {
       officialWebsite: "https://www.galleriaaccademiafirenze.it/",
       location: { lat: 43.7768, lng: 11.2586 },
       // 預約費 €4 不加進票價，理由同競技場（保守）
-      ticketOptions: [{ id: "tkt_ACCADEMIA_FI", name: "入館 (成人)", price: 16, description: "另收預約費 €4（旺季幾乎一定要預約）。學院、巴傑羅等 72 小時聯票 €38。", provenance: off("文化部 Galleria dell'Accademia 官方", "https://cultura.gov.it/luogo/galleria-dell-accademia-di-firenze-1"), flags: [] }],
+      ticketOptions: [{ id: "tkt_ACCADEMIA_FI", name: "入館 (成人)", price: 23, description: "2026-12-15 起漲價。另收預約費 €4（旺季幾乎一定要預約）。和巴傑羅的 48 小時聯票 €29、全部 5 館 72 小時聯票 €41。", provenance: off("Galleria dell'Accademia di Firenze 官方", "https://www.galleriaaccademiafirenze.it/en/tickets/", CHECKED_JOINT), flags: [] }],
     },
     {
       id: "attr_FLR_003", googlePlaceIds: ["ChIJ8ZnbQVRRKhMRKlDx5uTM0Fw"], name: "碧提宮 (Palazzo Pitti)", aliases: ["Palazzo Pitti", "Pitti Palace", "Palazzo Pitti-Palatine Gallery and Monumental apartments", "Palatine Gallery"], cityName: "佛羅倫斯",
@@ -260,26 +298,17 @@ export const ITALY_DATA: CityData = {
       description: "18 世紀威尼斯博物館。",
       officialWebsite: "https://carezzonico.visitmuve.it/",
       location: { lat: 45.4339, lng: 12.3267 },
-      // 官網：3 個月內、每館一次（2026-12-30 查）。座標是概略位置
-      includedValidDays: 90,
-      includedPlaces: [
-        { id: "mocenigo", name: "莫契尼哥宮 (Palazzo Mocenigo)", aliases: ["莫塞尼戈宮", "Museo di Palazzo Mocenigo", "Museum of Palazzo Mocenigo", "Palazzo Mocenigo Museum"], location: { lat: 45.4406, lng: 12.3303 } },
-        { id: "goldoni", name: "哥爾多尼故居 (Casa di Carlo Goldoni)", aliases: ["哥爾多尼之家", "Carlo Goldoni's House", "Casa Goldoni"], location: { lat: 45.4364, lng: 12.3283 } },
-      ],
-      ticketOptions: [{ id: "tkt_CA_REZZONICO", name: "18 世紀博物館聯票 (成人)", price: 20, description: "含莫契尼哥宮、哥爾多尼故居，3 個月內。2026-01-01 起價格。", provenance: off("MUVE 官方", "https://www.visitmuve.it/en/tickets"), flags: [] }],
+      // 每一館各有單館票，聯票在 joint-tickets.ts 當通票比（2027-01-02，決定 179）：
+      // 以前把另外兩館收在這張門票裡，只去小館會算貴、去兩館以上又少算
+      ticketOptions: [{ id: "tkt_CA_REZZONICO", name: "單館票 (成人)", price: 15, description: "和莫契尼哥宮、哥爾多尼故居的三館聯票 €20。", provenance: off("Ca' Rezzonico 官方", "https://carezzonico.visitmuve.it/en/pianifica-la-tua-visita/tickets/", CHECKED_MUVE), flags: [] }],
     },
     {
       id: "attr_VCE_004", googlePlaceIds: ["ChIJk5aq4QOufkcRG_9yVn_-aQU"], name: "慕拉諾玻璃博物館 (Murano Glass Museum)", aliases: ["Museo del Vetro", "Murano Glass Museum", "Glass Museum"], cityName: "威尼斯",
       description: "慕拉諾島上的玻璃博物館。",
       officialWebsite: "https://museovetro.visitmuve.it/",
       location: { lat: 45.4559, lng: 12.3534 },
-      // 官網：3 個月內、每館一次（2026-12-30 查）。在另外兩座島上，路線一定要查到那座島。座標：英文維基百科的島
-      includedValidDays: 90,
-      includedPlaces: [
-        { id: "burano_lace", name: "布拉諾蕾絲博物館 (Museo del Merletto)", aliases: ["蕾絲博物館", "Burano Lace Museum", "Lace Museum"], location: { lat: 45.486, lng: 12.417 } },
-        { id: "torcello", name: "托爾切洛博物館 (Museo di Torcello)", aliases: ["Torcello Museum", "Museo Provinciale di Torcello"], location: { lat: 45.4966, lng: 12.4173 } },
-      ],
-      ticketOptions: [{ id: "tkt_MUSEO_VETRO", name: "島嶼博物館聯票 (成人)", price: 20, description: "含布拉諾蕾絲博物館，3 個月內。2026-01-01 起價格。", provenance: off("MUVE 官方", "https://www.visitmuve.it/en/tickets"), flags: [] }],
+      // 另外兩座島的博物館各有單館票，聯票在 joint-tickets.ts（同雷佐尼科宮）
+      ticketOptions: [{ id: "tkt_MUSEO_VETRO", name: "單館票 (成人)", price: 15, description: "和布拉諾蕾絲、托爾切洛博物館的三館聯票 €20。", provenance: off("Museo del Vetro 官方", "https://museovetro.visitmuve.it/en/pianifica-la-tua-visita/tickets/", CHECKED_MUVE), flags: [] }],
     },
     {
       id: "attr_VCE_005", googlePlaceIds: ["ChIJc8AdAs6xfkcRaxen7t_aOcs"], name: "威尼斯學院美術館 (Gallerie dell'Accademia)", aliases: ["Gallerie dell'Accademia di Venezia", "Gallerie dell'Accademia", "Accademia Galleries Venice"], cityName: "威尼斯",
@@ -288,9 +317,40 @@ export const ITALY_DATA: CityData = {
       location: { lat: 45.4312, lng: 12.3282 },
       ticketOptions: [{ id: "tkt_ACCADEMIA_VE", name: "入館 (成人)", price: 15, provenance: off("Gallerie dell'Accademia 官方", "https://www.gallerieaccademia.it/en/admission-information"), flags: [] }],
     },
+    {
+      id: "attr_VCE_006", name: "莫契尼哥宮 (Palazzo Mocenigo)", aliases: ["莫塞尼戈宮", "Museo di Palazzo Mocenigo", "Museum of Palazzo Mocenigo", "Palazzo Mocenigo Museum"], cityName: "威尼斯",
+      description: "織品、服裝與香水博物館。",
+      officialWebsite: "https://mocenigo.visitmuve.it/",
+      location: { lat: 45.4406, lng: 12.3303 },
+      ticketOptions: [{ id: "tkt_MOCENIGO", name: "單館票 (成人)", price: 15, provenance: off("Palazzo Mocenigo 官方", "https://mocenigo.visitmuve.it/en/pianifica-la-tua-visita/tickets/", CHECKED_JOINT), flags: [] }],
+    },
+    {
+      id: "attr_VCE_007", name: "哥爾多尼故居 (Casa di Carlo Goldoni)", aliases: ["哥爾多尼之家", "Carlo Goldoni's House", "Casa Goldoni"], cityName: "威尼斯",
+      description: "劇作家哥爾多尼出生的房子。",
+      officialWebsite: "https://carlogoldoni.visitmuve.it/",
+      location: { lat: 45.4364, lng: 12.3283 },
+      ticketOptions: [{ id: "tkt_GOLDONI", name: "單館票 (成人)", price: 7, provenance: off("Casa di Carlo Goldoni 官方", "https://carlogoldoni.visitmuve.it/en/pianifica-la-tua-visita/tickets/", CHECKED_JOINT), flags: [] }],
+    },
+    {
+      id: "attr_VCE_008", name: "布拉諾蕾絲博物館 (Museo del Merletto)", aliases: ["蕾絲博物館", "Burano Lace Museum", "Lace Museum"], cityName: "威尼斯",
+      description: "布拉諾島上的蕾絲博物館。",
+      officialWebsite: "https://museomerletto.visitmuve.it/",
+      location: { lat: 45.486, lng: 12.417 },
+      ticketOptions: [{ id: "tkt_MERLETTO", name: "單館票 (成人)", price: 7, provenance: off("Museo del Merletto 官方", "https://museomerletto.visitmuve.it/en/visitor-information/", CHECKED_JOINT), flags: [] }],
+    },
+    {
+      id: "attr_VCE_009", name: "托爾切洛博物館 (Museo di Torcello)", aliases: ["Torcello Museum", "Museo Provinciale di Torcello"], cityName: "威尼斯",
+      description: "托爾切洛島上的考古與中世紀收藏。",
+      officialWebsite: "https://torcello.visitmuve.it/",
+      location: { lat: 45.4966, lng: 12.4173 },
+      ticketOptions: [{ id: "tkt_TORCELLO", name: "單館票 (成人)", price: 7, provenance: off("Museo di Torcello 官方", "https://torcello.visitmuve.it/en/?p=1196", CHECKED_JOINT), flags: [] }],
+    },
   ],
   passes: [ATAC_24H, ATAC_48H, ATAC_72H, ATAC_CIS,
-    ACTV_1D, ACTV_2D, ACTV_3D, ACTV_7D, FIRENZECARD, ITALIA_IN_TOUR_3, MUVE_MUSEUM_PASS, OMNIA_72H, ROMA_PASS_48, ROMA_PASS_72, GOCITY_ROME_EXPLORER_2, GOCITY_ROME_EXPLORER_3, GOCITY_ROME_EXPLORER_4, GOCITY_ROME_EXPLORER_5, GOCITY_ROME_EXPLORER_6, GOCITY_ROME_EXPLORER_7,
+    ACTV_1D, ACTV_2D, ACTV_3D, ACTV_7D, FIRENZECARD, ITALIA_IN_TOUR_3, OMNIA_72H, ROMA_PASS_48, ROMA_PASS_72,
+    FLORENCE_GAMB_48H, FLORENCE_GAMB_72H, VENICE_18C, VENICE_ISLANDS,
+    // 這 7 張以前涵蓋一項都對不到門票，也沒有交通，永遠算不出省多少
+    ...[MUVE_MUSEUM_PASS, GOCITY_ROME_EXPLORER_2, GOCITY_ROME_EXPLORER_3, GOCITY_ROME_EXPLORER_4, GOCITY_ROME_EXPLORER_5, GOCITY_ROME_EXPLORER_6, GOCITY_ROME_EXPLORER_7].map(withManualMatch),
     // 2026-12-16 Interrail 全國鐵路通票（單國＋Global）
     ...INTERRAIL_IT, ...INTERRAIL_GLOBAL,
   ],

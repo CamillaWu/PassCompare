@@ -82,8 +82,10 @@ export const PROMPT_EXAMS: PromptExam[] = [
     name: "自動找票",
     howTo: "沖繩、奧地利各跑 3 次（規則 8.9）：npm run extract:region -- austria --operators --runs=3，要付費，先報價",
     runs: [
-      // 三次平均。沖繩還沒用這套問法考過，所以只有奧地利
+      // 三次平均
       { date: "2026-12-28", model: "gemini-3.8-flash", prompt: "9a8c706e", what: "先列營運商（8 類分開問）、再逐家查；只考了奧地利，沖繩還沒考", scores: [{ name: "奧地利全部系列（3 次平均）", ok: 50, total: 57 }, { name: "奧地利主要系列", ok: 12, total: 12 }], passed: true },
+      // 達到及格線，但規則 8.9 要 3 次才算過，所以記 false。模型不同，不能跟上面那次比
+      { date: "2027-01-01", model: "claude-sonnet-5-5", prompt: "9a8c706e", what: "同一套問法補考沖繩，只跑 1 次（額度只夠 1 次）：達到及格線，次數不夠，不算過", scores: [{ name: "沖繩全部系列（1 次）", ok: 19, total: 21 }, { name: "沖繩主要系列（1 次）", ok: 8, total: 8 }], passed: false },
     ],
   },
 ];

@@ -3,6 +3,7 @@ import { countableDays } from "../itinerary/countable";
 import { DEFAULT_START, dayTimeline } from "../itinerary/timeline";
 import { stayLookup } from "../itinerary/stay";
 import type { Access, DayEndpoint, ItineraryDay, LegInput, LegOption, Lodging, ManualRoute, SearchResults, TransportMode } from "../types/schema";
+import { canonicalOperator } from "../algorithm/name-match";
 import { estimateFromAccess, preferSharedLine } from "./access";
 
 /**
@@ -150,9 +151,12 @@ export function resolveEndpoint(e: DayEndpoint | undefined, data: SearchResults)
     const h = data.hubs.find(x => x.id === e);
     return h ? { point: { name: h.name, at: { lat: h.lat, lng: h.lng }, ...(h.access ? { access: h.access, hub: true } : {}) } } : {};
   }
-  const home = data.locationInfo.countryCode;
+  // 跨國行程合成一段時，每個國家都算國內（v3.48 決定 167）
+  const home = data.locationInfo.countryCode
+    ? [data.locationInfo.countryCode, ...(data.locationInfo.otherCountries ?? []).map(c => c.code)].map(c => c.toUpperCase())
+    : undefined;
   // 兩邊都知道國家才判斷；示範地點沒有國家，當作同一國家
-  if (e.countryCode && home && e.countryCode.toUpperCase() !== home.toUpperCase()) return { abroad: true };
+  if (e.countryCode && home && !home.includes(e.countryCode.toUpperCase())) return { abroad: true };
   // 座標過期丟掉、還在用地點 ID 重查：Google 可以用名稱查，NAVITIME 只吃座標，先回 undefined（暫時改用住宿）
   if (e.lat === undefined || e.lng === undefined) {
     return data.locationInfo.routeProvider === "navitime" ? {} : { point: { name: e.name, at: { address: e.name } } };
@@ -175,7 +179,7 @@ export function endpointName(e: DayEndpoint, data: SearchResults): string {
 export function endpointNotes(days: ItineraryDay[], data: SearchResults): { key: string; label: string; value: string }[] {
   const sorted = [...days].sort((a, b) => a.dayIndex - b.dayIndex);
   const lodging = effectiveLodging(sorted);
-  const country = data.locationInfo.countryName;
+  const country = [data.locationInfo.countryName, ...(data.locationInfo.otherCountries ?? []).map(c => c.name)].join("、");
   const abroad: string[] = [];
   const gaps: string[] = [];
   const areas = new Set<string>();
@@ -484,15 +488,44 @@ const FIUMICINO = { lat: 41.7934, lng: 12.2521 }, ROMA_TERMINI = { lat: 41.9010,
 const LEONARDO_MAX_MINUTES = 40;
 
 /**
- * Google 寫錯的車名，照起訖站改回來（規則 4.15.11，2026-12-31 實查）。
- * 羅馬機場直達特米尼的 32 分鐘班次就是 Leonardo Express，Google 卻寫「Regionale Veloce」（快速區域車）：
- * 不改的話，條款寫明不含 Leonardo Express 的義大利通票會把這段算成免費。
- * 在這裡改、不在引擎裡改：引擎拿到的就是對的車名，畫面顯示的也才是旅客會看到的車
+ * 荷蘭 Intercity Direct（2027-01-01 實查）：Google 只寫起訖站，看不出是要補 €3 的高速線班次。
+ * 只有坐過史基浦～鹿特丹這一段才要補（Interrail 訂位費頁），所以要看一端在鹿特丹以南、另一端在史基浦以北。
  */
-function fixLineName(line: string, mode: TransportMode, minutes: number, from?: LegStop, to?: LegStop): string {
+const ROTTERDAM = { lat: 51.9246, lng: 4.4690 }, BREDA = { lat: 51.5955, lng: 4.7800 };
+/** 走高速線到鹿特丹的最長分鐘數：實查史基浦 26、Zuid 34，繞海牙的慢車要多 20 分左右，取中間。到布雷達再加 30 */
+const HSL_NORTH = [{ at: { lat: 52.3094, lng: 4.7618 }, max: 36 }, { at: { lat: 52.3389, lng: 4.8724 }, max: 45 }];
+const ROTTERDAM_TO_BREDA_MINUTES = 30;
+/** 史基浦最南，再往北的站（阿爾梅勒、阿默斯福特…）緯度都比它高。海牙、萊頓都在它南邊 */
+const SCHIPHOL_MIN_LAT = 52.29;
+/** 實查走高速線的三條路線。更北的站沒有逐站的車程，靠路線名認 */
+const HSL_LINES = [["Breda", "Amersfoort"], ["Rotterdam", "Lelystad"], ["Rotterdam", "Groningen"]];
+/** 布魯塞爾機場站：上車或下車是這一站就要付 Diabolo 附加費 €6.4，路過不用。Google 的車名不會寫 */
+const BRUSSELS_AIRPORT = { lat: 50.8986, lng: 4.4823 };
+
+/**
+ * Google 寫錯、或沒寫出要另外付錢的車名，照起訖站改回來（規則 4.15.11，2026-12-31、2027-01-01 實查）。
+ * 羅馬機場直達特米尼的 32 分鐘班次就是 Leonardo Express，Google 卻寫「Regionale Veloce」（快速區域車）：
+ * 不改的話，條款寫明不含 Leonardo Express 的義大利通票會把這段算成免費。荷蘭、比利時的附加費同理。
+ * 在這裡改、不在引擎裡改：引擎拿到的就是對的車名，畫面顯示的也才是旅客會看到的車。
+ * 原本的起訖站留在前面：旅客在月台要靠它找車，放進括號的話畫面會藏起來
+ */
+function fixLineName(line: string, operator: string, mode: TransportMode, minutes: number, from?: LegStop, to?: LegStop): string {
+  if (mode !== "rail") return line;
   const near = (s: LegStop | undefined, at: { lat: number; lng: number }) => s?.lat !== undefined && s.lng !== undefined && distanceKm({ lat: s.lat, lng: s.lng }, at) <= 1;
   const airportLine = (near(from, FIUMICINO) && near(to, ROMA_TERMINI)) || (near(from, ROMA_TERMINI) && near(to, FIUMICINO));
-  return mode === "rail" && airportLine && minutes <= LEONARDO_MAX_MINUTES ? "Leonardo Express" : line;
+  if (airportLine && minutes <= LEONARDO_MAX_MINUTES) return "Leonardo Express";
+  if (near(from, BRUSSELS_AIRPORT) || near(to, BRUSSELS_AIRPORT)) return `${line}・Diabolo 附加費`;
+  const direct = (south: LegStop | undefined, north: LegStop | undefined) => {
+    const breda = near(south, BREDA);
+    if (!breda && !near(south, ROTTERDAM)) return false;
+    if (north?.lat === undefined || north.lat < SCHIPHOL_MIN_LAT) return false;
+    return HSL_LINES.some(ends => ends.every(e => line.includes(e)))
+      || HSL_NORTH.some(h => near(north, h.at) && minutes <= h.max + (breda ? ROTTERDAM_TO_BREDA_MINUTES : 0));
+  };
+  // Eurocity Direct（ECD）車名本來就寫得出來，不用改
+  const isNs = operator.split(" / ").some(o => canonicalOperator(o) === "Nederlandse Spoorwegen");
+  if (isNs && !line.includes("ECD") && (direct(from, to) || direct(to, from))) return `${line}・Intercity Direct`;
+  return line;
 }
 
 interface RoutesApiRoute {
@@ -524,10 +557,11 @@ export function toLegOptions(routes: RoutesApiRoute[]): LegOption[] {
         const line = s.transitDetails!.transitLine!;
         const mode = mapVehicle(line.vehicle?.type), minutes = Math.round(seconds(s.staticDuration) / 60);
         const from = googleStop(s.transitDetails?.stopDetails?.departureStop), to = googleStop(s.transitDetails?.stopDetails?.arrivalStop);
+        const operatorName = (line.agencies ?? []).map(a => a.name).filter(Boolean).join(" / ");
         return {
           mode,
-          operatorName: (line.agencies ?? []).map(a => a.name).filter(Boolean).join(" / "),
-          lineName: fixLineName(line.name ?? line.nameShort ?? "", mode, minutes, from, to),
+          operatorName,
+          lineName: fixLineName(line.name ?? line.nameShort ?? "", operatorName, mode, minutes, from, to),
           minutes,
           ...withStops(from, to),
         };

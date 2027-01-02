@@ -76,7 +76,7 @@ export function FeedbackButton({ result, trip, dayCount }: Props) {
             className="w-full lg:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl lg:rounded-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold text-slate-900">回報問題</h3>
-              <button type="button" onClick={close} className="p-1 text-slate-400" aria-label="關掉"><X className="w-5 h-5" /></button>
+              <button type="button" onClick={close} className="tap p-1 text-slate-600" aria-label="關掉"><X className="w-5 h-5" /></button>
             </div>
 
             {status === "sent" ? (

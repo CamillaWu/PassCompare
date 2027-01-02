@@ -70,6 +70,30 @@ export function funnel(sessions: TabSession[], device?: "narrow" | "wide"): Funn
   return { base, noHome: pool.length - base, rows, farthest, few: base < FEW_TABS };
 }
 
+/** PRD 1.5 的門檻 */
+export const TASK_RATE_GOAL = 0.7;
+
+export interface TaskRate {
+  /** 分母：開了首頁、也看到比價結果的分頁數 */
+  saw: number;
+  /** 分子：分母裡排了 3 個以上的 */
+  three: number;
+  /** 沒有人看到結果時沒有這個值：寫成 0% 會像是做得很差 */
+  rate?: number;
+  few: boolean;
+}
+
+/**
+ * 任務完成率（規則 7.12，2027-01-01 Camilla 選「有看到比價的人」當分母）：直接回答 V2「是不是排了 3 個以上才看結果」。
+ * 跟每天小漏斗的「走完率」不同：那個是看到結果 ÷ 開首頁，只排 1 個地點也算。
+ * 中途離開的人不在分母裡，不會讓這個數字變低，所以要跟漏斗一起看
+ */
+export function taskRate(sessions: TabSession[]): TaskRate {
+  const saw = sessions.filter(s => s.steps.includes("home") && s.steps.includes("result"));
+  const three = saw.filter(s => s.steps.includes("three_places")).length;
+  return { saw: saw.length, three, rate: saw.length ? three / saw.length : undefined, few: saw.length < FEW_TABS };
+}
+
 /**
  * 分頁編號是哪天開始有的（規則 7.9）：PR 140 台灣時間 2026-12-20 01:01 合併，之前的日子只有每一步的次數
  */

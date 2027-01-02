@@ -229,8 +229,67 @@ interface EvalContext {
   /** 路段在 request.legs 的第幾個、原本的全部路段（v3.37）：指定走法時 options 變少，方案要寫回原本的編號 */
   legIndex: Map<LegInput, number>;
   originalLegs: LegInput[];
-  /** 沒有任何含交通的票時，交通那一半的結果（evaluate 第一次算完記下來重放） */
-  plainTransport?: { addends: number[]; legChoices: LegChoice[]; fareCap: CapResult; uncertainTotal: number };
+  /** 景點照單買價由貴到便宜排好（evaluate 每次都要，排一次就好） */
+  ordered?: Visit[];
+  /** 每張票的每個使用區間，對每個景點（照 ordered 的順序）的判斷。同一組會被上千種組合問到，記著不重算。
+   *  鍵一定要有票：buildHints 讓每張票共用同一個「整趟」區間，只用區間當鍵會拿到別張票的結果 */
+  covers: Map<Pass, Map<Window, VisitCover[]>>;
+  /** 交通那一半的結果，鍵是「哪幾張含交通的票、各用哪個區間」（transportPart） */
+  transport: Map<string, TransportPart>;
+  /** 一段路配「這時候能用的是哪幾張票」的結果（legPart）。同一段會被很多種區間組合問到，能用的票一樣結果就一樣 */
+  legParts: Map<LegInput, Map<string, LegPart>>;
+  /** 區間的編號，組成 transport 的鍵 */
+  windowIds: Map<Window, number>;
+}
+
+/** 這張票的這個區間對一個景點：涵蓋判斷、時間在不在區間裡，還有「用掉什麼」的編號（先算好，試組合時才快） */
+interface VisitCover {
+  d: CoverDecision;
+  inWindow: boolean;
+  /** 用哪一組額度（PassUse.left 的第幾個）；不是額度制，或對不到組，就是 -1 */
+  pool: number;
+  /** 選項裡再選一的那個選項（票裡的編號） */
+  slot?: string;
+  /** 金額上限要扣多少 */
+  cap: number;
+  /** 用這張票時，這個景點還要付多少（全額、額度制是 0） */
+  paid: number;
+}
+
+/** 試一個組合時，一張票的額度、次數、金額上限用到哪裡 */
+interface PassUse {
+  /** 每組額度剩幾個（v3.19，決定 54：每組各算各的） */
+  left: number[];
+  /** 每處限一次：已經用過的景點 */
+  once: Set<string>;
+  /** 選項裡再選一（v3.26，決定 62）：這個選項已經用在哪個景點 */
+  slots: Map<string, string>;
+  /** 金額上限還剩多少（v3.20，決定 56） */
+  value?: number;
+}
+type SkipReason = "window" | "once" | "slot" | "quota" | "value";
+
+/** 一段路的結果 */
+interface LegPart {
+  choice: LegChoice;
+  /** 用到了哪幾張票 */
+  used: PreparedPass[];
+  unmatched: Set<string>;
+  /** 用掉了哪些有次數上限的規則（票 id#第幾條規則 → 次數） */
+  rides: Map<string, number>;
+}
+
+/** 一個組合的交通那一半。只跟含交通的票有關，跟景點通票是哪張、用在哪幾天無關 */
+interface TransportPart {
+  /** 照原本的順序一筆一筆加進總額：小數的加總順序一變，金額就可能差一點點 */
+  addends: number[];
+  legChoices: LegChoice[];
+  ridesCoveredBy: Map<number, string>;
+  /** 哪張票在哪天用到了多少，重放時記到 usefulness */
+  credits: { p: PreparedPass; dayIndex: number; amount: number }[];
+  unmatchedOperators: Set<string>;
+  fareCap: CapResult;
+  uncertainTotal: number;
 }
 
 /** 有分居民價的門票：用了居民價沒有、另一種價多少（同一天的價） */
@@ -431,7 +490,7 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
     legIndex.set(used, i);
     return [used];
   });
-  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency, today: request.today, reach: new Map(), legIndex, originalLegs };
+  const ctx: EvalContext = { visits, days, fare: data.singleRideFare, customTotal, legs, cities: data.cities, sym: currencySymbol, residentPriced, residency: request.residency, today: request.today, reach: new Map(), legIndex, originalLegs, covers: new Map(), transport: new Map(), legParts: new Map(), windowIds: new Map() };
   indexGeoAreas(data);
   const prepared = data.passes.filter(p => !blocked.includes(p)).map(p => preparePass(p, days, ticketIndex, ctx));
 
@@ -447,8 +506,13 @@ function compareOnce(request: CompareRequest, allow?: Map<number, number[]>): Pr
   const relevant = prepared.filter(p => couldMatter(p, ctx)).map(p => slimWindows(p, ctx));
   const subsets = combinations(relevant, MAX_PASSES_PER_PLAN);
   const best = new Map<string, Evaluation>();
-  for (const subset of subsets) {
-    const ev = bestEvaluation(subset, ctx);
+  // 張數少的先算。三張的組合要比「拿掉任何一張」都便宜才會列出來（下面 everyPassMatters），
+  // 所以先拿兩張組合的金額當門檻，比不過的不用算完（2027-01-02）。一張、兩張的組合都要確切金額，不能套門檻
+  for (const subset of [...subsets].sort((a, b) => a.length - b.length)) {
+    const mustBeat = subset.length === MAX_PASSES_PER_PLAN
+      ? Math.min(...subset.map(p => best.get(subsetKey(subset.filter(q => q !== p)))?.cost ?? Infinity))
+      : Infinity;
+    const ev = bestEvaluation(subset, ctx, mustBeat);
     if (ev) best.set(subsetKey(subset), ev);
   }
 
@@ -1168,42 +1232,145 @@ function slimWindows(p: PreparedPass, ctx: EvalContext): PreparedPass {
   return quotaOnly ? { ...p, soloWindows: kept.map(k => k.w) } : { ...p, windows: kept.map(k => k.w), allWindows: p.windows };
 }
 
-function bestEvaluation(subset: PreparedPass[], ctx: EvalContext): Evaluation | null {
-  let best: Evaluation | null = null;
-  for (const combo of windowCombos(subset)) {
-    const ev = evaluate(subset, combo, ctx);
-    if (!best || ev.cost < best.cost) best = ev;
+/**
+ * 這個組合的每一種使用區間都試，挑最便宜的（同價取先試到的）。
+ * 分兩步（2027-01-02）：先只算金額，挑到之後才對那一種算完整結果。
+ * 為什麼：香港 7 天三張任選票有上千種區間，以前每一種都把「為什麼沒涵蓋」的說明文字組好，只用得到其中一份。
+ *
+ * mustBeat：有給的話，金額沒有比它低就回 null，不用算出確切是多少（少算的是一定不會被列出來的組合）。
+ * 不變的前提：挑票的規則只有 pickCover 一份，costOf 與 evaluate 都用它，兩邊加總的順序也一樣
+ */
+function bestEvaluation(subset: PreparedPass[], ctx: EvalContext, mustBeat = Infinity): Evaluation | null {
+  const windows = windowsOf(subset);
+  if (windows.some(w => w.length === 0)) return null;
+  const prices = subset.map((p, i) => windows[i].map(w => passPrice(p, w, ctx).price));
+  const covers = subset.map((p, i) => windows[i].map(w => visitCovers(p, w, ctx)));
+  const onlyPlain = subset.every(p => !p.pass.transportCoverage) ? transportPart([], new Map(), ctx) : undefined;
+  // 沒有交通封頂的城市，總額不會低於票價本身：票價就超過門檻的，連交通都不用算
+  const canRebate = ctx.cities?.some(c => c.fareCaps?.length);
+  const at = subset.map(() => 0);
+  let best: { combo: Map<string, Window>; cost: number } | undefined;
+  for (;;) {
+    const combo = () => new Map(subset.map((p, i) => [p.pass.id, windows[i][at[i]]]));
+    const price = at.reduce((sum, k, i) => sum + prices[i][k], 0);
+    const limit = Math.min(mustBeat, best?.cost ?? Infinity);
+    const hopeless = !canRebate && price + ctx.customTotal > limit + COST_SLACK;
+    const cost = hopeless ? Infinity : costOf(subset, covers.map((c, i) => c[at[i]]), price, onlyPlain ?? transportPart(subset, combo(), ctx), limit, ctx);
+    if (cost < limit) best = { combo: combo(), cost };
+    // 下一種：最後一張票的區間先換，跟以前試的順序一樣，同價時才會選到同一種
+    let i = subset.length - 1;
+    while (i >= 0 && ++at[i] === windows[i].length) at[i--] = 0;
+    if (i < 0) break;
   }
-  return best;
+  return best ? evaluate(subset, best.combo, ctx) : null;
 }
 
+/** 景點照單買價由貴到便宜：額度要用在最值錢的地方，這樣單張額度票保證最省 */
+function orderedVisits(ctx: EvalContext): Visit[] {
+  return (ctx.ordered ??= [...ctx.visits].sort((a, b) => b.ticket.price - a.ticket.price));
+}
+
+/** 這張票用這個區間時，每個景點的涵蓋判斷（照 orderedVisits 的順序） */
+function visitCovers(p: PreparedPass, w: Window | undefined, ctx: EvalContext): VisitCover[] {
+  let byWindow = ctx.covers.get(p.pass);
+  if (!byWindow) { byWindow = new Map(); ctx.covers.set(p.pass, byWindow); }
+  const hit = w && byWindow.get(w);
+  if (hit) return hit;
+  const pools = [...p.quota.keys()];
+  const out = orderedVisits(ctx).map((v): VisitCover => {
+    const d = p.decide(v);
+    return {
+      d,
+      inWindow: inWindowOf(p, w, v.dayIndex, v.at, ctx),
+      pool: d.kind === "quota" ? pools.indexOf(d.group ?? "") : -1,
+      slot: d.kind === "quota" && d.slot !== undefined ? `${d.group ?? ""}:${d.slot}` : undefined,
+      // 每用一個景點扣 max(業者單買價, 本站單買價)，扣不夠就自己付
+      cap: Math.max(d.kind === "none" ? 0 : d.capPrice ?? 0, v.ticket.price),
+      paid: d.kind === "discount" ? discountedPrice(v.ticket.price, d.discount!) : 0,
+    };
+  });
+  if (w) byWindow.set(w, out);
+  return out;
+}
+
+function newUse(p: PreparedPass): PassUse {
+  return { left: [...p.quota.values()], once: new Set(), slots: new Map(), value: p.pass.valueCap?.amount };
+}
+
+/**
+ * 這個景點用組合裡的哪一張票，並記下用掉的額度。回第幾張；都不能用、或打折後沒比較便宜，回 -1。
+ * 全額涵蓋優先（不消耗額度），其次額度制，最後打折（v3.22）。打折的好幾張取自付最少的一張，不疊加（決定 58）。
+ * 景點由貴到便宜處理，所以每組額度、每個選項都先用在最貴的那一個，單張票照樣保證最省。
+ * seen：要寫說明時才給，每張不能用的票為什麼不能用、有沒有兩張額度票搶同一個景點
+ */
+function pickCover(covers: VisitCover[][], uses: PassUse[], vi: number, visit: Visit, seen?: { skip: (pi: number, why: SkipReason) => void; contention: () => void }): number {
+  let full = -1, quota = -1, discount = -1, quotas = 0;
+  for (let pi = 0; pi < covers.length; pi++) {
+    const c = covers[pi][vi];
+    const { d } = c;
+    if (d.kind === "none") continue;
+    const u = uses[pi];
+    const why: SkipReason | undefined =
+      !c.inWindow ? "window"
+      : d.onceOnly && u.once.has(visit.attraction.id) ? "once"
+      : c.slot !== undefined && u.slots.has(c.slot) ? "slot"
+      : d.kind === "quota" && (u.left[c.pool] ?? 0) <= 0 ? "quota"
+      : u.value !== undefined && c.cap > u.value ? "value"
+      : undefined;
+    if (why) { seen?.skip(pi, why); continue; }
+    if (d.kind === "full") { if (full < 0) full = pi; }
+    else if (d.kind === "quota") { quotas++; if (quota < 0) quota = pi; }
+    else if (discount < 0 || c.paid < covers[discount][vi].paid) discount = pi;
+  }
+  if (quotas >= 2) seen?.contention();
+  const pick = full >= 0 ? full : quota >= 0 ? quota : discount;
+  if (pick < 0) return -1;
+  const c = covers[pick][vi];
+  // 選中的一定有涵蓋，這行只是讓型別知道
+  if (c.d.kind === "none") return -1;
+  // 折完沒比較便宜（折 0%）就不算用到這張票
+  if (c.d.kind === "discount" && c.paid >= visit.ticket.price) return -1;
+  const u = uses[pick];
+  if (c.d.onceOnly) u.once.add(visit.attraction.id);
+  if (c.d.kind === "quota") u.left[c.pool]--;
+  if (c.slot !== undefined) u.slots.set(c.slot, visit.attraction.name);
+  if (u.value !== undefined) u.value -= c.cap;
+  return pick;
+}
+
+/** 比較用的餘裕：加總順序不同，小數會差一點點，差這麼近的照樣算完，不提早放棄 */
+const COST_SLACK = 1e-6;
+
+/** 只算一個組合的總額，不組說明。已經確定不會低於 limit 就提早回 Infinity */
+function costOf(subset: PreparedPass[], covers: VisitCover[][], price: number, t: TransportPart, limit: number, ctx: EvalContext): number {
+  const rebate = t.fareCap.rebates.reduce((s, r) => s + r.amount, 0);
+  const rest = t.addends.reduce((s, x) => s + x, 0) - rebate + ctx.customTotal;
+  const giveUp = limit + COST_SLACK - rest;
+  let cost = price;
+  if (cost > giveUp) return Infinity;
+  const ordered = orderedVisits(ctx);
+  const uses = subset.map(newUse);
+  for (let vi = 0; vi < ordered.length; vi++) {
+    const pick = pickCover(covers, uses, vi, ordered[vi]);
+    cost += pick < 0 ? ordered[vi].ticket.price : covers[pick][vi].paid;
+    if (cost > giveUp) return Infinity;
+  }
+  for (const x of t.addends) cost += x;
+  cost -= rebate;
+  return cost + ctx.customTotal;
+}
+
+/** 一個組合的完整結果：總額，加上每個景點用了哪張票、為什麼沒涵蓋 */
 function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: EvalContext): Evaluation {
   const coveredBy = new Map<string, string>();
   const discountedPaid = new Map<string, number>();
   const uncoveredNotes = new Map<string, { note: string; flag?: DataFlag }>();
-  const ridesCoveredBy = new Map<number, string>();
   const usefulness = new Map<string, number>(subset.map(p => [p.pass.id, 0]));
   const unverified = new Set<string>();
-  const quotaLeft = new Map<string, number>();
-  const usedOnce = new Set<string>();
-  // 額度用「票:組」當 key，每組各算各的（v3.19，決定 54）。景點照單買價由貴到便宜處理，
-  // 每個設施只屬於一組，所以每組都是挑最貴的 N 個，單張票照樣保證最省
-  const poolKey = (p: PreparedPass, d: Covers) => `${p.pass.id}:${d.group ?? ""}`;
-  for (const p of subset) for (const [g, n] of p.quota) quotaLeft.set(`${p.pass.id}:${g}`, n);
-  // 選項裡再選一（v3.26，決定 62）：同一個選項已經用在哪個景點。景點照樣由貴到便宜處理，
-  // 每個選項的價值就是行程裡它最貴的那一項，所以先遇到的就是該用的，單張票照樣保證最省
-  const slotUsedBy = new Map<string, string>();
-  const slotKey = (p: PreparedPass, d: Covers) => d.slot !== undefined ? `${p.pass.id}:${d.group ?? ""}:${d.slot}` : undefined;
-  // 金額上限（v3.20，決定 56）：每用一個景點扣 max(業者單買價, 本站單買價)，扣不夠就自己付。
-  // 跟額度一樣從最貴的景點開始扣，寧可少算
-  const valueLeft = new Map<string, number>();
-  for (const p of subset) if (p.pass.valueCap) valueLeft.set(p.pass.id, p.pass.valueCap.amount);
-  const capCost = (d: Covers, visit: Visit) => Math.max(d.capPrice ?? 0, visit.ticket.price);
-
   // at：景點到達、車段出發的推算時刻；不知道幾點就是整天（小時票才看，v3.15）。
   // 有換日時間的天數票（v3.31，決定 67）：過了午夜、還沒到換日時間的車，算前一天的票；
   // 沒填換日時間照舊看行程的第幾天，不改舊資料的結果。小時票照開卡時刻算，不看換日時間
-  const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => inWindowOf(p, windows.get(p.pass.id), dayIndex, at, ctx);
+  // 判斷在 inWindowOf，景點的結果先算好放在 visitCovers
   const credit = (p: PreparedPass, dayIndex: number, amount: number) => {
     usefulness.set(p.pass.id, (usefulness.get(p.pass.id) ?? 0) + amount);
     if (p.usable.get(dayIndex) === null) unverified.add(p.pass.id);
@@ -1212,251 +1379,49 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
   let cost = subset.reduce((sum, p) => sum + passPrice(p, windows.get(p.pass.id), ctx).price, 0);
   let quotaContention = false;
 
-  // 先處理單買最貴的景點：額度要用在最值錢的地方，這樣單張額度票保證最省。
-  const ordered = [...ctx.visits].sort((a, b) => b.ticket.price - a.ticket.price);
-  for (const visit of ordered) {
-    const options: { p: PreparedPass; d: Covers }[] = [];
-    let note: { note: string; flag?: DataFlag } | undefined;
-
-    for (const p of subset) {
-      const d = p.decide(visit);
-      if (d.kind === "none") {
-        if (d.reason && inWindow(p, visit.dayIndex, visit.at)) note ??= { note: d.reason, flag: d.flag };
-        continue;
-      }
-      if (!inWindow(p, visit.dayIndex, visit.at)) {
-        note ??= p.pass.hoursOfUse && !inHoursOfUse(p.pass, visit.at, ctx)
-          ? { note: `「${displayName(p.pass)}」${describeHours(p.pass)}，推算約 ${minutesToHhmm(visit.at - absMinute(visit.dayIndex, 0))} 到，未計入` }
-          : { note: `不在「${displayName(p.pass)}」的使用區間內` };
-        continue;
-      }
-      if (d.onceOnly && usedOnce.has(`${p.pass.id}:${visit.attraction.id}`)) {
-        note ??= { note: `「${displayName(p.pass)}」每處限用一次，已經用過` };
-        continue;
-      }
-      const sk = d.kind === "quota" ? slotKey(p, d) : undefined;
-      if (sk && slotUsedBy.has(sk)) {
-        note ??= { note: `「${displayName(p.pass)}」這幾個只能選一個，已經用在「${slotUsedBy.get(sk)}」` };
-        continue;
-      }
-      if (d.kind === "quota" && (quotaLeft.get(poolKey(p, d)) ?? 0) <= 0) {
-        note ??= { note: `「${displayName(p.pass)}」${d.group ? `${d.group} 組` : ""}的額度已經用完` };
-        continue;
-      }
-      if (valueLeft.has(p.pass.id) && capCost(d, visit) > valueLeft.get(p.pass.id)!) {
-        note ??= { note: `「${displayName(p.pass)}」的金額上限用完了` };
-        continue;
-      }
-      options.push({ p, d });
-    }
-
-    if (options.filter(o => o.d.kind === "quota").length >= 2) quotaContention = true;
-
-    // 全額涵蓋優先（不消耗額度），其次額度制，最後打折（v3.22）。打折的好幾張取自付最少的一張，不疊加（決定 58）
-    const paidWith = (o: { d: Covers }) => o.d.kind === "discount" ? discountedPrice(visit.ticket.price, o.d.discount!) : 0;
-    const pick = options.find(o => o.d.kind === "full") ?? options.find(o => o.d.kind === "quota")
-      ?? [...options].sort((a, b) => paidWith(a) - paidWith(b))[0];
-    if (pick && pick.d.kind === "discount" && paidWith(pick) >= visit.ticket.price) {
-      // 折完沒比較便宜（折 0%）就不算用到這張票
-      cost += visit.ticket.price;
-    } else if (pick) {
-      coveredBy.set(visit.instanceId, pick.p.pass.id);
-      if (pick.d.kind === "discount") {
-        discountedPaid.set(visit.instanceId, paidWith(pick));
-        cost += paidWith(pick);
-      }
-      credit(pick.p, visit.dayIndex, 1);
-      if (pick.d.onceOnly) usedOnce.add(`${pick.p.pass.id}:${visit.attraction.id}`);
-      if (pick.d.kind === "quota") quotaLeft.set(poolKey(pick.p, pick.d), (quotaLeft.get(poolKey(pick.p, pick.d)) ?? 0) - 1);
-      const pickSlot = pick.d.kind === "quota" ? slotKey(pick.p, pick.d) : undefined;
-      if (pickSlot) slotUsedBy.set(pickSlot, visit.attraction.name);
-      if (valueLeft.has(pick.p.pass.id)) valueLeft.set(pick.p.pass.id, valueLeft.get(pick.p.pass.id)! - capCost(pick.d, visit));
+  const ordered = orderedVisits(ctx);
+  const covers = subset.map(p => visitCovers(p, windows.get(p.pass.id), ctx));
+  const uses = subset.map(newUse);
+  for (let vi = 0; vi < ordered.length; vi++) {
+    const visit = ordered[vi];
+    // 沒涵蓋的原因，照票的順序取第一個
+    const notes: ({ note: string; flag?: DataFlag } | undefined)[] = subset.map((_, pi) => {
+      const { d, inWindow } = covers[pi][vi];
+      return d.kind === "none" && d.reason && inWindow ? { note: d.reason, flag: d.flag } : undefined;
+    });
+    const pick = pickCover(covers, uses, vi, visit, {
+      contention: () => { quotaContention = true; },
+      skip: (pi, why) => {
+        const p = subset[pi];
+        const { d, slot } = covers[pi][vi];
+        const name = `「${displayName(p.pass)}」`;
+        notes[pi] = { note:
+          why === "window" ? (p.pass.hoursOfUse && !inHoursOfUse(p.pass, visit.at, ctx)
+            ? `${name}${describeHours(p.pass)}，推算約 ${minutesToHhmm(visit.at - absMinute(visit.dayIndex, 0))} 到，未計入`
+            : `不在${name}的使用區間內`)
+          : why === "once" ? `${name}每處限用一次，已經用過`
+          : why === "slot" ? `${name}這幾個只能選一個，已經用在「${uses[pi].slots.get(slot!)}」`
+          : why === "quota" ? `${name}${d.kind !== "none" && d.group ? `${d.group} 組` : ""}的額度已經用完`
+          : `${name}的金額上限用完了` };
+      },
+    });
+    if (pick >= 0) {
+      const { d, paid } = covers[pick][vi];
+      coveredBy.set(visit.instanceId, subset[pick].pass.id);
+      if (d.kind === "discount") discountedPaid.set(visit.instanceId, paid);
+      cost += paid;
+      credit(subset[pick], visit.dayIndex, 1);
     } else {
       cost += visit.ticket.price;
-      if (note) uncoveredNotes.set(visit.instanceId, note);
+      // 有票能打折、只是折完沒比較便宜：不寫「沒涵蓋」的原因（跟以前一樣）
+      const note = notes.find(n => n);
+      if (note && !covers.some((c, pi) => c[vi].d.kind === "discount" && !notes[pi])) uncoveredNotes.set(visit.instanceId, note);
     }
   }
 
-  // 這個組合沒有任何含交通的票時，交通那一半（搭 N 趟、每段路、封頂）跟「全部單買」一模一樣，跟景點通票用在哪幾天無關：
-  // 算一次記在 ctx，之後重放（2026-12-12 程式審查 高1）。倫敦、紐約的景點通票有十幾張，不重放的話同樣的路段要重算幾萬次。
-  // 重放時照原本的順序一筆一筆加，小數的加總才會跟重算一模一樣
-  let legChoices: LegChoice[];
-  const unmatchedOperators = new Set<string>();
-  let fareCap: CapResult;
-  let uncertainTotal: number;
-  const plain = subset.some(p => p.pass.transportCoverage) ? undefined : ctx.plainTransport;
-  if (plain) {
-    for (const x of plain.addends) cost += x;
-    legChoices = plain.legChoices;
-    fareCap = plain.fareCap;
-    uncertainTotal = plain.uncertainTotal;
-  } else {
-    const addends: number[] = [];
-    const add = (x: number) => { cost += x; addends.push(x); };
-    // 交通：5A 還沒有路段資料，只要這天有一張含交通的票在用，就當作每一趟都涵蓋（寫進計算前提）。
-    for (const day of ctx.days) {
-      if (day.rides === 0) continue;
-      // 規則全都有次數上限的票（v3.13，決定 47，例：只含 Skyliner 單程的票）不拿來涵蓋「搭 N 趟」：
-      // 這種日子沒有路段，數不了用掉幾次，保守地不算
-      const p = subset.find(q =>
-        q.pass.transportCoverage && !q.pass.transportCoverage.rules.every(r => r.maxRides !== undefined) &&
-        inWindow(q, day.dayIndex, day.span) &&
-        (!q.pass.applicableArea || !day.cityName || q.pass.applicableArea.cities.includes(day.cityName))
-      );
-      if (p) {
-        ridesCoveredBy.set(day.dayIndex, p.pass.id);
-        credit(p, day.dayIndex, day.rides);
-      } else {
-        add(day.rides * (day.fare ?? ctx.fare));
-      }
-    }
-
-    // 路段：每段在最多 3 條走法裡挑自付最少的；同價挑快的。
-    legChoices = [];
-    // 有次數上限的規則還剩幾次（v3.13，決定 47）。鍵是「票 id#第幾條規則」。
-    // 照行程順序扣：先遇到的路段先用。這是簡化，可能沒把次數留給後面更貴的那段；
-    // 但機場套票的車站清單通常只對得到機場那段，影響小（資料契約決定 47）
-    const ridesUsed = new Map<string, number>();
-    const ruleKey = (p: PreparedPass, i: number) => `${p.pass.id}#${i}`;
-    for (const leg of ctx.legs) {
-      if (leg.status !== "ok" || leg.options.length === 0) {
-        // 查不到路線的段照一趟估：用「那天所在城市」的單程價，不是地區主要城市的（程式審查 低6）。
-        // 一區多城（義大利、奧地利）時兩個城市單程價不同，用錯城市會多算或少算
-        const oneRide = ctx.days.find(d => d.dayIndex === leg.dayIndex)?.fare ?? ctx.fare;
-        const choice: LegChoice = { leg, cost: oneRide };
-        // 查不到路線（日本的公車沒有開放資料，PRD 4.2，2026-11-26）：兩端都在某張通票的公車範圍附近，
-        // 就算「可能涵蓋」，用「可能再省」顯示。金額照樣保守算一趟，不影響排名
-        if (leg.status === "unavailable") {
-          const possible = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)) && busAreaPossible(p.pass, leg, ctx.cities));
-          if (possible.length > 0) {
-            choice.uncertainSaving = oneRide;
-            choice.uncertainNotes = possible.map(p =>
-              `查不到「${leg.fromName}→${leg.toName}」的大眾運輸路線；兩端都在「${displayName(p.pass)}」的公車範圍附近，可能可以搭範圍內的公車，但不知道實際搭哪家、哪條路線`);
-            for (const p of possible) credit(p, leg.dayIndex, 1);
-          }
-        }
-        add(oneRide);
-        legChoices.push(choice);
-        continue;
-      }
-      let best: LegChoice | undefined;
-      let bestUnsure = false;
-      // 如果「不確定」其實都有涵蓋，這段最少付多少（只給「可能再省」用，不進排名）
-      let optimistic = Infinity;
-      let optimisticNotes: string[] = [];
-      let optimisticBy: PreparedPass[] = [];
-      const usable = subset.filter(p => p.pass.transportCoverage && inWindow(p, leg.dayIndex, legTime(leg, ctx)));
-      // 被選中的走法會用掉哪些有上限規則的次數；全部涵蓋（不用付錢）才真的扣
-      let bestPending = new Map<string, number>();
-      for (const option of leg.options) {
-        const notes = new Set<string>();
-        // 這個走法自己用掉的次數：同一走法兩段都靠同一條單程規則，第二段就不算涵蓋
-        const pending = new Map<string, number>();
-        // ratio：這一小段要付票價的幾成（免費 0、5 折 0.5），v3.22
-        const steps = option.steps.map((step): { state: StepState; by?: PreparedPass; ratio?: number; fee?: number } => {
-          let state: StepState = "no";
-          let by: PreparedPass | undefined;
-          let capped: { p: PreparedPass; key: string; fee?: number } | undefined;
-          // 只打折的票先記著，看有沒有別張免費或折更多；折扣不疊加，取最便宜的一張（決定 58）
-          let cheapest: { p: PreparedPass; ratio: number; fee?: number } | undefined;
-          for (const p of usable) {
-            const rules = p.pass.transportCoverage!.rules;
-            const exhausted = new Set<number>();
-            rules.forEach((r, i) => {
-              if (r.maxRides === undefined) return;
-              const k = ruleKey(p, i);
-              if ((ridesUsed.get(k) ?? 0) + (pending.get(k) ?? 0) >= r.maxRides) exhausted.add(i);
-            });
-            // 30 公里外的長途段：全線、列路線、只有地圖的規則不能用，當作不存在（決定 100）
-            const far = legReach(p.pass, leg, ctx) === "far";
-            const s = far ? coversFarStep(p.pass, step, unmatchedOperators, notes, exhausted) : coversStepCached(p.pass, step, unmatchedOperators, notes, exhausted);
-            if (s.state === "covered") {
-              const off = rules[s.rule!].discount?.value;
-              if (off !== undefined) {
-                const ratio = (100 - off) / 100;
-                if (ratio < 1 && (!cheapest || ratio < cheapest.ratio)) cheapest = { p, ratio, fee: s.fee };
-                continue;
-              }
-              // 同一段兩張票都能涵蓋時，先用沒有次數上限的，把有限的次數留著
-              // 不用訂位費的票優先（v3.34）：同一段一張免費、一張要付訂位費，用免費那張
-              if (rules[s.rule!].maxRides === undefined && !s.fee) return { state: s.state, by: p, ratio: 0 };
-              if (!capped || (capped.fee && !s.fee)) capped = { p, key: ruleKey(p, s.rule!), fee: s.fee };
-              continue;
-            }
-            if (s.state === "uncertain" && state === "no") { state = s.state; by = p; }
-          }
-          if (capped) {
-            // 要付訂位費、沒有次數上限的票不佔次數（key 只對有上限的規則有意義）
-            if (capped.p.pass.transportCoverage!.rules.some((r, i) => ruleKey(capped!.p, i) === capped!.key && r.maxRides !== undefined))
-              pending.set(capped.key, (pending.get(capped.key) ?? 0) + 1);
-            return { state: "covered" as StepState, by: capped.p, ratio: 0, fee: capped.fee };
-          }
-          if (cheapest) return { state: "covered" as StepState, by: cheapest.p, ratio: cheapest.ratio, fee: cheapest.fee };
-          return { state, by };
-        });
-        const allCovered = option.steps.length > 0 && steps.every(s => s.state === "covered");
-        const noneMissing = steps.every(s => s.state !== "no");
-        const fare = fareOf(leg, option, ctx);
-        // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）。
-        // 有打折的小段：票價只有整段一個數字，整段照折最少的那段算（v3.22，決定 58，寧可少算）
-        const ratio = Math.max(0, ...steps.map(st => st.ratio ?? 0));
-        // 訂位費（v3.34）：涵蓋的小段各付各的，加總；不會超過整趟單買票價（比票還貴的話使用者會直接買票）
-        const fees = steps.reduce((sum, st) => sum + (st.state === "covered" ? st.fee ?? 0 : 0), 0);
-        // 長途段查不到票價（規則 4.21）：fare 是低估的，不能拿來封訂位費的頂，不然 €10 的訂位費會變成 €1.50
-        const fareUnsure = option.steps.length > 0 && option.fare === undefined && isLongLeg(leg);
-        const withFee = fareUnsure ? fare * ratio + fees : Math.min(fare, fare * ratio + fees);
-        const optionCost = option.steps.length === 0 ? 0 : allCovered ? withFee : fare;
-        const optimisticCost = option.steps.length === 0 ? 0 : noneMissing ? withFee : fare;
-        const choice: LegChoice = {
-          leg,
-          option,
-          cost: optionCost,
-          coveredBy: allCovered ? [...new Set(steps.map(s => s.by!.pass.id))] : undefined,
-          fee: allCovered && fees > 0 ? fees : undefined,
-        };
-        // 金額確定的先挑，再比便宜，再比快（規則 4.21）：查不到票價的長途車不知道多貴，不能因為估得低就贏。
-        // 通票免費搭的（只付訂位費）不管票價多少，金額都是確定的
-        const unsure = fareUnsure && !(allCovered && ratio === 0);
-        if (!best || (unsure !== bestUnsure ? bestUnsure : optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes))) {
-          best = choice;
-          bestUnsure = unsure;
-          // 沒全部涵蓋就整趟自付，有上限的規則也沒真的用到，不扣次數
-          bestPending = allCovered ? pending : new Map();
-        }
-        // 查不到票價的長途車打幾折都不知道是多少錢，不能拿來說「可能再省」（規則 4.21）
-        if (!allCovered && noneMissing && !(fareUnsure && ratio > 0) && optimisticCost < optimistic) {
-          optimistic = optimisticCost;
-          optimisticNotes = [...notes];
-          optimisticBy = steps.filter(s => s.state === "uncertain").map(s => s.by!);
-        }
-      }
-      if (optimistic < best!.cost) {
-        best!.uncertainSaving = best!.cost - optimistic;
-        best!.uncertainNotes = optimisticNotes;
-        // 只有「不確定」的票也要列成方案，使用者才看得到可能再省多少（PRD：模糊的票不該被整張藏起來）。
-        // 這裡只影響「列不列出來」，金額已經保守算過
-        for (const p of new Set(optimisticBy)) credit(p, leg.dayIndex, 1);
-      }
-      best!.fastestMinutes = Math.min(...leg.options.map(o => o.minutes));
-      for (const [k, n] of bestPending) ridesUsed.set(k, (ridesUsed.get(k) ?? 0) + n);
-      for (const id of best!.coveredBy ?? []) {
-        const p = subset.find(q => q.pass.id === id)!;
-        credit(p, leg.dayIndex, 1);
-      }
-      add(best!.cost);
-      legChoices.push(best!);
-    }
-
-    fareCap = capSelfPaid(legChoices, ridesCoveredBy, ctx);
-    uncertainTotal = legChoices.reduce((s, c) => s + (c.uncertainSaving ?? 0), 0);
-    if (uncertainTotal > 0 && fareCap.rebates.length > 0) {
-      // 假設不確定的段其實都有涵蓋，再封頂一次；兩次折回的差額就是「不能重複算」的部分
-      const rebate = (r: CapResult) => r.rebates.reduce((s, x) => s + x.amount, 0);
-      const ifCovered = capSelfPaid(legChoices.map(c => (c.uncertainSaving ? { ...c, cost: c.cost - c.uncertainSaving } : c)), ridesCoveredBy, ctx);
-      uncertainTotal = Math.max(0, uncertainTotal - (rebate(fareCap) - rebate(ifCovered)));
-    }
-    if (!subset.some(p => p.pass.transportCoverage)) ctx.plainTransport = { addends, legChoices, fareCap, uncertainTotal };
-  }
+  const { addends, legChoices, ridesCoveredBy, credits, unmatchedOperators, fareCap, uncertainTotal } = transportPart(subset, windows, ctx);
+  for (const x of addends) cost += x;
+  for (const c of credits) credit(c.p, c.dayIndex, c.amount);
   // 交通封頂（v3.27，決定 63）：自付的段套每日／每週上限。被通票涵蓋的段沒刷卡，不算進去
   cost -= fareCap.rebates.reduce((s, r) => s + r.amount, 0);
 
@@ -1465,6 +1430,212 @@ function evaluate(subset: PreparedPass[], windows: Map<string, Window>, ctx: Eva
     cost, windows, coveredBy, discountedPaid, uncoveredNotes, ridesCoveredBy, usefulness, unverified, quotaContention,
     legChoices, unmatchedOperators, fareCap, uncertainTotal,
   };
+}
+
+const ruleKey = (p: PreparedPass, i: number) => `${p.pass.id}#${i}`;
+
+/** 一段路在「這時候能用這幾張票」時的結果。有次數上限的票要看前面用掉幾次，每次重算；其他的記著重用 */
+function legPart(leg: LegInput, usable: PreparedPass[], ridesUsed: Map<string, number>, ctx: EvalContext): LegPart {
+  if (usable.some(p => p.pass.transportCoverage!.rules.some(r => r.maxRides !== undefined))) return computeLeg(leg, usable, ridesUsed, ctx);
+  let byPasses = ctx.legParts.get(leg);
+  if (!byPasses) { byPasses = new Map(); ctx.legParts.set(leg, byPasses); }
+  const key = usable.map(p => p.pass.id).join("+");
+  let hit = byPasses.get(key);
+  if (!hit) { hit = computeLeg(leg, usable, ridesUsed, ctx); byPasses.set(key, hit); }
+  return hit;
+}
+
+/** 每段在最多 3 條走法裡挑自付最少的；同價挑快的。usable：含交通、這個時刻在使用區間內的票 */
+function computeLeg(leg: LegInput, usable: PreparedPass[], ridesUsed: Map<string, number>, ctx: EvalContext): LegPart {
+  const used: PreparedPass[] = [];
+  const unmatched = new Set<string>();
+  if (leg.status !== "ok" || leg.options.length === 0) {
+    // 查不到路線的段照一趟估：用「那天所在城市」的單程價，不是地區主要城市的（程式審查 低6）。
+    // 一區多城（義大利、奧地利）時兩個城市單程價不同，用錯城市會多算或少算
+    const oneRide = ctx.days.find(d => d.dayIndex === leg.dayIndex)?.fare ?? ctx.fare;
+    const choice: LegChoice = { leg, cost: oneRide };
+    // 查不到路線（日本的公車沒有開放資料，PRD 4.2，2026-11-26）：兩端都在某張通票的公車範圍附近，
+    // 就算「可能涵蓋」，用「可能再省」顯示。金額照樣保守算一趟，不影響排名
+    if (leg.status === "unavailable") {
+      const possible = usable.filter(p => busAreaPossible(p.pass, leg, ctx.cities));
+      if (possible.length > 0) {
+        choice.uncertainSaving = oneRide;
+        choice.uncertainNotes = possible.map(p =>
+          `查不到「${leg.fromName}→${leg.toName}」的大眾運輸路線；兩端都在「${displayName(p.pass)}」的公車範圍附近，可能可以搭範圍內的公車，但不知道實際搭哪家、哪條路線`);
+        used.push(...possible);
+      }
+    }
+    return { choice, used, unmatched, rides: new Map() };
+  }
+  let best: LegChoice | undefined;
+  let bestUnsure = false;
+  // 如果「不確定」其實都有涵蓋，這段最少付多少（只給「可能再省」用，不進排名）
+  let optimistic = Infinity;
+  let optimisticNotes: string[] = [];
+  let optimisticBy: PreparedPass[] = [];
+  // 被選中的走法會用掉哪些有上限規則的次數；全部涵蓋（不用付錢）才真的扣
+  let bestPending = new Map<string, number>();
+  for (const option of leg.options) {
+    const notes = new Set<string>();
+    // 這個走法自己用掉的次數：同一走法兩段都靠同一條單程規則，第二段就不算涵蓋
+    const pending = new Map<string, number>();
+    // ratio：這一小段要付票價的幾成（免費 0、5 折 0.5），v3.22
+    const steps = option.steps.map((step): { state: StepState; by?: PreparedPass; ratio?: number; fee?: number } => {
+      let state: StepState = "no";
+      let by: PreparedPass | undefined;
+      let capped: { p: PreparedPass; key: string; fee?: number } | undefined;
+      // 只打折的票先記著，看有沒有別張免費或折更多；折扣不疊加，取最便宜的一張（決定 58）
+      let cheapest: { p: PreparedPass; ratio: number; fee?: number } | undefined;
+      for (const p of usable) {
+        const rules = p.pass.transportCoverage!.rules;
+        const exhausted = new Set<number>();
+        rules.forEach((r, i) => {
+          if (r.maxRides === undefined) return;
+          const k = ruleKey(p, i);
+          if ((ridesUsed.get(k) ?? 0) + (pending.get(k) ?? 0) >= r.maxRides) exhausted.add(i);
+        });
+        // 30 公里外的長途段：全線、列路線、只有地圖的規則不能用，當作不存在（決定 100）
+        const far = legReach(p.pass, leg, ctx) === "far";
+        const s = far ? coversFarStep(p.pass, step, unmatched, notes, exhausted) : coversStepCached(p.pass, step, unmatched, notes, exhausted);
+        if (s.state === "covered") {
+          const off = rules[s.rule!].discount?.value;
+          if (off !== undefined) {
+            const ratio = (100 - off) / 100;
+            if (ratio < 1 && (!cheapest || ratio < cheapest.ratio)) cheapest = { p, ratio, fee: s.fee };
+            continue;
+          }
+          // 同一段兩張票都能涵蓋時，先用沒有次數上限的，把有限的次數留著
+          // 不用訂位費的票優先（v3.34）：同一段一張免費、一張要付訂位費，用免費那張
+          if (rules[s.rule!].maxRides === undefined && !s.fee) return { state: s.state, by: p, ratio: 0 };
+          if (!capped || (capped.fee && !s.fee)) capped = { p, key: ruleKey(p, s.rule!), fee: s.fee };
+          continue;
+        }
+        if (s.state === "uncertain" && state === "no") { state = s.state; by = p; }
+      }
+      if (capped) {
+        // 要付訂位費、沒有次數上限的票不佔次數（key 只對有上限的規則有意義）
+        if (capped.p.pass.transportCoverage!.rules.some((r, i) => ruleKey(capped!.p, i) === capped!.key && r.maxRides !== undefined))
+          pending.set(capped.key, (pending.get(capped.key) ?? 0) + 1);
+        return { state: "covered" as StepState, by: capped.p, ratio: 0, fee: capped.fee };
+      }
+      if (cheapest) return { state: "covered" as StepState, by: cheapest.p, ratio: cheapest.ratio, fee: cheapest.fee };
+      return { state, by };
+    });
+    const allCovered = option.steps.length > 0 && steps.every(s => s.state === "covered");
+    const noneMissing = steps.every(s => s.state !== "no");
+    const fare = fareOf(leg, option, ctx);
+    // 只有步行的走法不用錢；有一段不確定也付整趟（保守，排名只算涵蓋）。
+    // 有打折的小段：票價只有整段一個數字，整段照折最少的那段算（v3.22，決定 58，寧可少算）
+    const ratio = Math.max(0, ...steps.map(st => st.ratio ?? 0));
+    // 訂位費（v3.34）：涵蓋的小段各付各的，加總；不會超過整趟單買票價（比票還貴的話使用者會直接買票）
+    const fees = steps.reduce((sum, st) => sum + (st.state === "covered" ? st.fee ?? 0 : 0), 0);
+    // 長途段查不到票價（規則 4.21）：fare 是低估的，不能拿來封訂位費的頂，不然 €10 的訂位費會變成 €1.50
+    const fareUnsure = option.steps.length > 0 && option.fare === undefined && isLongLeg(leg);
+    const withFee = fareUnsure ? fare * ratio + fees : Math.min(fare, fare * ratio + fees);
+    const optionCost = option.steps.length === 0 ? 0 : allCovered ? withFee : fare;
+    const optimisticCost = option.steps.length === 0 ? 0 : noneMissing ? withFee : fare;
+    const choice: LegChoice = {
+      leg,
+      option,
+      cost: optionCost,
+      coveredBy: allCovered ? [...new Set(steps.map(s => s.by!.pass.id))] : undefined,
+      fee: allCovered && fees > 0 ? fees : undefined,
+    };
+    // 金額確定的先挑，再比便宜，再比快（規則 4.21）：查不到票價的長途車不知道多貴，不能因為估得低就贏。
+    // 通票免費搭的（只付訂位費）不管票價多少，金額都是確定的
+    const unsure = fareUnsure && !(allCovered && ratio === 0);
+    if (!best || (unsure !== bestUnsure ? bestUnsure : optionCost < best.cost || (optionCost === best.cost && option.minutes < best.option!.minutes))) {
+      best = choice;
+      bestUnsure = unsure;
+      // 沒全部涵蓋就整趟自付，有上限的規則也沒真的用到，不扣次數
+      bestPending = allCovered ? pending : new Map();
+    }
+    // 查不到票價的長途車打幾折都不知道是多少錢，不能拿來說「可能再省」（規則 4.21）
+    if (!allCovered && noneMissing && !(fareUnsure && ratio > 0) && optimisticCost < optimistic) {
+      optimistic = optimisticCost;
+      optimisticNotes = [...notes];
+      optimisticBy = steps.filter(s => s.state === "uncertain").map(s => s.by!);
+    }
+  }
+  if (optimistic < best!.cost) {
+    best!.uncertainSaving = best!.cost - optimistic;
+    best!.uncertainNotes = optimisticNotes;
+    // 只有「不確定」的票也要列成方案，使用者才看得到可能再省多少（PRD：模糊的票不該被整張藏起來）。
+    // 這裡只影響「列不列出來」，金額已經保守算過
+    used.push(...new Set(optimisticBy));
+  }
+  best!.fastestMinutes = Math.min(...leg.options.map(o => o.minutes));
+  for (const id of best!.coveredBy ?? []) used.push(usable.find(q => q.pass.id === id)!);
+  return { choice: best!, used, unmatched, rides: bestPending };
+}
+
+/**
+ * 一個組合的交通那一半：搭 N 趟、每段路、封頂。
+ * 只看含交通的票，所以同樣幾張交通票、同樣的區間只算一次，記在 ctx 重用（2027-01-02）：
+ * 倫敦、紐約的景點通票有十幾張，配同一張交通票時，同樣的路段以前要重算幾萬次
+ */
+function transportPart(all: PreparedPass[], windows: Map<string, Window>, ctx: EvalContext): TransportPart {
+  const subset = all.filter(p => p.pass.transportCoverage);
+  const key = subset.map(p => {
+    const w = windows.get(p.pass.id)!;
+    if (!ctx.windowIds.has(w)) ctx.windowIds.set(w, ctx.windowIds.size);
+    // 票也要寫進鍵：不同的票可能共用同一個區間物件（buildHints 的「整趟」）
+    return `${p.pass.id}@${ctx.windowIds.get(w)}`;
+  }).join("+");
+  const hit = ctx.transport.get(key);
+  if (hit) return hit;
+  const inWindow = (p: PreparedPass, dayIndex: number, at: number | [number, number]) => inWindowOf(p, windows.get(p.pass.id), dayIndex, at, ctx);
+  const ridesCoveredBy = new Map<number, string>();
+  const unmatchedOperators = new Set<string>();
+  const credits: TransportPart["credits"] = [];
+  const credit = (p: PreparedPass, dayIndex: number, amount: number) => { credits.push({ p, dayIndex, amount }); };
+  const addends: number[] = [];
+  const add = (x: number) => { addends.push(x); };
+
+  // 交通：5A 還沒有路段資料，只要這天有一張含交通的票在用，就當作每一趟都涵蓋（寫進計算前提）。
+  for (const day of ctx.days) {
+    if (day.rides === 0) continue;
+    // 規則全都有次數上限的票（v3.13，決定 47，例：只含 Skyliner 單程的票）不拿來涵蓋「搭 N 趟」：
+    // 這種日子沒有路段，數不了用掉幾次，保守地不算
+    const p = subset.find(q =>
+      q.pass.transportCoverage && !q.pass.transportCoverage.rules.every(r => r.maxRides !== undefined) &&
+      inWindow(q, day.dayIndex, day.span) &&
+      (!q.pass.applicableArea || !day.cityName || q.pass.applicableArea.cities.includes(day.cityName))
+    );
+    if (p) {
+      ridesCoveredBy.set(day.dayIndex, p.pass.id);
+      credit(p, day.dayIndex, day.rides);
+    } else {
+      add(day.rides * (day.fare ?? ctx.fare));
+    }
+  }
+
+  const legChoices: LegChoice[] = [];
+  // 有次數上限的規則還剩幾次（v3.13，決定 47）。鍵是「票 id#第幾條規則」。
+  // 照行程順序扣：先遇到的路段先用。這是簡化，可能沒把次數留給後面更貴的那段；
+  // 但機場套票的車站清單通常只對得到機場那段，影響小（資料契約決定 47）
+  const ridesUsed = new Map<string, number>();
+  for (const leg of ctx.legs) {
+    const usable = subset.filter(p => inWindow(p, leg.dayIndex, legTime(leg, ctx)));
+    const part = legPart(leg, usable, ridesUsed, ctx);
+    for (const x of part.unmatched) unmatchedOperators.add(x);
+    for (const [k, n] of part.rides) ridesUsed.set(k, (ridesUsed.get(k) ?? 0) + n);
+    for (const p of part.used) credit(p, leg.dayIndex, 1);
+    add(part.choice.cost);
+    legChoices.push(part.choice);
+  }
+
+  const fareCap = capSelfPaid(legChoices, ridesCoveredBy, ctx);
+  let uncertainTotal = legChoices.reduce((s, c) => s + (c.uncertainSaving ?? 0), 0);
+  if (uncertainTotal > 0 && fareCap.rebates.length > 0) {
+    // 假設不確定的段其實都有涵蓋，再封頂一次；兩次折回的差額就是「不能重複算」的部分
+    const rebate = (r: CapResult) => r.rebates.reduce((s, x) => s + x.amount, 0);
+    const ifCovered = capSelfPaid(legChoices.map(c => (c.uncertainSaving ? { ...c, cost: c.cost - c.uncertainSaving } : c)), ridesCoveredBy, ctx);
+    uncertainTotal = Math.max(0, uncertainTotal - (rebate(fareCap) - rebate(ifCovered)));
+  }
+  const part: TransportPart = { addends, legChoices, ridesCoveredBy, credits, unmatchedOperators, fareCap, uncertainTotal };
+  ctx.transport.set(key, part);
+  return part;
 }
 
 const NO_CAP: CapResult = { rebates: [], notes: [] };
@@ -1705,6 +1876,17 @@ function coversStepCached(
 }
 
 /**
+ * 排除的車名有沒有出現在路線資料裡（規則 4.15.3）。一般用「包含」；四個字母以內的縮寫前後不能再接英文字母（2027-01-01）：
+ * 布魯塞爾機場站「Zaventem」裡面就有西班牙高鐵「AVE」，用包含比會多收 €10。
+ * 縮寫要看原本的空白（「Lyon TGV」），所以另外給沒去掉空白的 words
+ */
+function inTrainName(term: string, text: string, words: string): boolean {
+  const t = term.trim();
+  if (!/^[a-z]{1,4}$/i.test(t)) return text.includes(normalizeName(term));
+  return new RegExp(`(?<![a-z])${t.toLowerCase()}(?![a-z])`).test(words);
+}
+
+/**
  * 一段搭車有沒有被這張票的交通涵蓋（v3.1，決定 17～20；v3.3 加「不確定」）。
  *
  * 先看排除項目，再逐條規則看：交通方式、業者（規則有寫才看）、範圍。
@@ -1725,9 +1907,14 @@ function coversStep(
   const tc = pass.transportCoverage!;
   const text = normalizeName(`${step.operatorName}${step.lineName}`);
   // 排除項目：不能搭、或要補費但沒寫多少錢 → 不涵蓋；要補費而且有金額（v3.34 訂位費）→ 照規則判斷，涵蓋的話另付這筆
-  const hits = tc.exclusions.filter(e => text.includes(normalizeName(e.nameInTerms)));
+  const words = `${step.operatorName} ${step.lineName}`.normalize("NFKC").toLowerCase();
+  const hits = tc.exclusions.filter(e => inTrainName(e.nameInTerms, text, words));
   if (hits.some(e => e.kind === "not_covered" || e.fee === undefined)) return { state: "no" };
-  const fee = hits.length > 0 ? Math.max(...hits.map(e => e.fee!)) : undefined;
+  // 車名互相包含時用完整的那個（規則 4.15.3，2027-01-01）：全歐票同時列西班牙 Intercity €6.5、荷蘭 Intercity Direct €3，
+  // 荷蘭那班兩個都比得到，取最高會多收。只用在算金額，「不能搭」上面已經先擋掉
+  const names = hits.map(e => normalizeName(e.nameInTerms));
+  const exact = hits.filter((_, i) => !names.some(n => n !== names[i] && n.includes(names[i])));
+  const fee = exact.length > 0 ? Math.max(...exact.map(e => e.fee!)) : undefined;
 
   let operatorMatched = false;
   let operatorMissed = false;
@@ -1917,9 +2104,9 @@ function buildResult(a: BuildArgs): ComparisonResult {
   }
   components.push(...groups.values());
 
-  // 查不到的票：資料壞了，標出來而不是默默當成 0 元
+  // 查不到的票：資料壞了，標出來而不是默默當成 0 元。名稱跟行程欄寫的一樣（規則 7.14，lib/itinerary/retired-tickets.ts 的 UNKNOWN_PLACE）
   for (const refId of a.brokenTickets) {
-    components.push({ id: refId, type: "ticket", name: "未知票券", qty: 1, subtotal: 0, details: [], flags: ["BROKEN_COVERAGE"] });
+    components.push({ id: refId, type: "ticket", name: "認不出的景點", qty: 1, subtotal: 0, details: [], flags: ["BROKEN_COVERAGE"] });
   }
 
   // 沒有門票的地點（v3.5，決定 39）：不收錢，每個方案都一樣，列出來讓使用者知道有算到
@@ -2702,18 +2889,11 @@ function combinations<T>(items: T[], maxSize: number): T[][] {
   return out;
 }
 
-function windowCombos(subset: PreparedPass[]): Map<string, Window>[] {
-  let combos: Map<string, Window>[] = [new Map()];
+/** 每張票要試哪些使用區間（照 subset 的順序）。組合裡只有它一張有額度、上限時，用拿掉多餘區間的那份（slimWindows） */
+function windowsOf(subset: PreparedPass[]): Window[][] {
   const limited = subset.filter(hasLimits);
   const onlyLimited = limited.length === 1 ? limited[0] : undefined;
-  for (const p of subset) {
-    const next: Map<string, Window>[] = [];
-    for (const combo of combos) {
-      for (const w of (onlyLimited === p && p.soloWindows) || p.windows) next.push(new Map(combo).set(p.pass.id, w));
-    }
-    combos = next;
-  }
-  return combos;
+  return subset.map(p => (onlyLimited === p && p.soloWindows) || p.windows);
 }
 
 function subsetKey(subset: PreparedPass[]): string {

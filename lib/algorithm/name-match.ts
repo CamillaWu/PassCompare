@@ -194,8 +194,9 @@ const OPERATOR_GROUPS: Record<string, string[]> = {
   // 歐洲（2026-12-16 Interrail）：條款寫縮寫或英文名，路線資料常回當地正式名稱或子公司名。
   // 兩個字的縮寫（NS、DB、ČD）不直接當條款名比：業者比對用「包含」，「ns」會包含在 Transport for London 裡
   "Deutsche Bahn": ["Deutsche Bahn", "DB", "DB Fernverkehr", "DB Regio", "DB Regio AG", "S-Bahn Berlin", "S-Bahn München", "S-Bahn Hamburg", "德國鐵路", "德鐵"],
-  "Nederlandse Spoorwegen": ["Nederlandse Spoorwegen", "NS", "NS International", "荷蘭國鐵"],
-  "SNCB/NMBS": ["SNCB/NMBS", "SNCB", "NMBS", "SNCB / NMBS", "比利時國鐵"],
+  // 荷蘭、比利時的簡體名是 2027-01-01 實際查到的。認得之後，要補附加費的車靠 lib/transport/legs.ts 的 fixLineName 認出來
+  "Nederlandse Spoorwegen": ["Nederlandse Spoorwegen", "NS", "NS International", "荷蘭國鐵", "荷兰铁路", "荷蘭鐵路"],
+  "SNCB/NMBS": ["SNCB/NMBS", "SNCB", "NMBS", "SNCB / NMBS", "比利時國鐵", "比利时国家铁路", "比利時國家鐵路"],
   "CFL": ["CFL", "Société Nationale des Chemins de Fer Luxembourgeois", "盧森堡國鐵"],
   "České dráhy": ["České dráhy", "ČD", "Ceske drahy", "Czech Railways", "捷克國鐵"],
   "MÁV": ["MÁV", "MÁV-START", "MAV-START", "MÁV-HÉV", "Hungarian State Railways", "匈牙利國鐵"],
@@ -347,10 +348,21 @@ export type StationMatch =
  * 座標不分語言，所以兩邊都有座標時**只看距離**：就算名稱剛好對得上，距離太遠也不算
  * （同名不同站，例如不同城市的「中央」站）。對到好幾站時取最近的。
  */
-export function matchStation(
-  stop: { name: string; lat?: number; lng?: number },
-  stations: StationTerm[]
-): StationMatch {
+export function matchStation(stop: Stop, stations: StationTerm[]): StationMatch {
+  // 同一站對同一份清單，答案一定一樣，記著不重算（2027-01-02）：德國全國鐵路票的清單有上百站，
+  // 一次比價會問到同一題幾萬次。清單不用了（換地區、算完），WeakMap 會自己清掉
+  let known = stationMatches.get(stations);
+  if (!known) { known = new Map(); stationMatches.set(stations, known); }
+  const key = `${stop.lat},${stop.lng},${stop.name}`;
+  let hit = known.get(key);
+  if (!hit) { hit = findStation(stop, stations); known.set(key, hit); }
+  return hit;
+}
+
+type Stop = { name: string; lat?: number; lng?: number };
+const stationMatches = new WeakMap<StationTerm[], Map<string, StationMatch>>();
+
+function findStation(stop: Stop, stations: StationTerm[]): StationMatch {
   const hasStopCoord = stop.lat !== undefined && stop.lng !== undefined;
   let best: { station: string; distanceM: number } | undefined;
   for (const st of stations) {

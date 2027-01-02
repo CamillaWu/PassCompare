@@ -770,6 +770,8 @@ const TEXT: Record<string, string> = {
     "Regional Exprés 有的班次要訂位 €4（比價當作要付）",
   "Intercity Direct 在 Schiphol～Rotterdam 之間要補 €3（保守照補算）":
     "Intercity Direct 在 Schiphol～Rotterdam 之間要補 €3（比價當作要付）",
+  "到布魯塞爾機場要付 Diabolo 附加費 €6.40（路線資料多半不寫，可能沒算到）":
+    "在布魯塞爾機場站上下車要付 Diabolo 附加費 €6.40",
   "Eurostar 要訂位，訂位費另頁沒存：不算涵蓋":
     "Eurostar 要另付訂位費，金額請看官網；比價當作不含",
   "官網前後矛盾：同一段先寫「包含 Leonardo express」，後面又把 Leonardo express 列在「不適用」。保守當作不含":

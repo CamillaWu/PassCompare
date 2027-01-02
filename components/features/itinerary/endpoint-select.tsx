@@ -53,10 +53,10 @@ export function EndpointSelect({ value, hubs, emptyLabel, ariaLabel, onChange, o
               className="w-44 rounded border border-slate-200 bg-white px-1.5 py-0.5 pr-5"
               aria-label={`${ariaLabel}（搜尋）`}
             />
-            {pick.loading && <Loader2 className="absolute right-1 top-1 w-3 h-3 animate-spin text-slate-400" />}
+            {pick.loading && <Loader2 className="absolute right-1 top-1 w-3 h-3 animate-spin text-slate-600" />}
             <SuggestionList suggestions={pick.suggestions} onChoose={pick.choose} />
           </span>
-          <button onClick={cancel} className="text-slate-400 hover:text-slate-700">取消</button>
+          <button onClick={cancel} className="text-slate-600 hover:text-slate-900">取消</button>
         </span>
       ) : (
         <select
