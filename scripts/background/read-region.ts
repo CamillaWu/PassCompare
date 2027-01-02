@@ -662,7 +662,7 @@ async function runRegion(region: string, queue?: { manual: boolean; month: strin
       writeFileSync(join(RUN, "待補.md"), [`# ${region}：草稿還缺什麼`, ``, `## 一定要補，沒補不准上網站`, ...(must.length ? must.map(x => `- ${x}`) : ["- 沒有"]), ``, `## 盡量補，查不到就留空`, ...(should.length ? should.map(x => `- ${x}`) : ["- 沒有"]), ``,
         `## 怎麼補（對話中的 Claude）`, `1. 官網原文存進 pages/，答案改在 answer/，原句一樣要在官網頁上`, `2. 不加 --api 再跑一次同一個地區，程式會接著這一批重新檢查；一定要補的都補完才會上網站`].join("\n"));
       const size = `通票 ${r.passCount} 張、景點 ${pack.attractions.length} 個，一定要補 ${must.length} 項、盡量補 ${should.length} 項`;
-      // 規則 8.40：API 讀出來的一律只是草稿。三次考試原因都不同，程式自己說「讀好了」不可信，要有對話中的 Claude 看過
+      // 規則 8.40、決定 182：API 讀出來的一律只是草稿。三次考試原因都不同，程式自己說「讀好了」不可信，要有對話中的 Claude 看過
       draft = !!queue && (API || must.length > 0);
       if (queue && draft) {
         // 這句旅客也看得到（說明條），所以不寫「草稿」

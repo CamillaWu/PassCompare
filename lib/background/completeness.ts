@@ -93,7 +93,7 @@ export function isUmbrella(name: string): boolean {
 
 export type DraftGaps = { must: string[]; should: string[] };
 /**
- * 自動讀出來的只是草稿，還缺什麼（規則 8.40，2027-01-02 決定：改成自動草稿＋Claude 在對話裡補完）。
+ * 自動讀出來的只是草稿，還缺什麼（規則 8.40，決定 182：改成自動草稿＋Claude 在對話裡補完）。
  * must＝沒補不准上網站：少了會讓旅客選錯卡。should＝盡量補，真的查不到就留空（引擎當沒涵蓋或標不確定）。
  * 城市卡只有折扣是正常的（有些城市就是這樣），所以看的是「有總稱、沒館名」，不是「免費景點是 0」
  */
