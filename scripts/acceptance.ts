@@ -5794,7 +5794,7 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
     delete process.env.FETCH_DAILY_SITE_LIMIT;
   }
 
-  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4, 8.3.5, 8.3.6, 8.3.7, 8.3.8］");
+  console.log("\n每天比對通票官方頁（PRD 4.2，2026-12-16 Camilla 選甲：先只通知、量誤報率）［規則 8.3, 8.3.1, 8.3.2, 8.3.3, 8.3.4, 8.3.5, 8.3.6, 8.3.7, 8.3.8, 8.3.9］");
   {
     const page = (body: string) => `<html><head><script>var t=${Date.now()}</script></head><body><nav>ホーム</nav><p>本日 2026年12月16日 晴れ</p>${body}<p>${"お問い合わせ先はこちら。".repeat(40)}</p></body></html>`;
     const v1 = page("<h2>1日乗車券</h2><p>大人 1,000円</p><p>小児 500円</p>");
@@ -6023,6 +6023,49 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("規則 8.3.6：Mac 開也是這樣，照連續兩天的規則通知（真的改版不藏）", m1.result.status === "pending" && go(few, m1.state, "2027-01-01", "mac").result.status === "changed");
       check("規則 8.3.6：短頁寫了停售，不當成沒抓到", go([...few, "This pass is no longer available"], base, "2026-12-31").result.status !== "unwatchable");
       check("規則 8.3.6：內容正常、頁尾寫推薦瀏覽器的照樣盯", go([...real, "Recommended browser: Chrome"], null, "2026-12-31").result.status === "baseline");
+    }
+    {
+      // 規則 8.3.1：網頁程式碼不算內容（2027-01-02：翡冷翠卡、Berner Oberland Pass 誤報）
+      const btn = `<button :class="{'a': F.length > 0}" aria-label="Reset">Savings</button>`;
+      check("規則 8.3.1：標籤屬性裡有「>」，整個標籤拿掉，只留看得到的字", monitorText(btn) === "Savings", monitorText(btn));
+      const odd = [["Children's ticket > 6 years €5", "Children's ticket > 6 years €5"], ['<a title="it\'s > 5">Adult €9</a>', "Adult €9"], ['<a href="/x>Adult €9</a>', "Adult €9"], ["a < b <b>€7</b>", "a < b\n€7"]];
+      check("規則 8.3.1：撇號、少一個引號、文字裡的大於小於，都不會吃掉內容", odd.every(([h, w]) => monitorText(h) === w), odd.map(([h]) => monitorText(h)).join("｜"));
+      const t0 = Date.now(); monitorText('<a x="'.repeat(20000)); monitorText("<a =".repeat(20000));
+      check("規則 8.3.1：標籤壞掉的大頁也很快讀完", Date.now() - t0 < 2000, `${Date.now() - t0} ms`);
+      check("規則 8.3.1：整行樣式碼不算，有價格或一般文字的照留", ["border: 1px solid #000;", "tr th, tr td {", "@media (max-width: 600px) {", "--main-color: #fff;"].every(isNoiseLine) && ["Price: 20 EUR;", "Color: red line tickets are valid", "width: €5;"].every(l => !isNoiseLine(l)));
+      const body = (x: string) => Buffer.from(Array.from({ length: 20 }, (_, i) => `<p>Pass condition number ${i} for museums and trams in the city</p>`).join("") + x);
+      const go = (x: string, prev: PageState | null, d: number) => judgePage({ url: "https://c.example/p", passes: [], body: body(x), contentType: "text/html", prev, date: `2027-01-0${d}` });
+      const clean = go(btn, null, 1).state!;
+      const scrap = `W:0}" aria-label="Reset">Savings`;
+      const dirty: PageState = { ...clean, h: [...clean.h, lineHash(scrap)], t: { ...clean.t, [lineHash(scrap)]: scrap.slice(2) } };
+      check("規則 8.3.1：舊基準混到程式碼的頁重記一次，不通知", go(btn, dirty, 2).result.status === "baseline");
+      const shown = "<p>Embed: &lt;a href=&quot;/x&quot;&gt;link&lt;/a&gt;</p>";
+      check("規則 8.3.1：官網本來就把程式碼寫給人看的頁，照樣盯", go(shown + "<p>New rule about buses</p>", go(shown, null, 1).state, 2).result.status === "pending");
+    }
+    {
+      // 規則 8.3.9：tabiwa 票頁下方推薦別張票（2027-01-02 有 6 則誤報）。排版照當天打開的 15 頁
+      const url = "https://app.tabi-wester.westjr.co.jp/eticketDetails?ticket_id=N1";
+      const nav = Array.from({ length: 30 }, (_, i) => `ご利用案内の項目その${i}について説明します`);
+      const P = (price: number) => [{ region: "t", regionName: "測試", passId: "p", name: "p", prices: [price] }];
+      const mark = "この商品に関連するおすすめコンテンツ";
+      const pg = (price: string, ads: string[], o: { mark?: string; btn?: string; cond?: string } = {}) => [...nav, "フリーきっぷ", price, o.cond ?? "大人料金は当日限り有効です", o.mark ?? mark, ...ads, o.btn ?? "購入手続きに進む"];
+      const go = (ls: string[], prev: PageState | null, d: number, price = 2800) => judgePage({ url, passes: P(price), body: Buffer.from(ls.map(l => `<p>${l}</p>`).join("")), contentType: "text/html; charset=utf-8", prev, date: `2027-01-0${d}`, via: "mac" });
+      const run = (days: string[][], price = 2800) => { let s: PageState | null = null; return days.map((ls, i) => { const r = go(ls, s, i + 1, price); s = r.state ?? s; return r.result; }); };
+      const A = ["わくライナー", "2,700円"], B = ["お食事クーポン", "500円"];
+      const ads = run([pg("2,800円", A), pg("2,800円", B), pg("2,800円", B)]);
+      check("規則 8.3.9：推薦的票換了（2,700 → 500），不通知", ads.map(r => r.status).join() === "baseline,same,same", JSON.stringify(ads.map(r => r.status)));
+      const same = run([pg("500円", B), pg("600円", B), pg("600円", B)], 500);
+      check("規則 8.3.9：推薦的票剛好跟我們同價，我們的漲價照樣通知", same.map(r => r.status).join() === "baseline,pending,changed" && !!same[2].added?.includes("600円") && same[0].priceSeen?.length === 1 && same[2].priceSeen?.length === 0, JSON.stringify(same));
+      const cond = run([pg("2,800円", A), pg("2,800円", A, { cond: "大人料金は2日間有効です" }), pg("2,800円", B, { cond: "大人料金は2日間有効です" })]);
+      check("規則 8.3.9：票價沒變、使用條件改了，照樣通知", cond[2].status === "changed" && cond[2].addedCount === 1 && cond[2].removedCount === 1, JSON.stringify(cond[2]));
+      const end = run([pg("2,800円", A), pg("2,800円", B, { btn: "販売終了" }), pg("2,800円", A, { btn: "販売終了" })]);
+      check("規則 8.3.9：購買按鈕變成「販売終了」，通知可能停售", end[2].status === "changed" && end[2].ended === true, JSON.stringify(end[2]));
+      const moved = run([pg("2,800円", A), pg("2,800円", A, { mark: "おすすめ" }), pg("2,800円", A, { mark: "おすすめ" })]);
+      check("規則 8.3.9：找不到區塊標題就比整頁，會通知", moved[2].status === "changed", moved.map(r => r.status).join());
+      const back = run([pg("2,800円", A), pg("2,800円", A, { mark: "おすすめ" }), pg("2,900円", A), pg("2,900円", A)]);
+      check("規則 8.3.9：標題只有一天沒抓到，原本的基準還在，改價照樣抓到", back[3].status === "changed" && !!back[3].added?.includes("2,900円"), back.map(r => r.status).join());
+      const old = go(pg("2,800円", A, { mark: "x" }), null, 1).state!;
+      check("規則 8.3.9：規則上線那天重記基準，不通知", go(pg("2,800円", B), old, 2).result.status === "baseline");
     }
     check("規則 8.3.1：cookie 同意畫面不算（Berner Oberland Pass 12-31 誤報），有價格的照留", ["About cookies on this site", "Allow all", "Always Active", "Consent"].every(isNoiseLine) && !isNoiseLine("Cookie workshop ticket €12") && !isNoiseLine("Allow all children under 6 to ride free"));
     check("規則 8.3.1：擋機器人的頁（羅馬 ATAC 12-31）標被擋，不當成價格不見了", !!blockedBy("...but your activity and behavior on this site made us think that you are a bot.\nIncident ID:"));
