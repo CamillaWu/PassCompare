@@ -15,6 +15,8 @@
  * 為什麼停售由程式判斷、不問 AI：F5、F8 證明 AI 的判斷不可靠，第 ① 步也看到 AI 把舊商品當成現行的票。
  * 為什麼不用每個地區的官方網域名單：那就是 F4 要證明可以不做的人工設定（12-01 Camilla 選乙：用通用規則＋全球售票平台名單）。
  */
+// 防機器人頁的判斷跟每天監測共用一份：以前各寫一份，監測補了羅馬 ATAC、這裡沒有（2027-01-01 合併）
+import { blockedBy } from "../../lib/monitor/fingerprint";
 import { writeFileSync, mkdirSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { createHash } from "crypto";
@@ -103,17 +105,7 @@ const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
  * 程式以前把這頁當成條款內容交給 AI，AI 讀不到「江東01、座席定員制バス除外」就把都營巴士當全線可搭＝太樂觀。
  * 擋頁一定很短，只在字數少時判斷，避免正文剛好提到 Cloudflare 被誤判。回傳擋的系統名稱，不是擋頁回空字串
  */
-export function blockedBy(text: string): string {
-  if (!text || text.length > 1500) return "";
-  if (/Incapsula incident|_Incapsula_Resource/i.test(text)) return "Incapsula";
-  if (/Pardon Our Interruption/i.test(text)) return "Imperva";
-  if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
-  if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
-  if (/Request unsuccessful/i.test(text)) return "防機器人系統";
-  // Wiener Linien 官網（2027-01-01）：以前不認得，把擋人頁當內容，在賣的票被寫成「找不到頁面」
-  if (/Radware (Captcha )?Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
-  return "";
-}
+export { blockedBy };
 
 /**
  * 同一個網站的請求至少隔 HOST_GAP_MS（2026-12-08，同上）。

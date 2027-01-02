@@ -13,7 +13,10 @@ import { LONDON_CLOSURES, NYC_CLOSURES } from "../lib/mock/gocity-closures";
 import { popularCities } from "../lib/recommend/popular-cities";
 import { BERLIN_WELCOMECARD_MUSEUM_ISLAND } from "../lib/mock/extracted/berlin-welcomecard-museum-island";
 import { createHash } from "node:crypto";
-import { allowedHosts, dropOffDomainLinks, onAllowedHost } from "../lib/background/official-domain";
+import { pageFile, hasPassPrice, hasPrice, imagePrices, pageProblem, priceLinks, refusedByError } from "../lib/background/page-check";
+import { datedPrices, newPriceLinks, notValidToday, priceExcerpt, toAskAgain, validityLine } from "../lib/background/price-check";
+import { allowedHosts, dropOffDomainLinks, homePages, movedHost, onAllowedHost, otherSources } from "../lib/background/official-domain";
+import { draftGaps, isUmbrella, declaredCount, hasLoadMore, inBatches, incompleteReasons, isLoadMore, settleRegion, takeTurns } from "../lib/background/completeness";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bestPlan, comparePlans } from "../lib/algorithm/pricing-engine";
@@ -5684,6 +5687,111 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       { kind: "counter", name: "窗口" },
     ], allowed);
     check("購買連結不在官方網域：只拿掉連結、管道名稱留著", ch.dropped === 1 && ch.channels!.length === 3 && ch.channels![1].name === "某平台" && !("url" in ch.channels![1]) && ch.channels![0].url === "https://kanazawa-bus.jp/buy");
+    // 布拉提斯拉瓦：城市卡換了官網，舊網址由官網伺服器自己轉過去（決定 159）
+    const official = (u: string) => !u.includes("klook.com");
+    check("官網自己轉到新網域：收，回新網域的名稱", movedHost("https://www.bratislavacard.com/faq/", official) === "bratislavacard.com");
+    check("轉到售票平台、或不是 https：照樣不收", movedHost("https://www.klook.com/x", official) === null && movedHost("http://bratislavacard.com/", official) === null);
+  }
+
+  console.log("\n背景讀取的城市卡有沒有讀齊景點（2027-01-01）［規則 8.27, 8.28］");
+  {
+    // 起因：盧比安納的卡含 35 項，官網寫 30+，AI 只交 6 項，原本的檢查全過
+    check("「看更多」按鈕：各語言都認得", ["Load more", " Show all ", "Mehr anzeigen", "Voir plus", "もっと見る", "查看更多", "더보기", "Load more attractions ›"].every(isLoadMore));
+    check("會跳到別頁或無關的字：不按", ["Learn more", "Show more about us", "更多資訊", "Buy online", "Read more", ""].every(t => !isLoadMore(t)));
+    check("網頁裡有沒有按鈕：button 算、一般連結不算、藏在程式碼裡的不算",
+      hasLoadMore('<form><button type="submit" class="x">Load more</button></form>') && hasLoadMore('<div role="button"><span>もっと見る</span></div>')
+      && !hasLoadMore('<a href="/all">Show all</a>') && !hasLoadMore('<script>var a="<button>Load more</button>"</script>'));
+    check("官網寫的景點數", declaredCount("instant savings.\n30+ Attractions\nLjubljana Castle") === 30 && declaredCount("Free entry to over 60 museums and galleries") === 60 && declaredCount("約70施設") === 70 && declaredCount("超過 45 個景點") === 45);
+    check("價格、折扣、年份、沒寫：不當成景點數", declaredCount("41 € attractions") === null && declaredCount("50% off attractions") === null && declaredCount("since 2016 museums") === null && declaredCount("You can visit each included attraction once.") === null);
+    check("寫 30 個：讀到 24 個算齊，23 個不算", incompleteReasons({ read: 24, declared: 30, moreLeft: false }).length === 0 && incompleteReasons({ read: 23, declared: 30, moreLeft: false }).length === 1);
+    check("盧比安納那次（寫 30、讀到 6）：擋下", incompleteReasons({ read: 6, declared: 30, moreLeft: false }).length === 1);
+    check("按鈕沒按到底：數量夠也擋下；官網沒寫數量、也沒按鈕：不擋", incompleteReasons({ read: 35, declared: 30, moreLeft: true }).length === 1 && incompleteReasons({ read: 3, declared: null, moreLeft: false }).length === 0);
+    check("門票價一次最多問 10 個：35 個分 4 批、一個不漏", inBatches(Array.from({ length: 35 }, (_, i) => i), 10).map(b => b.length).join() === "10,10,10,5" && inBatches([], 10).length === 0);
+  }
+
+  console.log("\n背景讀取：官網讀不到價格改找別的官方頁面（2027-01-01）［規則 8.30］");
+  {
+    const failed = ["dpb.sk"];
+    const got = otherSources(["https://dpb.sk/en/tickets", "https://shop.dpb.sk/", "https://www.idsbk.sk/en/fares", "https://www.klook.com/x", "https://www.idsbk.sk/en/fares"], failed, u => !u.includes("klook.com"));
+    check("打不開的網站和它的子網域不再試、售票平台不收、重複的只留一個", got.join() === "https://www.idsbk.sk/en/fares", got.join());
+    // 字是仿寫的，只留判斷會用到的特徵，不放官網原文
+    const wall = "www.example.fi\n請稍候...\n正在執行安全驗證\n本網站使用安全服務防範惡意機器人。\nRay ID: 0\n效能與安全性由 Cloudflare 提供";
+    check("中文版防機器人頁：不算讀到，整個網站避開", pageProblem(wall)?.kind === "blocked");
+    check("Anubis 檢查頁（荷蘭文、英文）：不算讀到", pageProblem("Toegangscontrole | Stad\n" + "We controleren je browser. ".repeat(14))?.kind === "blocked" && pageProblem("Making sure you're not a bot!\nLoading...")?.kind === "blocked");
+    check("票價做成圖片：圖片說明有價格的收、裝飾圖不收、重複的只留一個",
+      imagePrices('<img src="a" alt="City card: only 42 euros, children 14 euros"><img alt=\'City card: only 42 euros, children 14 euros\'><img alt="Old town"><!-- <img alt="9 €"> -->').join() === "City card: only 42 euros, children 14 euros");
+    check("404 頁、只有標題的頁：不算讀到，但同網站的別頁可以再試", pageProblem("Zagreb\nError 404\nPage not found")?.kind === "missing" && pageProblem("City Pass")?.kind === "short");
+    check("正常頁、很短但有價格的頁：算讀到", pageProblem("Ticket information. ".repeat(40)) === null && pageProblem("24 h ticket 5.40 €") === null);
+    check("長文剛好提到 Cloudflare：不當成擋頁", pageProblem("We use Cloudflare. " + "Ticket information. ".repeat(60)) === null);
+    check("價格：歐元、丹麥克朗、表頭寫 NOK 格子只有數字，都認得", hasPrice("24 h €30") && hasPrice("90 kr.") && hasPrice("DKK 90") && hasPrice("Prices in NOK\nAdult\n24 hours\n595\n") && hasPrice("Prices 2027 (NOK) 24h 48h 72h\nAdult 610 885 1040"));
+    check("沒有價格：景點數、時數、年份不算", !hasPrice("80 attractions\n24 hours\nsince 2016") && !hasPrice("Paid in NOK since 2016, open 24 hours"));
+    check("票價要在天數旁邊：展館加收、機台投幣不算卡價", !hasPassPrice("Special exhibition DKK 75\n" + "x".repeat(400) + "\n24 hours") && !hasPassPrice("Arcade DKK 1"));
+    check("各種寫法的票價：都算", ["24 hours\n€30", "24 timer 90 kr.", "Hours\nAdult\n24\nDKK 599", "Day ticket 5.40 €", "3 päeva 12 €", "Prices 2027 (NOK) 24h 48h 72h\nAdult 610 885 1040"].every(hasPassPrice));
+    check("站內的價格連結先跟：別的網站、無關的連結不跟", priceLinks('<a href="/view/prices">Buy</a><a href="/terms">Terms</a><a href="https://other.example/prices">Prices</a><a href="/p/1">Priser</a>', "https://card.example/").join() === "https://card.example/view/prices,https://card.example/p/1");
+    check("403 是網站不給讀、404 是網址錯", refusedByError("擋自動抓取（403）") && refusedByError("被網站防機器人系統擋（Cloudflare），Chrome 重試 3 次還是擋") && !refusedByError("擋自動抓取（404）") && !refusedByError("抓不到內容"));
+    check("網址失效先回官網首頁：同網站只試一次，擋機器人的、首頁已經試過的不試",
+      homePages(["https://ruter.example/a", "https://ruter.example/b", "https://dpb.sk/x", "https://z.example/", "https://z.example/q"], failed).join() === "https://ruter.example/");
+    check("沒找到別的：空的，不硬闖", otherSources(["https://dpb.sk/"], failed, () => true).length === 0);
+  }
+
+  console.log("\n背景讀取：名額各系列輪流拿（2027-01-01）［規則 8.31］");
+  {
+    const card = ["卡1", "卡2", "卡3", "卡4", "卡5", "卡6"], transit = ["票1", "票2", "票3"];
+    check("城市卡 6 種、交通票 3 種、名額 6 張：各拿 3 張", takeTurns([card, transit], 6).join() === "卡1,票1,卡2,票2,卡3,票3");
+    check("一邊用完，名額給另一邊；讀不到官網的系列不佔名額", takeTurns([card, ["票1"]], 4).join() === "卡1,票1,卡2,卡3" && takeTurns([[], transit], 6).length === 3 && takeTurns([], 6).length === 0);
+  }
+
+  console.log("\n背景讀取：自動讀的只是草稿，缺的由對話補完（2027-01-02）［規則 8.40］");
+  {
+    check("「大部分博物館」「30+ attractions」是總稱，不是館名", ["most of Poznań's museums", "30+ attractions", "większość poznańskich muzeów", "市內大部分博物館"].every(isUmbrella));
+    check("真的館名不會被當成總稱", !["All Saints Church", "Museum of Musical Instruments", "Muzeum Archeologiczne", "Museum 1939", "考古博物館"].some(isUmbrella));
+    const full = { hasCard: true, coverageNames: ["A"], freeNames: ["A"], umbrellas: [] as string[], pending: [], missedVersions: [] as string[], noPrice: [] as string[], fare: 5 };
+    check("只讀到總稱：一定要補，不准上", draftGaps({ ...full, freeNames: [], umbrellas: ["most of Poznań's museums"] }).must.length === 1);
+    check("有館名也有總稱：提醒核對名單，不擋", (g => g.must.length === 0 && g.should.length === 1)(draftGaps({ ...full, umbrellas: ["30+ attractions"] })));
+    check("城市卡一個設施都沒有：不准上；沒有城市卡的城市不擋", draftGaps({ ...full, coverageNames: [], freeNames: [] }).must.length === 1 && draftGaps({ ...full, hasCard: false, coverageNames: [], freeNames: [] }).must.length === 0);
+    check("交通票待補讀：一定要補", draftGaps({ ...full, pending: [{ name: "日票", urls: ["https://x.example/"], why: "官網讀不到價格" }] }).must[0].includes("日票"));
+    check("缺版本、門票價、車資：列在盡量補，不擋", (g => g.must.length === 0 && g.should.length === 3)(draftGaps({ ...full, missedVersions: ["72 小時"], noPrice: ["A"], fare: 0 })));
+  }
+  console.log("\n背景讀取：門票價要是今天適用的（2027-01-01）［規則 8.34］");
+  {
+    const base = "https://museum.example/duererhaus/eintrittspreise/";
+    const link = `<a href="/duererhaus/eintrittspreise/neue-eintrittspreise" class="btn">Neue Eintrittspreise ab 1. Januar 2027</a>`;
+    check("舊價頁放了「新票價」連結：找得到", newPriceLinks(link, base)[0] === "https://museum.example/duererhaus/eintrittspreise/neue-eintrittspreise");
+    const long = "https://museum.example/memorium-nuernberger-prozesse/besucherinformation/eintrittspreise-und-tickets";
+    check("網址很長、只有最後一段不同：存成不同檔，新價頁不會讀到舊價頁", pageFile(long) !== pageFile(`${long}/neue-eintrittspreise`) && pageFile(long) === pageFile(long));
+    check("一般的「票價」連結、別的網站的連結都不算", newPriceLinks(`<a href="/preise">Eintrittspreise</a><a href="https://shop.example/x">Neue Preise</a>`, base).length === 0);
+    check("新價四天後才生效：今天不收，生效當天就收", notValidToday("Erwachsene : 7 € (ab 5.1.2027)", "2027-01-01") !== null && notValidToday("Erwachsene : 7 € (ab 5.1.2027)", "2027-01-05") === null);
+    check("舊價已經到期：不收；最後一天還收", notValidToday("Adults €6 (until 31 December 2026)", "2027-01-01") !== null && notValidToday("Adults €6 (until 31 December 2026)", "2026-12-31") === null);
+    check("月份寫成文字也認得；沒寫日期的價格照收", notValidToday("Adults €9 from January 5, 2027", "2027-01-01") !== null && notValidToday("Erwachsene 9,00 EUR", "2027-01-01") === null);
+    check("一句並列兩欄日期：這裡不判，交給看整頁那一步", notValidToday("€ (bis 31.01.2027) € (ab 01.02.2027) Erwachsene 21,00 23,00", "2027-01-15") === null);
+    check("同一頁並列新舊兩張表：要再看一次；沒有日期、或日期旁邊沒價格就不用", datedPrices("Eintrittspreise 2026\nErwachsene: 6 €\nEintrittspreise ab 5.1.2027\nErwachsene: 7 €") && !datedPrices("Erwachsene: 6 €") && !datedPrices("Sonderausstellung ab 5.1.2027"));
+    check("附給 AI 的段落：留票價和前後兩行，拿掉離得遠的選單", (x => x.includes("7 €") && x.includes("Erwachsene") && !x.includes("Impressum"))(priceExcerpt("Impressum\na\nb\nc\nErwachsene\n7 €\nd\ne\nf\nKontakt")));
+  }
+  console.log("\n背景讀取：沒查到的門票價再查一次（2027-01-01）［規則 8.35］");
+  {
+    const n = (...xs: string[]) => xs.map(nameInTerms => ({ nameInTerms }));
+    const r = toAskAgain(["A", "B", "C"], n("A", "B"), n("A"));
+    check("收到的不再問；沒回答和核對沒過分開列", r.all.join() === "B,C" && r.silent.join() === "C" && r.rejected.join() === "B");
+    check("全部收到：不用補查", toAskAgain(["A"], n("A"), n("A")).all.length === 0);
+  }
+  console.log("\n背景讀取：效期的引文可以補（2027-01-01）［規則 8.36］");
+  {
+    const page = (text: string, id = "page_1") => ({ id, text });
+    check("官網標「Geltungsdauer 1 Tag」、兩次都讀到 1 天：拿這句當出處", validityLine([page("TagesTicket\nGeltungs\u00ADdauer\n1 Tag oder Wochenende")], { days: 1 })?.quote === "Geltungsdauer 1 Tag");
+    check("標的天數跟讀到的不一樣：不補", validityLine([page("Geltungsdauer 3 Tage")], { days: 1 }) === null);
+    check("同一批頁面標出兩種天數：分不出是哪張票，不補", validityLine([page("Geltungsdauer 1 Tag"), page("Geltungsdauer 7 Tage", "page_2")], { days: 1 }) === null);
+    check("內文提到一天、沒有效期標題：不補", validityLine([page("Plan 1 day for the museum")], { days: 1 }) === null);
+    check("24 小時不能當成 24 天", validityLine([page("Valid for 24 hours")], { days: 24 }) === null && validityLine([page("Valid for 24 hours")], { hours: 24 }) !== null);
+  }
+  console.log("\n背景讀取：交通票讀不到列進待補讀（2027-01-01）［規則 8.33］");
+  {
+    const fam = (kind: "city_card" | "transit_pass", passed: number, priced: boolean) => ({ kind, name: kind, urls: ["https://x.example/"], priced, passed });
+    const a = settleRegion([fam("city_card", 2, true), fam("transit_pass", 0, false)]);
+    check("城市卡讀好、交通票讀不到：算讀好，交通票列進待補讀並寫原因", a.ok && a.pending.length === 1 && a.pending[0].name === "transit_pass" && a.pending[0].why === "官網讀不到價格");
+    check("城市卡讀不到、交通票讀好：整區算沒讀成", !settleRegion([fam("city_card", 0, true), fam("transit_pass", 3, true)]).ok);
+    check("讀到價格但檢查沒過：也列待補讀，原因分開寫", settleRegion([fam("city_card", 1, true), fam("transit_pass", 0, true)]).pending[0].why.includes("檢查沒過"));
+    check("全部讀好：沒有待補讀", settleRegion([fam("city_card", 1, true), fam("transit_pass", 1, true)]).pending.length === 0);
+    check("沒有城市卡的城市：交通票讀成一張就算；什麼都沒有不算", settleRegion([fam("transit_pass", 1, true)]).ok && !settleRegion([fam("transit_pass", 0, false)]).ok && !settleRegion([]).ok);
   }
 
   console.log("\nNAVITIME 用完就停 12 小時（丙，2026-12-08 Camilla 選）［規則 6.2］");

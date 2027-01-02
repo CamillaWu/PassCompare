@@ -97,7 +97,7 @@ export function htmlToText(html: string): string {
     .split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
 }
 
-/** 防機器人頁（跟 region-pages 同一組）：擋下來的頁不是內容，不能當「沒變」 */
+/** 防機器人頁（region-pages 也用這一份）：擋下來的頁不是內容，不能當「沒變」 */
 export function blockedBy(text: string): string {
   if (!text || text.length > 1500) return "";
   if (/Incapsula incident|_Incapsula_Resource/i.test(text)) return "Incapsula";
@@ -105,6 +105,13 @@ export function blockedBy(text: string): string {
   if (/Just a moment\.\.\.|Attention Required!? \| Cloudflare|cf-chl|Checking your browser/i.test(text)) return "Cloudflare";
   if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
   if (/Request unsuccessful/i.test(text)) return "防機器人系統";
+  // Wiener Linien 官網（2027-01-01）：以前不認得，把擋人頁當內容，在賣的票被寫成「找不到頁面」
+  if (/Radware (Captcha )?Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
+  // Cloudflare 的確認頁會照瀏覽器語言翻譯（Camilla 的 Mac 顯示「請稍候...」），只認英文會漏。
+  // 各語言都留著 Cloudflare 這個字；頁面很短又沒有價格才算，免得正文剛好提到的被誤判（2027-01-01 赫爾辛基 HSL）
+  if (text.length < 800 && /Cloudflare/i.test(text) && !PRICE_RE.test(text)) return "Cloudflare";
+  // Anubis：很多市政府、大學網站在用，也會照語言翻譯。根特觀光局的檢查頁 420 字，曾被當成內容（2027-01-01）
+  if (/\bAnubis\b|controleren je browser|making sure you(?:'|’)re not a bot|^Toegangscontrole\b/im.test(text)) return "Anubis";
   // 羅馬 ATAC 的 CIS 頁（12-31）：Mac 的 Chrome 拿到這頁，被當成「價格不見了」通知
   if (/made us think that you are a bot|previously detected malicious behavior/i.test(text)) return "防機器人系統";
   return "";

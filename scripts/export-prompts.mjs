@@ -59,6 +59,10 @@ const PARTS = [
   { h: "9. 非官方來源 ①：找官方改正公告", file: "scripts/extract/unofficial.ts", at: "最近一次「真的有改東西」" },
   { h: "10. 非官方來源 ②：蒐集部落格、論壇怎麼說", file: "scripts/extract/unofficial.ts", at: "找出「非官方」來源怎麼回答" },
   { h: "12. 讀路線圖（ROUTE_MAP_PROMPT）", file: "scripts/extract/route-maps.ts", at: "export const ROUTE_MAP_PROMPT" },
+  { h: "13. 冷門地區背景讀取 ①：找城市卡和市區交通票", file: "scripts/background/read-region.ts", at: "function findPrompt" },
+  { h: "13. 冷門地區背景讀取 ②：官網讀不到價格時找別的官方頁面", file: "scripts/background/read-region.ts", at: "function anotherPrompt" },
+  { h: "13. 冷門地區背景讀取 ⑤：查景點門票價", file: "scripts/background/read-region.ts", at: "function pricePrompt" },
+  { h: "13. 冷門地區背景讀取 ⑤-2：官網有新舊票價時，看今天適用哪個", file: "scripts/background/read-region.ts", at: "function todayPricePrompt" },
 ];
 
 /** 從某一行的第一個反引號開始，掃到對應的結尾反引號（${…} 裡面可能還有反引號） */

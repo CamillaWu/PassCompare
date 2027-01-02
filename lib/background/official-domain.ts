@@ -32,6 +32,33 @@ export function onAllowedHost(url: string, allowed: string[]): boolean {
 }
 
 /**
+ * 找票那步給的官方網址，被轉到白名單外的新網域：收不收（規則 8.7，2027-01-01 決定 159）。
+ * 收的話回新網域的主機名稱，不收回 null。
+ * 為什麼收：布拉提斯拉瓦的城市卡換了官網，舊網址由官網伺服器自己轉過去，不收就整張讀不到。
+ * 為什麼不是漏洞：伺服器轉址要能控制那個官方網域才做得到，跟「網頁內文藏一個連結」不同；內文的連結照舊不收。
+ * 剩下的風險是舊網域被別人買走，所以呼叫端要寫進報告給人看
+ */
+export function movedHost(finalUrl: string, isOfficial: (url: string) => boolean): string | null {
+  return finalUrl.startsWith("https://") && isOfficial(finalUrl) ? hostOf(finalUrl) || null : null;
+}
+
+/**
+ * 官網讀不到時，AI 另外找到的官方來源哪些可以試（規則 8.30）：要是官方網址、不重複，
+ * 而且不在打不開的網站上。擋機器人就是不想被程式讀，不換方法硬闖
+ */
+export function otherSources(urls: string[], failed: string[], isOfficial: (url: string) => boolean): string[] {
+  return [...new Set(urls)].filter(u => u.startsWith("https://") && isOfficial(u) && !onAllowedHost(u, failed));
+}
+
+/**
+ * 給的網址失效時，可以回去找的官網首頁（規則 8.30）：擋機器人的網站不試，已經試過的首頁不再試。
+ * 奧斯陸的交通公司換了網址，AI 給的是 404，首頁卻打得開
+ */
+export function homePages(failedUrls: string[], blockedHosts: string[], max = 2): string[] {
+  return [...new Set(failedUrls.map(u => `${new URL(u).origin}/`))].filter(h => !onAllowedHost(h, blockedHosts) && !failedUrls.includes(h)).slice(0, max);
+}
+
+/**
  * 購買管道的連結不在白名單：只拿掉連結，管道名稱留著（使用者還看得到「可以在哪裡買」，只是不給點）。
  * 回傳處理後的管道與拿掉了幾個連結
  */
