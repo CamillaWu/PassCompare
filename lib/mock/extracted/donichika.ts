@@ -6,6 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish donichika 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-donichika-2026-11-30T10-24-37；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 可靠度靠程式檢查＋AI 核對＋附原文（PRD 4.2，2026-11-26）。沒通過的規則標「沒寫清楚」，引擎當不確定。
+ *   - 售價與查詢日期：官網改版換網址，新頁的票價（520 円）與可使用日跟 2026-11-30 存的原文一樣
 
  */
 export const DONICHIKA: Pass = PassSchema.parse({
@@ -136,8 +137,8 @@ export const DONICHIKA: Pass = PassSchema.parse({
   ],
   "provenance": {
     "source_name": "札幌市交通局 ドニチカキップ",
-    "source_url": "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html",
-    "fetched_at": "2026-11-30T00:00:00Z",
+    "source_url": "https://www.city.sapporo.jp/st/s109/23564.html",
+    "fetched_at": "2027-01-01T06:30:00Z",
     "is_official": true
   },
   "sources": [
@@ -145,9 +146,8 @@ export const DONICHIKA: Pass = PassSchema.parse({
       "id": "spk_page",
       "tier": "terms",
       "name": "札幌市交通局 ドニチカキップ",
-      "url": "https://www.city.sapporo.jp/st/josyaken/doni-chika/donichika.html",
-      "fetched_at": "2026-11-30T00:00:00Z",
-      "source_updated_at": "2026-10-29T00:00:00.000Z"
+      "url": "https://www.city.sapporo.jp/st/s109/23564.html",
+      "fetched_at": "2027-01-01T06:30:00Z"
     }
   ],
   "flags": [],

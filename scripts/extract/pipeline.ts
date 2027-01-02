@@ -46,6 +46,12 @@ const LONDON_PASS_CAP_PRICES: Record<string, number> = {"The London Eye":39,"Tow
 /** Barcelona Card 與 Essential 7 張共用的效期決定 */
 const BCN_2027 = "2026-12-10 Camilla 選甲：卡片用到當年年底，2027 年價格公布才更新；2027-01-01 官網已換新價，條款照舊寫「用到當年年底」";
 
+/** Prague Visitor Pass 三種天數同一份清單，一起拿掉 */
+const PVP_REMOVED = {
+  names: ["Prague Castle District", "Prageu Boats Evening Sightseeing Cruise", "Prageu Boats Prague Grand Cruise", "The New Mill Water Tower", "Municipal House", "Galerie Villa Pelle", "New Town Hall Observation tower", "Guides Tours – Prague Food Tour", "Majaland Praha", "DINOSAURIA MUSEUM PRAGUE", "POP AIRPORT"],
+  sourceId: "pvplist", checkedAt: "2027-01-02T02:45:00Z", note: "官網 2027-01-02 的清單已經沒有這 11 項（7 項免費、4 項折扣），免費的 7 項逐頁打開都是 404",
+};
+
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
   /** 通票賣的貨幣，跟地區貨幣不同才填（v3.25，決定 61）：例 Klook Pass 澳門用港幣標價，澳門地區是澳門幣 */
   currency?: string;
@@ -88,6 +94,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
      */
     source?: { id: string; name: string; url: string };
   };
+  /**
+   * 官網從清單拿掉的項目（2027-01-02 加，布拉格通票下架 11 項）。
+   * 為什麼：不拿掉會跟旅客說「有含」、實際進不去；手改 extracted/ 下次 publish 會加回來。
+   * 要先打開官網確認真的不在了（清單沒有，而且那一項的頁面打不開），不能只看比對通知
+   */
+  removedItems?: { names: string[]; sourceId: string; checkedAt: string; note: string };
   /**
    * 條款沒寫清楚效期、由 Camilla 決定怎麼算（2026-12-09，少女峰區域票選甲：當連續 N 天）。
    * 為什麼：官網只寫「3 to 8 days」，沒寫連續或任選；連續比任選限制多，猜錯只會低估這張票，不會推薦錯。
@@ -139,7 +151,9 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   hakodate_passport: { file: "hakodate-tabi-passport.ts", exportName: "HAKODATE_TABI_PASSPORT", id: "pass_TRN_HKD_PASSPORT1", cities: ["函館"], region: "函館周邊",
     groupName: "はこだて旅するパスポート", passName: "1日間", summary: "市電全線、函館巴士指定區域、道南漁火鐵道全線、JR 函館本線函館〜森，當天有效。" },
   // 2026-11-30：北海道最後兩張手寫的票改走讀條款流程（北海道全部通票都經過讀條款）
-  donichika: { file: "donichika.ts", exportName: "DONICHIKA", id: "pass_TRN_SPK_DONICHIKA", cities: ["札幌"],
+  donichika: {
+    priceUpdate: { checkedAt: "2027-01-01T06:30:00Z", note: "官網改版換網址，新頁的票價（520 円）與可使用日跟 2026-11-30 存的原文一樣" },
+    file: "donichika.ts", exportName: "DONICHIKA", id: "pass_TRN_SPK_DONICHIKA", cities: ["札幌"],
     groupName: "札幌市營地鐵", passName: "ドニチカキップ", summary: "週六、週日、國定假日及 12/29～1/3 的任一天，札幌市營地鐵全線不限次數搭乘（不含市電、巴士）。" },
   jozankei: { file: "jozankei-onsen-pack.ts", exportName: "JOZANKEI_ONSEN_PACK", id: "pass_ATT_JOZANKEI", cities: ["札幌"], category: "attraction",
     groupName: "定鐵巴士 定山溪", passName: "溫泉套票（線上版）",
@@ -884,11 +898,11 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   bkk_72h: { file: "bkk-72h.ts", exportName: "BKK_72H", id: "pass_TRN_BUD_BKK72", cities: ["布達佩斯"], exclusionShortNames: { "100E Airport Express": ["100E"] },
     groupName: "BKK 布達佩斯交通票", passName: "72 小時", summary: "布達佩斯 BKK 地鐵、電車、公車與市內 HÉV、MÁV 火車 72 小時無限搭；不含 100E 機場快線。" },
   pvp_48h: { file: "prague-visitor-pass-48h.ts", exportName: "PRAGUE_VISITOR_PASS_48H", id: "pass_ATT_PRG_PVP48", cities: ["布拉格"], category: "attraction",
-    groupName: "Prague Visitor Pass", passName: "48 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 48 小時。" },
+    removedItems: PVP_REMOVED, groupName: "Prague Visitor Pass", passName: "48 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 70 多處景點各免費一次，啟用起 48 小時。" },
   pvp_72h: { file: "prague-visitor-pass-72h.ts", exportName: "PRAGUE_VISITOR_PASS_72H", id: "pass_ATT_PRG_PVP72", cities: ["布拉格"], category: "attraction",
-    groupName: "Prague Visitor Pass", passName: "72 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 72 小時。" },
+    removedItems: PVP_REMOVED, groupName: "Prague Visitor Pass", passName: "72 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 70 多處景點各免費一次，啟用起 72 小時。" },
   pvp_120h: { file: "prague-visitor-pass-120h.ts", exportName: "PRAGUE_VISITOR_PASS_120H", id: "pass_ATT_PRG_PVP120", cities: ["布拉格"], category: "attraction",
-    groupName: "Prague Visitor Pass", passName: "120 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 120 小時。" },
+    removedItems: PVP_REMOVED, groupName: "Prague Visitor Pass", passName: "120 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 70 多處景點各免費一次，啟用起 120 小時。" },
   pid_24h: { file: "pid-24h.ts", exportName: "PID_24H", id: "pass_TRN_PRG_PID24", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
     groupName: "PID 布拉格交通票", passName: "24 小時", summary: "布拉格市內地鐵、電車、公車、渡輪、火車與佩特任纜車 24 小時無限搭（App 價）；不含 AE 機場快線、歷史電車。" },
   pid_72h: { file: "pid-72h.ts", exportName: "PID_72H", id: "pass_TRN_PRG_PID72", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
@@ -1619,6 +1633,17 @@ function publish(key: string) {
       pass.sources = pass.sources?.map(x => x.url === pass.provenance.source_url ? { ...x, fetched_at: updated.checkedAt } : x);
     }
     log.push(`售價與查詢日期：${updated.note}`);
+  }
+  const removed = cfg.removedItems;
+  if (removed) {
+    const gone = (c: { nameInTerms: string }) => removed.names.includes(c.nameInTerms);
+    // 名字打錯或條款重讀後改了名，會變成默默沒拿掉，所以對不齊就停下來
+    const hit = [...(pass.coverage ?? []), ...(pass.perks ?? [])].filter(gone).length;
+    if (hit !== removed.names.length) throw new Error(`removedItems 寫了 ${removed.names.length} 項，只對到 ${hit} 項`);
+    pass.coverage = pass.coverage?.filter(c => !gone(c));
+    pass.perks = pass.perks?.filter(c => !gone(c));
+    pass.sources = pass.sources?.map(x => x.id === removed.sourceId ? { ...x, fetched_at: removed.checkedAt } : x);
+    log.push(`拿掉官網下架的項目：${removed.note}`);
   }
   if (cfg.fee) log.push(`售價 ${pass.price} 加手續費 ${cfg.fee.amount}（${cfg.fee.note}，pipeline 設定）`);
   const final = {
