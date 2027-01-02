@@ -46,6 +46,12 @@ const LONDON_PASS_CAP_PRICES: Record<string, number> = {"The London Eye":39,"Tow
 /** Barcelona Card 與 Essential 7 張共用的效期決定 */
 const BCN_2027 = "2026-12-10 Camilla 選甲：卡片用到當年年底，2027 年價格公布才更新；2027-01-01 官網已換新價，條款照舊寫「用到當年年底」";
 
+/** Prague Visitor Pass 三種天數同一份清單，一起拿掉 */
+const PVP_REMOVED = {
+  names: ["Prague Castle District", "Prageu Boats Evening Sightseeing Cruise", "Prageu Boats Prague Grand Cruise", "The New Mill Water Tower", "Municipal House", "Galerie Villa Pelle", "New Town Hall Observation tower", "Guides Tours – Prague Food Tour", "Majaland Praha", "DINOSAURIA MUSEUM PRAGUE", "POP AIRPORT"],
+  sourceId: "pvplist", checkedAt: "2027-01-02T02:45:00Z", note: "官網 2027-01-02 的清單已經沒有這 11 項（7 項免費、4 項折扣），免費的 7 項逐頁打開都是 404",
+};
+
 const OUTPUT: Record<string, { file: string; exportName: string; id: string; cities: string[]; region?: string; summary: string; groupName?: string; passName?: string;
   /** 通票賣的貨幣，跟地區貨幣不同才填（v3.25，決定 61）：例 Klook Pass 澳門用港幣標價，澳門地區是澳門幣 */
   currency?: string;
@@ -88,6 +94,12 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
      */
     source?: { id: string; name: string; url: string };
   };
+  /**
+   * 官網從清單拿掉的項目（2027-01-02 加，布拉格通票下架 11 項）。
+   * 為什麼：不拿掉會跟旅客說「有含」、實際進不去；手改 extracted/ 下次 publish 會加回來。
+   * 要先打開官網確認真的不在了（清單沒有，而且那一項的頁面打不開），不能只看比對通知
+   */
+  removedItems?: { names: string[]; sourceId: string; checkedAt: string; note: string };
   /**
    * 條款沒寫清楚效期、由 Camilla 決定怎麼算（2026-12-09，少女峰區域票選甲：當連續 N 天）。
    * 為什麼：官網只寫「3 to 8 days」，沒寫連續或任選；連續比任選限制多，猜錯只會低估這張票，不會推薦錯。
@@ -139,7 +151,9 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   hakodate_passport: { file: "hakodate-tabi-passport.ts", exportName: "HAKODATE_TABI_PASSPORT", id: "pass_TRN_HKD_PASSPORT1", cities: ["函館"], region: "函館周邊",
     groupName: "はこだて旅するパスポート", passName: "1日間", summary: "市電全線、函館巴士指定區域、道南漁火鐵道全線、JR 函館本線函館〜森，當天有效。" },
   // 2026-11-30：北海道最後兩張手寫的票改走讀條款流程（北海道全部通票都經過讀條款）
-  donichika: { file: "donichika.ts", exportName: "DONICHIKA", id: "pass_TRN_SPK_DONICHIKA", cities: ["札幌"],
+  donichika: {
+    priceUpdate: { checkedAt: "2027-01-01T06:30:00Z", note: "官網改版換網址，新頁的票價（520 円）與可使用日跟 2026-11-30 存的原文一樣" },
+    file: "donichika.ts", exportName: "DONICHIKA", id: "pass_TRN_SPK_DONICHIKA", cities: ["札幌"],
     groupName: "札幌市營地鐵", passName: "ドニチカキップ", summary: "週六、週日、國定假日及 12/29～1/3 的任一天，札幌市營地鐵全線不限次數搭乘（不含市電、巴士）。" },
   jozankei: { file: "jozankei-onsen-pack.ts", exportName: "JOZANKEI_ONSEN_PACK", id: "pass_ATT_JOZANKEI", cities: ["札幌"], category: "attraction",
     groupName: "定鐵巴士 定山溪", passName: "溫泉套票（線上版）",
@@ -347,7 +361,8 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   lis_24h_cmcp: { file: "lisbon-24h-carris-metro-cp.ts", exportName: "LISBON_24H_CARRIS_METRO_CP", id: "pass_TRN_LIS_24CMCP", cities: ["里斯本", "辛特拉", "卡斯卡伊斯"], category: "transport",
     groupName: "里斯本 24 小時交通票", passName: "Carris／Metro／CP 近郊火車", summary: "地鐵、Carris 公車與電車，加 CP 近郊火車（到辛特拉、卡斯卡伊斯等 4 條線），首刷起 24 小時；纜索鐵路與聖胡斯塔電梯條款沒寫清楚（不算錢）。2027 年價。" },
   lis_mobicascais_day: { file: "mobicascais-day.ts", exportName: "MOBICASCAIS_DAY", id: "pass_TRN_LIS_MOBICASCAIS", cities: ["卡斯卡伊斯"], category: "transport", humanConfirmed: ["validity"],
-    groupName: "MobiCascais 一日票", passName: "車上買", summary: "卡斯卡伊斯市公車當天不限次數；用 App 買 €1.50。2027 年價還沒公布，用現價。" },
+    groupName: "MobiCascais 一日票", passName: "車上買", summary: "卡斯卡伊斯市公車當天不限次數；用 App 買 €1.50。2027 年價。",
+    priceUpdate: { price: 2, checkedAt: "2027-01-02T10:00:00Z", source: { id: "tml27", name: "TML：2027 年各業者票價總表", url: "https://www.tmlmobilidade.pt/wp/wp-content/uploads/2026/12/tabela_tarifario_operadores_2027.pdf" }, note: "里斯本都會區交通局 2027 票價總表寫 MobiCascais「跟 2026 年一樣」：車上 2.00、數位 1.50" } },
   lis_card_24h: { file: "lisboa-card-24h.ts", exportName: "LISBOA_CARD_24H", id: "pass_ATT_LIS_LC24", cities: ["里斯本", "辛特拉", "卡斯卡伊斯"], category: "attraction",
     groupName: "Lisboa Card（含交通）", passName: "24 小時", summary: "熱羅尼莫斯修道院、貝倫塔、聖若熱城堡等約 50 處免費，辛特拉宮殿等打折；地鐵、Carris、CP 到辛特拉與卡斯卡伊斯不限次數。啟用起 24 小時。現價賣到 2027-03-31。" },
   lis_card_48h: { file: "lisboa-card-48h.ts", exportName: "LISBOA_CARD_48H", id: "pass_ATT_LIS_LC48", cities: ["里斯本", "辛特拉", "卡斯卡伊斯"], category: "attraction",
@@ -369,7 +384,8 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   lis_pena_trail: { file: "sintra-pena-trail.ts", exportName: "SINTRA_PENA_TRAIL", id: "pass_ATT_LIS_PTRAIL", cities: ["辛特拉"], category: "attraction", humanConfirmed: ["validity"],
     groupName: "The Pena Trail（辛特拉步道聯票）", passName: "3 處", summary: "辛特拉宮、摩爾人城堡、佩納公園各一次；只含公園，不含佩納宮內部，也不含交通。2027 年價。" },
   lis_bairro_museus_day: { file: "bairro-dos-museus-day.ts", exportName: "BAIRRO_DOS_MUSEUS_DAY", id: "pass_ATT_LIS_BAIRRO", cities: ["卡斯卡伊斯"], category: "attraction",
-    groupName: "Bairro dos Museus（卡斯卡伊斯博物館區）", passName: "1 日", summary: "卡斯卡伊斯 4 間館當天參觀，不含交通。" },
+    groupName: "Bairro dos Museus（卡斯卡伊斯博物館區）", passName: "1 日", summary: "卡斯卡伊斯 4 間館當天參觀，不含交通。",
+    priceUpdate: { price: 15, checkedAt: "2027-01-02T10:00:00Z", source: { id: "bm_news26", name: "Bairro dos Museus：2026-01 展覽公告（通票價格）", url: "https://bairrodosmuseus.cascais.pt/noticias/centro-cultural-de-cascais-comeca-2026-com-tres-exposicoes-de-artistas-portugueses" }, note: "館方 2026-01-15 與市府 2026-02-23 公告都寫 24 小時 15 歐、72 小時 25 歐，360.cascais.pt 也寫 15 歐；票價頁的 7.5 歐連到 2019 年價目，是舊價" } },
   lis_oceanario_telecabine: { file: "oceanario-telecabine.ts", exportName: "OCEANARIO_TELECABINE", id: "pass_ATT_LIS_OCTEL", cities: ["里斯本"], category: "attraction", humanConfirmed: ["validity"],
     groupName: "里斯本海洋館＋纜車", passName: "聯票", summary: "海洋館一次、萬國公園纜車來回一次。" },
   lis_gulbenkian_all: { file: "gulbenkian-all-inclusive.ts", exportName: "GULBENKIAN_ALL_INCLUSIVE", id: "pass_ATT_LIS_GULB", cities: ["里斯本"], category: "attraction", humanConfirmed: ["validity"],
@@ -884,11 +900,11 @@ const OUTPUT: Record<string, { file: string; exportName: string; id: string; cit
   bkk_72h: { file: "bkk-72h.ts", exportName: "BKK_72H", id: "pass_TRN_BUD_BKK72", cities: ["布達佩斯"], exclusionShortNames: { "100E Airport Express": ["100E"] },
     groupName: "BKK 布達佩斯交通票", passName: "72 小時", summary: "布達佩斯 BKK 地鐵、電車、公車與市內 HÉV、MÁV 火車 72 小時無限搭；不含 100E 機場快線。" },
   pvp_48h: { file: "prague-visitor-pass-48h.ts", exportName: "PRAGUE_VISITOR_PASS_48H", id: "pass_ATT_PRG_PVP48", cities: ["布拉格"], category: "attraction",
-    groupName: "Prague Visitor Pass", passName: "48 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 48 小時。" },
+    removedItems: PVP_REMOVED, groupName: "Prague Visitor Pass", passName: "48 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 70 多處景點各免費一次，啟用起 48 小時。" },
   pvp_72h: { file: "prague-visitor-pass-72h.ts", exportName: "PRAGUE_VISITOR_PASS_72H", id: "pass_ATT_PRG_PVP72", cities: ["布拉格"], category: "attraction",
-    groupName: "Prague Visitor Pass", passName: "72 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 72 小時。" },
+    removedItems: PVP_REMOVED, groupName: "Prague Visitor Pass", passName: "72 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 70 多處景點各免費一次，啟用起 72 小時。" },
   pvp_120h: { file: "prague-visitor-pass-120h.ts", exportName: "PRAGUE_VISITOR_PASS_120H", id: "pass_ATT_PRG_PVP120", cities: ["布拉格"], category: "attraction",
-    groupName: "Prague Visitor Pass", passName: "120 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 120 小時。" },
+    removedItems: PVP_REMOVED, groupName: "Prague Visitor Pass", passName: "120 小時", summary: "布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 70 多處景點各免費一次，啟用起 120 小時。" },
   pid_24h: { file: "pid-24h.ts", exportName: "PID_24H", id: "pass_TRN_PRG_PID24", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
     groupName: "PID 布拉格交通票", passName: "24 小時", summary: "布拉格市內地鐵、電車、公車、渡輪、火車與佩特任纜車 24 小時無限搭（App 價）；不含 AE 機場快線、歷史電車。" },
   pid_72h: { file: "pid-72h.ts", exportName: "PID_72H", id: "pass_TRN_PRG_PID72", cities: ["布拉格"], exclusionShortNames: { "Airport express AE": ["AE"] },
@@ -1619,6 +1635,17 @@ function publish(key: string) {
       pass.sources = pass.sources?.map(x => x.url === pass.provenance.source_url ? { ...x, fetched_at: updated.checkedAt } : x);
     }
     log.push(`售價與查詢日期：${updated.note}`);
+  }
+  const removed = cfg.removedItems;
+  if (removed) {
+    const gone = (c: { nameInTerms: string }) => removed.names.includes(c.nameInTerms);
+    // 名字打錯或條款重讀後改了名，會變成默默沒拿掉，所以對不齊就停下來
+    const hit = [...(pass.coverage ?? []), ...(pass.perks ?? [])].filter(gone).length;
+    if (hit !== removed.names.length) throw new Error(`removedItems 寫了 ${removed.names.length} 項，只對到 ${hit} 項`);
+    pass.coverage = pass.coverage?.filter(c => !gone(c));
+    pass.perks = pass.perks?.filter(c => !gone(c));
+    pass.sources = pass.sources?.map(x => x.id === removed.sourceId ? { ...x, fetched_at: removed.checkedAt } : x);
+    log.push(`拿掉官網下架的項目：${removed.note}`);
   }
   if (cfg.fee) log.push(`售價 ${pass.price} 加手續費 ${cfg.fee.amount}（${cfg.fee.note}，pipeline 設定）`);
   const final = {

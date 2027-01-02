@@ -1,8 +1,8 @@
-import { getMockData } from "./mock/data";
+import { REGION_INDEX, type Region } from "./region-index";
 import { distanceKm } from "./transport/legs";
 import { attractionAliases, matchName, normalizeName } from "./algorithm/name-match";
 import { matchAttraction, matchIncludedPlace, matchAttractionByName } from "./places/same-place";
-import type { ItineraryDay, ItineraryItem, SearchResults, StayKind } from "./types/schema";
+import type { ItineraryItem, SearchResults, StayKind } from "./types/schema";
 
 /**
  * 地點 → 地區（PRD 4.2「地點怎麼對到地區」，2026-11-25 Camilla 選乙：照距離）。
@@ -10,17 +10,10 @@ import type { ItineraryDay, ItineraryItem, SearchResults, StayKind } from "./typ
  */
 export const REGION_RADIUS_KM = 30;
 
-export interface Region { key: string; name: string; centers: { lat: number; lng: number }[] }
+export type { Region };
 
-/** 城市資料有中心點就用它；資料沒有城市清單的地區在這裡補車站座標（東京 2026-12-11 有了城市清單，不用再補，目前沒有要補的） */
-const EXTRA_CENTERS: Record<string, { lat: number; lng: number }[]> = {
-};
-
-export const REGIONS: Region[] = ["tokyo", "kansai", "seoul", "hokkaido", "austria", "busan", "hongkong", "macau", "italy", "fukuoka", "london", "newyork", "germany", "paris", "nagoya", "kanazawa", "kumamoto", "switzerland", "okinawa", "amsterdam", "barcelona", "lisbon", "budapest", "prague"].map(key => {
-  const data = getMockData(key);
-  const centers = [...data.cities.map(c => c.center), ...(EXTRA_CENTERS[key] ?? [])];
-  return { key, name: data.locationInfo.cityName, centers };
-});
+/** 複製一份：冷門地區讀好時會加進來（lib/background/packs.ts），不改到索引本身。這個檔瀏覽器也用，不能引用 lib/mock/data（見 region-index.ts） */
+export const REGIONS: Region[] = [...REGION_INDEX];
 
 /** 30 公里內最近的地區；都不在範圍內就是 null */
 export function findRegion(at: { lat: number; lng: number }): Region | null {
@@ -35,7 +28,7 @@ export function findRegion(at: { lat: number; lng: number }): Region | null {
 }
 
 /** 景點最便宜的票種（跟資源卡片「加入」一樣，寫在計算前提） */
-function cheapestTicket(data: SearchResults, attractionId: string): string | undefined {
+export function cheapestTicket(data: SearchResults, attractionId: string): string | undefined {
   const a = data.attractions.find(x => x.id === attractionId);
   return a ? [...a.ticketOptions].sort((x, y) => x.price - y.price)[0]?.id : undefined;
 }
@@ -79,68 +72,4 @@ export function placeToItem(data: SearchResults, place: { name: string; lat?: nu
   return ticket
     ? { instanceId: crypto.randomUUID(), type: "ticket", refId: ticket }
     : { instanceId: crypto.randomUUID(), type: "place", name: place.name, reason: "unpriced", ...coords, ...pid, ...(place.stayKind ? { stayKind: place.stayKind } : {}) };
-}
-
-/**
- * 範例行程（UJM A 站）：Camilla 2027-10 北海道 8 天（札幌、定山溪、函館、大沼、洞爺湖），2026-12-07 她同意當範例
- * （以前是函館一日，她說太簡單看不出比價的用處）。
- * 座標是手動填的（公開地圖上的大概位置），不是 Google 查到的：Google 條款不准存它的座標。
- * 沒訂飯店，照她 2026-12-07 選的甲：住宿框留空，每天「結束於」選車站，隔天自動從昨晚的車站出發。
- * 這裡的天數、景點跟私人驗收題一樣，但沒有她手算的路段票價，交通照常查路線；金額不當標準答案。
- * key 舊的 "hakodate" 也收，首頁舊連結還能開。
- */
-export function sampleItinerary(key: string): { region: string; days: ItineraryDay[] } | null {
-  if (key !== "hokkaido8" && key !== "hakodate") return null;
-  const data = getMockData("hokkaido");
-  const id = () => crypto.randomUUID();
-  const ticket = (attractionId: string): ItineraryItem => ({ instanceId: id(), type: "ticket", refId: cheapestTicket(data, attractionId)! });
-  // 不在景點清單裡的：未查價，不算進比價（v3.5 地點）。帶座標才會產生路段
-  const place = (name: string, lat: number, lng: number): ItineraryItem => ({ instanceId: id(), type: "place", name, reason: "unpriced", lat, lng });
-  const custom = (name: string, price: number): ItineraryItem => ({ instanceId: id(), type: "custom", name, price });
-  const toyaOnsen = { name: "洞爺湖溫泉巴士總站", lat: 42.5655, lng: 140.8196, kind: "station" as const, countryCode: "JP" };
-  return {
-    region: "hokkaido",
-    days: [
-      // 10/24 15:00 到新千歲 → 札幌，晚上藻岩山夜景
-      { dayIndex: 1, startFrom: "CTS", startTime: "15:00", endAt: "SAPPORO_STN", items: [ticket("attr_SPK_001")] },
-      // 10/25 美瑛、旭川一日團（自訂項目，團費她估的）
-      { dayIndex: 2, endAt: "SAPPORO_STN", items: [custom("美瑛、旭川一日團", 9000)] },
-      // 10/26 定山溪一日遊：豐平峽水壩 → 二見吊橋 → 定山溪神社 → ふる川泡湯
-      { dayIndex: 3, endAt: "SAPPORO_STN", items: [
-        place("豐平峽水壩", 42.9041, 141.0760),
-        place("二見吊橋", 42.9660, 141.1600),
-        place("定山溪神社", 42.9677, 141.1583),
-        ticket("attr_SPK_003"),
-      ] },
-      // 10/27 札幌 → 函館（JR 北斗號），金森紅磚倉庫 → 八幡坂 → 元町公園 → 函館山
-      { dayIndex: 4, endAt: "HAKODATE_STN", items: [
-        place("金森紅磚倉庫", 41.7667, 140.7170),
-        place("八幡坂", 41.7652, 140.7124),
-        place("函館元町公園", 41.7640, 140.7112),
-        ticket("attr_HKD_001"),
-      ] },
-      // 10/28 函館朝市 → 大沼國定公園 → 香雪園（晚上點燈）
-      { dayIndex: 5, endAt: "HAKODATE_STN", items: [
-        place("函館朝市", 41.7737, 140.7265),
-        place("大沼國定公園", 41.9717, 140.6690),
-        place("香雪園（見晴公園）", 41.7959, 140.7980),
-      ] },
-      // 10/29 函館 → 洞爺湖（JR 北斗號＋道南巴士），SAIRO 展望台、浮見堂公園、溫泉街
-      { dayIndex: 6, endAt: toyaOnsen, items: [
-        place("SAIRO 展望台", 42.6128, 140.8766),
-        place("浮見堂公園", 42.5672, 140.8265),
-      ] },
-      // 10/30 洞爺湖 → 札幌，北海道神宮＋圓山公園 → 中島公園
-      { dayIndex: 7, endAt: "SAPPORO_STN", items: [
-        place("北海道神宮", 43.0541, 141.3077),
-        place("圓山公園", 43.0527, 141.3148),
-        place("中島公園", 43.0459, 141.3540),
-      ] },
-      // 10/31 二條市場、北大銀杏並木 → 機場
-      { dayIndex: 8, endAt: "CTS", items: [
-        place("二條市場", 43.0584, 141.3563),
-        place("北大銀杏並木", 43.0745, 141.3420),
-      ] },
-    ],
-  };
 }

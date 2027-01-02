@@ -7,6 +7,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 批次 .extract-runs/pipeline-lis_mobicascais_day-2026-12-29T19-52-40；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
  *   - 起算方式：條款沒寫，留空（決定：12-09 Camilla 選甲）
+ *   - 售價與查詢日期：里斯本都會區交通局 2027 票價總表寫 MobiCascais「跟 2026 年一樣」：車上 2.00、數位 1.50
  */
 export const MOBICASCAIS_DAY: Pass = PassSchema.parse({
   "id": "pass_TRN_LIS_MOBICASCAIS",
@@ -111,6 +112,13 @@ export const MOBICASCAIS_DAY: Pass = PassSchema.parse({
       "url": "https://www.cascais.pt/sub-area/tarifarios-da-rede",
       "fetched_at": "2026-12-29T19:30:00Z",
       "source_updated_at": "2025-11-30T00:00:00.000Z"
+    },
+    {
+      "id": "tml27",
+      "name": "TML：2027 年各業者票價總表",
+      "url": "https://www.tmlmobilidade.pt/wp/wp-content/uploads/2026/12/tabela_tarifario_operadores_2027.pdf",
+      "tier": "official_other",
+      "fetched_at": "2027-01-02T10:00:00Z"
     }
   ],
   "flags": [],
@@ -120,7 +128,7 @@ export const MOBICASCAIS_DAY: Pass = PassSchema.parse({
       "卡斯卡伊斯"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。卡斯卡伊斯市公車當天不限次數；用 App 買 €1.50。2027 年價還沒公布，用現價。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。卡斯卡伊斯市公車當天不限次數；用 App 買 €1.50。2027 年價。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-29T19:52:43.250Z",

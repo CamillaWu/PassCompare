@@ -6,7 +6,7 @@ import { PassSchema, type Pass } from "../../types/schema";
  * 由 npm run extract:pipeline -- publish pvp_120h 產生，不要手改：要更新就重跑 read → check → verify → publish。
  * 批次 .extract-runs/pipeline-pvp_120h-2026-12-09T19-39-22；檢查結果在 vault 的 03 驗證/確認清單/【檢查】。
  * 由對話中的 Claude 讀、程式檢查通過、沒有 AI 核對（契約 v3.30，決定 66）。
-
+ *   - 拿掉官網下架的項目：官網 2027-01-02 的清單已經沒有這 11 項（7 項免費、4 項折扣），免費的 7 項逐頁打開都是 404
  */
 export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
   "id": "pass_ATT_PRG_PVP120",
@@ -276,25 +276,6 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
     },
     {
       "mode": "full",
-      "nameInTerms": "Prague Castle District",
-      "conditions": [
-        {
-          "kind": "once_per_pass"
-        }
-      ],
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Free\tPrague-Castle-District\thttps://www.praguevisitorpass.eu/Experiences/Prague-Castle-District"
-        },
-        {
-          "sourceId": "pvpfaq",
-          "quote": "Each site can only be visited once."
-        }
-      ]
-    },
-    {
-      "mode": "full",
       "nameInTerms": "Inside Jewish Prague A Journey Through Time",
       "conditions": [
         {
@@ -389,52 +370,6 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
         {
           "sourceId": "pvplist",
           "quote": "Free\tPrageu-Boats-Sightseeing-cruise\thttps://www.praguevisitorpass.eu/Experiences/Prageu-Boats-Sightseeing-cruise"
-        },
-        {
-          "sourceId": "pvpfaq",
-          "quote": "Each site can only be visited once."
-        }
-      ]
-    },
-    {
-      "mode": "full",
-      "nameInTerms": "Prageu Boats Evening Sightseeing Cruise",
-      "conditions": [
-        {
-          "kind": "once_per_pass"
-        },
-        {
-          "kind": "reservation_required",
-          "note": "好幾家船公司的遊船都標 Free，原文沒寫是不是只能選一個"
-        }
-      ],
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Free\tPrageu-Boats-Evening-Sightseeing-Cruise\thttps://www.praguevisitorpass.eu/Experiences/Prageu-Boats-Evening-Sightseeing-Cruise"
-        },
-        {
-          "sourceId": "pvpfaq",
-          "quote": "Each site can only be visited once."
-        }
-      ]
-    },
-    {
-      "mode": "full",
-      "nameInTerms": "Prageu Boats Prague Grand Cruise",
-      "conditions": [
-        {
-          "kind": "once_per_pass"
-        },
-        {
-          "kind": "reservation_required",
-          "note": "好幾家船公司的遊船都標 Free，原文沒寫是不是只能選一個"
-        }
-      ],
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Free\tPrageu-Boats-Prague-Grand-Cruise\thttps://www.praguevisitorpass.eu/Experiences/Prageu-Boats-Prague-Grand-Cruise"
         },
         {
           "sourceId": "pvpfaq",
@@ -728,25 +663,6 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
         {
           "sourceId": "pvplist",
           "quote": "Free\tSt-Nicholas-Bell-Tower\thttps://www.praguevisitorpass.eu/Experiences/St-Nicholas-Bell-Tower"
-        },
-        {
-          "sourceId": "pvpfaq",
-          "quote": "Each site can only be visited once."
-        }
-      ]
-    },
-    {
-      "mode": "full",
-      "nameInTerms": "The New Mill Water Tower",
-      "conditions": [
-        {
-          "kind": "once_per_pass"
-        }
-      ],
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Free\tThe-New-Mill-Water-Tower\thttps://www.praguevisitorpass.eu/Experiences/The-New-Mill-Water-Tower"
         },
         {
           "sourceId": "pvpfaq",
@@ -1079,25 +995,6 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
     },
     {
       "mode": "full",
-      "nameInTerms": "Municipal House",
-      "conditions": [
-        {
-          "kind": "once_per_pass"
-        }
-      ],
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Free\tMunicipal-House\thttps://www.praguevisitorpass.eu/Experiences/Municipal-House"
-        },
-        {
-          "sourceId": "pvpfaq",
-          "quote": "Each site can only be visited once."
-        }
-      ]
-    },
-    {
-      "mode": "full",
       "nameInTerms": "SIGNAL SPACE – Digital Art Gallery",
       "conditions": [
         {
@@ -1269,25 +1166,6 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
     },
     {
       "mode": "full",
-      "nameInTerms": "Galerie Villa Pelle",
-      "conditions": [
-        {
-          "kind": "once_per_pass"
-        }
-      ],
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Free\tGalerie-Villa-Pelle\thttps://www.praguevisitorpass.eu/Experiences/Galerie-Villa-Pelle"
-        },
-        {
-          "sourceId": "pvpfaq",
-          "quote": "Each site can only be visited once."
-        }
-      ]
-    },
-    {
-      "mode": "full",
       "nameInTerms": "House at the Golden Ring",
       "conditions": [
         {
@@ -1393,25 +1271,6 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
         {
           "sourceId": "pvplist",
           "quote": "Free\tVilla-Rothmayer\thttps://www.praguevisitorpass.eu/Experiences/Villa-Rothmayer"
-        },
-        {
-          "sourceId": "pvpfaq",
-          "quote": "Each site can only be visited once."
-        }
-      ]
-    },
-    {
-      "mode": "full",
-      "nameInTerms": "New Town Hall Observation tower",
-      "conditions": [
-        {
-          "kind": "once_per_pass"
-        }
-      ],
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Free\tNew-Town-Hall-Observation-tower\thttps://www.praguevisitorpass.eu/Experiences/New-Town-Hall-Observation-tower"
         },
         {
           "sourceId": "pvpfaq",
@@ -1647,20 +1506,6 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
         {
           "sourceId": "pvplist",
           "quote": "Free\tRekola-Bikesharing\thttps://www.praguevisitorpass.eu/Experiences/Rekola-Bikesharing"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "Guides Tours – Prague Food Tour",
-      "offer": {
-        "kind": "other",
-        "text": "有折扣（原文只寫 Discount，沒寫折數）"
-      },
-      "note": "出示通票打折，另外付錢",
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Discount\tGuides-Tours-–-Prague-Food-Tour\thttps://www.praguevisitorpass.eu/Experiences/Guides-Tours-–-Prague-Food-Tour"
         }
       ]
     },
@@ -1985,48 +1830,6 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
           "quote": "Discount\tREDUTA-JAZZ-CLUB\thttps://www.praguevisitorpass.eu/Experiences/REDUTA-JAZZ-CLUB"
         }
       ]
-    },
-    {
-      "nameInTerms": "Majaland Praha",
-      "offer": {
-        "kind": "other",
-        "text": "有折扣（原文只寫 Discount，沒寫折數）"
-      },
-      "note": "出示通票打折，另外付錢",
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Discount\tMajaland-Praha\thttps://www.praguevisitorpass.eu/Experiences/Majaland-Praha"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "DINOSAURIA MUSEUM PRAGUE",
-      "offer": {
-        "kind": "other",
-        "text": "有折扣（原文只寫 Discount，沒寫折數）"
-      },
-      "note": "出示通票打折，另外付錢",
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Discount\tDINOSAURIA-MUSEUM-PRAGUE\thttps://www.praguevisitorpass.eu/Experiences/DINOSAURIA-MUSEUM-PRAGUE"
-        }
-      ]
-    },
-    {
-      "nameInTerms": "POP AIRPORT",
-      "offer": {
-        "kind": "other",
-        "text": "有折扣（原文只寫 Discount，沒寫折數）"
-      },
-      "note": "出示通票打折，另外付錢",
-      "evidence": [
-        {
-          "sourceId": "pvplist",
-          "quote": "Discount\tPOP-AIRPORT\thttps://www.praguevisitorpass.eu/Experiences/POP-AIRPORT"
-        }
-      ]
     }
   ],
   "transportCoverage": {
@@ -2209,7 +2012,7 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
       "tier": "terms",
       "name": "Prague Visitor Pass – Experiences（113 項）",
       "url": "https://www.praguevisitorpass.eu/Experiences",
-      "fetched_at": "2026-12-09T00:00:00Z"
+      "fetched_at": "2027-01-02T02:45:00Z"
     }
   ],
   "flags": [],
@@ -2219,7 +2022,7 @@ export const PRAGUE_VISITOR_PASS_120H: Pass = PassSchema.parse({
       "布拉格"
     ]
   },
-  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 80 多處景點各免費一次，啟用起 120 小時。",
+  "rawTerms": "由對話中的 Claude 讀官方條款產生（claude-session/sonnet-5.5），經程式檢查（尚無 AI 獨立核對），每條規則附原文。布拉格市內大眾運輸（含 AE 機場快線，不含郊區巴士、火車）無限搭，加布拉格城堡、天文鐘塔、猶太區等 70 多處景點各免費一次，啟用起 120 小時。",
   "review": {
     "model": "claude-session/sonnet-5.5",
     "checkedAt": "2026-12-15T18:59:29.988Z",

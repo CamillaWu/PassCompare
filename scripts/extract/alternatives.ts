@@ -19,8 +19,10 @@ export const MAX_ALTERNATIVES = 3;
  */
 const SELLERS = new Set(["klook", "kkday", "getyourguide", "viator", "tiqets", "headout", "musement", "civitatis", "trip", "expedia", "tripadvisor", "booking", "agoda", "pelago", "hellotickets",
   "attractiontickets", "tripster", "gocity", "raileurope", "jrpass", "japan-rail-pass", "jtbusa", "jtb", "his-usa", "his-j", "veltra", "rakuten", "activityjapan", "asoview", "jorudan", "gltjp", "feverup", "isango", "ticketmaster",
+  // 2027-01-01 考試時讓票過關的旅遊網站和代理商（規則 8.38）
+  "amsterdamtips", "nol", "interpark", "trazy", "rome2rio", "timeout", "lonelyplanet", "japan-guide", "matcha-jp", "livejapan",
   "blogspot", "medium", "pixnet", "ameblo", "note", "hatenablog", "wordpress", "wikipedia", "wikivoyage", "reddit", "facebook", "instagram", "youtube"]);
-const isSeller = (url: string) => hostOf(url).split(".").some(part => SELLERS.has(part));
+export const isSeller = (url: string) => hostOf(url).split(".").some(part => SELLERS.has(part));
 
 /**
  * 條款查過、不准程式讀取或存下內容的網站（程式讀不懂條款，只能由人查過再加）。
@@ -29,13 +31,13 @@ const isSeller = (url: string) => hostOf(url).split(".").some(part => SELLERS.ha
 const TERMS_FORBID = ["turismoroma.it", "visitkorea.or.kr", "japan.travel", ...Object.keys(NO_AUTOMATED).map(h => h.replace(/^www\./, ""))];
 
 /** 哪幾種單位算官方。AI 要從這裡面選，其他答案（代理商、媒體、空白）一律不收 */
-const OFFICIAL_ROLES: Record<string, string> = { tourism_board: "觀光局", government: "政府", transport: "交通業者或交通聯盟", partner: "共同發行或合作的單位" };
+export const OFFICIAL_ROLES: Record<string, string> = { tourism_board: "觀光局", government: "政府", transport: "交通業者或交通聯盟", partner: "共同發行或合作的單位" };
 
 type Seen = { url: string; finalUrl?: string; kind: string; status: string; usable: boolean };
 
 /** 被擋的網站（售票平台被擋不算：那本來就不是要找的官網） */
 export function blockedSites(checks: Seen[]): string[] {
-  return [...new Set(checks.filter(c => c.status.startsWith("擋") && c.kind === "其他網站").flatMap(c => [c.url, c.finalUrl ?? ""]).map(hostOf).filter(Boolean))];
+  return [...new Set(checks.filter(c => c.status.startsWith("擋") && c.kind === "其他網站" && !isSeller(c.finalUrl ?? c.url)).flatMap(c => [c.url, c.finalUrl ?? ""]).map(hostOf).filter(Boolean))];
 }
 
 /** 要不要找替代頁：還沒有能買的頁面，而且官網擋住程式。網址錯了（404）不是擋，不在這條規則裡 */
@@ -57,14 +59,14 @@ pages 最多 ${MAX_ALTERNATIVES} 筆，只列你在搜尋結果裡實際看到�
 
 export interface Alternative { url: string; who: string; role: string }
 
-/** AI 找到的頁面，哪些可以打開。不收的寫出原因，報告看得到 */
-export function pickAlternatives(answer: unknown, blocked: string[], tried: string[]): { open: Alternative[]; dropped: { url: string; why: string }[] } {
+/** AI 找到的頁面，哪些可以打開。不收的寫出原因，報告看得到。allowIssuer：官網沒被擋、只是沒找到時，發行單位自己的頁也收（規則 8.38） */
+export function pickAlternatives(answer: unknown, blocked: string[], tried: string[], allowIssuer = false): { open: Alternative[]; dropped: { url: string; why: string }[] } {
   const open: Alternative[] = [], dropped: { url: string; why: string }[] = [];
   const list = (answer as { pages?: unknown } | null)?.pages;
   for (const p of Array.isArray(list) ? list : []) {
     const url = String(p?.url ?? ""), role = String(p?.role ?? "").match(/^[a-z_]+/)?.[0] ?? "";
-    const why = refuse(url, blocked) || (!OFFICIAL_ROLES[role] ? "不是官方單位" : tried.includes(url) || open.some(o => o.url === url) ? "已經開過" : open.length >= MAX_ALTERNATIVES ? "超過上限" : "");
-    if (why) dropped.push({ url, why }); else open.push({ url, who: String(p?.who ?? "").slice(0, 60) || hostOf(url), role: OFFICIAL_ROLES[role] });
+    const why = refuse(url, blocked) || (!OFFICIAL_ROLES[role] && !(allowIssuer && role === "issuer") ? "不是官方單位" : tried.includes(url) || open.some(o => o.url === url) ? "已經開過" : open.length >= MAX_ALTERNATIVES ? "超過上限" : "");
+    if (why) dropped.push({ url, why }); else open.push({ url, who: String(p?.who ?? "").slice(0, 60) || hostOf(url), role: OFFICIAL_ROLES[role] ?? "發行單位" });
   }
   return { open, dropped };
 }

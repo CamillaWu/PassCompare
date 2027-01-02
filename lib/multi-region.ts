@@ -1,5 +1,4 @@
 import { crossRate, FX_EXTRA_SOURCE, FX_SOURCE, isCbcCurrency, type FxRates } from "./fx";
-import { getMockData } from "./mock/data";
 import { formatMoney } from "./money";
 import { findRegion, REGIONS } from "./regions";
 import type { ItineraryDay, ItineraryItem, Pass, SearchResults } from "./types/schema";
@@ -31,23 +30,48 @@ export interface Segment {
   fx?: { currency: string; dayRate: Record<number, number> };
 }
 
-/** 資料包快取：熱門地區的在前端就拿得到；冷門地區讀好的由 lib/background/packs.ts 放進來 */
+/**
+ * 手上有的資料包。瀏覽器：打開的那一區跟著頁面來，其他區用到才下載（lib/region-loader.ts）；
+ * 冷門地區讀好的由 lib/background/packs.ts 放進來。伺服器與腳本：沒有的向 source 拿（lib/region-source.ts）
+ */
 const packs = new Map<string, SearchResults>();
+let source: ((key: string) => SearchResults) | undefined;
+/** 伺服器與腳本才呼叫。這個檔不直接引用 lib/mock/data：瀏覽器也用這個檔，引用了 24 區資料就會全部塞進手機（2027-01-02） */
+export function setRegionSource(get: ((key: string) => SearchResults) | undefined) { source = get; }
+
+export function setRegionData(key: string, data: SearchResults) { packs.set(key, data); }
 /** 驗收測試用：換掉某個地區的資料包（例如造一張跨區通票） */
 export function setRegionDataForTest(key: string, data: SearchResults | undefined) {
   if (data) packs.set(key, data); else packs.delete(key);
 }
+export const hasRegionData = (key: string) => packs.has(key) || !!source;
+
+/** 還沒下載就丟錯，不回空的資料包：空的會算出「沒有通票」，看起來像真的結果。呼叫前先用 missingRegions 檢查 */
 export function regionData(key: string): SearchResults {
-  if (!packs.has(key)) packs.set(key, getMockData(key));
-  return packs.get(key)!;
+  const have = packs.get(key);
+  if (have) return have;
+  if (!source) throw new Error(`地區資料還沒載入：${key}`);
+  const data = source(key);
+  packs.set(key, data);
+  return data;
 }
+
+/** 門票 id → 地區代號（伺服器給的，lib/region-source.ts）。還沒下載那一區時，靠它知道要下載哪一區 */
+let ticketIndex = new Map<string, string>();
+export function setTicketIndex(index: Record<string, string>) { ticketIndex = new Map(Object.entries(index)); }
 
 /** 票券 id 屬於哪個地區 */
 function ticketRegion(ticketId: string): string | undefined {
   for (const r of REGIONS) {
-    if (regionData(r.key).attractions.some(a => a.ticketOptions.some(t => t.id === ticketId))) return r.key;
+    if (hasRegionData(r.key) && regionData(r.key).attractions.some(a => a.ticketOptions.some(t => t.id === ticketId))) return r.key;
   }
-  return undefined;
+  return ticketIndex.get(ticketId);
+}
+
+/** 行程用到、但資料包還沒下載的地區。有的話先不要切段比價：少一區的通票，結果會錯 */
+export function missingRegions(days: ItineraryDay[]): string[] {
+  const keys = new Set(days.flatMap(d => d.items.map(itemRegion)));
+  return [...keys].filter((k): k is string => k !== undefined && !hasRegionData(k));
 }
 
 /** 行程項目屬於哪個地區；搭一趟車、自訂項目沒有地區，跟著那天 */
@@ -82,6 +106,11 @@ function mergeData(list: SearchResults[]): SearchResults {
   const first = list[0];
   if (list.length === 1) return first;
   const seen = new Set<string>();
+  // 地區資訊只留第一包，其他國家另外記（v3.48 決定 167）：起訖點在這一段的任何一國都算國內，車錢才不會漏算
+  const others = new Map<string, string>();
+  for (const { locationInfo: l } of list.slice(1)) {
+    if (l.countryCode && l.countryCode !== first.locationInfo.countryCode) others.set(l.countryCode, l.countryName);
+  }
   return {
     ...first,
     meta: {
@@ -89,7 +118,8 @@ function mergeData(list: SearchResults[]): SearchResults {
       source_count: list.reduce((n, d) => n + (d.meta.source_count ?? 0), 0),
       flags: [...new Set(list.flatMap(d => d.meta.flags ?? []))],
     },
-    locationInfo: { ...first.locationInfo, cityName: list.map(d => d.locationInfo.cityName).join("・") },
+    locationInfo: { ...first.locationInfo, cityName: list.map(d => d.locationInfo.cityName).join("・"),
+      ...(others.size ? { otherCountries: [...others].map(([code, name]) => ({ code, name })) } : {}) },
     attractions: list.flatMap(d => d.attractions),
     passes: list.flatMap(d => d.passes).filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true))),
     cities: list.flatMap(d => d.cities),

@@ -124,14 +124,14 @@ export function ComparisonTable({ results, meta, assumptions, hints, fx, demo, f
         {assumptions && assumptions.length > 0 && (
           <div className={cn("border-t py-4", flat ? "px-0" : "bg-slate-50/60 px-6")}>
             <h4 className="flex items-center gap-1.5 text-base font-semibold text-slate-700 mb-2">
-              <Info className="w-4 h-4 text-slate-400" />
+              <Info className="w-4 h-4 text-slate-600" />
               這個結果建立在以下前提上
             </h4>
             <ul className="space-y-1">
               {/* 同一種前提可能有好幾條（兩張門票各含別的景點），只用 a.key 會重複，React 可能漏畫 */}
               {assumptions.map((a, n) => (
                 <li key={`${a.key}-${n}`} className="text-sm text-slate-600 flex gap-2">
-                  <span className="text-slate-400 shrink-0 w-28">{a.label}</span>
+                  <span className="text-slate-600 shrink-0 w-28">{a.label}</span>
                   <span>{a.value}</span>
                 </li>
               ))}
@@ -200,7 +200,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen, flat, originalOf }: { plan: Com
             </span>
             {!plan.unpriced && twd(plan.price_total) && <span className="text-xs text-slate-500">{twd(plan.price_total)}</span>}
           </span>
-          <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
+          <ChevronDown className={cn("w-4 h-4 text-slate-600 transition-transform", open && "rotate-180")} />
         </div>
       </button>
 
@@ -234,7 +234,7 @@ function PlanCard({ plan, fmt, twd, defaultOpen, flat, originalOf }: { plan: Com
             const stale = prov && daysSince(prov.fetched_at) > STALE_AFTER_DAYS;
             return (
               <div key={idx} className="flex items-start gap-2 text-base border-b border-dashed border-slate-100 last:border-0 pb-2 last:pb-0">
-                <div className="mt-0.5 text-slate-400">{comp.qty && comp.qty > 1 ? `${comp.qty}x` : "•"}</div>
+                <div className="mt-0.5 text-slate-600">{comp.qty && comp.qty > 1 ? `${comp.qty}x` : "•"}</div>
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-slate-800">{dropLatinParen(comp.name)}</div>
                   {comp.notes && <div className="text-sm text-slate-500 mt-0.5">{comp.notes}</div>}
@@ -252,11 +252,11 @@ function PlanCard({ plan, fmt, twd, defaultOpen, flat, originalOf }: { plan: Com
                   {/* 信任層：每一筆金額的來源連結與抓取時間。用詞是「抓取」不是「查證」。 */}
                   {prov && (
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
-                      <a href={prov.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-teal-700 hover:underline">
+                      <a href={prov.source_url} data-track="source" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-teal-700 hover:underline">
                         {prov.source_name}
                         <ExternalLink className="w-2.5 h-2.5" />
                       </a>
-                      <span className={cn("inline-flex items-center gap-0.5 text-xs", stale ? "text-amber-700 font-medium" : "text-slate-400")} suppressHydrationWarning>
+                      <span className={cn("inline-flex items-center gap-0.5 text-xs", stale ? "text-amber-700 font-medium" : "text-slate-600")} suppressHydrationWarning>
                         {stale && <AlertTriangle className="w-2.5 h-2.5" />}
                         {formatDate(prov.fetched_at)} 抓取
                         {stale && "（可能過期）"}
@@ -290,7 +290,7 @@ function Quote({ q }: { q: PurchaseQuote }) {
     <p className="text-xs text-slate-500 border-l-2 border-slate-300 pl-2 my-1">
       「{q.text}」
       {q.sourceName && (q.sourceUrl ? (
-        <a href={q.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
+        <a href={q.sourceUrl} data-track="source" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 ml-1 text-teal-700 hover:underline">
           — {q.sourceName}<ExternalLink className="w-2.5 h-2.5" />
         </a>
       ) : <span className="ml-1">— {q.sourceName}</span>)}

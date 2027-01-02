@@ -41,7 +41,7 @@ import { adoptUnits, checkUnits, norm, type Unit } from "../extract/autocheck";
 import { ITEMS } from "../extract/pipeline";
 import { fetchPage, isPublic, termsLinks } from "../extract/region-pages";
 import { expandPage } from "./expand-page";
-import { declaredCount, hasLoadMore, inBatches, incompleteReasons, settleRegion, takeTurns, type FamilyResult, type Pending } from "../../lib/background/completeness";
+import { declaredCount, draftGaps, hasLoadMore, inBatches, incompleteReasons, isUmbrella, settleRegion, takeTurns, type DraftGaps, type FamilyResult } from "../../lib/background/completeness";
 import { allowedHosts, dropOffDomainLinks, homePages, movedHost, onAllowedHost, otherSources } from "../../lib/background/official-domain";
 import { hasPassPrice, imagePrices, pageFile, pageProblem, priceLinks, refusedByError } from "../../lib/background/page-check";
 import { datedPrices, newPriceLinks, notValidToday, priceExcerpt, toAskAgain, validityLine } from "../../lib/background/price-check";
@@ -391,7 +391,7 @@ async function collectMore(fam: Found["passes"][number], first: Source, urls: st
   return { pages, own: [...second.own, ...first.own].filter(p => pages.includes(p)), allowed: [...new Set([...second.allowed, ...first.allowed])] };
 }
 
-async function readOne(fam: Found["passes"][number], variant: string | undefined, idx: number, src: Source, log: string[]): Promise<Pass | null> {
+async function readOne(fam: Found["passes"][number], variant: string | undefined, idx: number, src: Source, log: string[], umbrellas: string[]): Promise<Pass | null> {
   const key = `bg_${idx}`;
   const name = variant ? `${fam.name}（${variant}）` : fam.name;
   const { pages, own, allowed } = src;
@@ -407,6 +407,8 @@ async function readOne(fam: Found["passes"][number], variant: string | undefined
   const a = await askRead(`read-${idx}-1`, key, parts);
   const b = await askRead(`read-${idx}-2`, key, parts);
   if (!a || !b) { log.push(`${name}：讀取合格 ${[a, b].filter(Boolean).length}／2，不上`); return null; }
+  // 規則 8.40：兩次讀取都要看。只有一次寫到的總稱會被下面的檢查拿掉，拿掉後就看不出官網其實有免費景點
+  if (fam.kind === "city_card") for (const x of [a, b]) for (const c of (x.coverage ?? []) as { nameInTerms: string; mode?: string }[]) if (c.mode !== "discount" && isUmbrella(c.nameInTerms)) umbrellas.push(c.nameInTerms);
   // ④ 程式檢查
   const texts = new Map(pages.map(p => [p.id, norm(p.text)] as [string, string | null]));
   // 規則 8.36：兩次天數一樣、第 1 次引的原文沒寫天數時，先借第 2 次的引文，再找官網標明效期的那一句。
@@ -440,7 +442,7 @@ async function readOne(fam: Found["passes"][number], variant: string | undefined
   return { ...pass, id: `pass_${TAG}_${idx}`, name: pass.name || name, category: fam.kind === "transit_pass" && pass.transportCoverage ? "transport" : pass.category };
 }
 
-async function readRegion(region: string, log: string[]): Promise<{ data: CityData; passCount: number; pending: Pending[] } | { fail: string; retryDays: number | null }> {
+async function readRegion(region: string, log: string[]): Promise<{ data: CityData; passCount: number; gaps: DraftGaps } | { fail: string; retryDays: number | null }> {
   TAG = tagOf(region);
   // ① 找票
   const fText = await ask("find", [{ text: findPrompt(region) }], { json: true, search: true, maxSearches: 6, ...(FETCH ? { fetch: true, maxFetches: 6 } : {}) });
@@ -464,11 +466,16 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
   }
   if (PROBE) return { fail: `只測找票和打開官網：${priced}／${fams.length} 個系列讀到寫著價格的官網頁`, retryDays: null };
   const jobs = takeTurns(groups, MAX_TICKETS);
+  const umbrellas: string[] = [];
+  // 名額不夠沒讀到的版本也要寫出來：波茲南有 4 張沒輪到，報告卻寫「待補讀 0」
+  const missed = groups.flat().filter(j => !jobs.includes(j)).map(j => `${j.fam.name}（${j.v ?? "基本版"}，一區最多讀 ${MAX_TICKETS} 張，沒輪到）`);
   const passes: Pass[] = [];
+  const cardPasses: Pass[] = [];
   const passed = new Map<Found["passes"][number], number>();
   for (const [i, j] of jobs.entries()) {
-    const p = await readOne(j.fam, j.v, i + 1, j.src, log);
-    if (p) { passes.push(p); passed.set(j.fam, (passed.get(j.fam) ?? 0) + 1); }
+    const p = await readOne(j.fam, j.v, i + 1, j.src, log, umbrellas);
+    if (!p) missed.push(`${j.fam.name}（${j.v ?? "基本版"}，檢查沒過）`);
+    if (p) { passes.push(p); if (j.fam.kind === "city_card") cardPasses.push(p); passed.set(j.fam, (passed.get(j.fam) ?? 0) + 1); }
   }
   // 規則 8.33：城市卡全自動、交通票讀不到就轉對話補讀
   const settled = settleRegion(fams.map((f, i): FamilyResult => ({ kind: f.kind, name: f.name, urls: f.urls, priced: groups[i].length > 0 && groups[i][0].src.pages.some(p => hasPassPrice(p.text)), passed: passed.get(f) ?? 0 })));
@@ -476,7 +483,7 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
   if (!settled.ok) return { fail: "城市卡的官網讀不到或條款檢查沒過", retryDays: 7 };
 
   // ⑤ 景點門票價：城市卡涵蓋的設施（免費入場、任選的），名稱照條款原名
-  const facilityNames = [...new Set(passes.flatMap(p => (p.coverage ?? []).filter(c => c.mode !== "discount").map(c => c.nameInTerms)))].slice(0, MAX_ATTRACTIONS);
+  const facilityNames = [...new Set(passes.flatMap(p => (p.coverage ?? []).filter(c => c.mode !== "discount" && !isUmbrella(c.nameInTerms)).map(c => c.nameInTerms)))].slice(0, MAX_ATTRACTIONS);
   const attractions: Attraction[] = [];
   const fetchedAt = new Date().toISOString();
   if (facilityNames.length) {
@@ -581,7 +588,15 @@ async function readRegion(region: string, log: string[]): Promise<{ data: CityDa
     attractions,
     passes,
   };
-  return { data, passCount: passes.length, pending: settled.pending };
+  const cardCoverage = cardPasses.flatMap(p => p.coverage ?? []);
+  const gaps = draftGaps({
+    hasCard: fams.some(f => f.kind === "city_card"),
+    coverageNames: cardCoverage.map(c => c.nameInTerms),
+    freeNames: cardCoverage.filter(c => c.mode !== "discount" && !isUmbrella(c.nameInTerms)).map(c => c.nameInTerms),
+    umbrellas, pending: settled.pending, missedVersions: missed,
+    noPrice: facilityNames.filter(n => !attractions.some(a => a.aliases?.includes(n))), fare,
+  });
+  return { data, passCount: passes.length, gaps };
 }
 
 async function main() {
@@ -634,21 +649,29 @@ async function runRegion(region: string, queue?: { manual: boolean; month: strin
   if (queue?.manual) await Q.setStatus(region, "reading");
   const log: string[] = [`# 背景讀取：${region}`, ``, `${API ? `API（${MODEL}${FETCH ? "＋web_fetch" : ""}）` : "對話中的 Claude 讀（訂閱，不花 API）"}　${today()}`, ``];
   console.log(`讀「${region}」，批次 ${RUN.replace(ROOT + "/", "")}`);
+  let draft = false;
   try {
     const r = await readRegion(region, log);
     if ("fail" in r) {
       if (queue) await Q.markFailed(region, r.fail, r.retryDays);
       log.push(``, `**${PROBE ? "測完" : "沒讀成"}**：${r.fail}`);
-    } else if (queue && r.pending.length) {
-      // 網站還沒有「交通票還沒讀到」的畫面：先不上，免得旅客以為城市卡最划算
-      await Q.markFailed(region, "有票待補讀", null);
-      log.push(``, `**等補讀**：通票讀好 ${r.passCount} 張，還有 ${r.pending.length} 個系列待補讀，先不上網站`);
     } else {
       const pack = SearchResultsSchema.parse(toSearchResults(r.data, true));
-      if (queue) await Q.markDone(region, JSON.stringify(pack), r.passCount);
       writeFileSync(join(RUN, "pack.json"), JSON.stringify(pack, null, 2));
-      if (r.pending.length) writeFileSync(join(RUN, "pending.json"), JSON.stringify(r.pending, null, 2));
-      log.push(``, `**讀好了**：通票 ${r.passCount} 張、景點 ${pack.attractions.length} 個${r.pending.length ? `，待補讀 ${r.pending.length} 個系列` : ""}，${queue ? "已存進網站" : "試跑，沒有放上網站"}`);
+      const { must, should } = r.gaps;
+      writeFileSync(join(RUN, "待補.md"), [`# ${region}：草稿還缺什麼`, ``, `## 一定要補，沒補不准上網站`, ...(must.length ? must.map(x => `- ${x}`) : ["- 沒有"]), ``, `## 盡量補，查不到就留空`, ...(should.length ? should.map(x => `- ${x}`) : ["- 沒有"]), ``,
+        `## 怎麼補（對話中的 Claude）`, `1. 官網原文存進 pages/，答案改在 answer/，原句一樣要在官網頁上`, `2. 不加 --api 再跑一次同一個地區，程式會接著這一批重新檢查；一定要補的都補完才會上網站`].join("\n"));
+      const size = `通票 ${r.passCount} 張、景點 ${pack.attractions.length} 個，一定要補 ${must.length} 項、盡量補 ${should.length} 項`;
+      // 規則 8.40：API 讀出來的一律只是草稿。三次考試原因都不同，程式自己說「讀好了」不可信，要有對話中的 Claude 看過
+      draft = !!queue && (API || must.length > 0);
+      if (queue && draft) {
+        // 這句旅客也看得到（說明條），所以不寫「草稿」
+        await Q.markFailed(region, "資料還在核對", null);
+        log.push(``, `**草稿**：${size}。先不上網站，清單在待補.md`);
+      } else {
+        if (queue) await Q.markDone(region, JSON.stringify(pack), r.passCount);
+        log.push(``, `**${queue ? "讀好了" : "草稿"}**：${size}，${queue ? "已存進網站" : "試跑，沒有放上網站"}`);
+      }
     }
   } catch (e) {
     if (e instanceof Pause) {
@@ -672,7 +695,8 @@ async function runRegion(region: string, queue?: { manual: boolean; month: strin
   const total = !queue ? null : usd ? await Q.addSpent(queue.month, usd) : queue.used;
   const batch = costLines();
   log.push(``, API ? `這次 API 花 US$${usd.toFixed(2)}，這批累計 US$${batch.total.toFixed(2)}${total === null ? "" : `，這個月累計 US$${total.toFixed(2)}`}` : `這次沒用 API`, ...batch.lines);
-  writeFileSync(join(RUN, "報告.md"), log.join("\n"));
+  // 草稿另外取名：有「報告.md」的批次會被當成跑完，對話補讀時就接不回這一批
+  writeFileSync(join(RUN, draft ? "草稿報告.md" : "報告.md"), log.join("\n"));
   console.log(log.join("\n"));
 }
 

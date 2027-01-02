@@ -49,6 +49,9 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
   
+  /* 灰字 slate-500 在米色底上對比 4.48，差一點點不到標準的 4.5，調深一點（決定 174） */
+  --color-slate-500: #5b6b82;
+
   /* Custom Brand Colors */
   --color-brand-accent: var(--brand-accent);
 }
@@ -70,8 +73,9 @@
   --popover: hsl(0 0% 100%);
   --popover-foreground: hsl(222.2 47.4% 11.2%);
 
-  /* Orange-500 Primary (#F97316) */
-  --primary: hsl(24.6 95% 53.1%);
+  /* 主色深橘 #C2410C（決定 174，2027-01-02 Camilla 選甲）。原本 #F97316 上面放白字對比只有 2.8，
+     太陽底下看手機看不清楚；標準（WCAG AA）要 4.5，現在 5.2 */
+  --primary: hsl(17.5 88.3% 40.4%);
   --primary-foreground: hsl(0 0% 100%);
 
   /* Slate-900 Secondary (#0F172A) */
@@ -80,7 +84,8 @@
 
   /* Orange-100 Muted/Accent (#FFEDD5) for warm interactions */
   --muted: hsl(34 100% 92%);
-  --muted-foreground: hsl(215 16% 47%);
+  /* 灰字在米色底上要過 4.5：原本 47% 只有 4.48，差一點點 */
+  --muted-foreground: hsl(215 19% 42%);
 
   --accent: hsl(34 100% 92%);
   --accent-foreground: hsl(222.2 47.4% 11.2%);
@@ -92,13 +97,13 @@
   /* Orange-200 Border (#FED7AA) */
   --border: hsl(32 98% 83%);
   --input: hsl(32 98% 83%);
-  --ring: hsl(24.6 95% 53.1%);
+  --ring: hsl(17.5 88.3% 40.4%);
   
   /* Teal-600 Brand Accent (#0D9488) */
   --brand-accent: hsl(175.9 83.9% 31.6%);
 
   /* Charts */
-  --chart-1: hsl(24.6 95% 53.1%); /* Orange */
+  --chart-1: hsl(17.5 88.3% 40.4%); /* Orange */
   --chart-2: hsl(175.9 83.9% 31.6%); /* Teal */
   --chart-3: hsl(222.2 47.4% 11.2%); /* Slate */
   --chart-4: hsl(43 100% 50%); /* Yellow */
@@ -107,12 +112,12 @@
   /* Sidebar */
   --sidebar: hsl(0 0% 100%);
   --sidebar-foreground: hsl(222.2 47.4% 11.2%);
-  --sidebar-primary: hsl(24.6 95% 53.1%);
+  --sidebar-primary: hsl(17.5 88.3% 40.4%);
   --sidebar-primary-foreground: hsl(0 0% 100%);
   --sidebar-accent: hsl(34 100% 92%);
   --sidebar-accent-foreground: hsl(222.2 47.4% 11.2%);
   --sidebar-border: hsl(32 98% 83%);
-  --sidebar-ring: hsl(24.6 95% 53.1%);
+  --sidebar-ring: hsl(17.5 88.3% 40.4%);
 }
 
 .dark {
@@ -208,4 +213,22 @@
     --text-lg: 1.1875rem;     /* 18 → 19px */
     --text-xl: 1.375rem;      /* 20 → 22px */
   }
+}
+
+/* 手指點得到的範圍（決定 174，2027-01-02）：圖示按鈕看起來一樣大，周圍加一圈看不見的可點範圍。
+   tap＝44px（蘋果建議的大小）；tap-sm＝32px，用在旁邊緊鄰別的按鈕、44 會互相蓋到的地方。
+   只在觸控螢幕生效：滑鼠點得準，加大反而會搶到旁邊的字 */
+@media (pointer: coarse) {
+  .tap, .tap-sm { position: relative; }
+  .tap::after, .tap-sm::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: max(100%, var(--tap));
+    height: max(100%, var(--tap));
+  }
+  .tap { --tap: 44px; }
+  .tap-sm { --tap: 32px; }
 }

@@ -56,7 +56,7 @@ export function InfoTip({ label, children, align = "right", trigger }: { label: 
       <button ref={btn} type="button" onClick={() => setOpen(true)} onPointerEnter={e => { if (e.pointerType === "mouse") { byHover.current = true; setOpen(true); } }}
         onPointerLeave={() => { if (byHover.current) { byHover.current = false; setOpen(false); } }}
         onFocus={e => { if (e.currentTarget.matches(":focus-visible")) setOpen(true); }} onBlur={() => setOpen(false)}
-        className={trigger ? "relative cursor-help touch-manipulation text-left before:absolute before:-inset-1.5 max-lg:before:-inset-2.5 before:content-['']" : "p-1 -m-1 text-slate-400 hover:text-slate-600"} aria-label={trigger ? undefined : label} aria-expanded={open}>
+        className={trigger ? "relative cursor-help touch-manipulation text-left before:absolute before:-inset-1.5 max-lg:before:-inset-2.5 before:content-['']" : "tap-sm p-1 -m-1 text-slate-600 hover:text-slate-900"} aria-label={trigger ? undefined : label} aria-expanded={open}>
         {trigger ? <>{trigger}<span className="sr-only">，{label}</span></> : <Info className="w-3.5 h-3.5" />}
       </button>
       {open && createPortal(

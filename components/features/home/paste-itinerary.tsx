@@ -210,7 +210,7 @@ export function PasteItinerary({ text, setText, onExit, initialFiles }: {
               : a.files[0] ? <img src={`data:image/jpeg;base64,${a.files[0].data}`} alt="" className="h-7 w-7 shrink-0 rounded object-cover object-top" />
               : <ImageIcon className="w-3.5 h-3.5 shrink-0" />}
             <span className="truncate">{a.name}{a.doc ? `（取出 ${[...a.doc].length.toLocaleString()} 字）` : a.files.length > 1 ? `（切成 ${a.files.length} 張）` : ""}</span>
-            <button onClick={() => { setAttached(attached.filter(x => x.id !== a.id)); setResult(null); }} aria-label={`移除 ${a.name}`} className="text-slate-400 hover:text-slate-700">
+            <button onClick={() => { setAttached(attached.filter(x => x.id !== a.id)); setResult(null); }} aria-label={`移除 ${a.name}`} className="text-slate-600 hover:text-slate-900">
               <X className="w-3.5 h-3.5" />
             </button>
           </span>
@@ -237,7 +237,7 @@ export function PasteItinerary({ text, setText, onExit, initialFiles }: {
         </span>
       </div>
       {/* 小字只留一行（2026-12-09 Camilla：小字太多）；個資由程式遮，細節放隱私權聲明 */}
-      <p className="text-xs text-slate-400">AI 只取出天數和地點，文字裡的電話、訂位代號會先自動遮掉，檔案不存在伺服器。<Link href="/privacy" className="underline">隱私說明</Link></p>
+      <p className="text-xs text-slate-600">AI 只取出天數和地點，文字裡的電話、訂位代號會先自動遮掉，檔案不存在伺服器。<Link href="/privacy" className="underline">隱私說明</Link></p>
 
       {message && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{message}</p>}
 

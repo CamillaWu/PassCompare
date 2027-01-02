@@ -45,7 +45,7 @@ export function PassSeriesCard({ series, formatPrice, describe, currency, rides 
     <div className="rounded-lg border border-slate-200 bg-white hover:border-slate-300" aria-label={title}>
       <div className="px-3 pt-2 pb-1">
         <h3 className="break-words text-base font-medium text-slate-900">{title}</h3>
-        {originalName && <p className="text-xs text-slate-400 break-words">原名 {originalName}</p>}
+        {originalName && <p className="text-xs text-slate-600 break-words">原名 {originalName}</p>}
         {series.blocks.length === 1 && sharedDescription && <p className="text-xs text-muted-foreground leading-relaxed">{sharedDescription}</p>}
         {agencyNote && <p className="text-xs text-orange-800">{agencyNote}</p>}
       </div>
@@ -83,7 +83,7 @@ export function PassSeriesCard({ series, formatPrice, describe, currency, rides 
       <PassRidesLine rides={rides} />
       <PassPerks passes={passes} currency={currency} />
       <p className="flex flex-wrap items-center gap-x-1.5 border-t border-slate-100 px-3 py-1.5 text-xs">
-        <span className="text-slate-400">由系統判斷是否划算、買哪一種</span>
+        <span className="text-slate-600">由系統判斷是否划算、買哪一種</span>
         {sharedProv && <Provenance pass={passes[0]} />}
       </p>
     </div>
@@ -103,6 +103,6 @@ function Provenance({ pass }: { pass: Pass }) {
       className="inline-flex items-center gap-0.5 text-slate-500 hover:text-teal-700 hover:underline">
       來源<ExternalLink className="w-2.5 h-2.5" />
     </a>
-    <span className="text-slate-400" suppressHydrationWarning>{fetchedText(pass)} 抓取</span>
+    <span className="text-slate-600" suppressHydrationWarning>{fetchedText(pass)} 抓取</span>
   </>;
 }

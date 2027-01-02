@@ -151,9 +151,12 @@ export function resolveEndpoint(e: DayEndpoint | undefined, data: SearchResults)
     const h = data.hubs.find(x => x.id === e);
     return h ? { point: { name: h.name, at: { lat: h.lat, lng: h.lng }, ...(h.access ? { access: h.access, hub: true } : {}) } } : {};
   }
-  const home = data.locationInfo.countryCode;
+  // 跨國行程合成一段時，每個國家都算國內（v3.48 決定 167）
+  const home = data.locationInfo.countryCode
+    ? [data.locationInfo.countryCode, ...(data.locationInfo.otherCountries ?? []).map(c => c.code)].map(c => c.toUpperCase())
+    : undefined;
   // 兩邊都知道國家才判斷；示範地點沒有國家，當作同一國家
-  if (e.countryCode && home && e.countryCode.toUpperCase() !== home.toUpperCase()) return { abroad: true };
+  if (e.countryCode && home && !home.includes(e.countryCode.toUpperCase())) return { abroad: true };
   // 座標過期丟掉、還在用地點 ID 重查：Google 可以用名稱查，NAVITIME 只吃座標，先回 undefined（暫時改用住宿）
   if (e.lat === undefined || e.lng === undefined) {
     return data.locationInfo.routeProvider === "navitime" ? {} : { point: { name: e.name, at: { address: e.name } } };
@@ -176,7 +179,7 @@ export function endpointName(e: DayEndpoint, data: SearchResults): string {
 export function endpointNotes(days: ItineraryDay[], data: SearchResults): { key: string; label: string; value: string }[] {
   const sorted = [...days].sort((a, b) => a.dayIndex - b.dayIndex);
   const lodging = effectiveLodging(sorted);
-  const country = data.locationInfo.countryName;
+  const country = [data.locationInfo.countryName, ...(data.locationInfo.otherCountries ?? []).map(c => c.name)].join("、");
   const abroad: string[] = [];
   const gaps: string[] = [];
   const areas = new Set<string>();

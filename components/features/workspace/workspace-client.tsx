@@ -27,13 +27,15 @@ import { findRegion, placeToItem, REGIONS, REGION_RADIUS_KM } from "@/lib/region
 import { attractionLink, googleMapsSearchUrl, servingAttraction, servingHint } from "@/lib/places/same-place";
 import { dropLatinParen } from "@/lib/recommend/display-names";
 import { passPicks, tripAnchors } from "@/lib/recommend/pass-picks";
-import { buildSegments, itemRegion, regionData, segmentDayLabel } from "@/lib/multi-region";
+import { buildSegments, hasRegionData, itemRegion, missingRegions, regionData, segmentDayLabel, setRegionData, setTicketIndex } from "@/lib/multi-region";
+import { loadRegions } from "@/lib/region-loader";
 import type { FxRates } from "@/lib/fx";
 import { TripTotal } from "@/components/features/comparison/trip-total";
 import { blockedPasses, passRides } from "@/lib/recommend/pass-rides";
 import { FullCompare, GoalResults } from "@/components/features/comparison/goal-results";
 import { PriceChangeBanner } from "@/components/features/comparison/price-change-banner";
 import { coldTabs, currentPrices, dayRangeText, deleteTrip, dropExpiredCoords, getTrip, missingCoords, nextCoordsSince, priceChanges, saveTrip, type TripSnapshot } from "@/lib/saved-trips";
+import { swapNoteLines, swapRetired, type SwapNote } from "@/lib/itinerary/retired-tickets";
 import { stayLookup } from "@/lib/itinerary/stay";
 import { encodeShare } from "@/lib/share";
 import { formatTwd, toTwd } from "@/lib/fx";
@@ -52,6 +54,8 @@ interface WorkspaceClientProps {
   isSample?: boolean;
   /** 首頁搜尋框選到城市（2026-11-30 Camilla 選甲）：熱門景點先列離這裡最近的城市 */
   near?: { lat: number; lng: number };
+  /** 打開存好的行程才有：門票 id → 地區代號，行程跨區時知道要再下載哪幾區 */
+  ticketRegions?: Record<string, string>;
 }
 
 import { DndContext, DragOverlay, defaultDropAnimationSideEffects, DropAnimation, closestCorners, closestCenter, pointerWithin, MeasuringStrategy, type CollisionDetection } from "@dnd-kit/core";
@@ -165,7 +169,7 @@ function finishComparisons(prepared: ReturnType<typeof prepareComparisons>, part
   });
 }
 
-export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample, near }: WorkspaceClientProps) {
+export function WorkspaceClient({ initialData, city, initialDays, tripId: openTripId, isSample, near, ticketRegions }: WorkspaceClientProps) {
   // 1. State Management (Custom Hook)
   const { 
       itineraryDays, 
@@ -223,6 +227,12 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 搜尋框選定地點（C 站 C1）：同一個地區就對景點加進行程；別的地區照樣加，標「不在這次比價的地區」（決定 39a）
   const currentRegion = REGIONS.find(r => r.key === currentCity.toLowerCase() || r.name === currentCity || r.name === currentData.locationInfo.cityName);
+  // 打開的那一區資料跟著頁面來，先登記好，下面切段、認門票的地區才查得到。
+  // 放在 useState 的初始值：要比第一次切段早，effect 太晚；伺服器畫第一次畫面時也要有
+  useState(() => {
+    setRegionData(currentRegion?.key ?? city.toLowerCase(), initialData);
+    if (ticketRegions) setTicketIndex(ticketRegions);
+  });
   // 熱門 10 個已經列過的景點，下面不重複
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
 
@@ -235,11 +245,14 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 分頁＝打開的地區＋行程裡出現的地區＋這次搜過的別區城市；只有一區時不出現按鈕，畫面跟以前一樣
   const homeKey = currentRegion?.key ?? currentCity.toLowerCase();
   const [browsedKeys, setBrowsedKeys] = useState<string[]>([]);
+  // 資料包登記的次數（冷門地區讀好、別區下載好）：地區資料在 lib 裡、React 看不到它變，靠這個重算
+  const [packVer, setPackVer] = useState(0);
   const tabKeys = useMemo(() => {
     const keys = [homeKey];
     for (const d of itineraryDays) for (const i of d.items) {
       const k = itemRegion(i);
-      if (k && !keys.includes(k)) keys.push(k);
+      // 資料包還在下載的地區先不出現分頁，點了也沒東西可看
+      if (k && !keys.includes(k) && hasRegionData(k)) keys.push(k);
     }
     for (const k of browsedKeys) if (!keys.includes(k)) keys.push(k);
     // 整份行程都在背景讀好的冷門地區（key 以 bg: 開頭）：打開的地區只是「借來」讓規劃頁打得開（例如北海道），
@@ -250,12 +263,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       return keys.filter(k => k !== homeKey);
     }
     return keys;
-  }, [homeKey, itineraryDays, browsedKeys]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeKey, itineraryDays, browsedKeys, packVer]);
   const [viewKeyRaw, setViewKey] = useState(homeKey);
   // 冷門地區（UJM B 站「地區判斷」，2026-12-16 Camilla 選乙）：貼上行程時不在熱門地區的地點，標「在別的地區」＋城市名。
   // 地區按鈕多一顆灰色虛線「○○ 沒有通票資料」，上方一行說明。之後背景讀取的進度也顯示在這行
-  // 冷門地區資料包登記的次數：地區清單在 lib 裡、React 看不到它變，靠這個重算（下面「讀好的冷門地區接進比價」）
-  const [packVer, setPackVer] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const colds = useMemo(() => coldTabs(itineraryDays, unscheduled, REGIONS.map(r => r.name)), [itineraryDays, unscheduled, packVer]);
   // 整份都在冷門地區：規劃頁借了北海道的資料包才打開得了（貼上行程 mainRegion），北海道分頁藏起來，免得左邊列札幌的熱門景點
@@ -288,12 +300,17 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     const tripTicketIds = anchors.length ? itineraryDays.flatMap(d => d.items.flatMap(i => i.type === "ticket" ? [i.refId] : [])) : undefined;
     return passPicks(viewData, matchedIds, undefined, anchors.length ? anchors : fallback ? [fallback] : [], REGION_RADIUS_KM, tripTicketIds);
   }, [viewData, viewKey, matchedIds, itineraryDays, viewFocus, viewRegion]);
-  const handlePicked = (place: PickedPlace): string | void => {
+  const handlePicked = async (place: PickedPlace): Promise<string | void> => {
     // 冷門地區（UJM B 站背景讀取，2026-12-16 草圖流程①）：照樣加進行程，標在別的地區；排隊與說明條由下面的冷門說明處理
     if (!place.region) {
       requestAdd({ type: "place", name: place.name, reason: "other_region", regionName: place.coldName, placeId: place.placeId, ...(Number.isFinite(place.lat) && Number.isFinite(place.lng) ? { lat: place.lat, lng: place.lng } : {}) });
       return `「${place.name}」在${place.coldName}，還沒有通票資料，已加進行程並排進讀取（上方說明排第幾、預計哪天好）`;
     }
+    // 別區的資料包用到才下載（2027-01-02）。拿不到就說清楚、不加：少了那一區的資料，門票會對不到
+    try { await loadRegions([place.region.key]); } catch {
+      return `暫時拿不到${place.region.name}的通票資料，「${place.name}」還沒加進行程，請再試一次`;
+    }
+    setPackVer(v => v + 1);
     // 選到城市（2026-11-30 Camilla 選甲）：城市沒有門票可比，不加進行程，改列那個城市的熱門景點
     if (place.isArea) {
       // 別區的城市（2026-12-09 甲）：左欄切到那個地區的分頁，熱門景點從這個城市開始列
@@ -323,10 +340,32 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   useEffect(() => {
     fetch("/api/fx").then(r => r.json()).then(j => { setFx(j.rates ?? null); setFxFailed(!j.rates); }).catch(() => { setFx(null); setFxFailed(true); });
   }, []);
+  // 行程用到、資料包還沒下載的地區（打開跨區的行程、座標重查後發現在別區）。下載好之前：
+  // 切段沿用上一次的、不查路線、不存結果。少一區的通票就算，會出現錯的最省錢方案，還會被存成「上次的價格」
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const missingKey = useMemo(() => missingRegions(itineraryDays).join("|"), [itineraryDays, packVer]);
+  const [missingFailed, setMissingFailed] = useState(false);
+  const loadMissing = useCallback((key: string) => {
+    setMissingFailed(false);
+    loadRegions(key.split("|")).then(() => setPackVer(v => v + 1)).catch(() => setMissingFailed(true));
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (missingKey) loadMissing(missingKey); }, [missingKey, loadMissing]);
+  const missingNote = missingKey && missingFailed ? (
+    <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+      暫時拿不到{missingKey.split("|").map(k => REGIONS.find(r => r.key === k)?.name ?? k).join("、")}的通票資料，比價結果還沒更新。
+      <button onClick={() => loadMissing(missingKey)} className="underline">再試一次</button>
+    </p>
+  ) : null;
   // 匯率也是切段的輸入（決定 52）：跨區通票連到不同貨幣時，有匯率才合成一段換匯比，沒有就先分開比
   // packVer：冷門地區資料包登記之後要重算（地區清單在 lib 裡，React 看不到它變）
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const segments = useMemo(() => buildSegments(itineraryDays, primaryKey, fx), [itineraryDays, primaryKey, fx, packVer]);
+  const freshSegments = useMemo(() => (missingKey ? null : buildSegments(itineraryDays, primaryKey, fx)), [itineraryDays, primaryKey, fx, packVer, missingKey]);
+  // 缺資料時沿用上一次切好的段（規則 6.19）；一打開就缺的話還沒有上一次，先當空行程
+  const [keptSegments, setKeptSegments] = useState(freshSegments);
+  if (freshSegments && freshSegments !== keptSegments) setKeptSegments(freshSegments);
+  const emptySegments = useMemo(() => buildSegments([], primaryKey, null), [primaryKey]);
+  const segments = freshSegments ?? keptSegments ?? emptySegments;
   const legGroups = useMemo(() => segments.map(sg => ({ days: sg.days, data: sg.data })), [segments]);
 
   // 地點的提示（v3.6，決定 40）：去這裡常用某張票，只提示、不自動加；同一天已經有那張票就不再提示
@@ -343,16 +382,28 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     return { text: h.text, onAdd: () => addItem({ type: "ticket", refId: h.ticketId }, dayIndex) };
   }, [currentData, itineraryDays, addItem, segments]);
 
+  // 「還沒排」裡別區的門票：不算進比價，所以不用擋住比價，但要拿到那一區才寫得出票名，
+  // 不然好好的票會被寫成「認不出的景點」（規則 7.14）
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const laterKey = useMemo(() => [...new Set(unscheduled.flatMap(i => (i.type === "ticket" ? [itemRegion(i) ?? ""] : [])))].filter(k => k && hasRegionData(k)).join("|"), [unscheduled, packVer]);
+  useEffect(() => {
+    const need = [...new Set(unscheduled.flatMap(i => (i.type === "ticket" ? [itemRegion(i) ?? ""] : [])))].filter(k => k && !hasRegionData(k));
+    if (need.length) loadRegions(need).then(() => setPackVer(v => v + 1)).catch(() => { /* 拿不到就先寫「門票載入中」，排進某天時會再拿、也會說明 */ });
+  }, [unscheduled]);
+
   // 行程卡片顯示票券名稱，不顯示 id
   const ticketNames = useMemo(() => {
     const m: Record<string, string> = {};
-    for (const a of [currentData, ...segments.map(sg => sg.data)].flatMap(d => d.attractions)) for (const t of a.ticketOptions) {
+    // 那一區還在下載：先寫載入中，不然行程卡片會露出票的代號
+    if (missingKey) for (const d of itineraryDays) for (const i of d.items) if (i.type === "ticket") m[i.refId] = "門票載入中…";
+    for (const i of unscheduled) if (i.type === "ticket" && itemRegion(i)) m[i.refId] = "門票載入中…";
+    for (const a of [currentData, ...segments.map(sg => sg.data), ...laterKey.split("|").filter(Boolean).map(regionData)].flatMap(d => d.attractions)) for (const t of a.ticketOptions) {
       m[t.id] = `${a.name.replace(/\s*\(.*\)$/, "")}　${t.name}`;
       // 門票裡的其中一個地點（v3.39）：行程照旅客搜的名字寫，不改成博物館
       for (const s of a.includedPlaces ?? []) m[ticketKey({ refId: t.id, siteId: s.id })] = plainName(s.name);
     }
     return m;
-  }, [currentData, segments]);
+  }, [currentData, segments, missingKey, itineraryDays, unscheduled, laterKey]);
 
   // 行程裡的門票：價格與連結（2026-12-07 Camilla：只寫「門票」摸不著頭緒；排進行程的也要有地圖、官網、來源，跟左欄一樣）
   const ticketInfo = useMemo(() => {
@@ -642,11 +693,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   // 超過半秒還沒算好才顯示「重新比價中」：大部分地區不到半秒，每改一下就閃一次字反而干擾
   const [comparing, setComparing] = useState(false);
   useEffect(() => {
-    if (engineInput === computed.input) { setComparing(false); return; }
+    if (engineInput === computed.input && !missingKey) { setComparing(false); return; }
     const t = setTimeout(() => setComparing(true), 500);
     return () => clearTimeout(t);
-  }, [engineInput, computed.input]);
-  const comparingNote = comparing ? <span className="text-xs font-normal text-slate-500" role="status">重新比價中…</span> : null;
+  }, [engineInput, computed.input, missingKey]);
+  const comparingNote = comparing && !missingFailed ? <span className="text-xs font-normal text-slate-500" role="status">重新比價中…</span> : null;
 
   // 回報問題要附的東西（2026-12-09 Camilla 選乙）。比價結果一律附：只有買法與金額，不是個資，
   // 少了它收到「價格不對」也查不出是哪個結果。金額用當地貨幣，不跟著畫面切成台幣，查官網才對得上
@@ -668,6 +719,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
   const [tripId] = useState(() => openTripId ?? crypto.randomUUID());
   const [loaded, setLoaded] = useState(!openTripId);
   const [previous, setPrevious] = useState<TripSnapshot | undefined>();
+  // 下架被換掉的門票（規則 7.15）：行程最上面說一次，按 ✕ 才清掉
+  const [swapNotes, setSwapNotes] = useState<SwapNote[]>([]);
   const coordsSince = useRef<string | undefined>(undefined);
   const lastDaysJson = useRef<string>("");
   const lastUpdatedAt = useRef<string>("");
@@ -742,6 +795,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!trip) { setLoaded(true); return; }
     const { days, unscheduled: later, expired } = dropExpiredCoords(trip, new Date());
+    // 上次換過票、還沒按掉的說明接著顯示（規則 7.15）
+    setSwapNotes(trip.swapNotes ?? []);
     coordsSince.current = expired ? undefined : trip.coordsSince;
     lastDaysJson.current = JSON.stringify([days, later]);
     lastUpdatedAt.current = trip.updatedAt;
@@ -753,6 +808,21 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
     if (expired || missingCoords(days)) relocate(days);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openTripId]);
+
+  // 下架的門票換成那個景點（規則 7.14）。等那一區的資料包到了才換：要看景點還有沒有別的票。
+  // 換完的行程裡已經沒有下架的票，所以不會一直換
+  useEffect(() => {
+    if (!loaded || missingKey) return;
+    const r = swapRetired(itineraryDays, unscheduled);
+    if (!r.notes.length) return;
+    // 換票不是旅客自己改行程，不更新「編輯時間」
+    if (lastDaysJson.current === JSON.stringify([itineraryDays, unscheduled])) lastDaysJson.current = JSON.stringify([r.days, r.unscheduled]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setItineraryDays(r.days);
+    setUnscheduled(r.unscheduled);
+    // 同一個景點又換一次時，用新的那句
+    setSwapNotes(old => [...old.filter(o => !r.notes.some(n => n.name === o.name)), ...r.notes]);
+  }, [loaded, missingKey, itineraryDays, unscheduled, laterKey, packVer, setItineraryDays, setUnscheduled]);
 
   // ---------- 分享連結（2026-12-09 Camilla 選甲：整份行程放在網址 # 後面，不上傳伺服器）----------
   // 從分享連結打開的副本：上方說明一次「這是別人分享的副本」。記在這個分頁的 sessionStorage，關掉就不再出現
@@ -800,6 +870,9 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       // 只有行程本身變了才算「編輯」；只是重新算出結果不改編輯時間
       if (daysJson !== lastDaysJson.current) { lastDaysJson.current = daysJson; lastUpdatedAt.current = now.toISOString(); }
       coordsSince.current = nextCoordsSince(itineraryDays, coordsSince.current, now, unscheduled);
+      // 有一區的資料還沒拿到（規則 6.19）：旅客改的行程照樣存，網路不好也不會白改；
+      // 名稱與比價金額沿用上次存的，不拿少一區算出來的數字蓋掉
+      const before = missingKey ? getTrip(tripId) : undefined;
       let tripTwd: number | undefined = 0;
       const segs = comparisons.map(c => {
         const best = bestPlan(c.response.comparisonResults);
@@ -811,12 +884,13 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
         id: tripId,
         primaryRegion: primaryKey,
         // 標題加上冷門地區；整份都在冷門地區時不寫借來的北海道
-        title: [...(onlyCold ? [] : segments.map(sg => sg.name)), ...colds.map(c => c.name)].join("・"),
+        title: before?.title ?? [...(onlyCold ? [] : segments.map(sg => sg.name)), ...colds.map(c => c.name)].join("・"),
         days: itineraryDays,
         ...(unscheduled.length ? { unscheduled } : {}),
+        ...(swapNotes.length ? { swapNotes } : {}),
         updatedAt: lastUpdatedAt.current || now.toISOString(),
         coordsSince: coordsSince.current,
-        snapshot: { at: now.toISOString(), prices: currentPrices(segments.map(sg => sg.data), itineraryDays), segments: segs, ...(tripTwd ? { tripTwd } : {}) },
+        snapshot: missingKey ? before?.snapshot : { at: now.toISOString(), prices: currentPrices(segments.map(sg => sg.data), itineraryDays), segments: segs, ...(tripTwd ? { tripTwd } : {}) },
       });
       // 新的一份：網址換成 ?trip=，重新整理時接回同一份（不新增一筆瀏覽紀錄）
       if (!openTripId && !window.location.search.includes(`trip=${tripId}`)) {
@@ -824,7 +898,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       }
     }, 600);
     return () => clearTimeout(t);
-  }, [loaded, hasAnything, itineraryDays, unscheduled, comparisons, fx, segments, tripId, primaryKey, openTripId, colds, onlyCold]);
+  }, [loaded, hasAnything, itineraryDays, unscheduled, comparisons, fx, segments, tripId, primaryKey, openTripId, colds, onlyCold, missingKey, swapNotes]);
 
   // ---------- 貼上行程讀完（UJM 入口二，2026-12-02 Camilla 選甲）：上方一條總結列＋復原 ----------
   // 首頁讀完把總結放在這個分頁的 sessionStorage（不上傳），打開這份行程時讀一次
@@ -1007,7 +1081,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
       className={`flex items-center gap-1 text-base font-semibold text-slate-900 border-l-4 pl-2 hover:text-slate-600 ${border}`}>
       {sectionOpen[key] ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
       {title}
-      {!sectionOpen[key] && count !== undefined && <span className="text-sm font-normal text-slate-400">（{count}）</span>}
+      {!sectionOpen[key] && count !== undefined && <span className="text-sm font-normal text-slate-600">（{count}）</span>}
     </button>
   );
   // 看完整比較：哪一段（UJM E 站：右欄精簡、展開成整個畫面寬度）
@@ -1030,8 +1104,8 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
 
   // 回來時價格有變：跟上次存的價格比（只比上次看過的票與通票）
   const changes = useMemo(
-    () => (previous ? priceChanges(previous.prices, currentPrices(segments.map(sg => sg.data), itineraryDays)) : []),
-    [previous, segments, itineraryDays]
+    () => (previous && !missingKey ? priceChanges(previous.prices, currentPrices(segments.map(sg => sg.data), itineraryDays)) : []),
+    [previous, segments, itineraryDays, missingKey]
   );
 
   const handleDeleteTrip = () => {
@@ -1155,7 +1229,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   const on = c.name === viewCold;
                   return (
                     <button key={`cold-${c.name}`} role="tab" aria-selected={on} onClick={() => setViewCold(c.name)}
-                      className={`rounded-full border border-dashed px-3 py-1 text-sm ${on ? "border-slate-500 bg-slate-100 text-slate-700" : "border-slate-300 bg-white text-slate-400 hover:bg-slate-50"}`}>
+                      className={`rounded-full border border-dashed px-3 py-1 text-sm ${on ? "border-slate-500 bg-slate-100 text-slate-700" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"}`}>
                       {c.name}<span className="ml-1.5 text-xs">{coldTabLabel(coldStatus[c.name])}</span>
                     </button>
                   );
@@ -1240,7 +1314,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                                         <span className="min-w-0 break-words">{dropLatinParen(sb.attraction.name)}　<span suppressHydrationWarning>{fmtFor(viewData.locationInfo.currencyCode)(sb.ticket.price)}</span></span>
                                         <button type="button" onClick={e => { e.stopPropagation(); requestAdd({ type: "ticket", refId: sb.ticket.id }); }}
                                           onPointerDown={e => e.stopPropagation()}
-                                          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-slate-600 hover:bg-orange-50 hover:text-orange-600">
+                                          className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-slate-600 hover:bg-orange-50 hover:text-primary">
                                           <Plus className="w-3 h-3" />{addLabel}
                                         </button>
                                       </li>
@@ -1334,7 +1408,16 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                  <Share2 className="mt-0.5 h-4 w-4 shrink-0" />
                  <p className="flex-1">這是別人分享給你的行程副本，已存在你的瀏覽器。你改了不會影響對方。</p>
-                 <button onClick={closeSharedNote} className="shrink-0 text-amber-700" aria-label="關掉這個說明"><X className="h-4 w-4" /></button>
+                 <button onClick={closeSharedNote} className="tap shrink-0 text-amber-700" aria-label="關掉這個說明"><X className="h-4 w-4" /></button>
+               </div>
+             )}
+             {/* 門票下架被換掉（規則 7.15，決定 177）：金額變了要說原因，不然旅客會以為網站算錯 */}
+             {swapNotes.length > 0 && (
+               <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                 <div className="min-w-0 flex-1 space-y-1">
+                   {swapNoteLines(swapNotes).map((l, i) => <p key={i}>{l.name && <span className="font-semibold">{l.name}：</span>}{l.text}</p>)}
+                 </div>
+                 <button onClick={() => setSwapNotes([])} className="tap shrink-0 text-amber-700" aria-label="關掉換票說明"><X className="h-4 w-4" /></button>
                </div>
              )}
              {paste && (
@@ -1346,11 +1429,11 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              <div className="flex items-center gap-x-2 lg:flex-wrap lg:gap-x-4 gap-y-1">
                 <h2 className="text-lg font-semibold flex shrink-0 items-center gap-1.5 lg:gap-2 whitespace-nowrap">
                   {/* 手機內頁拿掉 logo 列，回首頁改放這裡 */}
-                  <Link href="/" className="lg:hidden -ml-1 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="回首頁"><Home className="w-4 h-4" /></Link>
+                  <Link href="/" className="tap lg:hidden -ml-1 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="回首頁"><Home className="w-4 h-4" /></Link>
                   我的行程
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{itineraryDays.length} 天</span>
                   {hasAnything && (
-                    <button onClick={shareTrip} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm font-normal text-slate-600 hover:bg-slate-50" title="把這份行程變成一條連結，給旅伴或換裝置打開">
+                    <button onClick={shareTrip} className="tap inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm font-normal text-slate-600 hover:bg-slate-50" title="把這份行程變成一條連結，給旅伴或換裝置打開">
                       <Share2 className="h-3.5 w-3.5" />分享
                     </button>
                   )}
@@ -1373,7 +1456,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                   <span className="shrink-0">出發日期</span>
                   <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
                     className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-sm" aria-label="出發日期（選填）" />
-                  <span className="shrink-0 text-xs text-slate-400">選填</span>
+                  <span className="shrink-0 text-xs text-slate-600">選填</span>
                 </label>
                 {/* 手機：做成小按鈕，真正的日期框透明疊在上面。日期框在 iPhone 是一片空白、又一定要 16px 才不會放大畫面，直接放太寬 */}
                 <label className="relative ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-sm text-teal-700 lg:hidden">
@@ -1395,7 +1478,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                      <input readOnly value={shareResult.url} onFocus={e => e.currentTarget.select()} className="mt-1 w-full rounded border border-slate-200 px-2 py-1 text-xs" aria-label="分享連結" />
                    )}
                  </div>
-                 <button onClick={() => setShareResult(null)} className="shrink-0 text-slate-400" aria-label="關掉"><X className="h-4 w-4" /></button>
+                 <button onClick={() => setShareResult(null)} className="tap shrink-0 text-slate-600" aria-label="關掉"><X className="h-4 w-4" /></button>
                </div>
              )}
          </div>
@@ -1463,6 +1546,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              </p>
            )}
          </div>
+         {missingNote && <div className="mb-3">{missingNote}</div>}
          {/* 這次打開才讀好的冷門地區（通知甲：只在網站上，回來打開才看到）。已經看過的下次不再說 */}
          {justRead.map(j => (
            <div key={j.name} className="mb-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
@@ -1520,8 +1604,15 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
              </div>
          ) : (
              <div className="h-64 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-muted-foreground p-8 text-center bg-slate-50">
-                 <p className="mb-2"><span className="hidden lg:inline">把景點拖進行程</span><span className="lg:hidden">把景點加進行程</span>，這裡會即時算出最划算的買法</p>
-                 <p className="text-sm">行程每改一次就重算一次，不用按按鈕</p>
+                 {missingKey ? (
+                   // 行程有東西、只是別區的資料還沒到：不能叫旅客「把景點加進行程」，看起來像行程不見了
+                   <p>{missingFailed ? "拿到資料後，這裡會算出最划算的買法" : "正在載入通票資料…"}</p>
+                 ) : (
+                   <>
+                   <p className="mb-2"><span className="hidden lg:inline">把景點拖進行程</span><span className="lg:hidden">把景點加進行程</span>，這裡會即時算出最划算的買法</p>
+                   <p className="text-sm">行程每改一次就重算一次，不用按按鈕</p>
+                   </>
+                 )}
              </div>
          )}
       </div>
@@ -1595,7 +1686,7 @@ export function WorkspaceClient({ initialData, city, initialDays, tripId: openTr
                          ) : (
                              // 拖曳中的預覽：顯示名稱（原本顯示「?」與內部 id，看不出拖的是什麼）
                              <div className="bg-white border p-3 rounded-lg shadow-lg flex items-center gap-3">
-                                 <GripVertical className="w-4 h-4 text-slate-400" />
+                                 <GripVertical className="w-4 h-4 text-slate-600" />
                                  <div className="font-medium text-base truncate">
                                    {activeDragType === "day" ? `DAY ${activeDragItem.dayIndex}`
                                      : activeDragType === "resource" ? activeDragItem.label

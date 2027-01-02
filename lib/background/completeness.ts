@@ -80,3 +80,36 @@ export function settleRegion(families: FamilyResult[]): { ok: boolean; pending: 
     .map(f => ({ name: f.name, urls: f.urls, why: f.priced ? "讀到價格頁，但條款檢查沒過" : "官網讀不到價格" }));
   return { ok, pending };
 }
+
+/**
+ * 「大部分博物館」這種總稱，不是館名（規則 8.40）。波茲南兩頁官網都只寫總稱，館名放在 PDF 和賣票站，
+ * AI 照抄成一個「設施」，程式就以為讀到景點了。要同時有「大部分、全部、N 間」和複數的場館字才算，免得 All Saints Church 被誤判
+ */
+const MANY = /\b(?:most|all|many|various|numerous|selected|several|over|more than|up to|\d+\+?)\b|\b(?:meisten|alle|viele|über|zahlreiche|la plupart|tous|toutes|maggior parte|tutti|mayoría|todos|większość|większości|wszystkie|wybrane)(?!\p{L})|大部分|多數|所有|全部|ほとんど|多く/iu;
+const PLACES = /\b(?:museums|attractions|sights|galleries|monuments|museen|sehenswürdigkeiten|attraktionen|musées|monuments|musei|attrazioni|museos|atracciones|muze(?:a|ów)|atrakcj[ei])(?!\p{L})|博物館|美術館|景點|施設|博物馆/iu;
+export function isUmbrella(name: string): boolean {
+  return MANY.test(name) && PLACES.test(name);
+}
+
+export type DraftGaps = { must: string[]; should: string[] };
+/**
+ * 自動讀出來的只是草稿，還缺什麼（規則 8.40，2027-01-02 決定：改成自動草稿＋Claude 在對話裡補完）。
+ * must＝沒補不准上網站：少了會讓旅客選錯卡。should＝盡量補，真的查不到就留空（引擎當沒涵蓋或標不確定）。
+ * 城市卡只有折扣是正常的（有些城市就是這樣），所以看的是「有總稱、沒館名」，不是「免費景點是 0」
+ */
+export function draftGaps(x: {
+  hasCard: boolean; coverageNames: string[]; freeNames: string[]; umbrellas: string[]; pending: Pending[]; missedVersions: string[]; noPrice: string[]; fare: number;
+}): DraftGaps {
+  const must = x.pending.map(p => `${p.name}：${p.why}（${p.urls.join("、")}）`);
+  const said = [...new Set(x.umbrellas)].join("、");
+  if (said && !x.freeNames.length) must.unshift(`城市卡只讀到總稱「${said}」，沒有館名：找官方名單（常在 PDF 摺頁或同單位的賣票網站）`);
+  else if (x.hasCard && !x.coverageNames.length) must.unshift("城市卡一個設施都沒讀到：找官方名單，免費和折扣分開寫");
+  const should = [
+    // 有館名又有總稱：名單可能只抄到一部分，提醒核對，不擋
+    ...(said && x.freeNames.length ? [`官網還寫了總稱「${said}」：核對免費名單有沒有抄完整`] : []),
+    ...x.missedVersions.map(v => `沒讀成的版本：${v}`),
+    ...(x.noPrice.length ? [`沒有門票價：${x.noPrice.join("、")}`] : []),
+    ...(x.fare ? [] : ["沒有單程車資（現在填 0，交通票會看起來比較不划算）"]),
+  ];
+  return { must, should };
+}

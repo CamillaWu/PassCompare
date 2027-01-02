@@ -47,12 +47,50 @@ export function decodeHtml(body: Buffer, contentType = ""): string {
 
 const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", yen: "¥", euro: "€", pound: "£" };
 
+/**
+ * 規則 8.3.1：把標籤換成換行。屬性值裡可以有「>」（例如 :class="{'a': n > 0}"），所以要照引號找標籤真正的結尾。
+ * 為什麼不用一條正規式：原本的 /<[^>]+>/ 遇到屬性裡的「>」就提早結束，剩下的程式碼會變成「內容」（2027-01-02 翡冷翠卡誤報）；
+ * 硬寫成認引號的正規式，遇到壞掉的標籤又會慢到卡住。
+ * 引號沒有關的標籤退回找第一個「>」，不會把後面的票價一起吃掉
+ */
+function stripTags(html: string): string {
+  const out: string[] = [];
+  /** 這種引號後面已經沒有了，不用再找（不然壞掉的大頁會很慢） */
+  const none: Record<string, boolean> = {};
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) break;
+    // 文字裡的「<」（6 歲 < 大人）後面不是字母，不是標籤
+    if (!/[a-z/!?]/i.test(html[lt + 1] ?? "")) { out.push(html.slice(i, lt + 1)); i = lt + 1; continue; }
+    const first = html.indexOf(">", lt);
+    if (first < 0) break;
+    let end = -1;
+    for (let p = lt + 1, eq = false; p < html.length; p++) {
+      const c = html[p];
+      if (c === ">") { end = p; break; }
+      // 只有等號後面的引號才是屬性值的開頭
+      if (eq && (c === '"' || c === "'")) {
+        const q = none[c] ? -1 : html.indexOf(c, p + 1);
+        if (q < 0) { none[c] = true; break; }
+        // 值裡出現另一個標籤，多半是漏了一個引號，不要跨過去
+        if (/<[a-z/]/i.test(html.slice(p, q))) break;
+        p = q; eq = false; continue;
+      }
+      if (!/\s/.test(c)) eq = c === "=";
+    }
+    out.push(html.slice(i, lt), "\n");
+    i = (end < 0 ? first : end) + 1;
+  }
+  return out.join("") + html.slice(i);
+}
+
 export function htmlToText(html: string): string {
-  return html
+  const noCode = html
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "\n")
+    .replace(/<br\s*\/?>/gi, "\n");
+  return stripTags(noCode)
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m)
@@ -68,7 +106,7 @@ export function blockedBy(text: string): string {
   if (/Access Denied[\s\S]*Reference #/i.test(text)) return "Akamai";
   if (/Request unsuccessful/i.test(text)) return "防機器人系統";
   // Wiener Linien 官網（2027-01-01）：以前不認得，把擋人頁當內容，在賣的票被寫成「找不到頁面」
-  if (/Radware Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
+  if (/Radware (Captcha )?Page|Verifying your browser before proceeding/i.test(text)) return "Radware";
   // Cloudflare 的確認頁會照瀏覽器語言翻譯（Camilla 的 Mac 顯示「請稍候...」），只認英文會漏。
   // 各語言都留著 Cloudflare 這個字；頁面很短又沒有價格才算，免得正文剛好提到的被誤判（2027-01-01 赫爾辛基 HSL）
   if (text.length < 800 && /Cloudflare/i.test(text) && !PRICE_RE.test(text)) return "Cloudflare";
@@ -114,8 +152,18 @@ const RATING_LINE = /^[★☆⭐\s]*(?:[1-4]\.\d|5\.0)\s*(?:(?:\/|out of)\s*5(?:
 const COOKIE_BUTTON = /^(allow all|accept all|reject all|deny all|allow selection|always active|consent|only necessary|strictly necessary|save preferences|manage preferences|cookiebot|すべて(許可|受け入れる)|alle akzeptieren|alle ablehnen|tout accepter|tout refuser|accetta tutti?|rifiuta tutti?)$/i;
 const COOKIE_TEXT = /\bcookies?\b|クッキー/i;
 const isCookieLine = (l: string) => COOKIE_BUTTON.test(l) || (COOKIE_TEXT.test(l) && !PRICE_RE.test(l));
+/**
+ * 規則 8.3.1：整行是樣式碼的不算，例如「border: 1px solid #000;」「tr th, tr td {」（2027-01-02 翡冷翠卡誤報）。
+ * 結尾也認「…」：翡冷翠卡的景點摘要本身混進樣式碼，又被官網截短成「border: 1px solid…」（Camilla 2027-01-02 截圖）。
+ * 只認常見的樣式屬性名，有寫價格的一律照留：寧可多問一次，不能漏掉改價
+ */
+const CSS_LINE = /^(?:(?:--[\w-]+|-(?:webkit|moz|ms)-[\w-]+|(?:border|margin|padding|background|font|text|line|letter|flex|grid|align|justify|overflow|transition|animation|box|list|max|min|white|word|z)(?:-[a-z-]+)?|color|width|height|display|position|top|left|right|bottom|float|clear|opacity|cursor|content|transform|visibility|vertical-align|gap|fill|stroke)\s*:\s*[^;]+(?:;|…|\.\.\.)|.*\{)$/;
+const isCssLine = (l: string) => CSS_LINE.test(l) && !PRICE_RE.test(l);
+/** 規則 8.3.1：標籤的殘渣，例如「0}" aria-label="Reset">Savings」。用來認出 2027-01-02 以前存下、混到程式碼的基準 */
+export const isTagScrap = (l: string) => /[\w:@-]=["']|["']\s*\/?>/.test(l);
+
 export function stripNoise(line: string): string {
-  if (RATING_LINE.test(norm(line)) || isCookieLine(norm(line))) return "";
+  if (RATING_LINE.test(norm(line)) || isCookieLine(norm(line)) || isCssLine(norm(line))) return "";
   let s = line;
   for (const re of NOISE_TOKENS) s = s.replace(re, " ");
   s = norm(s);
@@ -191,7 +239,14 @@ export interface FingerprintDiff {
 
 /** 句子存成短原文的長度上限：卡片對照用，只存價格句這類短句，不存整頁（倉庫公開＋原文版權） */
 export const SHORT_TEXT = 160;
-export const shortText = (l: string) => { const s = l.replace(/^[WN]:/, ""); return s.length > SHORT_TEXT ? s.slice(0, SHORT_TEXT) + "…" : s; };
+export const shortText = (l: string, max = SHORT_TEXT) => { const s = l.replace(/^[WN]:/, ""); return s.length > max ? s.slice(0, max) + "…" : s; };
+/**
+ * 句子很多的頁：前 300 句存 160 字，後面的存 60 字，最多 2,000 句。
+ * 為什麼後面的也要存：以前只存前 300 句，後面少一句時卡片只寫「沒存到原文」，沒辦法判斷（Interrail，Camilla 2027-01-02 回報）。
+ * 60 字夠認出是哪一句，又不會塞爆存放空間
+ */
+export const textsOf = (lines: string[]): Record<string, string> =>
+  Object.fromEntries(lines.slice(0, 2000).map((l, i) => [lineHash(l), shortText(l, i < 300 ? SHORT_TEXT : 60)]));
 
 export function diffFingerprint(prev: string[], lines: string[], prevText: Record<string, string> = {}): FingerprintDiff {
   const before = new Set(prev);
@@ -199,7 +254,7 @@ export function diffFingerprint(prev: string[], lines: string[], prevText: Recor
   const addedAll = [...now].filter(([h]) => !before.has(h)).map(([, l]) => l);
   const removedH = prev.filter(h => !now.has(h));
   return {
-    added: addedAll.slice(0, 5).map(shortText),
+    added: addedAll.slice(0, 5).map(l => shortText(l)),
     addedCount: addedAll.length,
     removedCount: removedH.length,
     removed: removedH.map(h => prevText[h]).filter((t): t is string => !!t).slice(0, 5),
