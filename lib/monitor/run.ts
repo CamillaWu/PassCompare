@@ -2,10 +2,10 @@ import { pairChanges, type ChangePair } from "./word-diff";
 import { safeFetch, SafeFetchError } from "../safe-fetch";
 import { getStore, today, type Store } from "../limits";
 import { barePrices, passesWithPrice, priceCounts } from "./coverage";
-import { monitorTargets, monitorHosts, isAltPage, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
+import { monitorTargets, monitorHosts, isAltPage, adHeading, NO_AUTOMATED, type Target, type WatchedPass } from "./targets";
 import {
   decodeHtml, htmlToText, fingerprintLines, lineHash, shortText, urlKey, unwatchableReason, isBrowserNotice, diffFingerprint,
-  extractLinks, findNewsLink, isTicketNews, ENDED_RE, wholePageLines, isNoiseLine,
+  extractLinks, findNewsLink, isTicketNews, ENDED_RE, wholePageLines, isNoiseLine, isTagScrap,
 } from "./fingerprint";
 
 /**
@@ -134,6 +134,8 @@ export interface PageState {
   pend?: { h: string[]; date: string; m: "price" | "whole" | "pdf" };
   /** 規則 8.3.7：存這份基準時，拿哪些票價去認「數字自己一行」的。沒有這欄＝規則上線前存的 */
   np?: number[];
+  /** 規則 8.3.9：這份基準已經拿掉推薦別張票的區塊。沒有這欄＝含推薦區，不能拿來跟拿掉之後的比 */
+  cut?: boolean;
 }
 /** 規則 8.3.4：整頁句子模式，連續兩次抓到的內容彼此差到這個比例就算「每次都不一樣」 */
 const UNSTABLE_SHARE = 0.3;
@@ -167,10 +169,13 @@ const errText = (e: unknown) => e instanceof SafeFetchError ? ({ timeout: "逾�
 export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer; contentType: string; prev: PageState | null; date: string; via?: "mac"; alt?: boolean }): { result: PageResult; state: PageState | null } {
   const { url, passes, body, contentType, date, via } = a;
   if (a.alt ?? isAltPage(url)) return judgeAlt(a);
-  // 規則 8.3.6：以前把瀏覽器說明頁存成基準的（KORAIL 12-31），那份基準不能用，當成第一次抓
-  const old = a.prev && isBrowserNotice(Object.values(a.prev.t ?? {}).join("\n")) ? null : a.prev;
+  const stored = Object.values(a.prev?.t ?? {});
   const prices = [...new Set(passes.flatMap(p => p.prices ?? []))].sort((x, y) => x - y);
-  const { lines, mode, why, bare } = readLines(body, contentType, prices);
+  const { lines, mode, why, bare, cut } = readLines(body, contentType, prices, adHeading(url));
+  // 基準不能用的三種情況，當成第一次抓：瀏覽器說明頁（規則 8.3.6，KORAIL 12-31）、混到網頁程式碼（規則 8.3.1）、還含推薦區（規則 8.3.9）。
+  // 程式碼那種要今天已經沒有了才算，不然本來就把程式碼寫給人看的頁會天天重記、永遠不通知
+  const unusable = isBrowserNotice(stored.join("\n")) || (stored.some(isTagScrap) && !lines.some(isTagScrap)) || (cut && !a.prev?.cut);
+  const old = unusable ? null : a.prev;
   const prev = old && adoptBare(old, lines, prices);
   if (!why && via !== "mac" && mode === "whole" && prev?.m === "whole" && almostGone(prev.h, lines)) {
     return { result: { url, passes, status: "unwatchable", detail: `內容太少，原本 ${prev.h.length} 句幾乎都不見、只剩 ${lines.length} 句，可能要跑 JavaScript 才看得到`, via }, state: null };
@@ -178,6 +183,8 @@ export function judgePage(a: { url: string; passes: WatchedPass[]; body: Buffer;
   if (why) return { result: { url, passes, status: "unwatchable", detail: why, via }, state: null };
   const j = compareLines({ url, passes, lines, mode, prev, date, via });
   j.state.np = prices;
+  // 還在等確認的時候基準沒換，標記也不能換（標題只有一天沒抓到時，原本的基準要留著）
+  if (j.result.status !== "pending" && j.result.status !== "unwatchable") j.state.cut = cut || undefined;
   // 規則 8.3.5：看不看得到票價。PDF 沒有句子可以對，記空的＝看過、沒看到
   return { ...j, result: { ...j.result, priceSeen: mode === "pdf" ? [] : passesWithPrice(lines, passes, bare) } };
 }
@@ -235,21 +242,34 @@ function almostGone(prevH: string[], lines: string[]): boolean {
 }
 
 type Mode = "price" | "whole" | "pdf";
+/**
+ * 規則 8.3.9：只留推薦區標題上面的內容。標題下面還有我們這張票的購買按鈕，所以單獨一行的停售字照留；
+ * 限 20 字，推薦票的說明文字裡提到停售的不算。找不到標題就整頁比，寧可多通知
+ */
+function cutAds(text: string, heading?: string): { text: string; cut: boolean } {
+  const ls = text.split("\n");
+  const at = heading ? ls.indexOf(heading) : -1;
+  if (at < 0) return { text, cut: false };
+  return { text: [...ls.slice(0, at), ...ls.slice(at + 1).filter(l => l.length <= 20 && ENDED_RE.test(l))].join("\n"), cut: true };
+}
+
 /** 這頁要拿哪些句子來比。why 有字＝沒在盯的原因 */
-function readLines(body: Buffer, contentType: string, prices: number[]): { lines: string[]; mode: Mode; why: string; bare: number[] } {
+function readLines(body: Buffer, contentType: string, prices: number[], heading?: string): { lines: string[]; mode: Mode; why: string; bare: number[]; cut: boolean } {
   // PDF 不拆句子（伺服器上沒有好用又輕的 PDF 文字工具），整份比雜湊：檔案換了就算有變
-  if (/pdf/i.test(contentType) || body.subarray(0, 5).toString() === "%PDF-") return { lines: [`PDF:${lineHash(body.toString("base64"))}`], mode: "pdf", why: "", bare: [] };
-  const text = htmlToText(decodeHtml(body, contentType));
+  if (/pdf/i.test(contentType) || body.subarray(0, 5).toString() === "%PDF-") return { lines: [`PDF:${lineHash(body.toString("base64"))}`], mode: "pdf", why: "", bare: [], cut: false };
+  const full = htmlToText(decodeHtml(body, contentType));
+  const { text, cut } = cutAds(full, heading);
   const lines = fingerprintLines(text);
-  const why = unwatchableReason(text, lines);
+  // 有沒有抓到內容看整頁：拿掉推薦區後字變少，不代表沒抓到
+  const why = unwatchableReason(full, lines);
   const b = barePrices(text, prices);
   const extra = [...b.pairs.map(l => `N:${l}`), ...b.values.map(bareLine)];
   // 沒有價格句子但內容夠多：改比整頁句子（設施清單、範圍頁），前面加記號，換模式時不會被當成整頁都變了
   if (why === "頁面上沒有價格或票價相關的句子") {
     const whole = wholePageLines(text);
-    if (whole.length >= 3) return { lines: [...extra, ...whole.map(l => `W:${l}`)], mode: "whole", why: "", bare: b.values };
+    if (whole.length >= 3) return { lines: [...extra, ...whole.map(l => `W:${l}`)], mode: "whole", why: "", bare: b.values, cut };
   }
-  return { lines: [...extra, ...lines], mode: "price", why, bare: b.values };
+  return { lines: [...extra, ...lines], mode: "price", why, bare: b.values, cut };
 }
 
 function compareLines(a: { url: string; passes: WatchedPass[]; lines: string[]; mode: Mode; prev: PageState | null; date: string; via?: "mac" }): { result: PageResult; state: PageState } {

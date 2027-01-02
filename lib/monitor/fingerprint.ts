@@ -47,12 +47,50 @@ export function decodeHtml(body: Buffer, contentType = ""): string {
 
 const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", yen: "¥", euro: "€", pound: "£" };
 
+/**
+ * 規則 8.3.1：把標籤換成換行。屬性值裡可以有「>」（例如 :class="{'a': n > 0}"），所以要照引號找標籤真正的結尾。
+ * 為什麼不用一條正規式：原本的 /<[^>]+>/ 遇到屬性裡的「>」就提早結束，剩下的程式碼會變成「內容」（2027-01-02 翡冷翠卡誤報）；
+ * 硬寫成認引號的正規式，遇到壞掉的標籤又會慢到卡住。
+ * 引號沒有關的標籤退回找第一個「>」，不會把後面的票價一起吃掉
+ */
+function stripTags(html: string): string {
+  const out: string[] = [];
+  /** 這種引號後面已經沒有了，不用再找（不然壞掉的大頁會很慢） */
+  const none: Record<string, boolean> = {};
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) break;
+    // 文字裡的「<」（6 歲 < 大人）後面不是字母，不是標籤
+    if (!/[a-z/!?]/i.test(html[lt + 1] ?? "")) { out.push(html.slice(i, lt + 1)); i = lt + 1; continue; }
+    const first = html.indexOf(">", lt);
+    if (first < 0) break;
+    let end = -1;
+    for (let p = lt + 1, eq = false; p < html.length; p++) {
+      const c = html[p];
+      if (c === ">") { end = p; break; }
+      // 只有等號後面的引號才是屬性值的開頭
+      if (eq && (c === '"' || c === "'")) {
+        const q = none[c] ? -1 : html.indexOf(c, p + 1);
+        if (q < 0) { none[c] = true; break; }
+        // 值裡出現另一個標籤，多半是漏了一個引號，不要跨過去
+        if (/<[a-z/]/i.test(html.slice(p, q))) break;
+        p = q; eq = false; continue;
+      }
+      if (!/\s/.test(c)) eq = c === "=";
+    }
+    out.push(html.slice(i, lt), "\n");
+    i = (end < 0 ? first : end) + 1;
+  }
+  return out.join("") + html.slice(i);
+}
+
 export function htmlToText(html: string): string {
-  return html
+  const noCode = html
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "\n")
+    .replace(/<br\s*\/?>/gi, "\n");
+  return stripTags(noCode)
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m)
@@ -107,8 +145,17 @@ const RATING_LINE = /^[★☆⭐\s]*(?:[1-4]\.\d|5\.0)\s*(?:(?:\/|out of)\s*5(?:
 const COOKIE_BUTTON = /^(allow all|accept all|reject all|deny all|allow selection|always active|consent|only necessary|strictly necessary|save preferences|manage preferences|cookiebot|すべて(許可|受け入れる)|alle akzeptieren|alle ablehnen|tout accepter|tout refuser|accetta tutti?|rifiuta tutti?)$/i;
 const COOKIE_TEXT = /\bcookies?\b|クッキー/i;
 const isCookieLine = (l: string) => COOKIE_BUTTON.test(l) || (COOKIE_TEXT.test(l) && !PRICE_RE.test(l));
+/**
+ * 規則 8.3.1：整行是樣式碼的不算，例如「border: 1px solid #000;」「tr th, tr td {」（2027-01-02 Berner Oberland Pass 誤報）。
+ * 只認常見的樣式屬性名，有寫價格的一律照留：寧可多問一次，不能漏掉改價
+ */
+const CSS_LINE = /^(?:(?:--[\w-]+|-(?:webkit|moz|ms)-[\w-]+|(?:border|margin|padding|background|font|text|line|letter|flex|grid|align|justify|overflow|transition|animation|box|list|max|min|white|word|z)(?:-[a-z-]+)?|color|width|height|display|position|top|left|right|bottom|float|clear|opacity|cursor|content|transform|visibility|vertical-align|gap|fill|stroke)\s*:\s*[^;]+;|.*\{)$/;
+const isCssLine = (l: string) => CSS_LINE.test(l) && !PRICE_RE.test(l);
+/** 規則 8.3.1：標籤的殘渣，例如「0}" aria-label="Reset">Savings」。用來認出 2027-01-02 以前存下、混到程式碼的基準 */
+export const isTagScrap = (l: string) => /[\w:@-]=["']|["']\s*\/?>/.test(l);
+
 export function stripNoise(line: string): string {
-  if (RATING_LINE.test(norm(line)) || isCookieLine(norm(line))) return "";
+  if (RATING_LINE.test(norm(line)) || isCookieLine(norm(line)) || isCssLine(norm(line))) return "";
   let s = line;
   for (const re of NOISE_TOKENS) s = s.replace(re, " ");
   s = norm(s);

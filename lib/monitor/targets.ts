@@ -29,6 +29,16 @@ export const ALT_PAGES: { url: string; why: string; passIds: string[] }[] = [
 const ALT_URLS = new Set(ALT_PAGES.map(a => a.url));
 export const isAltPage = (url: string) => ALT_URLS.has(url);
 
+/**
+ * 規則 8.3.9：票頁下方「推薦別張票」的區塊標題，標題下面不拿來比（2027-01-02，決定 180）。
+ * 為什麼用標題切，不是只數我們的票價：推薦區常有 500 円的票，剛好跟石川鐵道一日票同價，會數錯；使用條件改了也要知道。
+ * 加新網站之前，先打開它全部的票頁，確認標題都在、我們的票價都在標題上面
+ */
+const AD_SECTIONS: { prefix: string; heading: string }[] = [
+  { prefix: "https://app.tabi-wester.westjr.co.jp/eticketDetails", heading: "この商品に関連するおすすめコンテンツ" },
+];
+export const adHeading = (url: string) => AD_SECTIONS.find(a => url.startsWith(a.prefix))?.heading;
+
 const clean = (u: string) => { try { const x = new URL(u); x.hash = ""; return x.toString(); } catch { return null; } };
 
 export function monitorTargets(): Target[] {
