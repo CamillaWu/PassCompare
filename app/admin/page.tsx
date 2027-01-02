@@ -807,7 +807,7 @@ function Marked({ segs }: { segs: Seg[] }) {
  * 12-18 以前存的指紋沒有舊句子（noOld），之前那欄寫「沒存」，不假裝知道
  */
 function ChangeTable({ pairs, noOld, unknownRemoved = 0 }: { pairs: ChangePair[]; noOld: boolean; unknownRemoved?: number }) {
-  // 少掉的句子沒存原文（12-18 以前的指紋，或句子太多只存了前 300 句）：也要列一行，不然卡片寫「少了 1 句」卻什麼都看不到（12-19 慕尼黑）
+  // 少掉的句子沒存原文（12-18 以前的指紋，或 1/2 以前句子太多只存了前 300 句）：也要列一行，不然卡片寫「少了 1 句」卻什麼都看不到（12-19 慕尼黑）
   if (!pairs.length && unknownRemoved <= 0) return null;
   const empty = (t: string) => <span className="text-slate-400">{t}</span>;
   return (

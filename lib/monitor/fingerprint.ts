@@ -232,7 +232,14 @@ export interface FingerprintDiff {
 
 /** 句子存成短原文的長度上限：卡片對照用，只存價格句這類短句，不存整頁（倉庫公開＋原文版權） */
 export const SHORT_TEXT = 160;
-export const shortText = (l: string) => { const s = l.replace(/^[WN]:/, ""); return s.length > SHORT_TEXT ? s.slice(0, SHORT_TEXT) + "…" : s; };
+export const shortText = (l: string, max = SHORT_TEXT) => { const s = l.replace(/^[WN]:/, ""); return s.length > max ? s.slice(0, max) + "…" : s; };
+/**
+ * 句子很多的頁：前 300 句存 160 字，後面的存 60 字，最多 2,000 句。
+ * 為什麼後面的也要存：以前只存前 300 句，後面少一句時卡片只寫「沒存到原文」，沒辦法判斷（Interrail，Camilla 2027-01-02 回報）。
+ * 60 字夠認出是哪一句，又不會塞爆存放空間
+ */
+export const textsOf = (lines: string[]): Record<string, string> =>
+  Object.fromEntries(lines.slice(0, 2000).map((l, i) => [lineHash(l), shortText(l, i < 300 ? SHORT_TEXT : 60)]));
 
 export function diffFingerprint(prev: string[], lines: string[], prevText: Record<string, string> = {}): FingerprintDiff {
   const before = new Set(prev);
@@ -240,7 +247,7 @@ export function diffFingerprint(prev: string[], lines: string[], prevText: Recor
   const addedAll = [...now].filter(([h]) => !before.has(h)).map(([, l]) => l);
   const removedH = prev.filter(h => !now.has(h));
   return {
-    added: addedAll.slice(0, 5).map(shortText),
+    added: addedAll.slice(0, 5).map(l => shortText(l)),
     addedCount: addedAll.length,
     removedCount: removedH.length,
     removed: removedH.map(h => prevText[h]).filter((t): t is string => !!t).slice(0, 5),

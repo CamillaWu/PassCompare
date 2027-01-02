@@ -5917,6 +5917,16 @@ console.log("\n貼上行程：AI 讀到的行程 → 規劃頁的行程（假的
       check("規則 8.3.2：舊句子只存短原文（每句最多 160 字）", Object.values(d1.state?.t ?? {}).every(v => v.length <= 161) && Object.keys(d1.state?.t ?? {}).length === 13);
     }
     {
+      // 規則 8.3.2：句子很多的頁，少掉的那句也要看得到原文（Interrail 2027-01-02：卡片只寫「有 1 句沒存到原文」）
+      {
+        const many = Array.from({ length: 700 }, (_, i) => `Station ${String(i).padStart(3, "0")} accepts the pass on every regional train that runs on weekdays and weekends`);
+        const go = (ls: string[], prev: PageState | null, d: number) => judgePage({ url: "https://m.example/p", passes: [], body: Buffer.from(ls.map(l => `<p>${l}</p>`).join("")), contentType: "text/html", prev, date: `2027-01-0${d}` });
+        const m1 = go(many, null, 1), less = many.slice(0, -1), m2 = go(less, m1.state, 2), m3 = go(less, m2.state, 3);
+        check("規則 8.3.2：超過 300 句的頁少了後面一句，卡片看得到是哪一句", m3.result.status === "changed" && m3.result.removedCount === 1 && !!m3.result.pairs?.[0].before?.startsWith("Station 699"), JSON.stringify(m3.result));
+        check("規則 8.3.2：300 句以後每句只存 60 字，不會塞爆", Object.values(m1.state!.t!).slice(300).every(v => v.length <= 61) && JSON.stringify(m1.state).length < 120_000, String(JSON.stringify(m1.state).length));
+        const long = [...many, `zz https://example.com/${"a/".repeat(30)} bus number nine accepts the pass`];
+        check("規則 8.3.2：存短了的句子不會被當成雜訊，隔天不變就不通知", go(long, go(long, null, 1).state, 2).result.status === "same");
+      }
       // 規則 8.3.4：連續兩次都看到才通知。days 依序一天抓一次，回每天的結果
       const days = (bodies: string[][]) => {
         let prev: PageState | null = null;
