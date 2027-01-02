@@ -553,7 +553,7 @@ const TEXT: Record<string, string> = {
   "價格欄用車上買的 €2.00；用 MobiCascais App 買「數位一日票」是 €1.50（較便宜）。":
     "車上買 €2.00；用 MobiCascais App 買數位一日票是 €1.50。",
   "兩頁都寫「2026 年可購買的票」，2027 年價格還沒公布。":
-    "這是 2026 年的價格，2027 年還沒公布。",
+    "2027 年沒有漲價。", // 2027-01-02：里斯本都會區交通局 2027 票價總表寫「跟 2026 年一樣」
   "效期寫「整個營運日的完整營運時間」，沒寫從何時起算。":
     "一整個營運日有效，從何時起算官網沒寫。",
   "價格是成人（15 歲以上），用到 2027-03-31；4 月起的價格原文還沒寫。":
@@ -586,10 +586,13 @@ const TEXT: Record<string, string> = {
     "自然史博物館每週一休館，週六、週日 12:00 才開。",
   "館方公休日（不影響計算）：Parques de Sintra 管理的園區與宮殿 12/24、12/25、12/31、1/1 休園（FAQ）；自然史博物館另外 5/1 休館（還有每週一、復活節週日，沒放進日期）。":
     "園區與宮殿 12/24、12/25、12/31、1/1 休園；自然史博物館另外 5/1、復活節週日休館。",
+  // 2027-01-02 Camilla 貼來的資料對出來的：票價頁連到 2019 年價目，館方 2026 年公告已是 15 歐
+  "價格 €7.5 是「全部設施一日票」（每館單買 €5、Cidadela 宮殿加展覽廳 €10）。":
+    "一日票 €15（館方 2026 年公告；官網票價頁還寫舊價 €7.50），多數館單買 €5，加起來超過 €15 才划算。",
   "效期兩種寫法不一致：價目表寫「válido por 1 dia（1 日）」，折扣表寫「Passe 24 horas（24 小時）」，沒寫從何時起算，這裡先當作 1 個日曆日。":
     "效期官網說法不一（1 日或 24 小時），比價當作 1 個日曆日。",
   "「todos os equipamentos（全部設施）」沒逐一列名；原文只明列 4 個（Centro Cultural、Casa das Histórias Paula Rego、Casa Duarte Pinto Coelho、Cidadela 宮殿），其他 Bairro dos Museus 的館（Museu do Mar、Farol Museu de Santa Marta、Museu Condes de Castro Guimarães 等）沒寫包不包含，沒算。":
-    "確定包含的有 4 處：Centro Cultural、Casa das Histórias Paula Rego、Casa Duarte Pinto Coelho、Cidadela 宮殿；其他館包不包含官網沒寫，比價沒算。",
+    "確定包含的有 4 處：Centro Cultural、Casa das Histórias Paula Rego、Casa Duarte Pinto Coelho、Cidadela 宮殿；公告寫所有館都能進，但沒列名單，比價只算這 4 處。",
   "臨時展覽等活動可能另外加價（原文註 a）。":
     "臨時展覽等活動可能另外加價。",
   "館方公休日（不影響計算）：休館日：復活節週日、5/1、聖誕節、元旦（復活節沒放進日期）。":
